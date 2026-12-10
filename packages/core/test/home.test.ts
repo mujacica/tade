@@ -7,7 +7,6 @@ import {
   extensionsRoot,
   projectDir,
   recordsDir,
-  remoteDocumentPath,
   runtimeDir,
   tadeHome,
   taskDir,
@@ -84,32 +83,6 @@ describe('a path written with ~', () => {
     // A folder beside the home whose name starts with it is not in it.
     expect(typedHome(`${homedir()}-old/src`)).toBe(`${homedir()}-old/src`)
     expect(typedHome('/src/shop')).toBe('/src/shop')
-  })
-})
-
-describe('where a copy of another machine’s document is kept', () => {
-  it('is under that machine’s name, the project and the task’s own folder', () => {
-    expect(remoteDocumentPath('/h', 'vps', 'tade/research', 'PLAN.md')).toBe(
-      join('/h', 'remotes', 'vps', 'documents', 'tade', 'research', 'PLAN.md'),
-    )
-  })
-
-  it('refuses every part that would walk out of it, rather than joining it', () => {
-    for (const [machine, task, name] of [
-      ['../vps', 'tade/research', 'PLAN.md'],
-      ['vps', '../tade/research', 'PLAN.md'],
-      ['vps', 'tade/../../x', 'PLAN.md'],
-      ['vps', 'tade', 'PLAN.md'],
-      ['vps', 'tade/research', '../config.yaml'],
-      ['vps', 'tade/research', 'a/b'],
-      ['vps', 'tade/research', '..'],
-      ['vps', 'tade/research', 'a\\b'],
-    ] as const) {
-      expect(
-        () => remoteDocumentPath('/h', machine, task, name),
-        `${machine} ${task} ${name}`,
-      ).toThrow()
-    }
   })
 })
 

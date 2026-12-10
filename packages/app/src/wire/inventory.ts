@@ -24,39 +24,22 @@ import {
 } from '@tade/workbench/consolidate'
 import { scanEnv } from '@tade/workbench/env-scan'
 import {
-  forgetFormerNames,
   inventoryHere,
   keepInventory,
-  keptInventoryPath,
-  machineFolder,
   namesThatMatter,
   ownInventoryPath,
   readInventory,
   type SecretDeclared,
 } from '@tade/workbench/inventory'
-import type { Frame } from '../frame.ts'
-import {
-  CANCEL,
-  LOOK,
-  type MachinesShown,
-  MOVE,
-  machineActions,
-  PLAN,
-} from '../panels/settings/machines.ts'
-import type { PanelInputs } from '../panels.ts'
-import { notify, type Subject, saidLately, type Wiring, why } from './context.ts'
+import { notify, saidLately, type Wiring, why } from './context.ts'
 
-// What this machine has, and what each of the person's other machines last
-// said it has (`@tade/core`'s `inventory.ts`): looked at on the beat, kept,
-// written to the journal as `set` or `missing` an item at a time, drawn as
-// Settings › Machines, and folded into the
-// findings worth saying once — a sign-in running out, a key that changed on
-// one machine and not another.
+// What this machine has (`@tade/core`'s `inventory.ts`): looked at on the
+// beat, kept, written to the journal as `set` or `missing` an item at a time,
+// read by the orchestrator's `tade_machines` and `tade_env_move`, and folded
+// into the findings worth saying once — a sign-in running out, a key that
+// changed since the last look.
 //
-// **The heart's**, so a box under `tade serve` with no screen looks too, and
-// answers the Mac with what it has. The face adds the other machines it links
-// to (`InventoriesDeps.remotes`); a machine that links here tells its own
-// (`told`), kept in this home so a guided setup run here can walk it.
+// **The heart's**, so a box under `tade serve` with no screen looks too.
 //
 // **Nothing here waits on a child process.** A look is every small look at
 // once, each with its own deadline and the whole under `LOOK_MS`.
@@ -72,18 +55,6 @@ const ACCOUNTS_MS = 15_000
 /** How long the files are given to be read. */
 const SCAN_MS = 20_000
 
-/** Another machine as the face holds it: what it last said it has, and when. */
-export interface InventoryThere {
-  name: string
-  inventory: Inventory | null
-  /** When it was heard, in this machine's clock; null before anything. */
-  at: number | null
-  /** Why it has nothing to say: an older Tade, a link that is down. */
-  said: string | null
-  /** The kind of that trouble (`MachineColumn.trouble`), or null for none. */
-  trouble?: 'down' | 'signed_out' | 'too_old' | null
-}
-
 /** What the orchestrator's `tade_machines` and `tade_env_move` reach (`host-machine.ts`'s `InventoryHost`). */
 export interface InventoryTools {
   read(): Promise<string>
@@ -93,19 +64,9 @@ export interface InventoryTools {
 export interface InventoriesDeps {
   /** Said with the next thing the person says to the orchestrator (`Orchestrator.note`). */
   news: (said: string) => void
-  /** The machines this one links to, as the face holds them. Absent with no face. */
-  remotes?: () => readonly InventoryThere[]
-  /** Whether Settings is open: the Machines page is one of its categories. Absent, nobody ever looks. */
-  settingsOpen?: () => boolean
 }
 
-/** A machine that linked here and said what it has, by its folder here. */
-interface Told {
-  inventory: Inventory
-  at: number
-}
-
-export class Inventories implements Subject {
+export class Inventories {
   private readonly wire: Wiring
   private readonly deps: InventoriesDeps
   private latestHere: Inventory | null = null
@@ -118,8 +79,6 @@ export class Inventories implements Subject {
   private written: Set<string> | null = null
   /** What each machine last said, as last folded for drift: by its name. */
   private before = new Map<string, Inventory>()
-  private seeded = false
-  private readonly told = new Map<string, Told>()
   private plan: ConsolidationPlan | null = null
   private busy = false
   private said: string | null = null
@@ -140,7 +99,6 @@ export class Inventories implements Subject {
     if (this.looking === null && (this.lookedAt === 0 || now - this.lookedAt >= AGAIN_MS)) {
       void this.look()
     }
-    void this.foldThere()
   }
 
   /**
@@ -282,63 +240,9 @@ export class Inventories implements Subject {
     }
   }
 
-  /** What another machine said, kept beside what it said before; drift is folded from the two. */
-  private async foldThere(): Promise<void> {
-    if (!this.seeded) {
-      this.seeded = true
-      for (const one of this.deps.remotes?.() ?? []) {
-        const path = keptInventoryPath(this.wire.opts.home, one.name)
-        const kept =
-          path === null
-            ? null
-            : await readInventory(path).catch((err: unknown) => {
-                notify(this.wire, `What ${one.name} last had could not be read back: ${why(err)}`)
-                return null
-              })
-        if (kept !== null) this.before.set(one.name, kept.inventory)
-      }
-    }
-    let moved = false
-    for (const one of this.deps.remotes?.() ?? []) {
-      if (one.inventory === null) continue
-      const was = this.before.get(one.name)
-      if (was?.at === one.inventory.at) continue
-      moved = true
-      const path = keptInventoryPath(this.wire.opts.home, one.name)
-      if (path !== null)
-        await keepInventory(path, one.inventory, one.at ?? this.wire.now()).catch((err: unknown) =>
-          notify(this.wire, `What ${one.name} has could not be kept here: ${why(err)}`),
-        )
-    }
-    if (moved) await this.findings()
-  }
-
-  /** Each machine as it stands now: this one first, then each it links to, then each that told it. */
+  /** This machine as it stands now: the one column there is. */
   columns(): GridColumn[] {
-    const here: GridColumn = { machine: machineLabel(), inventory: this.latestHere, asOf: null }
-    const there = (this.deps.remotes?.() ?? []).map((one) => ({
-      machine: one.name,
-      inventory: one.inventory,
-      asOf: one.at,
-    }))
-    const told = [...this.told].map(([name, one]) => ({
-      machine: name,
-      inventory: one.inventory,
-      asOf: one.at,
-    }))
-    // One that both links here and is linked to is one column, whatever each side calls it.
-    const id = (one: GridColumn) => one.inventory?.id
-    return [
-      here,
-      ...there,
-      ...told.filter(
-        (one) =>
-          !there.some(
-            (each) =>
-              each.machine === one.machine || (id(one) !== undefined && id(each) === id(one)),
-          ),
-      ),
-    ]
+    return [{ machine: machineLabel(), inventory: this.latestHere, asOf: null }]
   }
 
   /** Every finding due, written once and said once. */
@@ -375,92 +279,6 @@ export class Inventories implements Subject {
       this.deps.news(said)
       notify(this.wire, said)
     }
-  }
-
-  /** Another machine telling this one what it has (`/api/inventory`): kept in this home. */
-  async heard(inventory: Inventory, device: string): Promise<boolean> {
-    const name = machineFolder(inventory.machine) ?? machineFolder(device)
-    if (name === null) return false
-    const at = this.wire.now()
-    this.told.set(name, { inventory, at })
-    const path = keptInventoryPath(this.wire.opts.home, name)
-    if (path === null) return false
-    try {
-      await keepInventory(path, inventory, at)
-    } catch (err) {
-      notify(this.wire, `What ${name} has could not be kept here: ${why(err)}`)
-      return false
-    }
-    // The same machine heard before under another name — its host name, until
-    // it had one of its own — is this one, and is called by that name no more.
-    const id = inventory.id
-    if (id !== undefined) {
-      for (const [other, one] of this.told)
-        if (other !== name && one.inventory.id === id) this.told.delete(other)
-      const keep = (this.deps.remotes?.() ?? []).map((one) => one.name)
-      await forgetFormerNames(this.wire.opts.home, name, id, keep).catch((err: unknown) =>
-        notify(
-          this.wire,
-          `What ${name} had under an earlier name could not be taken back: ${why(err)}`,
-        ),
-      )
-    }
-    void this.findings()
-    this.wire.draw()
-    return true
-  }
-
-  /** What the Machines page draws, while Settings is open on it. */
-  shown(): MachinesShown | null {
-    if (this.latestHere === null && this.looking === null) return null
-    const columns = this.columns()
-    const there = this.deps.remotes?.() ?? []
-    return {
-      columns: columns.map((one, at) => ({
-        machine: one.machine,
-        asOf: one.asOf,
-        here: at === 0,
-        trouble:
-          at === 0 ? null : (there.find((each) => each.name === one.machine)?.trouble ?? null),
-        said:
-          one.inventory !== null
-            ? null
-            : at === 0
-              ? 'looking…'
-              : (there.find((each) => each.name === one.machine)?.said ??
-                'it has not said what it has'),
-      })),
-      rows: machineGrid(columns, this.wire.now()),
-      looking: this.looking !== null,
-      plan:
-        this.plan === null
-          ? null
-          : {
-              diff: this.plan.diff,
-              moved: this.plan.moved.map((one) => one.name),
-              left: this.plan.left,
-            },
-      busy: this.busy,
-      said: this.said,
-    }
-  }
-
-  /**
-   * What the Machines page draws, while Settings is open and there is another
-   * machine to compare with — a category only then, as Remotes is: a page of
-   * one column says nothing a person did not know, and would be a page in
-   * every picture of Settings.
-   */
-  panel(): Frame['panel'] {
-    return this.compared() ? { inventories: this.shown() } : {}
-  }
-
-  inputs(): PanelInputs {
-    return this.compared() ? { machineActions: machineActions(this.shown()) } : {}
-  }
-
-  private compared(): boolean {
-    return this.deps.settingsOpen?.() === true && this.columns().length > 1
   }
 
   /**
@@ -520,25 +338,6 @@ export class Inventories implements Subject {
         return this.move('orchestrator')
       },
     }
-  }
-
-  /** A press on the Machines page. Never throws: what went wrong is said on the page. */
-  async action(choice: string): Promise<void> {
-    if (choice === LOOK) {
-      await this.look(true)
-      return
-    }
-    if (choice === CANCEL) {
-      this.plan = null
-      this.said = 'Left them where they are.'
-      this.wire.draw()
-      return
-    }
-    if (choice === PLAN) {
-      await this.planMove()
-      return
-    }
-    if (choice === MOVE) await this.move('you')
   }
 
   /** What moving the keys would do: worked out, shown, and nothing written. */
@@ -618,9 +417,4 @@ function stringEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   return Object.fromEntries(
     Object.entries(env).filter((one): one is [string, string] => one[1] !== undefined),
   )
-}
-
-/** Settings is open, which the Machines page is a category of. */
-export function settingsOpen(panel: Wiring['state']['panel']): boolean {
-  return panel?.kind === 'settings'
 }

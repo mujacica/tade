@@ -483,7 +483,6 @@ export interface Frame {
       | 'accounts'
       | 'updates'
       | 'updatesBusy'
-      | 'inventories'
       | 'lanesSurvive'
       | 'configPath'
       | 'releases'

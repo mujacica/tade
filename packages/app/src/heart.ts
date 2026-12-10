@@ -47,7 +47,7 @@ import { type Tellable, tellNow, tellOrKeep } from './wire/handed.ts'
 import { requireHighlighter } from './wire/highlighter.ts'
 import { type HereFigures, hereFiguresFor } from './wire/host-figures.ts'
 import { Intake } from './wire/intake.ts'
-import { Inventories, type InventoriesDeps, type InventoryTools } from './wire/inventory.ts'
+import { Inventories, type InventoryTools } from './wire/inventory.ts'
 import { Orchestrator, type OrchestratorDeps } from './wire/orchestrator.ts'
 import { OwnCode } from './wire/own-code.ts'
 import { type ProjectSync, projectSyncFor } from './wire/project-sync.ts'
@@ -96,10 +96,7 @@ import { reloadStopsOf } from './wire/window.ts'
 // subject never has to know there is more than one.
 
 /** The Settings page's half: what the accounts, models, sounds and clipboard of a screen answer. */
-export type SettingsFace = Omit<
-  SettingsDeps,
-  'tellThinking' | 'moveThinker' | 'away' | 'machineAction'
->
+export type SettingsFace = Omit<SettingsDeps, 'tellThinking' | 'moveThinker' | 'away'>
 /** An agent's menu and the line you type on: what a press in front of somebody reaches. */
 export type AgentsFace = Omit<AgentsDeps, 'useConfig' | 'changeQueue' | 'closesWhenDone'>
 /** Where the window was, written down as a project opens or closes. */
@@ -139,11 +136,6 @@ export interface Face {
    * shows of the extensions, asked again.
    */
   serversMoved(): void
-  /**
-   * Whether the face's Machines page is open (`inventory.ts`). Absent with no
-   * screen: this machine's own, and what machines that link here told it.
-   */
-  inventories?: Pick<InventoriesDeps, 'settingsOpen'>
   /** What the linked servers borrow of the face; absent with no screen. */
   servers?: ServersFace
   settings: SettingsFace
@@ -509,7 +501,6 @@ export class Heart {
         face.settings.silence()
       },
       away: () => this.away,
-      machineAction: (choice) => this.inventory.action(choice),
     })
     this.orchestrator = new Orchestrator(this.wire, {
       ...face.orchestrator,
@@ -583,7 +574,6 @@ export class Heart {
     this.sync = projectSyncFor(this.wire, () => this.told)
     this.inventory = new Inventories(this.wire, {
       news: (words) => this.told.note(words),
-      ...(face.inventories ?? {}),
     })
     this.ownCode = new OwnCode(this.opts.checkout ?? null)
     this.away = new Away(this.wire, {

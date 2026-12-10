@@ -151,54 +151,6 @@ export function savedDir(home: string, id: string): string {
 }
 
 /**
- * Where a copy of a document another machine's work produced is kept here, once
- * somebody asked to read it (`wire/remote-machine.ts`): under that machine's
- * name, the project and the task's own folder there, so two machines' documents
- * never share a path. A copy — the document stays the truth on the machine that
- * made it — and always safe to delete: reading it again fetches it again.
- *
- * **Every part came from another machine but its name here**, so a task that is
- * not a task id or a name that is not a file's name — `..`, a separator — is
- * refused rather than joined, and so is a machine name the config could not
- * hold: a path is never somewhere else's word.
- */
-export function remoteDocumentPath(
-  home: string,
-  machine: string,
-  task: string,
-  name: string,
-): string {
-  // Its name here is held by `RemoteName` in the config; said again so no other path can use it.
-  if (!/^[a-z0-9][a-z0-9-]{0,23}$/.test(machine)) {
-    throw new Error('a document is kept only for a machine named by `remotes.<name>`')
-  }
-  const [project = '', rest = ''] = task.split(/\/(.*)/s)
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(project) || !/^[a-z0-9][a-z0-9._-]*$/.test(rest)) {
-    throw new Error(`${machine} named a document of something that is not a task`)
-  }
-  if (!/^(?!\.\.?$)[^/\\\0]{1,200}$/.test(name)) {
-    throw new Error(`${machine} named a document by something that is not a file's name`)
-  }
-  return join(home, 'remotes', machine, 'documents', project, taskFolder(task), name)
-}
-
-/**
- * Where this machine keeps what it last heard from another machine of the
- * person's, by the name it has here (`remotes.<name>`): its last projection
- * (`projection.json`), so a window opened while that machine is down draws it
- * `as of` when it was heard rather than as nothing. A copy of what that
- * machine said about itself, never a second truth about it — and always safe
- * to delete: the next time it is heard it is written again.
- */
-export function machineDir(home: string, machine: string): string {
-  // Its name here is held by `RemoteName` in the config; said again so no other path can use it.
-  if (!/^[a-z0-9][a-z0-9-]{0,23}$/.test(machine)) {
-    throw new Error('a machine is kept only by a name `remotes.<name>` can hold')
-  }
-  return join(home, 'machines', machine)
-}
-
-/**
  * A Tade Server this machine is linked to (`tade server link`, `tade/1`): this
  * machine's device key for it in `device.json` — told, and the one thing here
  * the server cannot give back, so never deleted unasked — and a read-only copy

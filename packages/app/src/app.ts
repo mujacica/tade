@@ -34,7 +34,7 @@ import { Files } from './wire/files.ts'
 import { frameOf } from './wire/frame.ts'
 import { Images } from './wire/images.ts'
 import type { Intake } from './wire/intake.ts'
-import { type InventoryTools, settingsOpen } from './wire/inventory.ts'
+import type { InventoryTools } from './wire/inventory.ts'
 import { Keyboard } from './wire/keyboard.ts'
 import { Lanes } from './wire/lanes.ts'
 import { Looks, slowLook } from './wire/looks.ts'
@@ -198,9 +198,6 @@ export class App {
         },
         heard: (event) => this.news(event.urgency === 'blocking'),
         serversMoved: () => this.extensions.askAgain(),
-        inventories: {
-          settingsOpen: () => settingsOpen(this.wire.state.panel),
-        },
         settings: {
           loadAccounts: () => void this.machine.loadAccountViews(),
           refreshModels: () => this.routes.refreshModels(),
@@ -498,7 +495,6 @@ export class App {
         newHere: () => this.agents.newAgent(''),
         addThere: (machine, project, words) => this.servers.addOnServer(machine, project, words),
       }),
-      this.heart.inventory,
       this.projects,
       this.voice,
       this.awake,
