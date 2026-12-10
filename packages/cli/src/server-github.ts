@@ -1,11 +1,13 @@
 import { appsKept, type Config, runProgram } from '@tade/core'
+import { taskOnDesk } from '@tade/server/desk-tasks'
 import { forgeAt } from '@tade/status'
 import type { BoxedRepo } from '@tade/workbench/boxed'
 
 // A boxed agent's commits, where the server's GitHub App pushes them (Tade
 // Server design §8.3): **by the App's bot, with the person as co-author** and
 // the task as a trailer, so what goes out is the App's and still says whose
-// it is and what it was for.
+// it is and what it was for — and, where the server has a public origin, the
+// task's page on its desk as `Tade-Session:`, where its conversation is read.
 //
 // Asked once, when the box is made, of the project's own repository on this
 // machine — never of the box. Where the project is not on GitHub, no App is
@@ -38,7 +40,9 @@ export interface AsTheApp {
 /**
  * The checkout a box is made with, as the App's where the App pushes: its
  * bot as the author, and `Co-authored-by:` the person whose name and address
- * the project's repository gives, then `Tade-Task:`. Unchanged otherwise.
+ * the project's repository gives, `Tade-Session:` the task's page on the
+ * desk (`taskOnDesk`) where `origin` is an `https://` one anybody else could
+ * open, then `Tade-Task:`, always the last. Unchanged otherwise.
  */
 export async function asTheApp(
   repo: BoxedRepo,
@@ -46,6 +50,8 @@ export async function asTheApp(
   how: {
     config: Pick<Config, 'extensions'>
     env: Readonly<Record<string, string | undefined>>
+    /** Where the server's desk is reached (`LinkServer.originNow`); null where it listens for nobody. */
+    origin?: string | null
     fetch?: typeof fetch
     exec?: typeof exec
   },
@@ -67,6 +73,11 @@ export async function asTheApp(
     const author = await place.forge.appAuthor()
     const trailers = [
       ...(repo.author ? [`Co-authored-by: ${repo.author.name} <${repo.author.email}>`] : []),
+      // A loopback origin is a link nobody who reads the commit can open, so none is written.
+      ...(how.origin?.startsWith('https://')
+        ? [`Tade-Session: ${taskOnDesk(how.origin, task)}`]
+        : []),
+      // Last, as every commit in Tade ends: git reads only the last paragraph's trailers.
       `Tade-Task: ${task}`,
     ].filter((one) => TRAILER.test(one))
     return { repo: { ...repo, author, trailers }, warning: null }

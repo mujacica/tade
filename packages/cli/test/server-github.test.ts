@@ -94,6 +94,37 @@ describe('a boxed agent’s checkout where the server’s GitHub App pushes', ()
     expect(made.repo.branch).toBe('tade/fix-refunds')
   })
 
+  it('names the task’s page on the server’s desk as Tade-Session:, with Tade-Task: still the last', async () => {
+    const { repo, config, exec, replay } = setUp()
+    const made = await asTheApp(repo, 'api/fix-refunds', {
+      config,
+      env: {},
+      origin: 'https://next.tade.example',
+      exec,
+      fetch: replay.fetch,
+    })
+    expect(made.repo.trailers).toEqual([
+      "Co-authored-by: Ann O'Neil <ann@example.com>",
+      'Tade-Session: https://next.tade.example/desk/tasks/api/fix-refunds',
+      'Tade-Task: api/fix-refunds',
+    ])
+  })
+
+  it('names no session where the desk is only on loopback, which nobody reading the commit can open', async () => {
+    const { repo, config, exec, replay } = setUp()
+    const made = await asTheApp(repo, 'api/fix-refunds', {
+      config,
+      env: {},
+      origin: 'http://127.0.0.1:7443',
+      exec,
+      fetch: replay.fetch,
+    })
+    expect(made.repo.trailers).toEqual([
+      "Co-authored-by: Ann O'Neil <ann@example.com>",
+      'Tade-Task: api/fix-refunds',
+    ])
+  })
+
   it('is the person’s, as before, where the App may not change the code', async () => {
     const { repo, config, exec, replay } = setUp({ permissions: { pull_requests: 'write' } })
     const made = await asTheApp(repo, 'api/fix-refunds', {

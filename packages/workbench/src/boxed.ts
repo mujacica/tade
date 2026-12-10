@@ -63,7 +63,7 @@ export interface BoxedRepo {
   base: string
   author?: { name: string; email: string }
   /**
-   * What every commit made in it ends with — `Co-authored-by:`, `Tade-Task:` —
+   * What every commit made in it ends with — `Co-authored-by:`, `Tade-Session:`, `Tade-Task:` —
    * where the server's GitHub App pushes its work (`server-github.ts`).
    */
   trailers?: string[]
