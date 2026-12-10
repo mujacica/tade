@@ -142,6 +142,7 @@ export function testIntegration(name: string, make: () => Promise<FarEnd>): void
         plan: caps.plan,
         stop: caps.stop,
         commands: caps.commands,
+        reread: caps.reread,
         edit: caps.edit,
         idle: caps.idle,
         tickets: caps.tickets,
@@ -350,6 +351,36 @@ export function testIntegration(name: string, make: () => Promise<FarEnd>): void
       // Refused is not said: the same key may be tried again.
       const after = await far.integration.say(at, { text: 'x' }, 'refused-1')
       expect((await far.shown(at)).map((one) => one.external)).toEqual([after.external])
+    })
+
+    it('reads a person’s message again by its id, and nothing for one that is not there', async () => {
+      const { far, heard } = await begin()
+      if (!far.integration.capabilities.reread) {
+        expect(far.integration.capabilities.why.reread).toMatch(/\S/)
+        await expect(
+          far.integration.heard(
+            { integration: far.integration.name, place: 'x', thread: 'x' },
+            'x',
+          ),
+        ).rejects.toThrow()
+        return
+      }
+      const { at } = await conversation(far, heard)
+      await far.reply(at, 'please fix the refund test', 'stranger')
+      const theirs = await until('the stranger’s reply', () =>
+        heard.find((one) => one.kind === 'message' && one.author.id === far.stranger),
+      )
+      if (theirs.kind !== 'message') throw new Error('a reply is a message')
+      const again = await far.integration.heard(theirs.at, theirs.external)
+      expect(again).toMatchObject({
+        kind: 'message',
+        id: theirs.id,
+        author: theirs.author,
+        text: theirs.text,
+        external: theirs.external,
+      })
+      expect(sameConversation(again!.at, theirs.at)).toBe(true)
+      expect(await far.integration.heard(theirs.at, `${theirs.external}-gone`)).toBeNull()
     })
 
     it('says who somebody is, and nobody for an id it does not know', async () => {

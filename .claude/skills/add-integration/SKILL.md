@@ -32,8 +32,10 @@ words out; the server's surface layer decides what they are.
   asked, the owner named (`Said.mention`) so the platform tells them, with Take it on and Decline; only
   the owner's press decides, and their yes is the owner's turn on that thread with the asker's words
   quoted beside it as material. Somebody from another organisation (`outside`), or whom the platform
-  does not know, is told once how to link, and nothing runs. Proposals are in memory: one pressed after
-  a restart says what was asked is gone.
+  does not know, is told once how to link, and nothing runs. The asker's words are never written down:
+  the proposal's `surface_posted` line carries the platform's id for them (`asked`), and a yes after a
+  restart reads them again from the platform (`heard`, `capabilities.reread`); one that cannot, or a
+  message since deleted, is said to the owner and starts nothing.
 - **The platform's command is a verb** (`Envelope` `command`, `capabilities.commands`): answered with
   `answer`, where only its giver sees it (Slack's `response_url`, posted to only under
   `hooks.slack.com`), from the journal (`SurfacesOptions.recent`) — never a turn, never a model.
@@ -95,4 +97,5 @@ where it names none (`integration-keys.ts`), written by the desk's step 8, as Li
 (`LINEAR_AGENT`, `core/src/linear-agent.ts`). Linear starts work only by a delegation or a mention: a label or a
 state *transition* starting it (§8.2) is not built, nor is Linear's `previousComments` or `guidance`
 beyond what `promptContext` carries. Team mode's rules for a stranger (§7.1: members within their
-projects and channels) are phase 6, and what a proposal waits on is not kept across a restart.
+projects and channels) are phase 6, and Linear cannot read a message again yet (`why.reread`), so a
+proposal there pressed yes after a restart is said gone.

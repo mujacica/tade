@@ -40,8 +40,11 @@ import type { Turns } from './turns.ts'
 // thread, with the other person's words beside it as material; anybody else's
 // press is nothing. Somebody from another organisation (`ExternalPerson.outside`),
 // or whom the platform does not know, starts nothing and is only told once how
-// to be linked. What was asked is kept in memory, so a server that restarted
-// asks for it again rather than act on what it no longer has.
+// to be linked. What was asked is kept in memory and never written down: the
+// proposal's line carries the platform's id for it (`asked`), so a yes after a
+// restart reads it again from the platform that keeps it (`Integration.heard`),
+// and where that cannot be done, or it is gone, the owner is told and nothing
+// runs on what Tade no longer has.
 //
 // **The platform's command** (`/tade-next status|budget|link|projects`) is a
 // verb, never a message (§8.1): answered from the journal, without anybody's
@@ -123,7 +126,14 @@ type Standing = 'queued' | 'working' | 'waiting' | 'stopped' | 'done'
 
 /** Somebody nobody linked asked for something: put to the owner, until they decide. */
 interface Proposal {
-  envelope: Extract<Envelope, { kind: 'message' }>
+  /**
+   * What was asked, as it arrived; null for one put to the owner before this
+   * server last started, read again from the platform by `asked` if it is taken on.
+   */
+  envelope: Extract<Envelope, { kind: 'message' }> | null
+  /** Where it was asked, and the platform's id for it there. */
+  at: ConversationRef
+  asked: string
   name: string | null
   /** The message putting it to the owner, once said. */
   receipt: Receipt | null
@@ -328,6 +338,7 @@ export class Surfaces {
         const receipt = { at, external: d.external, key: d.key }
         this.posted.set(d.key, receipt)
         this.talking.add(surfaceOf(at))
+        if (d.key.startsWith(PROPOSED)) this.proposed(d.key.slice(PROPOSED.length), d, receipt)
         const task = typeof d.plan === 'string' ? this.tasks.get(d.plan) : undefined
         if (task) task.plan = receipt
       }
@@ -344,6 +355,35 @@ export class Surfaces {
     for (const task of this.done) {
       const one = this.tasks.get(task)
       if (one) one.standing = 'done'
+    }
+  }
+
+  /** A proposal's own line, or the owner's answer to one, read back at a start. */
+  private proposed(rest: string, d: TadeEvent['detail'], receipt: Receipt): void {
+    // Answered, or found gone, once: a start never offers it again.
+    const answered = /^(.*):(yes|no|gone)$/.exec(rest)
+    if (answered) {
+      const one = this.proposals.get(answered[1] ?? '')
+      if (one) one.decided = true
+      return
+    }
+    if (typeof d.asked !== 'string') return
+    this.keepProposal(rest, {
+      envelope: null,
+      at: receipt.at,
+      asked: d.asked,
+      name: null,
+      receipt,
+      decided: false,
+    })
+  }
+
+  /** Keep a proposal waiting, and only the newest: one past these is answered as forgotten. */
+  private keepProposal(id: string, proposal: Proposal): void {
+    this.proposals.set(id, proposal)
+    for (const old of this.proposals.keys()) {
+      if (this.proposals.size <= PROPOSALS_MOST) break
+      this.proposals.delete(old)
     }
   }
 
@@ -659,7 +699,7 @@ export class Surfaces {
     at: ConversationRef,
     key: string,
     said: Parameters<Integration['say']>[1],
-    owner: { user: string; task?: string | null; plan?: string },
+    owner: { user: string; task?: string | null; plan?: string; asked?: string },
     /** Put as a question (`Integration.ask`), its options the platform's own way of answering. */
     asking?: Question,
   ): Promise<Receipt | null> {
@@ -686,6 +726,7 @@ export class Surfaces {
         key,
         ...(said.replaces ? { edit: said.replaces.external } : {}),
         ...(owner.plan ? { plan: owner.plan } : {}),
+        ...(owner.asked ? { asked: owner.asked } : {}),
       },
     })
     return receipt
@@ -800,13 +841,15 @@ export class Surfaces {
       return null
     })
     if (person === null || person.outside) return this.tellHowToLink(integration, envelope)
-    const proposal: Proposal = { envelope, name: person.name, receipt: null, decided: false }
-    this.proposals.set(envelope.id, proposal)
-    // Kept in memory, so only the newest: one past these is answered as forgotten.
-    for (const old of this.proposals.keys()) {
-      if (this.proposals.size <= PROPOSALS_MOST) break
-      this.proposals.delete(old)
+    const proposal: Proposal = {
+      envelope,
+      at: envelope.at,
+      asked: envelope.external,
+      name: person.name,
+      receipt: null,
+      decided: false,
     }
+    this.keepProposal(envelope.id, proposal)
     const owner = this.ownerOf()
     const mention = this.linkedOn(owner, integration.name)
     // Asked as a question, so a platform without buttons (Linear) takes a reply naming an option.
@@ -821,13 +864,14 @@ export class Surfaces {
     await this.queue(envelope.at, 'a proposal for the owner', async () => {
       proposal.receipt = await this.say(
         envelope.at,
-        `propose:${envelope.id}`,
+        `${PROPOSED}${envelope.id}`,
         {
           text,
           buttons: options.map((one) => ({ action: 'answer', ...one })),
           ...(mention ? { mention } : {}),
         },
-        { user: owner },
+        // The platform's id for what was asked, never the words: what a yes after a restart reads again.
+        { user: owner, asked: envelope.external },
         { text, options, ...(mention ? { mention } : {}) },
       )
     })
@@ -846,28 +890,46 @@ export class Surfaces {
     const id = rest.slice(bar + 1)
     const proposal = this.proposals.get(id)
     if (!proposal) {
-      await this.queue(press.at, 'that a proposal was forgotten', () =>
-        this.say(
-          press.at,
-          `propose:${id}:gone`,
-          {
-            text: 'That was asked before this server last started, and what was asked went with it: nothing was started. Ask them to say it again.',
-          },
-          { user },
-        ),
-      )
+      await this.gone(press, `${PROPOSED}${id}:gone`, user, 'what was asked went with it')
       return
     }
     if (proposal.decided) return
     proposal.decided = true
     const yes = answer === 'yes'
-    const asked = proposal.envelope
+    let asked = proposal.envelope
+    if (yes && asked === null) {
+      // Put to the owner before this server last started: read again from the platform.
+      const again = await this.askedAgain(integration, proposal)
+      if (again === 'unread') {
+        proposal.decided = false
+        await this.gone(
+          press,
+          `${PROPOSED}${id}:unread:${press.id}`,
+          user,
+          `${integration.name} could not be asked for what was asked just now, so press it again in a while`,
+          false,
+        )
+        return
+      }
+      if (again === null) {
+        await this.gone(
+          press,
+          `${PROPOSED}${id}:gone`,
+          user,
+          integration.capabilities.reread
+            ? `what was asked is not on ${integration.name} any more`
+            : `${integration.name} cannot read it again`,
+        )
+        return
+      }
+      asked = again
+    }
     if (proposal.receipt) {
       const receipt = proposal.receipt
       await this.queue(press.at, 'what the owner decided', () =>
         this.say(
           press.at,
-          `propose:${id}:${yes ? 'yes' : 'no'}`,
+          `${PROPOSED}${id}:${yes ? 'yes' : 'no'}`,
           {
             text: yes
               ? `${proposal.name ?? 'Somebody'} asked for something here, and the owner said yes.`
@@ -879,7 +941,7 @@ export class Surfaces {
         ),
       )
     }
-    if (!yes) return
+    if (!yes || asked === null) return
     const theirs = asked.about
       ? [asked.text, asked.about].filter((one) => one.trim() !== '').join('\n\n')
       : asked.text
@@ -891,6 +953,57 @@ export class Surfaces {
       ...theirs.split('\n').map((line) => `> ${line}`),
     ].join('\n')
     this.turn(user, integration, asked, text, `${integration.name}:propose:${id}`)
+  }
+
+  /**
+   * What a proposal put to the owner before this server last started asked,
+   * read again from the platform, with who asked it: null where it cannot be
+   * read again or is gone, `unread` where the platform could not be asked.
+   */
+  private async askedAgain(
+    integration: Integration,
+    proposal: Proposal,
+  ): Promise<Extract<Envelope, { kind: 'message' }> | null | 'unread'> {
+    if (!integration.capabilities.reread) return null
+    try {
+      const asked = await integration.heard(proposal.at, proposal.asked)
+      if (asked === null) return null
+      const person = await integration.who(asked.author.id).catch((cause: unknown) => {
+        this.warn(
+          `who ${asked.author.id} is on ${integration.name} could not be asked, so their name is not beside what they asked: ${words(cause)}`,
+        )
+        return null
+      })
+      proposal.name = person?.name ?? null
+      return asked
+    } catch (cause) {
+      this.warn(
+        `what was asked on ${integration.name} before this server last started could not be read again: ${words(cause)}`,
+      )
+      return 'unread'
+    }
+  }
+
+  /** Tell the owner a proposal's yes starts nothing, and why. */
+  private gone(
+    press: Extract<Envelope, { kind: 'press' }>,
+    key: string,
+    user: string,
+    why: string,
+    restarted = true,
+  ): Promise<void> {
+    return this.queue(press.at, 'that a proposal was forgotten', () =>
+      this.say(
+        press.at,
+        key,
+        {
+          text: restarted
+            ? `That was asked before this server last started, and ${why}: nothing was started. Ask them to say it again.`
+            : `Nothing was started: ${why}.`,
+        },
+        { user },
+      ),
+    )
   }
 
   /** A user's own id on a platform, where they linked one there. */
@@ -1356,6 +1469,9 @@ const DAY_MS = 86_400_000
 
 /** What an answer to a proposal's value begins with. */
 const PROPOSAL = 'propose|'
+
+/** What a proposal's own key, and its answers' keys, begin with. */
+const PROPOSED = 'propose:'
 
 /** How many proposals are kept waiting at once. */
 const PROPOSALS_MOST = 500

@@ -81,6 +81,9 @@ export const SAID_EVENT = 'tade_said'
 /** How many pages of a thread are read looking for a post whose answer was lost. */
 const READ_BACK_PAGES = 5
 
+/** What Slack says when a thread it was asked to read is not there any more. */
+const GONE = new Set(['thread_not_found', 'channel_not_found', 'message_not_found'])
+
 /** Where Slack's `response_url`s are: a command's answer goes nowhere else. */
 export const SLACK_RESPONSES = 'https://hooks.slack.com/'
 
@@ -142,6 +145,7 @@ export class SlackIntegration implements Integration {
       plan: true,
       stop: true,
       commands: true,
+      reread: true,
       edit: true,
       idle: true,
       identity: 'none',
@@ -346,34 +350,66 @@ export class SlackIntegration implements Integration {
    * all, and is `null`, so the reply is said rather than lost.
    */
   private async postedIn(at: ConversationRef, key: string): Promise<string | null> {
+    return this.inThread(at, true, (one) => {
+      const meta = one.metadata as
+        | { event_type?: unknown; event_payload?: { key?: unknown } }
+        | undefined
+      return meta?.event_type === SAID_EVENT &&
+        meta.event_payload?.key === key &&
+        typeof one.ts === 'string'
+        ? one.ts
+        : null
+    }).catch((cause: unknown) => {
+      if (cause instanceof IntegrationRefused) return null
+      throw cause
+    })
+  }
+
+  /** The first message in a thread `pick` answers for, read a page at a time; `null` past the last. */
+  private async inThread<T>(
+    at: ConversationRef,
+    metadata: boolean,
+    pick: (one: Record<string, unknown>) => T | null,
+  ): Promise<T | null> {
     let cursor: string | undefined
     for (let page = 0; page < READ_BACK_PAGES; page++) {
-      let body: Record<string, unknown>
-      try {
-        body = await this.api.call('conversations.replies', this.opts.bot, {
-          channel: at.place,
-          ts: at.thread,
-          include_all_metadata: true,
-          limit: 200,
-          cursor,
-        })
-      } catch (cause) {
-        if (cause instanceof IntegrationRefused) return null
-        throw cause
-      }
+      const body = await this.api.call('conversations.replies', this.opts.bot, {
+        channel: at.place,
+        ts: at.thread,
+        ...(metadata ? { include_all_metadata: true } : {}),
+        limit: 200,
+        cursor,
+      })
       const messages = Array.isArray(body.messages) ? body.messages : []
-      for (const one of messages as { ts?: unknown; metadata?: unknown }[]) {
-        const meta = one.metadata as
-          | { event_type?: unknown; event_payload?: { key?: unknown } }
-          | undefined
-        if (meta?.event_type === SAID_EVENT && meta.event_payload?.key === key)
-          return typeof one.ts === 'string' ? one.ts : null
+      for (const one of messages as Record<string, unknown>[]) {
+        const found = pick(one)
+        if (found !== null) return found
       }
       const next = (body.response_metadata as { next_cursor?: unknown } | undefined)?.next_cursor
       if (typeof next !== 'string' || next === '') return null
       cursor = next
     }
     return null
+  }
+
+  async heard(
+    at: ConversationRef,
+    external: string,
+  ): Promise<Extract<Envelope, { kind: 'message' }> | null> {
+    const self = await this.self()
+    // Read as the event it arrived as was, so it is handed back the same.
+    const event = await this.inThread(at, false, (one) => (one.ts === external ? one : null)).catch(
+      (cause: unknown) => {
+        if (cause instanceof IntegrationRefused && GONE.has(cause.said)) return null
+        throw cause
+      },
+    )
+    if (event === null) return null
+    const envelope = eventEnvelope(
+      { team_id: self.team, event: { type: 'message', channel: at.place, ...event } },
+      self,
+    )
+    return envelope?.kind === 'message' ? envelope : null
   }
 
   async answer(command: Extract<Envelope, { kind: 'command' }>, said: Said): Promise<void> {

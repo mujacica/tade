@@ -47,6 +47,7 @@ const CAPABILITIES: IntegrationCapabilities = {
   plan: true,
   stop: true,
   commands: true,
+  reread: true,
   edit: true,
   idle: true,
   identity: 'none',
@@ -78,6 +79,8 @@ export class ScriptedIntegration implements Integration {
   private readonly kept = new Map<string, Kept[]>()
   private readonly drawn = new Map<string, Progress>()
   private readonly keys = new Map<string, Receipt>()
+  /** The people's messages, as the platform keeps them: by conversation and id. */
+  private readonly said = new Map<string, Extract<Envelope, { kind: 'message' }>>()
   private readonly seen = new Set<string>()
   private readonly hearing = new Set<(envelope: Envelope) => void>()
   private delivered: Envelope | null = null
@@ -104,6 +107,8 @@ export class ScriptedIntegration implements Integration {
   /** Deliver an envelope, as the platform does: to whoever is listening. */
   deliver(envelope: Envelope): void {
     this.delivered = envelope
+    if (envelope.kind === 'message')
+      this.said.set(`${this.ref(envelope.at)}#${envelope.external}`, envelope)
     for (const hear of this.hearing) this.hand(hear, envelope)
   }
 
@@ -141,6 +146,11 @@ export class ScriptedIntegration implements Integration {
       external,
       direct,
     })
+  }
+
+  /** Somebody deletes a message of theirs: the platform has it no more. */
+  unsay(at: ConversationRef, external: string): void {
+    this.said.delete(`${this.ref(at)}#${external}`)
   }
 
   /** The person presses stop. */
@@ -313,6 +323,14 @@ export class ScriptedIntegration implements Integration {
     return name === undefined
       ? null
       : { id: externalId, name, outside: this.outside.has(externalId) }
+  }
+
+  async heard(
+    at: ConversationRef,
+    external: string,
+  ): Promise<Extract<Envelope, { kind: 'message' }> | null> {
+    this.calls.push('heard')
+    return this.said.get(`${this.ref(at)}#${external}`) ?? null
   }
 }
 

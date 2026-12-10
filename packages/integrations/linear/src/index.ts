@@ -161,6 +161,7 @@ export class LinearIntegration implements Integration {
       plan: true,
       stop: true,
       commands: false,
+      reread: false,
       edit: false,
       idle: false,
       identity: 'none',
@@ -183,6 +184,8 @@ export class LinearIntegration implements Integration {
         documents: 'Linear’s documents are not read into the knowledge layer yet (phase 3)',
         commands:
           'Linear has no commands an app can take: everything said to Tade there is a mention or a delegation in an agent session',
+        reread:
+          'a message’s id is an agent activity, a comment or the session itself by how it arrived, and reading each back — with the issue beside it — is not built against Linear’s shapes yet',
       },
     }
   }
@@ -321,6 +324,10 @@ export class LinearIntegration implements Integration {
 
   async answer(): Promise<void> {
     throw new Error(`linear has no commands: ${this.capabilities.why.commands}`)
+  }
+
+  async heard(): Promise<null> {
+    throw new Error(`linear cannot read a message again: ${this.capabilities.why.reread}`)
   }
 
   ask(at: ConversationRef, question: Question, key: string): Promise<Receipt> {

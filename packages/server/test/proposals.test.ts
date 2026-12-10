@@ -6,7 +6,7 @@ import type { ConversationId } from '@tade/protocol/frames'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { Server } from '../src/server.ts'
-import { Surfaces } from '../src/surfaces.ts'
+import { SURFACE_TYPES, Surfaces } from '../src/surfaces.ts'
 
 // What somebody nobody linked asks of the owner's Tade, and the platform's
 // command (design §7.1, §8.1): in personal mode a request from somebody else
@@ -29,25 +29,27 @@ async function setUp(opts: { recent?: boolean; linked?: boolean } = {}) {
     journal: { batch: { events: 64, ms: 1 } },
   })
   open.push(s)
-  const surfaces = new Surfaces({
-    append: (input) => s.append(input),
-    subscribe: (listener, types) => s.journal.subscribe(listener, { types: [...types] }),
-    conversations: s.conversations,
-    turns: s.turns,
-    act: async () => ({ outcome: null, again: false, refused: 'not in this test' }),
-    was: () => null,
-    people: () => s.users,
-    doings: () => () => {},
-    lines: (types, task) => s.journal.range({ where: { types, task }, order: 'asc', limit: 100 }),
-    ...(opts.recent === false
-      ? {}
-      : {
-          recent: (types: readonly TadeEvent['type'][]) =>
-            s.journal.range({ where: { types }, order: 'desc', limit: 1_000 }),
-        }),
-    origin: () => null,
-    trouble: () => {},
-  })
+  const surfacesOf = () =>
+    new Surfaces({
+      append: (input) => s.append(input),
+      subscribe: (listener, types) => s.journal.subscribe(listener, { types: [...types] }),
+      conversations: s.conversations,
+      turns: s.turns,
+      act: async () => ({ outcome: null, again: false, refused: 'not in this test' }),
+      was: () => null,
+      people: () => s.users,
+      doings: () => () => {},
+      lines: (types, task) => s.journal.range({ where: { types, task }, order: 'asc', limit: 100 }),
+      ...(opts.recent === false
+        ? {}
+        : {
+            recent: (types: readonly TadeEvent['type'][]) =>
+              s.journal.range({ where: { types }, order: 'desc', limit: 1_000 }),
+          }),
+      origin: () => null,
+      trouble: () => {},
+    })
+  const surfaces = surfacesOf()
   surfaces.start()
   open.push(surfaces)
   // The owner's Tade: every turn answered in the conversation it came from.
@@ -78,7 +80,32 @@ async function setUp(opts: { recent?: boolean; linked?: boolean } = {}) {
   if (opts.linked !== false) await s.linkIdentity('u_1', 'scripted:P1')
   const platform = new ScriptedIntegration()
   await surfaces.add(platform)
-  return { s, surfaces, platform }
+  /** The server's surface layer stops and starts again, as a restart does: what it knew is read back from the journal. */
+  const restart = async () => {
+    await surfaces.close()
+    const again = surfacesOf()
+    again.remember(
+      (
+        await s.journal.range({ where: { types: SURFACE_TYPES }, order: 'desc', limit: 5_000 })
+      ).reverse(),
+    )
+    again.start()
+    open.push(again)
+    await again.add(platform)
+    return again
+  }
+  return { s, surfaces, platform, restart }
+}
+
+/** Somebody else asks; answers where, the platform's id for it, and the proposal's buttons. */
+async function asked(platform: ScriptedIntegration, text: string) {
+  const at = platform.direct(text, 'P2')
+  await until('the proposal', () => platform.shown(at).length === 1)
+  const [proposal] = platform.messages(at)
+  const receipt = { at, external: proposal!.external, key: 'x' }
+  const [yes = '', no = ''] = proposal!.buttons.map((one) => one.value)
+  // `direct` begins a thread at the message itself.
+  return { at, external: at.thread, receipt, yes, no }
 }
 
 describe('somebody nobody linked, asking the owner’s Tade', () => {
@@ -178,6 +205,92 @@ describe('somebody nobody linked, asking the owner’s Tade', () => {
     await surfaces.settled()
     expect(platform.shown(at)[1]?.text).toContain('before this server last started')
     expect(await lines(s, 'said')).toHaveLength(1)
+  })
+
+  it('taken on after a restart, is read again from the platform, whose words Tade never wrote down', async () => {
+    const { s, surfaces, platform, restart } = await setUp()
+    const { at, external, receipt, yes } = await asked(platform, 'please fix the refund test')
+    await surfaces.settled()
+    // The journal has the platform's id for what was asked, and never the words.
+    const posted = await lines(s, 'surface_posted')
+    expect(posted[0]?.detail.asked).toBe(external)
+    expect(JSON.stringify(await s.journal.read({}))).not.toContain('refund')
+
+    const again = await restart()
+    platform.press(receipt, yes, 'P1')
+    await until('the answer in their thread', () => platform.shown(at).length === 2)
+    await again.settled()
+    expect(platform.calls).toContain('heard')
+    const [said] = await lines(s, 'said')
+    const text = String(said?.detail.text)
+    expect(text).toContain('linked to nobody here (scripted P2)')
+    expect(text).toContain('> Somebody else:')
+    expect(text).toContain('> please fix the refund test')
+    expect(platform.shown(at)[0]).toMatchObject({ edits: 1, buttons: [] })
+    expect(platform.shown(at)[0]?.text).toContain(
+      'Somebody else asked for something here, and the owner said yes',
+    )
+
+    // Decided once, across another restart too.
+    const third = await restart()
+    platform.deliver({
+      kind: 'press',
+      id: 'ev-press-after-two-starts',
+      at,
+      author: { id: 'P1' },
+      action: 'answer',
+      value: yes,
+      on: receipt.external,
+    })
+    await third.settled()
+    expect(await lines(s, 'said')).toHaveLength(1)
+    expect(platform.calls.filter((one) => one === 'heard')).toHaveLength(1)
+  })
+
+  it('taken on after a restart once what was asked is gone from the platform, starts nothing and says so', async () => {
+    const { s, platform, restart } = await setUp()
+    const { at, external, receipt, yes } = await asked(platform, 'deploy everything')
+    const again = await restart()
+    platform.unsay(at, external)
+    platform.press(receipt, yes, 'P1')
+    await until('said gone', () => platform.shown(at).length === 2)
+    await again.settled()
+    expect(platform.shown(at)[1]?.text).toContain('not on scripted any more: nothing was started')
+    expect(platform.shown(at)[0]?.edits).toBe(0)
+    expect(await lines(s, 'said')).toEqual([])
+  })
+
+  it('taken on after a restart where the platform cannot read a message again, starts nothing and says so', async () => {
+    const { s, platform, restart } = await setUp()
+    const { at, receipt, yes } = await asked(platform, 'deploy everything')
+    Object.assign(platform, {
+      capabilities: {
+        ...platform.capabilities,
+        reread: false,
+        why: { ...platform.capabilities.why, reread: 'this test says so' },
+      },
+    })
+    const again = await restart()
+    platform.press(receipt, yes, 'P1')
+    await until('said gone', () => platform.shown(at).length === 2)
+    await again.settled()
+    expect(platform.shown(at)[1]?.text).toContain(
+      'scripted cannot read it again: nothing was started',
+    )
+    expect(platform.calls).not.toContain('heard')
+    expect(await lines(s, 'said')).toEqual([])
+  })
+
+  it('declined after a restart, says so on the proposal without reading anything again', async () => {
+    const { s, platform, restart } = await setUp()
+    const { at, receipt, no } = await asked(platform, 'deploy everything')
+    const again = await restart()
+    platform.press(receipt, no, 'P1')
+    await until('declined', () => platform.shown(at)[0]?.edits === 1)
+    await again.settled()
+    expect(platform.shown(at)[0]?.text).toContain('the owner declined: nothing was started')
+    expect(platform.calls).not.toContain('heard')
+    expect(await lines(s, 'said')).toEqual([])
   })
 })
 

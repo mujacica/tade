@@ -222,6 +222,12 @@ export interface IntegrationCapabilities {
   stop: boolean
   /** A person can give Tade a command there (`Envelope` `command`), answered only to them (`answer`). */
   commands: boolean
+  /**
+   * A person's message can be read again from the platform by its id
+   * (`heard`): what a server that restarted reads rather than keep somebody's
+   * words of its own.
+   */
+  reread: boolean
   /** How a platform person is matched to a user: a verified email, an OAuth sign-in, or not at all. */
   identity: 'email' | 'oauth' | 'none'
   /** It holds tickets work can come from. */
@@ -281,6 +287,16 @@ export interface Integration {
   status(at: ConversationRef, progress: Progress): Promise<void>
   /** Who somebody on the platform is, or null where the platform knows nobody by that id. */
   who(externalId: string): Promise<ExternalPerson | null>
+  /**
+   * A person's message read again from the platform, by where it was said and
+   * its id (`Envelope.external`), as it was handed on when it arrived — its
+   * words as they stand now: the platform keeps them, never Tade. Null where
+   * it is not there any more. Throws where it cannot (`capabilities.reread`).
+   */
+  heard(
+    at: ConversationRef,
+    external: string,
+  ): Promise<Extract<Envelope, { kind: 'message' }> | null>
 }
 
 /**

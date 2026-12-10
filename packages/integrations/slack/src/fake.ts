@@ -790,6 +790,7 @@ export class FakeSlack {
         })
       }
       case 'conversations.replies': {
+        const teamOf = (user: string) => this.users.get(user)?.team ?? TEAM
         const list = this.messages.get(str('channel'))
         if (list === undefined) return fail('channel_not_found')
         const thread = list.filter((one) => (one.thread_ts ?? one.ts) === str('ts'))
@@ -806,6 +807,8 @@ export class FakeSlack {
             user: one.user,
             text: one.text,
             ts: one.ts,
+            // A person from another organisation carries their own team, as in an event.
+            ...(teamOf(one.user) === TEAM ? {} : { user_team: teamOf(one.user) }),
             ...(one.thread_ts ? { thread_ts: one.thread_ts } : {}),
             ...(all && one.metadata ? { metadata: one.metadata } : {}),
           })),
