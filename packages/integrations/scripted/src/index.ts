@@ -37,6 +37,8 @@ interface Kept {
   kind: 'reply' | 'progress'
   /** The plan's steps it carried, where it was a plan (`Said.plan`), as last said. */
   plan: readonly PlanStep[] | null
+  /** Whom it let know (`Said.mention`), as last said. */
+  mention: string | null
 }
 
 const CAPABILITIES: IntegrationCapabilities = {
@@ -44,6 +46,7 @@ const CAPABILITIES: IntegrationCapabilities = {
   conversation: true,
   plan: true,
   stop: true,
+  commands: true,
   edit: true,
   idle: true,
   identity: 'none',
@@ -66,6 +69,10 @@ export class ScriptedIntegration implements Integration {
     ['P1', 'The person'],
     ['P2', 'Somebody else'],
   ])
+  /** People on it from another organisation, in a conversation shared with it (`ExternalPerson.outside`). */
+  readonly outside = new Set<string>()
+  /** What Tade answered each command, as only its giver sees it: by the command's id. */
+  readonly answers: { id: string; to: string; text: string }[] = []
   /** Tade's own messages, by conversation. */
   private readonly kept = new Map<string, Kept[]>()
   private readonly drawn = new Map<string, Progress>()
@@ -156,6 +163,24 @@ export class ScriptedIntegration implements Integration {
     })
   }
 
+  /** Somebody gives Tade a command, where they are (a direct place of theirs by default). */
+  command(
+    text: string,
+    author = 'P1',
+    place = `D-${author}`,
+  ): Extract<Envelope, { kind: 'command' }> {
+    const id = `ev-command-${this.next()}`
+    const envelope = {
+      kind: 'command' as const,
+      id,
+      at: { integration: this.name, place, thread: id },
+      author: { id: author },
+      text,
+    }
+    this.deliver(envelope)
+    return envelope
+  }
+
   /** The newest delivery, again. */
   again(): void {
     if (this.delivered) this.deliver(this.delivered)
@@ -235,6 +260,7 @@ export class ScriptedIntegration implements Integration {
       message.buttons = said.buttons ?? []
       message.kind = said.kind ?? 'reply'
       message.plan = said.plan ?? null
+      message.mention = said.mention ?? null
       const receipt = { at, external: message.external, key }
       this.keys.set(key, receipt)
       return receipt
@@ -247,10 +273,17 @@ export class ScriptedIntegration implements Integration {
       buttons: said.buttons ?? [],
       kind: said.kind ?? 'reply',
       plan: said.plan ?? null,
+      mention: said.mention ?? null,
     })
     const receipt = { at, external, key }
     this.keys.set(key, receipt)
     return receipt
+  }
+
+  async answer(command: Extract<Envelope, { kind: 'command' }>, said: Said): Promise<void> {
+    this.calls.push('answer')
+    this.refused('answer')
+    this.answers.push({ id: command.id, to: command.author.id, text: said.text })
   }
 
   ask(at: ConversationRef, question: Question, key: string): Promise<Receipt> {
@@ -263,6 +296,7 @@ export class ScriptedIntegration implements Integration {
           label: one.label,
           value: one.value,
         })),
+        ...(question.mention ? { mention: question.mention } : {}),
       },
       key,
     )
@@ -275,7 +309,9 @@ export class ScriptedIntegration implements Integration {
 
   async who(externalId: string): Promise<ExternalPerson | null> {
     const name = this.people.get(externalId)
-    return name === undefined ? null : { id: externalId, name, outside: false }
+    return name === undefined
+      ? null
+      : { id: externalId, name, outside: this.outside.has(externalId) }
   }
 }
 
@@ -296,6 +332,10 @@ export function scriptedFarEnd(): FarEnd {
     reply: async (at, text, as) => integration.reply(at, text, as === 'stranger' ? 'P2' : 'P1'),
     stop: async (at) => integration.stop(at),
     press: async (on, value) => integration.press(on, value),
+    command: async (text, as) => {
+      integration.command(text, as === 'stranger' ? 'P2' : 'P1')
+    },
+    answered: async () => integration.answers.map(({ to, text }) => ({ to, text })),
     again: async () => integration.again(),
     shown: async (at) => integration.shown(at),
     progress: async (at) => integration.progress(at),

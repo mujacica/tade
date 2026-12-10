@@ -58,6 +58,16 @@ export const SLACK_WINDOW_MS = 5 * 60_000
 /** How old a Linear delivery's `webhookTimestamp` may be. */
 export const LINEAR_WINDOW_MS = 60_000
 
+/**
+ * What the door answers Slack's slash command with, at once: an immediate
+ * response Slack shows only to whoever typed it (`response_type: ephemeral`),
+ * since the real answer comes after, at the command's `response_url`.
+ */
+export const SLASH_ACKNOWLEDGED = {
+  response_type: 'ephemeral',
+  text: 'Asking your Tade Server…',
+} as const
+
 /** One delivery as the checks see it: its headers, its raw bytes, the secret and the moment. */
 export interface HookDelivery {
   /** One header's value, or null — a repeated header is null, as everywhere here. */
@@ -157,7 +167,7 @@ const CHECKS: Readonly<Record<HookSource, (delivery: HookDelivery) => HookChecke
         kept: bodyKept(delivery.raw),
         event: read.form === 'command' ? 'slash_command' : wordOf(read.body.type),
         address: null,
-        answer: {},
+        answer: read.form === 'command' ? { ...SLASH_ACKNOWLEDGED } : {},
       }
     }
     const body = read.body

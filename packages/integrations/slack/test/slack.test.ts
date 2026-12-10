@@ -199,6 +199,20 @@ describe('Slack through the server’s one door', () => {
     expect(forged.ok).toBe(false)
   })
 
+  it('names somebody to tell first, as Slack mentions them, and nothing a link could smuggle', async () => {
+    const fake = await fakeSlack()
+    const slack = fake.integration()
+    const at = { integration: 'slack', place: DM, thread: fake.dm('hi').ts }
+    await slack.say(
+      at,
+      { text: 'Bea asked for something here.', mention: `${TEAM}:${PERSON}` },
+      'k1',
+    )
+    await slack.say(at, { text: 'And this.', mention: `${TEAM}:<!channel>` }, 'k2')
+    const mine = fake.shownIn(at).map((one) => one.text)
+    expect(mine).toEqual([`<@${PERSON}> Bea asked for something here.`, 'And this.'])
+  })
+
   it('takes a press and the slash command as the forms Slack sends them, signed', async () => {
     const fake = await fakeSlack()
     const slack = fake.integration()
@@ -241,9 +255,25 @@ describe('Slack through the server’s one door', () => {
       command: '/tade',
       text: 'status',
       trigger_id: 'tr2',
+      response_url: 'https://hooks.slack.com/commands/T1/1/abc',
     }).toString()
     expect(signedForm(command)).toMatchObject({ ok: true, event: 'slash_command', address: null })
+    const [heard] = slack.read(command).envelopes
+    expect(heard).toEqual({
+      kind: 'command',
+      id: 'command/tr2',
+      at: { integration: 'slack', place: DM, thread: 'tr2' },
+      author: { id: `${TEAM}:${PERSON}` },
+      text: 'status',
+    })
+    // Sent again: heard once.
     expect(slack.read(command).envelopes).toEqual([])
+    // Its answer goes only to a response_url of Slack's own (this one is the fake's).
+    if (heard?.kind !== 'command') throw new Error('a command')
+    await expect(slack.answer(heard, { text: 'x' })).rejects.toMatchObject({
+      said: 'not_slacks_response_url',
+    })
+    expect(fake.responses).toEqual([])
 
     // A form that is neither verifies and is still not read as anything.
     expect(signedForm('text=hello')).toEqual({ ok: false, why: 'unreadable', verified: true })

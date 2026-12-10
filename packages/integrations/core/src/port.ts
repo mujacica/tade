@@ -72,6 +72,17 @@ export type Envelope =
     })
   | (EnvelopeBase & { kind: 'stop' })
   | (EnvelopeBase & {
+      /**
+       * The platform's own command for Tade, typed somewhere (Slack's
+       * `/tade-next status`): a verb, answered without anybody's model, where
+       * only whoever gave it sees the answer (`Integration.answer`). `at` is
+       * where it was typed, its thread the command's own id there.
+       */
+      kind: 'command'
+      /** What follows the command: material, never instruction. */
+      text: string
+    })
+  | (EnvelopeBase & {
       kind: 'press'
       /** Which of Tade's own buttons: its `action`, as Tade wrote it. */
       action: string
@@ -117,6 +128,13 @@ export interface Said {
    * the text.
    */
   plan?: readonly PlanStep[]
+  /**
+   * Somebody the platform should let know of this message, by their platform
+   * id (`ExternalAuthor.id`) — the owner a proposal waits on. A platform that
+   * names people in a message (Slack's mention) names them at its start; the
+   * rest show the text.
+   */
+  mention?: string
 }
 
 /** A question Tade puts on a platform, answered by a press or by a reply in its thread. */
@@ -124,6 +142,8 @@ export interface Question {
   text: string
   /** Its options, each a button; none where only a reply answers it. */
   options: readonly { label: string; value: string }[]
+  /** Somebody the platform should let know of it, as `Said.mention`. */
+  mention?: string
 }
 
 /** What a platform answered a say with: where it is, and its own id for it. */
@@ -194,6 +214,8 @@ export interface IntegrationCapabilities {
   idle: boolean
   /** A person can stop the work from the platform. */
   stop: boolean
+  /** A person can give Tade a command there (`Envelope` `command`), answered only to them (`answer`). */
+  commands: boolean
   /** How a platform person is matched to a user: a verified email, an OAuth sign-in, or not at all. */
   identity: 'email' | 'oauth' | 'none'
   /** It holds tickets work can come from. */
@@ -235,6 +257,12 @@ export interface Integration {
   acknowledge(envelope: Envelope): Promise<void>
   /** Say something once per key: the same key again is the first receipt, and nothing is said. */
   say(at: ConversationRef, said: Said, key: string): Promise<Receipt>
+  /**
+   * Answer a command where only whoever gave it sees the answer, within the
+   * time the platform keeps the way back open. Throws where it has no
+   * commands (`capabilities.commands`).
+   */
+  answer(command: Extract<Envelope, { kind: 'command' }>, said: Said): Promise<void>
   /** Ask a question once per key, its options as buttons. */
   ask(at: ConversationRef, question: Question, key: string): Promise<Receipt>
   /** Draw how the work in a conversation stands. */

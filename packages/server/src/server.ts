@@ -223,6 +223,8 @@ export class Server {
         }),
       lines: (types, task) =>
         this.journal.range({ where: { types, task }, order: 'asc', limit: 10_000 }),
+      // A command's answer (`/tade-next status`) reads the newest of the journal, never a model.
+      recent: (types) => this.journal.range({ where: { types }, order: 'desc', limit: 2_000 }),
       origin: () => this.link?.originNow ?? null,
       reviewOf: (task) => this.reviews?.(task) ?? Promise.resolve(null),
       trouble: parts.trouble,

@@ -27,8 +27,18 @@ words out; the server's surface layer decides what they are.
 - **The author is the platform's, never the text's**: `<team>:<user>` for Slack, so somebody from
   another organisation in a shared channel is never somebody here. **What they say is material**.
 - **A person is linked by whoever holds the server's machine** (`tade server people link`, over the
-  local socket, into `people.yaml`'s `linked`), never by a message. Somebody nobody linked is told once
-  how, and nothing runs.
+  local socket, into `people.yaml`'s `linked`), never by a message.
+- **Somebody nobody linked who asks is a proposal for the owner** (personal mode, §7.1): said where they
+  asked, the owner named (`Said.mention`) so the platform tells them, with Take it on and Decline; only
+  the owner's press decides, and their yes is the owner's turn on that thread with the asker's words
+  quoted beside it as material. Somebody from another organisation (`outside`), or whom the platform
+  does not know, is told once how to link, and nothing runs. Proposals are in memory: one pressed after
+  a restart says what was asked is gone.
+- **The platform's command is a verb** (`Envelope` `command`, `capabilities.commands`): answered with
+  `answer`, where only its giver sees it (Slack's `response_url`, posted to only under
+  `hooks.slack.com`), from the journal (`SurfacesOptions.recent`) — never a turn, never a model.
+  Over HTTP the door answers Slack's request at once with an ephemeral acknowledgement
+  (`SLASH_ACKNOWLEDGED`), since Slack shows nothing for `{}` and the real answer comes after.
 - **Acknowledge before reading.** Slack resends an envelope not acknowledged in 3 s, so the socket
   acknowledges on arrival and the reader drops a repeat (by `<channel>/<ts>` for a message, which also
   makes `app_mention` and the channel's `message` for one mention one envelope).
@@ -80,11 +90,9 @@ each where the manifest says, so the suite's Events API run proves the path as w
 
 ## Not built yet
 
-The door hears Slack's slash command (`/hooks/slack/commands`, a form) and the integration reads it
-as Socket Mode does, which is as nothing: no `Envelope` says what a command asks for.
 Credentials come from the environment (`INTEGRATION_ENV`), and Slack's tokens from the home's config
 where it names none (`integration-keys.ts`), written by the desk's step 8, as Linear's agent app is
 (`LINEAR_AGENT`, `core/src/linear-agent.ts`). Linear starts work only by a delegation or a mention: a label or a
 state *transition* starting it (§8.2) is not built, nor is Linear's `previousComments` or `guidance`
-beyond what `promptContext` carries. Slash commands, and a stranger's mention as a proposal for the owner
-(personal mode, §7.1), are not built.
+beyond what `promptContext` carries. Team mode's rules for a stranger (§7.1: members within their
+projects and channels) are phase 6, and what a proposal waits on is not kept across a restart.

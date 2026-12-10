@@ -59,6 +59,13 @@ export interface FarEnd {
   stop(at: ConversationRef): Promise<void>
   /** The person presses one of the buttons on one of Tade's messages, by its value. */
   press(on: Receipt, value: string): Promise<void>
+  /**
+   * Somebody gives Tade the platform's command, with these words after it,
+   * where the far end has commands (`capabilities.commands`).
+   */
+  command?(text: string, as?: 'person' | 'stranger'): Promise<void>
+  /** Every answer to a command, oldest first, with whom only it was shown to. */
+  answered?(): Promise<{ to: string; text: string }[]>
   /** The newest delivery, delivered again as the platform's own retry does. */
   again(): Promise<void>
   /** Tade's own messages in a conversation, oldest first. */
@@ -134,6 +141,7 @@ export function testIntegration(name: string, make: () => Promise<FarEnd>): void
         conversation: caps.conversation,
         plan: caps.plan,
         stop: caps.stop,
+        commands: caps.commands,
         edit: caps.edit,
         idle: caps.idle,
         tickets: caps.tickets,
@@ -302,6 +310,30 @@ export function testIntegration(name: string, make: () => Promise<FarEnd>): void
       const stop = await until('the stop', () => heard.find((one) => one.kind === 'stop'))
       expect(sameConversation(stop.at, message.at)).toBe(true)
       expect(stop.author.id).toBe(far.person)
+    })
+
+    it('hands on a command once, as its giver, and answers it only to them', async () => {
+      const { far, heard } = await begin()
+      if (!far.integration.capabilities.commands) {
+        expect(far.integration.capabilities.why.commands).toMatch(/\S/)
+        return
+      }
+      if (!far.command || !far.answered) throw new Error('a far end with commands plays them')
+      await far.command('status as the owner')
+      const command = await until('the command', () => heard.find((one) => one.kind === 'command'))
+      expect(command).toMatchObject({ text: 'status as the owner', author: { id: far.person } })
+      expect(command.at.integration).toBe(far.integration.name)
+      await far.again()
+      await far.command('budget', 'stranger')
+      await until('the stranger’s command', () =>
+        heard.find((one) => one.kind === 'command' && one.author.id === far.stranger),
+      )
+      expect(heard.filter((one) => one.id === command.id)).toHaveLength(1)
+      await far.integration.answer(command, { text: 'Nothing is running.' })
+      expect(await until('the answer', async () => (await far.answered?.())?.length)).toBe(1)
+      expect(await far.answered()).toEqual([{ to: far.person, text: 'Nothing is running.' }])
+      // An answer is not a message in any conversation.
+      expect(await far.shown(command.at)).toEqual([])
     })
 
     it('throws a refusal in the platform’s own word, whatever the word is', async () => {

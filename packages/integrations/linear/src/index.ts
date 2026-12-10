@@ -160,6 +160,7 @@ export class LinearIntegration implements Integration {
       conversation: true,
       plan: true,
       stop: true,
+      commands: false,
       edit: false,
       idle: false,
       identity: 'none',
@@ -176,6 +177,8 @@ export class LinearIntegration implements Integration {
         tickets:
           'work comes from Linear as a delegation or a mention in an agent session; reading issues as tickets to propose is intake’s Linear watch',
         documents: 'Linear’s documents are not read into the knowledge layer yet (phase 3)',
+        commands:
+          'Linear has no commands an app can take: everything said to Tade there is a mention or a delegation in an agent session',
       },
     }
   }
@@ -308,6 +311,10 @@ export class LinearIntegration implements Integration {
     })
     this.keys.set(key, made)
     return made
+  }
+
+  async answer(): Promise<void> {
+    throw new Error(`linear has no commands: ${this.capabilities.why.commands}`)
   }
 
   ask(at: ConversationRef, question: Question, key: string): Promise<Receipt> {

@@ -14,7 +14,7 @@ import {
   type Said,
 } from '@tade/integrations-core'
 import { SlackApi, type SlackApiOptions } from './api.ts'
-import { eventEnvelope, pressEnvelope, type Self } from './events.ts'
+import { commandEnvelope, eventEnvelope, pressEnvelope, type Self } from './events.ts'
 import { SocketMode } from './socket.ts'
 import { blocksOf, slackText } from './text.ts'
 
@@ -57,6 +57,12 @@ export interface SlackOptions {
   api?: SlackApiOptions
   /** The waits between tries to open a socket again, for a test. */
   backoff?: readonly number[]
+  /**
+   * Where a slash command's `response_url` must be for Tade to answer at it:
+   * Slack's own (`https://hooks.slack.com/`) unless a test points it at a
+   * fake. One anywhere else is never posted to.
+   */
+  responses?: string
 }
 
 /** How many deliveries are remembered to drop a repeat by. */
@@ -64,6 +70,9 @@ const SEEN_MOST = 5_000
 
 /** How many keys' receipts are remembered; older ones are the caller's to have kept. */
 const KEYS_MOST = 5_000
+
+/** Where Slack's `response_url`s are: a command's answer goes nowhere else. */
+export const SLACK_RESPONSES = 'https://hooks.slack.com/'
 
 /** Slack's own word for how work stands in an agent session. */
 const SESSION: Record<Progress, string> = {
@@ -105,6 +114,8 @@ export class SlackIntegration implements Integration {
   private known: Self | null = null
   private readonly seen = new Remembered<true>(SEEN_MOST)
   private readonly keys = new Remembered<Promise<Receipt>>(KEYS_MOST)
+  /** Each command's `response_url`, by its envelope's id, until it is answered. */
+  private readonly responses = new Remembered<string>(KEYS_MOST)
 
   constructor(opts: SlackOptions) {
     if (!opts.bot.startsWith('xoxb-'))
@@ -118,6 +129,7 @@ export class SlackIntegration implements Integration {
       conversation: true,
       plan: true,
       stop: true,
+      commands: true,
       edit: true,
       idle: true,
       identity: 'none',
@@ -163,17 +175,31 @@ export class SlackIntegration implements Integration {
       return this.once(eventEnvelope(payload, self))
     if (type === 'interactive' || payload.type === 'block_actions')
       return this.once(pressEnvelope(payload, self))
+    if (type === 'slash_commands') return this.command(payload, self)
     return null
+  }
+
+  /** A slash command, once, its way back kept for `answer`. */
+  private command(payload: Record<string, unknown>, self: Self): Envelope | null {
+    const read = commandEnvelope(payload, self)
+    if (read === null) return null
+    const envelope = this.once(read.envelope)
+    if (envelope !== null) this.responses.set(envelope.id, read.respond)
+    return envelope
   }
 
   read(body: string): Read {
     // Verified as Slack's by the door, so a body that is neither JSON nor one of
     // Slack's forms is thrown, never heard as nothing.
     const form = body.trimStart().startsWith('{') ? null : new URLSearchParams(body)
-    // The slash command (`/hooks/slack/commands`) is heard as Socket Mode hears
-    // it, which is not at all: no envelope says what one asks for.
-    if (form !== null && form.get('payload') === null && form.get('command') !== null)
-      return { envelopes: [] }
+    // The slash command (`/hooks/slack/commands`): a form of its own fields.
+    if (form !== null && form.get('payload') === null && form.get('command') !== null) {
+      const envelope = this.command(Object.fromEntries(form), {
+        team: this.known?.team ?? form.get('team_id') ?? '',
+        user: this.known?.user ?? '',
+      })
+      return { envelopes: envelope ? [envelope] : [] }
+    }
     const json = form === null ? body : (form.get('payload') ?? '')
     const payload = JSON.parse(json) as Record<string, unknown>
     // Slack's check of its request URL is the door's to answer, and holds nothing.
@@ -235,7 +261,9 @@ export class SlackIntegration implements Integration {
   say(at: ConversationRef, said: Said, key: string): Promise<Receipt> {
     const before = this.keys.get(key)
     if (before) return before
-    const text = slackText(said.text)
+    // Somebody to tell (`Said.mention`) is named first, as Slack mentions them: `<@U…>`.
+    const named = said.mention?.slice(said.mention.indexOf(':') + 1).match(/^[A-Z0-9]+$/i)?.[0]
+    const text = `${named ? `<@${named}> ` : ''}${slackText(said.text)}`
     const blocks = blocksOf(text, said.buttons)
     const made = (
       said.replaces
@@ -264,6 +292,21 @@ export class SlackIntegration implements Integration {
     return made
   }
 
+  async answer(command: Extract<Envelope, { kind: 'command' }>, said: Said): Promise<void> {
+    const url = this.responses.get(command.id)
+    if (url === undefined) throw new IntegrationRefused('slack', 'response_url', 'no_response_url')
+    const where = this.opts.responses ?? SLACK_RESPONSES
+    if (!url.startsWith(where))
+      throw new IntegrationRefused('slack', 'response_url', 'not_slacks_response_url')
+    const text = slackText(said.text)
+    const blocks = blocksOf(text, said.buttons)
+    await this.api.respond(url, {
+      response_type: 'ephemeral',
+      text,
+      ...(blocks ? { blocks } : {}),
+    })
+  }
+
   ask(at: ConversationRef, question: Question, key: string): Promise<Receipt> {
     return this.say(
       at,
@@ -274,6 +317,7 @@ export class SlackIntegration implements Integration {
           label: one.label,
           value: one.value,
         })),
+        ...(question.mention ? { mention: question.mention } : {}),
       },
       key,
     )

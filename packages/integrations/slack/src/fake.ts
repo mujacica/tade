@@ -140,6 +140,19 @@ export class FakeSlack {
   loseAcks = 0
   /** Where envelopes go over HTTP instead of a socket, signed. */
   webhook: string | null = null
+  /**
+   * What was answered at each slash command's `response_url`, oldest first: to
+   * whom, and what (`response_type: ephemeral` is shown only to them).
+   */
+  readonly responses: {
+    user: string
+    text: string
+    type: string
+    /** How it was answered: at once, as the command's request was (`immediate`), or later at its `response_url`. */
+    via: 'immediate' | 'response_url'
+  }[] = []
+  /** Each command's `response_url`, by its path, to whom an answer there is shown. */
+  private readonly respondTo = new Map<string, string>()
   /** The bodies the webhook answered with, newest last. */
   readonly answered: string[] = []
   /** What a webhook delivery failed with, before Slack sent it again. */
@@ -198,6 +211,7 @@ export class FakeSlack {
       bot: this.bot,
       ...(this.webhook === null ? { app: this.app } : {}),
       api: { url: this.api },
+      responses: `http://127.0.0.1:${this.port}/respond/`,
       backoff: [10, 50, 100],
       ...over,
     })
@@ -320,6 +334,8 @@ export class FakeSlack {
    * socket, and over HTTP the form Slack posts to the command's own URL.
    */
   command(text: string, channel: string, user = PERSON): void {
+    const path = `/respond/${randomBytes(8).toString('hex')}`
+    this.respondTo.set(path, user)
     this.deliver('slash_commands', {
       token: 'verification-token-unused',
       team_id: TEAM,
@@ -329,7 +345,7 @@ export class FakeSlack {
       command: '/tade',
       text,
       trigger_id: randomBytes(8).toString('hex'),
-      response_url: 'https://hooks.slack.invalid/commands/1',
+      response_url: `http://127.0.0.1:${this.port}${path}`,
     })
   }
 
@@ -526,13 +542,35 @@ export class FakeSlack {
       return null
     })
     if (res?.ok) {
-      this.answered.push(await res.text())
+      const answered = await res.text()
+      this.answered.push(answered)
+      // A command's request answered with words is shown to its giver at once (ASSUMED: `{}` shows nothing).
+      if (one.type === 'slash_commands') this.shownAtOnce(one.payload, answered)
       one.ackedAt = Date.now()
       return
     }
     if (one.retries >= this.opts.retries) return
     one.retries += 1
     await this.post(one, 'http_error')
+  }
+
+  private shownAtOnce(payload: Record<string, unknown>, answered: string): void {
+    const user = String(payload.user_id)
+    // Slack shows a plain-text answer as it is, and a JSON one by its `text`;
+    // a door that answered JSON it could not have meant throws here, in the test.
+    if (!answered.trimStart().startsWith('{')) {
+      if (answered.trim() !== '')
+        this.responses.push({ user, text: answered, type: 'ephemeral', via: 'immediate' })
+      return
+    }
+    const body = JSON.parse(answered) as Record<string, unknown>
+    if (typeof body.text !== 'string') return
+    this.responses.push({
+      user,
+      text: body.text,
+      type: String(body.response_type ?? 'ephemeral'),
+      via: 'immediate',
+    })
   }
 
   /** Slack's check of a request URL, as it makes one when the app is set up. */
@@ -567,6 +605,23 @@ export class FakeSlack {
     const method = (req.url ?? '').replace(/^\/api\//, '').split('?')[0] ?? ''
     let text = ''
     for await (const chunk of req) text += chunk
+    // A command's `response_url`: JSON, no token; ASSUMED to answer `ok` as text.
+    if ((req.url ?? '').startsWith('/respond/')) {
+      const user = this.respondTo.get(req.url ?? '')
+      if (user === undefined) {
+        res.writeHead(404, { 'content-type': 'text/plain' }).end('invalid_url')
+        return
+      }
+      const body = JSON.parse(text) as Record<string, unknown>
+      this.responses.push({
+        user,
+        text: String(body.text ?? ''),
+        type: String(body.response_type ?? 'ephemeral'),
+        via: 'response_url',
+      })
+      res.writeHead(200, { 'content-type': 'text/plain' }).end('ok')
+      return
+    }
     const type = req.headers['content-type'] ?? ''
     const args: Record<string, unknown> = type.includes('json')
       ? text
@@ -845,6 +900,11 @@ export async function slackFarEnd(
     },
     stop: async (at) => fake.pressStop(at.place, at.thread),
     press: async (on: Receipt, value) => fake.press(on.at.place, on.external, value),
+    command: async (text, as) => fake.command(text, DM, as === 'stranger' ? STRANGER : PERSON),
+    answered: async () =>
+      fake.responses
+        .filter((one) => one.via === 'response_url' && one.type === 'ephemeral')
+        .map((one) => ({ to: `${TEAM}:${one.user}`, text: one.text })),
     again: async () => fake.again(),
     shown: async (at) => fake.shownIn(at),
     progress: async (at) => fake.progressIn(at),

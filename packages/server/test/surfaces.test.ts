@@ -81,10 +81,12 @@ function ownersTade(
 const lines = (s: Server, type: TadeEvent['type']) => s.journal.read({ types: [type] })
 
 describe('a conversation on a platform', () => {
-  it('tells somebody nobody linked how to be linked, once, and starts nothing', async () => {
+  it('tells somebody from another organisation how to be linked, once, and starts nothing', async () => {
     const s = await server()
     ownersTade(s)
     const platform = new ScriptedIntegration()
+    // Somebody this workspace's own asks the owner instead: `proposals.test.ts`.
+    platform.outside.add('P1')
     await s.surfaces.add(platform)
     const at = platform.direct('deploy everything')
     platform.reply(at, 'hello?', 'P1', true)
@@ -635,6 +637,15 @@ describe('Slack over HTTP', () => {
     const warned = (await lines(s, 'warning')).map((one) => String(one.detail.message))
     expect(warned.filter((one) => one.includes('could not be read'))).toEqual([])
     expect(fake.answered).toHaveLength(3)
+    // The command answered twice, only to whoever typed it: at once by the door, then by the server.
+    await until('the answer at its response_url', () =>
+      fake.responses.some((one) => one.via === 'response_url'),
+    )
+    expect(fake.responses.map((one) => [one.via, one.user, one.type])).toEqual([
+      ['immediate', PERSON, 'ephemeral'],
+      ['response_url', PERSON, 'ephemeral'],
+    ])
+    expect(fake.responses[1]?.text).toContain('Your orchestrator is')
   })
 })
 

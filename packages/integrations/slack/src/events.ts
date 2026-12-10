@@ -114,6 +114,34 @@ export function pressEnvelope(payload: Record<string, unknown>, self: Self): Env
   }
 }
 
+/**
+ * The slash command (`slash_commands` over the socket, a form at
+ * `/hooks/slack/commands` over HTTP): an envelope, and the `response_url` it
+ * is answered at, where only whoever typed it sees the answer. Its id is the
+ * command's `trigger_id`, the same each time Slack sends it again.
+ */
+export function commandEnvelope(
+  payload: Record<string, unknown>,
+  self: Self,
+): { envelope: Envelope; respond: string } | null {
+  const user = str(payload.user_id)
+  const channel = str(payload.channel_id)
+  const trigger = str(payload.trigger_id)
+  const respond = str(payload.response_url)
+  if (user === null || channel === null || trigger === null || respond === null) return null
+  const team = str(payload.team_id) ?? self.team
+  return {
+    envelope: {
+      kind: 'command',
+      id: `command/${trigger}`,
+      at: { integration: 'slack', place: channel, thread: trigger },
+      author: { id: `${team}:${user}` },
+      text: typeof payload.text === 'string' ? payload.text : '',
+    },
+    respond,
+  }
+}
+
 /** A button's `action_id`: its action and its place, since Slack wants each unique in a message. */
 export function actionId(action: string, place: number): string {
   return `${action}~${place}`

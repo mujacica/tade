@@ -257,6 +257,11 @@ describe('a Slack request', () => {
     }).toString()
     const commanded = ok(checkDelivery('slack', form(command)))
     expect(commanded).toMatchObject({ event: 'slash_command', delivery: 'tr2', address: null })
+    // Answered at once where only its giver sees, since the real answer follows at its response_url.
+    expect(commanded.answer).toEqual({
+      response_type: 'ephemeral',
+      text: 'Asking your Tade Server…',
+    })
     expect(JSON.stringify(commanded)).not.toContain('merge everything')
 
     // A form that is neither, or a press whose payload is not JSON, verified and unread;

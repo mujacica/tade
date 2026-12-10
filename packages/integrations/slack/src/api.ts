@@ -112,4 +112,44 @@ export class SlackApi {
       throw new IntegrationRefused('slack', method, said)
     }
   }
+
+  /**
+   * Answer a slash command at its `response_url`, as JSON: no token, since the
+   * URL is the credential. Any 2xx is taken; anything else is refused in what
+   * Slack answered (ASSUMED: its documentation names no error words for it).
+   */
+  async respond(url: string, body: Record<string, unknown>): Promise<void> {
+    let res: Response
+    try {
+      res = await this.fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json; charset=utf-8' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(CALL_MS),
+      })
+    } catch (cause) {
+      throw new IntegrationUnreachable(
+        'slack',
+        `response_url: ${cause instanceof Error ? cause.message : String(cause)}`,
+      )
+    }
+    if (res.ok) {
+      await res.body?.cancel()
+      return
+    }
+    let said: string
+    try {
+      said = (await res.text()).trim()
+    } catch (cause) {
+      throw new IntegrationUnreachable(
+        'slack',
+        `response_url answered HTTP ${res.status}, and what it said could not be read: ${cause instanceof Error ? cause.message : String(cause)}`,
+      )
+    }
+    throw new IntegrationRefused(
+      'slack',
+      'response_url',
+      said.slice(0, 100) || `http_${res.status}`,
+    )
+  }
 }

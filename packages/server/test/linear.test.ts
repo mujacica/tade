@@ -77,18 +77,20 @@ describe('Linear over the door', () => {
     fake.webhook = `http://127.0.0.1:${s.port}/hooks/linear`
     await s.surfaces.add(fake.integration())
 
-    // Nobody linked: told how, in the session, and nothing runs.
+    // Nobody linked: a proposal for the owner, asked in the session, and nothing runs.
     const stranger = await fake.mention('deploy everything', STRANGER)
     const theirs: ConversationRef = {
       integration: 'linear',
       place: stranger.issue.id,
       thread: stranger.id,
     }
-    await until('the link message', () => fake.shownIn(theirs).length === 1)
+    await until('the proposal', () => fake.shownIn(theirs).length === 1)
+    expect(fake.shownIn(theirs)[0]?.text).toContain('asked for something here')
     expect(fake.shownIn(theirs)[0]?.text).toContain(
       `tade server people link linear ${ORG}:${STRANGER}`,
     )
-    expect(fake.activitiesIn(theirs).at(-1)?.type).toBe('response')
+    // Asked, so the owner answers it with a reply naming an option: Linear has no buttons.
+    expect(fake.activitiesIn(theirs).at(-1)?.type).toBe('elicitation')
     expect(await lines(s, 'said')).toEqual([])
 
     await s.linkIdentity('u_1', PERSON_ID)
