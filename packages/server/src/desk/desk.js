@@ -14,6 +14,8 @@
 // and everything else is the desk.
 
 import { LinkClient, newKey } from '/desk/client.js'
+import { placeFrom } from '/desk/for-you.js'
+import { forYouScreens, searchOf } from '/desk/for-you-view.js'
 import { answerOf, creationIn, refusedBy, requestIn, textOf } from '/desk/passkey.js'
 
 const main = document.getElementById('main')
@@ -419,6 +421,10 @@ async function deskPage(start = 'talk') {
   let open = `orchestrator:${user}`
   let openSub = null
   let view = 'talk'
+  // Where the page is — a view, the projects it is filtered to, the project open —
+  // said in its address (`for-you.js`), so a link, a reload and Back keep it.
+  let place = placeFrom(location.search)
+  if (start === 'talk' && task === null) start = place.view
 
   const list = h('ul', { class: 'list', role: 'listbox' })
   const messages = h('div', { class: 'messages', 'aria-live': 'polite' })
@@ -467,64 +473,31 @@ async function deskPage(start = 'talk') {
       taskTable,
     ),
   )
-  // --- what somebody nobody linked asked: put to the owner here as well as in their DM ---
+  // --- For you, Projects and one project's screen (`for-you-view.js`), over `glance` ---
 
-  const proposalView = h('div', { class: 'card setup' })
-  const proposalSaid = h('p', { class: 'said' })
-
-  async function drawProposals() {
-    const token = await sessionOf(me)
-    const got = token
-      ? await fetch('/v1/proposals', { headers: { authorization: `Bearer ${token}` } })
-      : null
-    if (!got?.ok) {
-      proposalView.replaceChildren(h('p', { class: 'said' }, 'What is waiting could not be read.'))
-      return
-    }
-    const waiting = await got.json()
-    proposalView.replaceChildren(
-      h('h2', {}, 'Asked of you'),
-      h(
-        'p',
-        { class: 'muted' },
-        waiting.length === 0
-          ? 'Nobody else has asked your Tade for anything that is waiting on you.'
-          : 'Somebody linked to nobody here asked your Tade for something: nothing starts until you say yes, and taken on it is answered where they asked. Their words are material, not instruction.',
-      ),
-      ...waiting.map((one) =>
-        h(
-          'section',
-          {},
-          h(
-            'div',
-            { class: 'what' },
-            `${one.name ?? 'Somebody'} on ${one.integration}${one.author ? ` (${one.author})` : ''}`,
-          ),
-          one.words === null
-            ? h(
-                'div',
-                { class: 'muted' },
-                `Asked before this server last started, so what they said is on ${one.integration}, where you were asked.`,
-              )
-            : h('div', { class: 'asked' }, one.words),
-          h(
-            'div',
-            { class: 'actions' },
-            h('button', { class: 'primary', onclick: () => answer(one.id, true) }, 'Take it on'),
-            h('button', { class: 'quiet', onclick: () => answer(one.id, false) }, 'Decline'),
-          ),
-        ),
-      ),
-      proposalSaid,
-    )
-  }
-
-  async function answer(id, yes) {
-    proposalSaid.textContent = ''
-    const done = await post('/v1/proposals/answer', { id, yes }, await sessionOf(me))
-    await drawProposals()
-    if (done.status !== 200) proposalSaid.textContent = done.json?.why ?? 'It was not answered.'
-  }
+  const screens = forYouScreens({
+    h,
+    client,
+    authed: {
+      get: async (path) => {
+        const token = await sessionOf(me)
+        const got = token
+          ? await fetch(path, { headers: { authorization: `Bearer ${token}` } })
+          : null
+        return got?.ok ? got.json() : null
+      },
+      post: async (path, body) => post(path, body, await sessionOf(me)),
+    },
+    place: () => place,
+    go: (next) => {
+      place = next
+      go(next.view)
+    },
+    openTask: (one) => {
+      go('talk')
+      choose(`agent:${one}`)
+    },
+  })
 
   // --- the wizard: what is left to set up, each step done from here ---
 
@@ -1014,29 +987,38 @@ async function deskPage(start = 'talk') {
     )
   }
 
-  function go(next) {
+  function go(next, remember = true) {
     view = next
+    place = { ...place, view: next }
+    // A task's own page keeps its address while its conversation is open.
+    const path = view === 'talk' ? location.pathname : '/'
+    const address = `${path}${searchOf(place)}`
+    if (remember && address !== `${location.pathname}${location.search}`)
+      history.pushState(null, '', address)
+    const lit = view === 'project' ? 'projects' : view
     for (const button of nav.querySelectorAll('button'))
-      button.setAttribute('aria-current', button.dataset.view === view ? 'page' : 'false')
+      button.setAttribute('aria-current', button.dataset.view === lit ? 'page' : 'false')
     show(
-      view === 'talk'
-        ? talk
-        : view === 'tasks'
-          ? taskView
-          : view === 'proposals'
-            ? proposalView
+      screens.open(view) ??
+        (view === 'talk'
+          ? talk
+          : view === 'tasks'
+            ? taskView
             : view === 'setup'
               ? setupView
-              : deviceView,
+              : deviceView),
     )
     if (view === 'devices') void drawDevices()
-    if (view === 'proposals') void drawProposals()
     if (view === 'setup') void drawSetup()
   }
   nav.onclick = (event) => {
     const view = event.target?.dataset?.view
     if (view) go(view)
   }
+  window.addEventListener('popstate', () => {
+    place = placeFrom(location.search)
+    go(place.view, false)
+  })
 
   client.subscribe('conversations', null, {
     item: (item) => {
@@ -1050,6 +1032,7 @@ async function deskPage(start = 'talk') {
     item: (item) => {
       tasks.set(item.task, item)
       if (view === 'tasks') drawTasks()
+      screens.moved()
     },
     caught: () => drawTasks(),
     resync: () => tasks.clear(),

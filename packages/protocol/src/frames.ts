@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { Glance } from './glance.ts'
 import { Called, FeedBatch, FeedTaken, LaneDoing, LaneName, NODE_VERBS, ToolCall } from './node.ts'
 import { ProjectName, ProjectStanding } from './standing.ts'
 
@@ -151,6 +152,8 @@ export const CAPABILITIES = [
   'turns',
   /** It says where a project's queued work, schedules and checks stand (`look`). */
   'looks',
+  /** It says what waits on the person and how each project's queue stands (`glance`). */
+  'glances',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 const Caps = z.partialRecord(z.enum(CAPABILITIES), z.boolean())
@@ -237,6 +240,12 @@ export const ClientFrame = z.discriminatedUnion('t', [
    * `looked`, or `refused` in words. Only to a server whose welcome says `looks`.
    */
   z.strictObject({ t: z.literal('look'), id: Id, project: ProjectName }),
+  /**
+   * What waits on the person and how each project's queue stands now
+   * (`glance.ts`): answered by `glanced`, or `refused` in words. Only to a
+   * server whose welcome says `glances`.
+   */
+  z.strictObject({ t: z.literal('glance'), id: Id }),
   /**
    * One of the away view's verbs (`@tade/web`'s `verbs.ts`); `body` is that
    * verb's own strict body, with its target, `was` and `key` inside.
@@ -396,7 +405,7 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('caught'), sub: Id, at: Cursor }),
   /** The cursor was of another epoch: forget what the stream held; it starts again from its start. */
   z.strictObject({ t: z.literal('resync'), sub: Id, epoch: z.string() }),
-  /** A `sub`, `say`, `interrupt`, `look`, `open`, `prove`, `give` or `call` that was not done, and why, in words. */
+  /** A `sub`, `say`, `interrupt`, `look`, `glance`, `open`, `prove`, `give` or `call` that was not done, and why, in words. */
   z.strictObject({ t: z.literal('refused'), id: Id, why: z.string().min(1).max(300) }),
   /** A say was taken: the journal's line for it, or the first answer again. */
   z.strictObject({ t: z.literal('said'), id: Id, at: Cursor, again: z.boolean() }),
@@ -404,6 +413,8 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('interrupted'), id: Id }),
   /** Where the project a `look` named stands now. */
   z.strictObject({ t: z.literal('looked'), id: Id, standing: ProjectStanding }),
+  /** What waits on the person and how each project's queue stands, as a `glance` asked. */
+  z.strictObject({ t: z.literal('glanced'), id: Id, glance: Glance }),
   z.strictObject({
     t: z.literal('acted'),
     id: Id,

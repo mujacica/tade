@@ -179,6 +179,35 @@ form.say:focus-within { border-color: var(--ink); }
 form.say textarea { flex: 1; min-height: 40px; max-height: 30vh; resize: none; border: 0; padding: var(--s2) var(--s3); background: none; outline: none; }
 .desk .said { max-width: 760px; width: 100%; margin: var(--s1) auto 0; }
 
+/* For you, Projects and a project: the filter line, then groups of rows on lines. */
+main > .card.you { max-width: 820px; }
+.filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: var(--s3) 0 var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r); font-size: 14px; }
+.filter.only { border-color: var(--amber); background: var(--mark); font-weight: 600; }
+.filter details { margin: 0; }
+.picks { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
+.pick { display: flex; align-items: center; gap: var(--s2); margin: 0; min-height: 44px; font-weight: 400; }
+.pick input { min-height: 0; width: 18px; height: 18px; }
+.group { margin-top: var(--s5); }
+.group > h3 { font-size: 15px; font-weight: 700; padding-bottom: var(--s2); }
+.row { padding: var(--s3) 0; }
+.where { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); }
+.where .what { min-width: 0; }
+.where .n { color: var(--faint); font-family: var(--mono); font-size: 13px; }
+.where .next { font-size: 12px; font-weight: 600; padding: 0 var(--s2); border-radius: 999px; background: var(--mark); }
+button.link { min-height: 32px; padding: 0; border: 0; background: none; color: var(--dim); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; text-align: left; }
+button.link:hover { color: var(--ink); text-decoration-color: currentColor; }
+button.link.what { color: var(--ink); font-weight: 600; }
+.reason { font-size: 14px; color: var(--dim); }
+.reason .mark { font-weight: 600; color: var(--st-idle); }
+.mark-needs-you .mark { color: var(--st-need); }
+.mark-working .mark { color: var(--st-work); }
+.mark-failed .mark, .reason.mark-failed { color: var(--st-fail); }
+.mark-done .mark { color: var(--st-done); }
+pre.cmd { margin: var(--s2) 0; padding: var(--s2) var(--s3); background: var(--side); border-radius: var(--r); white-space: pre-wrap; overflow-wrap: anywhere; }
+.row > .asked { white-space: pre-wrap; border-left: 2px solid var(--line); padding-left: var(--s3); margin: var(--s2) 0; }
+.row > .actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.nothing { margin-top: var(--s4); }
+
 /* Tasks and Devices: rows on lines. */
 table { width: 100%; border-collapse: collapse; }
 td, th { text-align: left; padding: var(--s3) var(--s2); border-bottom: 1px solid var(--line); font-size: 14px; vertical-align: middle; overflow-wrap: break-word; }
@@ -208,9 +237,10 @@ td a:hover { text-decoration: underline; }
 <aside class="side">
   <div class="brand"><i aria-hidden="true"></i>Tade</div>
   <nav id="nav" hidden>
-    <button type="button" data-view="talk" aria-current="page">Conversations</button>
+    <button type="button" data-view="you" aria-current="page">For you</button>
+    <button type="button" data-view="projects">Projects</button>
+    <button type="button" data-view="talk">Conversations</button>
     <button type="button" data-view="tasks">Tasks</button>
-    <button type="button" data-view="proposals">Asked of you</button>
     <button type="button" data-view="devices">Devices</button>
     <button type="button" data-view="setup">Setup</button>
   </nav>

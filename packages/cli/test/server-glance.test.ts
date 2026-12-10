@@ -1,0 +1,180 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { AGENT_MARKS } from '@tade/core'
+import { LinkClient } from '@tade/protocol/client'
+import {
+  GLANCE_MARKS,
+  GLANCE_WORDS,
+  type Glance,
+  Glance as GlanceSchema,
+} from '@tade/protocol/glance'
+import { makeDeviceKey, signWith } from '@tade/protocol/keys'
+import { Server } from '@tade/server'
+import { NOBODY_GLANCING } from '@tade/server/glances'
+import type { Snapshot } from '@tade/web/protocol'
+import type { BoxedAgents } from '@tade/workbench/boxed'
+import { afterEach, expect, it, vi } from 'vitest'
+import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
+import {
+  STAND_IN,
+  type StandIn,
+  startStandIn,
+  writeStandInModels,
+} from '../../../test/fixtures/stand-in-model.ts'
+import { glanceOf, NOT_LOOKED_YET } from '../src/server-glance.ts'
+import { openServerTade, type ServerTade } from '../src/server-tade.ts'
+
+// The server desk's "For you" and a project's queue: what waits on the person
+// and how each queue stands on a Tade Server, as its own Tade says it over
+// `tade/1` (`glance`) — read off the away view's own projection, so the rows
+// are the ones the web Desk draws. Real: the server, its journal, `tade/1`, a
+// linked device and the server's Tade; the model is the stand-in, and nothing
+// here starts an agent.
+
+const PROJECT = 'demo'
+
+const closing: Array<() => Promise<unknown>> = []
+afterEach(async () => {
+  for (const close of closing.splice(0).reverse()) await close().catch(() => {})
+})
+
+async function until<T>(what: string, check: () => Promise<T | null>, ms = 30_000): Promise<T> {
+  const end = Date.now() + ms
+  for (;;) {
+    const found = await check()
+    if (found !== null) return found
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+}
+
+it('holds its marks to the ones the window draws', () => {
+  expect([...GLANCE_MARKS]).toEqual([...AGENT_MARKS])
+})
+
+it('says nothing before the window has looked, in words', () => {
+  expect(glanceOf(null)).toBe(NOT_LOOKED_YET)
+})
+
+it('says what waits on the person and how the queue stands, off the projection the Desk draws', async () => {
+  const repo = mkrepo()
+  repo.commit('first')
+  const home = tmp('tade-server-glance-')
+  const standIn: StandIn = await startStandIn()
+  closing.push(() => standIn.close())
+  const piDir = tmp('tade-server-glance-pi-')
+  writeStandInModels(piDir, standIn.url)
+  vi.stubEnv('PI_CODING_AGENT_DIR', piDir)
+  closing.push(async () => vi.unstubAllEnvs())
+  writeFileSync(
+    join(home, 'config.yaml'),
+    [
+      'projects:',
+      `  ${PROJECT}:`,
+      `    root: ${repo.root}`,
+      'orchestrator:',
+      `  model: ${STAND_IN.provider}/${STAND_IN.model}`,
+      '',
+    ].join('\n'),
+  )
+  const server = await Server.open({
+    home,
+    socket: false,
+    journal: { batch: { events: 64, ms: 1 } },
+    link: { port: 0 },
+  })
+  closing.push(() => server.close())
+  const boxes: BoxedAgents = {
+    start: async () => {
+      throw new Error('no agent is started here')
+    },
+    stop: async () => true,
+  }
+
+  const key = makeDeviceKey()
+  const device = await server.linked!.enrol(server.owner, {
+    key: key.publicKey,
+    label: 'the desk',
+    kind: 'browser',
+  })
+  const desk = new LinkClient({
+    url: `http://127.0.0.1:${server.port}`,
+    device: device.id,
+    sign: (text) => signWith(key.privateKey, text),
+  })
+  closing.push(() => desk.close())
+  desk.connect()
+  await desk.ready()
+  expect(desk.welcome?.caps.glances).toBe(true)
+  // Before its Tade runs, nothing can be said: in words, never "nothing needs you".
+  await expect(desk.glance()).rejects.toThrow(NOBODY_GLANCING)
+
+  const tade: ServerTade = await openServerTade({ server, agents: boxes, trouble: () => {} })
+  closing.push(() => tade.close())
+  // Queued work set aside, so nothing starts it: held work, for the person.
+  await tade.client.createTask({
+    project: PROJECT,
+    slug: 'later',
+    intent: 'later',
+    start: { after: [], prompt: 'Look at the refunds.', touches: [] },
+    parked: true,
+  })
+  const glanced: Glance = await until('the parked work', async () => {
+    await tade.heart.live?.refresh()
+    const glance = await desk.glance()
+    return glance.queue.some((one) => one.task === `${PROJECT}/later`) ? glance : null
+  })
+  // Every row is the schema's, read by the socket, and the project is said with its counts.
+  expect(GlanceSchema.parse(glanced)).toEqual(glanced)
+  expect(glanced.projects).toEqual([
+    expect.objectContaining({ name: PROJECT, open: true, paused: null }),
+  ])
+  // The queue's own state, never a word of the page's: set aside, so `parked`.
+  expect(glanced.queue).toEqual([
+    {
+      task: `${PROJECT}/later`,
+      project: PROJECT,
+      state: { kind: 'paused', all: false, parked: true },
+      order: null,
+      place: expect.any(Number),
+      waitsOn: [],
+    },
+  ])
+  const own = tade.heart.away.own()
+  expect(own).not.toBeNull()
+  const parked = glanced.tasks.find((one) => one.task === `${PROJECT}/later`)
+  // The task's revision is the one the away view's verbs compare `was` against.
+  expect(parked?.rev).toBe(tade.heart.away.taskRevOf(`${PROJECT}/later`))
+  expect(parked?.parked).toBe(true)
+
+  // A command waiting on the person goes first, cleaned as the away view
+  // cleans it and cut to what one glance carries, with the rest counted.
+  const snapshot = own as Snapshot
+  const row = snapshot.tasks.find((one) => one.id === `${PROJECT}/later`)!
+  const long = 'x'.repeat(GLANCE_WORDS + 10)
+  const asking = {
+    ...row,
+    id: `${PROJECT}/asks`,
+    name: 'asks',
+    parked: false,
+    mark: 'needs-you' as const,
+    wantsYou: true,
+    approval: {
+      id: 'ap1',
+      tool: 'bash',
+      since: '2026-12-10T07:00:00.000Z',
+      command: { text: long, notShown: 5 },
+    },
+  }
+  const finished = { ...row, id: `${PROJECT}/over`, name: 'over', finished: true }
+  const said = glanceOf({ ...snapshot, tasks: [row, finished, asking] }) as Glance
+  expect(said.tasks.map((one) => one.task)).toEqual([`${PROJECT}/asks`, `${PROJECT}/later`])
+  expect(said.tasks[0]?.approval).toEqual({
+    id: 'ap1',
+    tool: 'bash',
+    since: '2026-12-10T07:00:00.000Z',
+    command: 'x'.repeat(GLANCE_WORDS),
+    notShown: 15,
+  })
+  expect(GlanceSchema.parse(said)).toEqual(said)
+})

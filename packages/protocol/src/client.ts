@@ -10,6 +10,7 @@ import type {
   ServerFrame,
   Session,
 } from './frames.ts'
+import type { Glance } from './glance.ts'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, NodeVerb, ToolCall } from './node.ts'
 import type { ProjectStanding } from './standing.ts'
 
@@ -56,6 +57,9 @@ export const NO_TURNS = 'this server says no turns of its orchestrator, so it st
 /** Why a project's queued work, schedules and checks are not asked where a server says none. */
 export const NO_LOOKS =
   'this server does not say where a project’s queued work, schedules and checks stand'
+
+/** Why a server is not asked what waits on the person: its welcome does not say `glances`. */
+export const NO_GLANCES = 'this server does not say what waits on you or how its queues stand'
 
 /** The constructor of a WebSocket, as the platform has it. */
 export type SocketMaker = new (url: string) => WebSocket
@@ -341,6 +345,22 @@ export class LinkClient {
     if (answer.t === 'looked') return answer.standing
     if (answer.t === 'refused') throw new Error(answer.why)
     throw new Error(`the server answered a look with ${answer.t}`)
+  }
+
+  /**
+   * What waits on the person and how each project's queue stands on the
+   * server (`glance.ts`), each task with the revision its verbs echo. Rejects
+   * with why where it does not say, and without asking a server whose welcome
+   * does not say `glances`.
+   */
+  async glance(): Promise<Glance> {
+    const welcome = this.welcomed
+    if (welcome !== null && welcome.caps.glances !== true)
+      throw new Error(welcome.why.glances ?? NO_GLANCES)
+    const answer = await this.request({ t: 'glance', id: this.id('g') })
+    if (answer.t === 'glanced') return answer.glance
+    if (answer.t === 'refused') throw new Error(answer.why)
+    throw new Error(`the server answered a glance with ${answer.t}`)
   }
 
   /**
@@ -776,6 +796,7 @@ export class LinkClient {
       case 'said':
       case 'interrupted':
       case 'looked':
+      case 'glanced':
       case 'acted':
       case 'challenge':
         this.answered(frame.id, frame)

@@ -49,6 +49,9 @@ const DESK_DIR = join(dirname(fileURLToPath(import.meta.url)), 'desk')
 
 const require = createRequire(import.meta.url)
 
+/** The desk's modules beside `desk.js`: For you, Projects and a project's screen. */
+const DESK_MODULES = new Set(['for-you.js', 'for-you-view.js'])
+
 /** The fonts `desk.html` names, and the only files under `/desk/fonts/`. */
 const DESK_FONTS = new Set([
   'schibsted-grotesk-latin-wght-normal.woff2',
@@ -432,8 +435,12 @@ export class Desk {
       res.end(html)
       return true
     }
-    if (path === '/desk/desk.js') {
-      script(res, await readFile(join(DESK_DIR, 'desk.js'), 'utf8'))
+    if (
+      path === '/desk/desk.js' ||
+      (path.startsWith('/desk/') && DESK_MODULES.has(path.slice('/desk/'.length)))
+    ) {
+      // The desk's own modules, by name, never a path a browser chose.
+      script(res, await readFile(join(DESK_DIR, path.slice('/desk/'.length)), 'utf8'))
       return true
     }
     if (path === '/desk/passkey.js') {
@@ -441,6 +448,15 @@ export class Desk {
       script(
         res,
         await readFile(join(dirname(require.resolve('@tade/web')), 'assets', 'passkey.js'), 'utf8'),
+      )
+      return true
+    }
+    if (path === '/desk/glyphs.js') {
+      // The away view's own words for a state — the queue's are `describeQueueState`'s,
+      // held to it by `glyphs.test.ts` — so the desk draws none of its own.
+      script(
+        res,
+        await readFile(join(dirname(require.resolve('@tade/web')), 'assets', 'glyphs.js'), 'utf8'),
       )
       return true
     }

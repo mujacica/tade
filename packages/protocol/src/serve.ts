@@ -3,7 +3,7 @@ import type { Server as HttpServer, IncomingMessage, ServerResponse } from 'node
 import { createServer } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { type WebSocket, WebSocketServer } from 'ws'
-import { NO_LOOKS, NO_TURNS, SESSION_REFUSED } from './client.ts'
+import { NO_GLANCES, NO_LOOKS, NO_TURNS, SESSION_REFUSED } from './client.ts'
 import {
   BYE_CODE,
   type Bye,
@@ -30,6 +30,7 @@ import {
   sessionProof,
   streamOf,
 } from './frames.ts'
+import type { Glance } from './glance.ts'
 import { fingerprintOf, publicKeyOf, signedBy } from './keys.ts'
 import {
   ATTACH_MS,
@@ -128,7 +129,7 @@ export interface NodeSession {
 export const NO_PROOFS =
   'this server sets no passkey ceremony for an act, so one that asks for the passkey on the press is not done here'
 
-export { NO_LOOKS, NO_TURNS }
+export { NO_GLANCES, NO_LOOKS, NO_TURNS }
 
 /** What a backend says it lacks, by capability. */
 const caps = (backend: LinkBackend): Partial<Record<Capability, string>> => backend.capabilities.why
@@ -156,6 +157,8 @@ export interface BackendCapabilities {
   turns?: boolean
   /** Whether it says where a project's queued work, schedules and checks stand (`LinkBackend.look`). */
   looks?: boolean
+  /** Whether it says what waits on the person and how each project's queue stands (`LinkBackend.glance`). */
+  glances?: boolean
   /** A sentence for each it lacks (R3). */
   why: Partial<Record<Capability, string>>
 }
@@ -203,6 +206,13 @@ export interface LinkBackend {
    * answers (`fitStanding`).
    */
   look?(asker: Asker, project: string): Promise<ProjectStanding | string>
+  /**
+   * What waits on this user and how each of their projects' queues stands —
+   * every unfinished task and queued piece, each with the revision its verbs
+   * echo — or why not, in words. Only where `capabilities.glances`; cut to fit
+   * a frame by whoever answers (`fitGlance`).
+   */
+  glance?(asker: Asker): Promise<Glance | string>
   /**
    * Run one verb. `proof` is the person's passkey for exactly this act, where
    * its verb asks for one: a backend runs such a verb only with it, held to the
@@ -747,6 +757,7 @@ class Peer {
         node: this.isNode,
         turns: caps.turns === true && this.backend.interrupt !== undefined,
         looks: caps.looks === true && this.backend.look !== undefined,
+        glances: caps.glances === true && this.backend.glance !== undefined,
       },
       why: {
         ...(this.isNode
@@ -898,6 +909,18 @@ class Peer {
         if (typeof looked === 'string')
           return this.out({ t: 'refused', id: frame.id, why: looked.slice(0, 300) || 'not said' })
         return this.out({ t: 'looked', id: frame.id, standing: looked })
+      }
+      case 'glance': {
+        if (!this.backend.capabilities.glances || !this.backend.glance)
+          return this.out({
+            t: 'refused',
+            id: frame.id,
+            why: caps(this.backend).glances ?? NO_GLANCES,
+          })
+        const glanced = await this.backend.glance(this.asker)
+        if (typeof glanced === 'string')
+          return this.out({ t: 'refused', id: frame.id, why: glanced.slice(0, 300) || 'not said' })
+        return this.out({ t: 'glanced', id: frame.id, glance: glanced })
       }
       case 'act': {
         if (!this.backend.capabilities.acts)

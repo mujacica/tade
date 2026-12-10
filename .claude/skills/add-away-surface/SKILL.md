@@ -1163,8 +1163,15 @@ first.** What breaks quietly:
   schedule's change is on no task's line; a project it no longer answers for is absent, never empty.
   Its checks are drawn on an agent's ACTIONS tab there (`RemoteProject.checks`, `side.ts`
   `checksPage`) with Run all, and its branch and commits said not sent (`ActionsView.unsaid`), never none.
-- **`turns` and `looks` are capabilities in the welcome**, and a client sends neither frame to a
-  server that does not say it — an older one ends the socket on a frame it cannot parse.
+- **What waits on the person and how each queue stands is asked too** (`glance` → `glanced`,
+  `protocol/src/glance.ts`): the away view's own projection of the server's Tade (`Away.own`), mapped
+  by `cli/src/server-glance.ts` — unfinished tasks most-wanted first, each with its `taskRev`, a
+  command as `commandOut` cleaned it, the queue's own state — held per user (`server/src/glances.ts`)
+  and cut to a frame by `fitGlance`, which counts what it cut. The server desk's For you, Projects
+  and a project's screen draw it (`desk/for-you.js`, pure; `for-you-view.js`), asking again on a
+  `tasks` line; the port's order is in the `the-server-desk-has-the-desk-s-look-but` document.
+- **`turns`, `looks` and `glances` are capabilities in the welcome**, and a client sends none of
+  those frames to a server that does not say it — an older one ends the socket on a frame it cannot parse.
 - **A verb with `proof` runs only with the person's press for exactly that act** (`prove` →
   `challenge`, then `act` with `proof`; the server's `proving.ts` over the desk's passkeys, always
   asked — the listener cannot tell the tunnel from this machine). A device that holds no passkey

@@ -89,6 +89,13 @@ export interface ServerUnderTest {
    */
   standing?(): Promise<string>
   /**
+   * A task of the person's that waits on them, as the server says it: its id,
+   * once something of theirs is up. Absent on a server that says nothing of
+   * what waits on the person, which must then refuse a `glance` in words
+   * rather than end the socket.
+   */
+  waiting?(): Promise<string>
+  /**
    * The acts this server asks the person's passkey for on the very press, and
    * the person pressing it. Absent on a server that sets no ceremonies, which
    * must then refuse a `prove` in words.
@@ -651,6 +658,27 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect((await raw.next('refused', (frame) => frame.id === 'l3')).why).toBeTruthy()
     })
 
+    it('says what waits on you, each task with the revision its verbs echo', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      if (!server.waiting) {
+        expect(welcome.caps.glances).not.toBe(true)
+        raw.send({ t: 'glance', id: 'g1' })
+        expect((await raw.next('refused', (frame) => frame.id === 'g1')).why).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.glances).toBe(true)
+      const task = await server.waiting()
+      raw.send({ t: 'glance', id: 'g2' })
+      // Read against the schema by the socket: every row carries its revision.
+      const glanced = await raw.next('glanced', (frame) => frame.id === 'g2')
+      const row = glanced.glance.tasks.find((one) => one.task === task)
+      expect(row?.wantsYou || row?.question || row?.approval !== null).toBe(true)
+      expect(row?.rev).toBeTruthy()
+      expect(glanced.glance.projects.map((one) => one.name)).toContain(row?.project)
+    })
+
     it('runs an act once per key, and refuses a stale `was` by its target', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -1050,6 +1078,7 @@ export type ClientUnderTest = Pick<
   | 'say'
   | 'interrupt'
   | 'look'
+  | 'glance'
   | 'act'
   | 'prove'
   | 'actPressedAt'
@@ -1243,6 +1272,49 @@ export function clientConformance(name: string, make: ClientMaker): void {
         queued: [{ task: 'demo/next', rev: 'w1' }],
       })
       await expect(client.look('elsewhere')).rejects.toThrow(/no project/)
+    })
+
+    it('asks what waits on the person, and says why where it is not said', async () => {
+      await linked()
+      server.backend.glanced = null
+      await expect(client.glance()).rejects.toThrow(/nothing is running/)
+      server.backend.glanced = {
+        projects: [
+          {
+            name: 'demo',
+            open: true,
+            tasks: 1,
+            wantsYou: 1,
+            working: 0,
+            queued: 0,
+            limit: null,
+            paused: null,
+          },
+        ],
+        projectsMore: 0,
+        tasks: [
+          {
+            task: 'demo/asks',
+            project: 'demo',
+            title: null,
+            mark: 'needs-you',
+            reason: 'asked a question',
+            wantsYou: true,
+            question: true,
+            stalled: false,
+            parked: false,
+            checks: 'unknown',
+            approval: null,
+            asked: null,
+            movedAt: null,
+            rev: 'r1',
+          },
+        ],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+      }
+      expect(await client.glance()).toMatchObject({ tasks: [{ task: 'demo/asks', rev: 'r1' }] })
     })
 
     it('acts, and a repeat of the key is the first answer', async () => {

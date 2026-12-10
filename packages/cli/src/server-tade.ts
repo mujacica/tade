@@ -20,6 +20,7 @@ import type { BoxedAgents, BoxedDoing } from '@tade/workbench/boxed'
 import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
 import { asTheApp } from './server-github.ts'
+import { glanceOf } from './server-glance.ts'
 import { reviewOfTask } from './server-reviews.ts'
 import { standingOf } from './server-standing.ts'
 
@@ -377,6 +378,9 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // and checks, each with the `was` those verbs compare — asked by `look`.
     const standing = heart.away.standingDoors()
     const unlooked = server.looks.hold(user, (project) => standingOf(standing, project))
+    // And what waits on the person and how each queue stands — the Desk's
+    // "For you" and a project's queue — off the away view's own projection.
+    const unglanced = server.glances.hold(user, async () => glanceOf(heart.away.own()))
     // The doorbells (§8.6): a Sentry issue or Seer's finding — or an intake
     // source's delivery — wakes this Tade's matching watches, whose looks read
     // the source themselves and park what they find for its orchestrator.
@@ -420,6 +424,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         await turns.release()
         unheld()
         unlooked()
+        unglanced()
         unrung()
         unreviewed()
         untasked()

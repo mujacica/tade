@@ -1,0 +1,62 @@
+// The server desk's `desk/for-you.js`, as its test reads it: a browser module
+// has no types of its own, so they are said here, as the web Desk's tests do.
+
+declare module '*/desk/for-you.js' {
+  import type { Glance, GlanceProject, GlanceQueued, GlanceTask } from '@tade/protocol/glance'
+
+  export interface Place {
+    view: string
+    only: string[]
+    project: string | null
+  }
+  export interface Proposal {
+    id: string
+    integration: string
+    name: string | null
+    author: string | null
+    words: string | null
+  }
+  export interface Row {
+    key: string
+    group: string
+    kind: 'task' | 'queued' | 'proposal'
+    project: string | null
+    task?: GlanceTask
+    queued?: GlanceQueued
+    proposal?: Proposal
+  }
+  export const FOR_YOU: { key: string; word: string }[]
+  export const VIEWS: string[]
+  export function placeFrom(search: string): Place
+  export function searchOf(place: Place): string
+  export function inFilter(only: string[], project: string | null): boolean
+  export function nameOf(task: string): string
+  export function asksOf(task: GlanceTask): boolean
+  export function shownWhole(approval: GlanceTask['approval']): boolean
+  export function forYouOf(
+    glance: Glance | null,
+    proposals: Proposal[],
+    only: string[],
+  ): {
+    sections: { key: string; word: string; rows: Row[] }[]
+    count: number
+    outside: number
+  }
+  export function projectsOf(
+    glance: Glance | null,
+    only: string[],
+  ): { projects: GlanceProject[]; outside: number }
+  export function projectScreenOf(
+    glance: Glance | null,
+    name: string | null,
+  ): {
+    project: GlanceProject
+    asks: GlanceTask[]
+    working: GlanceTask[]
+    stuck: GlanceTask[]
+    queue: GlanceQueued[]
+    next: string | null
+    blocked: GlanceQueued | null
+    held: (GlanceQueued | GlanceTask)[]
+  } | null
+}

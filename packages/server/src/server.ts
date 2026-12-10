@@ -31,6 +31,7 @@ import { ServerActs, type Standing } from './acting.ts'
 import { Api, type HeldTasks } from './api.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
 import { Desk } from './desk.ts'
+import { Glances } from './glances.ts'
 import {
   ensurePeople,
   ensureServerFile,
@@ -150,6 +151,8 @@ export class Server {
   readonly surfaces: Surfaces
   /** Each user's projects' queued work, schedules and checks, as their Tade reads them. */
   readonly looks = new Looks()
+  /** What waits on each user and how their queues stand, as their Tade reads it. */
+  readonly glances = new Glances()
   /** Where its own work is timed; nowhere unless `tade server run` said. */
   readonly report: Reporter
   private people: People
@@ -464,6 +467,7 @@ export class Server {
       conversations: this.conversations,
       turns: this.turns,
       looks: this.looks,
+      glances: this.glances,
       acts,
       ...(opts.lanes ? { lanes: opts.lanes } : {}),
       nodes: this.nodes,

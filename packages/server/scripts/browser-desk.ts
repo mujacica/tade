@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Forge } from '@tade/forges-core'
 import { LinkClient } from '@tade/protocol/client'
+import type { Glance } from '@tade/protocol/glance'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
 import { exitFor, type Finding, said, worstOf } from '../../web/test/browser-plan.ts'
@@ -16,7 +17,9 @@ import { Server } from '../src/server.ts'
 // device key made by WebCrypto and kept in IndexedDB — the desk again after a
 // reload with nothing asked, something said and read back over `tade/1`, a
 // device's code approved at `/link`, one act pressed at `/prove`, that
-// device revoked under Devices, and the Setup tab: its steps read, Jev,
+// device revoked under Devices, For you — what asks the person, what failed
+// and what is set aside, filtered by project in the address, a Deny pressed
+// and a project's queue in order — and the Setup tab: its steps read, Jev,
 // Sentry and a model key each kept with the passkey pressed once for that
 // write, a key the provider refused said and not kept, and a GitHub App made
 // through GitHub's two return pages (`/setup/github/made`, then
@@ -37,14 +40,24 @@ import { Server } from '../src/server.ts'
 //
 //   TADE_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs \
 //   TADE_BROWSER=/path/to/chrome node packages/server/scripts/browser-desk.ts
+//
+// With `TADE_SHOTS=<folder>` it also puts pictures of For you and a project's
+// screen there, at a desk's size and a phone's, to be looked at.
 
 const PLAYWRIGHT = process.env.TADE_PLAYWRIGHT ?? 'playwright'
+/** A folder to put pictures of For you and a project's screen in, at a desk and a phone's size. */
+const SHOTS = process.env.TADE_SHOTS
 const WAIT = 10_000
 
 // The browser's own shapes, as far as this uses them.
 interface Page {
   goto(url: string): Promise<unknown>
   reload(): Promise<unknown>
+  goBack(): Promise<unknown>
+  url(): string
+  check(selector: string): Promise<void>
+  screenshot(opts: { path: string; fullPage?: boolean }): Promise<unknown>
+  setViewportSize(size: { width: number; height: number }): Promise<void>
   click(selector: string): Promise<void>
   selectOption(selector: string, value: string): Promise<unknown>
   fill(selector: string, value: string): Promise<void>
@@ -187,6 +200,113 @@ const providerStandIn = (async (_input: string | URL, init?: RequestInit) => {
   return new Response('{}', { status: key?.endsWith('GOOD') ? 200 : 401 })
 }) as typeof fetch
 
+/** The screen as it is, at a desk's size and a phone's, into `TADE_SHOTS`. */
+async function pictures(page: Page, name: string): Promise<void> {
+  for (const [size, width, height] of [
+    ['desk', 1440, 900],
+    ['phone', 390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await page.screenshot({ path: join(SHOTS ?? '.', `${name}-${size}.png`), fullPage: true })
+  }
+  await page.setViewportSize({ width: 1280, height: 720 })
+}
+
+/** What the person's Tade says waits on them, as `glance` would carry it. */
+const glanced: Glance = {
+  projects: [
+    {
+      name: 'pay',
+      open: true,
+      tasks: 4,
+      wantsYou: 1,
+      working: 0,
+      queued: 3,
+      limit: 1,
+      paused: null,
+    },
+    {
+      name: 'web',
+      open: true,
+      tasks: 1,
+      wantsYou: 0,
+      working: 0,
+      queued: 0,
+      limit: null,
+      paused: null,
+    },
+  ],
+  projectsMore: 0,
+  tasks: [
+    {
+      task: 'pay/refunds',
+      project: 'pay',
+      title: 'Refunds',
+      mark: 'needs-you',
+      reason: 'a command waits on your yes',
+      wantsYou: true,
+      question: false,
+      stalled: false,
+      parked: false,
+      checks: 'unknown',
+      approval: {
+        id: 'ap-1',
+        tool: 'bash',
+        since: '2026-12-10T07:00:00.000Z',
+        command: 'rm -rf ./build',
+        notShown: 0,
+      },
+      asked: null,
+      movedAt: null,
+      rev: 'r1',
+    },
+    {
+      task: 'web/flaky',
+      project: 'web',
+      title: null,
+      mark: 'failed',
+      reason: 'its agent ended with an error',
+      wantsYou: false,
+      question: false,
+      stalled: false,
+      parked: false,
+      checks: 'fail',
+      approval: null,
+      asked: null,
+      movedAt: null,
+      rev: 'r2',
+    },
+  ],
+  tasksMore: 0,
+  queue: [
+    {
+      task: 'pay/later',
+      project: 'pay',
+      state: { kind: 'ready' },
+      order: null,
+      place: 0,
+      waitsOn: [],
+    },
+    {
+      task: 'pay/after',
+      project: 'pay',
+      state: { kind: 'waiting', on: ['later'] },
+      order: null,
+      place: 1,
+      waitsOn: [{ task: 'pay/later', why: null }],
+    },
+    {
+      task: 'pay/aside',
+      project: 'pay',
+      state: { kind: 'paused', all: false, parked: true },
+      order: null,
+      place: 2,
+      waitsOn: [],
+    },
+  ],
+  queueMore: 0,
+}
+
 /** A port nobody holds, so the server's origin can be said before it listens. */
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -259,8 +379,8 @@ async function main(): Promise<void> {
       await page.goto(`${origin}/`)
       await page.click('text=Sign in with my passkey')
       await linked()
-      await shows('Your Tade')
-      return 'signed in with the passkey; this browser’s key kept and its stream open'
+      await page.waitForSelector('h2:has-text("For you")', { timeout: WAIT })
+      return 'signed in with the passkey onto For you; this browser’s key kept and its stream open'
     })
 
     await step('comes back', async () => {
@@ -271,7 +391,70 @@ async function main(): Promise<void> {
       return 'reloaded and linked again by signing, with nothing asked'
     })
 
+    await step('for you', async () => {
+      // Before the server's own Tade runs, nothing is said of what waits: in words, never "nothing".
+      await shows('your Tade on the server is not running')
+      // The person's Tade, as `glance` reads it: a command waiting in pay, a
+      // failed task in web, and pay's queue — one next, one after it, one set aside.
+      server.glances.hold(server.owner, async () => glanced)
+      await page.reload()
+      await linked()
+      await page.waitForSelector('[data-group="asks"] [data-task="pay/refunds"]', { timeout: WAIT })
+      await page.waitForSelector('[data-task="pay/refunds"] pre:has-text("rm -rf ./build")', {
+        timeout: WAIT,
+      })
+      await page.waitForSelector('[data-group="stuck"] [data-task="web/flaky"]', { timeout: WAIT })
+      await page.waitForSelector('[data-group="held"] [data-task="pay/aside"]:has-text("parked")', {
+        timeout: WAIT,
+      })
+      return 'what asks you, what failed and what is set aside, each in its group with its project'
+    })
+
+    await step('filter', async () => {
+      await page.click('.filter summary')
+      await page.check('.pick:has-text("web") input')
+      await page.waitForSelector('.filter.only:has-text("Only web")', { timeout: WAIT })
+      if (!page.url().includes('p=web')) throw new Error(`the address says ${page.url()}`)
+      await shows('2 more need you outside this filter')
+      await page.waitForSelector('[data-task="pay/refunds"]', { state: 'detached', timeout: WAIT })
+      await page.reload()
+      await linked()
+      await page.waitForSelector('.filter.only:has-text("Only web")', { timeout: WAIT })
+      await page.click('.filter >> text=Clear')
+      await page.waitForSelector('[data-task="pay/refunds"]', { timeout: WAIT })
+      return 'filtered to web in the address, what is outside counted, kept across a reload, cleared'
+    })
+
+    await step('denies', async () => {
+      await page.click('[data-task="pay/refunds"] >> text=Deny')
+      await page.waitForSelector('.you .said:has-text("server")', { timeout: WAIT })
+      return 'Deny pressed, and the server’s own words for what came of it drawn'
+    })
+
+    await step('project', async () => {
+      await page.click('[data-task="pay/refunds"] >> button.link:has-text("pay")')
+      await page.waitForSelector('h2:has-text("pay")', { timeout: WAIT })
+      await page.waitForSelector('[data-group="queue"] [data-task="pay/later"] .next', {
+        timeout: WAIT,
+      })
+      await page.waitForSelector(
+        '[data-group="queue"] [data-task="pay/after"]:has-text("after later")',
+        {
+          timeout: WAIT,
+        },
+      )
+      await page.waitForSelector('[data-group="held"] [data-task="pay/aside"]', { timeout: WAIT })
+      await shows('your Tade on the server is not running, so nothing can be said of a project')
+      if (SHOTS) await pictures(page, 'project')
+      await page.goBack()
+      await page.waitForSelector('h2:has-text("For you")', { timeout: WAIT })
+      if (SHOTS) await pictures(page, 'for-you')
+      return 'pay’s screen: its queue in order with the next marked and why the rest waits, what is set aside, Back to For you'
+    })
+
     await step('says', async () => {
+      await page.click('button[data-view="talk"]')
+      await shows('Your Tade')
       const words = 'hello from the browser harness'
       await page.fill('textarea', words)
       await page.keyboard.press('Enter')

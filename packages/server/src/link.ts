@@ -11,6 +11,7 @@ import {
   type StreamOf,
   TURN_TYPE,
 } from '@tade/protocol/frames'
+import type { Glance } from '@tade/protocol/glance'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from '@tade/protocol/node'
 import type {
   Asker,
@@ -24,6 +25,7 @@ import type {
 import type { ProjectStanding } from '@tade/protocol/standing'
 import type { ServerActs } from './acting.ts'
 import { CONVERSATION_TYPES, type Conversations, conversationOf, partsOf } from './conversations.ts'
+import { type Glances, NOBODY_GLANCING } from './glances.ts'
 import { type Looks, NOBODY_LOOKING } from './looks.ts'
 import { NO_NODE, type Nodes } from './nodes.ts'
 import type { Proving } from './proving.ts'
@@ -153,6 +155,8 @@ export interface ServerBackendOptions {
   turns?: Turns
   /** Each user's projects' queued work, schedules and checks, as their Tade reads them (`looks.ts`). */
   looks?: Looks
+  /** What waits on each user and how their queues stand, as their Tade reads it (`glances.ts`). */
+  glances?: Glances
   noted?: LinkBackend['noted']
   /**
    * Hold a batch of a node's journal (`Server.take`): what a node gives over
@@ -185,6 +189,7 @@ export class ServerBackend implements LinkBackend {
       proofs: this.opts.proving !== undefined,
       turns: this.opts.turns !== undefined,
       looks: this.opts.looks !== undefined,
+      glances: this.opts.glances !== undefined,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
     }
   }
@@ -309,6 +314,11 @@ export class ServerBackend implements LinkBackend {
   async look(asker: Asker, project: string): Promise<ProjectStanding | string> {
     if (!this.opts.looks) return NOBODY_LOOKING
     return this.opts.looks.look(asker.user, project)
+  }
+
+  async glance(asker: Asker): Promise<Glance | string> {
+    if (!this.opts.glances) return NOBODY_GLANCING
+    return this.opts.glances.glance(asker.user)
   }
 
   act(asker: Asker, verb: string, body: unknown, proof?: Proof) {

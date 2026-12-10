@@ -8,6 +8,7 @@ import {
   type StreamOf,
   TURN_TYPE,
 } from './frames.ts'
+import type { Glance } from './glance.ts'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from './node.ts'
 import {
   type Asker,
@@ -79,10 +80,13 @@ export class ScriptedBackend implements LinkBackend {
     proofs: true,
     turns: true,
     looks: true,
+    glances: true,
     why: {},
   }
   /** Where each project stands past its tasks, as a test sets it: what `look` answers. */
   readonly standings = new Map<string, ProjectStanding>()
+  /** What waits on the person, as a test sets it: what `glance` answers. Null is a Tade not running. */
+  glanced: Glance | null = null
   /** The nodes linked in now, by device: what a test asks of each. */
   readonly nodes = new Map<string, NodeSession>()
   private epochId = randomBytes(6).toString('hex')
@@ -265,6 +269,10 @@ export class ScriptedBackend implements LinkBackend {
   /** The turn begun at `turn` stopped, where it is the one in flight in this user's conversation. */
   async look(_asker: Asker, project: string): Promise<ProjectStanding | string> {
     return this.standings.get(project) ?? `there is no project called ${project} here`
+  }
+
+  async glance(_asker: Asker): Promise<Glance | string> {
+    return this.glanced ?? 'nothing is running here that could say what waits on you'
   }
 
   async interrupt(

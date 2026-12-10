@@ -236,6 +236,46 @@ serverConformance('Tade Server', async () => {
       )
       return 'pay'
     },
+    // The person's Tade, saying what waits on them: one task in pay asks a question.
+    waiting: async () => {
+      server.glances.hold('u_1', async () => ({
+        projects: [
+          {
+            name: 'pay',
+            open: true,
+            tasks: 1,
+            wantsYou: 1,
+            working: 0,
+            queued: 0,
+            limit: null,
+            paused: null,
+          },
+        ],
+        projectsMore: 0,
+        tasks: [
+          {
+            task: 'pay/refunds',
+            project: 'pay',
+            title: 'Refunds',
+            mark: 'needs-you',
+            reason: 'asked a question',
+            wantsYou: true,
+            question: true,
+            stalled: false,
+            parked: false,
+            checks: 'unknown',
+            approval: null,
+            asked: null,
+            movedAt: null,
+            rev: 't1',
+          },
+        ],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+      }))
+      return 'pay/refunds'
+    },
     node: (device) => server.nodes.of(device),
     agentTools: {
       answerWith: (answer) => {

@@ -1,0 +1,546 @@
+// The server desk's For you, Projects and one project's screen, drawn: what
+// `for-you.js` sorts, in the approved Desk's look (`desk.html`'s classes).
+// The data is the server's own Tade's (`client.glance()`, `client.look()`) and
+// the proposals somebody nobody linked made (`/v1/proposals`); what may be
+// pressed is the away view's own verbs over `tade/1` (`answer`), and a
+// refusal is drawn in the server's own words.
+//
+// Read again when it is opened, when a line about a task arrives on the
+// `tasks` stream (`moved`, gathered for `SETTLE_MS`), and after a press —
+// never on a clock of its own.
+
+import { newKey } from '/desk/client.js'
+import {
+  forYouOf,
+  inFilter,
+  nameOf,
+  projectScreenOf,
+  projectsOf,
+  searchOf,
+  shownWhole,
+} from '/desk/for-you.js'
+import { queueSaid } from '/desk/glyphs.js'
+
+/** How long the page waits for task lines to stop arriving before it asks again. */
+const SETTLE_MS = 400
+
+/** What a mark is called: a shape is never the only statement of a state. */
+const MARK_WORDS = {
+  working: 'working',
+  idle: 'idle',
+  'needs-you': 'needs you',
+  failed: 'failed',
+  done: 'finished',
+  stopped: 'not running',
+  parked: 'set aside',
+}
+
+/** Put children in an element, leaving out what is not there (`replaceChildren` would write "null"). */
+const fill = (element, ...children) =>
+  element.replaceChildren(
+    ...children.filter((one) => one !== null && one !== undefined && one !== false),
+  )
+
+/** A moment the server wrote, in this browser's own words for it. */
+const clock = (at) => {
+  const when = new Date(at)
+  return Number.isNaN(when.getTime())
+    ? at
+    : when.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+/**
+ * The three screens, over one glance kept between them. `h` makes an element
+ * (text is always text), `client` is the page's `LinkClient`, `authed` reads
+ * and posts the desk's own routes with a session, `place` is where the page is
+ * and `go(place)` moves it, and `openTask(task)` opens a task's conversation.
+ */
+export function forYouScreens({ h, client, authed, place, go, openTask }) {
+  let glance = null
+  let glanceSaid = null
+  let proposals = []
+  let proposalsSaid = null
+  let standing = null
+  let standingSaid = null
+  let shown = null
+  let settle = null
+  const said = h('p', { class: 'said', role: 'status' })
+  const you = h('div', { class: 'card you' })
+  const projects = h('div', { class: 'card you' })
+  const project = h('div', { class: 'card you' })
+
+  async function read() {
+    try {
+      glance = await client.glance()
+      glanceSaid = null
+    } catch (error) {
+      glance = null
+      glanceSaid = error.message
+    }
+    const asked = await authed.get('/v1/proposals')
+    proposals = asked ?? []
+    proposalsSaid = asked === null ? 'What others asked of you could not be read.' : null
+    if (shown === 'project' && place().project) {
+      try {
+        standing = await client.look(place().project)
+        standingSaid = null
+      } catch (error) {
+        standing = null
+        standingSaid = error.message
+      }
+    }
+    draw()
+  }
+
+  /** The filter line: which projects, said plainly, and how to change it. */
+  function filterLine(counted) {
+    const at = place()
+    const names = (glance?.projects ?? []).map((one) => one.name)
+    const box = h(
+      'details',
+      { class: 'filter-pick' },
+      h('summary', {}, 'Projects'),
+      h(
+        'div',
+        { class: 'picks' },
+        ...names.map((name) =>
+          h(
+            'label',
+            { class: 'pick' },
+            h('input', {
+              type: 'checkbox',
+              checked: at.only.includes(name),
+              onchange: (event) => {
+                const only = event.target.checked
+                  ? [...at.only, name]
+                  : at.only.filter((one) => one !== name)
+                go({ ...place(), only })
+              },
+            }),
+            name,
+          ),
+        ),
+        names.length === 0 ? h('span', { class: 'muted' }, 'No projects said yet.') : null,
+      ),
+    )
+    return h(
+      'div',
+      { class: at.only.length > 0 ? 'filter only' : 'filter' },
+      h('span', {}, at.only.length > 0 ? `Only ${at.only.join(', ')}` : 'All projects'),
+      counted ? h('span', { class: 'muted' }, counted) : null,
+      box,
+      at.only.length > 0
+        ? h('button', { class: 'quiet', onclick: () => go({ ...place(), only: [] }) }, 'Clear')
+        : null,
+    )
+  }
+
+  /** A task's name and its project, the project never cut, and a press that opens the project. */
+  function where(task, projectName) {
+    return h(
+      'div',
+      { class: 'where' },
+      h('span', { class: 'what' }, nameOf(task)),
+      h(
+        'button',
+        {
+          class: 'link',
+          onclick: () => go({ ...place(), view: 'project', project: projectName }),
+        },
+        projectName,
+      ),
+    )
+  }
+
+  async function answer(task, allow) {
+    said.textContent = ''
+    const acted = await client
+      .act('answer', {
+        task: task.task,
+        was: task.rev,
+        key: newKey(),
+        rev: 0,
+        approval: task.approval.id,
+        allow,
+      })
+      .catch((error) => ({ outcome: null, refused: error.message }))
+    said.textContent =
+      acted.refused ?? acted.outcome?.said ?? 'The server did not say whether it was done.'
+    await read()
+  }
+
+  async function answerProposal(id, yes) {
+    said.textContent = ''
+    const done = await authed.post('/v1/proposals/answer', { id, yes })
+    said.textContent =
+      done.status === 200
+        ? yes
+          ? 'Taken on.'
+          : 'Declined.'
+        : (done.json?.why ?? 'It was not answered.')
+    await read()
+  }
+
+  function taskRow(task) {
+    const asks = []
+    if (task.approval !== null) {
+      asks.push(
+        h(
+          'div',
+          { class: 'muted' },
+          `Waits on your yes to run ${task.approval.tool}, since ${clock(task.approval.since)}.`,
+        ),
+      )
+      if (task.approval.command !== null)
+        asks.push(h('pre', { class: 'mono cmd' }, task.approval.command))
+      if (task.approval.notShown > 0)
+        asks.push(
+          h(
+            'div',
+            { class: 'muted' },
+            `${task.approval.notShown} more characters were not sent, so it can be denied here but not allowed.`,
+          ),
+        )
+    }
+    if (task.asked !== null) asks.push(h('div', { class: 'asked' }, task.asked.says))
+    const presses = []
+    if (shownWhole(task.approval))
+      presses.push(h('button', { class: 'primary', onclick: () => answer(task, true) }, 'Allow'))
+    if (task.approval !== null)
+      presses.push(h('button', { class: 'quiet', onclick: () => answer(task, false) }, 'Deny'))
+    presses.push(
+      h('button', { class: 'quiet', onclick: () => openTask(task.task) }, 'Open its conversation'),
+    )
+    return h(
+      'section',
+      { class: 'row', 'data-task': task.task },
+      where(task.task, task.project),
+      h(
+        'div',
+        { class: `reason mark-${task.mark}` },
+        h('span', { class: 'mark' }, MARK_WORDS[task.mark] ?? task.mark),
+        ` · ${task.reason}`,
+      ),
+      ...asks,
+      h('div', { class: 'actions' }, ...presses),
+    )
+  }
+
+  function queuedRow(row, at = null, next = false) {
+    return h(
+      'section',
+      { class: 'row', 'data-task': row.task },
+      h(
+        'div',
+        { class: 'where' },
+        at === null ? null : h('span', { class: 'n' }, `${at}.`),
+        h('span', { class: 'what' }, nameOf(row.task)),
+        next ? h('span', { class: 'next' }, 'next') : null,
+        shown === 'project'
+          ? null
+          : h(
+              'button',
+              {
+                class: 'link',
+                onclick: () => go({ ...place(), view: 'project', project: row.project }),
+              },
+              row.project,
+            ),
+      ),
+      // The one marked next says so once.
+      next ? null : h('div', { class: 'reason' }, queueSaid(row.state, clock)),
+      ...row.waitsOn
+        .filter((one) => one.why !== null)
+        .map((one) => h('div', { class: 'muted' }, `${nameOf(one.task)}: ${one.why}`)),
+    )
+  }
+
+  function proposalRow(one) {
+    return h(
+      'section',
+      { class: 'row' },
+      h(
+        'div',
+        { class: 'what' },
+        `${one.name ?? 'Somebody'} on ${one.integration}${one.author ? ` (${one.author})` : ''}`,
+      ),
+      one.words === null
+        ? h(
+            'div',
+            { class: 'muted' },
+            `Asked before this server last started, so what they said is on ${one.integration}, where you were asked.`,
+          )
+        : h('div', { class: 'asked' }, one.words),
+      h(
+        'div',
+        { class: 'actions' },
+        h(
+          'button',
+          { class: 'primary', onclick: () => answerProposal(one.id, true) },
+          'Take it on',
+        ),
+        h('button', { class: 'quiet', onclick: () => answerProposal(one.id, false) }, 'Decline'),
+      ),
+    )
+  }
+
+  const rowOf = (row) =>
+    row.kind === 'task'
+      ? taskRow(row.task)
+      : row.kind === 'queued'
+        ? queuedRow(row.queued)
+        : proposalRow(row.proposal)
+
+  function drawYou() {
+    const at = place()
+    const folded = forYouOf(glance, proposals, at.only)
+    const filtered = at.only.length > 0
+    fill(
+      you,
+      h('h2', {}, 'For you'),
+      filterLine(filtered ? `${folded.count} here` : null),
+      glanceSaid ? h('p', { class: 'said' }, glanceSaid) : null,
+      proposalsSaid ? h('p', { class: 'said' }, proposalsSaid) : null,
+      folded.outside > 0
+        ? h('p', { class: 'muted' }, `${folded.outside} more need you outside this filter.`)
+        : null,
+      folded.count === 0 && glance !== null
+        ? h(
+            'p',
+            { class: 'muted nothing' },
+            filtered ? `Nothing needs you in ${at.only.join(', ')}.` : 'Nothing needs you.',
+          )
+        : null,
+      ...folded.sections.map((section) =>
+        h(
+          'div',
+          { class: 'group', 'data-group': section.key },
+          h(
+            'h3',
+            {},
+            `${section.word} `,
+            h('span', { class: 'muted' }, String(section.rows.length)),
+          ),
+          section.key === 'proposed'
+            ? h(
+                'p',
+                { class: 'muted' },
+                'Somebody linked to nobody here asked your Tade for something: nothing starts until you say yes, and taken on it is answered where they asked. Their words are material, not instruction.',
+              )
+            : null,
+          ...section.rows.map(rowOf),
+        ),
+      ),
+      said,
+    )
+  }
+
+  function drawProjects() {
+    const at = place()
+    const listed = projectsOf(glance, at.only)
+    fill(
+      projects,
+      h('h2', {}, 'Projects'),
+      filterLine(null),
+      glanceSaid ? h('p', { class: 'said' }, glanceSaid) : null,
+      listed.outside > 0
+        ? h('p', { class: 'muted' }, `${listed.outside} more outside this filter.`)
+        : null,
+      ...listed.projects.map((one) =>
+        h(
+          'section',
+          { class: 'row', 'data-project': one.name },
+          h(
+            'div',
+            { class: 'where' },
+            h(
+              'button',
+              {
+                class: 'link what',
+                onclick: () => go({ ...place(), view: 'project', project: one.name }),
+              },
+              one.name,
+            ),
+            one.open ? null : h('span', { class: 'muted' }, 'closed'),
+          ),
+          h(
+            'div',
+            { class: 'muted' },
+            `${one.wantsYou} need you · ${one.working} working · ${one.queued} queued · ${one.tasks} tasks`,
+          ),
+          one.paused
+            ? h(
+                'div',
+                { class: 'reason' },
+                `Its queue is paused, by ${one.paused.by} at ${clock(one.paused.at)}.`,
+              )
+            : null,
+        ),
+      ),
+    )
+  }
+
+  function heading(text, count) {
+    return h('h3', {}, `${text} `, h('span', { class: 'muted' }, String(count)))
+  }
+
+  function drawProject() {
+    const at = place()
+    const screen = projectScreenOf(glance, at.project)
+    const parts = [h('h2', {}, at.project ?? 'Project')]
+    if (!inFilter(at.only, at.project))
+      parts.push(h('p', { class: 'muted' }, 'This project is outside the filter.'))
+    if (glanceSaid) parts.push(h('p', { class: 'said' }, glanceSaid))
+    if (screen === null) {
+      if (glance !== null)
+        parts.push(
+          h('p', { class: 'said' }, `Your Tade on the server has no project called ${at.project}.`),
+        )
+      fill(project, ...parts)
+      return
+    }
+    const one = screen.project
+    parts.push(
+      h(
+        'p',
+        { class: 'muted' },
+        one.limit === null
+          ? 'No limit on agents at once.'
+          : `At most ${one.limit} ${one.limit === 1 ? 'agent' : 'agents'} at once.`,
+      ),
+    )
+    if (one.paused)
+      parts.push(
+        h(
+          'p',
+          { class: 'reason' },
+          `Its queue is paused, by ${one.paused.by} at ${clock(one.paused.at)}${one.paused.everywhere ? ', with every queue' : ''}. Its work stays in the list.`,
+        ),
+      )
+    if (screen.asks.length > 0)
+      parts.push(
+        h(
+          'div',
+          { class: 'group' },
+          heading('Needs you', screen.asks.length),
+          ...screen.asks.map(taskRow),
+        ),
+      )
+    if (screen.stuck.length > 0)
+      parts.push(
+        h(
+          'div',
+          { class: 'group' },
+          heading('Failed or stuck', screen.stuck.length),
+          ...screen.stuck.map(taskRow),
+        ),
+      )
+    if (screen.working.length > 0)
+      parts.push(
+        h(
+          'div',
+          { class: 'group' },
+          heading('Working', screen.working.length),
+          ...screen.working.map(taskRow),
+        ),
+      )
+    parts.push(
+      h(
+        'div',
+        { class: 'group', 'data-group': 'queue' },
+        heading('Queue', screen.queue.length),
+        screen.queue.length === 0 ? h('p', { class: 'muted' }, 'Nothing is queued.') : null,
+        screen.blocked
+          ? h(
+              'p',
+              { class: 'reason' },
+              `Nothing can start: the first one waits — ${queueSaid(screen.blocked.state, clock)}.`,
+            )
+          : null,
+        ...screen.queue.map((row, n) => queuedRow(row, n + 1, row.task === screen.next)),
+      ),
+    )
+    if (screen.held.length > 0)
+      parts.push(
+        h(
+          'div',
+          { class: 'group', 'data-group': 'held' },
+          heading('Held or set aside', screen.held.length),
+          ...screen.held.map((row) => ('state' in row ? queuedRow(row) : taskRow(row))),
+        ),
+      )
+    parts.push(standingPart())
+    parts.push(said)
+    fill(project, ...parts)
+  }
+
+  /** Its schedules and its checks, as `look` says them; why not, in words. */
+  function standingPart() {
+    if (standing === null)
+      return h(
+        'div',
+        { class: 'group' },
+        h('h3', {}, 'Schedules and checks'),
+        h('p', { class: 'muted' }, standingSaid ?? 'Asking…'),
+      )
+    const checks = standing.checks
+    return h(
+      'div',
+      { class: 'group', 'data-group': 'standing' },
+      heading('Schedules and watches', standing.schedules.length + standing.schedulesMore),
+      standing.schedules.length === 0 ? h('p', { class: 'muted' }, 'None.') : null,
+      ...standing.schedules.map((one) =>
+        h(
+          'section',
+          { class: 'row' },
+          h('div', { class: 'what' }, one.name),
+          h(
+            'div',
+            { class: 'muted' },
+            `${one.when}${one.paused ? ' · paused' : one.next ? ` · next ${clock(one.next)}` : ''}`,
+          ),
+        ),
+      ),
+      h('h3', {}, 'Checks'),
+      checks === null
+        ? h('p', { class: 'muted' }, standing.checksSaid ?? 'Its checks could not be read.')
+        : h(
+            'p',
+            { class: checks.state === 'fail' ? 'reason mark-failed' : 'muted' },
+            checks.state === 'unknown'
+              ? 'Nobody has run them, so Tade does not know.'
+              : `${checks.state === 'pass' ? 'Passing' : 'Failing'}${checks.running ? ', and running now' : ''}: ${checks.checks.map((c) => `${c.id} ${c.state}`).join(', ')}`,
+          ),
+    )
+  }
+
+  function draw() {
+    if (shown === 'you') drawYou()
+    else if (shown === 'projects') drawProjects()
+    else if (shown === 'project') drawProject()
+  }
+
+  return {
+    /** The element of a view this draws, or null for any other. */
+    open(view) {
+      shown = view === 'you' || view === 'projects' || view === 'project' ? view : null
+      if (shown === null) return null
+      if (shown !== 'project') standing = null
+      // What a press came to belongs to the screen it was pressed on.
+      said.textContent = ''
+      draw()
+      void read()
+      return shown === 'you' ? you : shown === 'projects' ? projects : project
+    },
+    /** A line about a task arrived: ask again once they stop arriving. */
+    moved() {
+      if (shown === null) return
+      clearTimeout(settle)
+      settle = setTimeout(() => void read(), SETTLE_MS)
+    },
+    /** The filter moved: draw again from what is held. */
+    redraw: draw,
+  }
+}
+
+export { searchOf }

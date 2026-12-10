@@ -32,6 +32,51 @@ serverConformance('scripted', async () => {
     thinking: async () => {
       server.backend.thinking = true
     },
+    waiting: async () => {
+      server.backend.glanced = {
+        projects: [
+          {
+            name: 'demo',
+            open: true,
+            tasks: 1,
+            wantsYou: 1,
+            working: 0,
+            queued: 0,
+            limit: 1,
+            paused: null,
+          },
+        ],
+        projectsMore: 0,
+        tasks: [
+          {
+            task: 'demo/run',
+            project: 'demo',
+            title: null,
+            mark: 'needs-you',
+            reason: 'a command waits on your yes',
+            wantsYou: true,
+            question: false,
+            stalled: false,
+            parked: false,
+            checks: 'unknown',
+            approval: {
+              id: 'a1',
+              tool: 'bash',
+              since: '2026-12-10T07:00:00.000Z',
+              command: 'ls',
+              notShown: 0,
+            },
+            asked: null,
+            movedAt: null,
+            rev: 'r1',
+          },
+        ],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+      }
+      return 'demo/run'
+    },
     standing: async () => {
       server.backend.standings.set('demo', {
         project: 'demo',
