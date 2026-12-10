@@ -2359,6 +2359,12 @@ export class Workbench {
     const workspace = inBox ? 'worktree' : said.workspace
     const head = await git(cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
     const context = taskContextPath(this.home, task)
+    const { checks } = await checksTold(
+      { config: this.config, home: this.home },
+      project,
+      cwd,
+      task,
+    )
     return composeAgentPrompt({
       task,
       project,
@@ -2378,7 +2384,8 @@ export class Workbench {
       // push its branch and open one (`mergeProposal`).
       push: replay || merges ? 'never' : pushFor(this.config, project, workspace).mode,
       ...(configured?.test_command ? { testCommand: configured.test_command } : {}),
-      ...(await checksTold({ config: this.config, home: this.home }, project, cwd, task)),
+      // In a box its checks are its own to run there: Tade's refuse its checkout.
+      ...(checks ? { checks: inBox ? { ...checks, inBox: true } : checks } : {}),
       ...(await setupTold(this.home, task)),
       // The resolved path, not the name: the agent is told the one place to
       // write it, and a hand-edited name Tade would not have written is left

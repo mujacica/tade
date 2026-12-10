@@ -147,6 +147,16 @@ describe('a boxed agent’s work', () => {
 })
 
 describe('what a boxed agent is given', () => {
+  it('is told its checks are its own to run in its box, since checks_run refuses its checkout', async () => {
+    mkdirSync(join(repo.root, '.githooks'), { recursive: true })
+    writeFileSync(join(repo.root, '.githooks', 'pre-commit'), '#!/bin/sh\nexit 0\n')
+    await client.startAgent({ task: TASK as never, cwd: repo.root, prompt: 'go', pastLimit: true })
+    const told = (await started[0]?.told?.(box)) as BoxedTold
+    expect(told.instructions).toContain("This project's checks are `pre-commit`.")
+    expect(told.instructions).toContain('Run them yourself, in your box')
+    expect(told.instructions).not.toContain('Run them with checks_run')
+  })
+
   it('carries its skills, native extensions and MCP configs, without a key', async () => {
     const pieces = tmp('tade-pieces-')
     const skill = join(pieces, 'greet')
