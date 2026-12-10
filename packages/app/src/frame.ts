@@ -1,12 +1,4 @@
-import type {
-  OnPlan,
-  PlanStanding,
-  QueuedThere,
-  Race,
-  Runtime,
-  WorkflowField,
-  WorkflowPlace,
-} from '@tade/core'
+import type { OnPlan, PlanStanding, Race, Runtime, WorkflowField, WorkflowPlace } from '@tade/core'
 import type { LanePointing, LaneScrolling } from '@tade/drivers-core'
 import type { EvalsView, ReplaysView } from './evaluations.ts'
 import type { FileEntry } from './files.ts'
@@ -475,13 +467,6 @@ export interface Frame {
   startsOn?: Readonly<Record<string, readonly string[]>>
   /** Queued work sent to a machine that never answered, by task: only that one is offered, to ask it. */
   startsAgain?: Readonly<Record<string, string>>
-  /**
-   * Every other machine's queued work, out of the copies of their journals kept
-   * here (`queuedThere`): drawn in the SMART QUEUE under that machine's own
-   * folded heading and never counted as this one's, with nothing to press on
-   * the rows, since only that machine starts it.
-   */
-  queuedThere?: readonly QueuedThere[]
   /** Each other machine's orchestrator, a tab beside this one's (`talk-tab.ts`). */
   talkTabs?: readonly TalkTab[]
   /** That machine's conversation, while its orchestrator's tab is in front (`wire/remote-talk.ts`). */

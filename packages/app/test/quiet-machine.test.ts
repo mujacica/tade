@@ -1,7 +1,6 @@
-import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ConfigSchema, feedDir, type Holding, recordsDir, type ToldPrint } from '@tade/core'
+import { ConfigSchema, type Holding, recordsDir, type ToldPrint } from '@tade/core'
 import * as status from '@tade/status'
 import type { Workbench as WorkbenchType } from '@tade/workbench'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -12,8 +11,7 @@ import type { Heart as HeartType } from '../src/heart.ts'
 import type { Thinker } from '../src/wire/context.ts'
 
 // A quiet machine: Tade open over a project, a task in a worktree of its own,
-// a full record of check runs and a laptop's journal copied here — and for ten
-// minutes nothing changes. What it costs to watch nothing is what
+// a full record of check runs — and for ten minutes nothing changes. What it costs to watch nothing is what
 // `what-else-tade-reads-again-and-again` measured on the live machine (45 GB
 // read a day, 250,000 programs), and this holds it from coming back: every
 // read Tade's own process makes, by file, and every program it starts.
@@ -29,22 +27,17 @@ import type { Thinker } from '../src/wire/context.ts'
 // What a child reads is not counted as bytes — a `git` is a program, and
 // counted as one. Nor is the orchestrator's own conversation record here: a
 // start reads it only where the CLI starts an orchestrator. Nor is a
-// journal of the live one's size (7.7 MB on 4 December): a start reads it on
-// from where the last one stopped (`own.chain`, `copy-read.ts`), and that is
-// not yet counted against the second start.
+// journal of the live one's size (7.7 MB on 4 December), which is not yet
+// counted against the second start.
 //
 // A budget a change still to land is what meets is **pending** on the task
 // making it: named, and held as soon as the tree it runs on has that change —
 // never a looser number in its place.
 
-/** A laptop that links here, by the id its copy is kept under. */
-const LAPTOP = '11111111-2222-4333-8444-555555555555'
 /** How often the window looks (`Live`'s beat). */
 const BEAT_MS = 2_000
 /** Ten minutes of beats. */
 const BEATS = (10 * 60_000) / BEAT_MS
-/** Bytes of the laptop's journal copied here: the live hub's was 361 MB. */
-const COPY_BYTES = 50 * 1024 * 1024
 /** Bytes of the checks record: the live project's was 2.08 MB, two hundred runs. */
 const CHECKS_BYTES = 2 * 1024 * 1024
 
@@ -121,69 +114,6 @@ function checksRecord(home: string, commit: string): void {
     )
   }
   writeFileSync(join(dir, 'checks.jsonl'), `${lines.join('\n')}\n`, { mode: 0o600 })
-}
-
-/** A commit id's worth of hex that is the same every run and compresses as one does. */
-function hex(of: string): string {
-  return createHash('sha1').update(of).digest('hex')
-}
-
-/** The lines of its kept kinds a task of the laptop's has, made to removed. */
-const LIFE = [
-  'task_created',
-  'state_change',
-  'run_started',
-  'run_exited',
-  'task_done',
-  'task_removed',
-]
-
-function laptopCopy(home: string): void {
-  const dir = feedDir(home, LAPTOP)
-  mkdirSync(dir, { recursive: true })
-  writeFileSync(
-    join(dir, 'feed.json'),
-    JSON.stringify({
-      machine: LAPTOP,
-      name: 'laptop',
-      epoch: { id: '0123456789abcdef', at: '2026-11-01T00:00:00.000Z' },
-      forks: [],
-    }),
-  )
-  const chunks: string[] = []
-  let size = 0
-  for (let seq = 1, kept = 0; size < COPY_BYTES; seq++) {
-    // A tenth of it of the kinds a start keeps (`copy-lines.ts`' SHARED), as
-    // the live laptop's copy was on 4 December — 35 MB of 362, mostly
-    // `task_created`, `task_removed` and `state_change`; the rest what turns
-    // cost and schedules firing. Each task lives its life in them and most are
-    // removed, as there: 34.4 MB of those 35 were lines of 15,523 tasks
-    // removed, and about a hundred were still there. Here one in thirty is.
-    const keeps = seq % 10 === 0
-    const n = Math.floor(kept / LIFE.length)
-    const step = LIFE[kept % LIFE.length] as string
-    if (keeps) kept++
-    const line = `${JSON.stringify({
-      seq,
-      ts: new Date(Date.parse('2026-11-01T00:00:00Z') + seq * 1000).toISOString(),
-      type: !keeps ? 'usage' : step === 'task_removed' && n % 30 === 0 ? 'state_change' : step,
-      urgency: 'routine',
-      task: `laptop/t-${n}`,
-      lane: null,
-      run: null,
-      // A commit and a worktree, as the live lines carry, so they compress as
-      // those do: about 7.8 to 1 here against 7.6 on 4 December. Padding
-      // alone made them 35 to 1, and a budget met on that was not met there.
-      detail: {
-        base: hex(`base ${seq}`),
-        worktree: `/w/${hex(`worktree ${seq}`).slice(0, 12)}`,
-        pad: 'p'.repeat(98),
-      },
-    })}\n`
-    chunks.push(line)
-    size += line.length
-  }
-  writeFileSync(join(dir, 'events.jsonl'), chunks.join(''))
 }
 
 /** An orchestrator that is only ever asked, and counts whatever would touch its process. */
@@ -312,7 +242,6 @@ describe('a quiet machine', () => {
     await maker.close()
     // Then what a first start reads whole, which that Tade never saw.
     checksRecord(repo.home, repo.head())
-    laptopCopy(repo.home)
     aged(repo.home)
 
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -320,7 +249,7 @@ describe('a quiet machine', () => {
     reads = countEveryRead()
     programs = countPrograms()
 
-    // The first start, which reads the copy and the record whole once.
+    // The first start, which reads the record whole once.
     await start()
     measured.firstStartBytes = reads.bytes
 
@@ -385,8 +314,8 @@ describe('a quiet machine', () => {
       .slice(0, 12)
       .map(([path, n]) => `${n} ${path.replace(repo.home, '<home>').replace(repo.root, '<repo>')}`)
 
-  it('reads the copy and the record whole at its first start, so the rest is measured against that', () => {
-    expect(measured.firstStartBytes).toBeGreaterThan(COPY_BYTES)
+  it('reads the record whole at its first start, so the rest is measured against that', () => {
+    expect(measured.firstStartBytes).toBeGreaterThan(CHECKS_BYTES)
   })
 
   it('reads nothing of a file that did not change, after the first beat', () => {
@@ -443,21 +372,6 @@ describe('a quiet machine', () => {
     expect(measured.noteLines).toBe(0)
   })
 
-  it('reads the laptop’s copy at a second start only to see it holds what was kept of it', () => {
-    // Each kept line was read back from its place, a few hundred bytes apart,
-    // and so the whole copy with them: 52 MB. Now a few of them, the end of the
-    // chain and what follows the last line kept (`copy-lines.ts`, `feeds.ts`).
-    const copy = join(feedDir(repo.home, LAPTOP), 'events.jsonl')
-    expect(measured.secondStartReads.get(copy) ?? 0).toBeLessThan(64 * 1024)
-  })
-
-  // A start reads every line it keeps of the copy from where they are kept
-  // (`copy-lines.ts`' `.kept.gz`, and each one's place in `.lines`), and what
-  // it settled of the tasks removed there (`.settled.gz`). Kept as they were,
-  // they were 5.35 MB of lines here, 687 kB compressed and 194 kB of places:
-  // 1.18 MB in all. Settled, 58 kB, beside 24 kB of lines of tasks still
-  // there and 7 kB of places: 294 kB in all. On the live copy of 5 December,
-  // 5.67 MB → 1.2 MB, of which the settled lines of 15,258 tasks are 843 kB.
   it('reads under a megabyte at a second start where nothing moved', () => {
     expect(measured.secondStartBytes, largest(measured.secondStartReads).join('\n')).toBeLessThan(
       SECOND_START_BYTES,

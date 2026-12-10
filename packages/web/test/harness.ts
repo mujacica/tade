@@ -17,7 +17,6 @@ import {
 } from '../src/server.ts'
 import type { ServerOptions } from '../src/serving.ts'
 import type { WebActs } from '../src/shared-acts.ts'
-import type { WebFeeds } from '../src/shared-feeds.ts'
 import type { WebNotes } from '../src/shared-notes.ts'
 import type { WebSide } from '../src/side.ts'
 import type { WebSince } from '../src/since.ts'
@@ -236,7 +235,6 @@ export async function start(
     /** The window's half of sharing notes, for a test of an owner sharing them. */
     notes?: WebNotes
     /** The window's half of sharing journals, for a test of an owner sharing them. */
-    feeds?: WebFeeds
     acts?: WebActs
     /** The window's projects and branches, for a test of an owner asking where they are. */
     repositories?: WebRepositories
@@ -326,7 +324,6 @@ export async function start(
     ...(opts.attaching === undefined ? {} : { attaching: opts.attaching }),
     ...(opts.since === undefined ? {} : { since: opts.since }),
     ...(opts.notes === undefined ? {} : { notes: opts.notes }),
-    ...(opts.feeds === undefined ? {} : { feeds: opts.feeds }),
     ...(opts.acts === undefined ? {} : { acts: opts.acts }),
     ...(opts.repositories === undefined ? {} : { repositories: opts.repositories }),
     ...(opts.side === undefined ? {} : { side: opts.side }),

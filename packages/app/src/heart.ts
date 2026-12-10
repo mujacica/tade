@@ -56,7 +56,6 @@ import {
 } from './wire/context.ts'
 import { FleetDuties } from './wire/duties.ts'
 import { Earlier } from './wire/earlier.ts'
-import { type FleetFeeds, fleetFeedsFor } from './wire/feeds.ts'
 import { type Tellable, tellNow, tellOrKeep } from './wire/handed.ts'
 import { requireHighlighter } from './wire/highlighter.ts'
 import { Intake } from './wire/intake.ts'
@@ -505,8 +504,6 @@ export class Heart {
   readonly sync: ProjectSync
   /** What this machine has, and what each of the person's others said it has (`inventory.ts`). */
   readonly inventory: Inventories
-  /** Every machine's journal, kept here and handed on to the next (`feeds.ts`). */
-  readonly feeds: FleetFeeds
   /**
    * What each other machine holds of this one's changes to notes taken there,
    * for a press there: told by its share both ways (`notes-shared.ts`), drawn
@@ -657,18 +654,8 @@ export class Heart {
     this.sync = projectSyncFor(this.wire, () => this.told, this.duties)
     this.inventory = new Inventories(this.wire, {
       news: (words) => this.told.note(words),
-      synced: () => this.feeds.synced(),
       ...(face.inventories ?? {}),
     })
-    this.feeds = fleetFeedsFor(
-      this.wire,
-      (said) => {
-        this.put(notice(this.current, said, this.now()))
-        this.draw()
-      },
-      // A wait on another machine's work is settled by a look, so one begins now.
-      () => this.looked?.soon(),
-    )
     this.acts = new MachineActs(this.wire, {
       say: (said) => {
         this.put(notice(this.current, said, this.now()))
@@ -691,7 +678,6 @@ export class Heart {
       acts: this.acts,
       inventory: this.inventory,
       waiting: this.waitingThere,
-      feeds: this.feeds,
       standing: () => this.standing(),
       duties: this.duties,
       earlier: () => this.earlier.more(),
@@ -776,7 +762,6 @@ export class Heart {
       synced: (project) => this.sync.poke(project),
       settings: () => this.settings,
       fold: () => this.foldConfig(true),
-      feeds: this.feeds,
       waiting: this.waitingThere,
       acts: () => this.acts,
       // This machine's own work, told every machine it links to for their pages.
@@ -1018,7 +1003,6 @@ export class Heart {
       },
       onEvent: (event) => {
         this.put(onEvent(this.current, event, this.now()))
-        this.feeds.heard(event.type)
         this.heard(event)
         face.heard(event)
       },

@@ -6,8 +6,6 @@ import {
   type FleetMachine,
   followWait,
   parseWait,
-  queuedThere,
-  queuedThereSays,
   SILENT_DAYS,
   thereSays,
   waitThereProblem,
@@ -407,7 +405,7 @@ describe('writing a wait on another machine', () => {
   })
 })
 
-describe('a plan across machines', () => {
+describe('a plan naming a machine', () => {
   const plan = (agents: Plan['agents']): Plan => ({ project: 'api', said: 'do it', agents })
   const agent = (name: string, over: Partial<Plan['agents'][number]> = {}) => ({
     name,
@@ -417,84 +415,28 @@ describe('a plan across machines', () => {
     touches: [],
     ...over,
   })
-  const context = {
-    workspace: () => 'checkout' as const,
-    tasks: new Set<string>(),
-    fleet: {
-      machines: ['vps'],
-      projectThere: (machine: string, project: string) =>
-        machine === 'vps' && project === 'api' ? 'api' : null,
-      elsewhere: {
-        self: 'mac',
-        machines: [machine('ipax', [line('task_created', 'api/x')], { called: 'vps' })],
-      },
-    },
-  }
+  const context = { workspace: () => 'checkout' as const, tasks: new Set<string>() }
 
-  it('takes an agent on a machine this one links to, waiting on one here and on a task there', () => {
+  it('refuses an agent on another machine, and a wait on a task there, since work runs here only', () => {
     const check = checkPlan(
       plan([
-        agent('a'),
-        agent('b', {
-          machine: 'vps',
-          after: [
-            { agent: 'a', why: '' },
-            { agent: 'vps:api/x', why: '' },
-          ],
-        }),
+        agent('a', { machine: 'nas' }),
+        agent('b', { after: [{ agent: 'vps:api/x', why: '' }] }),
       ]),
       context,
-    )
-    expect(check.ok).toBe(true)
-    if (!check.ok) throw new Error('refused')
-    expect(check.waitsOn.get('api/b')).toEqual([
-      { task: 'api/a', why: '' },
-      { task: 'vps:api/x', why: '' },
-    ])
-  })
-
-  it('refuses a machine not in the fleet, a project the machine does not have, a race sent away, and an approval across two machines', () => {
-    const check = checkPlan(
-      {
-        project: 'api',
-        said: 'do it',
-        agents: [
-          agent('a', { machine: 'nas' }),
-          agent('w', { project: 'web', machine: 'vps' }),
-          agent('p', { produces: 'plan.md' }),
-          agent('q', { machine: 'vps', after: [{ agent: 'p', why: '', approved: true }] }),
-        ],
-      },
-      { ...context, workspace: () => 'worktree' as const },
     )
     expect(check.ok).toBe(false)
     if (check.ok) throw new Error('took it')
     expect(check.problems).toEqual(
       expect.arrayContaining([
-        'a is for nas, which is not a machine this one links to: the ones linked are vps',
-        "w is for vps, which has no one project that is web's repository: move web there first (Move to vps on Settings › Remotes), or leave its machine unsaid",
-        "q waits for p's document to be approved, and the two run on different machines: a document is approved on the machine that holds it, so put them on one, or wait for p to finish",
+        'a is for nas, and work runs on this machine only: leave its machine unsaid',
+        'b cannot wait on vps:api/x: no machine called vps has its journal kept here',
       ]),
-    )
-    const race = checkPlan(
-      {
-        project: 'api',
-        said: 'race',
-        race: 'r',
-        agents: [agent('one', { machine: 'vps' }), agent('two')],
-      },
-      { ...context, workspace: () => 'worktree' as const },
-    )
-    expect(race.ok).toBe(false)
-    if (race.ok) throw new Error('took it')
-    expect(race.problems).toContain(
-      'one cannot run on vps: a race is a measurement of this machine, so every entrant runs here',
     )
   })
 
-  it('reads `here` and this machine’s own name as no machine', () => {
+  it('reads `here` as no machine', () => {
     expect(checkPlan(plan([agent('a', { machine: 'here' })]), context).ok).toBe(true)
-    expect(checkPlan(plan([agent('a', { machine: 'mac' })]), context).ok).toBe(true)
   })
 })
 
@@ -550,151 +492,6 @@ describe('where queued work waits', () => {
     )
     expect(placeQueued({ ...facts, hubUp: false }).why).toBe(
       'stays on mac: vps is not linked now, so it was not sent there',
-    )
-  })
-})
-
-describe("another machine's queued work, as the hub draws it", () => {
-  const clock = (at: number) => new Date(at).toISOString().slice(11, 16)
-
-  it('is work made with a start there and not yet started, finished, removed or moved', () => {
-    const mac = machine(
-      'mac',
-      [
-        line('task_created', 'tade/tied', { after: [] }),
-        line('task_created', 'tade/later', { after: ['tade/tied'], at: '2026-11-23T02:00:00Z' }),
-        line('task_created', 'tade/now', {}),
-        line('task_created', 'tade/started', { after: [] }),
-        line('queue_started', 'tade/started', { after: [] }),
-        line('task_created', 'tade/done', { after: [] }),
-        line('task_done', 'tade/done'),
-        line('task_created', 'tade/gone', { after: [] }),
-        line('task_removed', 'tade/gone'),
-        line('task_created', 'tade/placed', { after: [] }),
-        line('task_moved', 'tade/placed', { to: 'vps', as: 'tade/placed' }),
-      ],
-      { called: 'laptop', heardAt: NOW - 3_600_000 },
-    )
-    expect(queuedThere({ self: 'vps', machines: [mac] }, NOW)).toEqual([
-      {
-        machine: 'laptop',
-        task: 'tade/tied',
-        project: 'tade',
-        heardAt: NOW - 3_600_000,
-        silentDays: null,
-        parked: false,
-        why: 'waiting for room',
-      },
-      {
-        machine: 'laptop',
-        task: 'tade/later',
-        project: 'tade',
-        heardAt: NOW - 3_600_000,
-        silentDays: null,
-        parked: false,
-        why: 'after tied',
-      },
-    ])
-  })
-
-  it('leaves out what is parked for that machine’s orchestrator to decide, until it is taken up', () => {
-    const parked = (task: string, by: string) => line('state_change', task, { state: 'parked', by })
-    const resumed = (task: string) =>
-      line('state_change', task, { state: 'resumed', by: 'orchestrator' })
-    const lines = [
-      // What an agent left, a watch found, and a merge Tade proposed: none decided.
-      line('task_created', 'tade/left', { after: [], by: 'agent:tade/web' }),
-      parked('tade/left', 'agent:tade/web'),
-      line('task_created', 'tade/found', { after: [], by: 'schedule:ci', proposed: true }),
-      parked('tade/found', 'schedule:ci'),
-      line('task_created', 'tade/merge-main-1', { after: [], proposed: true }),
-      parked('tade/merge-main-1', 'orchestrator'),
-      // Put aside by a person, which is neither.
-      line('task_created', 'tade/aside', { after: [] }),
-      parked('tade/aside', 'you'),
-    ]
-    const seen = (more: TadeEvent[]) =>
-      queuedThere({ self: 'mac', machines: [machine('vps', [...lines, ...more])] }, NOW).map(
-        (one) => [one.task, one.why],
-      )
-    expect(seen([])).toEqual([['tade/aside', 'parked']])
-    // Decided to wait: queued. Parked again after that: parked, and still somebody's decision made.
-    expect(seen([resumed('tade/merge-main-1')])).toEqual([
-      ['tade/merge-main-1', 'waiting for room'],
-      ['tade/aside', 'parked'],
-    ])
-    expect(
-      seen([resumed('tade/merge-main-1'), parked('tade/merge-main-1', 'orchestrator')]),
-    ).toContainEqual(['tade/merge-main-1', 'parked'])
-    // Dropped there: gone with the next line of its journal that reaches here.
-    expect(seen([line('task_removed', 'tade/aside')])).toEqual([])
-  })
-
-  it('says what each waits for there, and only what has not finished', () => {
-    const vps = machine(
-      'server',
-      [
-        line('task_created', 'tade/desk-2', { after: [] }),
-        line('queue_started', 'tade/desk-2'),
-        line('task_created', 'tade/desk-3', { after: ['tade/desk-2'] }),
-        line('task_created', 'tade/merge', { after: ['tade/desk-2'] }),
-        line('queue_changed', 'tade/merge', {
-          change: 'after',
-          after: ['tade/desk-2', 'tade/desk-3', 'laptop:tade/one', 'laptop:tade/two'],
-        }),
-      ],
-      { called: 'ipax' },
-    )
-    const said = (own: TadeEvent[]) =>
-      queuedThere({ self: 'laptop', machines: [vps] }, NOW, own).map((one) => one.why)
-    expect(said([])).toEqual(['after desk-2', 'after desk-2 +1, 2 laptop agents'])
-    expect(said([line('task_done', 'tade/one')])[1]).toBe('after desk-2 +1, 1 laptop agent')
-    vps.lines = [...vps.lines, line('task_done', 'tade/desk-2')]
-    expect(said([])).toEqual(['waiting for room', 'after desk-3, 2 laptop agents'])
-  })
-
-  it('comes back when work moved away is taken back there', () => {
-    const mac = machine('mac', [
-      line('task_created', 'tade/back', { after: [] }),
-      line('task_moved', 'tade/back', { to: 'vps', as: 'tade/back' }),
-      line('task_created', 'tade/back', { after: [] }),
-      line('task_taken', 'tade/back', { from: 'vps', was: 'tade/back' }),
-    ])
-    expect(queuedThere({ self: 'vps', machines: [mac] }, NOW).map((one) => one.task)).toEqual([
-      'tade/back',
-    ])
-  })
-
-  it('is nothing with no other machine kept here', () => {
-    expect(queuedThere(undefined, NOW)).toEqual([])
-    expect(queuedThere({ self: 'vps', machines: [] }, NOW)).toEqual([])
-  })
-
-  it('says whose it is, what it waits for there, and when that machine was last heard', () => {
-    const [heard] = queuedThere(
-      { self: 'vps', machines: [machine('mac', [line('task_created', 'tade/a', { after: [] })])] },
-      NOW,
-    )
-    expect(heard && queuedThereSays(heard, clock)).toBe(
-      'on mac, waiting for room (mac last heard 13:59)',
-    )
-    expect(
-      queuedThereSays({ machine: 'mac', heardAt: null, silentDays: null, why: 'parked' }, clock),
-    ).toBe('on mac, parked (mac not heard from here yet)')
-    const [silent] = queuedThere(
-      {
-        self: 'vps',
-        machines: [
-          machine('mac', [line('task_created', 'tade/a', { after: [] })], {
-            heardAt: NOW - (SILENT_DAYS + 1) * DAY,
-          }),
-        ],
-      },
-      NOW,
-    )
-    expect(silent?.silentDays).toBe(SILENT_DAYS + 1)
-    expect(silent && queuedThereSays(silent, clock)).toBe(
-      `on mac, waiting for room (mac not heard from in ${SILENT_DAYS + 1} days)`,
     )
   })
 })

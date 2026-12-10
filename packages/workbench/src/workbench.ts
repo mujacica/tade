@@ -27,7 +27,6 @@ import {
   modelDetail,
   modelLastRunOn,
   type Note,
-  namesElsewhere,
   noSpend,
   OWN_SIGN_IN,
   orchestratorAccount,
@@ -36,7 +35,6 @@ import {
   type Plan,
   type PlanBusy,
   type PlanChoice,
-  type PlanFleet,
   type PlanSource,
   producesPath,
   producesProblem,
@@ -130,7 +128,6 @@ import { guardBudget } from './budget.ts'
 import { carryPiece, mcpForBox } from './carried.ts'
 import { checksGate, checksTold, sharesCheckout } from './checks.ts'
 import { type KeptWrite, keptIn, recordKept } from './config-kept.ts'
-import { copyLines } from './copy-lines.ts'
 import { documentsFolder, removedDocument, settleDocuments, waitedDetail } from './documents.ts'
 import { chooseDriver, troubleSaid } from './driver-choice.ts'
 import { EventLog, type EventStore } from './events.ts'
@@ -486,11 +483,6 @@ export class Workbench {
     this.memory = Memory.open(opts.home)
     this.kept = Schedules.open(opts.home, opts.scope ?? null)
     this.extensions = opts.extensions ?? null
-    // What the briefing and the queue's waits read of other machines' journals
-    // is kept past a restart (`copy-lines.ts`): where that fails, it is said.
-    copyLines(opts.home, (message) => {
-      void opts.log.append({ type: 'warning', detail: { message } })
-    })
   }
 
   static async open(opts: WorkbenchOptions): Promise<Workbench> {
@@ -533,9 +525,7 @@ export class Workbench {
       }
       journal = log
       // A journal that folded is another history of the lines it had served,
-      // so it is a new life of it: every other machine's copy of the old one
-      // folds itself by the same rule and goes on where the chains agree, or
-      // is set aside and fetched again where they do not (`feeds.ts`).
+      // so it is a new life of it.
       if (own !== null && own.folded > 0) machine.file = await mintEpoch(opts.home, Date.now())
       if (unnarrowed) await log.append({ type: 'warning', detail: { message: unnarrowed } })
       // A home met for the first time is not news; a known one whose journal
@@ -544,7 +534,7 @@ export class Workbench {
         await log.append({
           type: 'warning',
           detail: {
-            message: `This machine's journal is a new epoch (${machine.file.epoch.id}), so its other machines set their copies of the old one aside: ${machine.newEpoch}`,
+            message: `This machine's journal is a new epoch (${machine.file.epoch.id}): ${machine.newEpoch}`,
           },
         })
       }
@@ -1330,8 +1320,7 @@ export class Workbench {
     }
     // Refuse a name any task has had: the rule, and the journal it is asked of, are `tasks.ts`'.
     const created = () => this.log.read({ types: ['task_created'] })
-    const elsewhere = () => this.namesElsewhere(req.takenFrom)
-    await guardName({ keyOf: this.keyOf(), created, elsewhere }, `${req.project}/${req.slug}`)
+    await guardName({ keyOf: this.keyOf(), created }, `${req.project}/${req.slug}`)
     const workspace = req.workspace ?? workspaceFor(this.config, req.project)
     if ((req.done === 'committed' || req.done === 'merged') && workspace !== 'worktree') {
       // In a shared checkout nothing is any one agent's to commit or merge.
@@ -1415,8 +1404,6 @@ export class Workbench {
     by = 'orchestrator',
     /** Work the projects already have, so the plan is checked against it too. */
     busy: readonly PlanBusy[] = [],
-    /** The person's other machines, for agents that name one and waits on their tasks. */
-    fleet?: PlanFleet,
   ): Promise<PlanMade> {
     return makePlan(
       {
@@ -1433,7 +1420,6 @@ export class Workbench {
       plan,
       by,
       busy,
-      fleet,
     )
   }
 
@@ -1711,19 +1697,6 @@ export class Workbench {
         ...(await producedDetail(this.home, task)),
       },
     })
-  }
-
-  /**
-   * Every task name the person's other machines made, by which, out of the
-   * copies of their journals kept here (`feeds.ts`) — except a name that moved,
-   * and those of `from`, the machine a take hands a task from.
-   */
-  async namesElsewhere(from?: string): Promise<ReadonlyMap<string, string>> {
-    const feeds = await copyLines(this.home).all()
-    return namesElsewhere(
-      feeds.flatMap((one) => one.events),
-      from,
-    )
   }
 
   /** Each harness's own answer for what conversation a task name makes, for `guardName`'s rule. */

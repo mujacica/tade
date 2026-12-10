@@ -661,19 +661,6 @@ export const OWNED: readonly Route[] = [
     mutates: true,
     here: true,
   },
-  // Every machine's journal shared with the machine that asks (`shared-feeds.ts`):
-  // what it gives is kept as a copy in this home, apart from this machine's own
-  // journal and checked against each feed's hash chain; what it asks for is
-  // this machine's journal and the copies it holds — so an owner's, as an edit
-  // to a file in this home over SSH is.
-  {
-    method: 'POST',
-    path: '/api/feeds/share',
-    name: 'share feeds',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
   // Another machine's whole projection, told here in pieces (`projection-told.ts`):
   // kept as a copy in this home for this machine's page to draw that machine —
   // so an owner's, as an edit to a file in this home over SSH is.

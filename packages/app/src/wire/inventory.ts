@@ -98,12 +98,6 @@ export interface InventoriesDeps {
   remotes?: () => readonly InventoryThere[]
   /** Whether Settings is open: the Machines page is one of its categories. Absent, nobody ever looks. */
   settingsOpen?: () => boolean
-  /**
-   * Where each machine and this one stand, their journals, notes and settings
-   * compared (`feeds.ts`), by each machine's id: drawn under each column.
-   * Absent, nothing is said of it.
-   */
-  synced?: () => readonly { id: string; said: string }[]
 }
 
 /** A machine that linked here and said what it has, by its folder here. */
@@ -422,14 +416,11 @@ export class Inventories implements Subject {
     if (this.latestHere === null && this.looking === null) return null
     const columns = this.columns()
     const there = this.deps.remotes?.() ?? []
-    const synced = this.deps.synced?.() ?? []
     return {
       columns: columns.map((one, at) => ({
         machine: one.machine,
         asOf: one.asOf,
         here: at === 0,
-        synced:
-          at === 0 || this.deps.synced === undefined ? null : syncedFor(synced, one.inventory?.id),
         trouble:
           at === 0 ? null : (there.find((each) => each.name === one.machine)?.trouble ?? null),
         said:
@@ -623,21 +614,6 @@ function secretsOf(wire: Wiring): SecretDeclared[] {
     value: one.value,
     from: one.from,
   }))
-}
-
-/**
- * Where this machine and a column's stand, by the machine's id — never by
- * name: a column is what it is called here (`remotes.<name>`) or its folder
- * (`heard`), and a sync state what it calls itself, and the two need not
- * agree. One whose id is not known yet cannot be told apart: `cannot tell`,
- * never another machine's word. Null where the two were never compared.
- */
-function syncedFor(
-  synced: readonly { id: string; said: string }[],
-  id: string | undefined,
-): string | null {
-  if (id === undefined) return 'cannot tell'
-  return synced.find((each) => each.id === id)?.said ?? null
 }
 
 function stringEnv(env: NodeJS.ProcessEnv): Record<string, string> {

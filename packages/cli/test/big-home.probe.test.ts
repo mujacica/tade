@@ -1,15 +1,13 @@
-import { appendFileSync, createWriteStream, mkdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, createWriteStream } from 'node:fs'
 import { join } from 'node:path'
-import { feedDir, mergesKnown, type TadeEvent } from '@tade/core'
+import { mergesKnown, type TadeEvent } from '@tade/core'
 import { runProgram } from '@tade/core/run'
 import { SpendRead } from '@tade/harnesses-claude/transcript'
-import { FleetWaits } from '@tade/workbench/fleet-waits'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 
-// What the window's one thread is held for on a home as big as a hub's: a copy
-// of a busy laptop's journal, agents' transcripts of tens of megabytes, and
-// several programs to start at once. On a hub's real home (2.3 GB, seven agents,
+// What the window's one thread is held for on a home as big as a hub's:
+// agents' transcripts of tens of megabytes, and several programs to start at once. On a hub's real home (2.3 GB, seven agents,
 // 2026-12-03) these held it for 359 ms, 93 times over 50 ms in two minutes.
 //
 // **A turn of the event loop is what is timed**, from one `setImmediate` to the
@@ -18,7 +16,6 @@ import { tmp } from '../../../test/fixtures/mkrepo.ts'
 // not either.
 
 const HELD_MS = 50
-const LAPTOP = '11111111-2222-4333-8444-555555555555'
 
 let seq = 0
 const event = (type: string, task: string | null, detail: Record<string, unknown> = {}) => ({
@@ -37,49 +34,6 @@ const OF = {
   repository: 'github.com/acme/tade',
   branch: 'main',
   stems: ['merge-main', 'merge-ipax-main'],
-}
-
-/** A copy of a laptop's journal: 85,000 lines a wait reads, and as many it does not. */
-async function copyOf(home: string): Promise<string> {
-  const dir = feedDir(home, LAPTOP)
-  mkdirSync(dir, { recursive: true })
-  writeFileSync(
-    join(dir, 'feed.json'),
-    JSON.stringify({
-      machine: LAPTOP,
-      name: 'laptop',
-      epoch: { id: '0123456789abcdef', at: '2026-11-01T00:00:00.000Z' },
-      forks: [],
-    }),
-  )
-  const path = join(dir, 'events.jsonl')
-  const file = createWriteStream(path)
-  const put = (one: unknown) =>
-    file.write(`${JSON.stringify(one)}\n`) || new Promise((done) => file.once('drain', done))
-  for (let n = 0; n < 21_000; n++) {
-    const task = n % 200 === 0 ? `tade/merge-main-${n}` : `tade/t${n}`
-    await put(event('task_created', task, { branch: 'tade/x' }))
-    await put(event('usage', task, { tokens: 1_000, words: 'x'.repeat(200) }))
-    await put(event('queue_started', task))
-    await put(event(n % 3 === 0 ? 'task_done' : 'task_removed', task))
-    await put(event('state_change', task, { state: 'merged' }))
-    await put(event('turn_done', task, { status: 'ok' }))
-    if (task.startsWith('tade/merge')) {
-      await put(
-        event('project_sync_held', null, {
-          project: 'tade',
-          branch: 'main',
-          held: 'diverged',
-          proposal: task,
-          target: 'a'.repeat(40),
-          fork: String(n).padStart(40, '0'),
-          repository: OF.repository,
-        }),
-      )
-    }
-  }
-  await new Promise<void>((done) => file.end(done))
-  return path
 }
 
 /** An agent's transcript of about 40 MB. */
@@ -134,26 +88,6 @@ async function best(work: () => Promise<unknown>): Promise<number> {
 }
 
 describe('how long a home as big as a hub’s holds the thread', () => {
-  it(`is under ${HELD_MS} ms for the merges proposed, as the copy grows`, async () => {
-    const home = tmp('tade-big-home-')
-    const path = await copyOf(home)
-    const waits = new FleetWaits(home)
-    const look = async () => mergesKnown([], (await waits.read('hub')).machines, OF)
-    expect(await look()).toHaveLength(105)
-    let n = 0
-    const held = await best(async () => {
-      for (let at = 0; at < 5; at++) {
-        appendFileSync(
-          path,
-          `${JSON.stringify(event('task_created', `tade/merge-main-x${n++}`))}\n`,
-        )
-        await look()
-      }
-    })
-    expect(await look()).toHaveLength(105 + n)
-    expect(held).toBeLessThan(HELD_MS)
-  })
-
   it('is far under going through a copy’s lines each time', async () => {
     const lines: TadeEvent[] = []
     for (let at = 0; at < 85_000; at++) {

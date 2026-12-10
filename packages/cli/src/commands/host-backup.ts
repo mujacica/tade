@@ -266,9 +266,7 @@ export function restoredLines(restored: Restored, home: string): string[] {
   ]
   if (restored.movedAside) out.push(`  what was there is at ${tilde(restored.movedAside)}`)
   if (restored.epoch) {
-    out.push(
-      `  its journal begins a new epoch (${restored.epoch}): your other machines keep their copies of the old one beside it`,
-    )
+    out.push(`  its journal begins a new epoch (${restored.epoch})`)
   }
   for (const one of restored.records) {
     const who = `${one.harness}${one.user ? ` as ${one.user}` : ''}`

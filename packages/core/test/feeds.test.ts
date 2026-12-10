@@ -4,39 +4,22 @@ import {
   CHAIN_START,
   chainNext,
   FEED_TYPES,
-  type FeedSummary,
   type FleetEvent,
   foreign,
   laterEpoch,
-  namesElsewhere,
   ownLines,
   STAYS_HERE,
-  type SyncSummary,
-  stateHash,
-  syncSaid,
-  syncStateOf,
   travels,
 } from '../src/feeds.ts'
 import { MAX_DRIFT_MS, StampAhead, stampAhead } from '../src/hlc.ts'
 import { SAMPLED_TYPES } from '../src/journal.ts'
 import { queueStateOf, readyToStart } from '../src/queue.ts'
 
-// The rules every machine's journal on every other machine is kept by:
-// which kinds of line travel, the chain over them, which life of a journal is
-// the later, the state hash two machines compare, the words for where they
-// stand, task names across the fleet, and the queue reading its own lines only.
+// The rules a journal is kept by beyond its own machine: which kinds of line
+// travel, the chain over them, which life of a journal is the later, and the
+// queue reading its own lines only.
 
 const EPOCH = { id: '0123456789abcdef', at: '2026-11-22T10:00:00.000Z' }
-const MAC = '11111111-1111-4111-8111-111111111111'
-const VPS = '22222222-2222-4222-8222-222222222222'
-
-function feed(machine: string, seq: number, n: number, h = 'a'.repeat(64)): FeedSummary {
-  return { machine, name: machine === MAC ? 'mac' : 'vps', epoch: EPOCH, seq, n, h }
-}
-
-function summary(over: Partial<SyncSummary> = {}): SyncSummary {
-  return { feeds: [], notes: 'n', settings: {}, pinned: [], ...over }
-}
 
 describe('what travels', () => {
   it('names every kind of line exactly once, as travelling or staying with why', () => {
@@ -72,72 +55,6 @@ describe('the chain', () => {
     expect(laterEpoch(EPOCH, later)).toBeLessThan(0)
     expect(laterEpoch({ ...EPOCH, id: 'ffffffffffffffff' }, EPOCH)).toBeGreaterThan(0)
     expect(laterEpoch(EPOCH, EPOCH)).toBe(0)
-  })
-})
-
-describe('where two machines stand', () => {
-  it('is in step exactly when the state hashes agree, and leaves out what either pinned', () => {
-    const here = summary({
-      feeds: [feed(MAC, 5, 3), feed(VPS, 9, 4)],
-      settings: { a: '1', b: '2' },
-      pinned: ['b'],
-    })
-    const there = summary({
-      feeds: [feed(VPS, 9, 4), feed(MAC, 5, 3)],
-      settings: { a: '1', b: '3' },
-    })
-    const state = syncStateOf(here, there, { forks: 0, conflicts: 0, at: 1 })
-    expect(state.word).toBe('in step')
-    expect(state.here).toBe(state.there)
-    expect(stateHash(here, there.pinned)).toBe(stateHash(there, here.pinned))
-    expect(syncSaid(state)).toBe('in step')
-  })
-
-  it('counts the lines one side lacks, within one life of a journal', () => {
-    const here = summary({ feeds: [feed(MAC, 9, 7)] })
-    const there = summary({ feeds: [feed(MAC, 5, 4), feed(VPS, 3, 2)] })
-    const state = syncStateOf(here, there, { forks: 0, conflicts: 0, at: 1 })
-    expect(state).toMatchObject({ word: 'apart', behind: 2, ahead: 3, differ: ['feeds'] })
-    expect(syncSaid(state)).toBe('behind by 2 lines · ahead by 3 lines')
-    const behind = syncStateOf(summary({ feeds: [feed(VPS, 3, 2)] }), there, {
-      forks: 0,
-      conflicts: 0,
-      at: 1,
-    })
-    expect(behind).toMatchObject({ word: 'behind', behind: 4, ahead: 0 })
-    expect(syncSaid(behind)).toBe('behind by 4 lines')
-  })
-
-  it('counts a whole later life as lines behind, and an earlier one as nothing', () => {
-    const later = {
-      ...feed(MAC, 2, 2),
-      epoch: { id: 'ffffffffffffffff', at: '2026-11-24T00:00:00.000Z' },
-    }
-    const state = syncStateOf(
-      summary({ feeds: [feed(MAC, 50, 40)] }),
-      summary({ feeds: [later] }),
-      {
-        forks: 1,
-        conflicts: 0,
-        at: 1,
-      },
-    )
-    expect(state).toMatchObject({ behind: 2, ahead: 0 })
-    expect(syncSaid(state)).toBe('1 fork kept · behind by 2 lines')
-  })
-
-  it('says notes or settings that differ, and a conflict first', () => {
-    const state = syncStateOf(
-      summary({ notes: 'x', settings: { a: '1' } }),
-      summary({ notes: 'y', settings: { a: '2' } }),
-      {
-        forks: 0,
-        conflicts: 2,
-        at: 1,
-      },
-    )
-    expect(state.differ).toEqual(['notes', 'settings'])
-    expect(syncSaid(state)).toBe('2 conflicts · notes and settings differ')
   })
 })
 
@@ -189,22 +106,6 @@ describe('lines from another machine', () => {
     expect(queueStateOf(work, facts([pause]))).toMatchObject({ kind: 'paused', all: true })
     expect(queueStateOf(work, facts([fromVps(pause)]))).toEqual({ kind: 'ready' })
     expect(readyToStart([work], facts([fromVps(pause)]), new Map())).toEqual(['shop/refunds'])
-  })
-})
-
-describe('task names across the fleet', () => {
-  it('are every name another machine made, except one that moved and those of the machine a take is from', () => {
-    const lines: FleetEvent[] = [
-      fromVps(line('task_created', 'shop/a')),
-      fromVps(line('task_created', 'shop/b')),
-      fromVps(line('task_moved', 'shop/b')),
-      { ...line('task_created', 'shop/c'), machine: 'laptop' },
-    ]
-    expect([...namesElsewhere(lines)]).toEqual([
-      ['shop/a', 'vps'],
-      ['shop/c', 'laptop'],
-    ])
-    expect([...namesElsewhere(lines, 'vps')]).toEqual([['shop/c', 'laptop']])
   })
 })
 

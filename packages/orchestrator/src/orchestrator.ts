@@ -48,7 +48,6 @@ import {
 import { sessionIdFor } from '@tade/harnesses-pi'
 import { harnessAccount } from '@tade/workbench/accounts'
 import { HARNESS_ADAPTERS } from '@tade/workbench/harnesses'
-import type { FleetFeed } from './briefing.ts'
 import { enabledTools } from './extensions.ts'
 import { TOOLS_MCP, TOOLS_SERVER, toolEnv, writeToolServer } from './launch.ts'
 import { modelNamed, startingModel } from './model.ts'
@@ -144,12 +143,6 @@ export interface OrchestratorOptions {
    * facts; without it the briefing is only what the queue says.
    */
   journal?: readonly TadeEvent[]
-  /**
-   * The copies of every other machine's journal kept here (`readFeeds`), each
-   * labelled with what that machine calls itself: a section each in the
-   * briefing, capped per machine and with what was left out counted.
-   */
-  fleet?: readonly FleetFeed[]
   /**
    * What is queued and scheduled, in the queue's own words — the same answer
    * `tade_queue` gives. Only a window has a queue, so only a window has this.

@@ -176,7 +176,7 @@ export function plainWired(
     projects: names,
     file: (task) => readTaskFile(wire.opts.home, task),
     events: (types) => client.log.read({ types }),
-    fleet: async () => await wire.live?.readFleet(),
+    fleet: async () => undefined,
     look: async () => await wire.live?.refresh(),
     known: of.known,
   }

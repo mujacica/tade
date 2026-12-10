@@ -370,7 +370,6 @@ export function seenThere(
     retiredNotes: side?.retired ?? [],
     schedules: side?.schedules ?? [],
     lists: [],
-    queuedThere: [],
     actions:
       focused === null
         ? null

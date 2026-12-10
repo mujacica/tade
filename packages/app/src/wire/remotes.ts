@@ -91,7 +91,6 @@ import {
   type Submits,
   type Wiring,
 } from './context.ts'
-import type { FleetFeeds, FleetSync } from './feeds.ts'
 import { checkoutAt } from './fleet-checkout.ts'
 import type { CheckoutHere } from './fleet-reload.ts'
 import type { InventoryThere } from './inventory.ts'
@@ -351,8 +350,6 @@ export class Remotes implements Subject {
   private talks: RemoteTalks | null = null
   /** The person's notes, shared with each machine (`notes-shared.ts`), where the window has them. */
   private notes: SharedNotes | null = null
-  /** Every machine's journal, kept here and handed on (`feeds.ts`), where the heart keeps them. */
-  private feeds: FleetFeeds | null = null
   /** Each machine's branches, mirrored here (`mirrors.ts`), where the window has them. */
   private mirrors: Mirrors | null = null
   /** What each machine says it is, asked as its owner (`remote-machine.ts`), where the window asks. */
@@ -600,16 +597,6 @@ export class Remotes implements Subject {
   withProjection(shared: ProjectionShared): this {
     this.projection = shared
     return this
-  }
-
-  withFeeds(feeds: FleetFeeds | undefined): this {
-    this.feeds = feeds ?? null
-    return this
-  }
-
-  /** Where this machine and one it links to last stood (`feeds.ts`), or null where they have not compared. */
-  syncedWith(name: string): FleetSync | null {
-    return this.feeds?.syncedWith(name) ?? null
   }
 
   /** Hand it what mirrors each machine's branches here, which reaches the links through it. */
@@ -1094,7 +1081,6 @@ export class Remotes implements Subject {
     }
     this.carries.beat([...this.holder.keys()])
     void this.notes?.beat([...this.holder.keys()])
-    void this.feeds?.beat([...this.holder.keys()], (name) => this.reachFor(name))
     this.projection?.beat([...this.holder.keys()], (name) => this.reachFor(name))
     void this.mirrors?.beat([...this.holder.keys()])
     this.about?.beat([...this.holder.keys()])
@@ -1128,7 +1114,6 @@ export class Remotes implements Subject {
    * twice.
    */
   async stop(): Promise<void> {
-    this.feeds?.stop()
     this.projection?.stop()
     if (!this.stopped) await Promise.all([...this.links.values()].map((link) => link.goodbye()))
     this.stopped = true
@@ -1186,7 +1171,6 @@ export class Remotes implements Subject {
       this.carries.forget(name)
       this.talks?.forget(name)
       this.notes?.forget(name)
-      this.feeds?.forget(name)
       this.mirrors?.forget(name)
       this.about?.forget(name)
       this.aways?.forget(name)
@@ -1236,7 +1220,6 @@ export class Remotes implements Subject {
     if (held !== null) this.agents?.moved(name, held)
     if (held !== null) this.notes?.moved(name, held)
     if (held !== null) this.mirrors?.moved(name, held)
-    if (held !== null) this.feeds?.linkMoved(name, held)
     this.deps.draw()
     if (held !== null) {
       const word = wordOf(held)
@@ -1252,7 +1235,6 @@ export class Remotes implements Subject {
         }
         if (word === 'up') this.carries.up(name)
         if (word === 'up') this.notes?.up(name)
-        if (word === 'up') this.feeds?.up(name)
         if (word === 'up') this.mirrors?.up(name)
         if (word === 'up') this.about?.up(name)
       }
@@ -1356,8 +1338,6 @@ export function remotesFor(
     settings: () => Pick<Settings, 'writeKey'>
     /** A terminal's changes to the config, folded into the journal now and awaited (`Heart.foldConfig`). */
     fold: () => Promise<void>
-    /** The heart's journals of other machines (`feeds.ts`), shared with each machine linked here. */
-    feeds?: FleetFeeds
     /** Told what each remote holds of this machine's changes to its notes, for the away view's Machines page. */
     waiting?: WaitingThere
     /** The hub this machine's own conversation is one with, whose turn escape here stops (`conversation.ts`). */
@@ -1489,7 +1469,6 @@ export function remotesFor(
     .withNotes((remotes) =>
       sharedNotesFor(wire, (name) => remotes.reachFor(name), say, subjects.waiting),
     )
-    .withFeeds(subjects.feeds)
     .withProjection(
       new ProjectionShared({ own: subjects.own ?? (() => null), now: () => wire.now(), say }),
     )

@@ -8,7 +8,6 @@ import { FakeAdapter } from '../../../workbench/test/workers-harness.ts'
 import type { Live } from '../../src/live.ts'
 import type { AppState } from '../../src/model.ts'
 import { there } from '../../src/there.ts'
-import type { FleetFeeds } from '../../src/wire/feeds.ts'
 import type { Remotes } from '../../src/wire/remotes.ts'
 import { until, windowUnderTest } from './harness.ts'
 import { type SlowWire, slowWireTo } from './slow-wire.ts'
@@ -33,7 +32,7 @@ const PRESSED_MS = 300
 const STANDS_MS = 1_000
 
 interface Reached {
-  heart: { wire: { live: Live; state: AppState }; remotes: Remotes; feeds: FleetFeeds }
+  heart: { wire: { live: Live; state: AppState }; remotes: Remotes }
 }
 
 /** Start now, pressed on a row of queued work there. */
@@ -332,31 +331,5 @@ describe('another machine’s agents, over a link with a 300 ms round trip', () 
     wire.join()
     await until('the link back', () => here.remotes.reachFor('vps')?.live === true)
     expect(row('app/q1')).toBeDefined()
-  })
-
-  it('settles a wait on the other machine’s task soon after it is done there, and here', async () => {
-    const { here, there: far, row, tookPastLooks } = await linked()
-    const told = (one: typeof here, task: string) =>
-      (one.wire.live.queueFacts().elsewhere?.machines ?? []).some((machine) =>
-        machine.lines.some((line) => line.type === 'task_done' && line.task === task),
-      )
-    await until('a first share', () => here.feeds.syncedWith('vps') !== null)
-    const done = (window: typeof vps, task: string) =>
-      window.client.log.append({ type: 'task_done', task, detail: { by: 'you', summary: '' } })
-    const there_ = await tookPastLooks(
-      'there',
-      () => done(vps, 'app/search'),
-      () => told(here, 'app/search'),
-      'both',
-    )
-    const back = await tookPastLooks(
-      'here',
-      () => done(mac, 'app/search'),
-      () => told(far, 'app/search'),
-      'both',
-    )
-    // One round trip for the state and one for the lines, past a look at each end.
-    for (const ms of [there_, back]) expect(ms).toBeLessThan(1_800)
-    expect(row('app/search')?.mark).toBe('done')
   })
 })

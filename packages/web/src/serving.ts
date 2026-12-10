@@ -33,7 +33,6 @@ import type { WebOrchestratorRestart, WebRestarting } from './restarted.ts'
 import type { WebSeen } from './seen.ts'
 import type { WebSentPicture } from './sent-picture.ts'
 import type { WebActs } from './shared-acts.ts'
-import type { WebFeeds } from './shared-feeds.ts'
 import type { WebNotes } from './shared-notes.ts'
 import type { WebShellActing, WebShells } from './shells.ts'
 import type { WebSide } from './side.ts'
@@ -263,12 +262,6 @@ export interface ServerOptions {
    * (`shared-notes.ts`). Absent, the route is the `404` of a path nobody wired.
    */
   notes?: WebNotes
-  /**
-   * Every machine's journal kept on every other, shared with an owner's window
-   * on another machine (`shared-feeds.ts`). Absent, the route is the `404` of
-   * a path nobody wired.
-   */
-  feeds?: WebFeeds
   /**
    * Another machine of the person's acting here through this machine's own
    * gate, and the outbox a machine that links here asks for what this one's

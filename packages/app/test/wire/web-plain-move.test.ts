@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { machineLabel, movesUnsure, taskDir } from '@tade/core'
+import { movesUnsure, taskDir } from '@tade/core'
 import type { RemoteLink } from '@tade/remotes-core'
 import {
   type Asked,
@@ -266,26 +266,6 @@ describe('work moved to another machine from a page', () => {
     }
     expect(await taken(pair)).toEqual([])
     expect(await pair.events('mac', 'task_moved')).toEqual([])
-  }, 90_000)
-
-  it('keeps here what work on the other machine waits for', async () => {
-    const { page, pair } = await linked()
-    await queued()
-    await pair.hand()
-    await vps.client.createTask({
-      project: 'app',
-      slug: 'after',
-      intent: 'after it',
-      start: {
-        after: [{ task: `${machineLabel()}:app/landing`, why: 'asked' }],
-        prompt: 'after it',
-        touches: [],
-      },
-    })
-    await pair.hand()
-    await until('its wait is known here', async () => {
-      return said(await page()).includes('app/after on vps waits for it')
-    })
   }, 90_000)
 
   it('is refused whole where one word cannot be shown', async () => {

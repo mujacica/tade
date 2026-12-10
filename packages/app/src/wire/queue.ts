@@ -207,12 +207,6 @@ export class Queue implements Subject {
     })
   }
 
-  /** Other machines' queued work, drawn after this machine's own. */
-  facts(): Partial<Frame> {
-    const live = this.wire.live
-    return live ? { queuedThere: live.queuedThere } : {}
-  }
-
   /**
    * There is no pause-everything button: pausing is done to one piece of work,
    * beside its name. The whole queue can still be held from the orchestrator
@@ -652,21 +646,10 @@ export class Queue implements Subject {
         // Every repository the plan reaches into, since it may reach several.
         const reaches = projectsIn(asked)
         const busy = planBusyOf(this.wire.live?.tasks ?? [], reaches)
-        // The other machines' journals, read only where a wait names one: one
-        // that cannot be read refuses the plan with why.
-        const elsewhere = asked.agents.some((agent) =>
-          agent.after.some((dep) => waitsElsewhere(dep.agent)),
-        )
-          ? await this.wire.live?.readFleet()
-          : undefined
         const plan = asked
         const since = this.starts
         // Work runs here: a plan naming another machine for an agent is refused.
-        const made = await this.wire.opts.client.planTasks(plan, 'orchestrator', busy, {
-          machines: [],
-          projectThere: () => null,
-          ...(elsewhere ? { elsewhere } : {}),
-        })
+        const made = await this.wire.opts.client.planTasks(plan, 'orchestrator', busy)
         // Settled like any other change: `refresh` and `advance` hand back the
         // look and the pass under way, which read the queue before the plan was
         // in it, and the answer said "Queued" about work the next beat started.

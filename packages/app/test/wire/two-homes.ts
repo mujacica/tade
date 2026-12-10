@@ -6,7 +6,6 @@ import { makeScriptedLink, type ScriptedRemote } from '@tade/remotes-scripted'
 import { mintOwner } from '@tade/web'
 import { runGit, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { App } from '../../src/app.ts'
-import type { FleetFeeds } from '../../src/wire/feeds.ts'
 import type { ProjectSync } from '../../src/wire/project-sync.ts'
 import type { Remotes } from '../../src/wire/remotes.ts'
 import { until, type Wired } from './harness.ts'
@@ -23,7 +22,6 @@ interface Reached {
     sync: ProjectSync
     duties: { claimants: ReadonlyMap<string, string> }
     remotes: Remotes
-    feeds: FleetFeeds
   }
 }
 
@@ -154,7 +152,6 @@ export async function twoHomes(
     },
     hand: async () => {
       await macs.remotes.mirrored()?.lookAgain('app', ['vps'])
-      await macs.feeds.share('vps', (name) => macs.remotes.reachFor(name))
     },
     look: async (which, how = {}) => {
       const sync = which === 'mac' ? macs.sync : vpss.sync

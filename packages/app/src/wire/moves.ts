@@ -18,7 +18,6 @@ import {
   type TaskFile,
   type Wait,
   waitOn,
-  waitsElsewhere,
 } from '@tade/core'
 import type { Remote, RemoteLink } from '@tade/remotes-core'
 import { inTime, TAKE_CONTEXT_MOST, TAKE_WORDS_MOST, type Take, type TakeAnswer } from '@tade/web'
@@ -849,11 +848,8 @@ export class Moves {
   private async waitsThere(after: readonly Wait[], machine: string): Promise<Take['after']> {
     if (after.length === 0) return []
     const self = machineLabel()
-    // Read only where a wait names another machine; one that cannot be read
-    // refuses the move with why, rather than send a wait nobody there can follow.
-    const fleet = after.some((dep) => waitsElsewhere(dep.task))
-      ? await this.wire.live?.readFleet()
-      : undefined
+    // No other machine's journal is kept here any more.
+    const fleet: Fleet | undefined = undefined
     const target = machineNamed(fleet, machine)
     // What went to that machine already, as its own answer called it: a wait on
     // it is a wait on the task there. Written as this machine's, it is met only
@@ -890,8 +886,7 @@ export class Moves {
   private async unseenWait(id: string, known: Fleet | undefined): Promise<string | null> {
     const log = this.wire.opts.client.log
     const moves = await log.read({ types: ['task_moved', 'task_taken'] })
-    const went = moves.some((line) => line.type === 'task_moved' && line.task === id)
-    const fleet = known ?? (went ? await this.wire.live?.readFleet() : undefined)
+    const fleet = known
     const followed = followWait(id, fleet, moves)
     if (followed.kind === 'unseen') return followed.why
     if (followed.kind === 'there') {

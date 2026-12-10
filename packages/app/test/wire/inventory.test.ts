@@ -25,7 +25,6 @@ const DAY = 86_400_000
 /** This machine's id, and two others' (`machine.json`). */
 const HERE_ID = '00000000-0000-4000-8000-000000000001'
 const IPAX_ID = '00000000-0000-4000-8000-000000000002'
-const OTHER_ID = '00000000-0000-4000-8000-000000000003'
 
 /** The window as the subject reaches it: a home, a journal, a clock, and what it says. */
 function wired(said: string[] = []) {
@@ -185,16 +184,10 @@ describe('what this machine has, as the window holds it', () => {
     )
   })
 
-  it('draws where a machine that links here stands under its column, though the column is its folder name', async () => {
+  it('draws a machine that links here under its folder name', async () => {
     const { wire } = wired()
     const label = 'Build_Box.example-company-lab'
-    const inventories = new Inventories(wire, {
-      news: () => {},
-      synced: () => [
-        { id: OTHER_ID, said: 'behind by 9 lines' },
-        { id: IPAX_ID, said: 'in step' },
-      ],
-    })
+    const inventories = new Inventories(wire, { news: () => {} })
     const box: Inventory = {
       machine: label,
       id: IPAX_ID,
@@ -207,54 +200,13 @@ describe('what this machine has, as the window holds it', () => {
     await inventories.look()
     const column = inventories.shown()?.columns.find((one) => !one.here)
     expect(column?.machine).toBe('build-box-example-compan')
-    expect(column?.synced).toBe('in step')
   })
 
-  for (const said of ['in step', 'behind by 3 lines', '1 conflict']) {
-    it(`draws ${said} under a machine linked as vps that calls itself ipax, on Settings`, async () => {
-      const { wire } = wired()
-      const ipax: Inventory = {
-        machine: 'ipax',
-        id: IPAX_ID,
-        at: new Date(NOW).toISOString(),
-        shell: 'bash',
-        service: true,
-        items: [],
-      }
-      const inventories = new Inventories(wire, {
-        news: () => {},
-        remotes: () => [
-          { name: 'vps', inventory: ipax, at: NOW, said: null },
-          {
-            name: 'never',
-            inventory: null,
-            at: null,
-            said: 'it has not answered yet',
-            trouble: 'down',
-          },
-        ],
-        // Under what it calls itself, as a machine that links here is: never the name given it here.
-        synced: () => [
-          { id: OTHER_ID, said: 'in step' },
-          { id: IPAX_ID, said },
-        ],
-      })
-      await inventories.look()
-      const settings = inventories.shown()?.columns ?? []
-      expect(settings.map((one) => [one.machine, one.synced])).toEqual([
-        [expect.any(String), null],
-        ['vps', said],
-        ['never', 'cannot tell'],
-      ])
-      // What keeps one from saying is carried as its kind.
-      expect(settings.map((one) => one.trouble ?? null)).toEqual([null, null, 'down'])
-    })
-  }
-
-  it('says cannot tell under a machine whose Tade does not say who it is, never another machine’s word', async () => {
+  it('draws a machine linked as vps that calls itself ipax by its name here, with what keeps another from saying', async () => {
     const { wire } = wired()
-    const older: Inventory = {
-      machine: 'vps',
+    const ipax: Inventory = {
+      machine: 'ipax',
+      id: IPAX_ID,
       at: new Date(NOW).toISOString(),
       shell: 'bash',
       service: true,
@@ -262,11 +214,22 @@ describe('what this machine has, as the window holds it', () => {
     }
     const inventories = new Inventories(wire, {
       news: () => {},
-      remotes: () => [{ name: 'vps', inventory: older, at: NOW, said: null }],
-      synced: () => [{ id: OTHER_ID, said: 'in step' }],
+      remotes: () => [
+        { name: 'vps', inventory: ipax, at: NOW, said: null },
+        {
+          name: 'never',
+          inventory: null,
+          at: null,
+          said: 'it has not answered yet',
+          trouble: 'down',
+        },
+      ],
     })
     await inventories.look()
-    expect(inventories.shown()?.columns[1]?.synced).toBe('cannot tell')
+    const settings = inventories.shown()?.columns ?? []
+    expect(settings.map((one) => one.machine)).toEqual([expect.any(String), 'vps', 'never'])
+    // What keeps one from saying is carried as its kind.
+    expect(settings.map((one) => one.trouble ?? null)).toEqual([null, null, 'down'])
   })
 
   it('draws one column for a machine that both links here and is linked to, whatever each calls it', async () => {

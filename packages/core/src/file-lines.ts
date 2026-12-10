@@ -1,8 +1,8 @@
 import type { FileHandle } from 'node:fs/promises'
 
 // Reading the lines a file grew since it was last read, for everything that
-// keeps its place in one: a journal and the copies of others' (`@tade/workbench`
-// `feeds.ts`, `copy-lines.ts`). Those files are hundreds of megabytes and the window reads them, so nothing here reads one whole.
+// keeps its place in one: a journal, an agent's transcript. Those files are
+// hundreds of megabytes and the window reads them, so nothing here reads one whole.
 
 /** How much one read takes: the window draws between one and the next. */
 export const READ_CHUNK = 256 * 1024

@@ -1010,9 +1010,7 @@ export function projectSyncFor(
     steer: (task, message) => client.steerAgent(task, message),
     known: async (of) => {
       const own = await client.log.read({ types: [...MERGE_READS] })
-      // Unreadable throws, and nothing is proposed: the run says why.
-      const fleet = await wire.live?.readFleet()
-      return mergesKnown(ownLines(own), fleet?.machines ?? [], {
+      return mergesKnown(ownLines(own), [], {
         ...of,
         repository: duties?.repositoryNamed(of.project) ?? null,
       })

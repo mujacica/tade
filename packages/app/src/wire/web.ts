@@ -484,7 +484,6 @@ export class Away implements Subject {
       orchestratorSignIn: this.signIn,
       // Settings › Accounts for every machine, and an account's sign-in from away.
       ...(this.deps.accounts && { accounts: this.deps.accounts }),
-      ...(this.deps.feeds && { feeds: this.deps.feeds.web() }),
       ...(this.deps.projections && { projectionTold: this.deps.projections.web() }),
       ...(this.deps.duties && { duties: this.deps.duties.door() }),
       ...(this.deps.acts && {

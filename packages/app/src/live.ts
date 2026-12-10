@@ -10,15 +10,11 @@ import {
   type Effort,
   effortsIn,
   type Finished,
-  type Fleet,
   finishedFrom,
   historyFrom,
-  machineLabel,
   pricesFrom,
   type Queued,
-  type QueuedThere,
   type QueueFacts,
-  queuedThere,
   queueStanding,
   queueStateOf,
   type Reality,
@@ -38,14 +34,12 @@ import {
   type WorkHistory,
   type WorkSummary,
   type Workspace,
-  waitsElsewhere,
   workedFrom,
   workspaceFor,
 } from '@tade/core'
 import type { LaneScreen } from '@tade/drivers-core'
 import { makeCollector, type Processes, type StatusAsk, type StatusCollector } from '@tade/status'
 import type { Workbench } from '@tade/workbench'
-import { FleetWaits } from '@tade/workbench/fleet-waits'
 import { livenessTableFrom } from '@tade/workbench/lane-liveness'
 import type { PendingApproval } from '@tade/workbench/workers'
 import { aboutRoot } from './away-lifecycle.ts'
@@ -168,8 +162,6 @@ export interface LiveOptions {
   onProcesses?: (processes: Processes) => void
   /** What only the window's links know, handed to every look: other machines' branches here. */
   asked?: () => Pick<StatusAsk, 'elsewhere'>
-  /** What this machine calls itself in the others' journals (`machineLabel`): what a wait on it reads as here. */
-  self?: () => string
 }
 
 export class Live {
@@ -325,21 +317,12 @@ export class Live {
   private landed: () => void = () => {}
   /** Where status is looked at, and the gate that lets a quiet worktree cost a `stat` (`collector.ts`). */
   private readonly looker: StatusCollector
-  /** The copies of the other machines' journals, as a wait on one of their tasks reads them. */
-  private readonly fleetWaits: FleetWaits
-  /** What the last look read of them. */
-  private fleet: Fleet | undefined = undefined
-  /** Why the last look could not read them, as it was said; null where it could. */
-  private fleetTrouble: string | null = null
-  /** Their queued work as the last look folded it, kept while it says the same (`queuedThere`). */
-  private there: readonly QueuedThere[] = []
 
   private constructor(opts: LiveOptions) {
     this.opts = opts
     this.opened = opts.openedAt ?? this.now()
     this.usage = new UsageFold(this.opened)
     this.looker = opts.status ?? makeCollector('here')
-    this.fleetWaits = new FleetWaits(opts.tadeHome)
     this.looked = new Promise((resolve) => {
       this.landed = resolve
     })
@@ -464,16 +447,6 @@ export class Live {
     return this.closedQueue
   }
 
-  /**
-   * Every other machine's queued work, out of the copies of their journals the
-   * last look read: drawn in the SMART QUEUE as waiting for that machine. The
-   * same list until a look finds a different one, since a frame keeps a region
-   * by identity.
-   */
-  get queuedThere(): readonly QueuedThere[] {
-    return this.there
-  }
-
   /** Everything the queue's rules read, as of now. */
   queueFacts(): QueueFacts {
     return {
@@ -482,32 +455,7 @@ export class Live {
       events: this.queueEvents,
       now: this.now(),
       reality: this.realities,
-      ...(this.fleet ? { elsewhere: this.fleet } : {}),
     }
-  }
-
-  /**
-   * The other machines, as a wait on one of their tasks reads them: read now,
-   * for whoever writes such a wait (`checkWaits`, a plan) and the queue's
-   * next look. Throws where the copies cannot be read at all.
-   */
-  async readFleet(): Promise<Fleet> {
-    this.fleet = await this.fleetWaits.read(this.opts.self?.() ?? machineLabel())
-    return this.fleet
-  }
-
-  /**
-   * Whether queued work waits on anything another machine's journal settles:
-   * a wait on one of its tasks, or on a task of this machine's that has gone
-   * from the look without finishing — moved, which only the journals can say.
-   */
-  private fleetNeeded(): boolean {
-    return this.queue.some((item) =>
-      item.start.after.some(
-        (dep) =>
-          waitsElsewhere(dep.task) || (!this.finished.has(dep.task) && !this.states.has(dep.task)),
-      ),
-    )
   }
 
   /**
@@ -1227,27 +1175,7 @@ export class Live {
         }
       }
       this.readClosedQueue(new Set(workspace.projects.map((project) => project.name)))
-      // Read on every look: a wait on another machine is settled by it, and
-      // another machine's queued work is drawn from it — on a hub, the work
-      // tied to a laptop whose lid is shut, which waits for that laptop. A
-      // `stat` per copy, and a copy read again only when it moved. One that
-      // cannot be read leaves those waits holding and that work undrawn, and
-      // is said once until it reads again.
-      const trouble = await this.readFleet().then(
-        () => null,
-        (err: unknown) => {
-          this.fleet = undefined
-          const why = err instanceof Error ? err.message : String(err)
-          return this.fleetNeeded()
-            ? `Other machines' journals could not be read here, so every wait on their work holds: ${why}`
-            : `Other machines' journals could not be read here, so their queued work is not drawn: ${why}`
-        },
-      )
-      if (trouble !== null && trouble !== this.fleetTrouble) this.opts.onWarning?.(trouble)
-      this.fleetTrouble = trouble
       const facts = this.queueFacts()
-      const there = queuedThere(this.fleet, facts.now, facts.events)
-      if (JSON.stringify(there) !== JSON.stringify(this.there)) this.there = there
       const queued = new Map<string, QueuedView>()
       const placed = placedFrom(this.queueEvents)
       for (const item of this.queue) {
@@ -1274,12 +1202,7 @@ export class Live {
         queued,
         this.opts.client.unheard?.() ?? new Map(),
       )
-      const said = JSON.stringify([
-        { ...workspace, generatedAt: '' },
-        pending,
-        snapshots,
-        this.there,
-      ])
+      const said = JSON.stringify([{ ...workspace, generatedAt: '' }, pending, snapshots])
       const moved = said !== this.answered
       if (moved) {
         this.answered = said

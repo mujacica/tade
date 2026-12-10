@@ -70,15 +70,14 @@ function no(said: string): TakeAnswer {
   return { took: false, said }
 }
 
-/** Why a name could not be a new task here, or null where it could. `from` is the machine handing it over. */
-async function nameRefused(wire: Wiring, id: string, from: string): Promise<string | null> {
+/** Why a name could not be a new task here, or null where it could. */
+async function nameRefused(wire: Wiring, id: string): Promise<string | null> {
   const client = wire.opts.client
   try {
     await guardName(
       {
         keyOf: client.keyOf(),
         created: () => client.log.read({ types: ['task_created'] }),
-        elsewhere: () => client.namesElsewhere(from),
       },
       id,
     )
@@ -97,18 +96,14 @@ async function nameRefused(wire: Wiring, id: string, from: string): Promise<stri
  * still refused: that is the same work arriving twice, not two machines that
  * named two things alike.
  */
-async function nameHere(
-  wire: Wiring,
-  id: string,
-  from: string,
-): Promise<{ id: string; renamed: string | null }> {
-  const refused = await nameRefused(wire, id, from)
+async function nameHere(wire: Wiring, id: string): Promise<{ id: string; renamed: string | null }> {
+  const refused = await nameRefused(wire, id)
   if (refused === null) return { id, renamed: null }
   const came = await wire.opts.client.log.read({ task: id, types: ['task_taken'] })
   if (came.length > 0) throw new Error(refused)
   for (let n = 2; n < 50; n++) {
     const next = `${id}-${n}`
-    if ((await nameRefused(wire, next, from)) === null) {
+    if ((await nameRefused(wire, next)) === null) {
       return {
         id: next,
         renamed: `${refused.replace(/: pick another( name)?$/, '')}, so it is ${next} here`,
@@ -150,7 +145,7 @@ async function takenBefore(wire: Wiring, id: string, handOver: string): Promise<
 async function unheardWait(wire: Wiring, asked: string, take: Take): Promise<string | null> {
   if (!take.after.some((dep) => waitsElsewhere(dep.task))) return null
   try {
-    const fleet = await wire.live?.readFleet()
+    const fleet = undefined
     const own = await wire.opts.client.log.read({ types: ['task_moved', 'task_taken'] })
     for (const dep of take.after) {
       const followed = followWait(dep.task, fleet, own)
@@ -209,7 +204,7 @@ function takingOnce(wire: Wiring): WebTaking {
     if (unheard !== null) return no(unheard)
     let named: { id: string; renamed: string | null }
     try {
-      named = await nameHere(wire, asked, take.from)
+      named = await nameHere(wire, asked)
     } catch (err) {
       return no(`${why(err)}.`)
     }

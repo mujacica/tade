@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ConfigSchema, type TadeEvent, taskDir } from '@tade/core'
 import { type Take, TakeSchema } from '@tade/web'
@@ -158,36 +158,6 @@ describe('work handed to this machine, as its window makes it', () => {
     })
   })
 
-  it('says what it waits for, rather than that it starts as soon as there is room', async () => {
-    const one = await machines()
-    const first = await takingFrom(one.wire)(take(), 'ab12cd34ab12cd34')
-    expect(first.took && first.said).toContain('as soon as there is room')
-    const after = [{ task: 'tade/fix-it', why: 'it builds on it' }]
-    const next = await takingFrom(one.wire)(
-      take({ name: 'fix-more', was: 'tade/fix-more', after }),
-      'ab12cd34ab12cd34',
-    )
-    expect(next.took && next.said).toBe(
-      'tade/fix-more is queued and starts here after tade/fix-it.',
-    )
-    // Asked to start: never ahead of what it waits on, paused or not, and both are said.
-    await one.client.changeQueued({ change: 'pause', project: 'tade', by: 'you' })
-    const third = await takingFrom(one.wire)(
-      take({
-        name: 'fix-most',
-        was: 'tade/fix-most',
-        start: true,
-        after: [...after, { task: 'mac:app/refunds', why: '' }],
-      }),
-      'ab12cd34ab12cd34',
-    )
-    expect(third).toMatchObject({ took: true, waits: 'paused' })
-    if (third.took) {
-      expect(third.said).toContain("tade's queue is paused here")
-      expect(third.said).toContain('after tade/fix-it and app/refunds on mac')
-    }
-  })
-
   it('says it waits for room where as many agents run here as may', async () => {
     const one = await machines()
     const full = {
@@ -230,21 +200,6 @@ describe('work handed to this machine, as its window makes it', () => {
     ])
     // Started by the queue's own rule on the next look, which this asked for.
     expect(one.refreshed()).toBe(1)
-  })
-
-  it('keeps what it waits on, as this machine reads it, and why it was placed here', async () => {
-    const one = await machines()
-    const placed = 'placed on vps from mac: it waits for later and nothing ties it to mac'
-    const answer = await takingFrom(one.wire)(
-      take({ after: [{ task: 'mac:tade/schema', why: 'it needs the new table' }], placed }),
-      'ab12cd34ab12cd34',
-    )
-    expect(answer).toMatchObject({ took: true, task: 'tade/fix-it' })
-    const file = await readTaskFile(one.home, 'tade/fix-it')
-    // Released here only by mac's own task_done, in the copy of mac's journal kept here.
-    expect(file?.start?.after).toEqual([{ task: 'mac:tade/schema', why: 'it needs the new table' }])
-    const [taken] = await lines(one.client, 'task_taken')
-    expect(taken?.detail).toMatchObject({ placed, after: ['mac:tade/schema'] })
   })
 
   it('answers one asked after while it is still being made with how that came out, and makes one', async () => {
@@ -364,39 +319,6 @@ describe('work handed to this machine, as its window makes it', () => {
     // The same work arriving again is refused, not renamed twice.
     const again = await takingFrom(one.wire)(take({ name: 'fix-it-2' }), 'ab12cd34ab12cd34')
     expect(again).toMatchObject({ took: false })
-  })
-
-  it('renames a take whose name another of the person’s machines made, out of the copy of its journal', async () => {
-    const one = await machines()
-    const id = '33333333-3333-4333-8333-333333333333'
-    const dir = join(one.home, 'machines', id)
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(
-      join(dir, 'feed.json'),
-      JSON.stringify({
-        machine: id,
-        name: 'laptop',
-        epoch: { id: '0123456789abcdef', at: '2026-11-22T10:00:00.000Z' },
-        forks: [],
-      }),
-    )
-    writeFileSync(
-      join(dir, 'events.jsonl'),
-      `${JSON.stringify({ seq: 1, ts: '2026-11-22T10:00:00.000Z', type: 'task_created', urgency: 'notable', task: 'tade/fix-it', lane: null, run: null, detail: {} })}\n`,
-    )
-    const used = await takingFrom(one.wire)(take(), 'ab12cd34ab12cd34')
-    expect(used).toMatchObject({ took: true, task: 'tade/fix-it-2' })
-    if (used.took) expect(used.said).toContain('was used on laptop already')
-    // And a task made here by hand under that name is refused at once.
-    await expect(
-      one.client.createTask({ project: 'tade', slug: 'fix-it', intent: 'again' }),
-    ).rejects.toThrow('used on laptop already')
-    // The machine a take comes from: its own name is the same task travelling.
-    const fromLaptop = await takingFrom(one.wire)(
-      take({ name: 'fix-it', from: 'laptop', was: 'tade/fix-it' }),
-      'd',
-    )
-    expect(fromLaptop).toMatchObject({ took: true, task: 'tade/fix-it' })
   })
 
   it('refuses a project it does not have', async () => {

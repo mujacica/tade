@@ -2,7 +2,6 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { App } from '@tade/app'
 import { thinkerOffers } from '@tade/app/panels/menu/state'
-import { clockOf } from '@tade/app/wire/context'
 import {
   activityFrom,
   type Config,
@@ -12,14 +11,11 @@ import {
   type FreshLook,
   type FreshStart,
   finishedFrom,
-  fleetOfFeeds,
   historyFrom,
   LOCAL,
   loadConfig,
-  machineLabel,
   modelDetail,
   ORCHESTRATOR_SAID,
-  queuedElsewhereSays,
   readFreshStarts,
   type ThinkingLevel,
   TOLD_EVENTS,
@@ -37,7 +33,6 @@ import {
 } from '@tade/orchestrator'
 import type { StatusCollector } from '@tade/status'
 import type { Workbench } from '@tade/workbench'
-import { copyLines, linesSettled } from '@tade/workbench/copy-lines'
 import { livenessTableFrom } from '@tade/workbench/lane-liveness'
 import { Fresh, type GoingFresh } from './going-fresh.ts'
 import { againForToolsAt, TOOLS_AGAIN } from './tools-again.ts'
@@ -208,17 +203,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     // Files you attached go to the agents the orchestrator starts in answer.
     handOff: async (task) => (await held?.holding.handOff?.(task)) ?? { note: '', images: [] },
     queue: {
-      // With every other machine's queued work after this one's, each its own
-      // section out of the copy of its journal kept here: only it starts any.
-      describe: async () => {
-        const here = await queue().describe()
-        const there = queuedElsewhereSays(
-          fleetOfFeeds(machineLabel(), await feedsHere()),
-          Date.now(),
-          clockOf,
-        )
-        return there.length > 0 ? [here, '', ...there].join('\n') : here
-      },
+      describe: async () => queue().describe(),
       change: async (req) => queue().change(req),
       plan: async (plan) => queue().plan(plan),
       schedule: async (req) => queue().schedule(req),
@@ -307,26 +292,6 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       ).text,
   })
 
-  // Every other machine's journal as the copies under this home have it, each
-  // labelled; what could not be read is written down and left out. The
-  // window's one reader of them, which keeps its place: a start here reads
-  // what each copy grew by and parses none of it twice.
-  const feedsHere = async () =>
-    (
-      await copyLines(home)
-        .all()
-        .catch((err: unknown) => {
-          void client.log.append({
-            type: 'warning',
-            task: null,
-            detail: {
-              message: `${ORCHESTRATOR_SAID}other machines' journals could not be read for it: ${err instanceof Error ? err.message : String(err)}`,
-            },
-          })
-          return []
-        })
-    ).map((feed) => ({ name: feed.name, events: linesSettled(feed.events), lastAt: feed.lastAt }))
-
   // Everything it is started with, read again at every start: also what
   // `toldNow` composes, so the two can only differ by what really moved.
   // Its fresh starts: which conversation it talks in, and what the one before
@@ -353,8 +318,6 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     // The journal it opens on: what its own lessons are measured against, and
     // what it is told happened while it was not running.
     const journal = await client.events({ limit: 2_000 }).catch(() => [])
-    // And every other machine's, as the copies kept here have it: a section each.
-    const fleet = await feedsHere()
     return {
       home,
       socket: tools.path,
@@ -390,7 +353,6 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       // And which of its own lessons still apply.
       activity: activityFrom(historyFrom(journal, Date.now()), Object.keys(config.projects)),
       journal,
-      fleet,
       // What it was tracking: the queue's own words, so the briefing and
       // tade_queue can never say different things.
       queue: await held?.queue.describe().catch(() => ''),

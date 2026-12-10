@@ -7,7 +7,7 @@ import { FakeAdapter } from '../../workbench/test/workers-harness.ts'
 import { Orchestrator } from '../src/orchestrator.ts'
 
 // An orchestrator started again lets go of the one before it. It is started
-// again many times a day, each start told the journals of every machine: on
+// again many times a day, each start told the journal: on
 // ipax each kept its predecessor and the half gigabyte that one was told, and
 // 22 starts in 15 hours were 15 GB.
 
@@ -47,7 +47,7 @@ describe('an orchestrator started again', () => {
         cwd: runDir,
         config: ConfigSchema.parse({}),
         adapter,
-        fleet: [{ name: 'laptop', events }],
+        journal: events,
         ...(after ? { after } : {}),
       })
     }

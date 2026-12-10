@@ -8,7 +8,6 @@ import type {
 import type { MachineActs } from './acts.ts'
 import type { Waking } from './doorbell.ts'
 import type { FleetDuties } from './duties.ts'
-import type { FleetFeeds } from './feeds.ts'
 import type { Inventories } from './inventory.ts'
 import type { MachinesSeen } from './machines-seen.ts'
 import type { WaitingThere } from './notes-shared.ts'
@@ -62,13 +61,6 @@ export interface AwayDeps {
    * what machines that share with this one tell its door.
    */
   waiting?: WaitingThere
-  /**
-   * Every machine's journal kept here and handed on (`feeds.ts`): the far half
-   * of `/api/feeds/share`, and where each machine stands for the phone's
-   * Machines page. Two methods, never the subject. Absent, the route is the
-   * `404` of a path nobody wired.
-   */
-  feeds?: Pick<FleetFeeds, 'web' | 'synced'>
   /** How the orchestrator here stands, for the machine that reloads every machine. */
   standing?: () => OrchestratorStanding
   /**

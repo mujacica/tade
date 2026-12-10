@@ -35,12 +35,6 @@ export interface MachineColumn {
   /** Why it has nothing to say, where it has not. */
   said: string | null
   /**
-   * Where it and this machine stand — their journals, notes and settings
-   * compared (`syncSaid`): `in step`, `behind by 3 lines`, `1 conflict`.
-   * Absent for this machine, and for one they have not been compared with.
-   */
-  synced?: string | null
-  /**
    * What kind of trouble keeps it from saying, where there is one: its link
    * down, this machine signed out there, or a Tade there too old to say what it
    * has. A kind rather than a sentence, so a page can give the fix without
@@ -196,8 +190,7 @@ export function drawMachines(
   body.push(head.build())
   for (const one of drawn) {
     const asOf = one.said ?? (one.asOf === null ? null : `as of ${ctx.date(one.asOf)}`)
-    const words = [asOf, one.synced ?? null].filter((part) => part !== null && part !== '')
-    if (words.length > 0) say(`${one.machine}: ${words.join(' · ')}`, skin.hint, 3, 2)
+    if (asOf !== null && asOf !== '') say(`${one.machine}: ${asOf}`, skin.hint, 3, 2)
   }
   if (columns.length > drawn.length) {
     say(

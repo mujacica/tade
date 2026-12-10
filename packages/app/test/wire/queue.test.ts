@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ConfigSchema, taskDir } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
@@ -914,60 +914,5 @@ describe('the window, and the work waiting in it', () => {
       },
       SPAWNING_MS,
     )
-  })
-
-  it('draws another machine’s queued work under that machine’s own heading, folded, and counts none of it as this one’s', async () => {
-    // The copy of a laptop's journal this home keeps: one piece queued there,
-    // and one that was queued and has started since.
-    const dir = join(home, 'machines', '44444444-4444-4444-8444-444444444444')
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(
-      join(dir, 'feed.json'),
-      JSON.stringify({
-        machine: '44444444-4444-4444-8444-444444444444',
-        name: 'laptop',
-        epoch: { id: '0123456789abcdef', at: '2026-11-22T10:00:00.000Z' },
-        forks: [],
-      }),
-    )
-    const line = (seq: number, type: string, task: string, detail: object) =>
-      JSON.stringify({
-        seq,
-        ts: '2026-11-22T10:00:00.000Z',
-        type,
-        urgency: 'notable',
-        task,
-        lane: null,
-        run: null,
-        detail,
-      })
-    writeFileSync(
-      join(dir, 'events.jsonl'),
-      `${[
-        line(1, 'task_created', 'app/schema', { after: [] }),
-        line(2, 'task_created', 'app/begun', { after: [] }),
-        line(3, 'queue_started', 'app/begun', {}),
-      ].join('\n')}\n`,
-    )
-    // Room for what the heading opens to, and for the whole of what it says.
-    terminal.resize(140, 40)
-    await start()
-    const side = () => screenOf(terminal.written)
-    const heading = (mark: string) => side().findIndex((row) => row.includes(`${mark} on laptop`))
-    await until('the laptop’s own heading in the side', () => heading('▸') >= 0, SPAWNING_MS)
-    // Folded, with how many on it: none of them drawn, and none counted as this machine's.
-    expect(side()[heading('▸')]).toMatch(/▸ on laptop +\(?1\)?/)
-    expect(side().some((row) => row.includes('◌ schema'))).toBe(false)
-    const queue = side().find((row) => row.includes('SMART QUEUE')) ?? ''
-    expect(queue.slice(queue.indexOf('SMART QUEUE'), 30)).not.toMatch(/\d/)
-    // Pressed, it opens: the work queued there and what it waits for, and not what has started.
-    const at = find('on laptop')
-    click(at.col, at.row)
-    await until('what is queued on the laptop', () =>
-      side().some((row) => row.includes('◌ schema')),
-    )
-    const row = side().findIndex((one) => one.includes('◌ schema'))
-    expect(side()[row + 1]).toContain('waiting for room')
-    expect(side().some((one) => one.includes('begun'))).toBe(false)
   })
 })

@@ -27,7 +27,6 @@ import {
 import { seenHere } from './seen.ts'
 import type { ServerOptions } from './serving.ts'
 import { type ActBody, type ActDone, actHere, outboxHere } from './shared-acts.ts'
-import { type FeedsShareAnswer, feedsHere } from './shared-feeds.ts'
 import { type NotesShareAnswer, shareHere } from './shared-notes.ts'
 import { type SideAnswer, sideHere } from './side.ts'
 import { type SignInStanding, signInHere } from './signing-in.ts'
@@ -41,8 +40,7 @@ import { type WatchSeenAnswer, watchSeenHere } from './watch-seen.ts'
 // (`presence.ts`), that another machine is up or closing (`seen.ts`), another machine's setup carried here (`carried.ts`), what
 // to run here to be shown one of its agents (`attached.ts`), what they missed
 // while they were away (`since.ts`), their notes shared with another of their
-// machines (`shared-notes.ts`), every machine's journal kept on every other
-// (`shared-feeds.ts`), where each project's work is, for a fetch
+// machines (`shared-notes.ts`), where each project's work is, for a fetch
 // over the same SSH (`repositories.ts`), one project as its window draws it
 // (`side.ts`) and what is on its disk, pressed there (`disk.ts`), and what this machine is, one of its
 // documents and one of its tools that only reads (`machine.ts`, `document.ts`,
@@ -70,7 +68,6 @@ export const OWNED_DOOR: ReadonlySet<string> = new Set([
   'attach',
   'since',
   'share notes',
-  'share feeds',
   'acts',
   'acts outbox',
   'press there',
@@ -111,7 +108,6 @@ export async function carryOwned(
     | 'attaching'
     | 'since'
     | 'notes'
-    | 'feeds'
     | 'acts'
     | 'pressThere'
     | 'repositories'
@@ -140,7 +136,6 @@ export async function carryOwned(
         | AttachAnswer
         | SinceAnswer
         | NotesShareAnswer
-        | FeedsShareAnswer
         | ActDone
         | { acts: ActBody[] }
         | PressedThere
@@ -169,7 +164,6 @@ export async function carryOwned(
   if (route === 'attach') return attachHere(req, opts.attaching)
   if (route === 'since') return sinceHereFor(req, now, opts.since)
   if (route === 'share notes') return shareHere(req, device, opts.notes)
-  if (route === 'share feeds') return feedsHere(req, device, opts.feeds)
   if (route === 'acts') return actHere(req, device, opts.acts)
   if (route === 'acts outbox') return outboxHere(req, device, opts.acts)
   if (route === 'press there') return pressThereHere(req, device, opts.pressThere)

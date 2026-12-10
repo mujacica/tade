@@ -4,18 +4,15 @@ import {
   checkWaits,
   followWait,
   inheritWaits,
-  machineLabel,
   type QueueChange,
   type StartCondition,
   TaskFile,
   type Wait,
-  waitsElsewhere,
   waitThere,
 } from '@tade/core'
 import { parse as parseYaml } from 'yaml'
 import { theirLine } from './documents.ts'
 import type { EventStore } from './events.ts'
-import { FleetWaits } from './fleet-waits.ts'
 import { type MovedAsk, startsHere } from './moved-away.ts'
 import { pickUpToStart } from './parked.ts'
 import { aloneOn, readTaskFile, rewriteTaskFile, taskFilePath } from './tasks.ts'
@@ -198,16 +195,6 @@ function waitOn(
       removed,
       waits: (task) => waits.get(task) ?? [],
       produces: (task) => producing.get(task) ?? true,
-      // The other machines' journals kept here, read only where a wait names
-      // one — asked for, or already written on queued work here, which a loop
-      // back through another machine would go round by.
-      ...((req.after ?? []).some((dep) => waitsElsewhere(dep.task)) ||
-      [...waits.values()].some((its) => its.some(waitsElsewhere))
-        ? {
-            elsewhere: await new FleetWaits(tade.home).read(machineLabel()),
-            moves: await tade.log.read({ types: ['task_moved', 'task_taken'] }),
-          }
-        : {}),
     })
     if (!checked.ok) throw new Error(checked.problems.join('; '))
     const start = await writeStart(tade.home, req.task, (kept) => {
@@ -250,11 +237,10 @@ export function dropSilentWaits(
   return aloneOn(`${tade.home}#waits`, async () => {
     const file = (await readTaskFile(tade.home, req.task))?.start
     if (!file) throw new Error(`there is no queued work called ${req.task}`)
-    const fleet = await new FleetWaits(tade.home).read(machineLabel())
     const own = await tade.log.read({ types: ['task_moved', 'task_taken'] })
     const now = req.now ?? Date.now()
     const silent = file.after.filter((dep) => {
-      const followed = followWait(dep.task, fleet, own)
+      const followed = followWait(dep.task, undefined, own)
       return followed.kind !== 'here' && waitThere(dep.task, followed, now).silentDays !== null
     })
     if (silent.length === 0) {

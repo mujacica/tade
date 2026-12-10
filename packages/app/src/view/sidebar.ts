@@ -17,7 +17,7 @@ import type { Band, Look, Skin } from '../skin.ts'
 import { blank, type Drawn, NO_POINTER, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
 import { listItem, rowsHere } from './list.ts'
-import { type QueueTree, queueSection, queueSpread, queueStems, thereHere } from './queue.ts'
+import { type QueueTree, queueSection, queueSpread, queueStems } from './queue.ts'
 import {
   barBeside,
   isScrolling,
@@ -62,11 +62,8 @@ export function renderSidebar(
   // With nothing waiting the queue is quiet: still there, still a heading you
   // can open, and folded until you do. Only work — the standing rules are
   // SCHEDULES', which is quiet or not on its own.
-  // Other machines' queued work is never counted as this one's, but keeps the
-  // section open: on a hub it may be all there is.
   const waiting = queuedCount(state)
-  const elsewhere = thereHere(state, frame).length
-  const queueOpen = sectionOpen(state, 'queue', waiting + elsewhere === 0)
+  const queueOpen = sectionOpen(state, 'queue', waiting === 0)
   // The project's standing rules, read once: the section is handed them, the way
   // the queue is handed its count, because the side draws four times a second.
   const clocks = schedulesShown(frame.schedules ?? [], state)
