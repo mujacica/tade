@@ -826,6 +826,14 @@ export const EventType = z.enum([
    */
   'surface_posted',
   /**
+   * Tade Server: a reply a platform refused or could not be reached for,
+   * waiting to be tried again — `integration`, `place`, `thread`, its `key`
+   * and its `said_back` line's own detail, so a server that stops says it
+   * when it starts. A `surface_posted` under the key, or this with
+   * `gave_up`, ends it. **No words**: they are in the conversation's file.
+   */
+  'surface_held',
+  /**
    * Tade Server: somebody on a platform (`integration`, `external`: their
    * platform id) is a user of the server from now on (`for`), linked by
    * whoever holds the server's machine. What their messages say never links
@@ -1064,6 +1072,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   conversation_attached: 'notable',
   // Routine: a receipt, read back to find a message again.
   surface_posted: 'routine',
+  // Routine: an outbox, read back at a start to say what was not said yet.
+  surface_held: 'routine',
   // Notable: who may start work from a platform changed.
   identity_linked: 'notable',
   tade_opened: 'notable',

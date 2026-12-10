@@ -175,6 +175,7 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   conversation_attached:
     'a Slack thread made a server task’s, which only that server posts to and reads back',
   surface_posted: 'a receipt for what a server said on Slack, read back only by that server',
+  surface_held: 'a reply a server has still to say on Slack, read back only by that server',
   identity_linked:
     'who somebody on Slack is on a server, which only that server’s people.yaml says',
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { TadeEvent } from '@tade/core/events'
-import type { ConversationRef } from '@tade/integrations-core'
+import { type ConversationRef, surfaceOf } from '@tade/integrations-core'
 import { until } from '@tade/integrations-core/conformance'
 import { ScriptedIntegration } from '@tade/integrations-scripted'
 import { BOT_USER, DM, FakeSlack, PERSON, STRANGER, TEAM } from '@tade/integrations-slack/fake'
@@ -510,6 +510,79 @@ describe('a server that stopped mid-turn', () => {
     )
     await after.surfaces.add(fake.integration())
     await until('drawn idle', () => fake.progressIn(at) === 'idle')
+  })
+})
+
+describe('a reply waiting to be tried again when the server stops', () => {
+  const at: ConversationRef = { integration: 'scripted', place: 'D-P1', thread: 't-1' }
+  const conversation = 'orchestrator:u_1' as ConversationId
+  const reopen = (home: string) =>
+    Server.open({ home, socket: true, journal: { batch: { events: 64, ms: 1 } } })
+
+  it('is written down, said once the server starts again and holds the platform, and only once', async () => {
+    const home = tmp('tade-surfaces-')
+    const before = await reopen(home)
+    const refused = new ScriptedIntegration()
+    await before.surfaces.add(refused)
+    refused.refuseNext('internal_error')
+    await before.conversations.reply(conversation, 'The queue is empty.', {
+      author: 'orchestrator:u_1',
+      for: 'u_1',
+      surface: surfaceOf(at),
+    })
+    await until(
+      'written down as waiting',
+      async () => (await lines(before, 'surface_held')).length === 1,
+    )
+    // Stopped inside its wait: nothing was said, and the journal says why.
+    await before.close()
+    expect(refused.shown(at)).toEqual([])
+    const after = await server(home)
+    expect((await lines(after, 'warning')).map((one) => String(one.detail.message))).toContain(
+      'scripted was not asked again for a reply: the server closed, and it is said when the server starts again',
+    )
+    const platform = new ScriptedIntegration()
+    await after.surfaces.add(platform)
+    await until('said', () => platform.shown(at).length === 1)
+    expect(platform.shown(at)[0]?.text).toBe('The queue is empty.')
+    await after.close()
+    // Said, so a third start says nothing.
+    const third = await server(home)
+    const again = new ScriptedIntegration()
+    await third.surfaces.add(again)
+    await third.surfaces.settled()
+    expect(again.shown(at)).toEqual([])
+  })
+
+  it('is let go when it is given up, so a start does not say it', async () => {
+    let platform: ScriptedIntegration | null = null
+    const h = await scripted({
+      wait: async () => {
+        platform?.refuseNext('internal_error')
+      },
+    })
+    platform = h.platform
+    h.platform.refuseNext('internal_error')
+    const shown = h.platform.shown(h.at).length
+    await h.s.conversations.reply(conversation, 'The queue is empty.', {
+      author: 'orchestrator:u_1',
+      for: 'u_1',
+      surface: surfaceOf(h.at),
+    })
+    await until('given up', async () => (await lines(h.s, 'surface_held')).length === 2)
+    expect(h.platform.shown(h.at)).toHaveLength(shown)
+    const [waiting, gaveUp] = await lines(h.s, 'surface_held')
+    expect(waiting?.detail).toMatchObject({ key: expect.stringMatching(/^said_back:/) })
+    expect(waiting?.detail.said_back).toMatchObject({ conversation, n: expect.any(Number) })
+    expect(gaveUp?.detail).toMatchObject({ key: waiting?.detail.key, gave_up: true })
+    // What a start reads back holds nothing to say.
+    const home = h.s.home
+    await h.s.close()
+    const after = await server(home)
+    const again = new ScriptedIntegration()
+    await after.surfaces.add(again)
+    await after.surfaces.settled()
+    expect(again.shown(h.at)).toEqual([])
   })
 })
 

@@ -78,7 +78,11 @@ import type { Turns } from './turns.ts'
 // they still arrive in order; past the last wait it is given up, and said.
 // The same key is said again, so a platform that took it already says nothing
 // twice — but one that took it and could not answer in time may (Slack keeps
-// no key of ours). The waits are in memory: a server that stops forgets them.
+// no key of ours). A reply's wait is written down (`surface_held`) as it
+// begins, so a server that stops before saying it says it when it starts and
+// holds that platform again, ahead of anything else there; the rest of the
+// waits are in memory, and what they were for is drawn again from the journal
+// or said again by whatever asks it next.
 //
 // What is said is written down (`surface_posted`, with the platform's id for
 // it and never the words), so a restart finds a task's plan message again,
@@ -138,6 +142,18 @@ interface Attached {
   looking: Promise<void> | null
 }
 
+/** A reply waiting to be tried again, as its `surface_held` line has it. */
+interface Held {
+  key: string
+  at: ConversationRef
+  user: string
+  task: string | null
+  /** Its `said_back` line, as the conversation reads it back. */
+  line: TadeEvent
+  /** Whether its `surface_held` line is written already. */
+  written: boolean
+}
+
 /** A task's pull request, as the forge has it. */
 export interface Review {
   url: string
@@ -195,7 +211,12 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 const words = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
 
 /** The lines a surface layer reads back at a start. */
-export const SURFACE_TYPES = ['conversation_attached', 'surface_posted', 'task_done'] as const
+export const SURFACE_TYPES = [
+  'conversation_attached',
+  'surface_posted',
+  'surface_held',
+  'task_done',
+] as const
 
 /**
  * The lines that say which conversations a turn left drawn working, read back
@@ -226,6 +247,8 @@ export class Surfaces {
   /** The conversations drawn working, by user. */
   private readonly working = new Map<string, Set<string>>()
   private readonly done = new Set<string>()
+  /** Replies a server that stopped had still to say, by key, until their platform is held. */
+  private readonly held = new Map<string, Held>()
   /** What somebody nobody linked asked, by the platform's id for it: in memory only. */
   private readonly proposals = new Map<string, Proposal>()
   private unsubscribe: (() => void) | null = null
@@ -269,6 +292,20 @@ export class Surfaces {
       if (event.type === 'orchestrator_turn' && d.busy === false && event.for)
         this.working.delete(event.for)
       if (at === null) continue
+      if (event.type === 'surface_held' && typeof d.key === 'string') {
+        if (d.gave_up === true || !d.said_back || typeof d.said_back !== 'object')
+          this.held.delete(d.key)
+        else
+          this.held.set(d.key, {
+            key: d.key,
+            at,
+            user: event.for ?? this.ownerOf(),
+            task: event.task ?? null,
+            line: { ...event, type: 'said_back', detail: d.said_back as TadeEvent['detail'] },
+            written: true,
+          })
+      }
+      if (event.type === 'surface_posted' && typeof d.key === 'string') this.held.delete(d.key)
       if (
         event.type === 'surface_posted' &&
         typeof d.key === 'string' &&
@@ -347,6 +384,7 @@ export class Surfaces {
     if (this.integrations.has(integration.name))
       throw new Error(`the server already holds an integration called ${integration.name}`)
     this.integrations.set(integration.name, integration)
+    this.sayHeld(integration.name)
     this.idleLeftWorking(integration.name)
     if (integration.capabilities.ingress !== 'socket') return
     const connection = await integration.connect(
@@ -357,6 +395,15 @@ export class Surfaces {
       },
     )
     this.connections.set(integration.name, connection)
+  }
+
+  /** The replies a server that stopped had still to say on an integration just held, said first. */
+  private sayHeld(name: string): void {
+    for (const [key, held] of this.held) {
+      if (held.at.integration !== name) continue
+      this.held.delete(key)
+      void this.reply(held)
+    }
   }
 
   /**
@@ -437,10 +484,15 @@ export class Surfaces {
   }
 
   /** Run one thing for a conversation after what was asked of it before. */
-  private queue(at: ConversationRef, what: string, run: () => Promise<unknown>): Promise<void> {
+  private queue(
+    at: ConversationRef,
+    what: string,
+    run: () => Promise<unknown>,
+    held?: Held,
+  ): Promise<void> {
     const surface = surfaceOf(at)
     const next = (this.tails.get(surface) ?? Promise.resolve()).then(() =>
-      this.attempt(at, what, run),
+      this.attempt(at, what, run, held),
     )
     this.tails.set(surface, next)
     void next.then(() => {
@@ -449,11 +501,16 @@ export class Surfaces {
     return next
   }
 
-  /** Run one thing, and again after each of `RETRY_MS` while the platform refuses it or cannot be reached. */
+  /**
+   * Run one thing, and again after each of `RETRY_MS` while the platform
+   * refuses it or cannot be reached. A reply (`held`) is written down as it
+   * begins to wait, so a server that closes first says it when it starts.
+   */
   private async attempt(
     at: ConversationRef,
     what: string,
     run: () => Promise<unknown>,
+    held?: Held,
   ): Promise<void> {
     for (let tried = 0; ; tried++) {
       try {
@@ -464,18 +521,83 @@ export class Surfaces {
         const platforms =
           cause instanceof IntegrationRefused || cause instanceof IntegrationUnreachable
         const ms = RETRY_MS[tried]
-        if (!platforms || ms === undefined || this.closing.signal.aborted) {
-          this.warn(tried === 0 ? didNot : `${didNot} (given up after ${tried + 1} tries)`)
+        if (platforms && held && this.closing.signal.aborted) {
+          await this.hold(held)
+          this.warn(`${didNot} (said when the server starts again)`)
           return
         }
+        if (!platforms || ms === undefined || this.closing.signal.aborted) {
+          this.warn(tried === 0 ? didNot : `${didNot} (given up after ${tried + 1} tries)`)
+          if (held?.written) await this.letGo(held)
+          return
+        }
+        if (held) await this.hold(held)
         this.warn(`${didNot} (trying again in ${durationOf(ms)})`)
         await this.wait(ms, this.closing.signal)
         if (this.closing.signal.aborted) {
-          this.warn(`${at.integration} was not asked again for ${what}: the server closed`)
+          this.warn(
+            `${at.integration} was not asked again for ${what}: the server closed${held ? ', and it is said when the server starts again' : ''}`,
+          )
           return
         }
       }
     }
+  }
+
+  /** Say a reply in its thread, once per journal line, and keep it to say after a restart while it waits. */
+  private reply(held: Held): Promise<void> {
+    return this.queue(
+      held.at,
+      'a reply',
+      async () => {
+        const message = await this.opts.conversations.messageOf(held.line)
+        if (!message?.text) {
+          if (held.written) throw new Error('its words are no longer in its conversation')
+          return
+        }
+        await this.say(
+          held.at,
+          held.key,
+          { text: message.text },
+          { user: held.user, task: held.task },
+        )
+      },
+      held,
+    )
+  }
+
+  /** Write a reply down as waiting to be said (`surface_held`), once. */
+  private async hold(held: Held): Promise<void> {
+    if (held.written) return
+    await this.outbox(held, { said_back: held.line.detail })
+    held.written = true
+  }
+
+  /** Write a reply that was waiting down as given up, so a start does not say it. */
+  private letGo(held: Held): Promise<void> {
+    return this.outbox(held, { gave_up: true })
+  }
+
+  private async outbox(held: Held, detail: Record<string, unknown>): Promise<void> {
+    await this.opts
+      .append({
+        type: 'surface_held',
+        actor: `integration:${held.at.integration}`,
+        for: held.user,
+        task: held.task,
+        detail: {
+          integration: held.at.integration,
+          place: held.at.place,
+          thread: held.at.thread,
+          key: held.key,
+          ...detail,
+        },
+      })
+      .catch((cause: unknown) =>
+        this.opts.trouble(
+          `a reply on ${held.at.integration} waiting to be said again was not written down: ${words(cause)}`,
+        ),
+      )
   }
 
   /** Say something once per key, and write down where it went. */
@@ -952,15 +1074,13 @@ export class Surfaces {
     if (event.type === 'said_back') {
       const at = refOf(String(event.detail.surface ?? ''))
       if (!at || !this.integrations.has(at.integration)) return
-      void this.queue(at, 'a reply', async () => {
-        const message = await this.opts.conversations.messageOf(event)
-        if (!message?.text) return
-        await this.say(
-          at,
-          `said_back:${event.seq}`,
-          { text: message.text },
-          { user, task: event.task },
-        )
+      void this.reply({
+        key: `said_back:${event.seq}`,
+        at,
+        user,
+        task: event.task ?? null,
+        line: event,
+        written: false,
       })
       return
     }
