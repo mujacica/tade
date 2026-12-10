@@ -50,7 +50,7 @@ import { ServerNotes } from './notes.ts'
 import { Proving } from './proving.ts'
 import { localNode, SignIns } from './sign-in.ts'
 import { listen } from './socket.ts'
-import { SURFACE_TYPES, Surfaces } from './surfaces.ts'
+import { type Review, SURFACE_TYPES, Surfaces, TURN_SURFACE_TYPES } from './surfaces.ts'
 import { Turns } from './turns.ts'
 
 // `tade server`'s core: a Tade home with people in it, held by one process.
@@ -161,6 +161,11 @@ export class Server {
    * and waking them. None held is every source the `404` of a path nobody built.
    */
   private hooks: WebHooks | null = null
+  /**
+   * A task's pull request, as the user's own Tade reads it off the forge
+   * (`holdReviews`); none held is none found, and nothing is linked.
+   */
+  private reviews: ((task: string) => Promise<Review | null>) | null = null
   /** The port devices reach it on, once it listens. */
   port: number | null = null
   private readonly lock: HomeLock
@@ -215,6 +220,7 @@ export class Server {
       lines: (types, task) =>
         this.journal.range({ where: { types, task }, order: 'asc', limit: 10_000 }),
       origin: () => this.link?.originNow ?? null,
+      reviewOf: (task) => this.reviews?.(task) ?? Promise.resolve(null),
       trouble: parts.trouble,
     })
   }
@@ -327,6 +333,12 @@ export class Server {
       server.surfaces.remember(
         (
           await journal.range({ where: { types: SURFACE_TYPES }, order: 'desc', limit: 5_000 })
+        ).reverse(),
+      )
+      // Which threads a turn left drawn working, if it stopped mid-turn: idle once it is over.
+      server.surfaces.remember(
+        (
+          await journal.range({ where: { types: TURN_SURFACE_TYPES }, order: 'desc', limit: 1_000 })
         ).reverse(),
       )
       server.surfaces.start()
@@ -566,6 +578,18 @@ export class Server {
   }
 
   /**
+   * A user's own Tade reads a task's pull request off the forge it holds, for
+   * the surfaces to link where the task was asked for (Slack's plan, Linear's
+   * session, design §8.2). Answers the way to let go.
+   */
+  holdReviews(reviewOf: (task: string) => Promise<Review | null>): () => void {
+    this.reviews = reviewOf
+    return () => {
+      if (this.reviews === reviewOf) this.reviews = null
+    }
+  }
+
+  /**
    * Somebody on a platform is a user from now on (`people.yaml`): asked over
    * the local socket, so only whoever is already the server's Unix user — who
    * can read its whole home — links anybody (`tade server people link`).
@@ -697,9 +721,14 @@ export class Server {
   }
 }
 
-/** Which doorbell a request rings: a POST to `/hooks/<source>`, or none. */
+/**
+ * Which doorbell a request rings: a POST to `/hooks/<source>`, or none. Slack's
+ * app sends its button presses and its slash command to paths of their own
+ * (`slackManifest`), and they ring Slack's: one secret signs all three.
+ */
 export function hookSourceOf(method: string | undefined, path: string): HookSource | null {
   if (method !== 'POST' || !path.startsWith('/hooks/')) return null
   const named = path.slice('/hooks/'.length)
+  if (named === 'slack/interactive' || named === 'slack/commands') return 'slack'
   return (HOOK_SOURCES as readonly string[]).includes(named) ? (named as HookSource) : null
 }

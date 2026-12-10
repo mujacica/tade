@@ -10,6 +10,8 @@ import {
   type Integration,
   IntegrationRefused,
   IntegrationUnreachable,
+  type PlanStep,
+  type Question,
   type Receipt,
   refOf,
   surfaceOf,
@@ -42,6 +44,16 @@ import type { Turns } from './turns.ts'
 // In that thread the person's reply answers what the agent asked (by an
 // option's label, or as words to it) and otherwise steers it; anybody else's
 // is kept on the task's thread as material, never instruction.
+//
+// **Where a platform draws things apart, they are drawn apart** (Linear, §8.2):
+// each thing said says whether it is an answer or word of how the work goes
+// (`Said.kind`), the plan message carries its steps (`Said.plan`) for a
+// platform that keeps a plan of its own, and what a message would link to —
+// the task's pull request once the forge has one for its branch (`reviewOf`),
+// the desk — is a button with a `url`, which such a platform keeps as the
+// conversation's links. Where it cannot edit what it said, a task stopped is
+// said as well as drawn, since the plan's edit shows nowhere in the
+// conversation.
 //
 // **Buttons and Stop are verbs, never messages** (§4.5): the away view's own
 // `stop` and `reply`, through the server's acts (`ServerActs`), as the person.
@@ -97,6 +109,17 @@ interface Attached {
   asking: { id: string; receipt: Receipt | null; inLane: InLane } | null
   intent: string
   created: number
+  /** Its pull request, once the forge has one for its branch. */
+  review: Review | null
+  /** How many of its agent's turns had ended when its review was last looked for. */
+  turns: number
+  looking: Promise<void> | null
+}
+
+/** A task's pull request, as the forge has it. */
+export interface Review {
+  url: string
+  title: string
 }
 
 export interface SurfacesOptions {
@@ -116,6 +139,12 @@ export interface SurfacesOptions {
   lines(types: readonly TadeEvent['type'][], task: string): Promise<TadeEvent[]>
   /** Where the desk is, for Open in Tade; null where it has no address a person can open. */
   origin(): string | null
+  /**
+   * The pull request open for a task's branch, read from the forge (never
+   * from anything Tade keeps), or null for none yet or nobody to ask. Asked
+   * when its agent's turn ends and when it is done, until one is found.
+   */
+  reviewOf?(task: string): Promise<Review | null>
   trouble(message: string): void
   clock?: () => number
   /** How a try again is waited, for a test that counts rather than sleeps; it ends early on `signal`. */
@@ -140,6 +169,13 @@ const words = (cause: unknown) => (cause instanceof Error ? cause.message : Stri
 
 /** The lines a surface layer reads back at a start. */
 export const SURFACE_TYPES = ['conversation_attached', 'surface_posted', 'task_done'] as const
+
+/**
+ * The lines that say which conversations a turn left drawn working, read back
+ * apart from `SURFACE_TYPES` so the many `said` lines never crowd a plan
+ * message out of what is remembered.
+ */
+export const TURN_SURFACE_TYPES = ['said', 'orchestrator_turn'] as const
 
 export class Surfaces {
   private readonly opts: SurfacesOptions
@@ -188,6 +224,21 @@ export class Surfaces {
           ? { integration: d.integration, place: d.place, thread: d.thread }
           : null
       if (event.type === 'task_done' && event.task) this.done.add(event.task)
+      // Said on a platform since its user's turn last ended: that thread was
+      // drawn working, and a server that stopped mid-turn left it so.
+      if (
+        event.type === 'said' &&
+        event.for &&
+        d.conversation === `orchestrator:${event.for}` &&
+        typeof d.surface === 'string' &&
+        refOf(d.surface)
+      ) {
+        const now = this.working.get(event.for) ?? new Set<string>()
+        now.add(d.surface)
+        this.working.set(event.for, now)
+      }
+      if (event.type === 'orchestrator_turn' && d.busy === false && event.for)
+        this.working.delete(event.for)
       if (at === null) continue
       if (
         event.type === 'surface_posted' &&
@@ -234,6 +285,9 @@ export class Surfaces {
       asking: null,
       intent,
       created,
+      review: null,
+      turns: 0,
+      looking: null,
     }
     this.tasks.set(task, one)
     this.threads.set(surfaceOf(at), task)
@@ -264,6 +318,7 @@ export class Surfaces {
     if (this.integrations.has(integration.name))
       throw new Error(`the server already holds an integration called ${integration.name}`)
     this.integrations.set(integration.name, integration)
+    this.idleLeftWorking(integration.name)
     if (integration.capabilities.ingress !== 'socket') return
     const connection = await integration.connect(
       (envelope) => this.hear(envelope),
@@ -273,6 +328,28 @@ export class Surfaces {
       },
     )
     this.connections.set(integration.name, connection)
+  }
+
+  /**
+   * The threads on an integration just held that are drawn working for a
+   * turn no longer in flight — the server stopped mid-turn, and the turn was
+   * ended in words as the user's Tade held it again — drawn idle. Which were
+   * is the journal's (`remember`); a task's thread whose task is not done is
+   * left to its agent, as a turn's end leaves it.
+   */
+  private idleLeftWorking(name: string): void {
+    for (const [user, surfaces] of this.working) {
+      if (this.opts.turns.inFlight(`orchestrator:${user}` as ConversationId) !== null) continue
+      for (const surface of surfaces) {
+        const at = refOf(surface)
+        if (at?.integration !== name) continue
+        surfaces.delete(surface)
+        const task = this.tasks.get(this.threads.get(surface) ?? '')
+        if (task && task.standing !== 'done') continue
+        void this.status(at, 'idle')
+      }
+      if (surfaces.size === 0) this.working.delete(user)
+    }
   }
 
   /** What an integration's webhook delivered, verified and read: heard as a socket's would be. */
@@ -378,12 +455,16 @@ export class Surfaces {
     key: string,
     said: Parameters<Integration['say']>[1],
     owner: { user: string; task?: string | null; plan?: string },
+    /** Put as a question (`Integration.ask`), its options the platform's own way of answering. */
+    asking?: Question,
   ): Promise<Receipt | null> {
     const before = this.posted.get(key)
     if (before) return before
     const integration = this.integrations.get(at.integration)
     if (!integration) return null
-    const receipt = await integration.say(at, said, key)
+    const receipt = asking
+      ? await integration.ask(at, asking, key)
+      : await integration.say(at, said, key)
     this.posted.set(key, receipt)
     this.talking.add(surfaceOf(at))
     await this.opts.append({
@@ -443,8 +524,12 @@ export class Surfaces {
       this.talking.add(surface)
       // Seen, at once: Slack's session drawn working, or 👀 where it keeps none.
       void this.queue(envelope.at, 'that it was seen', () => integration.acknowledge(envelope))
+      // What it is about goes with the words, as material beside them: a Linear issue.
+      const text = envelope.about
+        ? [envelope.text, envelope.about].filter((one) => one.trim() !== '').join('\n\n')
+        : envelope.text
       void this.opts.conversations
-        .say(`orchestrator:${user}` as ConversationId, envelope.text, {
+        .say(`orchestrator:${user}` as ConversationId, text, {
           user,
           surface,
           key: `${integration.name}:${envelope.id}`,
@@ -540,7 +625,7 @@ export class Surfaces {
         this.say(
           task.at,
           `refused:${id}`,
-          { text: `That did not reach ${task.task}: ${said}` },
+          { text: `That did not reach ${task.task}: ${said}`, kind: 'progress' },
           {
             user,
             task: task.task,
@@ -573,6 +658,16 @@ export class Surfaces {
     if (!acted?.outcome?.did) return
     task.standing = 'stopped'
     await this.editPlan(task)
+    // Where the plan's edit shows nowhere in the conversation, the stop is said.
+    if (this.integrations.get(task.at.integration)?.capabilities.edit === false)
+      await this.queue(task.at, 'that it stopped', () =>
+        this.say(
+          task.at,
+          `stopped:${task.task}`,
+          { text: `⏹ Stopped ${task.task}.` },
+          { user, task: task.task },
+        ),
+      )
     await this.status(task.at, 'idle')
   }
 
@@ -633,11 +728,16 @@ export class Surfaces {
       const now = this.working.get(user)
       this.working.delete(user)
       // Idle again, but where a task the turn made is already working there.
+      // One on an integration not held yet is drawn idle as it is (`add`).
+      const unheld = new Set<string>()
       for (const surface of now ?? []) {
         const at = refOf(surface)
         const task = this.tasks.get(this.threads.get(surface) ?? '')
-        if (at && task?.standing !== 'working') void this.status(at, 'idle')
+        if (!at || task?.standing === 'working') continue
+        if (this.integrations.has(at.integration)) void this.status(at, 'idle')
+        else unheld.add(surface)
       }
+      if (unheld.size > 0) this.working.set(user, unheld)
       return
     }
     const task = event.task ? this.tasks.get(event.task) : undefined
@@ -651,7 +751,27 @@ export class Surfaces {
       void this.editPlan(task)
       void this.status(task.at, 'working')
     }
+    if (event.type === 'box_stopped') void this.lookForReview(task)
     if (event.type === 'task_done') void this.finished(task, event)
+  }
+
+  /** Ask the forge for the task's pull request, once at a time, until it has one. */
+  private lookForReview(task: Attached): Promise<void> {
+    const reviewOf = this.opts.reviewOf
+    if (!reviewOf || task.review) return Promise.resolve()
+    task.looking ??= reviewOf(task.task)
+      .then(async (found) => {
+        if (!found || task.review) return
+        task.review = found
+        await this.editPlan(task)
+      })
+      .catch((cause: unknown) =>
+        this.warn(`${task.task}'s pull request could not be looked for: ${words(cause)}`),
+      )
+      .finally(() => {
+        task.looking = null
+      })
+    return task.looking
   }
 
   /** A task made while a turn a platform's conversation began was in flight: that conversation's. */
@@ -708,6 +828,11 @@ export class Surfaces {
       return
     }
     if (task.standing === 'queued') task.standing = 'working'
+    // A turn of its agent ended: what it made may be a pull request now.
+    if (now.ends.length > task.turns) {
+      task.turns = now.ends.length
+      void this.lookForReview(task)
+    }
     const step = now.did.at(-1)?.about ?? null
     if (step !== null && step !== task.step && this.clock() - task.edited >= PLAN_EDIT_MS) {
       task.step = step
@@ -739,6 +864,7 @@ export class Surfaces {
           key,
           { text, buttons: buttons.map((one) => ({ action: 'answer', ...one })) },
           { user: task.user, task: task.task },
+          { text, options: buttons },
         ))
       if (task.asking?.id === inLane.id) task.asking.receipt = receipt
     })
@@ -748,6 +874,7 @@ export class Surfaces {
     if (task.standing === 'done') return
     task.standing = 'done'
     task.asking = null
+    await this.lookForReview(task)
     await this.editPlan(task)
     // What it cost, where the journal can say: one it cannot read is `cost —` and said, never $0.00.
     const usage = await this.opts.lines(['usage'], task.task).catch((cause: unknown) => {
@@ -758,6 +885,7 @@ export class Surfaces {
     const took = Date.parse(event.ts) - task.created
     const lines = [
       `✅ ${task.task} is done.${summary ? ` ${summary}` : ''}`,
+      ...(task.review ? [`Pull request: ${task.review.url}`] : []),
       `${costOf(usage)} · ${Number.isFinite(took) && took >= 0 ? durationOf(took) : '—'}`,
     ]
     await this.queue(task.at, `that ${task.task} is done`, () =>
@@ -787,7 +915,7 @@ export class Surfaces {
     return this.queue(task.at, `${task.task}'s plan`, async () => {
       if (!task.plan) return
       const said = planOf(task, this.opts.origin())
-      const key = `plan:${task.task}:${createHash('sha256').update(said.text).digest('hex').slice(0, 16)}`
+      const key = `plan:${task.task}:${createHash('sha256').update(JSON.stringify(said)).digest('hex').slice(0, 16)}`
       if (this.posted.has(key)) return
       task.edited = this.clock()
       await this.say(
@@ -808,12 +936,39 @@ const STANDING: Record<Standing, string> = {
   done: '✅ done',
 }
 
+/** The plan's steps, as a platform that keeps a plan of its own draws them. */
+const STEPS: Record<Standing, readonly PlanStep['state'][]> = {
+  queued: ['doing', 'pending', 'pending'],
+  working: ['done', 'doing', 'pending'],
+  waiting: ['done', 'doing', 'pending'],
+  stopped: ['done', 'dropped', 'dropped'],
+  done: ['done', 'done', 'done'],
+}
+
+function stepsOf(task: Attached): PlanStep[] {
+  const work =
+    task.standing === 'waiting'
+      ? 'Wait for your answer to its question'
+      : task.step && task.standing === 'working'
+        ? `Do the work — ${task.step}`
+        : 'Do the work'
+  const contents = [
+    `Start \`${task.task}\``,
+    work,
+    task.review ? `Hand it back: ${task.review.url}` : 'Hand back what it made',
+  ]
+  const states = STEPS[task.standing]
+  return contents.map((content, place) => ({ content, state: states[place] ?? 'pending' }))
+}
+
 /** The plan message: what was asked, how it stands, and its buttons while it can still be stopped. */
 function planOf(
   task: Attached,
   origin: string | null,
 ): {
   text: string
+  kind: 'progress'
+  plan: PlanStep[]
   buttons: { action: string; label: string; value: string; url?: string; style?: 'danger' }[]
 } {
   const project = task.task.slice(0, Math.max(0, task.task.indexOf('/')))
@@ -824,17 +979,24 @@ function planOf(
       ? [`> ${intent.length > 280 ? `${intent.slice(0, 279)}…` : intent.replace(/\n+/g, ' ')}`]
       : []),
     `Status: ${STANDING[task.standing]}${task.step && task.standing === 'working' ? ` — ${task.step}` : ''}`,
+    ...(task.review ? [`Pull request: ${task.review.url}`] : []),
   ].join('\n')
   const open = origin?.startsWith('https://')
     ? [{ action: 'open', label: 'Open in Tade', value: task.task, url: origin }]
     : []
   const live = task.standing !== 'done' && task.standing !== 'stopped'
+  const review = task.review
+    ? [{ action: 'review', label: 'Pull request', value: task.task, url: task.review.url }]
+    : []
   return {
     text,
+    kind: 'progress',
+    plan: stepsOf(task),
     buttons: [
       ...(live
         ? [{ action: 'stop', label: 'Stop', value: task.task, style: 'danger' as const }]
         : []),
+      ...review,
       ...open,
     ],
   }

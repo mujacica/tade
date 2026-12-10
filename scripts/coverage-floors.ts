@@ -142,6 +142,10 @@ export const FLOOR: Record<string, number> = {
   'packages/integrations/core': 95,
   'packages/integrations/scripted': 98,
   'packages/integrations/slack': 93,
+  // Linear (§8.2) at 96.1 when it came in, against the fake Linear through the
+  // real door; the gap is the fake's refusals no case needs, and a token
+  // endpoint that answers without JSON.
+  'packages/integrations/linear': 94,
   // tade/1 (design §8.4), at 90.3 when it came in: its own conformance suite
   // run against the scripted server and the client both. The gap is the
   // client's reconnecting under a socket that errors rather than closes.

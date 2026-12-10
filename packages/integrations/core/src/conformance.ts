@@ -4,6 +4,7 @@ import {
   type Envelope,
   type Integration,
   IntegrationRefused,
+  type PlanStep,
   type Progress,
   type Receipt,
   sameConversation,
@@ -64,6 +65,17 @@ export interface FarEnd {
   shown(at: ConversationRef): Promise<Shown[]>
   /** How the platform draws the work in a conversation; null where nothing was ever set. */
   progress(at: ConversationRef): Promise<Progress | null>
+  /**
+   * The plan the platform draws of its own beside a conversation, where it
+   * keeps one (`Said.plan`); a far end that draws plans only as messages
+   * leaves this out.
+   */
+  plan?(at: ConversationRef): Promise<readonly PlanStep[] | null>
+  /**
+   * The links the platform draws of its own beside a conversation (a button
+   * with a `url`), where it keeps them apart from messages.
+   */
+  links?(at: ConversationRef): Promise<readonly { label: string; url: string }[]>
   /** The next thing Tade says is refused with this word. */
   refuseNext(word: string): void
   close(): Promise<void>
@@ -122,6 +134,8 @@ export function testIntegration(name: string, make: () => Promise<FarEnd>): void
         conversation: caps.conversation,
         plan: caps.plan,
         stop: caps.stop,
+        edit: caps.edit,
+        idle: caps.idle,
         tickets: caps.tickets,
         documents: caps.documents,
         identity: caps.identity !== 'none',
@@ -154,7 +168,10 @@ export function testIntegration(name: string, make: () => Promise<FarEnd>): void
       expect(Date.now() - began).toBeLessThan(far.integration.capabilities.ackWithin)
       expect(await far.progress(message.at)).toBe('working')
       await far.integration.status(message.at, 'idle')
-      expect(await far.progress(message.at)).toBe('idle')
+      // Where idle is drawn only by what is said, `status` draws nothing.
+      expect(await far.progress(message.at)).toBe(
+        far.integration.capabilities.idle ? 'idle' : 'working',
+      )
     })
 
     it('says once per key, and edits one message in place', async () => {
@@ -171,9 +188,63 @@ export function testIntegration(name: string, make: () => Promise<FarEnd>): void
       expect(edited.external).toBe(first.external)
       const shown = await far.shown(at)
       expect(shown).toHaveLength(1)
-      expect(shown[0]).toMatchObject({ text: 'On it: running the suite.', edits: 1 })
+      // A platform that cannot edit adds nothing in its place and keeps what was said.
+      expect(shown[0]).toMatchObject(
+        far.integration.capabilities.edit
+          ? { text: 'On it: running the suite.', edits: 1 }
+          : { text: 'On it.', edits: 0 },
+      )
       // Tade's own words never come back to it as somebody's.
       expect(heard.filter((one) => one.kind === 'message')).toHaveLength(1)
+    })
+
+    it('draws a plan and its links of its own, replaced whole, where it keeps them', async () => {
+      const { far, heard } = await begin()
+      const { at } = await conversation(far, heard)
+      if (!far.plan || !far.links) return
+      const steps = (doing: number): PlanStep[] =>
+        ['Start', 'Work', 'Finish'].map((content, place) => ({
+          content,
+          state: place < doing ? 'done' : place === doing ? 'doing' : 'pending',
+        }))
+      const first = await far.integration.say(
+        at,
+        { text: 'On it.', kind: 'progress', plan: steps(0) },
+        'plan-2',
+      )
+      expect(await far.plan(at)).toEqual(steps(0))
+      await far.integration.say(
+        at,
+        {
+          text: 'On it: working.',
+          kind: 'progress',
+          plan: steps(1),
+          replaces: first,
+          buttons: [
+            { action: 'open', label: 'Pull request', value: 'x', url: 'https://example.test/1' },
+          ],
+        },
+        'plan-2-edit-1',
+      )
+      expect(await far.plan(at)).toEqual(steps(1))
+      expect(await far.links(at)).toEqual([
+        { label: 'Pull request', url: 'https://example.test/1' },
+      ])
+      // Said again with the same link: still one.
+      await far.integration.say(
+        at,
+        {
+          text: 'On it: done.',
+          plan: steps(3),
+          replaces: first,
+          buttons: [
+            { action: 'open', label: 'Pull request', value: 'x', url: 'https://example.test/1' },
+          ],
+        },
+        'plan-2-edit-2',
+      )
+      expect(await far.links(at)).toHaveLength(1)
+      expect((await far.shown(at)).filter((one) => one.external === first.external)).toHaveLength(1)
     })
 
     it('asks, and the answer comes back by a press or a reply in its thread', async () => {

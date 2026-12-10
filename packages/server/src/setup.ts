@@ -13,8 +13,10 @@ import {
   writeSetting,
 } from '@tade/core'
 import type { EventInput } from '@tade/core/event-input'
+import { LINEAR_AGENT } from '@tade/core/linear-agent'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import type { Forge } from '@tade/forges-core'
+import { linearAgentInstallUrl, linearAgentMakeUrl } from '@tade/integrations-linear'
 import { bodyOf, send } from '@tade/protocol/serve'
 import { changeOf, heldIn } from '@tade/workbench/config-changes'
 import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
@@ -118,9 +120,24 @@ export interface SetupFacts {
   hooks: Readonly<Record<HookSource, boolean>>
   /** Which of the Slack app's tokens the server holds, written or its variable (`SLACK_TOKENS`). */
   slack?: Readonly<{ bot: boolean; app: boolean }>
+  /**
+   * Which of the Linear agent app's credentials the server holds, written or
+   * its variable (`LINEAR_AGENT`): its client ID itself, which is a name and
+   * makes the link that installs it.
+   */
+  linear?: Readonly<LinearHeld>
   /** The name a named Cloudflare tunnel was made for on the desk; none where none was. */
   tunnel?: string | null
 }
+
+/** What the server holds of its Linear agent app. */
+export interface LinearHeld {
+  clientId: string | null
+  clientSecret: boolean
+  token: boolean
+}
+
+const NO_LINEAR: LinearHeld = { clientId: null, clientSecret: false, token: false }
 
 /** One source's webhook, as the step tells the person to make it. */
 export interface HookGuide {
@@ -145,6 +162,7 @@ export function hookGuides(
   origin: string,
   hooks: Readonly<Record<HookSource, boolean>>,
   slack: Readonly<{ bot: boolean; app: boolean }> = { bot: false, app: false },
+  linear: Readonly<LinearHeld> = NO_LINEAR,
 ): HookGuide[] {
   const named = !isLoopback(origin)
   const at = (source: HookSource) => (named ? `${origin}/hooks/${source}` : null)
@@ -201,11 +219,29 @@ export function hookGuides(
       url: at('linear'),
       set: hooks.linear,
       how: [
-        `In Linear: Settings › API › Webhooks › New webhook, URL ${where('linear')}, the teams Tade watches, and the data change events Issues and Comments.`,
-        `Copy its signing secret into the field below (or set $${HOOK_SECRETS.linear.env}).`,
+        named
+          ? `Make Tade’s agent app in Linear from its manifest — its webhook to ${where('linear')} for agent session events comes with it: ${linearAgentMakeUrl({ name: 'Tade', home: origin })}`
+          : `Once the server has a name, make Tade’s agent app in Linear from its manifest here: Linear delivers only to a public address, so an app made before then hears nothing.`,
+        `Copy the app’s webhook signing secret into the field below (or set $${HOOK_SECRETS.linear.env}). To have Tade’s Linear watch look at once too, tick the data change events Issues and Comments on the same webhook.`,
+        `So the server can answer in Linear: the app’s client ID and client secret into the fields below (or set $${LINEAR_AGENT.clientId.env[0]} and $${LINEAR_AGENT.clientSecret.env[0]}) — or a token of the app’s as $${LINEAR_AGENT.token.env[0]}. They are used the next time the server starts.`,
+        linear.clientId !== null
+          ? `Then install it in your workspace as the app, once, as one of its admins: ${linearAgentInstallUrl({ clientId: linear.clientId, home: origin })}`
+          : 'Then install it in your workspace as the app, once, as one of its admins: the link is here once its client ID is.',
       ],
       write: 'hooks.linear',
-      tokens: [],
+      tokens: [
+        {
+          write: 'linear.client_id',
+          title: 'Linear app’s client ID',
+          set: linear.clientId !== null,
+        },
+        {
+          write: 'linear.client_secret',
+          title: 'Linear app’s client secret',
+          set: linear.clientSecret,
+        },
+        { write: 'linear.token', title: 'Linear app’s token (instead)', set: linear.token },
+      ],
     },
   ]
 }
@@ -370,6 +406,27 @@ const WRITES = {
     shape: /^xapp-[A-Za-z0-9-]{10,256}$/,
     secret: true,
   },
+  // What the server's Linear agent answers with (`integration-keys.ts`), kept
+  // beside the signing secret its deliveries are checked with.
+  'linear.client_id': {
+    step: 'hooks',
+    config: `extensions.intake.${LINEAR_AGENT.clientId.key}`,
+    shape: /^[A-Za-z0-9]{16,128}$/,
+    secret: false,
+  },
+  'linear.client_secret': {
+    step: 'hooks',
+    config: `extensions.intake.${LINEAR_AGENT.clientSecret.key}`,
+    shape: /^\S{16,256}$/,
+    secret: true,
+  },
+  // An app's OAuth token, never a personal API key (`lin_api_…`), which Linear takes without `Bearer`.
+  'linear.token': {
+    step: 'hooks',
+    config: `extensions.intake.${LINEAR_AGENT.token.key}`,
+    shape: /^lin_oauth_[A-Za-z0-9]{16,256}$/,
+    secret: true,
+  },
 } as const satisfies Record<
   string,
   { step: SetupStepId; config: string; shape: RegExp; secret: boolean }
@@ -445,6 +502,13 @@ export class Setup {
         variables: one.env,
       }) !== null
     const set = (value: unknown) => typeof value === 'string' && value.trim() !== ''
+    const linear = (one: (typeof LINEAR_AGENT)[keyof typeof LINEAR_AGENT]) =>
+      findSecret({
+        settings: extensions.intake,
+        key: one.key,
+        env: process.env,
+        variables: one.env,
+      })?.value.trim() || null
     const nodeKeys = this.opts.nodeHome === null ? null : readNodeKeys(keysPath(this.opts.nodeHome))
     return {
       passkey: this.opts.passkey(),
@@ -473,6 +537,11 @@ export class Setup {
         boolean
       >,
       slack: { bot: token(SLACK_TOKENS.bot), app: token(SLACK_TOKENS.app) },
+      linear: {
+        clientId: linear(LINEAR_AGENT.clientId),
+        clientSecret: linear(LINEAR_AGENT.clientSecret) !== null,
+        token: linear(LINEAR_AGENT.token) !== null,
+      },
       tunnel: readTunnel(this.opts.home)?.name ?? null,
     }
   }
@@ -489,7 +558,7 @@ export class Setup {
       send(res, 200, {
         steps: setupSteps(facts),
         routes: routesSaid(),
-        hooks: hookGuides(facts.origin, facts.hooks, facts.slack),
+        hooks: hookGuides(facts.origin, facts.hooks, facts.slack, facts.linear),
       })
       return true
     }

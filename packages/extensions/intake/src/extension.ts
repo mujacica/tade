@@ -8,6 +8,7 @@ import {
   intakeTitle,
   newerRevision,
 } from '@tade/core'
+import { LINEAR_AGENT } from '@tade/core/linear-agent'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import type { TadeExtension } from '@tade/extensions-core'
 import { githubIssues } from './github.ts'
@@ -158,6 +159,21 @@ export const intakeExtension: TadeExtension = {
     // replaces itself at every refresh, so one exported would be spent by the
     // first and never good again (`linear-app.ts`).
     { key: LINEAR_APP.refresh.key, kind: 'secret', means: LINEAR_APP.refresh.means },
+    // Tade Server's Linear agent app, kept beside the webhook secret its
+    // deliveries are checked with: the server reads them (`integration-keys.ts`).
+    { key: LINEAR_AGENT.clientId.key, kind: 'string', means: LINEAR_AGENT.clientId.means },
+    {
+      key: LINEAR_AGENT.clientSecret.key,
+      kind: 'secret',
+      env: [...LINEAR_AGENT.clientSecret.env],
+      means: LINEAR_AGENT.clientSecret.means,
+    },
+    {
+      key: LINEAR_AGENT.token.key,
+      kind: 'secret',
+      env: [...LINEAR_AGENT.token.env],
+      means: LINEAR_AGENT.token.means,
+    },
   ],
   // Nothing to set up for the local door: no key, no endpoint, no account.
   // Being ready is having a home to read, which every window has — so there is

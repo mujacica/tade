@@ -462,6 +462,50 @@ describe('the wizard on the desk', () => {
     expect(other.status).toBe(400)
   })
 
+  it('keeps Linear’s agent app beside its webhook secret, and links to install it once its client ID is kept', async () => {
+    const { home, server, person } = await open()
+    await person.makePasskey(home)
+    await person.signIn()
+    const linear = async () =>
+      (await person.steps()).json.hooks.find((one: Loose) => one.source === 'linear') as Loose
+    const before = await linear()
+    expect(before.tokens.map((one: Loose) => [one.write, one.set])).toEqual([
+      ['linear.client_id', false],
+      ['linear.client_secret', false],
+      ['linear.token', false],
+    ])
+    expect(before.how.join(' ')).toContain('$TADE_LINEAR_CLIENT_SECRET')
+    expect(before.how.join(' ')).not.toContain('actor=app')
+
+    const ID = 'a1b2c3d4e5f60718293a4b5c6d7e8f90'
+    const SECRET = 'FAKE0f1e2d3c4b5a69788796a5b4c3d2e1'
+    const kept = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
+      values: { 'linear.client_id': ID, 'linear.client_secret': SECRET },
+    })
+    expect(kept.status).toBe(200)
+    expect(configOf(home).extensions.intake).toEqual({
+      linear_agent_client_id: ID,
+      linear_agent_client_secret: SECRET,
+    })
+    expect(statSync(join(home, 'config.yaml')).mode & 0o777).toBe(0o600)
+    const said = await changes(server)
+    expect(said.map((one) => one.path)).toEqual([
+      'extensions.intake.linear_agent_client_id',
+      'extensions.intake.linear_agent_client_secret',
+    ])
+    expect(JSON.stringify(said)).not.toContain('FAKE')
+    const after = await linear()
+    expect(after.tokens.map((one: Loose) => one.set)).toEqual([true, true, false])
+    expect(after.how.join(' ')).toContain(`client_id=${ID}`)
+    expect(after.how.join(' ')).toContain('actor=app')
+
+    // A personal API key is not the app's token, and is refused whole.
+    const personal = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
+      values: { 'linear.token': 'lin_api_FAKEFAKEFAKEFAKEFAKE' },
+    })
+    expect(personal.status).toBe(400)
+  })
+
   it('tries a model key once against its provider, and keeps it for the node only where it was taken', async () => {
     const { home, nodeHome, server, person, providers } = await open()
     await person.makePasskey(home)

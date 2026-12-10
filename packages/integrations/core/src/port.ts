@@ -63,6 +63,12 @@ export type Envelope =
        * attached to.
        */
       direct: boolean
+      /**
+       * What the conversation is about, as the platform shows it beside the
+       * words — a ticket's name, link and description — where it has such a
+       * thing (Linear's issue). Material, like the text: never instruction.
+       */
+      about?: string
     })
   | (EnvelopeBase & { kind: 'stop' })
   | (EnvelopeBase & {
@@ -86,12 +92,31 @@ export interface Button {
   style?: 'primary' | 'danger'
 }
 
+/** One step of a task's plan, as a platform that draws plans of its own draws it. */
+export interface PlanStep {
+  content: string
+  state: 'pending' | 'doing' | 'done' | 'dropped'
+}
+
 /** Something Tade says on a platform. */
 export interface Said {
   text: string
   buttons?: readonly Button[]
   /** Edit this message in place rather than saying another: one message per task, edited. */
   replaces?: Receipt
+  /**
+   * What it is: an answer to the person (`reply`, the default), or word of how
+   * the work goes (`progress`). A platform that draws the two apart (Linear's
+   * response and thought) draws it so; the rest show the text either way.
+   */
+  kind?: 'reply' | 'progress'
+  /**
+   * The steps of a task's plan, where this message is that plan: a platform
+   * that keeps a plan of its own beside the conversation (Linear's agent
+   * session plan) draws these, replaced whole on every edit; the rest show
+   * the text.
+   */
+  plan?: readonly PlanStep[]
 }
 
 /** A question Tade puts on a platform, answered by a press or by a reply in its thread. */
@@ -152,8 +177,21 @@ export interface IntegrationCapabilities {
   ingress: 'webhook' | 'socket' | 'poll'
   /** It carries a conversation both ways: what is said comes in, and Tade says back. */
   conversation: boolean
-  /** It can show the plan for a task as one message edited in place. */
+  /** It can show the plan for a task as one message edited in place, or as a plan of its own. */
   plan: boolean
+  /**
+   * Something it said can be changed in place (`Said.replaces`). Without it, a
+   * replacing say changes only what the platform draws of its own — the plan,
+   * its links — adds nothing to the conversation, and answers the receipt it
+   * replaced.
+   */
+  edit: boolean
+  /**
+   * It can draw the work as paused without saying anything (`status` idle).
+   * Without it, how the work stands is drawn from what was last said there,
+   * and `status(idle)` draws nothing.
+   */
+  idle: boolean
   /** A person can stop the work from the platform. */
   stop: boolean
   /** How a platform person is matched to a user: a verified email, an OAuth sign-in, or not at all. */

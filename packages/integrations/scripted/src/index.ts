@@ -7,6 +7,7 @@ import {
   type Integration,
   type IntegrationCapabilities,
   IntegrationRefused,
+  type PlanStep,
   type Progress,
   type Question,
   type Read,
@@ -32,6 +33,10 @@ interface Kept {
   text: string
   edits: number
   buttons: readonly Button[]
+  /** What Tade said it was (`Said.kind`), as it last said it. */
+  kind: 'reply' | 'progress'
+  /** The plan's steps it carried, where it was a plan (`Said.plan`), as last said. */
+  plan: readonly PlanStep[] | null
 }
 
 const CAPABILITIES: IntegrationCapabilities = {
@@ -39,6 +44,8 @@ const CAPABILITIES: IntegrationCapabilities = {
   conversation: true,
   plan: true,
   stop: true,
+  edit: true,
+  idle: true,
   identity: 'none',
   tickets: false,
   documents: false,
@@ -226,12 +233,21 @@ export class ScriptedIntegration implements Integration {
       message.text = said.text
       message.edits += 1
       message.buttons = said.buttons ?? []
+      message.kind = said.kind ?? 'reply'
+      message.plan = said.plan ?? null
       const receipt = { at, external: message.external, key }
       this.keys.set(key, receipt)
       return receipt
     }
     const external = this.next()
-    list.push({ external, text: said.text, edits: 0, buttons: said.buttons ?? [] })
+    list.push({
+      external,
+      text: said.text,
+      edits: 0,
+      buttons: said.buttons ?? [],
+      kind: said.kind ?? 'reply',
+      plan: said.plan ?? null,
+    })
     const receipt = { at, external, key }
     this.keys.set(key, receipt)
     return receipt

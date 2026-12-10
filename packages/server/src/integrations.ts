@@ -1,15 +1,19 @@
+import { LINEAR_AGENT } from '@tade/core/linear-agent'
 import type { Integration } from '@tade/integrations-core'
+import { LinearIntegration } from '@tade/integrations-linear'
 import { SlackIntegration } from '@tade/integrations-slack'
 
 // Every integration there is, by name (R1): the server makes one through here
 // and never a concrete one itself. A test hands its own straight to
 // `server.surfaces.add`, as a test hands a scripted index to `Journal.open`.
 //
-// **Its credentials are the server's environment's**, for now: `tade server
-// run` reads them from the variables below, which the unit's environment holds
-// (`systemctl --user edit tade-server`). The environment always wins, as it
-// does for every key; a wizard step that writes them through the server's one
-// write path is not built yet, and is said where the server starts.
+// **Its credentials are read as the variables below**: `tade server run`
+// hands over the unit's environment (`systemctl --user edit tade-server`),
+// with Slack's tokens it does not name filled in from the home's config, where
+// the desk's step 8 writes them through the one write path
+// (`integration-keys.ts`, `SLACK_TOKENS`). The environment always wins, as it
+// does for every key. Linear's agent app is kept the same way, beside Linear's
+// webhook secret (`LINEAR_AGENT`).
 
 /** The environment variables an integration's credentials are read from. */
 export const INTEGRATION_ENV = {
@@ -19,17 +23,52 @@ export const INTEGRATION_ENV = {
     // server's one door, by its own `HOOK_SECRETS.slack`, and only then read.
     app: 'TADE_SLACK_APP_TOKEN',
   },
+  linear: {
+    // The app's own token, as Linear's page hands one over; or its client id
+    // and secret, which the integration trades for one itself
+    // (client credentials), so nothing has to be written back. What Linear
+    // sends is verified by the door, by `HOOK_SECRETS.linear`.
+    token: LINEAR_AGENT.token.env[0],
+    clientId: LINEAR_AGENT.clientId.env[0],
+    clientSecret: LINEAR_AGENT.clientSecret.env[0],
+  },
 } as const
 
+/** How an integration reaches its platform: the real one, unless a test hands a fake's. */
+export interface Reach {
+  fetch?: typeof fetch
+}
+
 export const INTEGRATIONS: Readonly<
-  Record<string, (env: Readonly<Record<string, string | undefined>>) => Integration | null>
+  Record<
+    string,
+    (env: Readonly<Record<string, string | undefined>>, reach: Reach) => Integration | null
+  >
 > = {
-  slack: (env) => {
+  slack: (env, reach) => {
     const names = INTEGRATION_ENV.slack
     const bot = env[names.bot]?.trim()
     if (!bot) return null
     const app = env[names.app]?.trim()
-    return new SlackIntegration({ bot, ...(app ? { app } : {}) })
+    return new SlackIntegration({
+      bot,
+      ...(app ? { app } : {}),
+      ...(reach.fetch ? { api: { fetch: reach.fetch } } : {}),
+    })
+  },
+  linear: (env, reach) => {
+    const names = INTEGRATION_ENV.linear
+    const api = reach.fetch ? { api: { fetch: reach.fetch } } : {}
+    const token = env[names.token]?.trim()
+    if (token) return new LinearIntegration({ auth: { token }, ...api })
+    const clientId = env[names.clientId]?.trim()
+    const clientSecret = env[names.clientSecret]?.trim()
+    if (!clientId && !clientSecret) return null
+    if (!clientId || !clientSecret)
+      throw new Error(
+        `Linear’s app needs both ${names.clientId} and ${names.clientSecret}, or ${names.token}`,
+      )
+    return new LinearIntegration({ auth: { clientId, clientSecret }, ...api })
   },
 }
 
@@ -38,7 +77,10 @@ export const INTEGRATIONS: Readonly<
  * could not be made, in words: a token of the wrong kind is said, never
  * passed over.
  */
-export function integrationsFrom(env: Readonly<Record<string, string | undefined>>): {
+export function integrationsFrom(
+  env: Readonly<Record<string, string | undefined>>,
+  reach: Reach = {},
+): {
   made: Integration[]
   said: string[]
 } {
@@ -46,7 +88,7 @@ export function integrationsFrom(env: Readonly<Record<string, string | undefined
   const said: string[] = []
   for (const [name, make] of Object.entries(INTEGRATIONS)) {
     try {
-      const one = make(env)
+      const one = make(env, reach)
       if (one) made.push(one)
     } catch (cause) {
       said.push(

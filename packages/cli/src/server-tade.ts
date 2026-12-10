@@ -20,6 +20,7 @@ import type { BoxedAgents, BoxedDoing } from '@tade/workbench/boxed'
 import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
 import { asTheApp } from './server-github.ts'
+import { reviewOfTask } from './server-reviews.ts'
 import { standingOf } from './server-standing.ts'
 
 // Your Tade, on a server (design §4): today's whole Tade with no screen — the
@@ -364,6 +365,9 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // the source themselves and park what they find for its orchestrator.
     const hooks = heart.away.serverHooks()
     const unrung = hooks ? server.holdHooks(hooks) : () => {}
+    // A task's pull request, off the forge, for the surfaces to link where it
+    // was asked for (§8.2): Slack's plan, Linear's session.
+    const unreviewed = server.holdReviews((task) => reviewOfTask(extensions, task))
     // The tools its boxed agents call, run here as a host agent's are. A test
     // that scripts the boxes has no node to call them over.
     const unanswered = opts.agents
@@ -389,6 +393,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unheld()
         unlooked()
         unrung()
+        unreviewed()
         unanswered()
       },
     })

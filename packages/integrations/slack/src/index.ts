@@ -118,6 +118,8 @@ export class SlackIntegration implements Integration {
       conversation: true,
       plan: true,
       stop: true,
+      edit: true,
+      idle: true,
       identity: 'none',
       tickets: false,
       documents: false,

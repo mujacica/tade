@@ -1,4 +1,5 @@
 import { findSecret, loadConfig } from '@tade/core'
+import { LINEAR_AGENT } from '@tade/core/linear-agent'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import { INTEGRATION_ENV } from './integrations.ts'
 
@@ -28,6 +29,12 @@ const KEPT: ReadonlyArray<{
     key: SLACK_TOKENS.app.key,
     variables: SLACK_TOKENS.app.env,
   },
+  ...(['clientId', 'clientSecret', 'token'] as const).map((which) => ({
+    variable: INTEGRATION_ENV.linear[which],
+    extension: 'intake',
+    key: LINEAR_AGENT[which].key,
+    variables: LINEAR_AGENT[which].env,
+  })),
 ]
 
 /** The server's environment, each integration credential it lacks read from the config at `configPath`. */

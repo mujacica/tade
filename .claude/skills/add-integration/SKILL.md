@@ -15,8 +15,10 @@ words out; the server's surface layer decides what they are.
 | `packages/integrations/core/src/conformance.ts` | `testIntegration(name, make)` and the `FarEnd` a test plays the platform's people with |
 | `packages/integrations/scripted` | a platform in memory, for tests about Tade rather than a platform |
 | `packages/integrations/slack` | Slack: `api.ts`, `socket.ts` (Socket Mode), `events.ts`, `verify.ts`, `text.ts`, `manifest.ts`, and `fake.ts`, the fake Slack |
+| `packages/integrations/linear` | Linear agent sessions (§8.2): `api.ts` (GraphQL, the app's client-credentials token), `events.ts` (`AgentSessionEvent`), `manifest.ts` (made from a manifest, installed `actor=app`), and `fake.ts`, the fake Linear |
 | `packages/server/src/surfaces.ts` | the surface layer: `whoIs`, a message as a turn, replies out, `conversation_attached`, the plan message, questions, stop, done |
 | `packages/server/src/integrations.ts` | the registry (`INTEGRATIONS`) and the environment variables credentials are read from |
+| `packages/cli/src/server-reviews.ts` | a task's pull request for the surfaces to link (`Server.holdReviews`), read off the forge through `review_list` |
 
 ## Rules
 
@@ -44,7 +46,18 @@ words out; the server's surface layer decides what they are.
 - **Buttons and Stop are verbs, never messages** (§4.5): the away view's `stop`, `reply` and `steer`
   through `ServerActs`, as the person, with a key from the platform's id for the press (`keyOf`).
   In a task's thread the person's reply answers what is up by an option's label, or steers.
-- **Nothing goes wrong silently**: what a platform refused or could not be reached for is a `warning`.
+- **A platform that draws things apart is told them apart, never sniffed**: `Said.kind` (an answer or
+  word of how it goes), `Said.plan` (a plan's steps), a button with a `url` (a link), `Envelope.about`
+  (what the words are about — a Linear issue — material beside them). Where it cannot change what it
+  said (`edit: false`) a replacing say changes only its plan and links; where it has no idle of its own
+  (`idle: false`) `status(idle)` draws nothing. A question goes through `ask`, never `say` with buttons.
+- **A task's pull request is read off the forge** (`reviewOf`, by its `Tade-Task:` trailer) when its
+  agent's turn ends and when it is done — never kept by Tade — and is linked on the plan.
+- **Nothing goes wrong silently**: what a platform refused or could not be reached for is a `warning`,
+  and the server tries it again under the same key after each of `RETRY_MS` (`Surfaces.attempt`,
+  `packages/server/src/surfaces.ts`), the conversation's later things held behind it so they arrive in
+  order; past the last wait it is given up, and said. An integration must drop a key it was refused
+  under, so the retry can say it. The retry is in memory only for now: a server that stops forgets it.
 
 ## Testing
 
@@ -64,9 +77,9 @@ second copy of the check beside the door is the thing not to write. The fake Sla
 
 ## Not built yet
 
-The server hears Slack over Socket Mode only: the door's Slack delivery rings intake's watch and is
-not yet handed to the surface layer, and the door reads JSON while Slack sends a button press as a
-`payload=` form, so the suite's Events API run waits for both (`slack.test.ts` pins the second).
-Credentials come from the environment (`INTEGRATION_ENV`); a wizard step that writes them through the
-one write path is still to come. Slash commands, and a stranger's mention as a proposal for the owner
+Credentials come from the environment (`INTEGRATION_ENV`), and Slack's tokens from the home's config
+where it names none (`integration-keys.ts`), written by the desk's step 8, as Linear's agent app is
+(`LINEAR_AGENT`, `core/src/linear-agent.ts`). Linear starts work only by a delegation or a mention: a label or a
+state *transition* starting it (§8.2) is not built, nor is Linear's `previousComments` or `guidance`
+beyond what `promptContext` carries. Slash commands, and a stranger's mention as a proposal for the owner
 (personal mode, §7.1), are not built.

@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { CLIENT_ID, CLIENT_SECRET, FakeLinear, ORG, PERSON } from '@tade/integrations-linear/fake'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { integrationEnv } from '../src/integration-keys.ts'
@@ -58,5 +59,33 @@ describe('the server’s integration credentials', () => {
     expect(await integrationEnv(broken, { [names.bot]: 'xoxb-FAKE-server' })).toEqual({
       [names.bot]: 'xoxb-FAKE-server',
     })
+  })
+
+  it('reads Linear’s agent app from the config, the environment winning, and answers in the fake Linear with it', async () => {
+    const linear = await new FakeLinear().start()
+    try {
+      const names = INTEGRATION_ENV.linear
+      const path = configWith(
+        `extensions:\n  intake:\n    linear_agent_client_id: ${CLIENT_ID}\n    linear_agent_client_secret: ${CLIENT_SECRET}\n`,
+      )
+      const env = await integrationEnv(path, {})
+      expect(env).toEqual({ [names.clientId]: CLIENT_ID, [names.clientSecret]: CLIENT_SECRET })
+      // Linear's own addresses, reached at the fake instead: nothing leaves the machine.
+      const toFake: typeof fetch = (url, init) =>
+        fetch(String(url).replace('https://api.linear.app', linear.url), init)
+      const made = integrationsFrom(env, { fetch: toFake })
+      expect(made.said).toEqual([])
+      const integration = made.made.find((one) => one.name === 'linear')
+      expect(await integration?.who(`${ORG}:${PERSON}`)).toMatchObject({ id: `${ORG}:${PERSON}` })
+
+      // A variable wins over what is kept, so a unit that exports one starts as it did.
+      expect(
+        await integrationEnv(path, { [names.clientSecret]: 'secret-from-the-unit' }),
+      ).toMatchObject({ [names.clientSecret]: 'secret-from-the-unit' })
+      const token = configWith('extensions:\n  intake:\n    linear_agent_token: lin_oauth_FAKE\n')
+      expect(await integrationEnv(token, {})).toEqual({ [names.token]: 'lin_oauth_FAKE' })
+    } finally {
+      await linear.close()
+    }
   })
 })
