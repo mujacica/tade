@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { ExtensionHost } from '@tade/extensions-core'
 import { extensionConformance } from '@tade/extensions-core/conformance'
 import { describe, expect, it } from 'vitest'
-import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
+import { mkrepo, runGit, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { check, describeReport, installCommands, planUpdate } from '../src/check.ts'
 import { depsExtension } from '../src/extension.ts'
 import { readManifest, rewrite } from '../src/manifests.ts'
@@ -312,6 +312,46 @@ describe('checking and updating a project', () => {
     )
     expect(answer.text).toContain('- react: ^18.2.0 → ^19.1.0 (major)')
     expect(readFileSync(join(repo.root, 'package.json'), 'utf8')).toContain('"react": "^19.1.0"')
+  })
+
+  it('never reads or writes a box’s clone, whose manifests and config are the box’s', async () => {
+    // A server's agent works in a clone at the same path outside its box: a
+    // manifest there may be a link to a file of yours, and its `.git/config`
+    // names commands git runs as whoever runs it. Updating from here would
+    // write through the one, and listing its files would run the other.
+    const repo = project()
+    const box = join(tmp('tade-box-'), 'w')
+    runGit(repo.root, 'clone', '-q', '--no-hardlinks', repo.root, box)
+    const yours = join(tmp('tade-yours-'), 'package.json')
+    copyFileSync(join(box, 'package.json'), yours)
+    rmSync(join(box, 'package.json'))
+    symlinkSync(yours, join(box, 'package.json'))
+    const ran = join(tmp('tade-box-ran-'), 'ran')
+    runGit(box, 'config', 'core.fsmonitor', `touch ${ran}; true`)
+    const extensions = await host(repo.root, registry(answers))
+    const caller = { kind: 'agent', task: 'shop/a', project: 'shop', cwd: box } as const
+    await expect(extensions.call('deps_update', { level: 'major' }, { caller })).rejects.toThrow(
+      `${box} is not shop's checkout or one of its worktrees on this machine`,
+    )
+    await expect(extensions.call('deps_check', {}, { caller })).rejects.toThrow(
+      'its dependencies are not read or written',
+    )
+    expect(readFileSync(yours, 'utf8')).toContain('"react": "^18.2.0"')
+    expect(existsSync(ran)).toBe(false)
+  })
+
+  it("updates an agent's worktree of the project, as the project lists it", async () => {
+    const repo = project()
+    const work = join(tmp('tade-deps-work-'), 'a')
+    runGit(repo.root, 'worktree', 'add', '-q', '-b', 'tade/a', work)
+    const extensions = await host(repo.root, registry(answers))
+    await extensions.call(
+      'deps_update',
+      { level: 'major', packages: ['react'] },
+      { caller: { kind: 'agent', task: 'shop/a', project: 'shop', cwd: work } },
+    )
+    expect(readFileSync(join(work, 'package.json'), 'utf8')).toContain('"react": "^19.1.0"')
+    expect(readFileSync(join(repo.root, 'package.json'), 'utf8')).toContain('"react": "^18.2.0"')
   })
 
   it('says a registry could not answer, and still reports the rest', async () => {

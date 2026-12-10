@@ -6,9 +6,11 @@ import {
   type ExtensionContext,
   type Finding,
   list,
+  notOwnCheckout,
   number,
   object,
   oneOf,
+  ownCheckout,
   type ProjectRef,
   string,
   type TadeExtension,
@@ -169,19 +171,25 @@ function questionsFrom(raw: unknown): Question[] {
   })
 }
 
-/** Where a tool works: an agent's own worktree, or a project's checkout. */
-function where(
+/**
+ * Where a tool works: an agent's own worktree, or a project's checkout — and
+ * `root` null for an agent whose folder is neither (`ownCheckout`). A box's
+ * clone has a `.git/config` the box wrote, whose `diff.external` or
+ * `core.fsmonitor` git would run here, outside the box; so nothing is resolved
+ * in it, and its task's work is read in the project's repository or not at all.
+ */
+async function where(
   input: Record<string, unknown>,
   ctx: ToolContext,
-): { project: ProjectRef; root: string } {
+): Promise<{ project: ProjectRef; root: string | null; cwd: string }> {
   if (ctx.caller.kind === 'agent' && !input.project) {
     const caller = ctx.caller
-    const known = ctx.projects.find((one) => one.name === caller.project)
-    const project = known ?? { name: caller.project, root: caller.cwd }
-    return { project: allowed(ctx, project), root: caller.cwd }
+    const project = allowed(ctx, ctx.project(caller.project))
+    const root = await ownCheckout(ctx, project.root, caller.cwd)
+    return { project, root, cwd: caller.cwd }
   }
   const found = allowed(ctx, ctx.project(input.project ? String(input.project) : null))
-  return { project: found, root: found.root }
+  return { project: found, root: found.root, cwd: found.root }
 }
 
 /** The lines a grep reads, and what to call them in the answer. */
@@ -218,8 +226,11 @@ async function linesFor(
   if (source === 'file') {
     const said = String(input.file ?? '')
     if (!said) throw new Error('file is needed for a grep over a file: say which')
-    const { root } = where(input, ctx)
-    const path = isAbsolute(said) ? said : resolve(root, said)
+    const { project: found, root, cwd } = await where(input, ctx)
+    if (root === null && !isAbsolute(said)) {
+      throw new Error(notOwnCheckout(cwd, found.name, `${said} is not read from it`))
+    }
+    const path = isAbsolute(said) ? said : resolve(root ?? '', said)
     // Never a path outside a project Tade knows, however it was asked for: a
     // model asking is not a reason to read somebody's home directory.
     const inside = ctx.projects.some((one) => {
@@ -519,7 +530,7 @@ export const jevExtension: TadeExtension = {
       ),
       for: ['orchestrator', 'agent'],
       run: async (input, ctx) => {
-        const { project: found, root } = where(input, ctx)
+        const { project: found, root, cwd } = await where(input, ctx)
         // An agent that names nothing is asking about its own change, and in a
         // checkout everybody shares that is its own commits rather than the
         // branch — which is seven agents' work, and reading it as one is how an
@@ -529,12 +540,21 @@ export const jevExtension: TadeExtension = {
         const named = typeof input.task === 'string' ? input.task : ''
         const ref = typeof input.ref === 'string' ? input.ref : ''
         const asked = named || (ref ? '' : mine)
+        // A range is resolved where the agent works, which a box's clone is
+        // not a place to run git from; its task is read in the project's own.
         const bounded = new Set<string>()
         const unit = asked
           ? ((await unitsIn(ctx, found, bounded)).find(
               (one) => one.key === asked || one.tasks.includes(asked),
             ) ?? null)
-          : await unitFor(ctx, found, { root, ref: ref || null })
+          : root !== null
+            ? await unitFor(ctx, found, { root, ref: ref || null })
+            : null
+        if (!unit && root === null && !asked) {
+          throw new Error(
+            notOwnCheckout(cwd, found.name, `${ref} is not resolved in it: name your task`),
+          )
+        }
         if (!unit) {
           // With no base git can place, only the newest commits were looked
           // through, and a task whose own are all older than that is not one

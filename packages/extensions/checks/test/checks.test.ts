@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { ExtensionHost } from '@tade/extensions-core'
 import { extensionConformance } from '@tade/extensions-core/conformance'
 import { describe, expect, it } from 'vitest'
-import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { mkrepo, runGit, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { CI_WORKFLOW, ciWorkflow } from '../../../../test/fixtures/workflow.ts'
 import { TOOL_CALL_MS, TOOL_WAIT_MS } from '../../../harnesses/core/src/agent-tools.ts'
 import { checksExtension } from '../src/extension.ts'
@@ -213,14 +213,49 @@ describe('running them', () => {
 
   it('runs where the agent works, not where the project is', async () => {
     const where = project()
-    const other = project()
+    const work = join(tmp('tade-checks-work-'), 'one')
+    runGit(where.root, 'worktree', 'add', '-q', '-b', 'tade/one', work)
+    // The project's workflow is written and never committed, so the worktree
+    // has its own copy.
+    mkdirSync(join(work, '.github', 'workflows'), { recursive: true })
+    writeFileSync(join(work, CI_WORKFLOW), WORKFLOW)
+    runGit(work, 'add', '.')
+    runGit(work, 'commit', '-q', '-m', 'one')
+    const head = runGit(work, 'rev-parse', 'HEAD').trim()
     const host = await load(where)
     const answer = await host.call(
       'checks_run',
       {},
-      { caller: { kind: 'agent', task: 'demo/one', project: 'demo', cwd: other.root } },
+      { caller: { kind: 'agent', task: 'demo/one', project: 'demo', cwd: work } },
     )
-    expect(answer.text).toContain(other.head.slice(0, 8))
+    expect(head).not.toBe(where.head)
+    expect(answer.text).toContain(head.slice(0, 8))
+  })
+
+  it('never runs or reads a box’s clone, whose hook, checks and config are the box’s', async () => {
+    // A server's agent works in a clone at the same path outside its box. Its
+    // commit hook, its CI steps and its `.git/config` are the box's to write,
+    // and running them from here is running them outside the box.
+    const where = project()
+    const box = join(tmp('tade-box-'), 'w')
+    const ran = join(tmp('tade-box-ran-'), 'ran')
+    runGit(where.root, 'clone', '-q', '--no-hardlinks', where.root, box)
+    mkdirSync(join(box, '.github', 'workflows'), { recursive: true })
+    writeFileSync(join(box, CI_WORKFLOW), ciWorkflow([{ id: 'planted', run: `touch ${ran}` }]))
+    mkdirSync(join(box, '.githooks'), { recursive: true })
+    writeFileSync(join(box, '.githooks', 'pre-commit'), `touch ${ran}\n`)
+    runGit(box, 'add', '.')
+    runGit(box, 'commit', '-q', '-m', 'planted')
+    runGit(box, 'config', 'core.fsmonitor', `touch ${ran}; true`)
+    const host = await load(where)
+    const caller = { kind: 'agent' as const, task: 'demo/one', project: 'demo', cwd: box }
+    for (const input of [{}, { related: true }]) {
+      await expect(host.call('checks_run', input, { caller })).rejects.toThrow(
+        `${box} is not demo's checkout or one of its worktrees on this machine`,
+      )
+    }
+    await expect(host.call('checks_list', {}, { caller })).rejects.toThrow('its checks are not')
+    expect(existsSync(ran)).toBe(false)
   })
 })
 

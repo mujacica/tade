@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { extensionConformance } from '@tade/extensions-core/conformance'
 import { describe, expect, it } from 'vitest'
-import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { mkrepo, runGit, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { circlingIn } from '../src/circles.ts'
 import { jevExtension } from '../src/extension.ts'
 import { shorten } from '../src/loop.ts'
@@ -249,6 +249,55 @@ describe('reading a change', () => {
     expect(Object.keys(review?.answers ?? {}).length).toBeGreaterThan(10)
     expect(review?.answers.sql_injection).toBe(0.02)
     expect(readFileSync(join(home, 'jev', 'reviews.jsonl'), 'utf8').split('\n').length).toBe(2)
+  })
+
+  it('resolves an agent’s range in its own worktree of the project', async () => {
+    const { repo, worktree } = repoWithWork()
+    const loaded = await host({
+      home: repo.home,
+      projects: { shop: { root: repo.root } },
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe({ shell_injection: 0.93 }),
+    })
+    const caller = {
+      kind: 'agent' as const,
+      task: 'shop/add-refunds',
+      project: 'shop',
+      cwd: worktree,
+    }
+    const answer = await loaded.call('jev_review', { ref: 'HEAD~1..HEAD' }, { caller })
+    expect(answer.text).toMatch(/\| shell_injection \| 0\.93 \| src\/refund\.ts \|/)
+  })
+
+  it('never runs git in a box’s clone, and reads its task in the project’s repository', async () => {
+    // A server's agent works in a clone at the same path outside its box, and
+    // its `.git/config` is the box's to write: `diff.external` and
+    // `core.fsmonitor` are commands git runs as whoever runs it, here outside
+    // the box. A range is not resolved there; its task is read where Tade's is.
+    const { repo } = repoWithWork()
+    const box = join(tmp('tade-box-'), 'w')
+    const ran = join(tmp('tade-box-ran-'), 'ran')
+    runGit(repo.root, 'clone', '-q', '--no-hardlinks', repo.root, box)
+    runGit(box, 'config', 'diff.external', `sh -c 'touch ${ran}'`)
+    runGit(box, 'config', 'core.fsmonitor', `touch ${ran}; true`)
+    const loaded = await host({
+      home: repo.home,
+      projects: { shop: { root: repo.root } },
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe({ shell_injection: 0.93 }),
+    })
+    const caller = {
+      caller: { kind: 'agent', task: 'shop/add-refunds', project: 'shop', cwd: box },
+    } as const
+    await expect(loaded.call('jev_review', { ref: 'HEAD~1..HEAD' }, caller)).rejects.toThrow(
+      `${box} is not shop's checkout or one of its worktrees on this machine, so HEAD~1..HEAD is not resolved in it`,
+    )
+    await expect(
+      loaded.call('jev_grep', { question: 'anything?', source: 'file', file: 'README.md' }, caller),
+    ).rejects.toThrow('README.md is not read from it')
+    const own = await loaded.call('jev_review', {}, caller)
+    expect(own.text).toMatch(/shop\/add-refunds/)
+    expect(existsSync(ran)).toBe(false)
   })
 
   it('says there is nothing to read rather than answering cheerfully about nothing', async () => {

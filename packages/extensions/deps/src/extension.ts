@@ -1,8 +1,10 @@
 import { fileURLToPath } from 'node:url'
 import {
   list,
+  notOwnCheckout,
   object,
   oneOf,
+  ownCheckout,
   type ProjectRef,
   string,
   type TadeExtension,
@@ -32,19 +34,28 @@ import { dependencyUpdates } from './updates.ts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
-/** Where a call works: the agent's own worktree, or the project's checkout. */
-function where(
+/**
+ * Where a call works: the agent's own worktree, or the project's checkout.
+ *
+ * An agent's folder only where it is the project's checkout or one of its
+ * worktrees (`ownCheckout`): a box's clone has manifests, links and a
+ * `.git/config` the box wrote, and git run there, or an update written there,
+ * is the box reaching out of itself.
+ */
+async function where(
   input: Record<string, unknown>,
   ctx: ToolContext,
-): { project: ProjectRef; root: string } {
+): Promise<{ project: ProjectRef; root: string }> {
   if (ctx.caller.kind === 'agent') {
-    const project = ctx.projects.find(
-      (one) => one.name === (ctx.caller as { project: string }).project,
-    )
-    return {
-      project: project ?? { name: ctx.caller.project, root: ctx.caller.cwd },
-      root: ctx.caller.cwd,
+    const caller = ctx.caller
+    const project = ctx.project(caller.project)
+    const own = await ownCheckout(ctx, project.root, caller.cwd)
+    if (own === null) {
+      throw new Error(
+        notOwnCheckout(caller.cwd, project.name, 'its dependencies are not read or written'),
+      )
     }
+    return { project, root: own }
   }
   const project = ctx.project(input.project ? String(input.project) : null)
   return { project, root: project.root }
@@ -145,7 +156,7 @@ export const depsExtension: TadeExtension = {
       parameters: object({ project }),
       for: ['orchestrator', 'agent'],
       run: async (input, ctx) => {
-        const at = where(input, ctx)
+        const at = await where(input, ctx)
         const found = await report(ctx, at.root, ctx.progress)
         return { text: describeReport(at.project.name, found.report), data: found.report.findings }
       },
@@ -166,7 +177,7 @@ export const depsExtension: TadeExtension = {
       run: async (input, ctx) => {
         const level = (input.level as Level | undefined) ?? 'minor'
         const only = Array.isArray(input.packages) ? input.packages.map(String) : []
-        const at = where(input, ctx)
+        const at = await where(input, ctx)
         const found = await report(ctx, at.root, ctx.progress)
         const changes = planUpdate(found.report, level, only)
         const unchecked = uncheckedOf(found.report).filter(

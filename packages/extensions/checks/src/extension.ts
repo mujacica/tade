@@ -27,9 +27,11 @@ import {
   boolean,
   type ExtensionContext,
   list,
+  notOwnCheckout,
   number,
   object,
   oneOf,
+  ownCheckout,
   string,
   type TadeExtension,
   type ToolContext,
@@ -523,8 +525,17 @@ async function workingIn(input: Record<string, unknown>, ctx: ToolContext): Prom
   const caller = ctx.caller
   const named = input.project ? String(input.project) : null
   const project = !named && caller.kind === 'agent' ? caller.project : ctx.project(named).name
-  const worktree =
-    !named && caller.kind === 'agent' ? caller.cwd : ctx.project(named ?? project).root
+  const root = ctx.project(named ?? project).root
+  // An agent's own folder only where it is the project's checkout or one of
+  // its worktrees (`ownCheckout`): a box's clone has a hook, tests and a
+  // `.git/config` the box wrote, and running them here is running them
+  // outside it. No other tree stands in for it — the project's checkout is
+  // somebody else's commit, and the task's branch is the box's code all the same.
+  const own = !named && caller.kind === 'agent' ? await ownCheckout(ctx, root, caller.cwd) : root
+  if (own === null && caller.kind === 'agent') {
+    throw new Error(notOwnCheckout(caller.cwd, project, 'its checks are not run or read'))
+  }
+  const worktree = own ?? root
   const head = await ctx.exec('git', ['-C', worktree, 'rev-parse', 'HEAD'], { timeoutMs: 5_000 })
   return {
     project,

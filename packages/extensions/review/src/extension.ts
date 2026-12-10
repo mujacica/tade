@@ -1,4 +1,3 @@
-import { realpath } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { hostNameIn } from '@tade/core'
 import {
@@ -8,6 +7,7 @@ import {
   type ListRow,
   object,
   oneOf,
+  ownCheckout,
   string,
   type TadeExtension,
   type ToolContext,
@@ -1336,46 +1336,6 @@ function checkOfKey(key: string): string {
 async function run(ctx: ExtensionContext, root: string, args: readonly string[]): Promise<string> {
   const got = await ctx.exec('git', ['-C', root, ...args], { timeoutMs: 10_000 })
   return got.code === 0 ? got.stdout : ''
-}
-
-/**
- * Where an agent works, as a place git may be run from here: the project's own
- * checkout or one of its worktrees, as the project's own repository lists them,
- * and null anywhere else.
- *
- * **Why not simply the agent's folder.** A Tade Server's agent works in its
- * box, in a clone at the same path on a machine that may be the server's too
- * (`@tade/node`'s `checkout.ts`), and that clone's `.git/config` is the box's
- * to write. Git reads it as whoever runs git: a `core.sshCommand`,
- * `remote.origin.uploadpack` or `core.fsmonitor` there is a command run here,
- * outside the box, as the user holding every key. So the folder is matched
- * against what the project's repository says is its own, and git is handed the
- * path that repository listed, never the one the agent sent.
- */
-async function ownCheckout(
-  ctx: ExtensionContext,
-  root: string,
-  cwd: string,
-): Promise<string | null> {
-  // A folder that is not on this machine is nobody's checkout here; any other
-  // failure to look is thrown, rather than read as "not ours".
-  const real = (path: string) =>
-    realpath(path).catch((cause: NodeJS.ErrnoException) => {
-      if (cause.code === 'ENOENT' || cause.code === 'ENOTDIR') return null
-      throw cause
-    })
-  const at = await real(cwd)
-  if (!at) return null
-  const listed = await ctx.exec('git', ['-C', root, 'worktree', 'list', '--porcelain', '-z'], {
-    timeoutMs: 10_000,
-  })
-  if (listed.code !== 0) return null
-  for (const field of listed.stdout.split('\0')) {
-    if (!field.startsWith('worktree ')) continue
-    const path = field.slice('worktree '.length)
-    if ((await real(path)) === at) return path
-  }
-  return null
 }
 
 /**

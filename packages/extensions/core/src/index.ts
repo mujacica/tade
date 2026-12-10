@@ -2,6 +2,7 @@
 // whose watch has a doorbell from a source it owns declares that source's
 // secret from it, so the door and the setting can never name a different key.
 export { HOOK_SECRETS } from '@tade/core'
+export { notOwnCheckout, ownCheckout } from './checkout.ts'
 export type { FolderFile } from './folders.ts'
 export type * from './hold.ts'
 export {
