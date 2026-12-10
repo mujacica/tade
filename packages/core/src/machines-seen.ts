@@ -87,10 +87,21 @@ export function seenDetail(seen: MachineSeen): Record<string, string> {
  * (an unknown state, no name) is skipped, never guessed at. A line that says
  * `was` is a machine that links here saying a name of its own: what it was
  * called until then is forgotten, never drawn as a second machine gone lost.
+ *
+ * A `home_migrated` line forgets every machine seen before it. Those lines were
+ * carried with the rest of a home's journal (`tade server migrate`), but the
+ * links they describe ended at the switch, so none of those machines will ever
+ * link to this home again. Kept, a carried `from` would read as a peer forever,
+ * and the duty board (`wire/duties.ts`) would wait out its grace for it on
+ * every start.
  */
 export function machinesSeenFrom(events: readonly TadeEvent[]): MachineSeen[] {
   const last = new Map<string, MachineSeen>()
   for (const event of events) {
+    if (event.type === 'home_migrated') {
+      last.clear()
+      continue
+    }
     if (event.type !== 'machine_seen') continue
     const seen = seenOf(event)
     if (seen === null) continue

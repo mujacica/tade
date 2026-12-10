@@ -67,6 +67,28 @@ describe('the record of machines', () => {
     ])
   })
 
+  it('forgets every machine seen before a home was migrated, since its links ended at the switch', () => {
+    const migrated: TadeEvent = {
+      seq: 3,
+      ts: new Date(T + 2).toISOString(),
+      type: 'home_migrated',
+      urgency: 'notable',
+      task: null,
+      lane: null,
+      run: null,
+      detail: {},
+    }
+    const events: TadeEvent[] = [
+      line({ machine: 'laptop', way: 'from', state: 'up', at: T, since: null }, 1),
+      line({ machine: 'vps', way: 'to', state: 'up', at: T + 1, since: null }, 2),
+      migrated,
+      line({ machine: 'mac', way: 'from', state: 'up', at: T + 3, since: null }, 4),
+    ]
+    // Only what was seen here after it: the carried `from` would be a peer the duty board waits for.
+    expect(machinesSeenFrom(events).map((one) => [one.machine, one.way])).toEqual([['mac', 'from']])
+    expect(machinesSeenFrom(events.slice(0, 3))).toEqual([])
+  })
+
   it('keeps a since that is not when it was seen, and reads it back', () => {
     const went = T - 3_600_000
     const [one] = machinesSeenFrom([

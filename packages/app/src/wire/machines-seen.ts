@@ -237,8 +237,11 @@ export function machinesSeenFor(wire: Wiring): MachinesSeen {
     append: async (line) => {
       await wire.opts.client.log.append(line)
     },
+    // With `home_migrated`: links from before a migration ended at the switch (`machinesSeenFrom`).
     read: async () =>
-      machinesSeenFrom(await wire.opts.client.log.read({ types: ['machine_seen'] })),
+      machinesSeenFrom(
+        await wire.opts.client.log.read({ types: ['machine_seen', 'home_migrated'] }),
+      ),
     now: () => wire.now(),
     say: (said) => {
       notify(wire, said)
