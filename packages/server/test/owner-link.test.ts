@@ -71,6 +71,10 @@ class Person {
     return made.status
   }
 
+  /** The device and the session the last sign-in got. */
+  device: string | null = null
+  token: string | null = null
+
   /** Sign a browser in at the desk with this passkey. */
   async signIn(): Promise<number> {
     const asked = await this.post('/v1/desk/passkey/options', {})
@@ -87,7 +91,22 @@ class Person {
         counter: this.passkey.counter,
       }),
     })
+    if (done.status === 201) {
+      this.device = done.json.device
+      this.token = done.json.token
+    }
     return done.status
+  }
+
+  /** The wizard's step 1, as a signed-in desk reads it. */
+  async ownerStep(): Promise<{ done: boolean; says: string }> {
+    const response = await fetch(new URL('/v1/setup', this.url), {
+      headers: { authorization: `Bearer ${this.token}` },
+    })
+    expect(response.status).toBe(200)
+    const json = (await response.json()) as { steps: { id: string; done: boolean; says: string }[] }
+    const step = json.steps.find((one) => one.id === 'owner')!
+    return { done: step.done, says: step.says }
   }
 }
 
@@ -101,6 +120,8 @@ describe('an owner link', () => {
     const before = new Person(`http://127.0.0.1:${port}`, `http://127.0.0.1:${port}`)
     const setup = secretOf(readFileSync(setupPath(home), 'utf8').trim())
     expect(await before.makePasskey(setup)).toBe(201)
+    expect(await before.signIn()).toBe(201)
+    expect(await before.ownerStep()).toEqual({ done: true, says: 'your passkey is made' })
     await first.close()
     running.splice(running.indexOf(first), 1)
 
@@ -109,6 +130,15 @@ describe('an owner link', () => {
     const server = await openServer(home, { port, origin: moved })
     expect(server.setupWaiting).toBeNull()
     expect(existsSync(setupPath(home))).toBe(false)
+    // The browser signed in before the move is still a device of the owner's, and its
+    // new session (`/v1/sessions`, by its own key) reads the wizard: step 1 is not done,
+    // because a passkey held to 127.0.0.1 is no way in at localhost.
+    const owner = new Person(`http://127.0.0.1:${port}`, moved)
+    owner.token = server.linked!.sessionFor(before.device!).token
+    expect(await owner.ownerStep()).toEqual({
+      done: false,
+      says: 'your passkeys are held to 127.0.0.1, not localhost: make one here with tade server owner-link, on the server',
+    })
 
     const asked = await ask(socketPath(home), { op: 'owner-link' })
     expect(asked.url).toMatch(new RegExp(`^${moved}/setup#k=[A-Za-z0-9_-]{20,}$`))
@@ -121,13 +151,14 @@ describe('an owner link', () => {
     // Once: the same link again is refused.
     expect(await new Person(after.url, moved).makePasskey(secret)).toBe(403)
     expect(await after.signIn()).toBe(201)
+    expect(await after.ownerStep()).toEqual({ done: true, says: 'your passkey is made' })
 
     const made = readFileSync(passkeysPath(home, 'u_1'), 'utf8')
       .trim()
       .split('\n')
-      .map((line) => JSON.parse(line) as { kind: string })
+      .map((line) => JSON.parse(line) as { kind: string; rpId?: string })
       .filter((line) => line.kind === 'made')
-    expect(made).toHaveLength(2)
+    expect(made.map((line) => line.rpId)).toEqual(['127.0.0.1', 'localhost'])
     const proved = await server.journal.read({ types: ['web_proved'] })
     expect(proved.map((line) => line.detail.what)).toContain(
       'the owner made another passkey, at localhost, with an owner link',

@@ -59,10 +59,17 @@ const DESK_FONTS = new Set([
   'ibm-plex-mono-latin-400-normal.woff2',
 ])
 
-/** One line of what is kept of a user's passkeys. */
+/**
+ * One line of what is kept of a user's passkeys. `rpId` is the name a passkey
+ * is held to, kept since a server's address could move: a line written before
+ * says none, until a `used` line at a name says it.
+ */
 type PasskeyLine =
-  | { kind: 'made'; credential: Credential; at: string }
-  | { kind: 'used'; id: string; counter: number }
+  | { kind: 'made'; credential: Credential; at: string; rpId?: string }
+  | { kind: 'used'; id: string; counter: number; rpId?: string }
+
+/** A passkey as the desk holds it: the name it is held to, null where no line says. */
+export type KeptPasskey = Credential & { rpId: string | null }
 
 export const passkeysPath = (home: string, user: string) =>
   join(userDir(home, user), 'passkeys.jsonl')
@@ -101,7 +108,7 @@ export class Desk {
   private readonly opts: DeskOptions
   private readonly clock: () => number
   private readonly challenges = new Challenges()
-  private credentials: Credential[] = []
+  private credentials: KeptPasskey[] = []
   private setupSecret: string | null = null
   private readonly ownerLinks = new OwnerLinks()
   private readonly setup: Setup | null
@@ -120,7 +127,13 @@ export class Desk {
             signedIn: (req) => this.signedIn(req),
             challengeFor: (act) => this.challengeFor(act),
             proveFor: (ceremony, assertion, act) => this.proved(ceremony, assertion, act),
-            passkey: () => this.credentials.length > 0,
+            // A passkey held to another name is no way in here (`tade server owner-link`);
+            // one whose name no line says counts, as it did before names were kept.
+            passkey: () =>
+              this.credentials.some((one) => (one.rpId ?? this.rpId()) === this.rpId()),
+            passkeysAt: () => [
+              ...new Set(this.credentials.flatMap((one) => (one.rpId === null ? [] : [one.rpId]))),
+            ],
           })
   }
 
@@ -225,9 +238,10 @@ export class Desk {
     })
     if (!proved.ok) return proved.why
     credential.counter = proved.counter
+    credential.rpId = set.rpId
     await appendFile(
       passkeysPath(this.opts.home, OWNER),
-      `${JSON.stringify({ kind: 'used', id: credential.id, counter: proved.counter } satisfies PasskeyLine)}\n`,
+      `${JSON.stringify({ kind: 'used', id: credential.id, counter: proved.counter, rpId: set.rpId } satisfies PasskeyLine)}\n`,
       { mode: 0o600 },
     )
     return null
@@ -287,10 +301,10 @@ export class Desk {
       await mkdir(dirname(passkeysPath(this.opts.home, OWNER)), { recursive: true, mode: 0o700 })
       await appendFile(
         passkeysPath(this.opts.home, OWNER),
-        `${JSON.stringify({ kind: 'made', credential: made.credential, at: new Date(this.clock()).toISOString() } satisfies PasskeyLine)}\n`,
+        `${JSON.stringify({ kind: 'made', credential: made.credential, at: new Date(this.clock()).toISOString(), rpId: set.rpId } satisfies PasskeyLine)}\n`,
         { mode: 0o600 },
       )
-      this.credentials.push(made.credential)
+      this.credentials.push({ ...made.credential, rpId: set.rpId })
       // The setup link is good once: gone from memory and from the home.
       if (setup) {
         this.setupSecret = null
@@ -540,15 +554,15 @@ export async function deskClient(resolved: string): Promise<string> {
   return stripped
 }
 
-/** A user's passkeys, with the newest counter each was seen at. */
-export async function readPasskeys(home: string, user: string): Promise<Credential[]> {
+/** A user's passkeys, with the newest counter each was seen at and the name it is held to. */
+export async function readPasskeys(home: string, user: string): Promise<KeptPasskey[]> {
   const text = await readFile(passkeysPath(home, user), 'utf8').catch(
     (cause: NodeJS.ErrnoException) => {
       if (cause.code === 'ENOENT') return ''
       throw cause
     },
   )
-  const byId = new Map<string, Credential>()
+  const byId = new Map<string, KeptPasskey>()
   for (const one of text.split('\n')) {
     if (one.trim() === '') continue
     let line: PasskeyLine
@@ -557,10 +571,14 @@ export async function readPasskeys(home: string, user: string): Promise<Credenti
     } catch {
       continue
     }
-    if (line.kind === 'made') byId.set(line.credential.id, { ...line.credential })
+    if (line.kind === 'made')
+      byId.set(line.credential.id, { ...line.credential, rpId: line.rpId ?? null })
     else {
       const known = byId.get(line.id)
-      if (known) known.counter = line.counter
+      if (known) {
+        known.counter = line.counter
+        if (line.rpId !== undefined) known.rpId = line.rpId
+      }
     }
   }
   return [...byId.values()]

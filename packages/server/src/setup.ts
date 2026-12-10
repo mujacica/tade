@@ -123,7 +123,10 @@ export type SignInHarness = keyof typeof SIGN_INS
 
 /** What the wizard reads off the home. */
 export interface SetupFacts {
+  /** Whether the owner has a passkey held to the name the server serves now. */
   passkey: boolean
+  /** The names the owner's passkeys are held to, where a line says. */
+  passkeysAt?: readonly string[]
   mode: 'personal' | 'team'
   origin: string
   github: { id: string; slug: string | null } | null
@@ -283,6 +286,14 @@ function addressSays(origin: string, tunnel: string | null): string {
     : `${origin}, set by the install`
 }
 
+/** Step 1 in words: a passkey held to a name the server no longer serves is no way in. */
+function ownerSays(facts: SetupFacts): string {
+  if (facts.passkey) return 'your passkey is made'
+  const at = facts.passkeysAt ?? []
+  if (at.length === 0) return 'make your passkey with the setup link'
+  return `your passkeys are held to ${at.join(', ')}, not ${new URL(facts.origin).hostname}: make one here with tade server owner-link, on the server`
+}
+
 /** The eight steps, from what is there. Pure. */
 export function setupSteps(facts: SetupFacts): SetupStep[] {
   const models = facts.models
@@ -298,7 +309,7 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
       id: 'owner',
       title: '1. Owner',
       done: facts.passkey,
-      says: facts.passkey ? 'your passkey is made' : 'make your passkey with the setup link',
+      says: ownerSays(facts),
     },
     {
       id: 'mode',
@@ -484,8 +495,10 @@ export interface SetupOptions {
   challengeFor: (act: string) => { ceremony: string; options: Record<string, unknown> } | null
   /** The owner's passkey used for exactly this act: null where it holds, or why not. */
   proveFor: (ceremony: string, assertion: unknown, act: string) => Promise<string | null>
-  /** Whether the owner has made a passkey. */
+  /** Whether the owner has a passkey held to the name the server serves now. */
   passkey: () => boolean
+  /** The names the owner's passkeys are held to, where a line says. */
+  passkeysAt?: () => readonly string[]
   mode: () => 'personal' | 'team'
   /** What signs the owner in to a subscription inside a box on this machine's node; none and the step says so. */
   signIns?: SignIns | null
@@ -543,6 +556,7 @@ export class Setup {
     const nodeKeys = this.opts.nodeHome === null ? null : readNodeKeys(keysPath(this.opts.nodeHome))
     return {
       passkey: this.opts.passkey(),
+      passkeysAt: this.opts.passkeysAt?.() ?? [],
       mode: this.opts.mode(),
       origin: this.opts.origin(),
       github:
