@@ -689,10 +689,10 @@ describe('Slack’s Stop on a thread with no task', () => {
     await until('stopped', () => fake.shownIn(at).some((one) => one.text === '⏹ Stopped.'))
     expect(stopped).toEqual(['turn'])
     await until('drawn idle', () => fake.progressIn(at) === 'idle')
-    // A stranger in the DM is told how to be linked.
+    // A stranger in their own DM is told how to be linked.
     fake.dm('hi', { user: STRANGER })
     await until('the link message', () =>
-      [...(fake.messages.get(DM) ?? [])].some(
+      [...(fake.messages.get(fake.dmWith(STRANGER)) ?? [])].some(
         (one) => one.user === BOT_USER && one.text.includes(`slack ${TEAM}:${STRANGER}`),
       ),
     )

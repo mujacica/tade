@@ -242,11 +242,23 @@ export class FakeSlack {
     return list
   }
 
+  /** The app's DM with somebody: the person's is `DM`, anybody else's their own. */
+  dmWith(user: string): string {
+    const id = user === PERSON ? DM : `D${user.slice(1)}`
+    if (!this.messages.has(id)) this.messages.set(id, [])
+    return id
+  }
+
   // --- the people, in the fake workspace ---
 
-  /** Somebody writes in a DM, or in a thread there: a `message.im` event. */
+  /**
+   * Somebody writes in their own DM with the app, or in a thread there: a
+   * `message.im` event. Each person's DM is its own conversation, as in Slack,
+   * so a stranger never writes in the person's.
+   */
   dm(text: string, opts: { thread?: string; user?: string } = {}): FakeMessage {
     const user = opts.user ?? PERSON
+    const channel = this.dmWith(user)
     const m: FakeMessage = {
       ts: this.ts(),
       user,
@@ -256,10 +268,10 @@ export class FakeSlack {
       reactions: [],
       ...(opts.thread ? { thread_ts: opts.thread } : {}),
     }
-    this.list(DM).push(m)
+    this.list(channel).push(m)
     this.emit({
       type: 'message',
-      channel: DM,
+      channel,
       channel_type: 'im',
       user,
       text,
@@ -821,12 +833,9 @@ export class FakeSlack {
         })
       }
       case 'conversations.open': {
-        // The person's DM is the one `dm` writes in; anybody else's is their own.
         const user = str('users')
         if (!this.users.has(user)) return fail('user_not_found')
-        const id = user === PERSON ? DM : `D${user.slice(1)}`
-        if (!this.messages.has(id)) this.messages.set(id, [])
-        return answer(200, { ok: true, channel: { id } })
+        return answer(200, { ok: true, channel: { id: this.dmWith(user) } })
       }
       case 'conversations.history': {
         const list = this.messages.get(str('channel'))
@@ -985,7 +994,10 @@ export async function slackFarEnd(
     },
     reply: async (at, text, as) => {
       const user = as === 'stranger' ? STRANGER : PERSON
-      if (at.place === DM) fake.dm(text, { thread: at.thread, user })
+      // Nobody but the person can write in the person's DM: a stranger's
+      // reply to it is a message in their own.
+      if (at.place === DM && user !== PERSON) fake.dm(text, { user })
+      else if (at.place === DM) fake.dm(text, { thread: at.thread, user })
       else fake.say(text, { thread: at.thread, user })
     },
     stop: async (at) => fake.pressStop(at.place, at.thread),
