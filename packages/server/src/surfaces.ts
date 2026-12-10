@@ -82,11 +82,14 @@ import type { Turns } from './turns.ts'
 // they still arrive in order; past the last wait it is given up, and said.
 // The same key is said again, so a platform that took it already says nothing
 // twice — but one that took it and could not answer in time may (Slack keeps
-// no key of ours). A reply's wait is written down (`surface_held`) as it
-// begins, so a server that stops before saying it says it when it starts and
-// holds that platform again, ahead of anything else there; the rest of the
-// waits are in memory, and what they were for is drawn again from the journal
-// or said again by whatever asks it next.
+// no key of ours). The wait of a reply, a task's end or a proposal for the
+// owner is written down (`surface_held`, never the words) as it begins, so a
+// server that stops before saying it says it when it starts and holds that
+// platform again — a reply from its conversation, an end from its `task_done`
+// line, a proposal read again from the platform (`heard`). A question is
+// asked again as its agent's node tells it again on every link; the answer to
+// a command is not kept, since the platform's way back to whoever gave it
+// (Slack's `response_url`) dies with the integration, and it is asked again.
 //
 // What is said is written down (`surface_posted`, with the platform's id for
 // it and never the words), so a restart finds a task's plan message again,
@@ -164,15 +167,48 @@ interface Attached {
 }
 
 /** A reply waiting to be tried again, as its `surface_held` line has it. */
-interface Held {
+type Held = {
   key: string
   at: ConversationRef
   user: string
   task: string | null
-  /** Its `said_back` line, as the conversation reads it back. */
-  line: TadeEvent
   /** Whether its `surface_held` line is written already. */
   written: boolean
+} & (
+  | {
+      kind: 'reply'
+      /** Its `said_back` line, as the conversation reads it back. */
+      line: TadeEvent
+    }
+  /** A task's end, said again from its `task_done` line. */
+  | { kind: 'done'; task: string }
+  /** A proposal for the owner, what was asked read again from the platform by its id there. */
+  | { kind: 'proposal'; asked: string }
+)
+
+/** What a held thing's `surface_held` line says it is, beside its key: never words. */
+function heldAbout(held: Held): Record<string, unknown> {
+  if (held.kind === 'reply') return { said_back: held.line.detail }
+  if (held.kind === 'done') return { done: true }
+  return { proposed: held.asked }
+}
+
+/** A `surface_held` line read back: what it holds, or null where it is let go or unreadable. */
+function heldOf(event: TadeEvent, at: ConversationRef, user: string): Held | null {
+  const d = event.detail
+  if (typeof d.key !== 'string' || d.gave_up === true || d.said === true) return null
+  const base = { key: d.key, at, user, written: true }
+  if (d.said_back && typeof d.said_back === 'object')
+    return {
+      ...base,
+      task: event.task ?? null,
+      kind: 'reply',
+      line: { ...event, type: 'said_back', detail: d.said_back as TadeEvent['detail'] },
+    }
+  if (d.done === true && event.task) return { ...base, kind: 'done', task: event.task }
+  if (typeof d.proposed === 'string')
+    return { ...base, task: null, kind: 'proposal', asked: d.proposed }
+  return null
 }
 
 /** A task's pull request, as the forge has it. */
@@ -322,17 +358,9 @@ export class Surfaces {
         this.working.delete(event.for)
       if (at === null) continue
       if (event.type === 'surface_held' && typeof d.key === 'string') {
-        if (d.gave_up === true || !d.said_back || typeof d.said_back !== 'object')
-          this.held.delete(d.key)
-        else
-          this.held.set(d.key, {
-            key: d.key,
-            at,
-            user: event.for ?? this.ownerOf(),
-            task: event.task ?? null,
-            line: { ...event, type: 'said_back', detail: d.said_back as TadeEvent['detail'] },
-            written: true,
-          })
+        const held = heldOf(event, at, event.for ?? this.ownerOf())
+        if (held) this.held.set(d.key, held)
+        else this.held.delete(d.key)
       }
       if (event.type === 'surface_posted' && typeof d.key === 'string') this.held.delete(d.key)
       if (
@@ -498,12 +526,19 @@ export class Surfaces {
     this.connections.set(integration.name, connection)
   }
 
-  /** The replies a server that stopped had still to say on an integration just held, said first. */
+  /**
+   * What a server that stopped had still to say on an integration just held —
+   * a reply, a task's end, a proposal for the owner — said first.
+   */
   private sayHeld(name: string): void {
+    const integration = this.integrations.get(name)
+    if (!integration) return
     for (const [key, held] of this.held) {
       if (held.at.integration !== name) continue
       this.held.delete(key)
-      void this.reply(held)
+      if (held.kind === 'reply') void this.reply(held)
+      else if (held.kind === 'done') void this.doneAgain(held)
+      else void this.proposeAgain(integration, held)
     }
   }
 
@@ -606,8 +641,9 @@ export class Surfaces {
 
   /**
    * Run one thing, and again after each of `RETRY_MS` while the platform
-   * refuses it or cannot be reached. A reply (`held`) is written down as it
-   * begins to wait, so a server that closes first says it when it starts.
+   * refuses it or cannot be reached. A reply, a task's end or a proposal
+   * (`held`) is written down as it begins to wait, so a server that closes
+   * first says it when it starts.
    */
   private async attempt(
     at: ConversationRef,
@@ -618,6 +654,8 @@ export class Surfaces {
     for (let tried = 0; ; tried++) {
       try {
         await run()
+        // Ended in so many words: a proposal's later message is not under its key.
+        if (held?.written) await this.outbox(held, { said: true })
         return
       } catch (cause) {
         const didNot = `${at.integration} did not take ${what}: ${words(cause)}`
@@ -648,7 +686,7 @@ export class Surfaces {
   }
 
   /** Say a reply in its thread, once per journal line, and keep it to say after a restart while it waits. */
-  private reply(held: Held): Promise<void> {
+  private reply(held: Extract<Held, { kind: 'reply' }>): Promise<void> {
     return this.queue(
       held.at,
       'a reply',
@@ -669,14 +707,14 @@ export class Surfaces {
     )
   }
 
-  /** Write a reply down as waiting to be said (`surface_held`), once. */
+  /** Write something down as waiting to be said (`surface_held`), once. */
   private async hold(held: Held): Promise<void> {
     if (held.written) return
-    await this.outbox(held, { said_back: held.line.detail })
+    await this.outbox(held, heldAbout(held))
     held.written = true
   }
 
-  /** Write a reply that was waiting down as given up, so a start does not say it. */
+  /** Write something that was waiting down as given up, so a start does not say it. */
   private letGo(held: Held): Promise<void> {
     return this.outbox(held, { gave_up: true })
   }
@@ -698,7 +736,7 @@ export class Surfaces {
       })
       .catch((cause: unknown) =>
         this.opts.trouble(
-          `a reply on ${held.at.integration} waiting to be said again was not written down: ${words(cause)}`,
+          `what was waiting to be said again on ${held.at.integration} (${held.key}) was not written down: ${words(cause)}`,
         ),
       )
   }
@@ -859,21 +897,31 @@ export class Surfaces {
   private async propose(
     integration: Integration,
     envelope: Extract<Envelope, { kind: 'message' }>,
+    /** Put to the owner before the server last stopped, and not yet all said: carried on. */
+    held?: Extract<Held, { kind: 'proposal' }>,
   ): Promise<void> {
-    if (this.proposals.has(envelope.id)) return
+    const was = this.proposals.get(envelope.id)
+    if (was && (!held || was.decided)) {
+      if (held) await this.letGo(held)
+      return
+    }
     const person = await integration.who(envelope.author.id).catch((cause: unknown) => {
       this.warn(
         `who ${envelope.author.id} is on ${integration.name} could not be asked, so what they asked was not put to the owner: ${words(cause)}`,
       )
       return null
     })
-    if (person === null || person.outside) return this.tellHowToLink(integration, envelope)
+    if (person === null || person.outside) {
+      if (held) await this.letGo(held)
+      return this.tellHowToLink(integration, envelope)
+    }
+    // A key said before the server stopped is not said again (`say`): its receipt comes back.
     const proposal: Proposal = {
       envelope,
       at: envelope.at,
       asked: envelope.external,
       name: person.name,
-      receipt: null,
+      receipt: was?.receipt ?? null,
       decided: false,
     }
     this.keepProposal(envelope.id, proposal)
@@ -888,24 +936,59 @@ export class Surfaces {
       { label: 'Take it on', value: `${PROPOSAL}yes|${envelope.id}` },
       { label: 'Decline', value: `${PROPOSAL}no|${envelope.id}` },
     ]
-    await this.queue(envelope.at, 'a proposal for the owner', async () => {
-      if (mention && integration.capabilities.tell) {
-        const alone = await this.proposeAlone(integration, envelope, proposal, mention, options)
-        if (alone) return
-      }
-      proposal.receipt = await this.say(
-        envelope.at,
-        `${PROPOSED}${envelope.id}`,
-        {
-          text,
-          buttons: options.map((one) => ({ action: 'answer', ...one })),
-          ...(mention ? { mention } : {}),
-        },
-        // The platform's id for what was asked, never the words: what a yes after a restart reads again.
-        { user: owner, asked: envelope.external },
-        { text, options, ...(mention ? { mention } : {}) },
-      )
-    })
+    await this.queue(
+      envelope.at,
+      'a proposal for the owner',
+      async () => {
+        if (mention && integration.capabilities.tell) {
+          const alone = await this.proposeAlone(integration, envelope, proposal, mention, options)
+          if (alone) return
+        }
+        proposal.receipt = await this.say(
+          envelope.at,
+          `${PROPOSED}${envelope.id}`,
+          {
+            text,
+            buttons: options.map((one) => ({ action: 'answer', ...one })),
+            ...(mention ? { mention } : {}),
+          },
+          // The platform's id for what was asked, never the words: what a yes after a restart reads again.
+          { user: owner, asked: envelope.external },
+          { text, options, ...(mention ? { mention } : {}) },
+        )
+      },
+      held ?? {
+        kind: 'proposal',
+        key: `${PROPOSED}${envelope.id}`,
+        at: envelope.at,
+        user: owner,
+        task: null,
+        asked: envelope.external,
+        written: false,
+      },
+    )
+  }
+
+  /**
+   * A proposal a server that stopped had still to put to the owner: what was
+   * asked read again from the platform by its id there, since Tade never
+   * wrote the words down, and put as it would have been. Where it cannot be
+   * read again or is gone, let go, and said.
+   */
+  private async proposeAgain(
+    integration: Integration,
+    held: Extract<Held, { kind: 'proposal' }>,
+  ): Promise<void> {
+    const asked = integration.capabilities.reread
+      ? await integration
+          .heard(held.at, held.asked)
+          .then((one) => one ?? `it is not on ${integration.name} any more`, words)
+      : `${integration.name} cannot read it again`
+    if (typeof asked !== 'string') return this.propose(integration, asked, held)
+    this.warn(
+      `what somebody linked to nobody asked on ${integration.name} before this server last stopped was not put to the owner: ${asked}`,
+    )
+    await this.letGo(held)
   }
 
   /**
@@ -1352,6 +1435,7 @@ export class Surfaces {
       const at = refOf(String(event.detail.surface ?? ''))
       if (!at || !this.integrations.has(at.integration)) return
       void this.reply({
+        kind: 'reply',
         key: `said_back:${event.seq}`,
         at,
         user,
@@ -1520,6 +1604,41 @@ export class Surfaces {
     if (task.standing === 'done') return
     task.standing = 'done'
     task.asking = null
+    await this.sayDone(task, event, {
+      kind: 'done',
+      key: `done:${task.task}`,
+      at: task.at,
+      user: task.user,
+      task: task.task,
+      written: false,
+    })
+  }
+
+  /**
+   * A task's end that a server that stopped had still to say, said from its
+   * `task_done` line; where that or its thread cannot be found, let go and said.
+   */
+  private async doneAgain(held: Extract<Held, { kind: 'done' }>): Promise<void> {
+    const task = this.tasks.get(held.task)
+    const line = task
+      ? await this.opts.lines(['task_done'], held.task).then(
+          (all) => all.at(-1) ?? null,
+          (cause: unknown) => words(cause),
+        )
+      : 'its thread is not known to this server any more'
+    if (task && line !== null && typeof line !== 'string') return this.sayDone(task, line, held)
+    this.warn(
+      `that ${held.task} is done was not said on ${held.at.integration} after the server started again: ${line ?? 'its end is not in the journal'}`,
+    )
+    await this.letGo(held)
+  }
+
+  /** Say that a task is done, once, in its thread: kept to say after a restart while it waits. */
+  private async sayDone(
+    task: Attached,
+    event: TadeEvent,
+    held: Extract<Held, { kind: 'done' }>,
+  ): Promise<void> {
     await this.lookForReview(task)
     await this.editPlan(task)
     // What it cost, where the journal can say: one it cannot read is `cost —` and said, never $0.00.
@@ -1534,13 +1653,17 @@ export class Surfaces {
       ...(task.review ? [`Pull request: ${task.review.url}`] : []),
       `${costOf(usage)} · ${Number.isFinite(took) && took >= 0 ? durationOf(took) : '—'}`,
     ]
-    await this.queue(task.at, `that ${task.task} is done`, () =>
-      this.say(
-        task.at,
-        `done:${task.task}`,
-        { text: lines.join('\n') },
-        { user: task.user, task: task.task },
-      ),
+    await this.queue(
+      task.at,
+      `that ${task.task} is done`,
+      () =>
+        this.say(
+          task.at,
+          held.key,
+          { text: lines.join('\n') },
+          { user: task.user, task: task.task },
+        ),
+      held,
     )
     await this.status(task.at, 'idle')
   }

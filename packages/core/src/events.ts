@@ -826,11 +826,14 @@ export const EventType = z.enum([
    */
   'surface_posted',
   /**
-   * Tade Server: a reply a platform refused or could not be reached for,
+   * Tade Server: something a platform refused or could not be reached for,
    * waiting to be tried again — `integration`, `place`, `thread`, its `key`
-   * and its `said_back` line's own detail, so a server that stops says it
-   * when it starts. A `surface_posted` under the key, or this with
-   * `gave_up`, ends it. **No words**: they are in the conversation's file.
+   * and what it is: a reply (its `said_back` line's own detail), a task's
+   * end (`done`) or a proposal (`proposed`: the platform's id for what was
+   * asked), so a server that stops says it when it starts. A
+   * `surface_posted` under the key, or this with `said` or `gave_up`, ends
+   * it. **No words**: they are in the conversation's file, the journal and
+   * the platform.
    */
   'surface_held',
   /**

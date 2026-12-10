@@ -72,7 +72,9 @@ words out; the server's surface layer decides what they are.
   and the server tries it again under the same key after each of `RETRY_MS` (`Surfaces.attempt`,
   `packages/server/src/surfaces.ts`), the conversation's later things held behind it so they arrive in
   order; past the last wait it is given up, and said. An integration must drop a key it was refused
-  under, so the retry can say it. The retry is in memory only for now: a server that stops forgets it.
+  under, so the retry can say it. A reply, a task's end and a proposal are written down as they begin
+  to wait (`surface_held`, never the words), so a server that stops says them when it starts; a
+  question is asked again as its node tells it again, and a command's answer is not kept.
 
 ## Testing
 

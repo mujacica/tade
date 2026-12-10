@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { TadeEvent } from '@tade/core/events'
-import { type ConversationRef, surfaceOf } from '@tade/integrations-core'
+import { type ConversationRef, IntegrationUnreachable, surfaceOf } from '@tade/integrations-core'
 import { until } from '@tade/integrations-core/conformance'
 import { ScriptedIntegration } from '@tade/integrations-scripted'
 import { BOT_USER, DM, FakeSlack, PERSON, STRANGER, TEAM } from '@tade/integrations-slack/fake'
@@ -583,6 +583,73 @@ describe('a reply waiting to be tried again when the server stops', () => {
     await after.surfaces.add(again)
     await after.surfaces.settled()
     expect(again.shown(h.at)).toEqual([])
+  })
+})
+
+describe('a task’s end waiting to be tried again when the server stops', () => {
+  it('is written down, said from its task_done line once the server starts again, and only once', async () => {
+    const home = tmp('tade-surfaces-')
+    const s = await server(home)
+    ownersTade(s, async () => {
+      await s.append({
+        type: 'task_created',
+        actor: 'orchestrator:u_1',
+        for: 'u_1',
+        task: 'pay/fix',
+        detail: { intent_spoken: 'fix the flaky test' },
+      })
+      return 'On it.'
+    })
+    await s.linkIdentity('u_1', 'scripted:P1')
+    const platform = new ScriptedIntegration()
+    // The platform is out of reach for the end alone: the plan's edits still go.
+    const say = platform.say.bind(platform)
+    platform.say = async (at, said, key) => {
+      if (said.text.startsWith('✅')) throw new IntegrationUnreachable('scripted', 'timed out')
+      return say(at, said, key)
+    }
+    await s.surfaces.add(platform)
+    const at = platform.direct('fix the flaky test')
+    await until('the plan and the answer', () => platform.shown(at).length === 2)
+    await s.surfaces.settled()
+    await s.append({
+      type: 'task_done',
+      actor: 'agent:pay/fix',
+      for: 'u_1',
+      task: 'pay/fix',
+      detail: { by: 'agent', summary: 'Awaited the ledger write.' },
+    })
+    await until(
+      'written down as waiting',
+      async () => (await lines(s, 'surface_held')).length === 1,
+    )
+    const [held] = await lines(s, 'surface_held')
+    expect(held).toMatchObject({ task: 'pay/fix', detail: { key: 'done:pay/fix', done: true } })
+    expect(JSON.stringify(held)).not.toContain('ledger')
+    await s.close()
+
+    const kept = (platform as unknown as { kept: unknown }).kept
+    const again = await server(home)
+    const platform2 = new ScriptedIntegration()
+    // The same platform, as the person sees it, across the restart.
+    Object.assign(platform2, { kept })
+    await again.surfaces.add(platform2)
+    await until('its end said', () => platform2.shown(at).some((one) => one.text.startsWith('✅')))
+    await again.surfaces.settled()
+    expect(platform2.shown(at).filter((one) => one.text.startsWith('✅'))).toEqual([
+      expect.objectContaining({
+        text: expect.stringContaining('pay/fix is done. Awaited the ledger write.'),
+      }),
+    ])
+    await again.close()
+
+    // Said, so a third start says nothing.
+    const third = await server(home)
+    const platform3 = new ScriptedIntegration()
+    Object.assign(platform3, { kept })
+    await third.surfaces.add(platform3)
+    await third.surfaces.settled()
+    expect(platform3.shown(at).filter((one) => one.text.startsWith('✅'))).toHaveLength(1)
   })
 })
 

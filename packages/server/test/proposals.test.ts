@@ -342,6 +342,56 @@ describe('somebody nobody linked, asking the owner’s Tade', () => {
     expect(await lines(s, 'said')).toEqual([])
   })
 
+  it('refused before the server stopped, is put to the owner once it starts again, read again from the platform', async () => {
+    const { s, platform, restart } = await setUp()
+    cannotTell(platform)
+    platform.refuseNext('internal_error')
+    const at = platform.direct('please fix the refund test', 'P2')
+    await until(
+      'written down as waiting',
+      async () => (await lines(s, 'surface_held')).length === 1,
+    )
+    expect(platform.shown(at)).toEqual([])
+    const [held] = await lines(s, 'surface_held')
+    expect(held?.detail).toMatchObject({
+      key: expect.stringMatching(/^propose:/),
+      proposed: at.thread,
+    })
+    expect(JSON.stringify(await s.journal.read({}))).not.toContain('refund')
+
+    const again = await restart()
+    await until('the proposal', () => platform.shown(at).length === 1)
+    await again.settled()
+    expect(platform.calls).toContain('heard')
+    expect(platform.shown(at)[0]?.text).toContain('Somebody else asked for something here')
+
+    // Put, so another start puts nothing again and reads nothing again.
+    const third = await restart()
+    await third.settled()
+    expect(platform.shown(at)).toHaveLength(1)
+    expect(platform.calls.filter((one) => one === 'heard')).toHaveLength(1)
+  })
+
+  it('refused before the server stopped and gone from the platform since, is let go and said, never put', async () => {
+    const { s, platform, restart } = await setUp()
+    cannotTell(platform)
+    platform.refuseNext('internal_error')
+    const at = platform.direct('deploy everything', 'P2')
+    await until(
+      'written down as waiting',
+      async () => (await lines(s, 'surface_held')).length === 1,
+    )
+    platform.unsay(at, at.thread)
+    const again = await restart()
+    await until('let go', async () => (await lines(s, 'surface_held')).length === 2)
+    await again.settled()
+    expect(platform.shown(at)).toEqual([])
+    expect((await lines(s, 'surface_held'))[1]?.detail).toMatchObject({ gave_up: true })
+    expect((await lines(s, 'warning')).map((one) => String(one.detail.message))).toContain(
+      'what somebody linked to nobody asked on scripted before this server last stopped was not put to the owner: it is not on scripted any more',
+    )
+  })
+
   it('declined after a restart, says so to both without reading anything again', async () => {
     const { s, platform, restart } = await setUp()
     const { at, receipt, no } = await asked(platform, 'deploy everything')
