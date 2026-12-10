@@ -17,6 +17,7 @@ import {
   OUTSIDER,
   PERSON,
   slackFarEnd,
+  slackSignature,
   TEAM,
 } from '../src/fake.ts'
 import { SlackIntegration } from '../src/index.ts'
@@ -198,33 +199,55 @@ describe('Slack through the server’s one door', () => {
     expect(forged.ok).toBe(false)
   })
 
-  it('cannot take a button press yet: the door reads JSON, and Slack sends interactivity as a form', async () => {
-    // The day the door reads `payload=` forms this fails, and the Events API
-    // run of the conformance suite (`conformance.test.ts`) goes back in.
+  it('takes a press and the slash command as the forms Slack sends them, signed', async () => {
     const fake = await fakeSlack()
-    const at = { integration: 'slack', place: DM, thread: fake.dm('hi').ts }
-    const receipt = await fake
-      .integration()
-      .say(
-        at,
-        { text: 'Stop?', buttons: [{ action: 'stop', label: 'Stop', value: 'pay/fix' }] },
-        'k',
-      )
-    const body = new URLSearchParams({
-      payload: JSON.stringify({ type: 'block_actions' }),
+    const slack = fake.integration()
+    const signedForm = (body: string) => {
+      const stamp = String(Math.floor(Date.now() / 1000))
+      const sig = slackSignature(fake.signing, stamp, body)
+      return checkDelivery('slack', {
+        header: (name) =>
+          name === 'x-slack-signature'
+            ? sig
+            : name === 'x-slack-request-timestamp'
+              ? stamp
+              : name === 'content-type'
+                ? 'application/x-www-form-urlencoded'
+                : null,
+        raw: Buffer.from(body),
+        secret: fake.signing,
+        now: Date.now(),
+      })
+    }
+    const press = new URLSearchParams({
+      payload: JSON.stringify({
+        type: 'block_actions',
+        trigger_id: 'tr1',
+        user: { id: PERSON, team_id: TEAM },
+        team: { id: TEAM },
+        channel: { id: DM },
+        container: { type: 'message', message_ts: '1.1', channel_id: DM },
+        message: { ts: '1.1' },
+        actions: [{ type: 'button', action_id: 'stop', value: 'pay/fix' }],
+      }),
     }).toString()
-    const stamp = String(Math.floor(Date.now() / 1000))
-    const { slackSignature } = await import('../src/fake.ts')
-    const sig = slackSignature(fake.signing, stamp, body)
-    const checked = checkDelivery('slack', {
-      header: (name) =>
-        name === 'x-slack-signature' ? sig : name === 'x-slack-request-timestamp' ? stamp : null,
-      raw: Buffer.from(body),
-      secret: fake.signing,
-      now: Date.now(),
-    })
-    expect(checked).toEqual({ ok: false, why: 'unreadable', verified: true })
-    expect(receipt.external).toMatch(/\d/)
+    expect(signedForm(press)).toMatchObject({ ok: true, event: 'block_actions', address: null })
+    expect(slack.read(press).envelopes).toMatchObject([{ kind: 'press', value: 'pay/fix' }])
+
+    const command = new URLSearchParams({
+      team_id: TEAM,
+      channel_id: DM,
+      user_id: PERSON,
+      command: '/tade',
+      text: 'status',
+      trigger_id: 'tr2',
+    }).toString()
+    expect(signedForm(command)).toMatchObject({ ok: true, event: 'slash_command', address: null })
+    expect(slack.read(command).envelopes).toEqual([])
+
+    // A form that is neither verifies and is still not read as anything.
+    expect(signedForm('text=hello')).toEqual({ ok: false, why: 'unreadable', verified: true })
+    expect(() => slack.read('text=hello')).toThrow()
   })
 })
 

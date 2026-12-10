@@ -18,7 +18,8 @@ import { type HookAddress, type HookSource, sentryItem, slackItem } from '@tade/
 //   it); `X-GitHub-Delivery` names it.
 // - **Slack**: `X-Slack-Signature: v0=<hex>`, an HMAC-SHA256 of
 //   `v0:<timestamp>:<body>`, refused five minutes either side of now, as
-//   Slack's own verification guide says; `event_id` names it.
+//   Slack's own verification guide says; `event_id` names it. A button press
+//   and the slash command come as forms, and ring no watch (`slackBody`).
 // - **Linear**: `Linear-Signature: <hex>`, an HMAC-SHA256 of the raw body,
 //   with the body's `webhookTimestamp` refused past a minute, as Linear's own
 //   guide says; `Linear-Delivery` names it.
@@ -142,8 +143,24 @@ const CHECKS: Readonly<Record<HookSource, (delivery: HookDelivery) => HookChecke
     const base = Buffer.concat([Buffer.from(`v0:${stamp}:`, 'utf8'), delivery.raw])
     if (!same(sent.slice('v0='.length), signed(delivery.secret, base))) return no('signature')
     if (Math.abs(delivery.now - Number(stamp) * 1000) > SLACK_WINDOW_MS) return no('stale')
-    const body = objectOf(jsonOf(delivery.raw))
-    if (body === null) return no('unreadable', true)
+    const read = slackBody(delivery.raw, delivery.header('content-type'))
+    if (read === null) return no('unreadable', true)
+    // A button press (`/hooks/slack/interactive`) or the slash command
+    // (`/hooks/slack/commands`): for whoever reads Slack's own messages from
+    // the door (`delivered`), and about nothing a watch reads. Neither carries
+    // an `event_id`, so a repeat is known by the body Slack signed.
+    if (read.form !== null) {
+      const trigger = read.body.trigger_id
+      return {
+        ok: true,
+        delivery: typeof trigger === 'string' ? trigger : '',
+        kept: bodyKept(delivery.raw),
+        event: read.form === 'command' ? 'slash_command' : wordOf(read.body.type),
+        address: null,
+        answer: {},
+      }
+    }
+    const body = read.body
     // Answered only once the signature verified, so the signing secret is in
     // before anybody presses Verify in Slack — and it rings nothing.
     if (body.type === 'url_verification') {
@@ -256,6 +273,32 @@ function githubBody(raw: Buffer, type: string | null): Record<string, unknown> |
   if (!form) return objectOf(jsonOf(raw))
   const payload = new URLSearchParams(raw.toString('utf8')).get('payload')
   return payload === null ? null : objectOf(jsonOf(Buffer.from(payload, 'utf8')))
+}
+
+/**
+ * Slack's body: JSON (the Events API), or the form it sends everything else
+ * as — `payload=<json>` for a button press, and the slash command's own fields
+ * (`command`, `text`, …) — read as a form only where it says it is one, as
+ * GitHub's is. `form` says which form, or null for JSON.
+ */
+function slackBody(
+  raw: Buffer,
+  type: string | null,
+): { form: 'press' | 'command' | null; body: Record<string, unknown> } | null {
+  const form =
+    (type ?? '').split(';')[0]?.trim().toLowerCase() === 'application/x-www-form-urlencoded'
+  if (!form) {
+    const body = objectOf(jsonOf(raw))
+    return body === null ? null : { form: null, body }
+  }
+  const fields = new URLSearchParams(raw.toString('utf8'))
+  const payload = fields.get('payload')
+  if (payload !== null) {
+    const body = objectOf(jsonOf(Buffer.from(payload, 'utf8')))
+    return body === null ? null : { form: 'press', body }
+  }
+  if (fields.get('command') === null) return null
+  return { form: 'command', body: Object.fromEntries(fields) }
 }
 
 /**

@@ -167,12 +167,15 @@ export class SlackIntegration implements Integration {
   }
 
   read(body: string): Read {
-    // Verified as Slack's by the door, so a body that is not JSON is thrown, never heard as nothing.
-    const payload = (
-      body.startsWith('payload=')
-        ? JSON.parse(new URLSearchParams(body).get('payload') ?? '')
-        : JSON.parse(body)
-    ) as Record<string, unknown>
+    // Verified as Slack's by the door, so a body that is neither JSON nor one of
+    // Slack's forms is thrown, never heard as nothing.
+    const form = body.trimStart().startsWith('{') ? null : new URLSearchParams(body)
+    // The slash command (`/hooks/slack/commands`) is heard as Socket Mode hears
+    // it, which is not at all: no envelope says what one asks for.
+    if (form !== null && form.get('payload') === null && form.get('command') !== null)
+      return { envelopes: [] }
+    const json = form === null ? body : (form.get('payload') ?? '')
+    const payload = JSON.parse(json) as Record<string, unknown>
     // Slack's check of its request URL is the door's to answer, and holds nothing.
     if (payload.type === 'url_verification') return { envelopes: [] }
     // Who Tade is, from what Slack put on the request where `auth.test` was not asked yet.

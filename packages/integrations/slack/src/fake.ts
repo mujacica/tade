@@ -28,7 +28,9 @@ import { SlackIntegration, type SlackOptions } from './index.ts'
 //   - **Events**: `message` with `channel_type` (`im`, `channel`), `app_mention`
 //     — both for a mention in a channel, as Slack sends both where the app
 //     subscribes to both — and `agent_session_stopped` for the native Stop.
-//     A button press is an `interactive` envelope with a `block_actions` payload.
+//     A button press is an `interactive` envelope with a `block_actions` payload,
+//     and the slash command a `slash_commands` one; over HTTP each is a form,
+//     posted to `/interactive` and `/commands` beside the events' URL.
 //   - **Methods**: `auth.test`, `apps.connections.open`, `chat.postMessage`
 //     (`channel_not_found`, `no_text`; about one message a second per channel,
 //     with a short burst allowed), `chat.update` (`message_not_found`,
@@ -313,6 +315,24 @@ export class FakeSlack {
     this.deliver('interactive', payload)
   }
 
+  /**
+   * The slash command typed in a channel: a `slash_commands` envelope over the
+   * socket, and over HTTP the form Slack posts to the command's own URL.
+   */
+  command(text: string, channel: string, user = PERSON): void {
+    this.deliver('slash_commands', {
+      token: 'verification-token-unused',
+      team_id: TEAM,
+      api_app_id: APP_ID,
+      channel_id: channel,
+      user_id: user,
+      command: '/tade',
+      text,
+      trigger_id: randomBytes(8).toString('hex'),
+      response_url: 'https://hooks.slack.invalid/commands/1',
+    })
+  }
+
   /** The newest envelope, sent again as Slack's own retry does (`retry_reason: timeout`). */
   again(): void {
     const last = this.envelopes.at(-1)
@@ -478,16 +498,21 @@ export class FakeSlack {
   private async post(one: Envelope, reason: string): Promise<void> {
     const url = this.webhook
     if (url === null) return
+    // A press and the command are forms, each to where the manifest sends it (`slackManifest`).
+    const form = one.type === 'interactive' || one.type === 'slash_commands'
     const body =
       one.type === 'interactive'
         ? new URLSearchParams({ payload: JSON.stringify(one.payload) }).toString()
-        : JSON.stringify(one.payload)
+        : one.type === 'slash_commands'
+          ? new URLSearchParams(one.payload as Record<string, string>).toString()
+          : JSON.stringify(one.payload)
     const stamp = String(Math.floor(Date.now() / 1000))
-    const res = await fetch(url, {
+    const path =
+      one.type === 'interactive' ? '/interactive' : one.type === 'slash_commands' ? '/commands' : ''
+    const res = await fetch(`${url}${path}`, {
       method: 'POST',
       headers: {
-        'content-type':
-          one.type === 'interactive' ? 'application/x-www-form-urlencoded' : 'application/json',
+        'content-type': form ? 'application/x-www-form-urlencoded' : 'application/json',
         'x-slack-signature': slackSignature(this.signing, stamp, body),
         'x-slack-request-timestamp': stamp,
         ...(one.retries > 0
@@ -744,6 +769,9 @@ export class FakeSlack {
  * `@tade/web`'s `checkDelivery('slack', …)`, which a test passes in, so the
  * fake never carries a second copy of the check.
  */
+/** The paths the manifest sends Slack's requests to: its events, its presses, its command. */
+const SLACK_PATHS = ['/hooks/slack', '/hooks/slack/interactive', '/hooks/slack/commands']
+
 export type Door = (delivery: {
   header: (name: string) => string | null
   raw: Buffer
@@ -753,7 +781,7 @@ export type Door = (delivery: {
 
 export async function slackFarEnd(
   over: { webhook?: Door } & FakeSlackOptions = {},
-): Promise<FarEnd> {
+): Promise<FarEnd & { fake: FakeSlack }> {
   const fake = await new FakeSlack(over).start()
   let listener: Server | null = null
   if (over.webhook) {
@@ -765,6 +793,7 @@ export async function slackFarEnd(
   const integration = fake.integration()
   const door = over.webhook
   return {
+    fake,
     integration,
     person: `${TEAM}:${PERSON}`,
     stranger: `${TEAM}:${STRANGER}`,
@@ -775,6 +804,11 @@ export async function slackFarEnd(
       }
       const http = listener
       http.on('request', (req, res) => {
+        // Only where the manifest sends Slack's requests (`slackManifest`).
+        if (!SLACK_PATHS.includes(req.url ?? '')) {
+          res.writeHead(404).end()
+          return
+        }
         let body = ''
         req.on('data', (chunk) => {
           body += chunk

@@ -73,10 +73,15 @@ refusal word (`refuseNext`). Pace every wait by what it waits for (`until`).
 door (`/hooks/<source>`, `@tade/web`'s `checkDelivery`, the secret in `HOOK_SECRETS`), which verifies
 the signature, the freshness, the size and repeats; `read(body)` is handed only what it verified. A
 second copy of the check beside the door is the thing not to write. The fake Slack signs as Slack does
-(`slackSignature`) so a test can hand it to the real door.
+(`slackSignature`) so a test can hand it to the real door. A platform that sends some things to paths
+of their own — Slack's presses to `/hooks/slack/interactive` and its command to `/hooks/slack/commands`,
+as forms — has them routed to its source (`hookSourceOf`) and read by the same door, and the fake posts
+each where the manifest says, so the suite's Events API run proves the path as well as the body.
 
 ## Not built yet
 
+The door hears Slack's slash command (`/hooks/slack/commands`, a form) and the integration reads it
+as Socket Mode does, which is as nothing: no `Envelope` says what a command asks for.
 Credentials come from the environment (`INTEGRATION_ENV`), and Slack's tokens from the home's config
 where it names none (`integration-keys.ts`), written by the desk's step 8, as Linear's agent app is
 (`LINEAR_AGENT`, `core/src/linear-agent.ts`). Linear starts work only by a delegation or a mention: a label or a

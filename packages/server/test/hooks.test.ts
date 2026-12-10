@@ -139,6 +139,11 @@ describe('the server’s doorbells', () => {
   it('rings only for a POST to a source it has a door for', () => {
     expect(hookSourceOf('POST', '/hooks/sentry')).toBe('sentry')
     expect(hookSourceOf('POST', '/hooks/github')).toBe('github')
+    // Slack's presses and its slash command, where its manifest sends them.
+    expect(hookSourceOf('POST', '/hooks/slack/interactive')).toBe('slack')
+    expect(hookSourceOf('POST', '/hooks/slack/commands')).toBe('slack')
+    expect(hookSourceOf('POST', '/hooks/slack/other')).toBeNull()
+    expect(hookSourceOf('POST', '/hooks/github/interactive')).toBeNull()
     expect(hookSourceOf('GET', '/hooks/sentry')).toBeNull()
     expect(hookSourceOf('POST', '/hooks/nobody')).toBeNull()
     expect(hookSourceOf('POST', '/v1/devices')).toBeNull()

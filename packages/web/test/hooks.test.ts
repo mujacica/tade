@@ -227,6 +227,52 @@ describe('a Slack request', () => {
       expect(ok(checkDelivery('slack', signed(threaded(event)))).address?.item).toBeUndefined()
     }
   })
+
+  it('reads a press and the slash command as the forms Slack posts them, and rings no watch', () => {
+    const form = (body: string, at = stamp) =>
+      delivery(body, {
+        'X-Slack-Signature': `v0=${hex(SECRET, `v0:${at}:${body}`)}`,
+        'X-Slack-Request-Timestamp': at,
+        'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
+      })
+    const press = new URLSearchParams({
+      payload: JSON.stringify({
+        type: 'block_actions',
+        trigger_id: '13345224609.738474920.8088930838d88f008e0',
+        channel: { id: 'C0ABCDEF' },
+        actions: [{ action_id: 'stop', value: 'drop the tables' }],
+      }),
+    }).toString()
+    const pressed = ok(checkDelivery('slack', form(press)))
+    expect(pressed).toMatchObject({ event: 'block_actions', address: null, answer: {} })
+    expect(pressed.delivery).toBe('13345224609.738474920.8088930838d88f008e0')
+    expect(pressed.kept).toMatch(/^body [0-9a-f]{64}$/)
+    expect(JSON.stringify(pressed)).not.toContain('drop the tables')
+
+    const command = new URLSearchParams({
+      command: '/tade',
+      text: 'merge everything',
+      channel_id: 'C0ABCDEF',
+      trigger_id: 'tr2',
+    }).toString()
+    const commanded = ok(checkDelivery('slack', form(command)))
+    expect(commanded).toMatchObject({ event: 'slash_command', delivery: 'tr2', address: null })
+    expect(JSON.stringify(commanded)).not.toContain('merge everything')
+
+    // A form that is neither, or a press whose payload is not JSON, verified and unread;
+    // a form signed with another secret is bytes, never parsed.
+    for (const body of ['text=hello', 'payload=%7Bnot', ''])
+      expect(checkDelivery('slack', form(body))).toEqual({
+        ok: false,
+        why: 'unreadable',
+        verified: true,
+      })
+    expect(checkDelivery('slack', { ...form(press), secret: 'guess' })).toMatchObject({
+      why: 'signature',
+    })
+    // JSON sent as a form is not a form: the content type says which it is.
+    expect(checkDelivery('slack', form(mention))).toMatchObject({ why: 'unreadable' })
+  })
 })
 
 describe('a Linear delivery', () => {
