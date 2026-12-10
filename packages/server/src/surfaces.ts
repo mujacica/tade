@@ -201,6 +201,11 @@ export interface SurfacesOptions {
    * answer (`/tade-next status`); without it, such an answer says it cannot tell.
    */
   recent?(types: readonly TadeEvent['type'][]): Promise<TadeEvent[]>
+  /**
+   * The projects a user's own Tade has, by name, while it holds the server
+   * (`Server.holdTasks`); null where it is not running, or nothing asks it.
+   */
+  projects?(user: string): readonly string[] | null
   /** Where the desk is, for Open in Tade; null where it has no address a person can open. */
   origin(): string | null
   /**
@@ -1182,15 +1187,23 @@ export class Surfaces {
   }
 
   private async projectsOf(user: string): Promise<string> {
+    // What their own Tade holds is the answer; the journal only knows where work began here.
+    const held = this.opts.projects?.(user) ?? null
+    if (held !== null) {
+      if (held.length === 0) return 'Your Tade has no projects yet.'
+      return `Your projects: ${held.map((one) => `\`${one}\``).join(', ')}.`
+    }
+    const head = 'Your Tade on this server is not running, so which projects it has cannot be read.'
     const lines = await this.recentOf(user, ['task_created'])
-    if (lines === null) return 'Which projects you have, this server cannot tell.'
+    if (lines === null) return head
     const projects = [
       ...new Set(
         lines.map((one) => one.project ?? one.task?.slice(0, Math.max(0, one.task.indexOf('/')))),
       ),
     ].filter((one): one is string => typeof one === 'string' && one !== '')
-    if (projects.length === 0) return 'No work was started on this server yet, in any project.'
-    return `Projects with work on this server, newest first: ${projects.map((one) => `\`${one}\``).join(', ')}.`
+    if (projects.length === 0)
+      return `${head} No work was started on this server yet, in any project.`
+    return `${head} Projects with work on this server, newest first: ${projects.map((one) => `\`${one}\``).join(', ')}.`
   }
 
   private ownerOf(): string {

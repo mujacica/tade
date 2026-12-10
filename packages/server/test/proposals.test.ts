@@ -403,7 +403,10 @@ describe('the platform’s command', () => {
     expect(await answerTo(platform, 'link')).toBe(
       'This scripted account is linked to u_1 on this Tade Server.',
     )
-    expect(await answerTo(platform, 'projects')).toContain('`pay`')
+    // Their Tade is not running here: only where work began, and said to be only that.
+    const projects = await answerTo(platform, 'projects')
+    expect(projects).toContain('is not running')
+    expect(projects).toContain('`pay`')
     expect(await answerTo(platform, 'deploy prod')).toBe(
       'I don’t know `deploy`. Ask for `status`, `budget`, `link` or `projects`.',
     )
@@ -419,6 +422,36 @@ describe('the platform’s command', () => {
       detail: {},
     })
     expect(await answerTo(platform, 'status')).toContain('No agent is running')
+  })
+
+  it('names every project the user’s own Tade has while it holds the server, not where work began', async () => {
+    const s = await Server.open({
+      home: tmp('tade-proposals-'),
+      socket: false,
+      journal: { batch: { events: 64, ms: 1 } },
+    })
+    open.push(s)
+    await s.linkIdentity('u_1', 'scripted:P1')
+    const platform = new ScriptedIntegration()
+    await s.surfaces.add(platform)
+    await s.append({
+      type: 'task_created',
+      actor: 'orchestrator:u_1',
+      for: 'u_1',
+      task: 'pay/fix-refund',
+      project: 'pay',
+      detail: {},
+    })
+    const letGo = s.holdTasks('u_1', {
+      projects: () => ['pay', 'web', 'docs'],
+      standing: () => null,
+    })
+    expect(await answerTo(platform, 'projects')).toBe('Your projects: `pay`, `web`, `docs`.')
+    letGo()
+    const after = await answerTo(platform, 'projects')
+    expect(after).toContain('is not running')
+    expect(after).toContain('`pay`')
+    expect(after).not.toContain('`web`')
   })
 
   it('says it cannot tell, rather than nothing, where the journal is not at hand', async () => {

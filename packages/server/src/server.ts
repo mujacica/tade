@@ -170,6 +170,11 @@ export class Server {
    * (`holdReviews`); none held is none found, and nothing is linked.
    */
   private reviews: ((task: string) => Promise<Review | null>) | null = null
+  /**
+   * How each user's own Tade answers for its tasks and projects (`holdTasks`),
+   * for the API and for the platform's command (`/tade-next projects`) alike.
+   */
+  private readonly tasksHeld = new Map<string, HeldTasks>()
   /** The port devices reach it on, once it listens. */
   port: number | null = null
   private readonly lock: HomeLock
@@ -227,6 +232,8 @@ export class Server {
       recent: (types) => this.journal.range({ where: { types }, order: 'desc', limit: 2_000 }),
       origin: () => this.link?.originNow ?? null,
       reviewOf: (task) => this.reviews?.(task) ?? Promise.resolve(null),
+      // `/tade-next projects` names what the user's own Tade has, not what this journal saw begin.
+      projects: (user) => this.tasksHeld.get(user)?.projects() ?? null,
       trouble: parts.trouble,
     })
   }
@@ -617,12 +624,17 @@ export class Server {
   }
 
   /**
-   * A user's own Tade answers the API and the MCP server (`api.ts`) how its
-   * tasks stand and which projects it has. Answers the way to let go; nothing
-   * to hold where the server takes no devices.
+   * A user's own Tade answers the API and the MCP server (`api.ts`), and the
+   * platform's command, how its tasks stand and which projects it has.
+   * Answers the way to let go.
    */
   holdTasks(user: string, tasks: HeldTasks): () => void {
-    return this.api?.hold(user, tasks) ?? (() => {})
+    this.tasksHeld.set(user, tasks)
+    const unheld = this.api?.hold(user, tasks) ?? (() => {})
+    return () => {
+      if (this.tasksHeld.get(user) === tasks) this.tasksHeld.delete(user)
+      unheld()
+    }
   }
 
   /**
