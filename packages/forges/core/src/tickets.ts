@@ -150,3 +150,44 @@ export interface TicketPage extends Page<Ticket> {
   /** To hand back as `validator` next time; null where the forge offers none. */
   validator: string | null
 }
+
+/**
+ * One comment somebody wrote on a ticket or on a review, as a repository's
+ * comments are listed together — which is what `/tade` written on either is
+ * read out of (Tade Server design §8.3). Not a line comment on a diff: those are
+ * a review's conversations (`Thread`).
+ */
+export interface TicketRemark {
+  /** The forge's own id for the comment, unique in its repository. */
+  id: string
+  /** What it is written on: a ticket, or a review where the forge lists both together. */
+  on: TicketRef
+  /** That `on` is a review offered for merge rather than a ticket. */
+  review: boolean
+  /** As written. */
+  body: string
+  author: Actor
+  url: string
+  createdAt: string
+  /** Moves when it is edited: the revision a request made of it is compared by. */
+  updatedAt: string
+}
+
+/** What to list: one repository's comments that moved at or after `since`. */
+export interface RemarkQuery {
+  repo: string
+  since?: string
+  /** At most this many, newest movement first. */
+  limit?: number
+  /** As `TicketQuery.validator`. */
+  validator?: string | null
+}
+
+/** A page of comments, **newest movement first**, as `TicketPage` is. */
+export interface RemarkPage {
+  items: readonly TicketRemark[]
+  /** That more moved than this page holds. */
+  more: boolean
+  unchanged: boolean
+  validator: string | null
+}

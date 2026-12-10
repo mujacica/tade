@@ -18,7 +18,7 @@ import {
   type ReviewQuery,
   type ReviewRef,
 } from '@tade/forges-core'
-import { appFormAt, appToken, madeFrom } from './app.ts'
+import { appFormAt, appToken, botAuthor, madeFrom } from './app.ts'
 import { asCheckRun, asDetail, asReview } from './map.ts'
 import { DRAFT, NODE_ID, OF_BRANCH, ONE, READY, REPLY, SEARCH } from './queries.ts'
 import { githubTickets } from './tickets.ts'
@@ -44,8 +44,23 @@ import { githubTickets } from './tickets.ts'
 // is said at each call (`about`), never worked out from a URL: whether this
 // sign-in can see a repository (`access`) is a question about the person and
 // is asked as the person.
+//
+// **Where nobody is signed in, the App works as itself** (Tade Server, design
+// §8.3): a write about a repository its installation may write to — a review
+// opened, an answer in one, a label — goes as the installation, `whoami` and
+// `mine` are its own account, and git is handed its token to push with
+// (`appPush`). Whether it may is read off the installation, never a setting, so
+// a read-only App on a laptop never writes; and a merge is never asked of it.
 
 const DEFAULT_TOKEN_VARS = ['GITHUB_TOKEN', 'GH_TOKEN']
+
+/** An installation of the App on a repository: its token, whose it is, and what it may write. */
+interface Installed {
+  token: string
+  signIn: string
+  /** The permissions it may write with, as GitHub names them: `contents`, `pull_requests`. */
+  writes: readonly string[]
+}
 
 export function makeGithubForge(options: ForgeOptions): Forge {
   const now = options.now ?? Date.now
@@ -165,24 +180,62 @@ export function makeGithubForge(options: ForgeOptions): Forge {
    * a throw that names it, never a quiet fall back: somebody connected it and
    * needs to hear that it stopped working.
    */
-  async function installed(repo: string): Promise<{ token: string; signIn: string } | null> {
+  async function installed(repo: string): Promise<Installed | null> {
     if (app === null) return null
     const of = `app ${app.id}@${host}`
-    const installation = await kept.get(`${of} on ${repo.toLowerCase()}`, async () => {
+    // Kept as `<id> <what it may write, comma-separated>`: one answer, so the
+    // installation and what it was allowed are never from two moments.
+    const found = await kept.get(`${of} on ${repo.toLowerCase()}`, async () => {
       const answer = await asTheApp(rest(`/repos/${repo}/installation`))
       if (answer.status === 404) return ''
-      const id = (answer.body as { id?: unknown } | null)?.id
+      const body = answer.body as { id?: unknown; permissions?: unknown } | null
+      const id = body?.id
       if (typeof id !== 'number' && typeof id !== 'string') {
         throw new ForgeError(
           'server',
           `${host} did not say where GitHub App ${app.id} is installed`,
         )
       }
-      return String(id)
+      const allowed =
+        typeof body?.permissions === 'object' && body.permissions !== null
+          ? Object.entries(body.permissions as Record<string, unknown>)
+              .filter(([, access]) => access === 'write' || access === 'admin')
+              .map(([name]) => name)
+          : []
+      return `${String(id)} ${allowed.join(',')}`
     })
-    if (installation === '') return null
+    if (found === '') return null
+    const [installation = '', allowed = ''] = found.split(' ')
     const signIn = `${of} installation ${installation}`
-    return { token: await kept.get(signIn, () => installationToken(installation)), signIn }
+    return {
+      token: await kept.get(signIn, () => installationToken(installation)),
+      signIn,
+      writes: allowed.split(',').filter(Boolean),
+    }
+  }
+
+  /**
+   * Whether nobody is signed in here: no token in the environment and none
+   * `gh` will hand over. Asked once a forge, since its answer is the same for
+   * the whole of one look. Anything but `auth` is thrown: a `gh` that could
+   * not be asked is not nobody.
+   */
+  let nobodyHere: boolean | null = null
+  async function nobody(): Promise<boolean> {
+    if (nobodyHere !== null) return nobodyHere
+    try {
+      await credential()
+      nobodyHere = false
+    } catch (err) {
+      if (!(err instanceof ForgeError && err.trouble === 'auth')) throw err
+      nobodyHere = true
+    }
+    return nobodyHere
+  }
+
+  /** The App's own account where nobody is signed in and it may work as itself; null otherwise. */
+  async function alone(): Promise<string | null> {
+    return app?.slug && (await nobody()) ? `${app.slug}[bot]` : null
   }
 
   /** A fresh token for one installation, signed for by the App. An hour long. */
@@ -251,10 +304,47 @@ export function makeGithubForge(options: ForgeOptions): Forge {
        * answer it. Unsaid, it is asked as the person.
        */
       about?: string
+      /**
+       * That this is a write, and the permission it needs, as GitHub names
+       * one: `pull_requests`. A write is the person's wherever somebody is
+       * signed in; only where nobody is may it be the App's, on `about`, and
+       * only if its installation there may make it.
+       */
+      write?: string
     } = {},
   ): Promise<{ status: number; body: unknown; text: string; headers: Headers }> {
-    const asApp = init.about === undefined ? null : await installed(init.about)
-    const auth = asApp?.token ?? (await credential())
+    let asApp: Installed | null = null
+    let auth: string
+    if (init.write === undefined) {
+      asApp = init.about === undefined ? null : await installed(init.about)
+      auth = asApp?.token ?? (await credential())
+    } else {
+      try {
+        auth = await credential()
+      } catch (err) {
+        if (!(err instanceof ForgeError && err.trouble === 'auth') || init.about === undefined)
+          throw err
+        // Said with why nobody could be asked as the person, first: losing that
+        // to a second failure would leave only the less useful half.
+        const about = init.about
+        const found = await installed(about).catch((also: unknown) => {
+          throw new ForgeError(
+            'auth',
+            `${err.message}; and GitHub App ${app?.id ?? ''} could not be asked about ${about} either: ${also instanceof Error ? also.message : String(also)}`,
+          )
+        })
+        if (!found?.writes.includes(init.write)) {
+          throw new ForgeError(
+            'auth',
+            found
+              ? `nobody is signed in to ${host} here, and GitHub App ${app?.id ?? ''} may not write ${init.write.replace('_', ' ')} on ${init.about}: give it that permission on GitHub, or sign in`
+              : err.message,
+          )
+        }
+        asApp = found
+        auth = found.token
+      }
+    }
     let answer: Response
     try {
       answer = await doFetch(url, {
@@ -291,6 +381,7 @@ export function makeGithubForge(options: ForgeOptions): Forge {
     // rest, which is exactly what they could read before it existed.
     if (
       asApp !== null &&
+      init.write === undefined &&
       (answer.status === 401 || (answer.status === 403 && !/rate limit/i.test(text)))
     ) {
       // A 401 is the token gone; a 403 is only this endpoint, and the token
@@ -337,11 +428,13 @@ export function makeGithubForge(options: ForgeOptions): Forge {
     query: string,
     variables: Record<string, unknown>,
     about?: string,
+    write?: string,
   ): Promise<unknown> {
     const answer = await request(graphqlUrl, {
       method: 'POST',
       body: { query, variables },
       ...(about === undefined ? {} : { about }),
+      ...(write === undefined ? {} : { write }),
     })
     const body = answer.body as { data?: unknown; errors?: { type?: string; message?: string }[] }
     const first = body?.errors?.[0]
@@ -366,6 +459,11 @@ export function makeGithubForge(options: ForgeOptions): Forge {
 
   async function login(): Promise<string | null> {
     if (me) return me
+    const bot = await alone()
+    if (bot) {
+      me = bot
+      return me
+    }
     const answer = await request(rest('/user'))
     const found = (answer.body as { login?: unknown } | null)?.login
     me = typeof found === 'string' ? found : null
@@ -438,7 +536,7 @@ export function makeGithubForge(options: ForgeOptions): Forge {
   }
 
   async function nodeId(ref: ReviewRef): Promise<string> {
-    const data = (await graphql(NODE_ID, { ...parts(ref), number: ref.number })) as {
+    const data = (await graphql(NODE_ID, { ...parts(ref), number: ref.number }, ref.repo)) as {
       repository?: { pullRequest?: { id?: string } }
     }
     const id = data?.repository?.pullRequest?.id
@@ -508,24 +606,32 @@ export function makeGithubForge(options: ForgeOptions): Forge {
 
     async reviews(query: ReviewQuery): Promise<Page<Review>> {
       const who = await login()
+      const bot = await alone()
+      // Nothing is waiting on an app: a review is asked of a person.
+      if (bot && query.who === 'waiting on you') return { items: [], cursor: null, more: false }
+      // As the App, a search is asked of the installation on the one
+      // repository it names: an installation answers for where it is, and
+      // there is nobody to ask about the rest.
+      const one =
+        query.repos?.length === 1 && !query.repos[0]?.includes('*') ? query.repos[0] : null
       const parts: string[] = ['is:pr']
       if (!query.state || query.state.includes('open') || query.state.includes('draft')) {
         parts.push('is:open')
       }
       if (query.state?.length === 1 && query.state[0] === 'merged') parts.push('is:merged')
       if (query.state?.length === 1 && query.state[0] === 'closed') parts.push('is:closed')
-      if (query.who === 'mine') parts.push('author:@me')
+      if (query.who === 'mine') parts.push(bot ? `author:app/${app?.slug ?? ''}` : 'author:@me')
       if (query.who === 'waiting on you') parts.push('review-requested:@me')
       // Filters are applied in the query, not after it: somebody with two
       // hundred repositories pays for the ones they named.
       for (const repo of query.repos ?? []) parts.push(`repo:${repo}`)
       if (query.since) parts.push(`updated:>=${query.since.slice(0, 10)}`)
       const limit = Math.min(Math.max(1, query.limit ?? 30), 100)
-      const data = (await graphql(SEARCH, {
-        q: parts.join(' '),
-        n: limit,
-        after: query.cursor ?? null,
-      })) as {
+      const data = (await graphql(
+        SEARCH,
+        { q: parts.join(' '), n: limit, after: query.cursor ?? null },
+        bot && one ? one : undefined,
+      )) as {
         search?: {
           issueCount?: number
           pageInfo?: { hasNextPage?: boolean; endCursor?: string | null }
@@ -633,6 +739,8 @@ export function makeGithubForge(options: ForgeOptions): Forge {
     async open(request_: OpenRequest) {
       const answer = await request(rest(`/repos/${request_.repo}/pulls`), {
         method: 'POST',
+        about: request_.repo,
+        write: 'pull_requests',
         body: {
           title: request_.title,
           head: request_.head,
@@ -650,16 +758,20 @@ export function makeGithubForge(options: ForgeOptions): Forge {
         await request(rest(`/repos/${request_.repo}/pulls/${made.number}/requested_reviewers`), {
           method: 'POST',
           body: { reviewers: request_.reviewers },
+          about: request_.repo,
+          write: 'pull_requests',
         })
       }
       if (request_.labels?.length) {
         await request(rest(`/repos/${request_.repo}/issues/${made.number}/labels`), {
           method: 'POST',
           body: { labels: request_.labels },
+          about: request_.repo,
+          write: 'pull_requests',
         })
       }
       const who = await login()
-      const data = (await graphql(ONE, { ...parts(ref), number: ref.number })) as {
+      const data = (await graphql(ONE, { ...parts(ref), number: ref.number }, ref.repo)) as {
         repository?: { pullRequest?: unknown }
       }
       const detail = asDetail(data?.repository?.pullRequest, who, host)
@@ -672,7 +784,12 @@ export function makeGithubForge(options: ForgeOptions): Forge {
       // Anything but GitHub's own yes or no is "nobody knows" (`port.ts`).
       const unknown = () => new ForgeError('server', `${host} did not say whether it was posted`)
       if (what.thread) {
-        const put = (await graphql(REPLY, { thread: what.thread, body: what.body })) as {
+        const put = (await graphql(
+          REPLY,
+          { thread: what.thread, body: what.body },
+          ref.repo,
+          'pull_requests',
+        )) as {
           addPullRequestReviewThreadReply?: unknown
         } | null
         if (!put?.addPullRequestReviewThreadReply) throw unknown()
@@ -681,6 +798,8 @@ export function makeGithubForge(options: ForgeOptions): Forge {
       const put = await request(rest(`/repos/${ref.repo}/issues/${ref.number}/comments`), {
         method: 'POST',
         body: { body: what.body },
+        about: ref.repo,
+        write: 'pull_requests',
       })
       if (put.status !== 201) throw unknown()
     },
@@ -721,6 +840,8 @@ export function makeGithubForge(options: ForgeOptions): Forge {
         try {
           await request(rest(`/repos/${ref.repo}/pulls/${ref.number}/comments`), {
             method: 'POST',
+            about: ref.repo,
+            write: 'pull_requests',
             body: {
               body: one.body,
               commit_id: what.on,
@@ -751,24 +872,30 @@ export function makeGithubForge(options: ForgeOptions): Forge {
         await request(rest(`/repos/${ref.repo}/issues/${ref.number}/comments`), {
           method: 'POST',
           body: { body: what.body },
+          about: ref.repo,
+          write: 'pull_requests',
         })
       }
       return receipts
     },
 
     async mark(ref, what) {
-      if (what.ready) await graphql(READY, { id: await nodeId(ref) })
-      if (what.draft) await graphql(DRAFT, { id: await nodeId(ref) })
+      if (what.ready) await graphql(READY, { id: await nodeId(ref) }, ref.repo, 'pull_requests')
+      if (what.draft) await graphql(DRAFT, { id: await nodeId(ref) }, ref.repo, 'pull_requests')
       if (what.reviewers?.length) {
         await request(rest(`/repos/${ref.repo}/pulls/${ref.number}/requested_reviewers`), {
           method: 'POST',
           body: { reviewers: what.reviewers },
+          about: ref.repo,
+          write: 'pull_requests',
         })
       }
       if (what.labels?.length) {
         await request(rest(`/repos/${ref.repo}/issues/${ref.number}/labels`), {
           method: 'POST',
           body: { labels: what.labels },
+          about: ref.repo,
+          write: 'pull_requests',
         })
       }
     },
@@ -892,6 +1019,44 @@ export function makeGithubForge(options: ForgeOptions): Forge {
         out.push({ id, account: login, repositories: total })
       }
       return out
+    },
+
+    async appAuthor() {
+      if (app === null) throw new ForgeError('auth', `no GitHub App is connected for ${host}`)
+      if (!app.slug) {
+        throw new ForgeError(
+          'auth',
+          `GitHub App ${app.id} was kept without its name, so what its commits are by cannot be said: connect GitHub again`,
+        )
+      }
+      const slug = app.slug
+      // Its account's id, which GitHub shows anybody: asked once, with nobody's
+      // credential, and kept as long as anything the App found is.
+      // Unreachable throws rather than answering without the id: a commit by an
+      // address GitHub cannot tie to the App is one nobody can tell is its.
+      const id = await kept.get(`app ${app.id}@${host} account`, async () => {
+        const answer = await doFetch(rest(`/users/${encodeURIComponent(`${slug}[bot]`)}`), {
+          headers: { accept: 'application/vnd.github+json', 'user-agent': 'tade' },
+        }).catch((err: unknown) => {
+          throw new ForgeError(
+            'network',
+            `${host} could not be asked who GitHub App ${slug} is: ${err instanceof Error ? err.message : String(err)}`,
+          )
+        })
+        const found = answer.ok ? (safeJson(await answer.text()) as { id?: unknown }) : null
+        return typeof found?.id === 'number' ? String(found.id) : ''
+      })
+      return botAuthor(host, slug, id === '' ? null : Number(id))
+    },
+
+    async appPush(repo) {
+      if (app === null) throw new ForgeError('auth', `no GitHub App is connected for ${host}`)
+      // Somebody signed in pushes as themselves, as they always did: the App
+      // pushes only where nobody is (a Tade Server), like every other write.
+      if (!(await nobody())) return null
+      const found = await installed(repo)
+      if (!found?.writes.includes('contents')) return null
+      return { user: 'x-access-token', secret: found.token }
     },
 
     limits() {

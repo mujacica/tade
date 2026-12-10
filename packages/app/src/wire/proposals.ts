@@ -85,11 +85,28 @@ export async function actOnFound(
   const came: FoundCame = { started: [], decided: [], failed: [], proposed: [], offered: '' }
   for (const finding of acting) {
     try {
-      const agent = await looked.agent(finding).catch(async (err: unknown) => {
+      let agent = await looked.agent(finding).catch(async (err: unknown) => {
         // Written down as found, with why: tried again at every look, it would say so at every look.
         await client.watchFound(one.id, finding, { problem: why(err) }).catch(() => {})
         throw err
       })
+      // A finding about a task already here goes back to that task's agent
+      // (`WatchAgent.resumes`): a comment or a red check on the review it
+      // opened. Where it cannot be, it is ordinary work below — never lost.
+      if (agent.resumes && !finding.intake) {
+        const resumed = await resumeOn(wire, agent.resumes, agent, finding)
+        if ('said' in resumed) {
+          await client.watchFound(one.id, finding, { resumed: agent.resumes })
+          came.decided.push(resumed.said)
+          continue
+        }
+        // Why it was not handed back goes with the work made instead.
+        agent = {
+          ...agent,
+          context:
+            `${agent.context ?? ''}\n\nNot handed back to ${agent.resumes}: ${resumed.not}.`.trim(),
+        }
+      }
       const proposed = !finding.intake && (!how.itself || agent.parked === true)
       const links = agent.links ?? finding.links ?? []
       const { task, said } = await client.watchFound(one.id, finding, {
@@ -124,6 +141,54 @@ export async function actOnFound(
     })
   }
   return came
+}
+
+/**
+ * Tell `task`'s agent what a watch found about it, opening it again where it
+ * stopped: the finding's context added to the task's context file (as a
+ * proposal handed to a task is, `decideAlone`'s steer), and the agent told
+ * where to read it. What was said, or null where the task is not one to
+ * resume — finished, gone, nowhere to work, or its agent would not open or
+ * would not be told — which the caller makes ordinary work instead.
+ */
+async function resumeOn(
+  wire: Wiring,
+  task: string,
+  agent: { title: string; prompt: string; context?: string },
+  finding: Finding,
+): Promise<{ said: string } | { not: string }> {
+  const client = wire.opts.client
+  if (!(await readTaskFile(wire.opts.home, task))) return { not: `${task} is not here` }
+  if (wire.live?.queueFacts().finished.has(task)) return { not: `${task} is finished` }
+  const worktree = wire.live?.worktreeOf(task)
+  if (!worktree) return { not: `where ${task} works is not known` }
+  try {
+    if (!client.runs().some((run) => run.task === task)) {
+      // Where it left off, never started again: its conversation is the work so far.
+      await client.reopenAgent({ task: task as never, cwd: worktree, pastLimit: false })
+    }
+    const added = agent.context?.trim()
+      ? await addToContext(
+          { home: wire.opts.home, log: client.log },
+          {
+            task,
+            add: `${finding.title}\n\n${agent.context.trim()}`,
+            by: 'watch',
+            at: wire.now(),
+          },
+        )
+      : null
+    await client.steerAgent(
+      task,
+      added
+        ? `${agent.prompt}\n\nWhat was found is in your context file, under "${added.heading}".`
+        : agent.prompt,
+    )
+  } catch (err) {
+    // Not lost: said in the work made instead, which is where it is read.
+    return { not: `${task}'s agent could not be told: ${why(err)}` }
+  }
+  return { said: `${task}'s agent is told: ${finding.title}` }
 }
 
 /**

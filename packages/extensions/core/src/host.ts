@@ -1520,6 +1520,7 @@ function asExtension(tade: ExtensionWorkbench, name: string): ExtensionWorkbench
     lanes: () => tade.lanes(),
     agents: () => tade.agents(),
     startAgent: (request) => tade.startAgent({ ...request, by: `extension:${name}` }),
+    ...(tade.bringBack ? { bringBack: tade.bringBack.bind(tade) } : {}),
   }
 }
 
@@ -1532,12 +1533,18 @@ function withLinks(text: string, links: readonly Link[]): string {
 async function run(
   command: string,
   args: readonly string[],
-  options: { cwd?: string; timeoutMs?: number; maxBuffer?: number } = {},
+  options: {
+    cwd?: string
+    timeoutMs?: number
+    maxBuffer?: number
+    env?: Readonly<Record<string, string>>
+  } = {},
 ): Promise<ExecResult> {
   const ran = await runProgram(command, args, {
     cwd: options.cwd,
     timeoutMs: options.timeoutMs ?? 120_000,
     ...(options.maxBuffer ? { maxBuffer: options.maxBuffer } : {}),
+    ...(options.env ? { env: { ...process.env, ...options.env } } : {}),
   })
   return { code: ran.code, stdout: ran.stdout, stderr: ran.stderr }
 }

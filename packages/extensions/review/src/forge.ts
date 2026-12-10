@@ -408,6 +408,9 @@ export function credentialProblem(ctx: ExtensionContext): string | null {
   const names = settings.tokenEnv ? [settings.tokenEnv] : ['GITHUB_TOKEN', 'GH_TOKEN']
   if (names.some((name) => (ctx.env[name] ?? '').trim() !== '')) return null
   if (ctx.secret('token')) return null
+  // An app that can work as itself where nobody signs in — a server's — is
+  // something to ask as: what it may not do is refused, in words, per call.
+  if (ctx.apps?.().some((one) => one.slug)) return null
   const path = ctx.env.PATH ?? ''
   const found = path
     .split(':')

@@ -387,6 +387,7 @@ export function extensionWorkbench(
         ends: agent.ends,
       })),
     ],
+    bringBack: (task) => tade.bringBack(task),
     async startAgent(request) {
       const base = branchSlug(request.title)
       let slug = base

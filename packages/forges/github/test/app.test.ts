@@ -141,6 +141,176 @@ describe('making a GitHub App', () => {
   })
 })
 
+describe('a server’s App, made to write', () => {
+  const want = {
+    home: 'https://next.example.com',
+    hook: 'https://next.example.com/hooks/github',
+    made: 'https://next.example.com/setup/github/made',
+    installed: 'https://next.example.com/setup/github/installed',
+    state: 's-9',
+    name: 'tade-next',
+    writes: true,
+  }
+
+  it('asks to write its branches, its reviews and its answers, and says why, and nothing that merges', () => {
+    const { forge } = make()
+    const form = forge.appForm(want)
+    const manifest = JSON.parse(form.fields.manifest ?? '{}') as Record<string, unknown>
+    expect(manifest.default_permissions).toEqual({
+      contents: 'write',
+      pull_requests: 'write',
+      issues: 'write',
+      checks: 'read',
+      statuses: 'read',
+      actions: 'read',
+      metadata: 'read',
+    })
+    expect(manifest.default_events).toEqual([...APP_EVENTS, 'push'])
+    expect(form.asks.map((one) => one.what)).toContain('Contents: write')
+    for (const ask of form.asks) expect(ask.why).toBeTruthy()
+    // Never a workflow, a secret, the repository's settings.
+    for (const never of ['workflows', 'secrets', 'administration'])
+      expect(Object.keys(manifest.default_permissions as object)).not.toContain(never)
+  })
+})
+
+/** A server's: nobody signed in, an App whose installation on acme/api may write. */
+const alone = (more: Partial<ReplayApp> = {}, options: ReplayOptions = {}) => {
+  const replay = githubReplay({
+    signedOut: true,
+    app: replayApp({
+      slug: 'tade-next',
+      account: 991,
+      permissions: { contents: 'write', pull_requests: 'write', issues: 'write' },
+      ...more,
+    }),
+    ...options,
+  })
+  return {
+    replay,
+    forge: makeGithubForge({
+      exec: replay.exec,
+      fetch: replay.fetch,
+      env: {},
+      app: { host: 'github.com', id: '4242', key: pair.privateKey, slug: 'tade-next' },
+    }),
+  }
+}
+
+describe('working as the App where nobody is signed in', () => {
+  it('opens a review as its installation, and the review is its own', async () => {
+    const { forge, replay } = alone()
+    const opened = await forge.open({
+      repo: 'acme/api',
+      head: 'tade/fix-refunds',
+      base: 'main',
+      title: 'Refunds wait for the ledger',
+      body: 'Tade-Task: api/fix-refunds',
+      draft: false,
+    })
+    expect(opened.mine).toBe(true)
+    expect(whoAsked(replay, '/pulls')).toEqual(['installation 7'])
+    const mine = await forge.reviews({ who: 'mine', repos: ['acme/api'] })
+    expect(mine.items.map((one) => one.ref.number)).toEqual([999])
+    expect(await forge.reviews({ who: 'waiting on you', repos: ['acme/api'] })).toEqual({
+      items: [],
+      cursor: null,
+      more: false,
+    })
+  })
+
+  it('answers on a review as its installation', async () => {
+    const { forge, replay } = alone()
+    await forge.say({ repo: 'acme/api', number: 412, host: 'github.com' }, { body: 'Fixed.' })
+    await forge.say(
+      { repo: 'acme/api', number: 412, host: 'github.com' },
+      { body: 'Not this one: the retry is intended.', thread: 'PRRT_1' },
+    )
+    expect(whoAsked(replay, '/issues/412/comments')).toEqual(['installation 7'])
+    expect(whoAsked(replay, '/graphql')).toEqual(['installation 7'])
+  })
+
+  it('hands git its installation’s token to push with, and only where it may change the code', async () => {
+    const { forge } = alone()
+    expect(await forge.appPush('acme/api')).toEqual({
+      user: 'x-access-token',
+      secret: 'ghs_installation7',
+    })
+    expect(await forge.appPush('acme/web')).toBeNull()
+    const reads = alone({ permissions: { pull_requests: 'write' } })
+    expect(await reads.forge.appPush('acme/api')).toBeNull()
+  })
+
+  it('says its commits are by its own account, at the address that is its own', async () => {
+    const { forge, replay } = alone()
+    expect(await forge.appAuthor()).toEqual({
+      name: 'tade-next[bot]',
+      email: '991+tade-next[bot]@users.noreply.github.com',
+    })
+    expect(whoAsked(replay, '/users/')).toEqual(['nobody'])
+    const unknown = alone({ account: undefined })
+    expect((await unknown.forge.appAuthor()).email).toBe('tade-next[bot]@users.noreply.github.com')
+  })
+
+  it('refuses a write its installation may not make, in words that say which', async () => {
+    const { forge } = alone({ permissions: {} })
+    await expect(
+      forge.say({ repo: 'acme/api', number: 412, host: 'github.com' }, { body: 'hi' }),
+    ).rejects.toMatchObject({ trouble: 'auth', message: expect.stringContaining('pull requests') })
+  })
+
+  it('never merges as the App: that is a person’s', async () => {
+    const { forge, replay } = alone()
+    await expect(
+      forge.merge({ repo: 'acme/api', number: 412, host: 'github.com' }, 'squash'),
+    ).rejects.toMatchObject({ trouble: 'auth' })
+    expect(replay.calls.some((one) => one.includes('/merge'))).toBe(false)
+  })
+
+  it('writes as the person wherever somebody is signed in, whatever the App may do', async () => {
+    const replay = githubReplay({
+      app: replayApp({ slug: 'tade-next', permissions: { pull_requests: 'write' } }),
+    })
+    const forge = makeGithubForge({
+      exec: replay.exec,
+      fetch: replay.fetch,
+      env: {},
+      app: { host: 'github.com', id: '4242', key: pair.privateKey, slug: 'tade-next' },
+    })
+    await forge.say({ repo: 'acme/api', number: 412, host: 'github.com' }, { body: 'Fixed.' })
+    expect(whoAsked(replay, '/issues/412/comments')).toEqual(['mujacica'])
+    expect(await forge.whoami()).toEqual({ login: 'mujacica', can: 'write' })
+    // And pushes as themselves: git is handed nothing of the App's.
+    const writes = githubReplay({
+      app: replayApp({ slug: 'tade-next', permissions: { contents: 'write' } }),
+    })
+    const theirs = makeGithubForge({
+      exec: writes.exec,
+      fetch: writes.fetch,
+      env: {},
+      app: { host: 'github.com', id: '4242', key: pair.privateKey, slug: 'tade-next' },
+    })
+    expect(await theirs.appPush('acme/api')).toBeNull()
+  })
+
+  it('says it cannot tell who its commits are by, rather than an address GitHub cannot place', async () => {
+    const { replay } = alone()
+    const forge = makeGithubForge({
+      exec: replay.exec,
+      fetch: async (url, init) => {
+        if (String(url).includes('/users/')) throw new Error('connection reset')
+        return replay.fetch(url, init)
+      },
+      env: {},
+      app: { host: 'github.com', id: '4242', key: pair.privateKey, slug: 'tade-next' },
+    })
+    await expect(forge.appAuthor()).rejects.toMatchObject({
+      trouble: 'network',
+      message: expect.stringContaining('connection reset'),
+    })
+  })
+})
+
 describe('reading as the App', () => {
   it('reads a repository it is installed on as its installation, and asks which once', async () => {
     const cache = credentialCache()

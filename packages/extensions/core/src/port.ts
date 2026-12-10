@@ -379,6 +379,15 @@ export interface ExtensionWorkbench {
    * says is somebody else's — a person's, or the orchestrator's.
    */
   agents(): readonly AgentDoing[]
+  /**
+   * A task's work brought to the project's own repository where it is not
+   * there already: a boxed agent's branch fetched out of its box, as it is
+   * after every turn (design §6.2). Nothing to do for an agent on this
+   * machine, whose branch is already in the repository, and a window with no
+   * boxes may leave it out. What could not be brought is written down as a
+   * warning, never thrown.
+   */
+  bringBack?(task: string): Promise<void>
 }
 
 /** A short word or figure with its own colour: the only painted thing a row has. */
@@ -577,7 +586,7 @@ export interface ExtensionContext {
    * environment winning; empty where none is connected. Optional, so a
    * context made by hand for a test asks as the person, as it always did.
    */
-  apps?(): readonly { host: string; id: string; key: string }[]
+  apps?(): readonly { host: string; id: string; key: string; slug?: string }[]
   /**
    * The access token of a source connected at `/connect` whose tokens run out
    * — today the Linear app Connect Linear makes (`@tade/extension-intake`'s
@@ -598,7 +607,17 @@ export interface ExtensionContext {
   exec(
     command: string,
     args: readonly string[],
-    options?: { cwd?: string; timeoutMs?: number; maxBuffer?: number },
+    options?: {
+      cwd?: string
+      timeoutMs?: number
+      maxBuffer?: number
+      /**
+       * Variables put over Tade's own environment for this one program: how a
+       * credential is handed to git for one push without being on its command
+       * line, which anybody on the machine can read.
+       */
+      env?: Readonly<Record<string, string>>
+    },
   ): Promise<ExecResult>
   /** Tade's home. */
   home: string

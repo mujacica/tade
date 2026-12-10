@@ -91,6 +91,13 @@ A watch belongs to the extension: follow `add-extension` for the mechanics, and 
 for what Tade does with what it finds. What is decided *here* is the six things a review watch gets
 wrong if nobody thinks about them.
 
+- **A finding about a review a task here opened goes back to that task** (`WatchAgent.resumes`,
+  `actOnFound`'s `resumeOn`): a comment or a red commit on a review whose `Tade-Task:` is this
+  project's is told to that task's agent, opened again where it stopped, with the finding in its
+  context file — `checks-failed` then keys **one finding per red commit** (`:red:<sha>`), one
+  attempt each. The agent answers on **its own review only** (`review_say` refuses another) and
+  never resolves a conversation. A task that is finished, gone or cannot be told makes ordinary
+  work instead, with why in its context: nothing found is lost to a task that was not there.
 - **What is in the key is what makes a finding new.** `review.checks-failed` keys on the review, the
   check and the **head sha**, because the same check failing on new code is new information and on
   the same code it is not. `review.branch-checks` keys on the **commit alone** — no branch, no check
@@ -375,7 +382,15 @@ anything that writes, call `forget()` so the next reader polls. `for: ['orchestr
   on** is asked with that installation's hour-long token and its own budget — said at each call
   with `about`, never worked out from a URL, because whether this sign-in can see a repository
   (`access`), whose a review is (`login`) and every search by `@me` are questions about the person.
-  Every write is the person's: the App is read-only for good. `forgeFor` binds
+  Every write is the person's **wherever somebody is signed in**. Only where nobody is — a Tade
+  Server, whose App was made to write (`AppWant.writes`, `APP_WRITES`) — does a write go as the
+  installation (`request`'s `write`, the permission it needs), and then only if the installation
+  holds that permission; `login()` is then `<slug>[bot]`, `mine` is `author:app/<slug>`, and
+  **`merge` is never the App's**. Its commits are by `appAuthor()` (the bot's noreply address, its
+  account id asked once), and git is handed the installation's token by `appPush()` — null where
+  somebody is signed in or `contents` is not writable. `review_open`/`review_push` (`push.ts`) push
+  **from the project's repository after `bringBack`, never inside a box**: hooks off, the token in
+  `GIT_CONFIG_*` and never in argv, never forced. `forgeFor` binds
   the App made on the host the remote places it on (`asItsAccount`), so an App on github.com never
   answers for an enterprise host. Not installed is an answer kept for ten minutes in the same
   `credentialCache`; what the App may not read (a `403`) is asked again as the person once; a key

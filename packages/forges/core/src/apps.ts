@@ -13,8 +13,17 @@
 // hour, and has a budget of its own. So where one is installed on a repository,
 // **reading that repository is asked as the app** (`ForgeOptions.app`), and
 // everything else — what is about the person (whose a review is, what waits on
-// them) and every write — is still asked as the person, exactly as before. An
-// app Tade made is read-only, so there is nothing a write could be asked as.
+// them) and every write — is still asked as the person, exactly as before.
+//
+// **Where nobody is signed in, the app works as itself** (Tade Server, design
+// §8.3). A server has no person's sign-in to ask as: its app is made to write
+// (`AppWant.writes`), and a forge that finds no sign-in asks as the app's
+// installation for what that installation may do — pushes Tade's branches,
+// opens its agents' reviews and answers on them — and as nobody for the rest,
+// which is a refusal that says so. Whether it may is the installation's own
+// answer, read from the forge, never a setting: an app made read-only on a
+// laptop never writes, whatever anybody wrote down. Merging is never asked of
+// an app, because merging is a person's.
 //
 // **Making one is the person's act, at a page they are signed in on.** A forge
 // that can make one from a description declares how (`appForm`): where the
@@ -45,6 +54,12 @@ export interface ForgeApp {
   id: string
   /** Its private key, as the forge handed it over the one time it does (PEM). */
   key: string
+  /**
+   * The name its addresses use (`tade-on-vps`), which is also what its own
+   * account is called: what its commits are by and whose its reviews are,
+   * where nobody is signed in and it works as itself. Unsaid, it never does.
+   */
+  slug?: string
 }
 
 /**
@@ -70,6 +85,12 @@ export interface AppWant {
   name: string
   /** Made under this organisation rather than the person's own account. */
   organisation?: string
+  /**
+   * Made to work as itself where nobody is signed in — a server's (design
+   * §8.3): it pushes the branches Tade's agents work on, opens their reviews
+   * and answers on them, and hears a branch pushed. Unsaid, it only ever reads.
+   */
+  writes?: boolean
 }
 
 /**
@@ -130,4 +151,20 @@ export interface AppInstallation {
    * chose is theirs and the page only needs to say whether it is any.
    */
   repositories: 'all' | number
+}
+
+/** Who an app's commits are by, as git writes an author: its own account on the forge. */
+export interface AppAuthor {
+  name: string
+  email: string
+}
+
+/**
+ * What git is handed to push to one repository as an app: a user and a secret,
+ * good for an hour and for that repository's installation only. Handed to git
+ * by whoever pushes, for that one push, and never written anywhere.
+ */
+export interface AppPush {
+  user: string
+  secret: string
 }

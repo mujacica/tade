@@ -1602,7 +1602,12 @@ export class Workbench {
           proposed?: boolean
         }
       | { told: string }
-      | { problem: string },
+      | { problem: string }
+      /**
+       * Handed to a task already here, whose agent was told it
+       * (`WatchAgent.resumes`): found, and counted as that task's work.
+       */
+      | { resumed: string },
   ): Promise<{ task: string | null; said?: string; outcome?: Taken['outcome'] }> {
     const schedule = this.kept.get(id)
     if (!schedule) throw new Error(`there is no schedule called ${id}`)
@@ -1627,6 +1632,14 @@ export class Workbench {
         })
       }
       return { task: taken.task, said: taken.said, outcome: taken.outcome }
+    }
+    if ('resumed' in outcome) {
+      await this.log.append({
+        type: 'watch_found',
+        task: outcome.resumed,
+        detail: { ...found, told: `${outcome.resumed}'s agent` },
+      })
+      return { task: outcome.resumed }
     }
     if (!('agent' in outcome)) {
       await this.log.append({ type: 'watch_found', detail: { ...found, ...outcome } })

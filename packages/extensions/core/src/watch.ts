@@ -259,6 +259,20 @@ export interface WatchAgent {
    * Honoured where a look's findings become work (`actOnFound`).
    */
   parked?: boolean
+  /**
+   * The task this finding is about, where it is one already here — a review
+   * an agent opened, carrying its `Tade-Task:` — whose agent is told it
+   * rather than a new one being started (Tade Server design §8.3: a comment
+   * or a red check on Tade's own review resumes the task that opened it).
+   *
+   * Only ever a preference, and it may only **add** to that task: its agent is
+   * told the finding as material, put in its context file, and opened again
+   * where it stopped. A task that is finished, gone, or whose agent cannot be
+   * reached or opened again is not resumed, and the finding becomes ordinary
+   * work instead — so nothing a watch finds is lost to a task that was not
+   * there. Never for work from outside this machine, whose grant decides.
+   */
+  resumes?: string
 }
 
 /**

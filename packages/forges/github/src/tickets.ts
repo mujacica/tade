@@ -2,11 +2,14 @@ import {
   type Actor,
   ForgeError,
   type Labelling,
+  type RemarkPage,
+  type RemarkQuery,
   type Ticket,
   type TicketDetail,
   type TicketPage,
   type TicketQuery,
   type TicketRef,
+  type TicketRemark,
 } from '@tade/forges-core'
 
 // GitHub issues, as the port's tickets.
@@ -118,6 +121,32 @@ function asTicket(raw: unknown, repo: string, host: string): Ticket | null {
   }
 }
 
+/**
+ * A comment as GitHub sends it, or null where it is not readable. What it is
+ * on is read out of `html_url` (`…/pull/12#issuecomment-…` or `…/issues/12#…`),
+ * the one field that says which, with the number out of `issue_url` as well.
+ */
+function asRemark(raw: unknown, repo: string, host: string): TicketRemark | null {
+  const one = (raw ?? {}) as Record<string, unknown>
+  const id = typeof one.id === 'number' || typeof one.id === 'string' ? String(one.id) : ''
+  const url = typeof one.html_url === 'string' ? one.html_url : ''
+  const issue = typeof one.issue_url === 'string' ? one.issue_url : ''
+  const number = Number(
+    /\/issues\/(\d+)$/.exec(issue)?.[1] ?? /\/(?:pull|issues)\/(\d+)/.exec(url)?.[1],
+  )
+  if (!id || !Number.isInteger(number) || number <= 0) return null
+  return {
+    id,
+    on: { repo, number, host },
+    review: /\/pull\/\d+/.test(url),
+    body: typeof one.body === 'string' ? one.body : '',
+    author: actorOf(one.user),
+    url,
+    createdAt: typeof one.created_at === 'string' ? one.created_at : '',
+    updatedAt: typeof one.updated_at === 'string' ? one.updated_at : '',
+  }
+}
+
 /** One `rel` out of a `link` header, as a page number. Null where there is none. */
 function pageOf(headers: Headers, rel: string): number | null {
   const link = headers.get('link') ?? ''
@@ -138,6 +167,7 @@ export function githubTickets(
 ): {
   tickets(query: TicketQuery): Promise<TicketPage>
   ticket(ref: TicketRef): Promise<TicketDetail>
+  ticketRemarks(query: RemarkQuery): Promise<RemarkPage>
 } {
   return {
     async tickets(query: TicketQuery): Promise<TicketPage> {
@@ -182,6 +212,31 @@ export function githubTickets(
         unchanged: false,
         validator,
       }
+    },
+
+    async ticketRemarks(query: RemarkQuery): Promise<RemarkPage> {
+      const per = Math.min(Math.max(1, query.limit ?? 30), 100)
+      // Issues and pull requests together: GitHub lists a repository's
+      // conversation comments on both from one endpoint, newest movement first
+      // when asked, and `since` is "last updated after" in its own words.
+      const search = new URLSearchParams({
+        sort: 'updated',
+        direction: 'desc',
+        per_page: String(per),
+      })
+      if (query.since) search.set('since', query.since)
+      const answer = await request(rest(`/repos/${query.repo}/issues/comments?${search}`), {
+        about: query.repo,
+        ...(query.validator ? { headers: { 'if-none-match': query.validator } } : {}),
+      })
+      const validator = answer.headers.get('etag')
+      if (answer.status === 304) return { items: [], more: false, unchanged: true, validator }
+      const raw = Array.isArray(answer.body) ? answer.body : []
+      const items = raw.flatMap((one) => {
+        const remark = asRemark(one, query.repo, host)
+        return remark ? [remark] : []
+      })
+      return { items, more: pageOf(answer.headers, 'next') !== null, unchanged: false, validator }
     },
 
     async ticket(ref: TicketRef): Promise<TicketDetail> {

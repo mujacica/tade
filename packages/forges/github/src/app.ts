@@ -1,6 +1,7 @@
 import { createPrivateKey, createSign } from 'node:crypto'
 import {
   type AppAsk,
+  type AppAuthor,
   type AppForm,
   type AppWant,
   type ForgeApp,
@@ -12,10 +13,18 @@ import {
 // what the manifest says, the token an app signs for
 // itself, and reading back what GitHub handed over once.
 //
-// **Read-only, on purpose and for good**. The GitHub door has
+// **Read-only on a laptop, on purpose and for good**. The GitHub door has
 // no way back — nothing Tade reads there can be something it wrote — and
-// agents push with the person's own git credentials, so every permission here
-// is `read` and there is no field a write could go in.
+// agents push with the person's own git credentials, so every permission it
+// asks for is `read`.
+//
+// **A server's writes, and says exactly what** (`AppWant.writes`, Tade Server
+// design §8.3). A server has no person signed in and its agents no key, so its
+// app is what pushes their branches, opens their reviews, answers on them and
+// answers a `/tade` where it was asked — each permission said with why, as the
+// reading ones are. It still asks for nothing that merges, administers,
+// changes a workflow or touches a secret: merging stays a person's, and what
+// is pushed is held to `tade/*` by whoever pushes (`appPush`'s caller).
 //
 // **Webhooks built in** where this machine has a public name: the manifest
 // carries the delivery address and the events, and GitHub hands back the
@@ -61,6 +70,35 @@ export const APP_PERMISSIONS: readonly (AppAsk & { permission: string })[] = [
 ]
 
 /**
+ * What a server's app is allowed (`AppWant.writes`): what a reading one is,
+ * and the three it writes with, each with why. Never `administration`,
+ * `workflows`, `secrets` or anything a merge needs a person for.
+ */
+export const APP_WRITES: readonly (AppAsk & { permission: string; access: 'read' | 'write' })[] = [
+  {
+    permission: 'contents',
+    access: 'write',
+    what: 'Contents: write',
+    why: 'to push the branches its agents work on — only ever tade/*, never forced — and to hear a branch pushed',
+  },
+  {
+    permission: 'pull_requests',
+    access: 'write',
+    what: 'Pull requests: write',
+    why: 'to open its agents’ work for review, as itself, and to answer in a review’s conversations — never to merge one or resolve one',
+  },
+  {
+    permission: 'issues',
+    access: 'write',
+    what: 'Issues: write',
+    why: 'to read an issue labelled for Tade and who labelled it, and to answer a /tade request where it was asked',
+  },
+  ...APP_PERMISSIONS.filter(
+    (one) => !['contents', 'pull_requests', 'issues'].includes(one.permission),
+  ).map((one) => ({ ...one, access: 'read' as const })),
+]
+
+/**
  * The deliveries the app is sent, each one a doorbell some watch declares:
  * an issue labelled or commented on (intake), a review opened, pushed to,
  * asked of somebody, reviewed or commented on (the comment, conflict,
@@ -80,8 +118,19 @@ export const APP_EVENTS: readonly string[] = [
   'status',
 ]
 
+/**
+ * A server's deliveries besides: a branch pushed, which GitHub sends an app
+ * that may read the code — the mirrors' (design §5.2), and how a person's push
+ * onto a Tade branch is heard.
+ */
+export const APP_WRITES_EVENTS: readonly string[] = [...APP_EVENTS, 'push']
+
 /** The form that makes the app at `host`, as GitHub's manifest flow takes it. */
 export function appFormAt(host: string, want: AppWant): AppForm {
+  const asks = want.writes
+    ? APP_WRITES
+    : APP_PERMISSIONS.map((one) => ({ ...one, access: 'read' as const }))
+  const events = want.writes ? APP_WRITES_EVENTS : APP_EVENTS
   const manifest = {
     name: want.name,
     url: want.home,
@@ -93,8 +142,8 @@ export function appFormAt(host: string, want: AppWant): AppForm {
     // to on every later change.
     setup_on_update: false,
     public: false,
-    default_permissions: Object.fromEntries(APP_PERMISSIONS.map((one) => [one.permission, 'read'])),
-    default_events: want.hook === null ? [] : [...APP_EVENTS],
+    default_permissions: Object.fromEntries(asks.map((one) => [one.permission, one.access])),
+    default_events: want.hook === null ? [] : [...events],
   }
   const state = encodeURIComponent(want.state)
   const url = want.organisation
@@ -103,8 +152,8 @@ export function appFormAt(host: string, want: AppWant): AppForm {
   return {
     url,
     fields: { manifest: JSON.stringify(manifest) },
-    asks: APP_PERMISSIONS.map(({ what, why }) => ({ what, why })),
-    events: want.hook === null ? [] : APP_EVENTS,
+    asks: asks.map(({ what, why }) => ({ what, why })),
+    events: want.hook === null ? [] : events,
   }
 }
 
@@ -145,6 +194,19 @@ export function appToken(app: ForgeApp, now: number): string {
  */
 export function pemOf(kept: string): string {
   return kept.includes('\\n') && !kept.includes('\n') ? kept.replace(/\\n/g, '\n') : kept
+}
+
+/**
+ * Who an app's commits are by: its own account, `<slug>[bot]`, at the address
+ * GitHub gives an account that keeps its own private — `<id>+<login>`, which
+ * is what puts the app's name and face on a commit. Without the account's id
+ * (GitHub would not say it) the address is the login alone, which GitHub still
+ * reads as no person's.
+ */
+export function botAuthor(host: string, slug: string, id: number | null): AppAuthor {
+  const login = `${slug}[bot]`
+  const domain = host === 'github.com' ? 'users.noreply.github.com' : `users.noreply.${host}`
+  return { name: login, email: `${id === null ? '' : `${id}+`}${login}@${domain}` }
 }
 
 function base64url(text: string): string {

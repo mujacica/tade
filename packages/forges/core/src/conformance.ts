@@ -60,6 +60,12 @@ export interface ForgeConformanceOptions {
     asApp(): Forge | Promise<Forge>
     installed: { repo: string; commit: string }
     unknownCode: string
+    /**
+     * The same forge with nobody signed in, made with an app whose
+     * installation on `installed.repo` may change its code (`AppWant.writes`):
+     * a server's. Left out, only the read-only half is asserted.
+     */
+    alone?(): Forge | Promise<Forge>
   }
 }
 
@@ -537,6 +543,7 @@ export function testForge(
       for (const ask of [
         forge.tickets({ repo: options.ref.repo }),
         forge.ticket({ repo: options.ref.repo, number: 1, host: options.ref.host }),
+        forge.ticketRemarks({ repo: options.ref.repo }),
       ]) {
         await expect(ask).rejects.toMatchObject({ trouble: 'unsupported' })
       }
@@ -564,6 +571,31 @@ export function testForge(
       // one: a caller keeping a validator it was never given would ask the
       // next poll a question this forge cannot answer.
       expect(page.validator === null || typeof page.validator === 'string').toBe(true)
+    })
+
+    it('lists the comments of a repository where nothing was written since as an empty page', async () => {
+      const forge = await make()
+      if (!forge.capabilities.tickets) return
+      // Far enough ahead that nothing anybody wrote has moved since.
+      const page = await forge.ticketRemarks({
+        repo: options.ref.repo,
+        since: '2999-01-01T00:00:00Z',
+      })
+      expect(page.items).toEqual([])
+      expect(page.unchanged).toBe(false)
+    })
+
+    it('lists comments newest movement first, each on the ticket or review it was written on', async () => {
+      const forge = await make()
+      if (!forge.capabilities.tickets) return
+      const page = await forge.ticketRemarks({ repo: options.ref.repo })
+      const at = page.items.map((one) => Date.parse(one.updatedAt))
+      expect(at).toEqual([...at].sort((a, b) => b - a))
+      for (const one of page.items) {
+        expect(one.on.repo).toBe(options.ref.repo)
+        expect(one.on.number).toBeGreaterThan(0)
+        expect(one.id).toBeTruthy()
+      }
     })
 
     it('hands back no review as a ticket, whatever it was asked', async () => {
@@ -652,6 +684,25 @@ export function testForge(
       expect(() => forge.appForm(WANT)).toThrow(ForgeError)
       await expect(forge.appMade('any')).rejects.toMatchObject({ trouble: 'unsupported' })
       await expect(forge.appInstallations()).rejects.toMatchObject({ trouble: 'unsupported' })
+      await expect(forge.appAuthor()).rejects.toMatchObject({ trouble: 'unsupported' })
+      await expect(forge.appPush('acme/api')).rejects.toMatchObject({ trouble: 'unsupported' })
+    })
+
+    it('asks for more, and says why, only when the app is made to write', async () => {
+      const forge = await make()
+      if (!forge.capabilities.apps) return
+      const reads = forge.appForm(WANT)
+      const writes = forge.appForm({ ...WANT, writes: true })
+      // Everything a reading app asks for, a writing one asks for too, each
+      // with its reason; and it asks for something more, said before the press.
+      for (const ask of reads.asks) {
+        expect(writes.asks.some((one) => one.what.split(':')[0] === ask.what.split(':')[0])).toBe(
+          true,
+        )
+      }
+      expect(writes.asks.map((one) => one.what)).not.toEqual(reads.asks.map((one) => one.what))
+      for (const ask of writes.asks) expect(ask.why).toBeTruthy()
+      expect(forge.appForm({ ...WANT, hook: null, writes: true }).events).toEqual([])
     })
 
     it('says what an app will be allowed and why before anybody presses anything', async () => {
@@ -698,6 +749,25 @@ export function testForge(
       const plain = await make()
       const app = await options.apps.asApp()
       expect(await app.whoami()).toEqual(await plain.whoami())
+    })
+
+    it('hands git nothing to push with where the app may only read', async () => {
+      if (!options.apps) return
+      const app = await options.apps.asApp()
+      expect(await app.appPush(options.apps.installed.repo)).toBeNull()
+    })
+
+    it('works as the app where nobody is signed in and its installation may write', async () => {
+      if (!options.apps?.alone) return
+      const alone = await options.apps.alone()
+      const push = await alone.appPush(options.apps.installed.repo)
+      expect(push?.user).toBeTruthy()
+      expect(push?.secret).toBeTruthy()
+      const author = await alone.appAuthor()
+      expect(author.name).toBeTruthy()
+      expect(author.email).toContain('@')
+      // Somewhere it is not installed there is nothing to push as.
+      expect(await alone.appPush('nobody/else')).toBeNull()
     })
 
     it('says where the app is installed, as the app', async () => {

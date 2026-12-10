@@ -46,11 +46,13 @@ export const GITHUB_APP = {
   },
 } as const
 
-/** One app as a forge is handed it: where it was made, its id, its private key. */
+/** One app as a forge is handed it: where it was made, its id, its private key, and its name where kept. */
 export interface KeptApp {
   host: string
   id: string
   key: string
+  /** Its slug, which is also its own account's name: what it works as where nobody is signed in. */
+  slug?: string
 }
 
 /**
@@ -78,7 +80,8 @@ export function appsKept(
     variables: [GITHUB_APP.key.env],
   })
   if (!key || !/^\d+$/.test(id)) return []
-  return [{ host: 'github.com', id, key: key.value }]
+  const slug = appSlug(extensions)
+  return [{ host: 'github.com', id, key: key.value, ...(slug ? { slug } : {}) }]
 }
 
 /** The GitHub App's slug, where one is kept: what its install page is addressed by. */

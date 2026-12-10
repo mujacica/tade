@@ -1,8 +1,23 @@
 import type { CheckRun } from '@tade/checks-core'
 import type { RequiredProgram } from '@tade/core'
-import type { AppForm, AppInstallation, AppWant, ForgeApp, MadeApp } from './apps.ts'
+import type {
+  AppAuthor,
+  AppForm,
+  AppInstallation,
+  AppPush,
+  AppWant,
+  ForgeApp,
+  MadeApp,
+} from './apps.ts'
 import type { CredentialCache } from './credentials.ts'
-import type { TicketDetail, TicketPage, TicketQuery, TicketRef } from './tickets.ts'
+import type {
+  RemarkPage,
+  RemarkQuery,
+  TicketDetail,
+  TicketPage,
+  TicketQuery,
+  TicketRef,
+} from './tickets.ts'
 
 // The Forge port: the service a branch is offered to other people on, and
 // everything anybody says about it there.
@@ -540,6 +555,12 @@ export interface Forge {
    */
   ticket(ref: TicketRef): Promise<TicketDetail>
   /**
+   * The comments written on one repository's tickets and reviews that moved
+   * at or after `since`, newest first. Needs `capabilities.tickets`. Nothing
+   * moved is an empty page, never `missing`; `validator` as for `tickets`.
+   */
+  ticketRemarks(query: RemarkQuery): Promise<RemarkPage>
+  /**
    * Where a browser posts to make the app described, and what it posts — with
    * what the app will be allowed and why, and the deliveries it will be sent.
    * Pure: a form, not a request. Needs `capabilities.apps`.
@@ -564,6 +585,19 @@ export interface Forge {
    * facts.
    */
   appInstallations(): Promise<readonly AppInstallation[]>
+  /**
+   * Who the app's commits are by: its own account, as git writes an author.
+   * Needs `capabilities.apps` and an app made with its `slug`; without one it
+   * is `auth`, for the reason `appInstallations` is.
+   */
+  appAuthor(): Promise<AppAuthor>
+  /**
+   * What git is handed to push to `repo` as the app — where it is installed
+   * there and that installation may change its code — or null where it may
+   * not, which is an answer: the push is then the person's, or nobody's. Needs
+   * `capabilities.apps` and `ForgeOptions.app`.
+   */
+  appPush(repo: string): Promise<AppPush | null>
   /** What is left of the budget, as the last answer reported it; null when it does not say. */
   limits(): { remaining: number; of: number; resetsAt: number } | null
 }
@@ -608,9 +642,10 @@ export interface ForgeOptions {
    * An app the person made and installed (`apps.ts`), for reading a repository
    * it is installed on as the app: its own budget, a token that runs out within
    * the hour, and only what it was allowed. Everything else — what is about the
-   * person, and every write — is still asked as the person's sign-in. Ignored
-   * by a forge that does not declare `capabilities.apps`, and for any host but
-   * the one it was made on.
+   * person, and every write — is still asked as the person's sign-in, and only
+   * where there is none is a write asked as the app, if its installation may
+   * make it. Ignored by a forge that does not declare `capabilities.apps`, and
+   * for any host but the one it was made on.
    */
   app?: ForgeApp
 }

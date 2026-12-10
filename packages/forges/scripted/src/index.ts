@@ -13,6 +13,8 @@ import {
   type Page,
   type Patch,
   REMARKS_MOST,
+  type RemarkPage,
+  type RemarkQuery,
   type RemotePlace,
   type Review,
   type ReviewDetail,
@@ -23,6 +25,7 @@ import {
   type TicketPage,
   type TicketQuery,
   type TicketRef,
+  type TicketRemark,
 } from '@tade/forges-core'
 
 // A forge that answers from a table.
@@ -68,6 +71,8 @@ export interface ScriptedForgeOptions {
   retryAt?: number
   reviews?: readonly ScriptedReview[]
   tickets?: readonly ScriptedTicket[]
+  /** Comments written on its tickets and reviews, as `ticketRemarks` lists them. */
+  remarks?: readonly TicketRemark[]
   /** What ran on a review's head, by `<repo>#<number>`. */
   checks?: Readonly<Record<string, readonly CheckRun[]>>
   /**
@@ -423,6 +428,27 @@ export function makeScriptedForge(options: ScriptedForgeOptions = {}): ScriptedF
       return one
     },
 
+    async ticketRemarks(query: RemarkQuery): Promise<RemarkPage> {
+      complain()
+      if (!capabilities.tickets) {
+        throw new ForgeError('unsupported', 'the scripted forge was told it has no tickets')
+      }
+      const matching = (options.remarks ?? [])
+        .filter(
+          (one) =>
+            one.on.repo === query.repo &&
+            (!query.since || Date.parse(one.updatedAt) >= Date.parse(query.since)),
+        )
+        .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+      const limit = Math.max(1, query.limit ?? 30)
+      return {
+        items: matching.slice(0, limit),
+        more: matching.length > limit,
+        unchanged: false,
+        validator: null,
+      }
+    },
+
     appForm() {
       throw new ForgeError('unsupported', 'the scripted forge makes no apps')
     },
@@ -436,6 +462,14 @@ export function makeScriptedForge(options: ScriptedForgeOptions = {}): ScriptedF
     },
 
     async appInstallations() {
+      throw new ForgeError('unsupported', 'the scripted forge makes no apps')
+    },
+
+    async appAuthor() {
+      throw new ForgeError('unsupported', 'the scripted forge makes no apps')
+    },
+
+    async appPush() {
       throw new ForgeError('unsupported', 'the scripted forge makes no apps')
     },
 

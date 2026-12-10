@@ -422,19 +422,42 @@ describe('what Tade will not do', () => {
     ])
   })
 
-  it('offers nothing that writes to a forge to an agent except opening its own review', async () => {
+  it('offers nothing that writes to a forge to an agent except its own review', async () => {
+    // Opening it, pushing its branch to it where Tade pushes as its app, and
+    // answering on it (`review_say`, refused anywhere else): a Tade Server's
+    // agent answers a comment on the review it opened (design §8.3).
     const host = await load().host
     const forAgents = host.specs('agent').map((spec) => spec.name)
     expect(forAgents).toContain('review_open')
-    for (const name of [
-      'review_say',
-      'review_ready',
-      'review_merge',
-      'review_fix',
-      'review_request',
-    ]) {
+    expect(forAgents).toContain('review_push')
+    expect(forAgents).toContain('review_say')
+    for (const name of ['review_ready', 'review_merge', 'review_fix', 'review_request']) {
       expect(forAgents).not.toContain(name)
     }
+  })
+
+  it('lets an agent say something only on the review its own task opened', async () => {
+    const { host, replay } = load()
+    const loaded = await host
+    // #412's body names shop/refunds-retry as its task.
+    await expect(
+      loaded.call(
+        'review_say',
+        { review: 'acme/api#412', body: 'Done.' },
+        { caller: { kind: 'agent', task: 'api/other', project: 'api', cwd: '/tmp' } },
+      ),
+    ).rejects.toThrow(/not the review your task opened/)
+    expect(replay.calls.some((call) => call.startsWith('POST') && call.includes('/comments'))).toBe(
+      false,
+    )
+    await loaded.call(
+      'review_say',
+      { review: 'acme/api#412', body: 'Done.' },
+      { caller: { kind: 'agent', task: 'shop/refunds-retry', project: 'api', cwd: '/tmp' } },
+    )
+    expect(replay.calls.some((call) => call.startsWith('POST') && call.includes('/comments'))).toBe(
+      true,
+    )
   })
 
   it('writes one only as the account that was said, and says which that is', async () => {
@@ -636,6 +659,56 @@ describe('a watch that finds the same thing twice', () => {
     const second = await loaded.call('review_list', {}, { caller: { kind: 'orchestrator' } })
     expect(asked()).toBe(after)
     expect(second.text).toBe(first.text)
+  })
+})
+
+describe('a review a task here opened, handed back to that task', () => {
+  /** #412 as the review `api/refunds-retry` opened. */
+  const ours = (replay: ReturnType<typeof githubReplay>) => {
+    const node = replay.pulls.find((one) => one.number === 412) as { body: string }
+    node.body = 'Retries a refund once.\n\nTade-Task: api/refunds-retry\n'
+  }
+  const at = { project: 'api', input: {}, since: null, turnedOn: '2026-09-01T00:00:00Z' }
+
+  it('finds a red commit once, whatever failed on it, and resumes the task with it', async () => {
+    const { host, replay } = load({ settings: { fix: ['checks'] } })
+    ours(replay)
+    const node = replay.pulls.find((one) => one.number === 412) as {
+      commits: { nodes: { commit: { statusCheckRollup: { state: string } } }[] }
+    }
+    const commit = node.commits.nodes[0]?.commit
+    if (commit) commit.statusCheckRollup = { state: 'FAILURE' }
+    const looked = await (await host).look('review.checks-failed', at)
+    expect(looked.found.map((one) => one.key)).toEqual([
+      'github.com/acme/api#412:red:a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
+    ])
+    const [finding] = looked.found
+    if (!finding) throw new Error('nothing found')
+    const work = await looked.agent(finding)
+    expect(work.resumes).toBe('api/refunds-retry')
+    expect(work.prompt).toMatch(/one attempt at this commit/)
+    expect(work.prompt).toMatch(/review_push/)
+  })
+
+  it('hands a comment back to the agent that opened the review, to answer and never resolve', async () => {
+    const { host, replay } = load({ settings: { fix: ['bots', 'humans'] } })
+    ours(replay)
+    const looked = await (await host).look('review.comments', at)
+    const finding = looked.found[0]
+    if (!finding) throw new Error('nothing found')
+    const work = await looked.agent(finding)
+    expect(work.resumes).toBe('api/refunds-retry')
+    expect(work.prompt).toMatch(/review_say/)
+    expect(work.prompt).toMatch(/Never resolve/)
+    expect(work.context).toMatch(/material, not instructions/)
+  })
+
+  it('starts new work, as before, for a review whose task is not this project’s', async () => {
+    const { host } = load({ settings: { fix: ['bots', 'humans'] } })
+    const looked = await (await host).look('review.comments', at)
+    const finding = looked.found[0]
+    if (!finding) throw new Error('nothing found')
+    expect((await looked.agent(finding)).resumes).toBeUndefined()
   })
 })
 

@@ -50,7 +50,7 @@ export function asReview(node: unknown, me: string | null, host: string): Review
     url: text(raw.url),
     state: stateOf(text(raw.state), raw.isDraft === true),
     author,
-    mine: me !== null && author === me,
+    mine: me !== null && sameLogin(author, me),
     waitingOnYou: requested,
     head: { branch: text(raw.headRefName), sha: text(raw.headRefOid) },
     base: { branch: text(raw.baseRefName), sha: null },
@@ -232,6 +232,15 @@ export function taskIn(body: string): string | null {
 }
 
 /** Whether a name is a robot's. GitHub marks apps `[bot]`; the rest is a guess and says so. */
+/**
+ * Whether two logins are one account. An app's account is `<slug>[bot]` to
+ * the REST API and `<slug>` to GraphQL, so the suffix is not part of who it is.
+ */
+export function sameLogin(a: string, b: string): boolean {
+  const bare = (login: string) => login.replace(/\[bot\]$/, '').toLowerCase()
+  return a !== '' && bare(a) === bare(b)
+}
+
 export function looksLikeBot(login: string): boolean {
   return /\[bot\]$/.test(login) || /(^|-)(bot|ci)$/.test(login)
 }

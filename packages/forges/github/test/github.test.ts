@@ -78,6 +78,25 @@ testForge('github', () => make().forge, {
     },
     installed: { repo: 'acme/api', commit: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678' },
     unknownCode: 'never-handed-out',
+    alone: () => {
+      const replay = githubReplay({
+        signedOut: true,
+        app: {
+          id: '4242',
+          publicKey: appKeys.publicKey,
+          installations: [{ id: 7, account: 'acme', repositories: ['acme/api'] }],
+          permissions: { contents: 'write', pull_requests: 'write' },
+          slug: 'tade-next',
+          account: 991,
+        },
+      })
+      return makeGithubForge({
+        exec: replay.exec,
+        fetch: replay.fetch,
+        env: {},
+        app: { host: 'github.com', id: '4242', key: appKeys.privateKey, slug: 'tade-next' },
+      })
+    },
   },
 })
 

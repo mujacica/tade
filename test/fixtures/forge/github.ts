@@ -85,6 +85,16 @@ export interface ReplayApp {
    * a permission the App was not given, answered `403` as GitHub answers it.
    */
   refuses?: readonly string[]
+  /**
+   * What its installations may do, as GitHub names each permission:
+   * `{ contents: 'write', pull_requests: 'write' }`. Unsaid, everything is
+   * `read` — a laptop's App — and a write by an installation is refused `403`.
+   */
+  permissions?: Readonly<Record<string, 'read' | 'write'>>
+  /** Its name, which its own account is called by: `<slug>[bot]` to REST, `<slug>` to GraphQL. */
+  slug?: string
+  /** Its own account's id, which `/users/<slug>[bot]` answers with anybody. */
+  account?: number
 }
 
 export interface ReplayOptions {
@@ -153,6 +163,12 @@ export interface ReplayOptions {
    * is the caller's job. Undefined is `issues.json`.
    */
   issues?: Record<string, unknown>[]
+  /**
+   * The comments on the repository's issues and pull requests, in GitHub's
+   * shape (`GET /repos/{repo}/issues/comments`): `html_url` says which of the
+   * two each is on. None when unsaid.
+   */
+  issueComments?: Record<string, unknown>[]
   /** The events of each issue, by number, oldest first. Undefined is `issue-events.json`. */
   issueEvents?: Record<string, Record<string, unknown>[]>
   /**
@@ -300,7 +316,11 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
             : one.repositories.some((named) => named.toLowerCase() === repo.toLowerCase()),
         )
         return found
-          ? answer({ id: found.id, account: { login: found.account } })
+          ? answer({
+              id: found.id,
+              account: { login: found.account },
+              permissions: { metadata: 'read', ...(app.permissions ?? {}) },
+            })
           : answer({ message: 'Not Found' }, 404)
       }
       const token = /\/app\/installations\/(\d+)\/access_tokens$/.exec(url)
@@ -323,6 +343,14 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
       }
       return answer({ message: 'Not Found' }, 404)
     }
+    // An App's own account, which GitHub shows anybody.
+    const user = /\/users\/([^/?]+)$/.exec(url)
+    if (user && options.app?.slug) {
+      const login = decodeURIComponent(user[1] ?? '')
+      return login === `${options.app.slug}[bot]` && options.app.account !== undefined
+        ? answer({ login, id: options.app.account, type: 'Bot' })
+        : answer({ message: 'Not Found' }, 404)
+    }
     const installation = /^ghs_installation(\d+)$/.exec(bearer)?.[1]
     if (installation !== undefined) {
       // An installation's token reads what it was installed on and was
@@ -338,19 +366,31 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
       if (url.endsWith('/user') || app?.refuses?.some((one) => url.includes(one))) {
         return answer({ message: 'Resource not accessible by integration' }, 403)
       }
+      // A write is refused unless the App was given it, as GitHub refuses one.
+      const may = (permission: string) => app?.permissions?.[permission] === 'write'
+      const needs = /\/(pulls|issues)\b/.test(url) ? 'pull_requests' : 'contents'
       if (url.endsWith('/graphql')) {
         const sent = JSON.parse(String(init?.body ?? '{}')) as {
           query: string
           variables: Record<string, unknown>
         }
-        return answer(graphql(sent, nodes, me))
+        if (/^\s*mutation/.test(sent.query) && !may('pull_requests')) {
+          return answer({
+            errors: [{ type: 'FORBIDDEN', message: 'Resource not accessible by integration' }],
+          })
+        }
+        return answer(graphql(sent, nodes, me, app?.slug))
+      }
+      if (method !== 'GET' && !may(needs)) {
+        return answer({ message: 'Resource not accessible by integration' }, 403)
       }
     }
     // Which account is asking, read back out of the token `gh` handed over.
     // A real GitHub knows this because the token is the account; the replay
     // has to be told, and the token is where it is written.
     const auth = String((init?.headers as Record<string, string> | undefined)?.authorization ?? '')
-    const asking = /^Bearer gho_(.+)token$/.exec(auth)?.[1] ?? (installation ? '' : me)
+    const asking =
+      /^Bearer gho_(.+)token$/.exec(auth)?.[1] ?? (installation ? (options.app?.slug ?? '') : me)
     if (url.endsWith('/user')) {
       return answer(
         { login: asking },
@@ -431,6 +471,33 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
     // `/issues/504` is a pull request here too: GitHub answers about it from
     // both, and a fixture that could not would hide the one filtering mistake
     // this endpoint is famous for.
+    const comments = /\/repos\/([^/]+\/[^/]+)\/issues\/comments\?(.*)$/.exec(url)
+    if (comments) {
+      const query = new URLSearchParams(comments[2] ?? '')
+      const since = query.get('since')
+      const order = query.get('direction') === 'asc' ? 1 : -1
+      const found = (options.issueComments ?? [])
+        .filter((one) => !since || Date.parse(String(one.updated_at)) >= Date.parse(since))
+        .sort(
+          (a, b) => order * (Date.parse(String(a.updated_at)) - Date.parse(String(b.updated_at))),
+        )
+      const per = Math.min(Math.max(1, Number(query.get('per_page') ?? 30)), 100)
+      const page = Math.max(1, Number(query.get('page') ?? 1))
+      const pages = Math.max(1, Math.ceil(found.length / per))
+      const body = JSON.stringify(found.slice((page - 1) * per, page * per))
+      const etag = etagOf(body)
+      const link = linkHeader(url, page, pages)
+      const asked = String(
+        (init?.headers as Record<string, string> | undefined)?.['if-none-match'] ?? '',
+      )
+      if (options.etags !== false && asked && asked === etag) {
+        return answer('', 304, { etag, ...(link ? { link } : {}) })
+      }
+      return answer(body, 200, {
+        ...(options.etags === false ? {} : { etag }),
+        ...(link ? { link } : {}),
+      })
+    }
     const events = /\/repos\/([^/]+\/[^/]+)\/issues\/(\d+)\/events\?(.*)$/.exec(url)
     if (events) {
       const all = issueEvents[String(events[2])] ?? []
@@ -545,6 +612,8 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
       const sent = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
       const made = {
         ...(nodes[0] as Record<string, unknown>),
+        // Whoever opened it is its author: an App's account is its slug to GraphQL.
+        author: { login: asking },
         number: 999,
         title: sent.title,
         body: sent.body,
@@ -652,13 +721,14 @@ function graphql(
   sent: { query: string; variables: Record<string, unknown> },
   nodes: Record<string, unknown>[],
   me: string,
+  slug?: string,
 ): unknown {
   const vars = sent.variables
   const mutation = /^\s*mutation[^{]*\{\s*(\w+)/.exec(sent.query)?.[1]
   if (mutation) return { data: { [mutation]: { clientMutationId: null } } }
   if (sent.query.includes('search(')) {
     const q = String(vars.q ?? '')
-    let found = nodes.filter((node) => matches(node, q, me))
+    let found = nodes.filter((node) => matches(node, q, me, slug))
     if (vars.after) {
       const from = found.findIndex((node) => String(node.url) === String(vars.after))
       found = from < 0 ? found : found.slice(from + 1)
@@ -700,8 +770,14 @@ function graphql(
   return { data: { repository: { pullRequest: { ...rest, comments: cut } } } }
 }
 
-function matches(node: Record<string, unknown>, q: string, me: string): boolean {
+function matches(node: Record<string, unknown>, q: string, me: string, slug?: string): boolean {
   if (q.includes('author:@me') && (node.author as { login?: string })?.login !== me) return false
+  const byApp = /author:app\/(\S+)/.exec(q)?.[1]
+  if (
+    byApp !== undefined &&
+    (byApp !== slug || (node.author as { login?: string })?.login !== slug)
+  )
+    return false
   if (q.includes('review-requested:@me')) {
     const asked = (node.reviewRequests as { nodes?: { requestedReviewer?: { login?: string } }[] })
       ?.nodes

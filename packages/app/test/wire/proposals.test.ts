@@ -206,6 +206,95 @@ describe('the window, and what a schedule or a watch puts to the orchestrator', 
     )
   })
 
+  /** A watch whose findings are about a task already here (`WatchAgent.resumes`): a comment on its review. */
+  const commented = async (found: { key: string; title: string }[], resumes: string) => {
+    const extensions = await ExtensionHost.load({
+      builtin: [
+        {
+          name: 'forge',
+          title: 'Forge',
+          description: 'Comments on reviews.',
+          watches: [
+            {
+              id: 'comments',
+              title: 'Comments',
+              means: 'Hands a comment on a review back to the task that opened it.',
+              every: '1h',
+              check: async () => ({ found }),
+              agent: (finding) => ({
+                title: `answer ${finding.key}`,
+                prompt: 'Somebody commented on the review you opened: answer it.',
+                context: 'The retry has no backoff.',
+                resumes,
+              }),
+            },
+          ],
+        },
+      ],
+      config: { extensions: {}, projects: { app: { root: repo.root } } },
+      home,
+    })
+    const schedule = watchSchedule(
+      {
+        id: 'forge.comments',
+        title: 'Comments',
+        every: '1h',
+        offers: 'agent',
+        standing: false,
+        problem: null,
+      },
+      { id: 'comments', name: 'Comments', project: 'app', by: 'you' },
+      Date.now(),
+    )
+    return { extensions, schedule }
+  }
+
+  it('hands a finding about a task already here to that task’s agent, and makes no new work', async () => {
+    terminal.columns = 160
+    const { extensions, schedule } = await commented(
+      [{ key: 'c1', title: 'a reviewer wrote on #412' }],
+      'app/refunds',
+    )
+    const window = await start({ extensions })
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    await client.startAgent({ task: 'app/refunds' as never, cwd: repo.root, prompt: 'go' })
+    await until(
+      'its agent runs',
+      () => client.runs().some((run) => run.task === 'app/refunds'),
+      SPAWNING_MS,
+    )
+    await client.setSchedule(schedule, 'you')
+    const said = await window.queueTools().change({ schedule: 'comments', change: 'start' })
+    expect(said).toContain("app/refunds's agent is told: a reviewer wrote on #412")
+    const found = await client.events({ types: ['watch_found'] })
+    expect(found.map((one) => [one.task, one.detail.key])).toEqual([['app/refunds', 'c1']])
+    // Its context file has what was found, and no task was made for it.
+    const { readFile } = await import('node:fs/promises')
+    const { taskContextPath } = await import('@tade/workbench')
+    expect(await readFile(taskContextPath(home, 'app/refunds'), 'utf8')).toContain(
+      'The retry has no backoff.',
+    )
+    expect(undecidedProposals(await client.events({}))).toEqual([])
+    // Found once: the next look offers it to nobody.
+    expect(await window.queueTools().change({ schedule: 'comments', change: 'start' })).toBe(
+      'Comments looked: nothing new.',
+    )
+  })
+
+  it('makes ordinary work of it where the task it names is not here', async () => {
+    terminal.columns = 160
+    const { extensions, schedule } = await commented(
+      [{ key: 'c2', title: 'a reviewer wrote on #9' }],
+      'app/gone',
+    )
+    const window = await start({ extensions })
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    await client.setSchedule(schedule, 'you')
+    expect(await window.queueTools().change({ schedule: 'comments', change: 'start' })).toBe(
+      'Comments found 1 new: app/answer-c2 waits parked for the orchestrator, which is not running yet.',
+    )
+  })
+
   /** A watch shaped like jev.mistakes: its work is a check, always put to a decision. */
   const mistakes = async (found: Finding[]) => {
     const mistake = {
