@@ -98,8 +98,7 @@ export async function revokeEvery(deps: Sessions, tickets: Tickets): Promise<voi
     throw err
   }
   for (const id of done.gone) deps.letGo(id, 'everything disconnected')
-  // How many, and that a machine link (`tade remote add`) stays: it is not a
-  // device away from here, and the press was not about it (`revokeAll`).
+  // How many (`revokeAll` ends every device, an old machine link's too).
   deps.news(disconnectedSaid(done))
   await deps.reread()
 }
