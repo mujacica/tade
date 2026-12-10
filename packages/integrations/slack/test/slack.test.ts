@@ -191,6 +191,35 @@ describe('the Slack integration', () => {
     expect(reads()).toBe(2)
   })
 
+  it('posts once across a restart, where the server says a key may be out: it reads back first', async () => {
+    const fake = await fakeSlack()
+    const at = { integration: 'slack', place: DM, thread: fake.dm('hi').ts }
+    const reads = () => fake.seen.filter((one) => one.method === 'conversations.replies').length
+    fake.loseNextAnswer('chat.postMessage')
+    await expect(fake.integration().say(at, { text: 'done' }, 'k1')).rejects.toBeInstanceOf(
+      IntegrationUnreachable,
+    )
+    expect(fake.shownIn(at)).toHaveLength(1)
+
+    // A new integration, as a server that started again has: what it knew is gone.
+    const after = fake.integration()
+    after.mayHaveSaid('k1')
+    const receipt = await after.say(at, { text: 'done' }, 'k1')
+    expect(fake.shownIn(at)).toHaveLength(1)
+    expect(receipt.external).toBe(fake.shownIn(at)[0]?.external)
+    expect(reads()).toBe(1)
+
+    // Not there under its key: it is said.
+    after.mayHaveSaid('k2')
+    await after.say(at, { text: 'again' }, 'k2')
+    expect(fake.shownIn(at).map((one) => one.text)).toEqual(['done', 'again'])
+    expect(reads()).toBe(2)
+    // Said, the key is not looked for again.
+    after.mayHaveSaid('k2')
+    await after.say(at, { text: 'again' }, 'k2')
+    expect(reads()).toBe(2)
+  })
+
   it('tells one person in their own DM, once though the answer was lost, and throws an install without im:write', async () => {
     const fake = await fakeSlack()
     const slack = fake.integration()

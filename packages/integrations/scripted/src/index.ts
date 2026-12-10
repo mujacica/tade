@@ -91,6 +91,8 @@ export class ScriptedIntegration implements Integration {
   readonly told: Receipt[] = []
   /** Every call made of it, in order: a test reads what Tade asked of the platform. */
   readonly calls: string[] = []
+  /** Keys Tade said may be out already (`mayHaveSaid`): a scripted platform keeps them by key, so has nothing to look for. */
+  readonly mayBeOut = new Set<string>()
 
   constructor(name = 'scripted') {
     this.name = name
@@ -255,6 +257,10 @@ export class ScriptedIntegration implements Integration {
     if (word === null) return
     this.refusing = null
     throw new IntegrationRefused(this.name, doing, word)
+  }
+
+  mayHaveSaid(key: string): void {
+    this.mayBeOut.add(key)
   }
 
   async say(at: ConversationRef, said: Said, key: string): Promise<Receipt> {

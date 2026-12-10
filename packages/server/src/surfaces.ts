@@ -141,6 +141,11 @@ interface Proposal {
   /** The message putting it to the owner, once said. */
   receipt: Receipt | null
   decided: boolean
+  /**
+   * Put to the owner on the desk alone: held over a start whose platform could
+   * not be read, and let go there rather than read again at every start.
+   */
+  desk?: true
 }
 
 /** A proposal waiting on the owner, as the desk draws it (`Surfaces.waiting`). */
@@ -207,6 +212,11 @@ function heldAbout(held: Held): Record<string, unknown> {
   if (held.kind === 'reply') return { said_back: held.line.detail }
   if (held.kind === 'done') return { done: true }
   return { proposed: held.asked }
+}
+
+/** The key of the asker's word that their proposal was put to the owner, beside the proposal's own. */
+function toldKey(key: string): string {
+  return `${key}:told`
 }
 
 /** A `surface_held` line read back: what it holds, or null where it is let go or unreadable. */
@@ -377,6 +387,7 @@ export class Surfaces {
         const held = heldOf(event, at, event.for ?? this.ownerOf())
         if (held) this.held.set(d.key, held)
         else this.held.delete(d.key)
+        if (d.key.startsWith(PROPOSED)) this.keptForDesk(d.key.slice(PROPOSED.length), d, at)
       }
       if (event.type === 'surface_posted' && typeof d.key === 'string') this.held.delete(d.key)
       if (
@@ -429,6 +440,25 @@ export class Surfaces {
       receipt,
       decided: false,
     })
+  }
+
+  /**
+   * A held proposal's line read back at a start: one let go for the desk (its
+   * platform could not be read at a start) waits there again, without the
+   * platform asked; one answered there, or held again, is not the desk's.
+   */
+  private keptForDesk(id: string, d: TadeEvent['detail'], at: ConversationRef): void {
+    if (d.gave_up === true && d.desk === true && typeof d.proposed === 'string')
+      this.keepProposal(id, {
+        envelope: null,
+        at,
+        asked: d.proposed,
+        name: null,
+        receipt: null,
+        decided: false,
+        desk: true,
+      })
+    else if (this.proposals.get(id)?.desk) this.proposals.delete(id)
   }
 
   /** Keep a proposal waiting, and only the newest: one past these is answered as forgotten. */
@@ -552,6 +582,10 @@ export class Surfaces {
     for (const [key, held] of this.held) {
       if (held.at.integration !== name) continue
       this.held.delete(key)
+      // Its last try may have timed out after the platform took it, and the
+      // integration that knew is gone with the server: it looks first.
+      integration.mayHaveSaid(key)
+      if (held.kind === 'proposal') integration.mayHaveSaid(toldKey(key))
       if (held.kind === 'reply') void this.reply(held)
       else if (held.kind === 'done') void this.doneAgain(held)
       else void this.proposeAgain(integration, held)
@@ -989,18 +1023,41 @@ export class Surfaces {
    * A proposal a server that stopped had still to put to the owner: what was
    * asked read again from the platform by its id there, since Tade never
    * wrote the words down, and put as it would have been. Where it cannot be
-   * read again or is gone, let go, and said.
+   * read again or is gone, let go, and said. Where the platform could not be
+   * read just now, let go too, so no start asks it again and again, but kept
+   * on the desk (`waiting`), where the owner may still take it on or decline.
    */
   private async proposeAgain(
     integration: Integration,
     held: Extract<Held, { kind: 'proposal' }>,
   ): Promise<void> {
+    let unread = false
     const asked = integration.capabilities.reread
-      ? await integration
-          .heard(held.at, held.asked)
-          .then((one) => one ?? `it is not on ${integration.name} any more`, words)
+      ? await integration.heard(held.at, held.asked).then(
+          (one) => one ?? `it is not on ${integration.name} any more`,
+          (cause: unknown) => {
+            unread = true
+            return words(cause)
+          },
+        )
       : `${integration.name} cannot read it again`
     if (typeof asked !== 'string') return this.propose(integration, asked, held)
+    if (unread) {
+      this.warn(
+        `what somebody linked to nobody asked on ${integration.name} before this server last stopped could not be read again, so it waits on the owner on the desk alone: ${asked}`,
+      )
+      this.keepProposal(held.key.slice(PROPOSED.length), {
+        envelope: null,
+        at: held.at,
+        asked: held.asked,
+        name: null,
+        receipt: null,
+        decided: false,
+        desk: true,
+      })
+      await this.outbox(held, { gave_up: true, desk: true, proposed: held.asked })
+      return
+    }
     this.warn(
       `what somebody linked to nobody asked on ${integration.name} before this server last stopped was not put to the owner: ${asked}`,
     )
@@ -1049,7 +1106,7 @@ export class Surfaces {
     }
     await this.say(
       envelope.at,
-      `${key}:told`,
+      toldKey(key),
       {
         text: [
           `${proposal.name ?? 'Somebody'}, this Tade Server works for its owner, so I’ve put what you asked to them, and nothing starts until they say yes.`,
@@ -1086,7 +1143,7 @@ export class Surfaces {
   waiting(user: string): Waiting[] {
     if (user !== this.ownerOf()) return []
     return [...this.proposals.entries()]
-      .filter(([, one]) => !one.decided && one.receipt !== null)
+      .filter(([, one]) => !one.decided && (one.receipt !== null || one.desk === true))
       .reverse()
       .map(([id, one]) => ({
         id,
@@ -1111,13 +1168,14 @@ export class Surfaces {
     if (user !== this.ownerOf())
       return 'only the owner of this server decides what somebody else asked'
     const proposal = this.proposals.get(id)
-    if (!proposal?.receipt || proposal.decided)
+    if (!proposal || proposal.decided || (proposal.receipt === null && !proposal.desk))
       return 'nothing by that id is waiting on you: it was answered, or this server forgot it'
     const integration = this.integrations.get(proposal.at.integration)
     if (!integration)
       return `${proposal.at.integration} is not connected to this server now, so answer it once it is`
+    // Kept on the desk alone, it was put to the owner nowhere on the platform, so nothing is said there.
     return this.settle(integration, id, yes, {
-      at: proposal.receipt.at,
+      at: proposal.receipt?.at ?? null,
       id: keyOf('desk', id, String(this.clock())),
       user,
     })
@@ -1132,7 +1190,7 @@ export class Surfaces {
     integration: Integration,
     id: string,
     yes: boolean,
-    press: { at: ConversationRef; id: string; user: string },
+    press: { at: ConversationRef | null; id: string; user: string },
   ): Promise<string | null> {
     const { user } = press
     const proposal = this.proposals.get(id)
@@ -1154,7 +1212,8 @@ export class Surfaces {
           false,
         )
       }
-      if (again === null)
+      if (again === null) {
+        await this.answeredOnDesk(proposal, id, 'gone')
         return this.gone(
           press.at,
           `${PROPOSED}${id}:gone`,
@@ -1163,13 +1222,15 @@ export class Surfaces {
             ? `what was asked is not on ${integration.name} any more`
             : `${integration.name} cannot read it again`,
         )
+      }
       asked = again
     }
+    await this.answeredOnDesk(proposal, id, yes ? 'yes' : 'no')
     const decided = yes
       ? `${proposal.name ?? 'Somebody'} asked for something here, and the owner said yes.`
       : `${proposal.name ?? 'Somebody'} asked for something here, and the owner declined: nothing was started.`
     // Put to the owner in their own DM, the asker was told where they asked: both say what was decided.
-    const told = this.posted.get(`${PROPOSED}${id}:told`)
+    const told = this.posted.get(toldKey(`${PROPOSED}${id}`))
     if (proposal.receipt) {
       const receipt = proposal.receipt
       await this.queue(receipt.at, 'what the owner decided', () =>
@@ -1242,9 +1303,30 @@ export class Surfaces {
     }
   }
 
+  /**
+   * A proposal kept on the desk alone, answered: written down, so no start
+   * offers it again. One put to the owner on the platform is written down by
+   * what is said there.
+   */
+  private async answeredOnDesk(proposal: Proposal, id: string, answer: string): Promise<void> {
+    if (!proposal.desk) return
+    await this.outbox(
+      {
+        kind: 'proposal',
+        key: `${PROPOSED}${id}`,
+        at: proposal.at,
+        user: this.ownerOf(),
+        task: null,
+        asked: proposal.asked,
+        written: true,
+      },
+      { gave_up: true, answered: answer },
+    )
+  }
+
   /** Tell the owner a proposal's yes starts nothing, and why: what was said, for the desk to say too. */
   private async gone(
-    at: ConversationRef,
+    at: ConversationRef | null,
     key: string,
     user: string,
     why: string,
@@ -1253,9 +1335,10 @@ export class Surfaces {
     const text = restarted
       ? `That was asked before this server last started, and ${why}: nothing was started. Ask them to say it again.`
       : `Nothing was started: ${why}.`
-    await this.queue(at, 'that a proposal was forgotten', () =>
-      this.say(at, key, { text }, { user }),
-    )
+    if (at !== null)
+      await this.queue(at, 'that a proposal was forgotten', () =>
+        this.say(at, key, { text }, { user }),
+      )
     return text
   }
 

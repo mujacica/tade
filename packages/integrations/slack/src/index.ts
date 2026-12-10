@@ -276,6 +276,11 @@ export class SlackIntegration implements Integration {
     }
   }
 
+  /** A key a server that stopped may have posted: the next post of it reads back first (`post`). */
+  mayHaveSaid(key: string): void {
+    if (!this.keys.get(key)) this.unsure.set(key, true)
+  }
+
   say(at: ConversationRef, said: Said, key: string): Promise<Receipt> {
     const before = this.keys.get(key)
     if (before) return before

@@ -209,6 +209,15 @@ export function testIntegration(name: string, make: () => Promise<FarEnd>): void
       expect(heard.filter((one) => one.kind === 'message')).toHaveLength(1)
     })
 
+    it('says a key that may be out already once, whether it looks first or not', async () => {
+      const { far, heard } = await begin()
+      const { at } = await conversation(far, heard)
+      far.integration.mayHaveSaid('maybe-1')
+      const first = await far.integration.say(at, { text: 'Done.' }, 'maybe-1')
+      expect(await far.integration.say(at, { text: 'Done.' }, 'maybe-1')).toEqual(first)
+      expect((await far.shown(at)).map((one) => one.text)).toEqual(['Done.'])
+    })
+
     it('draws a plan and its links of its own, replaced whole, where it keeps them', async () => {
       const { far, heard } = await begin()
       const { at } = await conversation(far, heard)

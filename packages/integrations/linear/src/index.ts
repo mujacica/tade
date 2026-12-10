@@ -294,6 +294,9 @@ export class LinearIntegration implements Integration {
     this.linked.set(session, have)
   }
 
+  /** Linear's activities carry no key of ours to look for, so one that may be out is said again. */
+  mayHaveSaid(): void {}
+
   say(at: ConversationRef, said: Said, key: string): Promise<Receipt> {
     return this.once(key, async () => {
       if (said.replaces) {

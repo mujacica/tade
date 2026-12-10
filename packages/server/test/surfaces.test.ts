@@ -545,6 +545,8 @@ describe('a reply waiting to be tried again when the server stops', () => {
     await after.surfaces.add(platform)
     await until('said', () => platform.shown(at).length === 1)
     expect(platform.shown(at)[0]?.text).toBe('The queue is empty.')
+    // Its last try may have been taken: the platform is told to look before saying it.
+    expect([...platform.mayBeOut]).toEqual([expect.stringMatching(/^said_back:/)])
     await after.close()
     // Said, so a third start says nothing.
     const third = await server(home)
@@ -636,6 +638,7 @@ describe('a task’s end waiting to be tried again when the server stops', () =>
     await again.surfaces.add(platform2)
     await until('its end said', () => platform2.shown(at).some((one) => one.text.startsWith('✅')))
     await again.surfaces.settled()
+    expect([...platform2.mayBeOut]).toEqual(['done:pay/fix'])
     expect(platform2.shown(at).filter((one) => one.text.startsWith('✅'))).toEqual([
       expect.objectContaining({
         text: expect.stringContaining('pay/fix is done. Awaited the ledger write.'),

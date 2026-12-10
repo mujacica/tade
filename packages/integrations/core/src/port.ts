@@ -282,6 +282,13 @@ export interface Integration {
   /** Say something once per key: the same key again is the first receipt, and nothing is said. */
   say(at: ConversationRef, said: Said, key: string): Promise<Receipt>
   /**
+   * What is said next under `key` (`say`, `tell`) may be out already: a server
+   * that stopped tried it, and its last try could not tell whether the
+   * platform took it. A platform that can look first does, rather than say it
+   * twice; one that cannot says it, and says nothing here.
+   */
+  mayHaveSaid(key: string): void
+  /**
    * Say something to one person alone, by their platform id
    * (`ExternalAuthor.id`), once per key, as a conversation of its own that
    * it begins: the receipt's `at` is where, so what is said there next, an
