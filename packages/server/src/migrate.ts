@@ -221,9 +221,13 @@ const PROJECT_STAYS: Record<string, string> = {
 // Settings that belong to the machine they were set on, by their first key.
 const SETTING_STAYS: [RegExp, string][] = [
   [/^workspace\./, 'the server’s agents work in boxes on its nodes, never in this machine’s lanes'],
+  // Intake grants are not: who may file from GitHub or Linear, and how far,
+  // is the server's to honour now (§10.5, "intake grants become channel
+  // grants"), under the same keys, so they go by the rule below like any
+  // setting — the local door's `cli` and `slack` are GONE and stay with why.
   [
-    /^surfaces\./,
-    'how the old machine was reached — its away view, voice and intake — is the server’s own on tade/1 and its integrations',
+    /^surfaces\.(?!intake\.)/,
+    'how the old machine was reached — its away view and voice — is the server’s own on tade/1 and its integrations',
   ],
   [/^accounts\./, 'a subscription is signed in to again on the server, never copied'],
   [/^(machine|remotes|hub_may)(\.|$)/, 'machine links end at the switch (§8.4)'],
@@ -350,6 +354,11 @@ export function settingFate(
   if (project !== undefined && server.projects.has(project))
     return { key, fate: 'theirs', why: `the server has a project called ${project} of its own` }
   if (server.has(key)) return { key, fate: 'theirs', why: 'the server set it itself' }
+  // A grant is read whole: one leaf of the old one — `mode`, `reply` — put
+  // into one the server wrote would widen it, so a server with any grant of
+  // its own keeps all of them, as a project it has keeps all of its keys.
+  if (key.startsWith('surfaces.intake.') && server.has('surfaces.intake'))
+    return { key, fate: 'theirs', why: 'the server has intake grants of its own' }
   // Read alone, as the server's config would read it: a key this Tade has no
   // setting for, or one it says is gone, would be a setting it ignores.
   const doc = parseDocument('{}')

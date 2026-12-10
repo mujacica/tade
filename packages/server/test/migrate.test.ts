@@ -91,7 +91,12 @@ function localHome(): { from: string; root: string; origin: string } {
       'projects:',
       `  tade:\n    root: ${repo.root}\n    push: never`,
       'workspace:\n  driver: tmux',
-      'surfaces:\n  web:\n    enabled: true',
+      [
+        'surfaces:\n  web:\n    enabled: true\n  intake:\n    enabled: true\n    sources:',
+        '      github:\n        accept: true\n        reply: true\n        from: [a-maintainer]\n        projects: [tade]',
+        '      linear:\n        accept: true\n        from: [lin-user-1]\n        mode: propose',
+        '      cli:\n        accept: true',
+      ].join('\n'),
       'extensions:\n  jev:\n    enabled: true\n    key: jev-from-the-laptop\n  sentry:\n    token: sentry-from-the-laptop\n    org: amir',
       'accounts:\n  personal:\n    harness: claude-code\n    kind: subscription',
       'agents:\n  instructions: Test only your own tests.',
@@ -134,6 +139,24 @@ describe('the rules, pure', () => {
     expect(settingFate('workspace.driver', 'tmux', server).fate).toBe('left')
     expect(settingFate('accounts.personal.kind', 'subscription', server).fate).toBe('left')
     expect(settingFate('surfaces.web.enabled', true, server).fate).toBe('left')
+    // Intake grants are the server's to honour now; the local door's are gone.
+    expect(settingFate('surfaces.intake.sources.github.from', ['a'], server).fate).toBe('carried')
+    expect(settingFate('surfaces.intake.enabled', true, server).fate).toBe('carried')
+    expect(settingFate('surfaces.intake.sources.cli.accept', true, server)).toMatchObject({
+      fate: 'left',
+      why: expect.stringMatching(/^surfaces\.intake\.sources\.cli/),
+    })
+    // Never one leaf of the old grant into one the server wrote: that would widen it.
+    // The server wrote its own GitHub grant: who may file, and nothing else.
+    const theirs = 'surfaces.intake.sources.github.from'
+    const granted = {
+      has: (key: string) => theirs === key || theirs.startsWith(`${key}.`),
+      projects: new Set<string>(),
+    }
+    expect(settingFate('surfaces.intake.sources.github.mode', 'start', granted)).toMatchObject({
+      fate: 'theirs',
+      why: 'the server has intake grants of its own',
+    })
     expect(settingFate('extensions.jev.key', 'k', server).fate).toBe('theirs')
     expect(settingFate('projects.mine.push', 'never', server).fate).toBe('theirs')
     expect(settingFate('agents.instructions', 'x', server)).toMatchObject({ fate: 'carried' })
@@ -261,6 +284,17 @@ describe('tade server migrate', () => {
     expect(config.extensions.sentry.token).toBe('sentry-from-the-laptop')
     expect(config.workspace).toBeUndefined()
     expect(config.accounts).toBeUndefined()
+    // Who may file from GitHub and Linear, and how far, carried as written;
+    // the old machine's away view and its local door are not.
+    expect(config.surfaces).toEqual({
+      intake: {
+        enabled: true,
+        sources: {
+          github: { accept: true, reply: true, from: ['a-maintainer'], projects: ['tade'] },
+          linear: { accept: true, from: ['lin-user-1'], mode: 'propose' },
+        },
+      },
+    })
     expect(config.nonsense).toBeUndefined()
     expect((await loadConfig(join(home, 'config.yaml'))).ok).toBe(true)
 
