@@ -555,13 +555,10 @@ through Tade, so a `/compact` is not theirs to send. Two declarations and one me
   (`core/src/told.ts`) and `app/src/wire/keeping.ts`. Nothing in it names a harness.
 
 **Where its record is, where Tade can name it** (`WorkerAdapter.conversation`, a
-`ConversationReplica`, exactly where it is): `recordFor(task, cwd)` is what the orchestrator's
-`recordBytes` measures, which is how `fresh.ts` knows a conversation has passed `FRESH_FROM_BYTES`.
-A harness with no record Tade can name leaves it out, and the size is unknown, not small. The rest of
-the shape — a `ConversationFormat` (`read`, canonical lines, `besideOf`), `take` and `reload`, and
-`mergeConversations` in `harnesses-core`'s `conversation.ts` — was for one conversation on every
-machine, which is gone with the machine links; nothing calls it now, so add none of it to a new
-adapter.
+`ConversationRecord`): `recordFor(task, cwd)` is what the orchestrator's `recordBytes` measures,
+which is how `fresh.ts` knows a conversation has passed `FRESH_FROM_BYTES`. A harness with no
+record Tade can name leaves it out, and the size is unknown, not small. Tade only names the record;
+reading and writing it is the harness's.
 
 ## Rules
 

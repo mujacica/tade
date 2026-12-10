@@ -18,7 +18,7 @@ import {
 } from '@tade/core'
 import {
   type AccountStatus,
-  type ConversationReplica,
+  type ConversationRecord,
   endHeadless,
   Found,
   forgetRunFiles,
@@ -79,7 +79,7 @@ import {
   tokensIn,
   windowIn,
 } from './compact.ts'
-import { CLAUDE_CONVERSATION, pointAgain, recordFor, takeInto } from './conversation.ts'
+import { recordFor } from './conversation.ts'
 import { type Asking, formAsks, formOn, isForm, isWhole } from './form.ts'
 import {
   headlessArgs,
@@ -489,28 +489,11 @@ export class ClaudeAdapter implements WorkerAdapter {
   /** The Tade home its orchestrator's conversation is kept apart for (`homeApart`), or null. */
   private readonly apart: string | null
   private planLimits: PlanLimits | null = null
-  /** That the conversation is split, said once. */
-  private splitSaid = false
   private offered: Map<string, string> | null = null
-  /** What each headless run was started with, so it can be started again on its record (`reload`). */
-  private readonly started = new Map<string, WorkerSpec>()
 
-  /**
-   * The orchestrator's conversation, one on every machine (`conversation.ts`):
-   * read as entries of its record, appended to, and read again by starting
-   * the process again on `--resume` — a launch the window makes every time it
-   * opens, and never in the middle of a turn.
-   */
-  readonly conversation: ConversationReplica = {
-    format: CLAUDE_CONVERSATION,
+  /** Where a task's record is kept, so it can be measured (`conversation.ts`). */
+  readonly conversation: ConversationRecord = {
     recordFor: (task, cwd) => recordFor(this.filed(task), cwd, this.opts.configDir),
-    take: (task, cwd, lines, leaf) =>
-      takeInto(this.filed(task), cwd, this.opts.configDir, lines, leaf, () => {
-        if (this.splitSaid) return
-        this.splitSaid = true
-        this.opts.onWarning(SPLIT)
-      }),
-    reload: (run) => this.reload(run),
   }
 
   constructor(opts: ClaudeAdapterOptions) {
@@ -1001,17 +984,9 @@ export class ClaudeAdapter implements WorkerAdapter {
    */
   async start(spec: WorkerSpec): Promise<WorkerHandle> {
     if (this.runs.has(spec.run)) throw new Error(`run already started: ${spec.run}`)
-    this.started.set(spec.run, spec)
     await trustFolder(spec.cwd, this.opts.configDir).catch(() => {})
     const files = this.filesFor(spec, { hooks: false })
     const going = await transcriptFor(this.filed(spec.task), this.opts.configDir)
-    if (going !== null) {
-      await pointAgain(going).catch((err: unknown) =>
-        this.opts.onWarning(
-          `the end of the conversation could not be read, so it may go on from before what another machine said: ${err instanceof Error ? err.message : String(err)}`,
-        ),
-      )
-    }
     const session = sessionIdFor(this.filed(spec.task))
     const offered = await this.options()
     const env = headlessEnv(this.accountEnv(), spec)
@@ -1524,30 +1499,6 @@ export class ClaudeAdapter implements WorkerAdapter {
     entry.upAt = at
     entry.drawn = drawn
     this.say(entry, { type: 'permission_prompt', tool, input, summary: says, up })
-  }
-
-  /**
-   * Read its record again: the process ended and started on `--resume`, with
-   * everything it was started with but a first instruction. Between turns
-   * only — a turn in flight is refused rather than cut across, because
-   * interrupting it may never be a way of restarting it.
-   */
-  private async reload(run: RunId): Promise<void> {
-    const entry = this.require(run)
-    const spec = this.started.get(run)
-    if (!entry.child || !spec) {
-      throw new Error('Claude Code reads its record again only for a run Tade started headless')
-    }
-    if (entry.turn === 'running' || entry.compacting) {
-      throw new Error(
-        'Claude Code is in the middle of a turn, and reads its record again only between them',
-      )
-    }
-    endHeadless(entry.child)
-    await this.forget(entry)
-    // It writes its record as it ends, and two of them may not write it at once.
-    await gone(entry.child)
-    await this.start({ ...spec, prompt: '' })
   }
 
   /** `/compact` over the protocol, between turns: settled by the `result` it ends with. */
@@ -2512,29 +2463,6 @@ export function describeToolCall(tool: string, input: unknown): string {
       return `${tool} ${first('file_path', 'notebook_path')}`
     default:
       return `${tool} ${JSON.stringify(fields).slice(0, 200)}`
-  }
-}
-
-const SPLIT =
-  'This conversation is split in two: what another machine said last leaves out what was said here. The orchestrator stays on its own side, and reads nothing of the other, until the two are joined.'
-
-/** How long a run ended here is waited for, so nothing waits on it for good. */
-const GONE_WITHIN_MS = 10_000
-
-/** Everything of a headless run that was ended has gone: its process group, or the wait. */
-async function gone(child: ChildProcess): Promise<void> {
-  const { pid } = child
-  if (pid === undefined) return
-  for (const until = Date.now() + GONE_WITHIN_MS; Date.now() < until; ) {
-    try {
-      process.kill(-pid, 0)
-    } catch (err) {
-      // Nothing left of the group; a Mac says EPERM where only what has ended is.
-      const { code } = err as NodeJS.ErrnoException
-      if (code === 'ESRCH' || code === 'EPERM') return
-      throw err
-    }
-    await new Promise((resolve) => setTimeout(resolve, 20))
   }
 }
 

@@ -154,13 +154,10 @@ describe('the orchestrator going on in a fresh conversation', () => {
     const asked: string[] = []
     Object.assign(keeps, {
       conversation: {
-        format: {},
         recordFor: async (task: string) => {
           asked.push(task)
           return record
         },
-        take: async () => {},
-        reload: async () => {},
       },
     })
     const one = await start(keeps, { session: 'tade/orchestrator/3' })

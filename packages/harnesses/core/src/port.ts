@@ -12,7 +12,6 @@ import {
 } from '@tade/core'
 import { z } from 'zod'
 import type { ToolAnswer } from './answer.ts'
-import type { ConversationFormat } from './conversation.ts'
 import type { HistoryAsk, HistoryPage } from './history.ts'
 import type { HarnessFeature, ImageSupport, Support } from './offer.ts'
 import type { HarnessSession } from './sessions.ts'
@@ -927,7 +926,7 @@ export interface WorkerAdapter {
    * can name — what the orchestrator going fresh measures (`recordBytes`).
    * Absent where the harness keeps none Tade can read.
    */
-  readonly conversation?: ConversationReplica
+  readonly conversation?: ConversationRecord
   /**
    * Take away what this harness wrote for each of these runs so that a line
    * could launch it — settings, instructions, the pictures it was pointed at —
@@ -1045,26 +1044,13 @@ export interface WorkerAdapter {
 }
 
 /**
- * Replicating one conversation across machines (`WorkerAdapter.conversation`):
- * the harness's record read and written in its own format, which nothing else
- * reads (`ConversationFormat`, `conversation.ts`).
+ * Where a harness keeps a task's conversation (`WorkerAdapter.conversation`),
+ * named so Tade can measure it — the orchestrator going fresh reads its size
+ * (`recordBytes`). Read and written only by the harness itself.
  */
-export interface ConversationReplica {
-  readonly format: ConversationFormat
+export interface ConversationRecord {
   /** Where a task's record is on this machine for `cwd`, whether or not there is one yet. */
   recordFor(task: TaskId, cwd: string): Promise<string>
-  /**
-   * Canonical lines appended to a task's record here, each written for this
-   * machine, and then — where the harness reads one — the line that points
-   * it at `leaf` to come back to. Only ever appends.
-   */
-  take(task: TaskId, cwd: string, lines: readonly string[], leaf: string | null): Promise<void>
-  /**
-   * Have a headless run read its record again, between turns and never in
-   * one: what it has in memory is the conversation before `take`, and the
-   * next thing it wrote would branch off that rather than carry on after it.
-   */
-  reload(run: RunId): Promise<void>
 }
 
 export class WorkerNotFoundError extends Error {

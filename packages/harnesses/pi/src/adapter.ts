@@ -17,7 +17,7 @@ import {
 } from '@tade/core'
 import {
   type AccountStatus,
-  type ConversationReplica,
+  type ConversationRecord,
   endHeadless,
   Found,
   type HarnessModel,
@@ -53,7 +53,7 @@ import {
   type WorkThread,
   workIn,
 } from '@tade/harnesses-core'
-import { PI_CONVERSATION, piRecordFor, piTakeInto } from './conversation.ts'
+import { piRecordFor } from './conversation.ts'
 import { carryHere, folderOf, sessionsHere } from './folder.ts'
 import {
   type AvailableModel,
@@ -313,9 +313,6 @@ export class PiAdapter implements WorkerAdapter {
     // at every launch and kept in no session, so nothing it was told is pinned.
     compact: 'idle',
     pins: false,
-    // Its session is a tree of entries by id, and `switch_session` reads it
-    // again between turns: the orchestrator's conversation is one on every
-    // machine (`conversation.ts`).
     scratch: false,
     work: {
       messages: true,
@@ -372,25 +369,9 @@ export class PiAdapter implements WorkerAdapter {
   private readonly listeners = new Map<string, Set<WorkerSignalListener>>()
   private readonly sessionFiles = new Found()
 
-  /**
-   * The orchestrator's conversation, one on every machine (`conversation.ts`):
-   * its headless session read as entries, appended to, and read again by
-   * `switch_session` to the same file — between turns, never in one.
-   */
-  readonly conversation: ConversationReplica = {
-    format: PI_CONVERSATION,
+  /** Where a headless run's session is kept, so it can be measured (`conversation.ts`). */
+  readonly conversation: ConversationRecord = {
     recordFor: (task) => piRecordFor(task, join(this.opts.runDir, 'sessions')),
-    take: (task, cwd, lines) => piTakeInto(task, cwd, join(this.opts.runDir, 'sessions'), lines),
-    reload: async (run) => {
-      const entry = this.require(run)
-      if (!entry.child)
-        throw new Error('pi reads its session again only for a run Tade started headless')
-      const sessionPath = await piRecordFor(entry.handle.task, join(this.opts.runDir, 'sessions'))
-      const answer = await this.rpc(entry, { type: 'switch_session', sessionPath })
-      if ((answer as { data?: { cancelled?: unknown } }).data?.cancelled === true) {
-        throw new Error('pi would not read its session again: an extension of its own cancelled it')
-      }
-    },
   }
   private readonly opts: Required<
     Omit<

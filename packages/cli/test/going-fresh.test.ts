@@ -45,12 +45,7 @@ function harness(record: string, answer: () => string): FakeAdapter {
   const begun = new Set<string>()
   Object.assign(adapter, { hasConversation: async (task: string) => begun.has(task) })
   Object.assign(adapter, {
-    conversation: {
-      format: {},
-      recordFor: async () => record,
-      take: async () => {},
-      reload: async () => {},
-    },
+    conversation: { recordFor: async () => record },
   })
   const prompt = adapter.prompt.bind(adapter)
   adapter.prompt = async (run, message, images, opts) => {

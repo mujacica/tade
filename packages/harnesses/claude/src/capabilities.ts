@@ -71,8 +71,6 @@ export function claudeCapabilities(
     // id stay, and it says what is left (`compact_boundary`).
     compact: 'idle',
     pins,
-    // Its record is a tree of entries by uuid, and `--resume` reads it again:
-    // the orchestrator's conversation is one on every machine (`conversation.ts`).
     // A folder per session under its own one in the temp folder, named by the
     // session id Tade chose (`scratch.ts`).
     scratch: true,
