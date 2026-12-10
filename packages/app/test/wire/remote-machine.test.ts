@@ -523,69 +523,34 @@ describe('what is asked of another machine only while somebody here looks', () =
 
 describe('connecting GitHub on another machine', () => {
   /** What that machine's window knows of GitHub: one App made, nothing installed. */
-  const github = (
-    form: { url: string; fields?: Record<string, string> },
-    slack = { url: 'https://api.slack.com/apps?new_app=1&manifest_json=%7B%7D' },
-  ): WebConnecting => ({
-    page: async (source) =>
-      source === 'slack'
-        ? {
-            page: {
-              source: 'slack',
-              title: 'Slack',
-              steps: [
-                {
-                  id: 'make',
-                  title: 'Make a Slack app',
-                  done: false,
-                  said: 'one app in your own workspace',
-                  press: { act: 'make', label: 'Make it on Slack' },
-                },
-                {
-                  id: 'keep',
-                  title: 'Give this machine its signing secret',
-                  done: false,
-                  said: 'from the app’s Basic Information',
-                  press: {
-                    act: 'keep',
-                    label: 'Keep them',
-                    fields: [{ name: 'signing_secret', label: 'Signing Secret', secret: true }],
-                  },
-                },
-              ],
-              writes: 'It writes nothing unless you turn reply on.',
-            },
-            asks: [],
-            events: ['app_mention'],
-          }
-        : {
-            page: {
-              source: 'github',
-              title: 'GitHub',
-              steps: [
-                {
-                  id: 'make',
-                  title: 'Make a GitHub App',
-                  done: true,
-                  said: 'kept here: GitHub App tade-vps\u001b',
-                  press: { act: 'make', label: 'Make another' },
-                },
-                {
-                  id: 'install',
-                  title: 'Install it on your repositories',
-                  done: false,
-                  said: 'installed nowhere yet',
-                  press: { act: 'install', label: 'Install it on GitHub' },
-                },
-                { id: 'deliveries', title: 'Deliveries arrive', done: false, said: 'waiting' },
-              ],
-              writes: 'Nothing it may do writes anything.',
-            },
-            asks: [{ what: 'Issues: read', why: 'to read a labelled issue' }],
-            events: ['issues'],
+  const github = (form: { url: string; fields?: Record<string, string> }): WebConnecting => ({
+    page: async () => ({
+      page: {
+        source: 'github',
+        title: 'GitHub',
+        steps: [
+          {
+            id: 'make',
+            title: 'Make a GitHub App',
+            done: true,
+            said: 'kept here: GitHub App tade-vps\u001b',
+            press: { act: 'make', label: 'Make another' },
           },
-    form: (source, want) =>
-      source === 'slack' ? slack : { ...form, url: form.url.replace('STATE', want.state) },
+          {
+            id: 'install',
+            title: 'Install it on your repositories',
+            done: false,
+            said: 'installed nowhere yet',
+            press: { act: 'install', label: 'Install it on GitHub' },
+          },
+          { id: 'deliveries', title: 'Deliveries arrive', done: false, said: 'waiting' },
+        ],
+        writes: 'Nothing it may do writes anything.',
+      },
+      asks: [{ what: 'Issues: read', why: 'to read a labelled issue' }],
+      events: ['issues'],
+    }),
+    form: (_source, want) => ({ ...form, url: form.url.replace('STATE', want.state) }),
     installUrl: (_source, state) =>
       form.fields === undefined ? form.url.replace('STATE', state) : null,
     made: async () => ({ name: 'tade-vps' }),
@@ -676,48 +641,6 @@ describe('connecting GitHub on another machine', () => {
     await remotes.action('remote:connect:vps:github:make')
     expect(links).toEqual([])
     expect(said.at(-1)).toContain('somewhere other than GitHub')
-  })
-
-  it('draws Slack’s steps there too, and never offers here the one its own page takes', async () => {
-    const looking = { records: true, scorecards: false }
-    const { far, until, vpsNow } = await linked(looking, { publicName: 'tade.example.com' })
-    far.connecting = github(MAKE)
-    await until('how Slack stands there', () => there(vpsNow(), 'slack') !== null)
-    const steps = there(vpsNow(), 'slack')?.steps ?? []
-    expect(steps.map((one) => [one.title, one.press?.act ?? null, one.pasted])).toEqual([
-      ['Make a Slack app', 'make', false],
-      ['Give this machine its signing secret', null, true],
-    ])
-  })
-
-  it('opens Slack’s own page here on a press, with nothing written in this home', async () => {
-    const { far, remotes, until, vpsNow, links, said, home } = await linked(
-      { records: false, scorecards: false },
-      { publicName: 'tade.example.com' },
-    )
-    far.connecting = github(MAKE)
-    await until('vps said what it is', () => vpsNow()?.detail.about !== null)
-    await remotes.action('remote:connect:vps:slack:make')
-    expect(links).toEqual(['https://api.slack.com/apps?new_app=1&manifest_json=%7B%7D'])
-    expect(said.at(-1)).toContain('its secrets go in at vps')
-    await expect(stat(join(home, 'remotes', 'vps', 'connect-github.html'))).rejects.toThrow()
-  })
-
-  it('opens nothing that is not Slack’s, nor a form Slack never asks to be posted', async () => {
-    for (const slack of [
-      { url: 'https://slack.com.evil.example/apps' },
-      { url: 'https://api.slack.com/apps', fields: { manifest: '{}' } },
-    ]) {
-      const { far, remotes, until, vpsNow, links, said } = await linked(
-        { records: false, scorecards: false },
-        { publicName: 'tade.example.com' },
-      )
-      far.connecting = github(MAKE, slack)
-      await until('vps said what it is', () => vpsNow()?.detail.about !== null)
-      await remotes.action('remote:connect:vps:slack:make')
-      expect(links).toEqual([])
-      expect(said.at(-1)).toMatch(/somewhere other than Slack|never asks/)
-    }
   })
 
   it('keeps a page for a machine only under a name `remotes.<name>` can be', () => {

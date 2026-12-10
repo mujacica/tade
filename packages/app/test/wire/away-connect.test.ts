@@ -69,9 +69,9 @@ describe('the connect pages, from Settings › Intake', () => {
   })
 
   it('says why where the away view is off, with nothing to press', async () => {
-    await onSource({ enabled: false }, 'Slack')
-    await until('the row', () => screen().some((row) => row.includes('Connect Slack')))
-    const heading = find('Connect Slack')
+    await onSource({ enabled: false }, 'GitHub')
+    await until('the row', () => screen().some((row) => row.includes('Connect GitHub')))
+    const heading = find('Connect GitHub')
     expect(screen()[heading.row]).not.toContain(' Open ')
     // Wrapped to the form, so asked of the words that start it.
     const start = CONNECT_OFF.slice(0, 40)

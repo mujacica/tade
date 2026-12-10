@@ -66,7 +66,6 @@ import { HubTalk } from './wire/hub-talk.ts'
 import { HubWords } from './wire/hub-words.ts'
 import { Intake } from './wire/intake.ts'
 import { Inventories, type InventoriesDeps, type InventoryTools } from './wire/inventory.ts'
-import { LinearTokens, lending } from './wire/linear-tokens.ts'
 import { type MachinesSeen, machinesSeenFor } from './wire/machines-seen.ts'
 import { WaitingThere } from './wire/notes-shared.ts'
 import { Orchestrator, type OrchestratorDeps } from './wire/orchestrator.ts'
@@ -492,12 +491,6 @@ export class Heart {
   readonly agents: Agents
   /** Finished agents' lanes, closed by themselves where the setting says (`close_when_done`). */
   private readonly closing: CloseWhenDone
-  /**
-   * The Linear app's tokens, refreshed when a look or the connect page asks.
-   * Held here rather than by the away view, which may be off: the watches read
-   * with it whether or not anything serves /connect.
-   */
-  readonly linear: LinearTokens
   /** The thing you talk to: what it is told, what it answers, and whose turn it is. */
   readonly orchestrator: Orchestrator
   /** Who is told the orchestrator's turn moved (`onTurn`), and what they were last told. */
@@ -665,13 +658,6 @@ export class Heart {
       // Nobody is looking at anything where nothing draws, whatever is focused.
       looking: (task) => said === null && this.current.focused === task,
     })
-    this.linear = new LinearTokens({
-      config: () => this.wire.opts.config,
-      settings: this.settings,
-      now: () => this.now(),
-      told: (words) => this.told.note(words),
-    })
-    this.wire.opts.extensions?.useConnected(lending(this.linear))
     this.earlier = new Earlier(this.wire, () => this.earlierThere())
     this.machinesSeen = machinesSeenFor(this.wire)
     this.projections = new ProjectionsHeld({
@@ -792,7 +778,6 @@ export class Heart {
       doorbell: { wake: (id, item) => this.schedules.wake(id, item) },
       // One project as this window draws it, for another of the person's machines.
       side: { schedules: () => this.schedules.views(), intake: () => this.intake.facts() },
-      linear: this.linear,
       // A sign-in made here from another machine's `/login`, once any turn is over.
       restartOrchestrator: () => this.orchestrator.moveAccount(true),
       // Every machine's accounts, from the phone and another machine's Settings.

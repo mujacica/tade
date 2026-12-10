@@ -11,10 +11,7 @@ import { CSRF_HEADER } from './request.ts'
 // document, whole, carrying nothing the projection holds and no secret, with a
 // content policy of its own (`PAGE_CSP`): its one script and its one stylesheet
 // named by their digests, nothing fetched but this origin, and the one place a
-// form may post being GitHub, which is where making an App happens. Slack's
-// and Linear's presses are addresses the browser goes to, and their `keep` a
-// `fetch` to this origin carrying what the person pasted, which the page
-// clears and never draws back.
+// form may post being GitHub, which is where making an App happens.
 //
 // Every word that is not Tade's — an App's name, an account, a sentence a step
 // carries — goes through `esc`.
@@ -240,22 +237,10 @@ export function madePage(
   )
 }
 
-/** What comes next once a grant counts, said on every source's installed page. */
-const WHO_COUNTS =
-  'Nobody’s words count until your list in Settings › Intake names them, and under <code>propose</code>, the default, each request then waits for you to approve it. You can close this page.'
-
-/**
- * What each source's installed page says, keyed by source so one added with
- * none is a type error: GitHub's App on the repositories picked, Slack's and
- * Linear's in a workspace, named.
- */
+/** What each source's installed page says, keyed by source so one added with none is a type error. */
 const INSTALLED: Readonly<Record<ConnectSource, (where: string | null) => string>> = {
   github: () =>
-    '<h1>Installed</h1><p class="lead">This machine reads the repositories you picked as the App from its next look, and its watches look as soon as GitHub delivers. You can close this page.</p>',
-  slack: (where) =>
-    `<h1>Installed${where ? ` in ${esc(where)}` : ''}</h1><p class="lead">Its token is kept on this machine. Invite it to the channel it should read, and turn on intake.slack with that channel’s id. ${WHO_COUNTS}</p>`,
-  linear: (where) =>
-    `<h1>Connected${where ? ` to ${esc(where)}` : ''}</h1><p class="lead">Its token is kept on this machine, which refreshes it itself. Turn on intake.linear with a team’s key and the label to read. ${WHO_COUNTS}</p>`,
+    '<h1>Installed</h1><p class="lead">This machine reads the repositories you picked as the App from its next look. You can close this page.</p>',
 }
 
 /** Where a source sent the browser back once its app was installed. */

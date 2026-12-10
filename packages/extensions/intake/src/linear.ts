@@ -90,11 +90,7 @@ import {
 // the sweep and is said; it is never slept through, because a look has the
 // window's deadline and Linear reports a reset rather than a delay.
 
-/**
- * Where the personal API key is read from. `ctx.secret`, so the environment
- * wins — and read only where no app Connect Linear made is connected, which
- * reads with its own token (`apiFor`).
- */
+/** Where the personal API key is read from. `ctx.secret`, so the environment wins. */
 export const LINEAR_KEY = 'linear_key'
 
 /**
@@ -187,56 +183,41 @@ function asked(select: LinearAsk): string {
   return select.label !== undefined ? `the ${select.label} label` : `the ${select.state} state`
 }
 
-/** What a look reads with, and which of the two it is: the connected app's token, or a key. */
-interface Reading {
-  api: LinearApi
-  as: 'app' | 'key'
-}
-
 /**
- * What this look reads Linear with: **the app Connect Linear made, where one
- * is connected** — its day-long token, which the window refreshes and whose
- * rotated refresh token it keeps (`ctx.connected`) — else the personal API
- * key. A connected app Linear refused is said, never papered over with the
- * key: it is a connection somebody made, and is broken.
+ * What this look reads Linear with: the personal API key. The Linear agent's
+ * token on a Tade Server could be lent here later; nothing lends one today.
  */
-async function apiFor(ctx: WatchContext): Promise<Reading> {
+async function apiFor(ctx: WatchContext): Promise<LinearApi> {
   const from = { fetch: ctx.fetch, signal: ctx.signal }
-  const token = (await ctx.connected?.('linear')) ?? null
-  if (token !== null) return { api: new LinearApi({ token }, from), as: 'app' }
   const key = ctx.secret(LINEAR_KEY)?.value.trim() ?? ''
   if (!key) {
     throw new Error(
-      `intake.linear needs Linear connected — the app made at /connect on this machine — or a personal API key: $LINEAR_API_KEY, or extensions.intake.${LINEAR_KEY} in config.yaml`,
+      `intake.linear needs a personal API key: $LINEAR_API_KEY, or extensions.intake.${LINEAR_KEY} in config.yaml`,
     )
   }
-  return { api: new LinearApi({ key }, from), as: 'key' }
+  return new LinearApi({ key }, from)
 }
 
 /**
  * A failure said in words somebody can act on.
  *
  * `Unreachable` is the api's own and is already thrown where nothing came back.
- * These three are the setup mistakes a Linear key or app makes once each, and
+ * These three are the setup mistakes a Linear key makes once each, and
  * each carries its own fix rather than Linear's one-line message.
  */
-function asLookFailed(err: unknown, team: string, as: Reading['as']): unknown {
+function asLookFailed(err: unknown, team: string): unknown {
   if (!(err instanceof LinearError)) return err
   if (err.trouble === 'auth') {
     return new Error(
-      as === 'app'
-        ? `${err.message}: Linear no longer takes the app's token — connect Linear again at /connect`
-        : `${err.message}: check the key is a personal API key and is sent as it is — Linear takes a key in Authorization with no "Bearer", which is the opposite of its OAuth tokens`,
+      `${err.message}: check the key is a personal API key and is sent as it is — Linear takes a key in Authorization with no "Bearer", which is the opposite of its OAuth tokens`,
     )
   }
   if (err.trouble === 'forbidden') {
-    return new Error(
-      `${err.message}: this ${as === 'app' ? 'app' : 'key'} may not read ${team}, or it is another workspace's`,
-    )
+    return new Error(`${err.message}: this key may not read ${team}, or it is another workspace's`)
   }
   if (err.trouble === 'ratelimited') {
     return new Error(
-      `${err.message}: ${as === 'app' ? 'an OAuth app gets 5,000 requests and 2,000,000' : 'a personal API key gets 2,500 requests and 3,000,000'} complexity points an hour${resetIn(err.resetsAt)}`,
+      `${err.message}: a personal API key gets 2,500 requests and 3,000,000 complexity points an hour${resetIn(err.resetsAt)}`,
     )
   }
   return err
@@ -277,7 +258,7 @@ export const linearIssues: ExtensionWatch = {
 
   async check(ctx) {
     const select = selectorOf(ctx)
-    const { api, as } = await apiFor(ctx)
+    const api = await apiFor(ctx)
     const seenAt = new Date(ctx.now()).toISOString()
     // Where the last look left off, as an ISO instant, which the filter uses
     // **inclusively** (`gte`): the issue a look ended on is read again rather
@@ -319,7 +300,7 @@ export const linearIssues: ExtensionWatch = {
           limited = { resetsAt: err.resetsAt }
           break
         }
-        throw asLookFailed(err, select.team, as)
+        throw asLookFailed(err, select.team)
       }
       pages += 1
       read.push(...page.issues)
@@ -461,7 +442,7 @@ export const linearIssues: ExtensionWatch = {
       }
     }
     const select = selectorOf(ctx)
-    const { api, as } = await apiFor(ctx)
+    const api = await apiFor(ctx)
     let issue: LinearIssue | null
     try {
       issue = await api.issue({
@@ -480,7 +461,7 @@ export const linearIssues: ExtensionWatch = {
       // Everything else throws: a rate limit, a 500 and an outage are not "no
       // longer stands", and the start door turns a throw into a hold that says
       // the source could not be asked.
-      throw asLookFailed(err, team, as)
+      throw asLookFailed(err, team)
     }
     if (!issue) {
       // The filter asks for an open, labelled issue in this team, so an empty

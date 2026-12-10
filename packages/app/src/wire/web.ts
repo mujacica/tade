@@ -520,15 +520,12 @@ export class Away implements Subject {
       }),
       ...(this.deps.answersThere && { answersThere: this.deps.answersThere }),
       ...(this.deps.workThere && { workThere: this.deps.workThere }),
-      // The guided pages that connect GitHub, Slack and Linear (`web-connect.ts`):
-      // this machine's own door and an owner's, and the callbacks where each
-      // sends a browser — Linear's tokens handed to the window's holder.
+      // The guided page that connects GitHub (`web-connect.ts`): this
+      // machine's own door and an owner's, and the callbacks it sends a browser to.
       connecting: connectingFor({
         config: () => this.config(),
         settings: this.deps.settings,
-        heard: (source) => this.wire.live?.heardFrom(source) ?? { verified: null, refused: null },
         now: () => this.wire.now(),
-        ...(this.deps.linear && { linear: this.deps.linear }),
       }),
       // This machine's away view, for a tab of another machine's AWAY VIEW panel.
       awayThere: awayThereFrom({

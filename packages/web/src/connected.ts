@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   CONNECT_FIELDS,
@@ -55,24 +55,15 @@ import type { Route } from './routes.ts'
 // connect`, minted by Open or Copy on Settings › Intake, or handed to another
 // machine of the person's over its owner session (`connectHere`, `ticket`),
 // whose `tade remote connect` puts it on each press it carries. Without one,
-// another account here could replace the App or keep a signing secret or token
-// of its own choosing; with one, only somebody running as you can.
+// another account here could replace the App with one of its own choosing; with one, only somebody running as you can.
 //
-// **What a source's own page shows the person and hands over no other way** —
-// Slack's signing secret, its client's id and secret, or with no public name
-// its bot token; Linear's client id and its webhook's signing secret — is
-// pasted into the page and kept by its `keep` press: shape-checked here, per
-// source (`KEEP_SCHEMAS`), written by the window's one write path, never
-// answered back and never drawn again.
+// **No press here keeps anything pasted** (`keep`), and none installs with a
+// proof key: those were Slack's and Linear's, which a Tade Server connects
+// (design §16). A word still carries a verifier where one is minted with it,
+// for whoever installs that way.
 //
-// **Where a source installs with a proof key** (`CONNECT_FLOWS.pkce`, Linear),
-// the press mints a verifier beside its word and sends the source only its
-// digest; the verifier stays in this window's memory with the word, and the
-// code that comes back is exchanged with it. A code that leaked — a browser's
-// history, a proxy's log — is worth nothing without it.
-//
-// **The callbacks are on the public name** where there is one (GitHub and
-// Linear send the browser there, and Slack's must be public HTTPS), and
+// **The callbacks are on the public name** where there is one (GitHub sends
+// the browser there), and
 // nothing but the word answers them: one this machine minted at a press, for
 // the host it is answered at, within ten minutes, and burned at the first use
 // — before the code is exchanged, so a replay, a race and a failure all find
@@ -167,7 +158,7 @@ export interface ConnectWant {
 
 /** What a source sending the browser back after an install brought with it. */
 export interface ConnectReturn {
-  /** The code to exchange, where the source sends one (Slack's OAuth, Linear's); null where none came. */
+  /** The code to exchange, where the source sends one; null where none came. */
   code: string | null
   /** The source's own word for why it did not install, where it said one (`access_denied`). */
   error: string | null
@@ -210,8 +201,8 @@ export interface WebConnecting {
   made(source: ConnectSource, code: string): Promise<{ name: string } | { problem: string }>
   /**
    * The source said it was installed: whatever holds what the page reads,
-   * reads again — and where it sent a code (Slack, Linear), the code exchanged
-   * for the token and kept. Where it is installed now (a workspace), or why not.
+   * reads again — and where it sent a code, the code exchanged for the token
+   * and kept. Where it is installed now, or why not.
    */
   installed(
     source: ConnectSource,
@@ -219,7 +210,9 @@ export interface WebConnecting {
   ): Promise<{ where: string | null } | { problem: string }>
   /**
    * What the person pasted from the source's own page, kept through the one
-   * write path: the names of what was kept, or why nothing was.
+   * write path: the names of what was kept, or why nothing was. No route here
+   * asks it today (no source has a `keep` press); another machine's link
+   * still carries it.
    */
   keep(
     source: ConnectSource,
@@ -274,10 +267,6 @@ export async function carryConnect(
     if (!got.read) return answer(got.refusal)
     const press = route.press
     if (press === undefined) return answer(refuse('malformed'))
-    if (press === 'keep') {
-      const kept = await keptFrom(connecting, source, got.body)
-      return 'refusal' in kept ? json(kept.said, kept.refusal.status) : json(kept)
-    }
     const asked = PressSchema.safeParse(got.body)
     if (!asked.success) return answer(refuse('malformed'))
     const made = pressed(connecting, at, source, press, asked.data)
@@ -291,7 +280,7 @@ export async function carryConnect(
   if (minted === null) return html(res, 404, nothingPage())
   if (press === 'install') {
     // Where the browser came back to is where the code's exchange says it was
-    // sent, which Slack and Linear hold to the redirect the install was asked with.
+    // sent, which a source holds to the redirect the install was asked with.
     const home =
       at.publicName !== null && at.publicName.toLowerCase() === at.host.toLowerCase()
         ? `https://${at.publicName}`
@@ -317,24 +306,13 @@ export async function carryConnect(
   return html(res, 200, madePage({ name: kept.name, install }))
 }
 
-/**
- * A word for an install, for the host the source will send the browser back
- * to — with a proof key's verifier beside it where the source installs with
- * one (`CONNECT_FLOWS.pkce`), of which only the digest leaves this window.
- */
+/** A word for an install, for the host the source will send the browser back to. */
 function mintInstall(
   at: Pick<Connecting, 'states' | 'now'>,
   source: ConnectSource,
   host: string,
 ): { state: string; challenge: string | null } {
-  if (!CONNECT_FLOWS[source].pkce) {
-    return { state: at.states.mint({ source, press: 'install', host }, at.now), challenge: null }
-  }
-  // 32 random bytes are 43 characters of base64url: the verifier OAuth's
-  // proof key asks for, from its unreserved alphabet.
-  const verifier = randomBytes(32).toString('base64url')
-  const state = at.states.mint({ source, press: 'install', host, verifier }, at.now)
-  return { state, challenge: createHash('sha256').update(verifier).digest('base64url') }
+  return { state: at.states.mint({ source, press: 'install', host }, at.now), challenge: null }
 }
 
 /** What a press may carry: making an app under an organisation, and its name. Nothing else. */
@@ -349,131 +327,13 @@ export const PressSchema = z.strictObject({
     .optional(),
 })
 
-/** What Slack's `keep` may carry: see `KEEP_SCHEMAS`. */
-const SlackKeepSchema = z.strictObject({
-  signing_secret: z
-    .string()
-    .trim()
-    .regex(/^[A-Za-z0-9]{16,128}$/)
-    .optional(),
-  client_id: z
-    .string()
-    .trim()
-    .regex(/^\d{1,20}\.\d{1,20}$/)
-    .optional(),
-  client_secret: z
-    .string()
-    .trim()
-    .regex(/^[A-Za-z0-9]{16,128}$/)
-    .optional(),
-  token: z
-    .string()
-    .trim()
-    .regex(/^xoxb-[A-Za-z0-9-]{10,250}$/)
-    .optional(),
-}) satisfies z.ZodType<Partial<Record<ConnectFieldName, string>>>
-
-/** What Linear's `keep` may carry: see `KEEP_SCHEMAS`. Never a client secret, which it does not need. */
-const LinearKeepSchema = z.strictObject({
-  client_id: z
-    .string()
-    .trim()
-    .regex(/^[A-Za-z0-9]{16,128}$/)
-    .optional(),
-  signing_secret: z
-    .string()
-    .trim()
-    .regex(/^[A-Za-z0-9_-]{16,256}$/)
-    .optional(),
-}) satisfies z.ZodType<Partial<Record<ConnectFieldName, string>>>
-
-/**
- * What a `keep` press may carry, per source, each held to its shape here so a
- * paste into the wrong box is said before anything is written. Slack's signing
- * secret and client secret are letters and digits, its client id two numbers
- * with a dot, a bot token `xoxb-`; Linear's client id is letters and digits,
- * and its webhook's signing secret may carry Linear's own `_` and `-` — so a
- * `lin_…` key pasted as the client id is refused. Only these, and none of
- * them answered back; a source that hands its app over itself takes nothing.
- */
-export const KEEP_SCHEMAS: Readonly<
-  Record<ConnectSource, z.ZodType<Partial<Record<ConnectFieldName, string>>> | null>
-> = {
-  github: null,
-  slack: SlackKeepSchema,
-  linear: LinearKeepSchema,
-}
-
-/** What each box should have held, per source, said where a paste was not that. */
-const KEEP_SHAPES: Readonly<Record<ConnectSource, Partial<Record<ConnectFieldName, string>>>> = {
-  github: {},
-  slack: {
-    signing_secret: 'the Signing Secret is the letters and digits under App Credentials',
-    client_id: 'the Client ID is two numbers with a dot between, under App Credentials',
-    client_secret: 'the Client Secret is the letters and digits under App Credentials',
-    token: 'the Bot User OAuth Token starts xoxb-, on the app’s Install App page',
-  },
-  linear: {
-    client_id: 'the Client ID is the letters and digits on the app’s page in Linear’s API settings',
-    signing_secret: 'the webhook’s signing secret is on the same page, under Webhooks',
-  },
-}
-
-/**
- * One `keep` press: what was pasted, held to its shape and kept by the
- * window's one write path — or why not, naming the box. A box left empty is
- * left as it is; all of them empty keeps nothing and says so.
- */
-async function keptFrom(
-  connecting: WebConnecting,
-  source: ConnectSource,
-  body: unknown,
-): Promise<{ said: string } | { refusal: Refusal; said: { error: string; said: string } }> {
-  const no = (said: string) => {
-    const refusal = refuse('malformed')
-    return { refusal, said: { error: refusal.error, said } }
-  }
-  const schema = KEEP_SCHEMAS[source]
-  if (!CONNECT_FLOWS[source].presses.includes('keep') || schema === null) {
-    return no('there is nothing to keep here')
-  }
-  const read = schema.safeParse(dropEmpty(body))
-  if (!read.success) {
-    const box = read.error.issues[0]?.path[0]
-    const shape =
-      typeof box === 'string' && (CONNECT_FIELDS as readonly string[]).includes(box)
-        ? KEEP_SHAPES[source][box as ConnectFieldName]
-        : undefined
-    return no(
-      shape === undefined ? 'only what the page asks for may be kept' : `that is not it: ${shape}`,
-    )
-  }
-  const fields = read.data
-  if (Object.values(fields).every((one) => one === undefined)) return no('nothing was pasted')
-  const kept = await connecting.keep(source, fields)
-  if ('problem' in kept) return no(kept.problem)
-  return { said: `kept: ${kept.kept.join(', ')}` }
-}
-
-/** A body's empty boxes left out, so an untouched one is not a malformed one. */
-function dropEmpty(body: unknown): unknown {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return body
-  return Object.fromEntries(
-    Object.entries(body as Record<string, unknown>).filter(
-      ([, value]) => !(typeof value === 'string' && value.trim() === ''),
-    ),
-  )
-}
-
 /**
  * One press: a word minted for the host the source will send the browser back
  * to, and the form or address that carries it. **That host is this machine's
  * public name where it has one**; without one it is the door the press came
  * in at — `localhost:<port>`, which a browser here, or at the end of an
- * `ssh -L`, reaches and GitHub then cannot deliver to, so the app is made with
- * no webhook. A source that sends a browser back only to a public name
- * (`publicBack`, Slack) is refused that press without one, and a press nothing
- * comes back from (Slack's making) mints no word at all.
+ * `ssh -L`, reaches. The app is made with no webhook either way: a delivery is
+ * a Tade Server's (design §16). A press nothing comes back from mints no word.
  */
 export function pressed(
   connecting: WebConnecting,
@@ -486,16 +346,6 @@ export function pressed(
   const back = at.publicName ?? at.host
   const home = homeOf(at)
   const returns = flow.backs.includes(press === 'make' ? 'made' : 'installed')
-  if (press === 'install' && flow.publicBack && at.publicName === null) {
-    const refusal = refuse('no_such')
-    return {
-      refusal,
-      said: {
-        error: refusal.error,
-        said: 'this machine has no public name, so Slack cannot send the browser back to it: install the app from its own page and keep its token here',
-      },
-    }
-  }
   if (press === 'install') {
     const minted = mintInstall(at, source, back)
     const url = connecting.installUrl(source, minted.state, home, minted.challenge)
@@ -511,7 +361,7 @@ export function pressed(
   const state = returns ? at.states.mint({ source, press, host: back }, at.now) : ''
   const form = connecting.form(source, {
     home,
-    hook: at.publicName === null ? null : `${home}/hooks/${source}`,
+    hook: null,
     made: `${home}/connect/${source}/made`,
     installed: `${home}/connect/${source}/installed`,
     state,
@@ -587,12 +437,7 @@ export async function connectHere(
   return { body: { ...seen, publicName: at.publicName, form: made.form } }
 }
 
-/**
- * What an owner may ask: one source's page, and one press on it that opens a
- * browser. **Not `keep`**: what Slack's own page shows the person is pasted
- * into this machine's own page, never carried here from another machine's
- * window, which has nowhere to type it but a terminal it would echo in.
- */
+/** What an owner may ask: one source's page, and one press on it that opens a browser. */
 export const OwnerAskSchema = PressSchema.extend({
   source: z.enum(CONNECT_SOURCES),
   press: z.enum(['make', 'install']).optional(),
@@ -641,7 +486,6 @@ export const ConnectAnswerSchema = z.object({
   /** The form a press made: where the browser goes, and what it posts there. */
   form: z
     .object({
-      // Slack's carries the whole manifest in its query.
       url: z.string().max(8192),
       fields: z.record(z.string(), z.string().max(16_384)).optional(),
     })

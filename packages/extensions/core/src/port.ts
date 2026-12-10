@@ -1,4 +1,4 @@
-import type { ConnectSource, DeclaredReach, JudgeReplayScore } from '@tade/core'
+import type { DeclaredReach, JudgeReplayScore } from '@tade/core'
 import type { Hold, HoldRequest } from './hold.ts'
 import type { ExtensionWatch } from './watch.ts'
 
@@ -630,16 +630,6 @@ export interface ExtensionContext {
    * context made by hand for a test asks as the person, as it always did.
    */
   apps?(): readonly { host: string; id: string; key: string; slug?: string }[]
-  /**
-   * The access token of a source connected at `/connect` whose tokens run out
-   * — today the Linear app Connect Linear makes (`@tade/extension-intake`'s
-   * `linear-app.ts`) — refreshed where it is near its end by whoever holds the
-   * connection (the window), which keeps the refresh token that replaces
-   * itself. Null where none is connected or nothing here can refresh one (a
-   * command with no window); throws, in words, where the source refused it.
-   * Optional, so a context made by hand asks with its key, as it always did.
-   */
-  connected?(source: ConnectSource): Promise<string | null>
   fetch: typeof fetch
   /**
    * Run a program. Never throws: a failure is its code and what it said.

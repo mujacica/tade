@@ -4,7 +4,6 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readRuns } from '@tade/checks-core'
 import { ConfigSchema, mirrorDir, proposalsIn, recordsDir, type TaskId } from '@tade/core'
-import { LINEAR_APP, LINEAR_APP_IN } from '@tade/extension-intake'
 import { ExtensionHost } from '@tade/extensions-core'
 import { startFarEnd } from '@tade/remotes-core/far'
 import { makeScriptedLink, type ScriptedRemote } from '@tade/remotes-scripted'
@@ -15,7 +14,7 @@ import { recordConfigChanges } from '@tade/workbench/config-changes'
 import { awaitTask, requestTask } from '@tade/workbench/task-requests'
 import { taskFilePath } from '@tade/workbench/tasks'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
-import { parse, stringify } from 'yaml'
+import { stringify } from 'yaml'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { CI_WORKFLOW, ciWorkflow } from '../../../test/fixtures/workflow.ts'
 import {
@@ -28,7 +27,6 @@ import {
 } from '../src/heart.ts'
 import type { Entry, ThinkerEvent } from '../src/transcript.ts'
 import type { AppOptions } from '../src/wire/context.ts'
-import { LINEAR_CONNECTED_BY } from '../src/wire/linear-tokens.ts'
 import { COOKIE, DEVICE, freePort, paired } from './wire/away-harness.ts'
 import { SPAWNING_MS, until } from './wire/harness.ts'
 
@@ -498,56 +496,6 @@ describe('the heart, with no screen', () => {
       'the queue started it',
       () => client.runs().some((run) => run.task === 'app/hello'),
       SPAWNING_MS,
-    )
-  })
-
-  // What Connect Linear hands over (`/connect`, `web-connect.ts`) is held by
-  // the heart: a Linear source reads with that token rather than only with
-  // LINEAR_API_KEY, and the refresh token is written through the one door and
-  // taken by everything that holds the config — with no screen.
-  it('reads a Linear source with the token Connect Linear handed over, and keeps its refresh token', async () => {
-    const extensions = await ExtensionHost.load({
-      builtin: [
-        {
-          name: 'tracker',
-          title: 'Tracker',
-          description: 'Reads Linear.',
-          tools: [
-            {
-              name: 'tracker_token',
-              description: 'The Linear token it would read with.',
-              parameters: { type: 'object', properties: {} },
-              for: ['orchestrator'],
-              run: async (_input, ctx) => ({ text: String(await ctx.connected?.('linear')) }),
-            },
-          ],
-        },
-      ],
-      config: { extensions: {}, projects: { app: { root: repo.root } } },
-      home,
-      env: {},
-    })
-    const running = await alone({ extensions })
-    const asked = () => extensions.call('tracker_token', {}, { caller: { kind: 'orchestrator' } })
-    expect((await asked()).text).toBe('null')
-    expect(
-      await running.linear.took({ access: 'lin_oauth', refresh: 'lin_refresh', expiresIn: 86_400 }),
-    ).toBeNull()
-    expect((await asked()).text).toBe('lin_oauth')
-    const kept = parse(readFileSync(join(home, 'config.yaml'), 'utf8'))
-    expect(kept.extensions[LINEAR_APP_IN][LINEAR_APP.refresh.key]).toBe('lin_refresh')
-    expect(running.wire.opts.config.extensions[LINEAR_APP_IN]?.[LINEAR_APP.refresh.key]).toBe(
-      'lin_refresh',
-    )
-    expect(client.config.extensions[LINEAR_APP_IN]?.[LINEAR_APP.refresh.key]).toBe('lin_refresh')
-    // Written down as `set`, never as itself — after the write, which it never holds up.
-    await until('the change written down', async () =>
-      (await client.events({ types: ['config_changed'] })).some(
-        ({ detail }) =>
-          detail.path === `extensions.${LINEAR_APP_IN}.${LINEAR_APP.refresh.key}` &&
-          detail.now === 'set' &&
-          detail.by === LINEAR_CONNECTED_BY,
-      ),
     )
   })
 

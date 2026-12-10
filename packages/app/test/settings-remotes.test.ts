@@ -608,8 +608,9 @@ describe('Settings › Remotes', () => {
           ...vpsMachine().detail,
           connects: [
             {
-              source: 'slack' as const,
-              title: 'Slack',
+              // A pasted step, as an older Tade there may still draw one.
+              source: 'github' as const,
+              title: 'GitHub',
               said: null,
               looking: false,
               seen: {

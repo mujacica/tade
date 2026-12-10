@@ -6,7 +6,6 @@ import type { FleetDuties } from './duties.ts'
 import type { FleetFeeds } from './feeds.ts'
 import type { HubWords } from './hub-words.ts'
 import type { Inventories } from './inventory.ts'
-import type { LinearTokens } from './linear-tokens.ts'
 import type { MachinesSeen } from './machines-seen.ts'
 import type { WaitingThere } from './notes-shared.ts'
 import type { ProjectionsHeld } from './projection-shared.ts'
@@ -190,10 +189,4 @@ export interface AwayDeps {
    * `404` of a path nobody wired.
    */
   side?: SideDeps
-  /**
-   * The Linear app's tokens as the window holds them (`linear-tokens.ts`), for
-   * connecting Linear to hand a new one to. Absent, the connect page holds one
-   * of its own, which nothing else reads with.
-   */
-  linear?: LinearTokens
 }

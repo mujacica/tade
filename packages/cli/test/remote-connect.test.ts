@@ -17,9 +17,8 @@ import {
 
 // `tade remote connect`: a remote's own pages that connect a source, served
 // here and opened in this machine's browser until ctrl+c — against a far end
-// that is a real away view, reached by the scripted link — because Settings ›
-// Remotes sends the person there for what Slack's own page shows them, which
-// is never carried from here.
+// that is a real away view, reached by the scripted link — for a machine with
+// no public name, whose own door is where GitHub sends the browser back.
 
 const makeScriptedLink = REMOTE_LINKS.scripted as unknown as (
   options: LinkOptions & {
@@ -27,28 +26,21 @@ const makeScriptedLink = REMOTE_LINKS.scripted as unknown as (
   },
 ) => RemoteLink
 
-/** That machine's window, knowing only Slack's page, with its signing secret to keep. */
-const slack: WebConnecting = {
+/** That machine's window, knowing GitHub's page with an App to make. */
+const github: WebConnecting = {
   page: async (source) => ({
     page: {
       source,
       title: CONNECT_TITLES[source],
-      steps:
-        source === 'slack'
-          ? [
-              {
-                id: 'keep',
-                title: 'Give this machine its signing secret',
-                done: false,
-                said: 'from the app’s Basic Information',
-                press: {
-                  act: 'keep',
-                  label: 'Keep it',
-                  fields: [{ name: 'signing_secret', label: 'Signing Secret', secret: true }],
-                },
-              },
-            ]
-          : [],
+      steps: [
+        {
+          id: 'make',
+          title: 'Make a GitHub App',
+          done: false,
+          said: 'one App in your account',
+          press: { act: 'make', label: 'Make it on GitHub' },
+        },
+      ],
       writes: 'It writes nothing.',
     },
     asks: [],
@@ -58,7 +50,7 @@ const slack: WebConnecting = {
   installUrl: () => null,
   made: async () => ({ problem: 'nothing is made here' }),
   installed: async () => ({ problem: 'nothing is installed here' }),
-  keep: async () => ({ kept: ['the signing secret'] }),
+  keep: async () => ({ problem: 'nothing is kept here' }),
 }
 
 describe('tade remote connect', () => {
@@ -118,7 +110,7 @@ describe('tade remote connect', () => {
   beforeEach(async () => {
     home = tmp('tade-remote-connect-')
     far = await startFarEnd()
-    far.connecting = slack
+    far.connecting = github
     out = []
     err = []
     exit = 0
@@ -143,7 +135,7 @@ describe('tade remote connect', () => {
     expect(err).toContain(PAGES_ARE_OPEN_HERE)
     const page = await fetch(url)
     expect(page.status).toBe(200)
-    expect(await page.text()).toContain('Signing Secret')
+    expect(await page.text()).toContain('Make a GitHub App')
     end()
     await running
     expect(exit).toBe(0)
