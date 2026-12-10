@@ -1,15 +1,6 @@
 import type { Finished } from './done.ts'
 import { type EventType, type TadeEvent, typeNow } from './events.ts'
-import {
-  type Fleet,
-  followWait,
-  thereSays,
-  type WaitThere,
-  waitsAcross,
-  waitsElsewhere,
-  waitThere,
-  waitThereProblem,
-} from './fleet-waits.ts'
+import { heldElsewhere, waitsElsewhere, waitThereProblem } from './fleet-waits.ts'
 import { linesOf, linesTyped, ownOf } from './lines-index.ts'
 import type { DoneRule, StartCondition, TaskState } from './model.ts'
 import { approvedFrom, type Triage } from './produces.ts'
@@ -58,13 +49,6 @@ export interface QueueFacts {
    * list: with no look, the last hold written stands until it is answered.
    */
   reality?: ReadonlyMap<string, Reality>
-  /**
-   * The person's other machines, out of the copies of their journals kept
-   * here (`fleet-waits.ts`): what a wait on `vps:api/migrate` is settled by,
-   * and what a wait on a task that moved away from here follows. Absent, every
-   * such wait holds — which is what evidence that was never read must do.
-   */
-  elsewhere?: Fleet
 }
 
 /**
@@ -171,8 +155,6 @@ export type QueueState =
       kind: 'waiting'
       on: string[]
       approval?: string[]
-      /** Those of `on` that wait on another machine: where each stands, and when it was last heard. */
-      there?: WaitThere[]
     }
   /** Someone has to decide: what it waits on failed, stopped or went, or it could not start. */
   | {
@@ -509,41 +491,18 @@ function stateOf(item: Queued, given: QueueFacts, tree: boolean): QueueState {
   if (choices.anyway) return { kind: 'ready' }
   const on: string[] = []
   const approval: string[] = []
-  const there: WaitThere[] = []
   // An approval wait waits on the person as well as on the work: finished and
   // approved, in either order, and neither stands in for the other.
   const approved: ReadonlyMap<string, Triage> | null = item.start.after.some((dep) => dep.approved)
     ? approvedFrom(facts.events)
     : null
   for (const dep of item.start.after) {
-    // A task here that finished needs nothing followed; anything else may have
-    // moved, or be on another machine, and is read where it is now.
-    const followed =
-      !waitsElsewhere(dep.task) && facts.finished.has(dep.task)
-        ? ({ kind: 'here', task: dep.task } as const)
-        : followWait(dep.task, facts.elsewhere, facts.events)
-    if (followed.kind !== 'here') {
-      // Only that machine's own `task_done` releases it, and only its own
-      // removal holds it: a seq there orders nothing here, so no answer given
-      // here since can be weighed against it.
-      const finished = followed.kind === 'there' && followed.finished
-      const unapproved =
-        dep.approved === true &&
-        !(followed.kind === 'there' && approvedFrom(followed.machine.lines).has(followed.task))
-      if (finished && !unapproved) continue
-      if (followed.kind === 'there' && followed.removed) {
-        return {
-          kind: 'held',
-          on: dep.task,
-          because: `${dep.task} was removed on ${followed.machine.called ?? followed.machine.name} before it finished`,
-        }
-      }
-      on.push(dep.task)
-      if (unapproved) approval.push(dep.task)
-      there.push(waitThere(dep.task, followed, facts.now))
-      continue
+    // On another machine, written while its journal was kept here: nothing
+    // here can see it finish, so it holds, and says so (`heldElsewhere`).
+    if (waitsElsewhere(dep.task)) {
+      return { kind: 'held', on: dep.task, because: heldElsewhere(dep.task) }
     }
-    const task = followed.task
+    const task = dep.task
     const finished = facts.finished.has(task)
     const unapproved = dep.approved === true && !approved?.has(task)
     if (finished && !unapproved) continue
@@ -559,7 +518,6 @@ function stateOf(item: Queued, given: QueueFacts, tree: boolean): QueueState {
       kind: 'waiting',
       on,
       ...(approval.length > 0 ? { approval } : {}),
-      ...(there.length > 0 ? { there } : {}),
     }
   }
   const at = item.start.at ? Date.parse(item.start.at) : Number.NaN
@@ -778,26 +736,15 @@ export function checkWaits(req: {
   waits: (task: string) => readonly string[]
   /** Whether a task says it produces a document; unsaid, nothing is refused for it. */
   produces?: (task: string) => boolean
-  /**
-   * The person's other machines, for a wait on one (`vps:api/migrate`); unsaid,
-   * such a wait is refused. Said, the loop check walks their queued work's
-   * waits too, as the copies of their journals kept here say them.
-   */
-  elsewhere?: Fleet
-  /** This machine's own `task_moved` and `task_taken` lines, so a wait that walks there follows a move back. */
-  moves?: readonly TadeEvent[]
 }): WaitsCheck {
   const problems: string[] = []
   const here = req.task.split('/')[0] ?? req.task
   const added: Wait[] = []
   for (const dep of req.after) {
     const said = dep.task.trim()
-    if (waitsElsewhere(said)) {
-      const problem = waitThereProblem(req.task, said, req.elsewhere, dep.approved === true)
-      if (problem) problems.push(problem)
-      else if (!added.some((one) => one.task === said)) {
-        added.push({ task: said, why: dep.why.trim(), ...(dep.approved ? { approved: true } : {}) })
-      }
+    const elsewhere = waitThereProblem(req.task, said)
+    if (elsewhere) {
+      problems.push(elsewhere)
       continue
     }
     const task = said.includes('/') ? said : `${here}/${said}`
@@ -827,9 +774,8 @@ export function checkWaits(req: {
   const after = [...kept, ...added]
   // From each new wait, whether its own waits lead back here. Only what is
   // added can close a loop: what it already waited on was checked when it was
-  // written, and taking a wait away never makes one. A loop may go round
-  // through other machines: A here waiting on vps:B while vps's B waits on A.
-  const waits = req.elsewhere ? waitsAcross(req.elsewhere, req.moves ?? [], req.waits) : req.waits
+  // written, and taking a wait away never makes one.
+  const waits = req.waits
   for (const dep of added) {
     const through = pathTo(dep.task, req.task, waits)
     if (!through) continue
@@ -984,12 +930,8 @@ export function approvalSays(approval: readonly string[] | undefined): string {
 /** Where queued work stands, in a few words. */
 export function describeQueueState(state: QueueState, clock: (at: number) => string): string {
   switch (state.kind) {
-    case 'waiting': {
-      const there = (state.there ?? []).map((one) => thereSays(one, clock))
-      return `after ${joined(state.on)}${approvalSays(state.approval)}${
-        there.length > 0 ? ` (${there.join('; ')})` : ''
-      }`
-    }
+    case 'waiting':
+      return `after ${joined(state.on)}${approvalSays(state.approval)}`
     case 'held':
       return `held: ${state.because}`
     case 'scheduled':

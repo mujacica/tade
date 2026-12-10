@@ -31,11 +31,10 @@ export const TaskId = z.string().regex(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9._-]
 export type TaskId = z.infer<typeof TaskId>
 
 /**
- * What queued work may wait on: a task here, `<project>/<task>`, or one on
- * another of the person's machines, `<machine>:<project>/<task>` — the machine
- * as this one calls it (`remotes.<name>`) or as it calls itself (the label its
- * journal is kept under, `feeds.ts`). Released only by that machine's own
- * `task_done`, seen in the copy of its journal kept here (`followWait`).
+ * What queued work may wait on: a task here, `<project>/<task>`. One on another
+ * machine, `<machine>:<project>/<task>`, was written while machine links kept
+ * that machine's journal here, and is still read: it holds, said as a wait
+ * nothing here can see finish (`heldElsewhere`), and a new one is refused.
  */
 export const WaitId = z
   .string()
@@ -84,8 +83,7 @@ export const DONE_RULE_MEANS: Readonly<Record<DoneRule, string>> = {
  */
 export const StartCondition = z.object({
   /**
-   * The tasks it waits on, each with why, here or on another machine
-   * (`WaitId`): it starts once every one has finished — and, for one marked
+   * The tasks it waits on, each with why (`WaitId`): it starts once every one has finished — and, for one marked
    * `approved`, once the person has approved the document it produced too
    * (`approvedFrom`): plan, you approve, build.
    */

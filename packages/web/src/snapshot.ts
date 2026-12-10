@@ -120,9 +120,6 @@ function queueStateOf(state: QueueStateIn): QueueStateOut {
         kind: 'waiting',
         on: [...state.on],
         ...(state.approval && state.approval.length > 0 ? { approval: [...state.approval] } : {}),
-        ...(state.there && state.there.length > 0
-          ? { there: state.there.map((one) => ({ ...one, heardAt: ISO_OR(one.heardAt) })) }
-          : {}),
       }
     case 'held':
       return {

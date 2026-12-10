@@ -111,23 +111,6 @@ describe('a project’s queue', () => {
         task: 'app/approve',
         state: { kind: 'waiting', on: ['app/plan'], approval: ['app/plan'] },
       },
-      {
-        task: 'app/far',
-        state: {
-          kind: 'waiting',
-          on: ['vps:app/x'],
-          there: [
-            {
-              on: 'vps:app/x',
-              machine: 'vps',
-              task: 'app/x',
-              heardAt: null,
-              silentDays: 4,
-              why: null,
-            },
-          ],
-        },
-      },
       { task: 'app/later', state: { kind: 'scheduled', at: NOW + 26 * 3_600_000 } },
       {
         task: 'app/held',
@@ -139,7 +122,6 @@ describe('a project’s queue', () => {
     expect(why(view, 'wait')).toBe('Waits for go and other to finish')
     expect(why(view, 'approve')).toBe('Waits for you to approve what plan wrote')
     expect(view.items.find((one) => one.row.name === 'approve')?.you).toBe(true)
-    expect(why(view, 'far')).toContain('vps has not been heard from in 4 days')
     expect(why(view, 'later')).toMatch(/^Starts at \d\d:\d\d on \w+ \d+ \w+$/)
     expect(why(view, 'held')).toBe('Tade holds it: app/go failed')
     expect(why(view, 'mine')).toBe('Held: it starts only once you put it back')

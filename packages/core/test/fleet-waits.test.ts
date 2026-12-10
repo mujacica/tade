@@ -1,15 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Finished } from '../src/done.ts'
 import type { EventType, TadeEvent } from '../src/events.ts'
-import {
-  type Fleet,
-  type FleetMachine,
-  followWait,
-  parseWait,
-  SILENT_DAYS,
-  thereSays,
-  waitThereProblem,
-} from '../src/fleet-waits.ts'
+import { heldElsewhere, parseWait, waitsElsewhere } from '../src/fleet-waits.ts'
 import type { StartCondition } from '../src/model.ts'
 import { checkPlan, type Plan } from '../src/plan.ts'
 import {
@@ -21,8 +13,11 @@ import {
   readyToStart,
 } from '../src/queue.ts'
 
+// A wait on a task of another machine, written while machine links kept that
+// machine's journal here (`fleet-waits.ts`). None is kept any more: one written
+// before is read and said, and holds; a new one is refused.
+
 const NOW = Date.parse('2026-11-22T14:00:00Z')
-const DAY = 86_400_000
 
 let seq = 0
 function line(
@@ -43,10 +38,6 @@ function line(
   }
 }
 
-function machine(name: string, lines: TadeEvent[], over: Partial<FleetMachine> = {}): FleetMachine {
-  return { name, heardAt: NOW - 60_000, lines, ...over }
-}
-
 function queued(task: string, start: Partial<StartCondition> = {}): Queued {
   return {
     task,
@@ -56,12 +47,7 @@ function queued(task: string, start: Partial<StartCondition> = {}): Queued {
   }
 }
 
-function facts(over: {
-  finished?: string[]
-  events?: TadeEvent[]
-  elsewhere?: Fleet
-  tasks?: string[]
-}): QueueFacts {
+function facts(over: { finished?: string[]; events?: TadeEvent[]; tasks?: string[] }): QueueFacts {
   const finished = new Map<string, Finished>()
   for (const task of over.finished ?? []) finished.set(task, { at: '', by: 'agent', summary: '' })
   return {
@@ -71,177 +57,36 @@ function facts(over: {
     finished,
     events: over.events ?? [],
     now: NOW,
-    ...(over.elsewhere ? { elsewhere: over.elsewhere } : {}),
   }
 }
 
 const clock = (at: number) => new Date(at).toISOString().slice(11, 16)
 
-/** B on the Mac waits on A on vps — the test the phase is defined by. */
+/** B here, written to wait on A on vps while vps's journal was kept here. */
 const b = queued('api/b', { after: [{ task: 'vps:api/a', why: 'it needs the migration' }] })
 
-describe('a wait on another machine', () => {
+describe('a wait on another machine, written before', () => {
   it('reads a machine-qualified id, and a bare one as this machine’s', () => {
     expect(parseWait('vps:api/a')).toEqual({ machine: 'vps', task: 'api/a' })
     expect(parseWait('api/a')).toEqual({ machine: null, task: 'api/a' })
     expect(parseWait('ipax.local:api/a')).toEqual({ machine: 'ipax.local', task: 'api/a' })
+    expect(waitsElsewhere('vps:api/a')).toBe(true)
+    expect(waitsElsewhere('api/a')).toBe(false)
   })
 
-  it('holds while the link is down and nothing of vps is kept, and never starts', () => {
+  it('holds, and says why in words a person can act on — never starts and never drops it', () => {
     const state = queueStateOf(b, facts({}))
-    expect(state.kind).toBe('waiting')
-    expect(readyToStart([b], facts({}), new Map())).toEqual([])
-    if (state.kind !== 'waiting') throw new Error('not waiting')
-    expect(state.there?.[0]?.why).toBe("no other machine's journal is kept here")
-  })
-
-  it('holds while the copy of vps’s journal has no task_done, and says when vps was last heard', () => {
-    const vps = machine('ipax', [line('task_created', 'api/a')], {
-      called: 'vps',
-      heardAt: Date.parse('2026-11-22T14:02:00Z') - DAY / 24,
-    })
-    const given = facts({ elsewhere: { self: 'mac', machines: [vps] } })
-    const state = queueStateOf(b, given)
-    expect(state.kind).toBe('waiting')
+    expect(state).toEqual({ kind: 'held', on: 'vps:api/a', because: heldElsewhere('vps:api/a') })
     expect(describeQueueState(state, clock)).toBe(
-      'after vps:api/a (vps:api/a: vps last heard 13:02)',
+      'held: vps:api/a is a task on vps, which nothing here can see finish: change what it waits on, or start it anyway',
     )
+    expect(readyToStart([b], facts({}), new Map())).toEqual([])
   })
 
-  it('starts on the look after A’s task_done reaches the copy', () => {
-    const vps = machine('ipax', [line('task_created', 'api/a'), line('task_done', 'api/a')], {
-      called: 'vps',
-    })
-    const given = facts({ elsewhere: { self: 'mac', machines: [vps] } })
-    expect(queueStateOf(b, given)).toEqual({ kind: 'ready' })
-    expect(readyToStart([b], given, new Map())).toEqual(['api/b'])
-  })
-
-  it('finds a machine by what it calls itself as well as by its name here', () => {
-    const vps = machine('ipax', [line('task_created', 'api/a'), line('task_done', 'api/a')], {
-      called: 'vps',
-    })
-    const byLabel = queued('api/b', { after: [{ task: 'ipax:api/a', why: '' }] })
-    expect(queueStateOf(byLabel, facts({ elsewhere: { self: 'mac', machines: [vps] } }))).toEqual({
-      kind: 'ready',
-    })
-  })
-
-  it('a task_done somewhere else, or a seq that happens to match, releases nothing', () => {
-    const vps = machine('ipax', [line('task_created', 'api/a')], { called: 'vps' })
-    const other = machine('vps2', [line('task_done', 'api/a')])
-    const given = facts({
-      elsewhere: { self: 'mac', machines: [vps, other] },
-      finished: ['api/a'],
-      events: [line('task_done', 'api/a')],
-    })
-    expect(queueStateOf(b, given).kind).toBe('waiting')
-  })
-
-  it('follows A moved from vps to vps2 mid-wait, and is released by vps2’s task_done', () => {
-    const vps = machine(
-      'ipax',
-      [
-        line('task_created', 'api/a'),
-        line('task_moved', 'api/a', { to: 'vps2', as: 'shop/a', how: 'queued' }),
-        line('task_removed', 'api/a'),
-      ],
-      { called: 'vps' },
-    )
-    const taken = line('task_taken', 'shop/a', { from: 'ipax', was: 'api/a' })
-    const before = machine('box2', [taken])
-    const midway = facts({ elsewhere: { self: 'mac', machines: [vps, before] } })
-    const waiting = queueStateOf(b, midway)
-    // Removed on vps once it moved, which is not trouble: it went on.
-    expect(waiting.kind).toBe('waiting')
-    if (waiting.kind !== 'waiting') throw new Error('not waiting')
-    expect(waiting.there?.[0]).toMatchObject({ machine: 'box2', task: 'shop/a' })
-    const after = machine('box2', [taken, line('task_done', 'shop/a')])
-    expect(queueStateOf(b, facts({ elsewhere: { self: 'mac', machines: [vps, after] } }))).toEqual({
-      kind: 'ready',
-    })
-  })
-
-  it('holds until both halves of a move are seen', () => {
-    const vps = machine(
-      'ipax',
-      [
-        line('task_created', 'api/a'),
-        line('task_moved', 'api/a', { to: 'vps2', as: 'api/a', how: 'queued' }),
-      ],
-      { called: 'vps' },
-    )
-    const state = queueStateOf(b, facts({ elsewhere: { self: 'mac', machines: [vps] } }))
-    expect(state.kind).toBe('waiting')
-    if (state.kind !== 'waiting') throw new Error('not waiting')
-    expect(state.there?.[0]?.why).toContain('no journal here shows it taken yet')
-  })
-
-  it('follows a task of this machine’s that moved away, which used to be refused', () => {
-    const local = queued('api/b', { after: [{ task: 'api/a', why: '' }] })
-    const moved = line('task_moved', 'api/a', { to: 'vps', as: 'api/a', how: 'queued' })
-    const removed = line('task_removed', 'api/a')
-    const taken = line('task_taken', 'api/a', { from: 'mac', was: 'api/a' })
-    const vps = machine('ipax', [taken], { called: 'vps' })
-    // Its task file is gone here: without the move followed this read as removed.
-    const holding = facts({ events: [moved, removed], elsewhere: { self: 'mac', machines: [vps] } })
-    expect(queueStateOf(local, holding).kind).toBe('waiting')
-    const done = machine('ipax', [taken, line('task_done', 'api/a')], { called: 'vps' })
-    expect(
-      queueStateOf(
-        local,
-        facts({ events: [moved, removed], elsewhere: { self: 'mac', machines: [done] } }),
-      ),
-    ).toEqual({ kind: 'ready' })
-  })
-
-  it('follows a task that came back here, and reads it from this machine’s own lines', () => {
-    const vps = machine(
-      'ipax',
-      [
-        line('task_taken', 'api/a', { from: 'mac', was: 'api/a' }),
-        line('task_moved', 'api/a', { to: 'mac', as: 'api/a-2', how: 'queued' }),
-      ],
-      { called: 'vps' },
-    )
-    const back = line('task_taken', 'api/a-2', { from: 'ipax', was: 'api/a' })
-    expect(followWait('vps:api/a', { self: 'mac', machines: [vps] }, [back])).toEqual({
-      kind: 'here',
-      task: 'api/a-2',
-    })
-  })
-
-  it('a wait naming this machine is a wait here', () => {
-    const own = queued('api/b', { after: [{ task: 'mac:api/a', why: '' }] })
-    expect(
-      queueStateOf(own, facts({ finished: ['api/a'], elsewhere: { self: 'mac', machines: [] } })),
-    ).toEqual({ kind: 'ready' })
-  })
-
-  it('is held, never released, when the task was removed there before it finished', () => {
-    const vps = machine('ipax', [line('task_created', 'api/a'), line('task_removed', 'api/a')], {
-      called: 'vps',
-    })
-    expect(queueStateOf(b, facts({ elsewhere: { self: 'mac', machines: [vps] } }))).toEqual({
-      kind: 'held',
-      on: 'vps:api/a',
-      because: 'vps:api/a was removed on vps before it finished',
-    })
-  })
-
-  it(`says a machine silent for ${SILENT_DAYS} days or more, and offers the wait to be dropped — never drops it`, () => {
-    const vps = machine('ipax', [line('task_created', 'api/a')], {
-      called: 'vps',
-      heardAt: NOW - 3 * DAY - 1000,
-    })
-    const state = queueStateOf(b, facts({ elsewhere: { self: 'mac', machines: [vps] } }))
-    expect(state.kind).toBe('waiting')
-    if (state.kind !== 'waiting') throw new Error('not waiting')
-    const [one] = state.there ?? []
-    expect(one?.silentDays).toBe(3)
-    expect(thereSays(one as NonNullable<typeof one>, clock)).toBe(
-      'vps:api/a: vps not heard from in 3 days — the wait can be dropped, by you',
-    )
+  it('holds even beside a finished task of the same name here, or a task_done that names it', () => {
+    const done = line('task_done', 'vps:api/a')
+    const state = queueStateOf(b, facts({ finished: ['api/a'], events: [done] }))
+    expect(state.kind).toBe('held')
   })
 
   it('a start anyway goes past it, as with any wait', () => {
@@ -251,156 +96,32 @@ describe('a wait on another machine', () => {
 })
 
 describe('writing a wait on another machine', () => {
-  const vps = machine('ipax', [line('task_created', 'api/a')], { called: 'vps' })
-  const fleet: Fleet = { self: 'mac', machines: [vps] }
   const base = {
     task: 'api/b',
     current: [],
     replace: false,
-    tasks: new Set(['api/b']),
+    tasks: new Set(['api/b', 'api/a']),
     waits: () => [],
   }
 
-  it('takes a task that machine’s journal made', () => {
-    expect(
-      checkWaits({ ...base, after: [{ task: 'vps:api/a', why: 'w' }], elsewhere: fleet }),
-    ).toEqual({ ok: true, after: [{ task: 'vps:api/a', why: 'w' }] })
-  })
-
-  it('refuses a machine whose journal is not kept here, a task it never made, a bare name, and an approval', () => {
-    const check = checkWaits({
-      ...base,
-      after: [
-        { task: 'nas:api/a', why: '' },
-        { task: 'vps:api/nope', why: '' },
-        { task: 'vps:a', why: '' },
-        { task: 'vps:api/a', why: '', approved: true },
-      ],
-      elsewhere: fleet,
-    })
-    expect(check.ok).toBe(false)
-    if (check.ok) throw new Error('took it')
-    expect(check.problems).toEqual([
-      'api/b cannot wait on nas:api/a: no machine called nas has its journal kept here (the ones kept are vps)',
-      "api/b cannot wait on vps:api/nope: vps's journal here has no task called api/nope",
-      'api/b cannot wait on vps:a: say which project on vps, as vps:<project>/a',
-      "api/b cannot wait for vps:api/a's document to be approved: a document is approved on the machine that holds it, so wait for vps:api/a to finish instead",
-    ])
-  })
-
-  it('refuses a loop that goes round through another machine, whichever side it is closed from', () => {
-    // vps's api/a was made waiting on this machine's api/b, by this machine's own name.
-    const looped: Fleet = {
-      self: 'mac',
-      machines: [
-        machine('ipax', [line('task_created', 'api/a', { after: ['mac:api/b'] })], {
-          called: 'vps',
-        }),
-      ],
+  it('is refused, a bare name, an approval and a wait for a document alike', () => {
+    for (const after of [
+      { task: 'vps:api/a', why: 'w' },
+      { task: 'vps:a', why: 'w' },
+      { task: 'vps:api/a', why: 'w', approved: true },
+    ]) {
+      const check = checkWaits({ ...base, after: [after] })
+      expect(check.ok, after.task).toBe(false)
+      if (check.ok) throw new Error('took it')
+      expect(check.problems[0]).toContain('it names another machine')
     }
-    expect(
-      checkWaits({ ...base, after: [{ task: 'vps:api/a', why: 'w' }], elsewhere: looped }),
-    ).toEqual({
-      ok: false,
-      problems: [
-        'api/b cannot wait on vps:api/a: vps:api/a already waits on api/b, so neither could start',
-      ],
-    })
-    // Closed by a wait on work here, which waits on vps's in turn, rewritten there since.
-    const rewritten: Fleet = {
-      self: 'mac',
-      machines: [
-        machine(
-          'ipax',
-          [
-            line('task_created', 'api/a'),
-            line('queue_changed', 'api/a', {
-              change: 'after',
-              after: [{ task: 'mac:api/b', why: 'its schema' }],
-            }),
-          ],
-          { called: 'vps' },
-        ),
-      ],
-    }
-    expect(
-      checkWaits({
-        ...base,
-        after: [{ task: 'api/c', why: 'w' }],
-        tasks: new Set(['api/b', 'api/c']),
-        waits: (task) => (task === 'api/c' ? ['vps:api/a'] : []),
-        elsewhere: rewritten,
-      }),
-    ).toEqual({
-      ok: false,
-      problems: [
-        'api/b cannot wait on api/c: api/c already waits on api/b through ipax:api/a, so none of them could start',
-      ],
-    })
   })
 
-  it('refuses a loop through a wait that names this machine by the other machine’s own name for it', () => {
-    // vps links here as `laptop`, which this machine is not called anywhere else.
-    const named = (calls?: string): Fleet => ({
-      self: 'mac',
-      machines: [
-        machine('ipax', [line('task_created', 'api/a', { after: ['laptop:api/b'] })], {
-          called: 'vps',
-          ...(calls === undefined ? {} : { calls }),
-        }),
-      ],
+  it('takes a wait on this machine’s own task as it always did', () => {
+    expect(checkWaits({ ...base, after: [{ task: 'api/a', why: 'w' }] })).toEqual({
+      ok: true,
+      after: [{ task: 'api/a', why: 'w' }],
     })
-    expect(
-      checkWaits({ ...base, after: [{ task: 'vps:api/a', why: 'w' }], elsewhere: named('Laptop') }),
-    ).toEqual({
-      ok: false,
-      problems: [
-        'api/b cannot wait on vps:api/a: vps:api/a already waits on api/b, so neither could start',
-      ],
-    })
-    // Before vps has dialled and said it, the walk ends there: a loop missed, never a wait refused.
-    expect(
-      checkWaits({ ...base, after: [{ task: 'vps:api/a', why: 'w' }], elsewhere: named() }).ok,
-    ).toBe(true)
-    // Its name for this machine is its own: written here, `laptop` is no machine.
-    expect(waitThereProblem('api/b', 'laptop:api/a', named('laptop'), false)).toBe(
-      'api/b cannot wait on laptop:api/a: no machine called laptop has its journal kept here (the ones kept are vps)',
-    )
-  })
-
-  it('walks no wait of work there that has started, and reads a bare name there as its own', () => {
-    const started: Fleet = {
-      self: 'mac',
-      machines: [
-        machine(
-          'ipax',
-          [
-            line('task_created', 'api/a', { after: ['mac:api/b'] }),
-            line('queue_started', 'api/a', { after: ['mac:api/b'] }),
-          ],
-          { called: 'vps' },
-        ),
-      ],
-    }
-    expect(
-      checkWaits({ ...base, after: [{ task: 'vps:api/a', why: 'w' }], elsewhere: started }).ok,
-    ).toBe(true)
-    // `api/b` written on vps is vps's own api/b, not this machine's.
-    const bare: Fleet = {
-      self: 'mac',
-      machines: [
-        machine('ipax', [line('task_created', 'api/a', { after: ['api/b'] })], { called: 'vps' }),
-      ],
-    }
-    expect(
-      checkWaits({ ...base, after: [{ task: 'vps:api/a', why: 'w' }], elsewhere: bare }).ok,
-    ).toBe(true)
-  })
-
-  it('refuses one with no other machine kept at all', () => {
-    expect(waitThereProblem('api/b', 'vps:api/a', undefined, false)).toBe(
-      'api/b cannot wait on vps:api/a: no machine called vps has its journal kept here',
-    )
   })
 })
 
@@ -429,7 +150,7 @@ describe('a plan naming a machine', () => {
     expect(check.problems).toEqual(
       expect.arrayContaining([
         'a is for nas, and work runs on this machine only: leave its machine unsaid',
-        'b cannot wait on vps:api/x: no machine called vps has its journal kept here',
+        "b cannot wait on vps:api/x: it names another machine, and nothing here can see another machine's work — wait only on one tade_queue or tade_status lists",
       ]),
     )
   })

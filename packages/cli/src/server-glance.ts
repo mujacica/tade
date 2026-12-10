@@ -71,18 +71,6 @@ function stateOf(state: QueueRow['state']): QueueStateNow {
         ...(state.approval
           ? { approval: state.approval.slice(0, 16).map((one) => cut(one, 300)) }
           : {}),
-        ...(state.there
-          ? {
-              there: state.there.slice(0, 16).map((one) => ({
-                on: cut(one.on, 300),
-                machine: cut(one.machine, 120),
-                task: cut(one.task, 300),
-                heardAt: one.heardAt,
-                silentDays: one.silentDays,
-                why: one.why === null ? null : cut(one.why, 300),
-              })),
-            }
-          : {}),
       }
     case 'held':
       return {

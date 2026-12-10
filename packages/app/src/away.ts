@@ -521,18 +521,6 @@ function queueStateIn(state: QueueState): QueueStateIn {
         kind: 'waiting',
         on: [...state.on],
         ...(state.approval && state.approval.length > 0 ? { approval: [...state.approval] } : {}),
-        ...(state.there && state.there.length > 0
-          ? {
-              there: state.there.map((one) => ({
-                on: one.on,
-                machine: one.machine,
-                task: one.task,
-                heardAt: one.heardAt,
-                silentDays: one.silentDays,
-                why: one.why ?? null,
-              })),
-            }
-          : {}),
       }
     case 'held':
       return {

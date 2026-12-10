@@ -74,8 +74,8 @@ export const QUEUE_READS = [
   'race_won',
   // What a replay took, graded and stopped at: its whole record, never a tail of it.
   ...REPLAY_EVENTS,
-  // Where a task went and where one came from (`followWait`): a wait on work
-  // that moved to another machine follows it there, a hand-over a week ago included.
+  // Where a task went and where one came from, as moving work wrote them:
+  // why a task taken here was placed here (`placedFrom`) is read off its take.
   'task_moved',
   'task_taken',
 ] as const

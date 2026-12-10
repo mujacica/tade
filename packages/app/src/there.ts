@@ -189,7 +189,6 @@ export const VERB_OF: Readonly<Record<string, string>> = {
   'queue-pause': 'queue',
   'queue-resume': 'queue',
   'queue-wait': 'queue',
-  'queue-drop': 'queue',
   'queue-remove': 'remove',
 }
 

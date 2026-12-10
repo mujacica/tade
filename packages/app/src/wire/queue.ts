@@ -86,27 +86,10 @@ import type { ThereDoor } from './server-agent.ts'
  * `remove` are the window's words for an order written and a piece dropped.
  * `after` and `retell` ask for a line first — what it waits on, what it is told.
  */
-const CHANGES = [
-  'start',
-  'first',
-  'pause',
-  'resume',
-  'wait',
-  'after',
-  'retell',
-  'remove',
-  'drop',
-] as const
+const CHANGES = ['start', 'first', 'pause', 'resume', 'wait', 'after', 'retell', 'remove'] as const
 
 /** What is done to one piece of queued work and never to a whole project's queue. */
-const ONE_PIECE: ReadonlySet<string> = new Set([
-  'start',
-  'wait',
-  'after',
-  'retell',
-  'remove',
-  'drop',
-])
+const ONE_PIECE: ReadonlySet<string> = new Set(['start', 'wait', 'after', 'retell', 'remove'])
 
 /** What this subject needs from the rest of the window. */
 export interface QueueDeps {
@@ -444,10 +427,6 @@ export class Queue implements Subject {
       this.ask(task, change)
       return
     }
-    if (change === 'drop') {
-      await this.dropSilent(task)
-      return
-    }
     try {
       // "Do this one first" is an order written like any other: this task in
       // front of whatever order the queue is already in.
@@ -458,24 +437,6 @@ export class Queue implements Subject {
         change === 'first' ? { change: 'order', order, by: 'you' } : { task, change, by: 'you' },
       )
       notify(this.wire, answer)
-    } catch (err) {
-      this.wire.note(err)
-    }
-    this.wire.draw()
-  }
-
-  /**
-   * The waits of one piece of queued work on machines not heard from in days,
-   * dropped — a person's press on its card or its menu, and never anything
-   * Tade does by itself (`SILENT_DAYS`): a machine that is only switched off
-   * would come back to find its work started on without it. Written as the
-   * wait it is, through the queue's own door, so the journal says who and what.
-   */
-  private async dropSilent(task: string): Promise<void> {
-    try {
-      const dropped = await this.wire.opts.client.dropSilentWaits(task, 'you')
-      await this.wire.live?.refresh()
-      notify(this.wire, `${task} no longer waits on ${joined(dropped)}.`)
     } catch (err) {
       this.wire.note(err)
     }

@@ -175,7 +175,7 @@ export interface QueueCall extends Target {
  * (`queueRev`), which counts every time the whole of it was paused or resumed —
  * so a replay of one is told from a fresh ask, as `projectRev` tells a close.
  */
-export const QUEUE_ASKS = ['pause', 'resume', 'start', 'wait', 'first', 'drop'] as const
+export const QUEUE_ASKS = ['pause', 'resume', 'start', 'wait', 'first'] as const
 export type QueueAsk = (typeof QUEUE_ASKS)[number]
 
 /** Mark a task finished by hand, which is the one rule nothing derives. */

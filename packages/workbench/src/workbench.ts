@@ -143,13 +143,7 @@ import { notStartable, type ParkedBy, park } from './parked.ts'
 import { makePlan, type PlanMade } from './plans.ts'
 import { preparedDetail, setupBefore, setupTold } from './prepare.ts'
 import { runningCheckout, runningVersion } from './programs.ts'
-import {
-  changeQueued,
-  dropSilentWaits,
-  type HeldHow,
-  holdQueued,
-  type QueueChangeRequest,
-} from './queue-changes.ts'
+import { changeQueued, type HeldHow, holdQueued, type QueueChangeRequest } from './queue-changes.ts'
 import { type LaneRecord, LaneRegistry, type SpawnRequest } from './registry.ts'
 import { settleRuns } from './run-files.ts'
 import { type KeptSchedule, type ScheduleScope, Schedules } from './schedules.ts'
@@ -1649,11 +1643,6 @@ export class Workbench {
   /** A person's choice about queued work, written down for the queue to read: `queue-changes.ts`. */
   changeQueued(req: QueueChangeRequest): Promise<StartCondition | null> {
     return changeQueued(this, req)
-  }
-
-  /** A person dropping the waits of queued work on machines silent for days: `queue-changes.ts`. */
-  dropSilentWaits(task: string, by: string): Promise<string[]> {
-    return dropSilentWaits({ home: this.home, log: this.log }, { task, by })
   }
 
   /** Queued work that could not start, held with why until someone chooses: `queue-changes.ts`. */

@@ -211,15 +211,7 @@ function waitSaid(state) {
   const parts = []
   if (yours.length > 0) parts.push(`for you to approve what ${joined(yours.map(nameOf))} wrote`)
   if (rest.length > 0) parts.push(`for ${joined(rest.map(nameOf))} to finish`)
-  const there = (state.there ?? []).map((one) =>
-    one.silentDays !== null
-      ? `${one.machine} has not been heard from in ${one.silentDays} days`
-      : one.heardAt === null
-        ? `${one.machine} has not been heard from yet`
-        : `${one.machine} was last heard at ${shortClockOf(one.heardAt)}`,
-  )
-  const on = parts.length > 0 ? `Waits ${parts.join(', and ')}` : 'Waits'
-  return there.length === 0 ? on : `${on}: ${there.join('; ')}`
+  return parts.length > 0 ? `Waits ${parts.join(', and ')}` : 'Waits'
 }
 
 /** The line over a queue: why nothing starts, or nothing where a row says what does. */

@@ -49,7 +49,6 @@ const QUEUE: Readonly<Record<string, string>> = {
   'queue-pause': 'pause',
   'queue-resume': 'resume',
   'queue-wait': 'wait',
-  'queue-drop': 'drop',
 }
 
 /**

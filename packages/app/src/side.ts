@@ -352,7 +352,6 @@ const ID_ACTIONS = [
   'queue-pause',
   'queue-resume',
   'queue-wait',
-  'queue-drop',
   'queue-remove',
 ] as const
 

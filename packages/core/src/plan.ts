@@ -1,4 +1,4 @@
-import { waitsElsewhere, waitThereProblem } from './fleet-waits.ts'
+import { waitThereProblem } from './fleet-waits.ts'
 import type { DoneRule } from './model.ts'
 import { producesProblem } from './produces.ts'
 import { joined, type Wait } from './queue.ts'
@@ -287,13 +287,6 @@ export function checkPlan(plan: Plan, context: PlanContext): PlanCheck {
     const mine = idOf(agent)
     const deps: Wait[] = []
     for (const dep of agent.after) {
-      if (dep.approved && waitsElsewhere(dep.agent)) {
-        const problem = waitThereProblem(agent.name, dep.agent, undefined, true)
-        if (problem) {
-          problems.push(problem)
-          continue
-        }
-      }
       const task = named(dep.agent)
       if (task === undefined) continue
       if (!task) {
@@ -330,14 +323,11 @@ export function checkPlan(plan: Plan, context: PlanContext): PlanCheck {
      * it could still mean two, it is refused rather than resolved by luck.
      */
     function named(said: string): string | null | undefined {
-      // On another machine: a task its journal kept here made or took.
-      if (waitsElsewhere(said)) {
-        const problem = waitThereProblem(agent.name, said, undefined, false)
-        if (problem) {
-          problems.push(problem)
-          return undefined
-        }
-        return said
+      // On another machine: nothing here can see it finish.
+      const elsewhere = waitThereProblem(agent.name, said)
+      if (elsewhere) {
+        problems.push(elsewhere)
+        return undefined
       }
       if (said.includes('/')) return inPlan.has(said) || context.tasks.has(said) ? said : null
       const siblings = (byName.get(said) ?? []).filter((one) => one !== agent)

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Finished } from '../src/done.ts'
 import type { EventType, TadeEvent } from '../src/events.ts'
-import { followWait } from '../src/fleet-waits.ts'
 import { linesOf, linesTyped, ownOf } from '../src/lines-index.ts'
 import type { TaskState } from '../src/model.ts'
 import { choicesFor, type Queued, type QueueFacts, queueStateOf } from '../src/queue.ts'
@@ -156,20 +155,5 @@ describe('the lines of a journal by task', () => {
     expect(choicesFor('a', events).anyway).toBe(true)
     events[0] = line('queue_changed', 'a', { change: 'pause' })
     expect(choicesFor('a', events)).toMatchObject({ anyway: false, paused: true })
-  })
-
-  it('follows a move through the index of each journal', () => {
-    const own = [line('task_moved', 'p/a', { to: 'vps', as: 'p/a2' })]
-    const there = [
-      { ...line('task_taken', 'p/a2', { was: 'p/a', from: 'mac' }), machine: 'vps' } as TadeEvent,
-    ]
-    const fleet = { self: 'mac', machines: [{ name: 'vps', heardAt: 1, lines: there }] }
-    expect(followWait('p/a', fleet, own)).toMatchObject({ kind: 'there', task: 'p/a2' })
-    own.push(line('task_moved', 'p/a', { to: 'ipax', as: 'p/a3' }))
-    expect(followWait('p/a', fleet, own)).toMatchObject({
-      kind: 'unseen',
-      machine: 'ipax',
-      task: 'p/a3',
-    })
   })
 })

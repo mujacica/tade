@@ -1,6 +1,6 @@
 import { sliceByColumn } from '@earendil-works/pi-tui/dist/utils.js'
 import type { ConflictOn, QueueState } from '@tade/core'
-import { DONE_RULE_MEANS, printable, printableLines, thereSays } from '@tade/core/pure'
+import { DONE_RULE_MEANS, printable, printableLines } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import { type Hit, pointingIn, type Target } from '../hits.ts'
 import {
@@ -669,30 +669,6 @@ export function renderQueued(
             .space()
             .text(said(`Waits on ${on.join(', ')}.`)),
         )
-        // On another machine: where it stands there, and when that machine
-        // was last heard — and, gone quiet for days, the wait offered to be
-        // dropped, which only a press does.
-        const there = queued.state.there ?? []
-        for (const one of there) {
-          line((r) =>
-            r
-              .space(2)
-              .text(
-                said(`${thereSays(one, clock)}.`),
-                one.silentDays !== null ? skin.waiting : skin.hint,
-              ),
-          )
-        }
-        if (there.some((one) => one.silentDays !== null)) {
-          rows.push(blank(width))
-          line((r) =>
-            r.button(
-              'Drop the wait',
-              { kind: 'action', name: `queue-drop:${pane.task}` },
-              'attention',
-            ),
-          )
-        }
         break
       }
       case 'ready':
