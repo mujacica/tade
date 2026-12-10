@@ -163,7 +163,11 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         start: async (agent) => {
           // By the GitHub App's bot, with the person as co-author, where it pushes (§8.3).
           const made = agent.repo
-            ? await asTheApp(agent.repo, agent.task, { config, env: process.env })
+            ? await asTheApp(agent.repo, agent.task, {
+                config,
+                env: process.env,
+                origin: server.linked?.originNow ?? null,
+              })
             : null
           if (made?.warning) trouble(made.warning)
           return server.nodes.start({

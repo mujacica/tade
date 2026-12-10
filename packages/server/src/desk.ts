@@ -8,6 +8,7 @@ import { LinkAsk } from '@tade/protocol/frames'
 import { bodyOf, type LinkServer, send } from '@tade/protocol/serve'
 import { Challenges } from '@tade/web/passkeys'
 import { ALGORITHMS, type Credential, userIdOf, verifyMade, verifyProved } from '@tade/web/webauthn'
+import { taskOfDeskPath } from './desk-tasks.ts'
 import { userDir } from './home.ts'
 import { OwnerLinks } from './owner-link.ts'
 import type { Proving } from './proving.ts'
@@ -435,7 +436,9 @@ export class Desk {
       path === '/setup/github/made' ||
       path === '/setup/github/installed' ||
       path === '/devices' ||
-      path === '/prove'
+      path === '/prove' ||
+      // A task's own page, which opens its agent's conversation (`desk-tasks.ts`).
+      taskOfDeskPath(path) !== null
     ) {
       const html = await readFile(join(DESK_DIR, 'desk.html'), 'utf8')
       res.writeHead(200, {

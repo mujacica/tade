@@ -11,7 +11,8 @@
 // Four pages: `/setup#k=…` makes the owner's passkey (wizard step 1),
 // `/link#CODE` approves a device's code, `/prove#c=…` presses the passkey for
 // one act a device with no passkey of its own asked for (local Tade's keys),
-// and everything else is the desk.
+// and everything else is the desk — `/desk/tasks/<project>/<task>` (what a
+// boxed commit's `Tade-Session:` names) the desk opened on that task's agent.
 
 import { LinkClient, newKey } from '/desk/client.js'
 import { placeFrom } from '/desk/for-you.js'
@@ -392,7 +393,27 @@ function streamOf(conversation) {
     : `conversation/${conversation}`
 }
 
-async function deskPage(start = 'talk') {
+/** The task `/desk/tasks/<project>/<task>` names, as the server reads it (`desk-tasks.ts`); null otherwise. */
+function taskOfPage(path) {
+  const page = '/desk/tasks/'
+  if (!path.startsWith(page)) return null
+  const parts = path.slice(page.length).split('/')
+  if (parts.length < 2) return null
+  try {
+    const decoded = parts.map(decodeURIComponent)
+    if (
+      decoded.some((part) => part === '' || part === '.' || part === '..' || /[/\\\0]/.test(part))
+    )
+      return null
+    return decoded.join('/')
+  } catch (err) {
+    // An address that is not percent-encoded names no task; anything else is ours.
+    if (err instanceof URIError) return null
+    throw err
+  }
+}
+
+async function deskPage(start = 'talk', task = null) {
   const me = await held('get')
   if (!me) return signInPage()
   nav.hidden = false
@@ -418,7 +439,7 @@ async function deskPage(start = 'talk') {
   /** Every conversation's newest message, as the `conversations` stream says. */
   const heads = new Map([[`orchestrator:${user}`, null]])
   const tasks = new Map()
-  let open = `orchestrator:${user}`
+  let open = task ? `agent:${task}` : `orchestrator:${user}`
   let openSub = null
   let view = 'talk'
   // Where the page is — a view, the projects it is filtered to, the project open —
@@ -1088,4 +1109,4 @@ if (page === '/setup/github/made' || page === '/setup/github/installed') void gi
 else if (page === '/setup') void setupPage()
 else if (page === '/link') void linkPage()
 else if (page === '/prove') void provePage()
-else void deskPage()
+else void deskPage('talk', taskOfPage(page))
