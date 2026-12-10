@@ -1002,7 +1002,11 @@ export async function slackFarEnd(
     },
     stop: async (at) => fake.pressStop(at.place, at.thread),
     press: async (on: Receipt, value) => fake.press(on.at.place, on.external, value),
-    command: async (text, as) => fake.command(text, DM, as === 'stranger' ? STRANGER : PERSON),
+    command: async (text, as) => {
+      // A command is typed in its giver's own DM with the app, as `dm` writes.
+      const user = as === 'stranger' ? STRANGER : PERSON
+      fake.command(text, fake.dmWith(user), user)
+    },
     answered: async () =>
       fake.responses
         .filter((one) => one.via === 'response_url' && one.type === 'ephemeral')
