@@ -3,9 +3,10 @@ import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import type { LinkGiven } from '../src/frames.ts'
 import { fingerprintOf, makeDeviceKey, publicKeyOf, signedBy, signWith } from '../src/keys.ts'
 import { clientOf, keepLinked, listLinked, readLinked, StreamCopy } from '../src/linked.ts'
-import { askToLink, pollOnce, waitToBeLinked } from '../src/linking.ts'
+import { askToLink, pollOnce, QUIET_MS, retryAfterMs, waitToBeLinked } from '../src/linking.ts'
 import { ScriptedServer } from '../src/scripted.ts'
 
 // What local Tade keeps of a server it linked to, and the device's side of
@@ -90,6 +91,103 @@ describe('linking a device', () => {
     await expect(pollOnce(server.url, 'x'.repeat(100))).rejects.toThrow(
       /answered a link poll with 400/,
     )
+  })
+})
+
+describe('a server that says slow down', () => {
+  const given: LinkGiven = {
+    device_code: 'd'.repeat(27),
+    user_code: 'BCDF-GHJK',
+    approve: 'https://next.tade.example/link#BCDF-GHJK',
+    fingerprint: '0000 0000 0000 0000',
+    interval: 1,
+    expires_in: 600,
+  }
+
+  /**
+   * The Tade Server installed before polls stopped counting: ten link POSTs a
+   * minute from one address — the ask, every poll and the person's peek,
+   * challenge and approve alike, refused ones counted too — handing out a
+   * poll a second. Behind Caddy the person's browser is the same address.
+   */
+  function countingServer(approveAt: number) {
+    const clock = { now: 1_000_000 }
+    const seen: number[] = []
+    const admit = (): boolean => {
+      const kept = seen.filter((at) => clock.now - at < 60_000)
+      kept.push(clock.now)
+      seen.splice(0, seen.length, ...kept)
+      return kept.length <= 10
+    }
+    const person: boolean[] = []
+    const answers: number[] = []
+    admit() // the ask
+    const fetcher = (async () => {
+      if (person.length === 0 && clock.now >= approveAt) person.push(admit(), admit(), admit())
+      const status = !admit() ? 429 : person.length > 0 && person.every(Boolean) ? 200 : 428
+      answers.push(status)
+      const body = status === 200 ? { device: 'dev_1', user: 'u_1' } : { why: 'not yet' }
+      return new Response(JSON.stringify(body), { status })
+    }) as unknown as typeof fetch
+    return { clock, person, answers, fetcher }
+  }
+
+  it('slows down on a 429 and links past three minutes of a limit that counts its polls', async () => {
+    // Paced by the clock the server counts with, never a sleep: the person presses at three minutes.
+    const server = countingServer(1_000_000 + 180_000)
+    const slowed: number[] = []
+    const linked = await waitToBeLinked('https://next.tade.example', given, {
+      fetch: server.fetcher,
+      now: () => server.clock.now,
+      wait: async (ms) => {
+        server.clock.now += ms
+      },
+      slowed: (every) => slowed.push(every),
+    })
+    expect(linked).toEqual({ device: 'dev_1', user: 'u_1' })
+    // Their peek, challenge and approve all got through: the device left them room.
+    expect(server.person).toEqual([true, true, true])
+    // Told once, in the first minute, and never again once it had slowed down.
+    expect(server.answers.filter((status) => status === 429)).toHaveLength(1)
+    expect(server.answers.indexOf(429)).toBeLessThan(12)
+    expect(slowed).toEqual([10_000])
+    expect(server.answers.at(-1)).toBe(200)
+  })
+
+  it('waits what Retry-After says, in seconds or as a date, or a minute where it says nothing', async () => {
+    const now = Date.parse('2026-12-11T12:00:00Z')
+    expect(retryAfterMs('7', now)).toBe(7_000)
+    expect(retryAfterMs('Fri, 11 Dec 2026 12:00:30 GMT', now)).toBe(30_000)
+    expect(retryAfterMs('Fri, 11 Dec 2026 11:00:00 GMT', now)).toBe(0)
+    expect(retryAfterMs('soon', now)).toBeNull()
+    expect(retryAfterMs(null, now)).toBeNull()
+
+    for (const [said, quiet] of [
+      ['20', 20_000],
+      [null, QUIET_MS],
+      ['1', 10_000],
+    ] as const) {
+      let polls = 0
+      const waits: number[] = []
+      const fetcher = (async () => {
+        polls++
+        if (polls === 1)
+          return new Response('{}', {
+            status: 429,
+            headers: said === null ? {} : { 'retry-after': said },
+          })
+        return new Response(JSON.stringify({ device: 'dev_1', user: 'u_1' }), { status: 200 })
+      }) as unknown as typeof fetch
+      const linked = await waitToBeLinked('https://next.tade.example', given, {
+        fetch: fetcher,
+        wait: async (ms) => {
+          waits.push(ms)
+        },
+      })
+      expect(linked).toEqual({ device: 'dev_1', user: 'u_1' })
+      // Never sooner than the interval it slowed to, whatever the server said.
+      expect(waits).toEqual([quiet])
+    }
   })
 })
 

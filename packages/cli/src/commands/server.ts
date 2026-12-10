@@ -688,7 +688,10 @@ function registerLinked(server: Command, io: Io, setExit: (code: number) => void
         io.err(`Approve this machine at ${given.approve} with your passkey.`)
         io.err(`  code ${given.user_code}   key ${given.fingerprint}`)
         io.err(`Waiting for up to ${Math.round(given.expires_in / 60)} minutes…`)
-        const linked = await waitToBeLinked(base.origin, given)
+        const linked = await waitToBeLinked(base.origin, given, {
+          slowed: (every) =>
+            io.err(`The server asked for fewer polls; asking every ${every / 1000} s now.`),
+        })
         if (linked === null) {
           io.err('The code lapsed or was refused; nothing was kept. Run it again to get a new one.')
           setExit(Exit.error)
