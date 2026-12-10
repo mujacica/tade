@@ -620,9 +620,119 @@ async function deskPage(start = 'talk') {
     )
   }
 
+  /**
+   * Step 3: a named Cloudflare tunnel, made with the owner's token here, and
+   * the install's line that moves the server to it, which needs root.
+   */
+  function tunnelForm() {
+    const name = field('name', 'The name to serve it at', 'tade.example.com', false)
+    const token = field(
+      'token',
+      'A Cloudflare API token: Zone › DNS › Edit on its zone, Account › Cloudflare Tunnel › Edit',
+      '',
+      true,
+    )
+    const button = h(
+      'button',
+      { class: 'primary', type: 'submit' },
+      'Make the tunnel, with your passkey',
+    )
+    const form = h('form', {}, name.row, token.row, button)
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault()
+      setupSaid.textContent = ''
+      button.disabled = true
+      try {
+        const made = await setupWrite('address', '/v1/setup/address/tunnel', {
+          name: name.input.value.trim(),
+          token: token.input.value.trim(),
+        })
+        token.input.value = ''
+        setupSaid.replaceChildren(
+          `The tunnel for ${made.name} is made. Move the server to it as root, which puts cloudflared in place: `,
+          h('code', {}, made.run),
+        )
+        await drawSetup()
+      } catch (error) {
+        setupSaid.textContent = error.message
+      } finally {
+        button.disabled = false
+      }
+    })
+    return form
+  }
+
+  /**
+   * Step 5, personal: the owner's Claude subscription, signed in to inside a
+   * box on this machine's node. The node runs `claude setup-token` there and
+   * keeps the token; this page only opens the link it printed and carries the
+   * code back.
+   */
+  function signInForm() {
+    const begin = h(
+      'button',
+      { class: 'primary', type: 'button' },
+      'Sign in to your Claude subscription, in a box',
+    )
+    const held = h('div', { style: 'margin-top:10px' }, begin)
+    begin.addEventListener('click', async () => {
+      setupSaid.textContent = ''
+      begin.disabled = true
+      try {
+        const begun = await setupWrite('models', '/v1/setup/models/sign-in', {})
+        const code = field('code', 'The code Claude’s page gives you', '', false)
+        const finish = h('button', { class: 'primary', type: 'submit' }, 'Finish signing in')
+        const form = h(
+          'form',
+          {},
+          h(
+            'p',
+            {},
+            h(
+              'a',
+              { href: begun.link, target: '_blank', rel: 'noopener noreferrer' },
+              'Open Claude’s sign-in page',
+            ),
+            ', sign in, and paste the code it shows here. It waits ten minutes.',
+          ),
+          code.row,
+          finish,
+        )
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault()
+          setupSaid.textContent = ''
+          finish.disabled = true
+          try {
+            const token = await sessionOf(me)
+            const done = await post(
+              '/v1/setup/models/sign-in/code',
+              { handle: begun.handle, code: code.input.value.trim() },
+              token,
+            )
+            if (done.status >= 300) throw new Error(done.json?.why ?? 'Not signed in.')
+            setupSaid.textContent =
+              'Signed in: the node keeps the token, and its boxes run on your subscription.'
+            await drawSetup()
+          } catch (error) {
+            // A code that was not taken ends that sign-in: begin again.
+            setupSaid.textContent = error.message
+            held.replaceChildren(begin)
+            begin.disabled = false
+          }
+        })
+        held.replaceChildren(form)
+      } catch (error) {
+        setupSaid.textContent = error.message
+        begin.disabled = false
+      }
+    })
+    return held
+  }
+
   const STEP_FORMS = {
+    address: () => tunnelForm(),
     github: () => githubForm(),
-    models: ({ routes }) => modelsForm(routes),
+    models: ({ routes }) => h('div', {}, modelsForm(routes), signInForm()),
     hooks: ({ hooks }) => hooksForm(hooks),
     sentry: () =>
       keysForm('sentry', [

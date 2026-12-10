@@ -59,10 +59,14 @@ export interface DeskOptions {
   proving?: Proving
   /**
    * The wizard's steps 2–7 (`setup.ts`): what it is handed beyond the desk's
-   * own — the forge that makes a GitHub App, this machine's node's home, the
-   * server's mode and its journal. No wizard where none is given.
+   * own — the forge that makes a GitHub App, this machine's node's home and
+   * what signs in from a box there, where a tunnel delivers to, the server's
+   * mode and its journal. No wizard where none is given.
    */
-  setup?: Pick<SetupOptions, 'nodeHome' | 'forge' | 'fetch' | 'mode' | 'append'>
+  setup?: Pick<
+    SetupOptions,
+    'nodeHome' | 'forge' | 'fetch' | 'mode' | 'append' | 'signIns' | 'serves'
+  >
   /** Told of what happened, for the journal. */
   noted?: (what: {
     type: 'web_paired' | 'web_denied' | 'web_proved'

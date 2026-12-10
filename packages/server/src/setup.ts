@@ -17,6 +17,8 @@ import type { Forge } from '@tade/forges-core'
 import { bodyOf, send } from '@tade/protocol/serve'
 import { changeOf, heldIn } from '@tade/workbench/config-changes'
 import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
+import type { SignIns } from './sign-in.ts'
+import { isQuickTunnel, keepTunnel, makeTunnel, readTunnel, TunnelRefused } from './tunnel.ts'
 
 // The wizard (design §10.2, steps 1–7, and the webhooks of §8.6 as step 8):
 // what is left to set up on a server once it is installed, said as steps on
@@ -38,12 +40,21 @@ import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.t
 // only whether it is set, never its value. A model key is tried once against
 // its provider before it is kept (§10.2 step 5: "one test call per route").
 //
-// **What is not built, and is said rather than offered**: team mode (phase 6);
-// the address chosen here — Cloudflare's tunnel or a Caddy site needs root,
-// so the install does it (`--origin --caddy`) and this step reads it; and
-// signing in to a subscription inside a box (`claude setup-token` is run on
-// the owner's own machine and its token pasted here, never tried from here:
-// a subscription is only ever used through its vendor's own program).
+// **The address is split where root is** (`tunnel.ts`): the desk makes a
+// named Cloudflare tunnel with the owner's token, which never belongs on a
+// command line, and keeps the token cloudflared runs it with; putting
+// cloudflared in place and moving the server to its name is the install's
+// (`--tunnel`, or `--caddy` for a name Caddy serves), and the step says that
+// command. A quick tunnel's name is never done: it changes when cloudflared
+// starts again.
+//
+// **A subscription is signed in to inside a box on this machine's node**
+// (`sign-in.ts`): the vendor's own program, unmodified, prints a link the
+// owner opens on their device, and the code that page gives is typed back
+// into it; the node keeps the token, which never reaches the server or the
+// desk. A token made with `claude setup-token` elsewhere may still be pasted,
+// and is never tried from here: a subscription is only ever used through its
+// vendor's own program. Team mode (phase 6) is not built.
 //
 // **A webhook is the person's to make, in the service that sends it**, so the
 // step says exactly what to make there — the URL, what to tick — and keeps
@@ -104,6 +115,8 @@ export interface SetupFacts {
   jev: boolean
   /** Which sources hold a secret their deliveries are checked against: written, or its variable. */
   hooks: Readonly<Record<HookSource, boolean>>
+  /** The name a named Cloudflare tunnel was made for on the desk; none where none was. */
+  tunnel?: string | null
 }
 
 /** One source's webhook, as the step tells the person to make it. */
@@ -182,6 +195,23 @@ export function hookGuides(
 const isLoopback = (origin: string) =>
   /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin)
 
+/** The install's line that moves the server to a tunnel made on the desk: it needs root. */
+export const moveToTunnel = (name: string) =>
+  `sudo sh server-install.sh --origin https://${name} --tunnel`
+
+/** Step 3 in words: where the server is reached, and what is left to give it a name that stays. */
+function addressSays(origin: string, tunnel: string | null): string {
+  if (tunnel !== null && origin !== `https://${tunnel}`)
+    return `a Cloudflare tunnel is made for ${tunnel}: move the server to it as root, which puts cloudflared in place — ${moveToTunnel(tunnel)}`
+  if (isQuickTunnel(origin))
+    return `${origin}, a quick tunnel’s name, which changes when cloudflared starts again: make a Cloudflare tunnel for a name that stays`
+  if (isLoopback(origin))
+    return `${origin}, on this machine only: make a Cloudflare tunnel here, or install again with --origin https://<name> --caddy to give it a name`
+  return tunnel !== null
+    ? `${origin}, through a Cloudflare tunnel`
+    : `${origin}, set by the install`
+}
+
 /** The eight steps, from what is there. Pure. */
 export function setupSteps(facts: SetupFacts): SetupStep[] {
   const models = facts.models
@@ -204,10 +234,8 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
     {
       id: 'address',
       title: '3. Address',
-      done: !isLoopback(facts.origin),
-      says: isLoopback(facts.origin)
-        ? `${facts.origin}, on this machine only: install again with --origin https://<name> --caddy to give it a name`
-        : `${facts.origin}, set by the install`,
+      done: !isLoopback(facts.origin) && !isQuickTunnel(facts.origin),
+      says: addressSays(facts.origin, facts.tunnel ?? null),
     },
     {
       id: 'github',
@@ -339,6 +367,10 @@ export interface SetupOptions {
   /** Whether the owner has made a passkey. */
   passkey: () => boolean
   mode: () => 'personal' | 'team'
+  /** What signs the owner in to a subscription inside a box on this machine's node; none and the step says so. */
+  signIns?: SignIns | null
+  /** Where a tunnel delivers to: the server's own listener, `http://127.0.0.1:7480`. */
+  serves?: string
 }
 
 export class Setup {
@@ -401,6 +433,7 @@ export class Setup {
         HookSource,
         boolean
       >,
+      tunnel: readTunnel(this.opts.home)?.name ?? null,
     }
   }
 
@@ -423,7 +456,9 @@ export class Setup {
     if (method !== 'POST') return false
     const body = await bodyOf(req)
 
-    const challenge = /^\/v1\/setup\/(github|models|sentry|jev|hooks)\/challenge$/.exec(path)
+    const challenge = /^\/v1\/setup\/(address|github|models|sentry|jev|hooks)\/challenge$/.exec(
+      path,
+    )
     if (challenge) {
       const asked = this.opts.challengeFor(`setup ${challenge[1]}`)
       if (asked === null) return deny(res, 409, 'the owner has no passkey yet')
@@ -496,6 +531,53 @@ export class Setup {
       const install = forge.appInstallUrl(made.slug, randomBytes(12).toString('base64url'))
       send(res, 201, { name: made.name, install })
       return true
+    }
+
+    if (path === '/v1/setup/address/tunnel') {
+      if (!(await proved('address'))) return deny(res, 403, 'not approved')
+      const serves = this.opts.serves
+      if (!serves) return deny(res, 409, 'this server has no listener for a tunnel to deliver to')
+      const name = typeof body?.name === 'string' ? body.name.trim().toLowerCase() : ''
+      const token = typeof body?.token === 'string' ? body.token.trim() : ''
+      let made: Awaited<ReturnType<typeof makeTunnel>>
+      try {
+        made = await makeTunnel({ token, name, service: serves, fetch: this.doFetch })
+      } catch (err) {
+        if (err instanceof TunnelRefused) return deny(res, 422, err.message)
+        throw err
+      }
+      const before = readTunnel(this.opts.home)?.name ?? ''
+      keepTunnel(this.opts.home, made)
+      await this.noted('tunnel', before, made.name, user)
+      send(res, 201, { name: made.name, run: moveToTunnel(made.name) })
+      return true
+    }
+
+    if (path === '/v1/setup/models/sign-in' || path === '/v1/setup/models/sign-in/code') {
+      const signIns = this.opts.signIns ?? null
+      const nodeHome = this.opts.nodeHome
+      if (signIns === null || nodeHome === null)
+        return deny(res, 409, 'the server knows of no node on this machine to sign in from')
+      if (this.opts.mode() !== 'personal')
+        return deny(res, 409, 'team mode takes keys only: a subscription is one person’s')
+      try {
+        if (path === '/v1/setup/models/sign-in') {
+          // The owner's act, approved as it begins; the code finishes it, by the handle minted here.
+          if (!(await proved('models'))) return deny(res, 403, 'not approved')
+          send(res, 200, await signIns.begin(user, 'claude-code'))
+          return true
+        }
+        const handle = typeof body?.handle === 'string' ? body.handle : ''
+        const code = typeof body?.code === 'string' ? body.code.trim() : ''
+        const before = readNodeKeys(keysPath(nodeHome)).has(keyVariable('subscription'))
+        await signIns.code(user, handle, code)
+        await this.noted('node.subscription', before ? 'set' : '', 'set', user)
+        send(res, 200, { kept: true })
+        return true
+      } catch (err) {
+        // The node's words, or the vendor's program's, its token taken out (`tailOf`).
+        return deny(res, 422, err instanceof Error ? err.message : String(err))
+      }
     }
 
     if (path === '/v1/setup/models') {
