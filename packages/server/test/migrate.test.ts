@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { finishedFrom, type Queued, queueStateOf, readyToStart } from '@tade/core'
 import { loadConfig } from '@tade/core/config-file'
+import { readTaskFileAt } from '@tade/core/task-file-read'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -303,6 +305,104 @@ describe('tade server migrate', () => {
     const again = await planMigration({ from, home })
     expect(again.blockers.join('\n')).toMatch(/carried into .* already, at lines/)
     await expect(migrate({ from, home })).rejects.toThrow(/nothing was imported/)
+  })
+
+  it('carries a queued chain the server’s queue starts: behind the switch’s own task, and behind one finished and left', async () => {
+    const { from } = localHome()
+    const write = (path: string, text: string) => {
+      mkdirSync(join(from, path, '..'), { recursive: true })
+      writeFileSync(join(from, path), text)
+    }
+    // The switch's own task, started and not finished when the copy is made.
+    writeFileSync(
+      join(from, 'events.jsonl'),
+      `${readFileSync(join(from, 'events.jsonl'), 'utf8')}${line(9, '2026-12-10T03:00:00.000Z', 'queue_started', { task: 'tade/switch' })}\n`,
+    )
+    const task = (folder: string, yaml: string) =>
+      write(`projects/tade/tasks/${folder}/task.yaml`, yaml)
+    task('switch', 'id: tade/switch\nproject: tade\nparked: false\nstart:\n  prompt: switch\n')
+    const queued = (folder: string, after: string, why: string, prompt: string) =>
+      task(
+        folder,
+        `id: tade/${folder}\nproject: tade\nintent_spoken: ${prompt}\ncreated: 2026-12-09T08:37:55.498Z\nparked: false\nstart:\n  after:\n    - task: ${after}\n      why: ${why}\n  prompt: ${prompt}\n`,
+      )
+    queued('p3', 'tade/switch', 'the server first', 'phase three, in a box')
+    queued('p4', 'tade/p3', 'phase three first', 'phase four')
+    queued('behind-old', 'tade/old-one', 'the old one first', 'after the old one')
+    write('projects/tade/tasks/p3/context.md', 'what phase three is for\n')
+    write('projects/tade/documents/p3/notes.md', '# notes for phase three\n')
+    const home = join(tmp('tade-server-'), 'server')
+
+    // Without the switch's task named, the plan says the chain would wait for ever.
+    const unnamed = await planMigration({ from, home })
+    expect(unnamed.before).toContainEqual(
+      expect.stringMatching(
+        /^tade\/p3 waits on tade\/switch, which is carried parked.*--finishes tade\/switch/,
+      ),
+    )
+    expect(unnamed.before.join('\n')).not.toContain('tade/p4 waits')
+    expect((await planMigration({ from, home, finishes: ['tade/nope'] })).blockers).toContainEqual(
+      expect.stringMatching(/tade\/nope is not a task in/),
+    )
+
+    const named = await planMigration({ from, home, finishes: ['tade/switch'] })
+    expect(named.finishes).toEqual(['tade/switch'])
+    expect(named.before.join('\n')).not.toContain('tade/switch')
+    expect(named.blockers).toEqual([])
+    await migrate({ from, home, finishes: ['tade/switch'], trouble: () => {} })
+
+    // The switch's task is finished on the server, after everything carried, and stays behind.
+    const events = await readServerJournal(home, { where: {}, order: 'asc', limit: 1_000 })
+    const finishedAt = events.findIndex(
+      (one) => one.type === 'task_done' && one.task === 'tade/switch',
+    )
+    expect(finishedAt).toBeGreaterThan(events.findIndex((one) => one.type === 'queue_started'))
+    expect(events[finishedAt]!.detail).toMatchObject({ by: 'you' })
+    expect(existsSync(join(home, 'projects/tade/tasks/switch'))).toBe(false)
+
+    // The chain arrives whole: its waits and why, its prompts, its context and its documents.
+    const carried = new Map<string, Queued>()
+    for (const folder of ['p3', 'p4', 'behind-old']) {
+      const read = await readTaskFileAt(join(home, 'projects/tade/tasks', folder, 'task.yaml'))
+      if (read.kind !== 'ok') throw new Error(`${folder}: ${JSON.stringify(read)}`)
+      carried.set(`tade/${folder}`, {
+        task: `tade/${folder}`,
+        project: 'tade',
+        parked: read.value.parked === true,
+        start: read.value.start!,
+      })
+    }
+    expect(carried.get('tade/p3')!.start).toMatchObject({
+      after: [{ task: 'tade/switch', why: 'the server first' }],
+      prompt: 'phase three, in a box',
+    })
+    expect(carried.get('tade/p4')!.start.after).toEqual([
+      { task: 'tade/p3', why: 'phase three first' },
+    ])
+    expect(readFileSync(join(home, 'projects/tade/tasks/p3/context.md'), 'utf8')).toBe(
+      'what phase three is for\n',
+    )
+    expect(readFileSync(join(home, 'projects/tade/documents/p3/notes.md'), 'utf8')).toBe(
+      '# notes for phase three\n',
+    )
+
+    // The server's queue, by its own rule over its own journal: the one behind
+    // the switch and the one behind the task left on the old machine start; the
+    // next in the chain waits for the first.
+    const facts = {
+      tasks: new Map(
+        [...carried.keys()].map((id) => [id, { state: 'queued' as const, reason: '' }]),
+      ),
+      finished: finishedFrom(events),
+      events,
+      now: Date.parse('2026-12-10T04:00:00.000Z'),
+    }
+    const items = [...carried.values()]
+    expect(readyToStart(items, facts, new Map()).sort()).toEqual(['tade/behind-old', 'tade/p3'])
+    expect(queueStateOf(carried.get('tade/p4')!, facts)).toEqual({
+      kind: 'waiting',
+      on: ['tade/p3'],
+    })
   })
 
   it('refuses a home a running Tade holds: it reads a copy, never the live one', async () => {

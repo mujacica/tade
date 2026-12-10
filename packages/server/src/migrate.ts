@@ -138,6 +138,13 @@ export interface MigratePlan {
   blockers: string[]
   /** What the drain should have done first, which the import does in its stead and says. */
   before: string[]
+  /**
+   * The tasks the import itself finishes (`finishes`): the switch's own task,
+   * whose work is this import. Carried as finished — a `task_done` written as
+   * the import's last line before `home_migrated` — so what waits on it starts
+   * on the server, and never on the machine it left.
+   */
+  finishes: string[]
 }
 
 /** What the import did, beside the plan it carried out. */
@@ -418,7 +425,11 @@ async function linesPlan(what: string, from: string, to: string): Promise<LinesP
  * What an import of `from` into the server's `home` would do, read and never
  * written: it works beside a running server, and is all `--dry-run` does.
  */
-export async function planMigration(opts: { from: string; home: string }): Promise<MigratePlan> {
+export async function planMigration(opts: {
+  from: string
+  home: string
+  finishes?: readonly string[]
+}): Promise<MigratePlan> {
   const { from, home } = opts
   const plan: MigratePlan = {
     from,
@@ -433,6 +444,7 @@ export async function planMigration(opts: { from: string; home: string }): Promi
     left: [],
     blockers: [],
     before: [],
+    finishes: [],
   }
   if (!existsSync(join(from, 'events.jsonl')) && !existsSync(join(from, 'config.yaml'))) {
     plan.blockers.push(`${from} is not a Tade home: it has neither events.jsonl nor config.yaml`)
@@ -448,6 +460,8 @@ export async function planMigration(opts: { from: string; home: string }): Promi
   // The journal, and what it says of each task.
   const done = new Set<string>()
   const started = new Set<string>()
+  /** What each task's start waits on, by full id, as its file says. */
+  const waits = new Map<string, string[]>()
   const eventsPath = join(from, 'events.jsonl')
   if (existsSync(eventsPath)) {
     const hash = createHash('sha256')
@@ -606,7 +620,7 @@ export async function planMigration(opts: { from: string; home: string }): Promi
     for (const folder of await listed(join(dir, 'tasks'))) {
       const text = await textOr(join(dir, 'tasks', folder, 'task.yaml'))
       if (text === null) continue
-      let file: { id?: unknown; parked?: boolean; start?: unknown }
+      let file: { id?: unknown; parked?: boolean; start?: { after?: unknown } | null }
       try {
         file = (parseYaml(text) ?? {}) as typeof file
       } catch (cause) {
@@ -618,8 +632,13 @@ export async function planMigration(opts: { from: string; home: string }): Promi
         continue
       }
       const id = typeof file.id === 'string' ? file.id : `${name}/${folder}`
-      const fate = taskFate(file, { done: done.has(id), started: started.has(id) })
+      const said = taskFate(file, { done: done.has(id), started: started.has(id) })
+      // The switch's own task is finished by the import that is its work.
+      const finishing = said !== 'finished' && (opts.finishes ?? []).includes(id)
+      const fate = finishing ? 'finished' : said
+      if (finishing) plan.finishes.push(id)
       plan.tasks.push({ id, project: name, folder, fate })
+      waits.set(id, waitsOf(file.start?.after, name))
       if (fate === 'unfinished')
         plan.before.push(
           `${id} was started and never finished: finish or park it before the switch (it is carried parked)`,
@@ -629,6 +648,24 @@ export async function planMigration(opts: { from: string; home: string }): Promi
           `${id}: the server has a task of that name already, and a task name is never used twice`,
         )
     }
+  }
+
+  for (const task of opts.finishes ?? [])
+    if (!plan.tasks.some((one) => one.id === task))
+      plan.blockers.push(
+        `${task} is not a task in ${from}, so the import cannot finish it: name the switch's task as its file says it, project/name`,
+      )
+  // A wait on a task carried parked holds until somebody finishes that task on
+  // the server, which nothing there will do of itself: said, never left to be
+  // found by a queue that never moves.
+  const fateOf = new Map(plan.tasks.map((one) => [one.id, one.fate]))
+  for (const task of plan.tasks) {
+    if (task.fate !== 'queued' && task.fate !== 'parked') continue
+    for (const on of waits.get(task.id) ?? [])
+      if (fateOf.get(on) === 'unfinished')
+        plan.before.push(
+          `${task.id} waits on ${on}, which is carried parked, so it waits until ${on} is finished on the server: finish ${on} before the switch, or, where it is the switch's own task, have the import finish it (--finishes ${on})`,
+        )
   }
 
   // Everything at the top of the home: carried, or left with why.
@@ -701,6 +738,19 @@ async function cloneProject(project: ProjectPlan): Promise<void> {
   else await git(['-C', project.to, 'remote', 'remove', 'origin'])
 }
 
+/**
+ * What a task's start waits on, as full ids: a bare name is read in the
+ * waiting task's own project, as the queue reads one (`checkWaits`).
+ */
+function waitsOf(after: unknown, project: string): string[] {
+  if (!Array.isArray(after)) return []
+  return after.flatMap((one) => {
+    const task = (one as { task?: unknown } | null)?.task
+    if (typeof task !== 'string' || task === '') return []
+    return [task.includes('/') ? task : `${project}/${task}`]
+  })
+}
+
 /** Park a task carried in the middle of its work, so nothing starts it until somebody says. */
 async function parkCarried(path: string): Promise<void> {
   const text = await readFile(path, 'utf8')
@@ -722,6 +772,8 @@ const CARRY_BATCH = 4_096
 export async function migrate(opts: {
   from: string
   home: string
+  /** The switch's own task, finished by this import (`MigratePlan.finishes`). */
+  finishes?: readonly string[]
   version?: string
   trouble?: (message: string) => void
 }): Promise<Migrated> {
@@ -797,6 +849,19 @@ export async function migrate(opts: {
       if (batch.length >= CARRY_BATCH) await flush()
     }
     await flush()
+    // The switch's own task, finished by the import that is its work: after
+    // every line it carried, so whatever waits on it is released here and only
+    // here. On the person's word — they ran the switch that names it.
+    for (const task of plan.finishes)
+      await server.journal.append({
+        type: 'task_done',
+        task,
+        actor: 'system',
+        detail: {
+          by: 'you',
+          summary: 'Finished by the switch: this machine’s Tade was imported into the server.',
+        },
+      })
     const count = (fate: TaskFate['fate']) => plan.tasks.filter((one) => one.fate === fate).length
     const range = carried as Migrated['carried']
     await server.journal.append({
