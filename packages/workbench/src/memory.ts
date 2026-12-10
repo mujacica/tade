@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { appendFileSync, chmodSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   allNotes,
@@ -36,26 +36,14 @@ import { z } from 'zod'
 //   {"took":digest,by,at}                the person took one of those here, on a press
 //   {"left":digest,by,at}                the person left one of those, on a press
 //
-// **Shared between homes** (`notes-shared.ts`):
-// every line but `came` is given to the other machines this one is linked to,
-// and theirs are taken, so the file on each is the union of all of them. That
-// is safe because nothing here is ever rewritten and every word about a note
-// names it: the fold reads every note first and every later word after, so the
-// same lines in any order are the same notes. A note two machines both hold is
-// one note (`named`), and of two retirements of one note the earlier is the one
-// it was retired with — the same answer on both sides. `came` is each home's
-// own record of where a note it took was taken, and is never given.
-//
-// **A change to a note taken here waits for the person's press here.** Any
-// agent on a linked machine runs as the person there and can append to its
-// file, so a retire, forget or also line from there is only that machine's
-// word: it is written, so both files stay the same union and the exchange's
-// sums meet, with a `heard` line beside it, and the fold applies it to a note
-// taken here only once a `took` line says the person took it on a press here
-// (`held`, `settle`: Settings › Remotes and the away view's Machines page,
-// as a setting that widens agents is, `takenOnAPress`). A note that was itself
-// taken elsewhere (`came`) takes it freely. `heard`, `took` and `left` are
-// this home's own and never given.
+// **Notes are no longer shared between homes**, but a file from when they were
+// is read as it was: the fold reads every note first and every later word
+// after, so lines another machine gave are the same notes in any order. A
+// retire, forget or also line another machine gave (`heard`) applied to a note
+// taken here only once a `took` line said the person took it on a press here,
+// and still does — none is offered for a press any more, so one never taken
+// stays unapplied. A note that was itself taken elsewhere (`came`) takes it
+// freely.
 
 const FILE = 'memory.jsonl'
 
@@ -65,19 +53,6 @@ const FILE = 'memory.jsonl'
  * whenever it is opened (`narrow`).
  */
 const OWNERS_ALONE = 0o600
-
-/**
- * How big the notes file may grow by what other machines give (`take`): a
- * person's notes are a few hundred kilobytes in a year (0.4 MB, measured
- * 2026-11-23), and any agent on a linked machine can append to its own file,
- * which is then given here a megabyte a round. Past this nothing more is
- * taken, and that is said; what is noted here is never refused.
- */
-export const NOTES_TAKEN_MOST = 32 * 1024 * 1024
-
-/** What is said where `NOTES_TAKEN_MOST` stopped a take. */
-export const NOTES_FULL =
-  'the notes file here is past 32 MB, so nothing more another machine gives is taken: notes are never that many, so something there is writing them — retire what is not yours there, or look at what wrote them'
 
 const Named = z.strictObject({ at: z.string(), text: z.string() })
 
@@ -140,63 +115,6 @@ type Read =
 
 /** This home's own lines, never given and about no note by name. */
 type Own = 'heard' | 'took' | 'left'
-
-/**
- * A change another machine gave to a note taken here, waiting for the
- * person's press here (`Memory.held`): what it would do, to which note, and
- * whose word it is.
- */
-export interface HeldChange {
-  /** What names it, as the `heard` line does: the press takes or leaves this. */
-  digest: string
-  /** Retire it, take it back, or tell it about more. */
-  kind: 'retire' | 'forget' | 'also'
-  /** The note, as it was said here. */
-  note: { at: string; text: string }
-  /** The machine that gave it, as this one calls it. */
-  from: string
-  /** Who that machine says made it — its word, which nothing here can check. */
-  by: string
-  /** When it was made there. */
-  at: string
-  /** When it was heard here. */
-  heard: string
-  /** For a retirement, the sentence why. */
-  because?: string
-  /** For `also`, what it would tell the note about too; null for everything. */
-  scopes?: string[] | null
-}
-
-/** A retire, forget or also line, by what names it (`Memory.changes`): a `HeldChange` short of where it was heard. */
-export type NoteChange = Omit<HeldChange, 'from' | 'heard'>
-
-/** A line this home may give another (`shared`): what names it, as written, and where its note was taken. */
-export interface Shared {
-  /** What names the line, digested (`digestOf`): two homes compare these, never the words. */
-  digest: string
-  /** The line as it was written, on one line. */
-  line: string
-  /** For a note taken on another machine, which (`came`); absent for one taken here. */
-  from?: string
-}
-
-/** A line another home gave: as written there, and the machine its note was taken on, where not that one. */
-export interface Given {
-  line: string
-  from?: string
-}
-
-/** What taking lines from another home did. */
-export interface Took {
-  /** Lines written here: every one that was not here yet. */
-  lines: number
-  /** Of those, notes — the rest are later words about one. */
-  notes: number
-  /** Lines that were not one of this file's kinds, or not a line at all: never written. */
-  refused: number
-  /** The digest of every line that was given and is here now, taken or already so. */
-  here: string[]
-}
 
 /**
  * What writing a note down did. `already` is the same words found live,
@@ -331,183 +249,6 @@ export class Memory {
   /** Everything known, newest first; with `retired`, what was retired as well. */
   all(opts: { retired?: boolean } = {}): Note[] {
     return allNotes(this.notes, opts)
-  }
-
-  /**
-   * Every line another home may be given (`notes-shared.ts`), once each, in the
-   * order written: each note and every later word about one, as it was
-   * written, and for a note that came from elsewhere, where it was taken.
-   * Read from the file, as `remember` is.
-   */
-  shared(): Shared[] {
-    const lines = readAll(this.path)
-    const from = new Map<string, string>()
-    for (const one of lines) {
-      if (one.kind !== 'came') continue
-      const key = named(one.line.came)
-      if (!from.has(key)) from.set(key, one.line.from)
-    }
-    const seen = new Set<string>()
-    const out: Shared[] = []
-    for (const one of lines) {
-      const key = keyOf(one)
-      if (key === null) continue
-      const digest = digestOf(key)
-      if (seen.has(digest)) continue
-      seen.add(digest)
-      const was = one.kind === 'note' ? from.get(key) : undefined
-      out.push({ digest, line: JSON.stringify(one.raw), ...(was ? { from: was } : {}) })
-    }
-    return out
-  }
-
-  /**
-   * Take what another home gave (`notes-shared.ts`): every line not here yet
-   * written as it was written there, and beside each note a `came` line saying
-   * the machine it was taken on — the one the giver names, or `giver` itself.
-   * What is not one of this file's kinds is refused and counted, never
-   * written; what is here already is left. Read from the file first, as
-   * `remember` is, because the CLI writes here too.
-   */
-  take(given: readonly Given[], giver: string, now: number = Date.now()): Took {
-    if (!MACHINE_NAMED.test(giver)) {
-      throw new Error(`${JSON.stringify(giver)} is not a name a note can say it was taken on`)
-    }
-    const have = new Set(
-      readAll(this.path).flatMap((one) => {
-        const key = keyOf(one)
-        return key === null ? [] : [digestOf(key)]
-      }),
-    )
-    const took: Took = { lines: 0, notes: 0, refused: 0, here: [] }
-    const out: string[] = []
-    for (const one of given) {
-      const read = readText(one.line)
-      const key = read === null ? null : keyOf(read)
-      if (read === null || key === null) {
-        took.refused++
-        continue
-      }
-      const digest = digestOf(key)
-      took.here.push(digest)
-      if (have.has(digest)) continue
-      have.add(digest)
-      // Written again from the value, which is one line whatever spacing it came in.
-      out.push(JSON.stringify(read.raw))
-      took.lines++
-      const from = one.from !== undefined && MACHINE_NAMED.test(one.from) ? one.from : giver
-      if (read.kind === 'retire' || read.kind === 'forget' || read.kind === 'also') {
-        // Another machine's word: about a note taken here, it waits for a press here (the fold).
-        out.push(JSON.stringify({ heard: digest, from, at: new Date(now).toISOString() }))
-      }
-      if (read.kind !== 'note') continue
-      took.notes++
-      const came = { at: read.note.at, text: read.note.text }
-      out.push(JSON.stringify({ came, from, at: new Date(now).toISOString() }))
-    }
-    if (out.length > 0) {
-      const text = out.map((line) => `${line}\n`).join('')
-      const size = statSync(this.path, { throwIfNoEntry: false })?.size ?? 0
-      if (size + Buffer.byteLength(text) > NOTES_TAKEN_MOST) throw new Error(NOTES_FULL)
-      appendFileSync(this.path, text, { mode: OWNERS_ALONE })
-    }
-    this.notes = load(this.path)
-    return took
-  }
-
-  /**
-   * The changes another machine gave to notes taken here that wait for the
-   * person's press here, oldest first: each still about a note held here and
-   * still a change to it, neither taken nor left yet. Read from the file, as
-   * `remember` is.
-   */
-  held(): HeldChange[] {
-    const lines = readAll(this.path)
-    const notes = new Map(fold(lines).map((one) => [named(one), one]))
-    const { cameFrom, settled } = ownOf(lines)
-    const heard = new Map<string, z.infer<typeof HeardSchema>>()
-    for (const one of lines) {
-      if (one.kind === 'heard' && !heard.has(one.line.heard)) heard.set(one.line.heard, one.line)
-    }
-    const out: HeldChange[] = []
-    const seen = new Set<string>()
-    for (const one of lines) {
-      if (one.kind !== 'retire' && one.kind !== 'forget' && one.kind !== 'also') continue
-      const key = keyOf(one)
-      const digest = key === null ? null : digestOf(key)
-      const came = digest === null ? undefined : heard.get(digest)
-      if (digest === null || came === undefined || settled.has(digest) || seen.has(digest)) continue
-      seen.add(digest)
-      const about = aboutOf(one)
-      const note = notes.get(named(about))
-      if (note === undefined || cameFrom.has(named(about))) continue
-      if (one.kind === 'retire' && note.retired !== undefined) continue
-      if (one.kind === 'also' && sameScopes(note, widen(note, one.line.scopes))) continue
-      out.push({
-        digest,
-        kind: one.kind,
-        note: { at: about.at, text: about.text },
-        from: came.from,
-        by: one.line.by,
-        at: one.line.at,
-        heard: came.at,
-        ...(one.kind === 'retire' ? { because: one.line.because } : {}),
-        ...(one.kind === 'also' ? { scopes: one.line.scopes } : {}),
-      })
-    }
-    return out
-  }
-
-  /**
-   * The retire, forget and also lines this home holds that these digests name,
-   * in the order written: what another machine says it holds for a press there
-   * (`NotesAsk.held`), said here in this home's own words. A digest naming
-   * nothing here, or a line of another kind, is left out. Read from the file.
-   */
-  changes(digests: readonly string[]): NoteChange[] {
-    const wanted = new Set(digests)
-    if (wanted.size === 0) return []
-    const out: NoteChange[] = []
-    for (const one of readAll(this.path)) {
-      if (one.kind !== 'retire' && one.kind !== 'forget' && one.kind !== 'also') continue
-      const key = keyOf(one)
-      const digest = key === null ? null : digestOf(key)
-      if (digest === null || !wanted.has(digest)) continue
-      wanted.delete(digest)
-      const about = aboutOf(one)
-      out.push({
-        digest,
-        kind: one.kind,
-        note: { at: about.at, text: about.text },
-        by: one.line.by,
-        at: one.line.at,
-        ...(one.kind === 'retire' ? { because: one.line.because } : {}),
-        ...(one.kind === 'also' ? { scopes: one.line.scopes } : {}),
-      })
-    }
-    return out
-  }
-
-  /**
-   * The person's press on a held change (`held`): `take` applies it here as if
-   * this machine had made it, `leave` keeps the note as it is and stops
-   * offering it. Refused where it is not held — taken or left already, or no
-   * such change — rather than written twice.
-   */
-  settle(
-    digest: string,
-    answer: 'take' | 'leave',
-    by: string,
-    now: number = Date.now(),
-  ): HeldChange {
-    const found = this.held().find((one) => one.digest === digest)
-    if (found === undefined) {
-      throw new Error('that change to a note is not waiting for a press: taken or left already')
-    }
-    const at = new Date(now).toISOString()
-    this.append(answer === 'take' ? { took: digest, by, at } : { left: digest, by, at })
-    this.notes = load(this.path)
-    return found
   }
 
   private append(line: object): void {
@@ -688,16 +429,6 @@ function ownOf(lines: readonly Read[]): {
     } else if (one.kind === 'left') settled.add(one.line.left)
   }
   return { ...own, settled }
-}
-
-/** Whether two notes reach the same scopes. */
-function sameScopes(a: Note, b: Note): boolean {
-  const of = (one: Note) =>
-    [...new Set(scopesOf(one))]
-      .map((s) => JSON.stringify(s))
-      .sort()
-      .join('\n')
-  return of(a) === of(b)
 }
 
 /** Whether one retirement comes before another: by when, then by who and why, so any two are ordered. */

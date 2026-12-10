@@ -2,7 +2,6 @@ import type { OrchestratorStanding, WebAccounts } from '@tade/web'
 import type { Waking } from './doorbell.ts'
 import type { Inventories } from './inventory.ts'
 import type { MachinesSeen } from './machines-seen.ts'
-import type { WaitingThere } from './notes-shared.ts'
 import type { Settings } from './settings.ts'
 import type { Talking } from './web-asking.ts'
 import type { FactoryHeld } from './web-beat.ts'
@@ -32,12 +31,6 @@ export interface AwayDeps {
    * says nothing of it and the told door is the `404` of a path nobody wired.
    */
   inventory?: Pick<Inventories, 'latest' | 'heard'>
-  /**
-   * What each other machine holds of this one's changes to notes taken there,
-   * for a press there (`notes-shared.ts`). Absent, this machine knows only
-   * what machines that share with this one tell its door.
-   */
-  waiting?: WaitingThere
   /** How the orchestrator here stands, for the machine that reloads every machine. */
   standing?: () => OrchestratorStanding
   /** What the approve/deny keys do when no device is waiting to be let in. */

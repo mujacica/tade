@@ -21,7 +21,6 @@ import {
 } from './restarted.ts'
 import { seenHere } from './seen.ts'
 import type { ServerOptions } from './serving.ts'
-import { type NotesShareAnswer, shareHere } from './shared-notes.ts'
 import { type SideAnswer, sideHere } from './side.ts'
 import { type SignInStanding, signInHere } from './signing-in.ts'
 import { type SinceAnswer, sinceHereFor } from './since.ts'
@@ -31,8 +30,7 @@ import { type ToolReadAnswer, toolHere } from './tool-read.ts'
 // (`here` in `routes.ts`): that the person is at another of their screens
 // (`presence.ts`), that another machine is up or closing (`seen.ts`), another machine's setup carried here (`carried.ts`), what
 // to run here to be shown one of its agents (`attached.ts`), what they missed
-// while they were away (`since.ts`), their notes shared with another of their
-// machines (`shared-notes.ts`), where each project's work is, for a fetch
+// while they were away (`since.ts`), where each project's work is, for a fetch
 // over the same SSH (`repositories.ts`), one project as its window draws it
 // (`side.ts`) and what is on its disk, pressed there (`disk.ts`), and what this machine is, one of its
 // documents and one of its tools that only reads (`machine.ts`, `document.ts`,
@@ -57,7 +55,6 @@ export const OWNED_DOOR: ReadonlySet<string> = new Set([
   'looking',
   'attach',
   'since',
-  'share notes',
   'repositories',
   'side',
   'disk',
@@ -87,7 +84,6 @@ export async function carryOwned(
     | 'carrying'
     | 'attaching'
     | 'since'
-    | 'notes'
     | 'repositories'
     | 'side'
     | 'disk'
@@ -110,7 +106,6 @@ export async function carryOwned(
         | CarryAnswer
         | AttachAnswer
         | SinceAnswer
-        | NotesShareAnswer
         | RepositoriesAnswer
         | SideAnswer
         | DiskAnswer
@@ -130,7 +125,6 @@ export async function carryOwned(
   if (route === 'carry') return carryHere(req, device, opts.carrying, res)
   if (route === 'attach') return attachHere(req, opts.attaching)
   if (route === 'since') return sinceHereFor(req, now, opts.since)
-  if (route === 'share notes') return shareHere(req, device, opts.notes)
   if (route === 'repositories') return repositoriesHere(req, opts.repositories)
   if (route === 'side') return sideHere(req, opts.side)
   if (route === 'disk') return diskHere(req, opts.disk)

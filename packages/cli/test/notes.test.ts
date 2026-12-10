@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process'
+import { appendFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Memory } from '@tade/workbench/memory'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -145,10 +147,12 @@ describe('tade remember and notes', () => {
     expect(json[0].retired).toMatchObject({ by: 'you', because: 'they let the queue run' })
   })
 
-  it('says which machine a note was taken on, where that was another of theirs', async () => {
+  it('says which machine a note was taken on, in a file from when notes were shared', async () => {
     await tade('remember', 'taken', 'here')
     const far = { text: 'taken on the box', scope: null, by: 'voice', at: new Date().toISOString() }
-    Memory.open(home).take([{ line: JSON.stringify(far) }], 'vps')
+    // As a share wrote it: the note, and beside it where it was taken.
+    const came = { came: { at: far.at, text: far.text }, from: 'vps', at: far.at }
+    appendFileSync(join(home, 'memory.jsonl'), `${JSON.stringify(far)}\n${JSON.stringify(came)}\n`)
     const lines = (await tade('notes')).stdout.split('\n')
     expect(lines.find((line) => line.includes('taken on the box'))).toMatch(/\[taken on vps\]$/)
     expect(lines.find((line) => line.includes('taken here'))).not.toContain('[taken on')

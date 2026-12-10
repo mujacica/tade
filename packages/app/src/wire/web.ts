@@ -446,13 +446,7 @@ export class Away implements Subject {
       ...(this.deps.side && { side: sideFrom(this.wire, this.deps.side) }),
       // What is on disk in a project the side drew, pressed there: confined to its tree.
       ...(this.deps.side && { disk: diskFrom(this.wire) }),
-      ...ownedFor(
-        this.wire,
-        () => this.panelFacts(),
-        this.deps.inventory,
-        this.deps.waiting,
-        this.deps.standing,
-      ),
+      ...ownedFor(this.wire, () => this.panelFacts(), this.deps.inventory, this.deps.standing),
       // Tade started again from the person's own phone: every machine, as the strip's reload.
       restarting: restartingFrom(this.wire, this.deps.reloadStops, this.deps.reloadAll),
       // Its orchestrator alone, on a sign-in made here from another machine's `/login`.

@@ -294,8 +294,7 @@ describe('the owner’s table', () => {
     // "no route reaches a credential" above; the one answer that is a way
     // into a lane (`attached.ts`), which every row a phone reads promises
     // never to be; the catch-up read from the cursor an owner's presence
-    // wrote (`since.ts`); the person's notes shared, written into what every
-    // agent here is told (`shared-notes.ts`); and where each project is
+    // wrote (`since.ts`); and where each project is
     // checked out, a path no phone reads (`repositories.ts`); one project as
     // this machine's window draws it, paths in it (`side.ts`); what is on disk in
     // it, the one owner's route that takes a path (`disk.ts`); what this machine
@@ -319,7 +318,6 @@ describe('the owner’s table', () => {
       'POST /api/carry',
       'POST /api/attach',
       'POST /api/since',
-      'POST /api/notes/share',
       'POST /api/repositories',
       'POST /api/side',
       'POST /api/disk',

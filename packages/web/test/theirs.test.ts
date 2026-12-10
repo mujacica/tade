@@ -23,7 +23,6 @@ const THEIRS = [
   'carry',
   'attach',
   'since',
-  'share notes',
   'repositories',
   'side',
   'disk',
@@ -281,7 +280,6 @@ async function wired(): Promise<{ one: Running; asked: string[] }> {
         return { command: `tmux attach -t ${task}` }
       },
       since: heard('since'),
-      notes: heard('share notes'),
       repositories: heard('repositories'),
       side: heard('side'),
       owned: {

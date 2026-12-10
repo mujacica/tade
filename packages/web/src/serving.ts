@@ -27,7 +27,6 @@ import type { WebRepositories } from './repositories.ts'
 import type { WebOrchestratorRestart, WebRestarting } from './restarted.ts'
 import type { WebSeen } from './seen.ts'
 import type { WebSentPicture } from './sent-picture.ts'
-import type { WebNotes } from './shared-notes.ts'
 import type { WebShellActing, WebShells } from './shells.ts'
 import type { WebSide } from './side.ts'
 import type { WebSigningIn } from './signing-in.ts'
@@ -224,11 +223,6 @@ export interface ServerOptions {
    * (`since.ts`). Absent, the route is the `404` of a path nobody wired.
    */
   since?: WebSince
-  /**
-   * The person's notes shared with an owner's window on another machine
-   * (`shared-notes.ts`). Absent, the route is the `404` of a path nobody wired.
-   */
-  notes?: WebNotes
   /**
    * Where each project is checked out here and the branches its work is on,
    * for an owner's window on another machine to fetch (`repositories.ts`).

@@ -16,7 +16,6 @@ import {
   webServer,
 } from '../src/server.ts'
 import type { ServerOptions } from '../src/serving.ts'
-import type { WebNotes } from '../src/shared-notes.ts'
 import type { WebSide } from '../src/side.ts'
 import type { WebSince } from '../src/since.ts'
 import type { Surface } from '../src/surface.ts'
@@ -227,8 +226,6 @@ export async function start(
     attaching?: WebAttaching
     /** The window's catch-up card, for a test of an owner asking what it missed. */
     since?: WebSince
-    /** The window's half of sharing notes, for a test of an owner sharing them. */
-    notes?: WebNotes
     /** The window's projects and branches, for a test of an owner asking where they are. */
     repositories?: WebRepositories
     side?: WebSide
@@ -308,7 +305,6 @@ export async function start(
     ...(opts.looking === undefined ? {} : { looking: opts.looking }),
     ...(opts.attaching === undefined ? {} : { attaching: opts.attaching }),
     ...(opts.since === undefined ? {} : { since: opts.since }),
-    ...(opts.notes === undefined ? {} : { notes: opts.notes }),
     ...(opts.repositories === undefined ? {} : { repositories: opts.repositories }),
     ...(opts.side === undefined ? {} : { side: opts.side }),
     ...(opts.connecting === undefined ? {} : { connecting: opts.connecting }),

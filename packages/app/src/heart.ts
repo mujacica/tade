@@ -48,7 +48,6 @@ import { requireHighlighter } from './wire/highlighter.ts'
 import { Intake } from './wire/intake.ts'
 import { Inventories, type InventoriesDeps, type InventoryTools } from './wire/inventory.ts'
 import { type MachinesSeen, machinesSeenFor } from './wire/machines-seen.ts'
-import { WaitingThere } from './wire/notes-shared.ts'
 import { Orchestrator, type OrchestratorDeps } from './wire/orchestrator.ts'
 import { OwnCode } from './wire/own-code.ts'
 import { type ProjectSync, projectSyncFor } from './wire/project-sync.ts'
@@ -468,12 +467,6 @@ export class Heart {
   readonly sync: ProjectSync
   /** What this machine has, and what each of the person's others said it has (`inventory.ts`). */
   readonly inventory: Inventories
-  /**
-   * What each other machine holds of this one's changes to notes taken there,
-   * for a press there: told by its share both ways (`notes-shared.ts`), drawn
-   * on the away view's Machines page.
-   */
-  readonly waitingThere = new WaitingThere()
   /** How the orchestrator here came up, for the machine that reloads every machine. */
   private thinking: { state: OrchestratorStanding['state']; said: string | null } = {
     state: 'starting',
@@ -600,7 +593,6 @@ export class Heart {
     this.away = new Away(this.wire, {
       machines: this.machinesSeen,
       inventory: this.inventory,
-      waiting: this.waitingThere,
       standing: () => this.standing(),
       earlier: () => this.earlier.more(),
       theirs: () => this.earlier.said(),

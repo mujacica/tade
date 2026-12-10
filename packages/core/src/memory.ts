@@ -231,11 +231,10 @@ export const NotesConfigSchema = z
  * What it cannot see it keeps: a task file that is there is a task — `present`
  * is the caller's look, and a look that failed must answer `true` — and **a
  * task this journal has never heard of is another home's to call gone**,
- * whichever machine the note was taken on. Notes are shared between homes and
- * tasks are not, so a note taken here about the VPS's work, in a project both
- * machines have, names a task nothing here knows that is most likely running
- * there. It is kept, and when the home that has the task retires it the line
- * comes back over the link (`notes-shared.ts`).
+ * whichever machine the note was taken on. Notes were once shared between
+ * homes and tasks never were, so a note from then about the VPS's work, in a
+ * project both machines have, names a task nothing here knows that is most
+ * likely running there; it is kept rather than guessed gone.
  *
  * Pure, and takes `now`: the clock is the caller's.
  */

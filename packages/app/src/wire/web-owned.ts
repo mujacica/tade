@@ -2,7 +2,6 @@ import type { Inventory } from '@tade/core'
 import type { OrchestratorStanding } from '@tade/web'
 import type { Wiring } from './context.ts'
 import type { Inventories } from './inventory.ts'
-import { notesFor, WaitingThere } from './notes-shared.ts'
 import { attachingFor } from './web-attach.ts'
 import { documentFrom, machineFrom, toolFrom } from './web-machine.ts'
 import { type PanelFacts, publicOf } from './web-panel.ts'
@@ -11,7 +10,7 @@ import { repositoriesFrom } from './web-repositories.ts'
 
 // What only an owner on another machine of the person's asks of this one, as
 // this window answers it (`@tade/web`'s `owned.ts`): the line that shows one of
-// its agents, the person's notes shared, and where each project's work is for
+// its agents, and where each project's work is for
 // a fetch over the same SSH, and what this machine is, one of its documents
 // and one of its tools that only reads (`web-machine.ts`) — the first out of
 // the away view's own facts, which only it holds — its public name's records
@@ -22,15 +21,11 @@ export function ownedFor(
   wire: Wiring,
   away: () => PanelFacts,
   inventory?: Pick<Inventories, 'latest' | 'heard'>,
-  // What another machine holds of this one's changes to its notes, told by
-  // its share either way.
-  waiting: WaitingThere = new WaitingThere(),
   // How the orchestrator here stands, for the machine that reloads every machine.
   orchestrator?: () => OrchestratorStanding,
 ) {
   return {
     attaching: attachingFor(wire.opts.client),
-    notes: notesFor(wire, waiting),
     repositories: repositoriesFrom(() => wire.live?.world ?? null),
     machine: machineFrom(wire, {
       public: () => {
