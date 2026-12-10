@@ -13,7 +13,16 @@ import type { Acted } from '../src/acting.ts'
 import { INTEGRATION_ENV, integrationsFrom } from '../src/integrations.ts'
 import { Server } from '../src/server.ts'
 import { ask } from '../src/socket.ts'
-import { costOf, durationOf, keyOf, PLAN_EDIT_MS, Surfaces, whoIs } from '../src/surfaces.ts'
+import {
+  costOf,
+  durationOf,
+  keyOf,
+  PLAN_EDIT_MS,
+  RETRY_MS,
+  Surfaces,
+  type SurfacesOptions,
+  whoIs,
+} from '../src/surfaces.ts'
 
 // The server's surface layer (design §4.4, §8.1): a platform's conversation
 // carried into the owner's orchestrator and out again, a task made in it
@@ -233,7 +242,7 @@ describe('a conversation on a platform', () => {
 })
 
 /** A surface layer over a server's conversations and turns, with the acts and the agents scripted. */
-async function scripted() {
+async function scripted(opts: { wait?: SurfacesOptions['wait'] } = {}) {
   const s = await server()
   const acted: Array<{ verb: string; body: Record<string, unknown> }> = []
   const doings = new Set<(task: string, now: LaneDoing | null) => void>()
@@ -264,6 +273,7 @@ async function scripted() {
     lines: (types, task) => s.journal.range({ where: { types, task }, order: 'asc', limit: 100 }),
     origin: () => 'https://next.tade.example',
     trouble: () => {},
+    wait: opts.wait,
   })
   surfaces.start()
   open.push(surfaces)
@@ -392,6 +402,52 @@ describe('a task’s thread', () => {
     expect(plan.buttons.map((one) => one.action)).toEqual(['open'])
     await surfaces.settled()
     expect(platform.progress(at)).toBe('idle')
+  })
+
+  it('tries again what the platform refused, in order, and says so', async () => {
+    const waits: number[] = []
+    const { s, platform, at } = await scripted({
+      wait: async (ms) => {
+        waits.push(ms)
+      },
+    })
+    platform.refuseNext('internal_error')
+    await s.append({ type: 'task_done', actor: 'agent:pay/fix', for: 'u_1', task: 'pay/fix' })
+    await until('its end said', () => platform.shown(at).some((one) => one.text.startsWith('✅')))
+    const plan = platform.messages(at).find((one) => one.text.startsWith('On it — '))
+    // The plan's edit, refused once, was made before its end was said.
+    expect(plan?.text).toContain('Status: ✅ done')
+    expect(waits).toEqual([RETRY_MS[0]])
+    const warned = (await lines(s, 'warning')).map((one) => String(one.detail.message))
+    expect(warned).toEqual([
+      `scripted did not take pay/fix's plan: scripted refused edit: internal_error (trying again in ${durationOf(RETRY_MS[0] ?? 0)})`,
+    ])
+  })
+
+  it('gives up past the last wait, says so, and says what came after', async () => {
+    const waits: number[] = []
+    let platform: ScriptedIntegration | null = null
+    const h = await scripted({
+      // Every try again is refused too.
+      wait: async (ms) => {
+        waits.push(ms)
+        platform?.refuseNext('internal_error')
+      },
+    })
+    platform = h.platform
+    h.platform.refuseNext('internal_error')
+    await h.s.append({ type: 'task_done', actor: 'agent:pay/fix', for: 'u_1', task: 'pay/fix' })
+    await until('its end said', () =>
+      h.platform.shown(h.at).some((one) => one.text.startsWith('✅')),
+    )
+    expect(waits).toEqual([...RETRY_MS])
+    const plan = h.platform.messages(h.at).find((one) => one.text.startsWith('On it — '))
+    expect(plan?.text).not.toContain('✅ done')
+    const warned = (await lines(h.s, 'warning')).map((one) => String(one.detail.message))
+    expect(warned).toHaveLength(RETRY_MS.length + 1)
+    expect(warned.at(-1)).toBe(
+      `scripted did not take pay/fix's plan: scripted refused edit: internal_error (given up after ${RETRY_MS.length + 1} tries)`,
+    )
   })
 
   it('edits the plan with its agent’s last step, not more often than it may', async () => {

@@ -8,6 +8,8 @@ import {
   type ConversationRef,
   type Envelope,
   type Integration,
+  IntegrationRefused,
+  IntegrationUnreachable,
   type Receipt,
   refOf,
   surfaceOf,
@@ -46,12 +48,23 @@ import type { Turns } from './turns.ts'
 // Slack's own Stop on a thread with no task stops the orchestrator's turn.
 //
 // **Nothing goes wrong silently**: what a platform refused, or could not be
-// reached for, is a `warning` in the journal in words, and the next thing said
-// there goes on.
+// reached for, is a `warning` in the journal in words, and is tried again
+// after a wait (`RETRY_MS`), the conversation's later things held behind it so
+// they still arrive in order; past the last wait it is given up, and said.
+// The same key is said again, so a platform that took it already says nothing
+// twice — but one that took it and could not answer in time may (Slack keeps
+// no key of ours). The waits are in memory: a server that stops forgets them.
 //
 // What is said is written down (`surface_posted`, with the platform's id for
 // it and never the words), so a restart finds a task's plan message again,
 // and a person is told how to link once, ever.
+
+/**
+ * How long to wait before each try again at something a platform refused or
+ * could not be reached for; past the last, it is given up. A conversation's
+ * later things wait behind it, so the sum is kept to minutes.
+ */
+export const RETRY_MS: readonly number[] = [5_000, 30_000, 120_000]
 
 /** How often a task's plan message is edited for its agent's last step alone, at most. */
 export const PLAN_EDIT_MS = 30_000
@@ -105,6 +118,22 @@ export interface SurfacesOptions {
   origin(): string | null
   trouble(message: string): void
   clock?: () => number
+  /** How a try again is waited, for a test that counts rather than sleeps; it ends early on `signal`. */
+  wait?: (ms: number, signal: AbortSignal) => Promise<void>
+}
+
+/** Wait `ms`, or less where `signal` ends it first. */
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve()
+    const timer = setTimeout(done, ms)
+    signal.addEventListener('abort', done, { once: true })
+    function done() {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', done)
+      resolve()
+    }
+  })
 }
 
 const words = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
@@ -138,10 +167,14 @@ export class Surfaces {
   private undo: (() => void) | null = null
   /** One thing said at a time per conversation, in the order it was asked. */
   private readonly tails = new Map<string, Promise<unknown>>()
+  /** Ended at close, so nothing waiting to try again holds it open. */
+  private readonly closing = new AbortController()
+  private readonly wait: (ms: number, signal: AbortSignal) => Promise<void>
 
   constructor(opts: SurfacesOptions) {
     this.opts = opts
     this.clock = opts.clock ?? Date.now
+    this.wait = opts.wait ?? pause
   }
 
   /** Learn what was said and attached before, from the journal's own lines, oldest first. */
@@ -267,6 +300,7 @@ export class Surfaces {
   }
 
   async close(): Promise<void> {
+    this.closing.abort()
     this.unsubscribe?.()
     this.undo?.()
     this.unsubscribe = null
@@ -299,15 +333,43 @@ export class Surfaces {
   /** Run one thing for a conversation after what was asked of it before. */
   private queue(at: ConversationRef, what: string, run: () => Promise<unknown>): Promise<void> {
     const surface = surfaceOf(at)
-    const next = (this.tails.get(surface) ?? Promise.resolve()).then(run).then(
-      () => undefined,
-      (cause: unknown) => this.warn(`${at.integration} did not take ${what}: ${words(cause)}`),
+    const next = (this.tails.get(surface) ?? Promise.resolve()).then(() =>
+      this.attempt(at, what, run),
     )
     this.tails.set(surface, next)
     void next.then(() => {
       if (this.tails.get(surface) === next) this.tails.delete(surface)
     })
     return next
+  }
+
+  /** Run one thing, and again after each of `RETRY_MS` while the platform refuses it or cannot be reached. */
+  private async attempt(
+    at: ConversationRef,
+    what: string,
+    run: () => Promise<unknown>,
+  ): Promise<void> {
+    for (let tried = 0; ; tried++) {
+      try {
+        await run()
+        return
+      } catch (cause) {
+        const didNot = `${at.integration} did not take ${what}: ${words(cause)}`
+        const platforms =
+          cause instanceof IntegrationRefused || cause instanceof IntegrationUnreachable
+        const ms = RETRY_MS[tried]
+        if (!platforms || ms === undefined || this.closing.signal.aborted) {
+          this.warn(tried === 0 ? didNot : `${didNot} (given up after ${tried + 1} tries)`)
+          return
+        }
+        this.warn(`${didNot} (trying again in ${durationOf(ms)})`)
+        await this.wait(ms, this.closing.signal)
+        if (this.closing.signal.aborted) {
+          this.warn(`${at.integration} was not asked again for ${what}: the server closed`)
+          return
+        }
+      }
+    }
   }
 
   /** Say something once per key, and write down where it went. */
