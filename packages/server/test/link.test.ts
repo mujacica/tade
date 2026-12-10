@@ -629,8 +629,18 @@ describe('the passkey for one act, over tade/1', () => {
     } finally {
       await client.close()
     }
-    const lines = await server.journal.read({ types: ['web_proved', 'web_denied'] })
-    const forActs = lines.filter((one) => one.detail.what === 'the passkey for one act')
+    // The press is written down beside the act's answer, not before it (`Proving.answer`
+    // only queues the line): paced by the lines themselves.
+    const forActsNow = async () =>
+      (await server.journal.read({ types: ['web_proved', 'web_denied'] })).filter(
+        (one) => one.detail.what === 'the passkey for one act',
+      )
+    const deadline = Date.now() + 10_000
+    let forActs = await forActsNow()
+    while (forActs.length < 2 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      forActs = await forActsNow()
+    }
     expect(forActs.map((one) => one.type)).toEqual(['web_denied', 'web_proved'])
     expect(JSON.stringify(forActs)).not.toContain('flake')
   })
