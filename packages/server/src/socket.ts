@@ -64,6 +64,9 @@ export const SocketRequest = z.discriminatedUnion('op', [
   z.strictObject({ id: z.int(), op: z.literal('append'), event: Appended }),
   z.strictObject({ id: z.int(), op: z.literal('take'), given: Given }),
   z.strictObject({ id: z.int(), op: z.literal('link'), ask: Link }),
+  // A one-time link that makes the owner a passkey at the server's current
+  // name (`owner-link.ts`): reaching this socket is being on the machine.
+  z.strictObject({ id: z.int(), op: z.literal('owner-link') }),
 ])
 export type SocketRequest = z.infer<typeof SocketRequest>
 
@@ -83,6 +86,8 @@ export interface SocketAnswers {
   enrol(ask: z.infer<typeof Enrol>): Promise<Record<string, unknown>>
   /** Somebody on a platform, linked to a user: whether they already were. None where nobody is linked here. */
   link?(ask: z.infer<typeof Link>): Promise<Record<string, unknown>>
+  /** The owner's one-time link to a new passkey: its `url` and `until`. None where there is no desk. */
+  ownerLink?(): Promise<Record<string, unknown>>
 }
 
 /** Listen at a path, a stale socket there taken away first: the caller holds the home, so nobody else is listening. */
@@ -158,7 +163,9 @@ async function answer(line: string, answers: SocketAnswers): Promise<Record<stri
             ? await answers.enrol(request.ask)
             : request.op === 'link'
               ? await linkOf(answers, request.ask)
-              : await answers.take(request.given)
+              : request.op === 'owner-link'
+                ? await ownerLinkOf(answers)
+                : await answers.take(request.given)
     return { id: request.id, ok: true, ...out }
   } catch (cause) {
     return {
@@ -172,6 +179,12 @@ async function answer(line: string, answers: SocketAnswers): Promise<Record<stri
 function linkOf(answers: SocketAnswers, ask: z.infer<typeof Link>) {
   if (!answers.link) throw new Error('this socket links nobody')
   return answers.link(ask)
+}
+
+function ownerLinkOf(answers: SocketAnswers) {
+  if (!answers.ownerLink)
+    throw new Error('this server serves no desk, so there is no passkey to make')
+  return answers.ownerLink()
 }
 
 /** What asking a server that is not running answers with: named, so a command can say to start one. */

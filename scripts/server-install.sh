@@ -47,6 +47,12 @@
 #     passkey is held to the name it was made at;
 #   - `/etc/tade-server/install.env`, what was installed and how.
 #
+# **Installing again at another name moves the server**, and a passkey is held
+# to the name it was made at: so where `install.env` says the server was at
+# another origin, the end asks the running server for an owner link (`tade
+# server owner-link`, over its own socket) and prints it — one new passkey at
+# the new name, within fifteen minutes. The passkeys made before are kept.
+#
 # It never touches another user's home, units or files, and nothing of a Tade
 # already here.
 #
@@ -167,6 +173,14 @@ preflight() {
       ;;
   esac
   [ -z "$from" ] || [ -r "$from" ] || die "--from $from: no such file to read."
+  # Where the server was, if it was installed before: a move asks for an owner link at the end.
+  was_origin="$(sed -n 's/^TADE_SERVER_ORIGIN=//p' "$R/etc/tade-server/install.env" 2>/dev/null | head -n 1)"
+}
+
+# Whether this install moves the server to another name than it had.
+moves() {
+  [ -n "$was_origin" ] || return 1
+  [ "$tunnel" = quick ] || [ "$was_origin" != "$origin" ]
 }
 
 # --- the plan --------------------------------------------------------------
@@ -192,6 +206,10 @@ plan() {
   [ -z "$caddy" ] || say "It adds $name to Caddy's file, which then asks for its certificate."
   [ "$tunnel" != named ] || say "It runs the Cloudflare tunnel made on the desk for $name, as the unit tade-tunnel."
   [ "$tunnel" != quick ] || say 'It runs a quick tunnel as the unit tade-tunnel: its name lasts until cloudflared starts again.'
+  if moves; then
+    say "It moves the server from $was_origin. A passkey is held to the name it was made at, so it ends with a"
+    say 'one-time link that makes the owner one at the new name (tade server owner-link); the old ones are kept.'
+  fi
   say ''
 }
 
@@ -460,6 +478,7 @@ report() {
     say 'Tade Server is running, and the owner has a passkey already (or it has not written its link yet):'
     say "  sudo cat /var/lib/tade-server/setup-url"
   fi
+  [ -s /var/lib/tade-server/setup-url ] || ! moves || owner_link
   case "$origin" in http://*) say "  from your own machine: ssh -L $port:127.0.0.1:$port $(hostname -f)" ;; esac
   if [ "$tunnel" = quick ]; then
     say ''
@@ -471,8 +490,28 @@ report() {
   say "Its log: journalctl --user -M $USER_NAME@ -u tade-server -u tade-node${tunnel:+ -u tade-tunnel}"
 }
 
+# The owner's passkey at the name the server moved to: asked of the running
+# server over its socket, as its own user, once its desk is up.
+owner_link() {
+  say ''
+  say "The server moved from $was_origin to $origin, and the owner's passkey is held to the old name."
+  say "+ runuser -u $USER_NAME -- $tade server owner-link --home /var/lib/tade-server"
+  tries=0
+  until said="$(runuser -u "$USER_NAME" -- env HOME=/var/lib/tade-server PATH="$OPT/node/bin:/usr/local/bin:/usr/bin:/bin" \
+    "$tade" server owner-link --home /var/lib/tade-server 2>&1)"; do
+    tries=$((tries + 1))
+    if [ "$tries" -ge 30 ]; then
+      say "It gave no owner link within half a minute ($said). Once it is up, on this machine:"
+      say "  sudo -u $USER_NAME $tade server owner-link --home /var/lib/tade-server"
+      return 0
+    fi
+    sleep 1
+  done
+  say "$said"
+}
+
 main() {
-  mode=personal origin='' caddy='' tunnel='' from='' version='' beside='' channel=stable port=7480 dry=''
+  was_origin='' mode=personal origin='' caddy='' tunnel='' from='' version='' beside='' channel=stable port=7480 dry=''
   while [ $# -gt 0 ]; do
     case "$1" in
       --mode) mode="${2:?--mode wants personal}"; shift ;;

@@ -1129,6 +1129,14 @@ first.** What breaks quietly:
 - **Linking is RFC 8628's device code** — the code is *claimed* before the passkey is checked, so a
   code is one attempt; a poll is 428, then 200 once, then 410. A browser never links by code: it
   signs in with the passkey at the desk.
+- **A passkey is held to the name it was made at, so moving a server's address needs a way back
+  in** (`owner-link.ts`): `Desk.open` writes `setup-url` only while the owner has no passkey, and
+  `tade server owner-link` asks the running server over its socket (`op: 'owner-link'` — its own
+  Unix user or root, somebody on the machine) for a one-time link at its **current** name: held in
+  memory as a digest, one at a time, for `OWNER_LINK_MS`, spent on the claim before the passkey is
+  checked (a wrong secret spends nothing). The passkeys made before are **kept**, never deleted.
+  `scripts/server-install.sh` prints one at its end when `install.env` says the server was at another
+  origin (`moves`). Never a route or a file that mints one: whoever reaches the desk is not the owner.
 - **Says and acts are once per key**: a say is idempotent by its key (with a digest, so a reused key
   with other words is refused), an act goes through the away view's own `verbFor`, `boundTo` and
   `Receipts`. While the user's own Tade holds the server (`ServerActs.hold`, from

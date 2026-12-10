@@ -300,6 +300,35 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
     })
 
   server
+    .command('owner-link')
+    .description(
+      'A one-time link, good for fifteen minutes, that makes the owner a new passkey at the server’s current name — after its address moved, a passkey made at the old one no longer signs in. Asked of the running server over its socket, so only its own Unix user (or root) on this machine can; the passkeys made before are kept',
+    )
+    .option(...homeOption)
+    .option('--json', 'as JSON: the url and until when it holds')
+    .action(async (opts: { home?: string; json?: boolean }) => {
+      const { serverHome } = await import('@tade/server')
+      const { ask } = await import('@tade/server/socket')
+      const { socketPath } = await import('@tade/server/home')
+      try {
+        const answered = await ask(socketPath(opts.home ?? serverHome()), { op: 'owner-link' })
+        const link = { url: String(answered.url), until: String(answered.until) }
+        if (opts.json) {
+          io.out(JSON.stringify(link))
+          return
+        }
+        io.out('Make the owner’s passkey at this name with this link — once, until it runs out:')
+        io.out('')
+        io.out(`  ${link.url}`)
+        io.out('')
+        io.out(`It holds until ${link.until}; asking for another makes this one no good.`)
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+      }
+    })
+
+  server
     .command('people')
     .description('Who uses the server, and who they are on Slack and the rest')
     .command('link <integration> <id>')

@@ -371,6 +371,13 @@ export class Server {
           },
           take: async (given) => ({ taken: await server.take(given) }),
           link: async (ask) => server.linkIdentity(ask.user ?? server.owner, ask.identity),
+          ownerLink: async () => {
+            if (server.desk === null)
+              throw new Error(
+                'this server takes no devices (--no-listen), so it serves no desk to make a passkey at',
+              )
+            return server.desk.ownerLink()
+          },
           enrol: async (ask) => {
             const link = server.link
             if (link === null)

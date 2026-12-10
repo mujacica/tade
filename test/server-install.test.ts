@@ -259,4 +259,27 @@ describe('the server install', () => {
       'Caddy serves next.tade.example already.',
     )
   })
+
+  it('says a reinstall at another name moves the server, and ends with an owner link for the new one', () => {
+    const here = machine()
+    mkdirSync(join(here.root, 'etc/tade-server'), { recursive: true })
+    writeFileSync(
+      join(here.root, 'etc/tade-server/install.env'),
+      'TADE_SERVER_CHANNEL=stable\nTADE_SERVER_ORIGIN=https://old.tade.example\nTADE_SERVER_TUNNEL=\n',
+    )
+    const moved = run([...ORIGIN, '--dry-run'], here)
+    expect(moved.err).toBe('')
+    expect(moved.out).toContain('It moves the server from https://old.tade.example.')
+    expect(moved.out).toContain('(tade server owner-link); the old ones are kept.')
+    // The same name again moves nothing; a quick tunnel's is new every time.
+    expect(run(['--origin', 'https://old.tade.example', '--dry-run'], here).out).not.toContain(
+      'It moves the server',
+    )
+    expect(run(['--quick-tunnel', '--dry-run'], here).out).toContain('It moves the server')
+    // A first install has nowhere it was.
+    expect(run([...ORIGIN, '--dry-run']).out).not.toContain('It moves the server')
+    // The link is asked of the running server as its own user, never made by the script.
+    expect(text).toContain('until said="$(runuser -u "$USER_NAME" -- env HOME=/var/lib/tade-server')
+    expect(text).toContain('"$tade" server owner-link --home /var/lib/tade-server 2>&1)"; do')
+  })
 })

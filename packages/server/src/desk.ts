@@ -9,6 +9,7 @@ import { bodyOf, type LinkServer, send } from '@tade/protocol/serve'
 import { Challenges } from '@tade/web/passkeys'
 import { ALGORITHMS, type Credential, userIdOf, verifyMade, verifyProved } from '@tade/web/webauthn'
 import { userDir } from './home.ts'
+import { OwnerLinks } from './owner-link.ts'
 import type { Proving } from './proving.ts'
 import { Setup, type SetupOptions } from './setup.ts'
 import type { Waiting } from './surfaces.ts'
@@ -18,7 +19,9 @@ import type { Waiting } from './surfaces.ts'
 //
 // - **The owner's passkey** is made once, with the setup secret the server
 //   wrote in its home (`setup-url`, wizard step 1, §10.1–10.2), and kept with
-//   the owner (`users/<id>/passkeys.jsonl`).
+//   the owner (`users/<id>/passkeys.jsonl`). **Another is made the same way
+//   at a new name** with an owner link (`owner-link.ts`, `tade server
+//   owner-link`), because a passkey is held to its name; the old are kept.
 // - **A browser signs in with it**: the page makes its own device key (WebCrypto,
 //   never sent), proves the passkey, and is enrolled as a device of kind
 //   `browser` with a session — from then on it renews by signing, like any other
@@ -97,6 +100,7 @@ export class Desk {
   private readonly challenges = new Challenges()
   private credentials: Credential[] = []
   private setupSecret: string | null = null
+  private readonly ownerLinks = new OwnerLinks()
   private readonly setup: Setup | null
 
   private constructor(opts: DeskOptions) {
@@ -128,6 +132,16 @@ export class Desk {
       })
     }
     return desk
+  }
+
+  /**
+   * A one-time link that makes the owner another passkey at this server's
+   * current name, for `OWNER_LINK_MS`: asked for over the server's own socket
+   * (`tade server owner-link`), never over the network.
+   */
+  ownerLink(): { url: string; until: string } {
+    const { secret, until } = this.ownerLinks.mint(this.clock())
+    return { url: `${this.opts.origin}/setup#k=${secret}`, until: new Date(until).toISOString() }
   }
 
   /** Whether the owner has made a passkey yet; until then, where the link to make one is. */
@@ -243,13 +257,19 @@ export class Desk {
     }
 
     if (path === '/v1/owner/passkey/options') {
-      if (!this.setupOk((await bodyOf(req))?.setup)) return deny(res, 403, 'not the setup link')
+      const given = (await bodyOf(req))?.setup
+      if (!this.setupOk(given) && !this.ownerLinks.holds(given, this.clock()))
+        return deny(res, 403, 'not the setup link')
       send(res, 200, this.ask('create'))
       return true
     }
     if (path === '/v1/owner/passkey') {
       const body = await bodyOf(req)
-      if (!this.setupOk(body?.setup)) return deny(res, 403, 'not the setup link')
+      // The setup link holds until a passkey is made; an owner link is spent
+      // here, on the claim, whatever comes of the passkey it carries.
+      const setup = this.setupOk(body?.setup)
+      if (!setup && !this.ownerLinks.take(body?.setup, this.clock()))
+        return deny(res, 403, 'not the setup link')
       const set =
         typeof body?.ceremony === 'string'
           ? this.challenges.take(body.ceremony, this.clock())
@@ -269,9 +289,18 @@ export class Desk {
       )
       this.credentials.push(made.credential)
       // The setup link is good once: gone from memory and from the home.
-      this.setupSecret = null
-      await rm(setupPath(this.opts.home), { force: true })
-      this.opts.noted?.({ type: 'web_proved', detail: { what: 'the owner made a passkey' } })
+      if (setup) {
+        this.setupSecret = null
+        await rm(setupPath(this.opts.home), { force: true })
+      }
+      this.opts.noted?.({
+        type: 'web_proved',
+        detail: {
+          what: setup
+            ? 'the owner made a passkey'
+            : `the owner made another passkey, at ${this.rpId()}, with an owner link`,
+        },
+      })
       send(res, 201, { ok: true })
       return true
     }
