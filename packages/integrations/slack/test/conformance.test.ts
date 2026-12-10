@@ -2,7 +2,7 @@ import type { Envelope } from '@tade/integrations-core'
 import { testIntegration, until } from '@tade/integrations-core/conformance'
 import { checkDelivery, SLASH_ACKNOWLEDGED } from '@tade/web'
 import { afterEach, describe, expect, it } from 'vitest'
-import { DM, PERSON, slackFarEnd } from '../src/fake.ts'
+import { DM, PERSON, STRANGER, slackFarEnd } from '../src/fake.ts'
 
 // Slack against the fake Slack (`fake.ts`), never a real workspace: over Socket
 // Mode, and over the Events API, where every delivery is verified by the
@@ -50,5 +50,23 @@ describe('the slash command over the Events API', () => {
     // A message after it is still heard: the command threw nothing on the way.
     await far.direct('after the command')
     await until('the message', () => heard.some((one) => one.kind === 'message'))
+  })
+})
+
+describe('the slash command a far end plays', () => {
+  it('is typed in its giver’s own DM, so a stranger’s never carries the person’s', async () => {
+    const far = await slackFarEnd({ ackMs: 200 })
+    closes.push(() => far.close())
+    const heard: Envelope[] = []
+    await far.listen((one) => heard.push(one))
+    await far.command?.('status')
+    await far.command?.('budget', 'stranger')
+    const theirs = await until('the stranger’s command', () =>
+      heard.find((one) => one.kind === 'command' && one.author.id === far.stranger),
+    )
+    const mine = heard.find((one) => one.kind === 'command' && one.author.id === far.person)
+    expect(mine?.at.place).toBe(DM)
+    expect(theirs.at.place).toBe(far.fake.dmWith(STRANGER))
+    expect(theirs.at.place).not.toBe(DM)
   })
 })
