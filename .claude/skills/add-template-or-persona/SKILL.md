@@ -134,7 +134,7 @@ would be a rule that is wrong twice a year and silent about it.
 `/workflows` opens the editor: the templates and their steps down the left, a form for whichever
 one you are on down the right, and under it the resolved tree. The comparison that decided this:
 a node canvas expresses a DAG natively and costs a layout engine, drag, hit
-testing, zoom and an undo of *geometry*, and positions are noise in every diff; an intake template
+testing, zoom and an undo of *geometry*, and positions are noise in every diff; a template
 has three to five steps with one shape, and a canvas is for a graph you do not already know.
 
 - **Every edit is a `Template` in and a `Template` out** (`templates-edit.ts`, pure), so the form

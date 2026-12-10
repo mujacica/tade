@@ -85,13 +85,11 @@ nothing anywhere reads back: 232,324 of 270,784 lines, 42 MB of 54, in eleven da
   merges it (a quarter hour, one run, every fact the same), a schedule's empty runs one line a day
   carrying `times`, the newest day left as it was. They were 278 MB of a laptop's 484 MB, 13 folded,
   and every total the same. **Anything that counts a schedule's runs counts `firedTimes`, never
-  lines.** A copy elsewhere is the lines as served under a hash chain, so a journal that folded
-  begins a new epoch (`workbench.ts`) and each copy folds itself by the same rule (`foldCopy`) and
-  offers where it ends as its cursor in the new life (`workbench/src/feeds.ts`); only where the
-  origin's chain disagrees is it set aside and fetched again. That is why nothing on the newest day
-  (over the lines that travel) is folded and no group spans two days: a copy whose newest line is on
-  the origin's newest day holds every line the origin folds. Change the rule and a copy on the old
-  one no longer follows — it is fetched whole, which is safe and costly.
+  lines.** A journal that folded lines it had served begins a new epoch, by the feed rules a Tade
+  Server's held journal and its nodes keep (`core/src/feeds.ts`: who a journal is, which life of it,
+  the hash chain); no local Tade keeps a copy of another's any more. Nothing on the newest day (over
+  the lines that travel) is folded and no group spans two days, so a reader that holds the newest
+  day holds every line a later fold touches.
 - **What opening the journal says about it stops standing at the next open** (`OPEN_SAID`,
   `core/src/standing.ts`): every open looks again and says again what holds, so a size or a failed
   compaction from a window before is not a problem now. Begin a new open-time warning with one of

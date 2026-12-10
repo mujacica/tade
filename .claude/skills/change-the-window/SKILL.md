@@ -31,8 +31,8 @@ description: Change what `tade app` shows, or which keys it claims — panes, th
 | `evaluations.ts` | What the Evaluations panel shows (`/evals`): the tabs (`EVAL_TABS` — a grouping each, then the judge; the replay results are one more tab when they have something to draw) and the fold over a range, kept by `wire/evaluations.ts`, which reads the **whole** journal's lines with the journal's own reader on the beat while something looks | a terminal |
 | `races.ts` | The races, folded: core's `racesIn` over status's last look, the ACTIONS look, what the judges last said and the journal's `race_won` — drawn by `panels/race/` (`/race`), kept by `wire/race-panel.ts`, which asks the ACTIONS look of every entrant **only while the panel is open**, and answered for the orchestrator by `wire/races.ts`, where a pick by it is held to a line of the person's | a terminal |
 | `spend.ts` | What the Spend panel shows, from `usage` events, and which window a day is (`sinceOf`) | a terminal |
-| `machines.ts` | Other machines' projects, read out of what each link holds — the one reader of a remote's projection (`machineOf`) and of its card (`missedOf`) — and standing in one (`goElsewhere`, `elsewhereOf`) | a terminal |
-| `talk-tab.ts` | Another machine's orchestrator's tab: its id (`talkTab`, `talkingTo`), its conversation as entries (`talkTranscript`), where a message there stands (`talkSays`), its card as rows (`missedLines`) | a terminal |
+| `machines.ts` | The shapes a linked Tade Server is drawn as (`Machine`, folded by `servers.ts` out of its `tade/1` lines), how its link stands (`machineMark`, `linkWords`), and standing in one of its projects (`goElsewhere`, `elsewhereOf`) | a terminal |
+| `talk-tab.ts` | A linked server's orchestrator's tab: its id (`talkTab`, `talkingTo`), its conversation as entries (`talkTranscript`), where a message there stands (`talkSays`) | a terminal |
 | `queue-view.ts` | What the SMART QUEUE shows (`QueueView`, `shownBy`) and nothing about what is in it | a terminal |
 | `queue.ts` | What the queue says in words, including what an empty list says (`queueEmptySays`) | a terminal |
 | `plan-graph.ts` | A plan as boxes and lines: a column per step of the resolved tree (`drawPlan`, `treeStems`, `drawWhy`) | a terminal |
@@ -59,16 +59,16 @@ description: Change what `tade app` shows, or which keys it claims — panes, th
 | `live.ts` | Where the facts come from: status, lanes, approvals, the journal. `world` and `pending` are the last look kept **whole**, for the away view, which may not go and ask | a workbench (the fold is pure) |
 | `away.ts` | Pure: a `Workspace` and the window's held folds in, the away view's collections out. The one place that decides what may leave the machine | — |
 | `wire/paint.ts` | Writing the whole screen again over itself (⌘K), when that is worth the bytes — `Repaint`, which skips a terminal that reported losing focus and owes one the moment it comes back — and whether this terminal reports key releases | a terminal |
-| `wire/` | One file per subject the window wires up — `agents`, `routes`, `lanes`, `keyboard`, `mouse`, `files`, `orchestrator`, `extensions`, `queue`, `schedules`, `search`, `settings`, `machine`, `updates` (the Updates page, the check on a clock, the strip's chip and the one way an update runs), `projects`, `spend`, `checks`, `voice`, `images`, `notes`, `window`, `web` (the away view's listener, its beat and its pairing panel) — each a small class over `context.ts`'s `Wiring` (the options, the state, `live`, the clock, the repaint), owning its own fields and taking what it needs of other subjects as named dependencies | a terminal, mostly |
+| `wire/` | One file per subject the window wires up — `agents`, `routes`, `lanes`, `keyboard`, `mouse`, `files`, `orchestrator`, `extensions`, `queue`, `schedules`, `search`, `settings`, `machine`, `updates` (the Updates page, the check on a clock, the strip's chip and the one way an update runs), `projects`, `spend`, `checks`, `voice`, `images`, `notes`, `window`, `servers` (linked Tade Servers), `web` (the away view's listener, its beat and its pairing panel) — each a small class over `context.ts`'s `Wiring` (the options, the state, `live`, the clock, the repaint), owning its own fields and taking what it needs of other subjects as named dependencies | a terminal, mostly |
 | `wire/context.ts` | What a subject may reach (`Wiring`), and what it offers back (`Subject`: `facts`, `panel`, `inputs`, `actions`, `menus`, `submits`, `prompts`) | — |
 | `wire/frame.ts` | `frameOf` — the frame, folded out of the subjects that own each piece of it; `panelInputsOf` beside it | — |
 | `wire/actions.ts` | `Router`: a button's name, a menu's kind, a panel's answer and a slash command, each looked up in the table the subjects fill in | a terminal |
 | `pace.ts` | How often the window looks, how soon after a lane prints it looks again (`printedWait`), how long a key's echo is owed (`ECHO_OWED_MS`), and how far apart frames go when the terminal is slow to take them (`paced`, `renderWait`) | — |
 | `wire/looks.ts` | `Looks`: when the lanes are looked at, one look at a time — the beat, a look asked for soon, a lane printing looked at now, and a key's echo owed a look and a frame (`typed`, `printed`) | a terminal |
 | `title.ts` | What the terminal window calls itself | — |
-| `inbox.ts` | What Tade tells the orchestrator without being asked, and where you are when you ask (`whereYouAre`), and a line for every other machine (`machinesSaid`) | — |
+| `inbox.ts` | What Tade tells the orchestrator without being asked, and where you are when you ask (`whereYouAre`), and a line for each linked server (`machinesSaid`) | — |
 | `settings.ts` | Reading and writing a setting from the window, through core's one writer | a real disk |
-| `heart.ts` | The part that runs with no screen: the beat (`Live`) and, on it, the queue, schedules and watches, intake and the batched full checks; the orchestrator, the away view and its notifications; and the settings, projects and agents they act through — over the state every subject reads and writes. `App` is a face over it (`Face`); `tade serve` runs it alone (`Heart.alone`) | a terminal |
+| `heart.ts` | The part that runs with no screen: the beat (`Live`) and, on it, the queue, schedules and watches, the batched full checks and intake's fold (`wire/intake.ts`, which only a Tade Server's held Tade has requests in); the orchestrator, the away view and its notifications; and the settings, projects and agents they act through — over the state every subject reads and writes. `App` is a face over it (`Face`); `tade serve` runs it alone (`Heart.alone`) | a terminal |
 | `app.ts` | Wiring only: pi-tui, the voice surface, the workbench, and the list of subjects | — |
 | `screen.ts` | The screen Tade asks you things on: setup, settings, any command that needs a form | a terminal (rendering is pure) |
 
@@ -168,7 +168,7 @@ regions in a cycle now.
   talking, the **leader** (`surfaces.window.keys.leader`, `ctrl+]`), after which one key means
   what it means anywhere else (`state.leading`) — escape is back to Tade's line, the leader again is
   the lane's — and **Search**, decided by what is running in the lane. An agent's (`agentHasKeyboard`:
-  the agent on top, a chat, one on another machine) is always Search, however it draws. A shell's is
+  the agent on top, a chat, one on a linked server) is always Search, however it draws. A shell's is
   `search-or-lane`: Search at its prompt and the program's own in a full-screen one — nano cuts a line
   with ctrl+k — asked of the driver as the key arrives (`WorkspaceDriver.fullScreen`, through
   `Outbox.ask`, which holds every key typed after it until it is answered, so nothing overtakes it).
@@ -248,8 +248,7 @@ regions in a cycle now.
 - **The spinner has a clock of its own** (`Window.drew`): every frame winds one timer to the next
   `SPIN_MS` boundary while anything in it turns, and the boundary asks for news. Looks alone moved it
   at five frames a second, two or three glyphs a jump, whenever nothing printed in front. What turns
-  is `turning` (`turning.ts`), and it reads the frame too — a check running on ACTIONS, INTAKE's
-  going work — so a spinner you add outside the state is added there, or it stands still.
+  is `turning` (`turning.ts`), and it reads the frame too — a check running on ACTIONS — so a spinner you add outside the state is added there, or it stands still.
 - **Work you start for someone is shown in the conversation.** An extension's action, the brief, a
   failure of the orchestrator: add it to `state.transcript` (`ran`, `said`, `suggest`, `problem` in
   `transcript.ts`), where there is room for the reason.
@@ -267,9 +266,7 @@ regions in a cycle now.
   decides itself is done at once and never waited on a look for: an approval's card goes on the press
   (`answering`, kept gone by `stillAnswered` until a look no longer shows that request), a new tab is
   read off the registry (`Live.tabsNow`), a picker opens on what its harness said last and says it is
-  asking. The flash goes *before* the refresh, never after it. Work another machine is asked to start
-  says `starting` on its row from the press (`starting.ts`): its mark, lane and count stay that
-  machine's last word, a refusal takes it back, and a machine that is not linked draws none.
+  asking. The flash goes *before* the refresh, never after it.
 - **Every exchange shows its reasoning** (`→ verb · task · "why"`). A wrong guess must be visible and
   correctable, never silently obeyed.
 - **A surface is options and values; the explanation lives where somebody asks for it.** Every drawn
@@ -492,11 +489,11 @@ nothing else. **Add a kind here by making it a tab, not by making a second pane.
   never the last start, which for chats the window reopens at once is a race). What it ran in the
   background did not come back, and the window says so; a harness that could not be read is named
   in the panel rather than drawn as an empty list.
-- **Another machine's orchestrator is a fourth kind, and has no lane either** (`talk-tab.ts`): a
-  tab per remote beside this machine's own (`talk:<machine>`, which no lane id can be), drawing that
-  machine's conversation in the strip where this one's goes, with the same line. `withTerminals`
-  keeps the tab, a click is `showTalk`, and `talkingTo` is the one reading of which machine is in
-  front. Below "Projects on other machines" is what it sends and how.
+- **A linked server's orchestrator is a fourth kind, and has no lane either** (`talk-tab.ts`): a
+  tab per server beside this machine's own (`talk:<machine>`, which no lane id can be), drawing your
+  conversation there in the strip where this one's goes, with the same line. A click is `showTalk`,
+  and `talkingTo` is the one reading of which is in front. Below "Linked Tade Servers" is what it
+  sends and how.
 
 ## Lanes that draw their own screen
 
@@ -1035,8 +1032,9 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
 - **A setting is a row in `settingsOf`**, not a control in the view: give it a `kind`, a `means`
   sentence, and `live: false` if Tade only reads it at start — the panel draws the control and the
   *on restart* label from that.
-- **A page of the same settings over and over is one of them at a time.** Projects and Intake
-  declare `SettingGroup.scoped` (the scopes, the selector's lead word) and each row its `scope`;
+- **A page of the same settings over and over is one of them at a time.** Projects, and Intake
+  where a loaded watch declares intake (a Tade Server's held Tade), declare `SettingGroup.scoped`
+  (the scopes, the selector's lead word) and each row its `scope`;
   `panels/settings/scopes.ts` is the one selector, its keys and its rows, and a row with no scope is
   on every one of them. Never a second selector for the next page that needs one.
 - **A name is the one column that cannot be abbreviated without lying**, so the Spend table is laid out
@@ -1067,175 +1065,72 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
   the part before them and drawn only when another part follows (`seams`, `view/foot.ts`), so a part
   left out leaves no rule hanging and no two side by side.
 
-## Projects on other machines
+## Linked Tade Servers
 
-Another machine's Tade this one is an owner of (`remotes.<name>`, linked by `wire/remotes.ts`) is
-drawn from what its away view sends — the projection the link holds.
+A Tade Server this machine is linked to (`tade server link`, design §8.4) is drawn as a machine of
+its own: a tab per project under its name, its agents down the side, its orchestrator's tab in the
+strip. It is the only other machine the window draws; no Tade links another Tade.
 
-- **`machines.ts` is the only reader of a projection**, and the drawing never sees one. A link
-  reads it for its shape, not field by field, so a title can be anything; the fold reads each field
-  as what it should be or not at all, bounds it, and reduces every string to text (`printable`,
-  core). Anything new drawn from a remote is a field of `Machine` added there, never a read of
-  `Held.projection` in a view. `machines.test.ts` draws a title full of escapes on every surface.
-  **Everything else it says is `Machine.detail`**, folded by `machine-there.ts` through the same
-  readers (`machineThere`): its findings, requests, doors, plans, warnings, check runs and the
-  documents its tasks produce, out of the projection — and `about`, what it said it is when asked as
-  its owner (`/api/machine`, asked on the beat by `wire/remote-machine.ts`, with the round trip). A
-  machine whose link is down keeps both, so a page says `as of 14:02` and never *none*;
-  Settings › Remotes draws `about` as each remote's connection block (`settings-remotes`). Two
-  more are asked only while somebody here looks (`lookingAt`, `machine-looks.ts`): its public
-  name's records, looked at there as Settings › Remotes opens and on its Look again
-  (`/api/records`), drawn under its public name as of when, every record whole; and its scorecards
-  while /evals is open on a grouping (`GET /api/evaluations`), drawn as that machine's own section
-  under this one's in the same columns (`cards-there.ts`, `figures.ts`), over all its work, never
-  added in.
-- **Its tabs are grouped under its name**, after this machine's, which carry no name — they always
-  come first, and a `this Mac` there ran into the first tab: a chip per machine whose menu
-  (`machine`, the Remotes subject's) is its projects, then a tab per project carrying the marks that
-  machine drew (`remoteStanding`), with its `×` and `≡` on the ladder's rungs as a tab here
-  (`Fits.manage`). The `×` is that machine's own close at its door (`/api/act/close`, offered by its
-  row's `can`, `wire/remote-project.ts`); the `≡` (`remote-project`) is every item a tab here has,
-  each act that cannot cross the link off with where it is done. Short of
-  room a machine folds its tabs into its chip (`vps ⋯2 !`) before a tab of this machine's goes in
-  the `⋯`, and the place you stand in keeps its tab. The figures at the right stay this machine's.
+- **The window does not speak `tade/1`.** The CLI does (`cli/src/linked-servers.ts`,
+  `AppOptions.linkedServers`) and hands it each server's lines (`ServerSource`), its copy under
+  `servers/<name>/` first. `servers.ts` is the one pure fold of them into `Machine` (`serverMachine`),
+  every string reduced to text (`printable`) and bounded there, so anything new drawn from a server is
+  a field of `Machine` added in that fold, never a read of a line in a view. `wire/servers.ts`
+  (`Servers`) is the subject, so `app.ts` never heard of any of it.
+- **Its tabs are grouped under its name**, after this machine's, which carry no name and always come
+  first: a chip per server whose menu is its projects, then a tab per project carrying the marks the
+  server's lines said (`remoteStanding`). Short of room a server folds its tabs into its chip before a
+  tab of this machine's goes in the `⋯`. The figures at the right stay this machine's.
 - **Standing in one is `state.elsewhere`, never `state.project`**, which stays the local project
   every subject acts on. It is in front only while no agent here is (`elsewhereOf`); `goElsewhere`
-  keeps where you were, `whereYouWere` and `refocus` leave the spot and the focus alone while it
-  is, and a beat with an agent here in front lets go of it.
+  keeps where you were, and a beat with an agent here in front lets go of it.
 - **There is no remote layout: the side and the pane there are `renderSidebar` and `renderMain`**,
-  drawn out of a state and a frame in which that project is the one here (`seenThere`, `side.ts`).
-  That machine answers what its own window draws the project from (`/api/side`, `@tade/web`'s
-  `side.ts`, built by `wire/web-side.ts` with `hereOf` — the very reader of FILES, CHANGES and GIT
-  here — and asked every `SIDE_MS` while you stand there, `wire/remote-side.ts`): its `AgentPane`s,
-  spend, schedules, requests, checkout, notes and the focused agent's route, vitals and offers. The
-  drawing is handed that machine's ids as they are there (they are its text too), and every target
-  in the two regions is carried to the machine on the way out (`thereTarget`, `carriedTo`) and back
-  for the pointer (`hereTarget`). `test/same-there.test.ts` is the definition: the same project
-  local and through the scripted link draws the same rows below the tabs. A Tade there too old to
-  answer is drawn from its projection through the same views (`fromProjection`), said once. A
-  control whose action means *this project* (`+`, add a note, a shell, `X`, all/next) is that
-  machine's while you stand there (`Subject.elsewhere`, looked up before `actions`;
-  `wire/there-acts.test.ts` presses each). What is on its disk — a file, a change, its branch's
-  menu and branches — is read there (`/api/disk`, an owner's route whose far half
-  `wire/web-disk.ts` confines every path to the tree the side was drawn from, links followed) and
-  opened in the very panels here (`wire/remote-disk.ts`), marked as that machine's
-  (`FilePanel.there`, `BranchPanel.there`, `ConfirmPanel.there`, `PromptPanel.there`). What those
-  panels write — a save, a discard, a switch, a new branch, a rename, a pull — is one ask of the
-  same route, done there by `checkout-write.ts` as here, a save only over the file as read: **a
-  panel marked `there` is carried out only by `Subject.submitsThere`/`promptsThere`**, never by the
-  handlers here, so nothing reaches this disk. Read as a patch is the patch reader marked
-  `DiffPanel.there`, each file read there; Ask is typed, unsent, into the terminal here to that
-  agent's lane; a line comment on it, or on that agent's file in the viewer, goes only to that agent
-  (a checkout there has nobody to tell, `commentable`), as that machine's `steer`, its hunk
-  narrowed and the review packed to fit `BOUNDS.said` (`wire/comments.ts`). What needs this
-  machine's desktop (editor, file manager, search) is off in its menus (`not from here`). Its ACTIONS
-  tab is that machine's (`/api/side`'s `actions`, asked only while shown, kept under the carried
-  id), and its shell tab is a terminal here to that lane (`/api/attach` with `lane`, `Place.tab`).
-- **A row there is a row here, and the machine is a value in its id** (`there.ts`). Its agents, its
-  queued work and its schedules are folded into `AgentPane`, `QueuedView` and `ScheduleView` with ids
-  `@machine␟id` (`there`, `refOf`) and drawn by `taskRow`, `queueRow` and `schedulesSection` — so
-  `×`, `≡`, a right-click, `‖`/`▶` and a schedule's card are the same controls with the same action
-  names. The handler that answers each (Agents, Queue, Schedules, the mouse) asks `refOf` first and
-  hands one there to `ThereDoor` (`wire/remote-agent.ts`), the one carrier: an agent's acts are that
-  machine's away verbs (`/api/act/<verb>`, keyed, `was` echoed), a schedule's and a retell are its own
-  tool calls (`MachineActs.pressed`, `queue/change`). Its menu is the same builder's (`thereItems`),
-  each item off with that machine's `cannot`, its link being down, or why no link carries it — and
-  never off because its `can` did not list it: whether this machine may ask is that machine's to
-  answer at the act. A view or a handler with a second branch for another machine is the bug
-  this replaced. A document there is found by search as one here is (`documentsThere`,
-  `search.ts`), its row a press (`remote-document:<machine> <task> <name>`) that copies it here over
-  the link and opens the copy in the viewer, written ones only — and one on a machine whose link
-  is not up stays a row saying it is read once that machine is linked, never dropped in silence.
-  What `seenThere` derives is the same object for the same inputs (`projected`, `lanedPanes`), or the
-  side is drawn again from nothing every frame a lane prints (`last-frame.test.ts`).
-  A request's row in INTAKE there is a press too (`remote-request:<machine> <item>`, a name the router hands the
-  rest of only because it ends in `:`), into a page that only reads (`panels/intake/there.ts`):
-  labelled with its machine, its own words under this machine's `MATERIAL_LABEL`, and approving it
-  said to be that machine's — on its tab, or Tade asked to tell it — with no act on the page.
-  What another machine's judge flagged is on /evals' Judge tab under `ON <MACHINE>` (counts out of
-  verdicts, open ones oldest first, the probability grey — `panels/evaluations/elsewhere.ts`); its
-  plan windows are under its row on Spend (`plansThere`), never in this machine's PLAN list.
-- **A remote agent is opened by its row** (a `task` target carrying its machine, `Place.agent`), and
-  the pane is the agent pane here: the one header (`project › Task [agent] actions +`, the harness,
-  model and thinking pickers, ctx and `×`, carried there — `worker/harness` and `worker/thinking`
-  as that machine's own tool calls, the model from its menu) over its lane, which is a terminal
-  here that is the agent there (a press on one whose lane runs there, or enter, `Place.lane`; one
-  opening at a time per agent), sized as an agent's lane here (`Fitting.thereSize` is `paneSize`),
-  typed into there (`laneThere` in `paneLane` and `laneWithKeyboard`) and, like an agent's lane
-  here, never a tab below (`TerminalTab.agentThere`). Until it runs, its screen read over the link
-  (`/api/agent`, every `LOOK_MS`, `screenOf`). The approval card's answers and *Open its agent* are
-  that machine's (`FOCUSED_THERE`: `remote-allow`, `remote-deny`, `remote-attach`).
-  `wire/remote-agent.ts` is the subject, owned by `Remotes` so `app.ts` never heard of it;
-  everything rides `link.request`, the held connection, never one of its own.
-- **With another machine linked, the `+` asks where first** (`wire/new-where.ts`, the `new-where`
-  menu): this machine's row first, so enter does what the `+` did before there was a second —
-  `newAgent`, or the lower pane's own `bottom-new` items — then a row per project on each machine,
-  and a machine that takes nothing now off with why. An agent there is that machine's own
-  `task/create` and `worker/start` through its gate (`MachineActs.pressed`: a press here, so no
-  words are carried), on words asked first (`new-there`), because it never starts one told
-  nothing; a terminal there is a login shell in that project's root as it says (`shellIn`), in an
-  attached lane. With none linked nothing asks, and the key for a new agent never does.
-- **Typing into one is a terminal in the lower pane, never a second pane**: enter (or the first
-  control) asks that machine for its line (`/api/attach`), the link for how to run it there, and
-  opens a lane `remotes/<machine>/<n>` titled with the task there (`workbench/src/attached.ts`) —
-  so the pacing, scrolling, selection and find a terminal has come with it, and the one already open
-  is put in front rather than a second. It is no project's terminal: `terminalsFrom` never lists
-  one, its menu is Find and Close (`attachedMenuItems`), and nothing types a command into it.
-- **It is kept up by `wire/remote-terminals.ts`**: its `sh` wrapper (`HOLD`) writes how it ended
-  beside the home's runtime files (`endedAt`) — `lost` for the link's own exit for a connection
-  that went — and a link live again runs every such terminal to that machine again in the same lane,
-  at its old size, in front if it was, said once in the lane and the flash; one closed, one that
-  ended there and one whose agent that machine no longer has a line for are left. A way handed back
-  with `proving` (mosh) that has not got through by then is run another way in the same lane, and
-  said. **A lane run again under the same id is another lane**, so `Lanes.watch` keys what it
-  watches by when the lane started, not by its id.
-- **Its orchestrator is a tab of the lower pane** (`talk-tab.ts`, the subject `wire/remote-talk.ts`,
-  owned by `Remotes` like the agents): that machine's conversation out of its projection (`talk`,
-  read by `machines.ts` a line at a time, paragraphs kept), turned into this window's `Transcript`
-  so the strip draws it with `transcriptLines`, and a last row saying where a message typed there
-  stands (`talkSays`) — so nobody takes it for this machine's. **The hub this conversation is one
-  with has no tab** (`FleetConversation.sharesWith`, filtered in `RemoteTalks.facts`): its turns are
-  folded into this strip as they run there (`wire/fleet-talk.ts` → `withThere`), the machine's name
-  as the mark on what was asked, and the hub folds each machine that exchanges with it the same way
-  out of the copy it was told (`joinedBy`). Only that machine's own live lines fold — never one it
-  folded in (`there`) or read from its record (`read`), which may be this machine's turn coming
-  back — and `withLater` draws its record once, matched by `sameLine`, marked with the machine the
-  exchange says said each entry (`ConversationReply.said`, by when it was written; `saidOnIn`),
-  since a partition past the projection's budget and Tade's news arrive only that way — unmarked
-  where nobody can say, never guessed. **What is typed on its tab is
-  `/api/ask/ask` there and nothing here, however that goes**: `App`'s keyboard `say` asks
-  `Remotes.say` first, a refusal or a link that is down is a line on that tab with what was typed,
-  and no `said` line is written. Escape there means its turn (`talkBusy`, put in the state by the
-  subject for `escapeMeans` and `turning`), stopped with `/api/ask/stop`. Unread is per machine, as
-  `unreadSince` is for this one: what was there when it was first heard is not news.
-- **"Since you were here" is asked when a link comes back after `AWAY_MS` of silence, or first in a
-  window** — read off the held value (`RemoteTalks.moved`), never off the journal's word, because a
-  wake redials live → dialling → live and `wordOf` hears nothing. `/api/since` takes how long ago the
-  link came back; the card (`missedOf`, `missedLines`) stays on its tab until a message is sent
-  there or the link comes back again, and is said once in the strip.
-- **A linked Tade Server is one more machine, and only read** (`servers.ts`, design §8.5): the
-  window never speaks `tade/1` — the CLI does (`cli/src/linked-servers.ts`, `AppOptions.linkedServers`)
-  and hands it each server's `tasks` stream, the copy under `servers/<name>/` first — and
-  `serverMachine` folds those lines into the `Machine` every remote is drawn as, after the remotes,
-  never over one of the same name. An agent there opens on its conversation (`serverScreen`, as
-  `remoteScreen`). It declares `Machine.readOnly`, so no `can`, no `+` there and no orchestrator tab:
-  a server's verbs are `act`s, and offering them is its own change.
+  drawn out of a state and a frame in which that project is the one here (`seenThere`, `side.ts`, out
+  of `fromProjection`). The drawing is handed the server's ids as they are there (they are its text
+  too), every target is carried to the server on the way out (`thereTarget`) and back for the pointer
+  (`hereTarget`). What `seenThere` derives is the same object for the same inputs (`projected`), or
+  the side is drawn again from nothing every frame a lane prints (`last-frame.test.ts`).
+- **A row there is a row here, and the machine is a value in its id** (`there.ts`): its agents,
+  queued work and schedules are `AgentPane`, `QueuedView` and `ScheduleView` with ids `@machine␟id`
+  (`there`, `refOf`), drawn by `taskRow`, `queueRow` and `schedulesSection` — the same controls with
+  the same action names. The handler that answers each (Agents, Queue, Schedules, the mouse) asks
+  `refOf` first and hands one there to `ThereDoor` (`wire/server-agent.ts`), the one carrier. A view
+  or a handler with a second branch for another machine is the bug this replaced.
+- **What is asked of a server is one of the away view's verbs over `tade/1`** (`wire/server-acts.ts`:
+  `actOnServer`, `addOnServer`, `noteOnServer`, `pressOnServer`) — an agent's menu, a steer, a note,
+  the `+` into its queue, a press on its queued work or schedules — never a tool call. Each carries
+  the `was` the server last sent (`ServerLine.now`, or `ServerHeld.told` since) and one key
+  (`pressKey`), so asking twice is one act. A verb that wants the person's passkey on the press opens
+  the page to press it on and waits up to `PRESS_MS`; this window holds no passkey. **"Nothing was
+  done" is said only where nothing can have been asked** (a server not linked now); one that did not
+  answer in time may have done it, and is said to. Where the server has said no `was`, every verb is
+  off with why.
+- **With a server linked, the `+` asks where first** (`wire/new-where.ts`, the `new-where` menu):
+  this machine's row first, so enter does what the `+` did before there was a server (`newAgent`),
+  then a row per project on each server, and one that takes nothing now off with why. A server's
+  answer is words put in that project's queue there (`addThere`), asked first (`new-there`), because
+  it never starts an agent told nothing. With none linked nothing asks.
+- **An agent there opens on its conversation** (`serverScreen`); **typing into one is a terminal in
+  the lower pane, never a second pane**: `tade server attach` (`ServerSource.terminal`) run in a lane
+  `remotes/<server>/<n>` of this machine's (`workbench/src/attached.ts`, whose prefix old registries
+  still carry), so the pacing, scrolling, selection and find a terminal has come with it. It is no
+  project's terminal: `terminalsFrom` never lists one, its menu is Find and Close
+  (`attachedMenuItems`), and nothing types a command into it.
+- **It is kept up by `wire/server-terminals.ts`**: its `sh` wrapper (`HOLD`) writes how it ended
+  beside the home's runtime files (`endedAt`) — `lost` for the link's own exit — and a server linked
+  again runs every such terminal again in the same lane at its old size; one closed, one that ended
+  there and one whose lane the server no longer has are left. **A lane run again under the same id is
+  another lane**, so `Lanes.watch` keys what it watches by when the lane started, not by its id.
+- **Its orchestrator's tab is your own conversation there** (`talk-tab.ts`, `wire/server-talk.ts`;
+  §8.4): the `conversation/orchestrator:<user>` stream folded into a `Transcript` the strip draws with
+  `transcriptLines`, and a last row saying where a message typed there stands (`talkSays`). **What is
+  typed on its tab is said there over `tade/1` (`ServerSource.say`, one key per message) and nothing
+  here, however that goes**: a refusal or a server that is down is a line on that tab, and no `said`
+  line is written. Escape there means its turn (`talkBusy`), stopped over `tade/1` by the line that
+  began it, so a press on one turn never stops the next. Unread is per server.
 - **Down is drawn from what it last said**: the chip wears `○` (`machineMark`), the rows stay with
-  their ages as of `asOf` (`ageThere`, the remote's moments moved by `skewOf` into this clock), and
-  the heading says `as of 14:02` — never an empty list.
-- **Moving work there is four presses in four places, one door** (`wire/moves.ts`, owned by
-  `Remotes` so `app.ts` hears of it only as the project door it hands `Remotes.action` and the
-  `handsOver` it hands `Agents`): queued work's card says `Start on vps` where `Frame.startsOn`
-  names that machine for its project and `startsOnFor` lets it leave; a machine's menu along the
-  top lists `Hand <task> to vps` for each agent running here whose project it holds
-  (`Moves.menuItems`, `chose`); an agent's own menu, where a person looks before closing the lid,
-  says `Hand to vps` for each machine holding its repository, off with why (`handItems`); and Settings › Remotes
-  folds them under one line per machine, opened on a press (`remote:fold:`, `SettingsPanel.opened`,
-  walked through `remotePresses`): a row `Move <project>` for each project that machine holds
-  (`ProjectMove.there`), with the one press that is next — hand its work over, close it here, the
-  last asked twice (`CLOSE_AFTER_MOVE`) — and the ones it does not hold under one line of their
-  own, each opened there by a press of its own. What
-  comes of a hand-over is said in the strip when it comes, because it comes on a later beat.
+  their ages as of `asOf` (`ageThere`), and the heading says `as of 14:02` — never an empty list,
+  which reads as "nothing is running there".
 
 ## Drawing the queue and a plan
 
@@ -1388,7 +1283,7 @@ What keeps it so, and what to do when you are about to break it:
   module that reaches Node, move **only the part that reaches Node** out beside it
   (`produces-path.ts`, `host-names.ts`, `secret-command.ts`, `skill-dirs.ts`,
   `settings-decimals.ts`), or move the few names drawn into a pure file the old module hands on
-  (`feed-lines.ts`, `carry-said.ts`, `settings-shown.ts`, `thinking.ts`), so no importer elsewhere
+  (`feed-lines.ts`, `settings-shown.ts`, `thinking.ts`), so no importer elsewhere
   changes. Never add a module to `pure.ts` whose closure is not pure: the test names it.
 - **pi-tui from its `dist/` files** — `utils.js`, `keys.js`, `keybindings.js`,
   `components/markdown.js` — never the barrel, which loads the renderer. `compositeTuiLine` lives in

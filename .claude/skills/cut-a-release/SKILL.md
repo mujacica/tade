@@ -1,6 +1,6 @@
 ---
 name: cut-a-release
-description: Publish Tade to npm as `tade-sh` — how thirty-eight packages become one, why the types come off at publish, what a user's install runs, and the changelog, version, tag and workflow that do the rest. Use when somebody asks for a release, a version bump or a publish, and read it before changing anything under `scripts/release/`, the curl installer, either of the tarball's two install scripts, or how a package declares its `exports`.
+description: Publish Tade to npm as `tade-sh` — how sixty workspace packages become one, why the types come off at publish, what a user's install runs, and the changelog, version, tag and workflow that do the rest. Use when somebody asks for a release, a version bump or a publish, and read it before changing anything under `scripts/release/`, the curl installer, either of the tarball's two install scripts, or how a package declares its `exports`.
 ---
 
 # Cutting a release
@@ -69,9 +69,9 @@ things it can mean, both seen the first time it was run: a capability missing al
 model cannot choose a tool that does not exist, and a fixture emptier than a real project, which
 turns a case into a question the model is right to ask instead of answering.
 
-## One package, and what makes thirty-eight of them resolve as one
+## One package, and what makes sixty of them resolve as one
 
-Thirty-eight workspace packages, every one of them `private`, ship as a single npm package. `tade`
+Sixty workspace packages, every one of them `private`, ship as a single npm package. `tade`
 was taken; `tade-sh` is what the account has, and the command it installs is still `tade` — the two
 are `PUBLISHED` and `COMMAND` in `repo.ts`, and nothing else decides either. The one other place the
 published name matters to *resolution* is `tadeRoot` in `packages/workbench/src/programs.ts`, which

@@ -16,9 +16,7 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
 | `packages/core/src/close-when-done.ts`, `packages/app/src/wire/close-when-done.ts` | a finished agent's lane closing by itself: `closeWaitsOn`, and the window keeping to its order |
 | `packages/core/src/queue.ts` | `Queued`, `queueStateOf`, `readyToStart`, `choicesFor`, `startFrom`, `collidesNow`, `atWorkFrom`, `checkWaits`, `QUEUE_CHANGES` |
 | `packages/core/src/queue-order.ts` | the written order, only ever a preference among the ready: `writtenOrder`, `inWrittenOrder`, `orderFirst` |
-| `packages/core/src/plan.ts` | a plan before it is made: `checkPlan`, `overlaps`, `wholePackage`, `agentMachine`, `PlanFleet` |
-| `packages/core/src/fleet-waits.ts`, `workbench/src/fleet-waits.ts` | a wait on another machine: `Fleet`, `followWait`, `WaitThere`, `thereSays`, `waitThereProblem`, `SILENT_DAYS`; `FleetWaits` reads the copies |
-| `packages/core/src/placement.ts`, `app/src/wire/placing.ts` | where queued work waits: `hubOf`, `placeQueued`; `placePlan`, `Places` |
+| `packages/core/src/plan.ts` | a plan before it is made: `checkPlan`, `overlaps`, `wholePackage` |
 | `packages/workbench/src/packages.ts` | which folders a plan names are packages, looked up in the tree: `packagesOf` |
 | `packages/core/src/produces.ts` | what a task produces instead of code: `producesProblem`, `producesPath`, `documentsIn`, `documentsToCompact`, `producedClause` |
 | `packages/workbench/src/documents.ts` | triage (an approval needs the person's line), `deleteDocument`, `cleanupDocuments`, `settleDocuments` on open, `removedDocument` |
@@ -39,8 +37,7 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
 | `packages/app/src/wire/schedules.ts` | the one door: `Schedules.set`, `turnWatch`, `writeStanding`, and `where` |
 | `packages/app/src/wire/queue-holds.ts` | what holds work as it starts besides the rule: `planHold`, `intakeSays`, `plansFor` (asking first), `probingNow` |
 | `packages/app/src/wire/watch-tools.ts` | the orchestrator's `tade_watches` and `tade_watch_change`, held to `WATCH_REACH` (`mayWatch`) |
-| `packages/core/src/watch-where.ts`, `app/src/wire/watch-where.ts` | one machine per repository: `watchWhere`, `watchingIn`; `whereNow`, `notLooking` |
-| `packages/core/src/duties.ts`, `app/src/wire/duties.ts`, `web/src/duties.ts` | whose each duty is across machines: `DutyBoard` (the hub's, beside the turn `Lease`), `compareRank`, `batchRank`, `standsIn`, `grantedUntil`; `FleetDuties`, `/api/duties` |
+| `packages/app/src/wire/watch-where.ts` | a watch whose project is not open, written down as a quiet look: `notLooking` |
 | `packages/app/src/wire/proposals.ts` | what a look's findings become, and a decision carried out: `actOnFound`, `offerProposals`, `putToOrchestrator`, `workNow`, `decideProposal` |
 | `packages/app/src/wire/leftovers.ts` | what an agent left, told to the orchestrator the moment it is written down: `offerLeftovers` (from `tellNow`, `wire/handed.ts`) |
 | `packages/app/src/wire/batches.ts`, `core/src/batches.ts` | the full checks once a batch, and a red batch made one proposal (`change-the-checks`) |
@@ -58,11 +55,6 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
 
 - **Rules are pure and live in core.** Whether work is ready, a schedule is due or a finding is new
   takes facts and `now` and returns an answer. Test the rule in core; the window only applies it.
-- **The queue reads this machine's own lines and nothing else** (`ownFacts` in `queue.ts`, over
-  `ownLines`): every fold here compares `seq`, and a number out of another machine's journal — a
-  copy kept under `<home>/machines/<id>/` (`feeds.ts`) — is a number in another file. A line from
-  another machine is told by its `machine` label; `core/test/feeds.test.ts` holds a foreign pause
-  that pauses nothing.
 - **Queued work is a task.** A task file with `start` — never a second store. It is made when it is
   planned, in the project's own workspace, and started by `startQueued`.
 - **A finished agent's lane closes by itself only where `close_when_done` says, and only the lane
@@ -289,13 +281,7 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   beat where no branch moved spawns nothing; in a shared checkout, two agents whose harness said they
   wrote one changed file (`writes` on `tool_call`, kept by `Doings`, carried on the liveness table)
   and neither write older than the last commit of it (`hunksFrom`). Every `Project.conflicts`, marked
-  `⇄` on both agents and in the plan. **Across machines** too, where one repository is a project
-  here and on a remote: this machine's live branches against that one's, merged in this home's
-  mirror (`elsewhere`, `wire/mirrors.ts`), the other side named `<task> on <machine>` and never a
-  task id the tools take — the side here is the one told (`whoYields`), with where to fetch the
-  other branch from, because the side there is that machine's and reached only through its own
-  orchestrator. Nothing is held or said on the other machine. The queue's pass tells it
-  (`wire/forecast.ts`): a `conflict_forecast` line first, so it is said once per collision and
+  `⇄` on both agents and in the plan. The queue's pass tells it (`wire/forecast.ts`): a `conflict_forecast` line first, so it is said once per collision and
   again only for a new file, and a `gone` line when it heals. It goes by `tell()`, not news, because the person asked for the
   orchestrator to resolve it without them, and news waits for them to speak; `conflictSays` names
   the one call (`whoYields` picks who gives way, by rule) and whose it is to make is `queue.holds`.
@@ -416,8 +402,7 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   (`tade/check-ubuntu-latest-failing-on-main-a`, `tade/check-macos-latest-failing-on-main-the`,
   2026-10-15). Whether a second agent helps is a judgement, and the orchestrator is the one with every
   task in front of it. So the work is made **exactly as before** — the same task, prompt, context the
-  watch fetched and links — but **parked**, which is already what a proposal is (as intake under `propose`
-  is), and `watch_found` / `schedule_fired` say `proposed: true`. The orchestrator
+  watch fetched and links — but **parked**, which is already what a proposal is, and `watch_found` / `schedule_fired` say `proposed: true`. The orchestrator
   is told **now** (`tellOrKeep`'s shape, never news, because the work waits on exactly this): what was
   found, its key, and what may already be on it — `relatedWork`, three facts and never a reading of
   meaning: made by the same schedule, sharing a link (the finding's links go on `watch_found` for
@@ -434,9 +419,10 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   `proposalsIn` folds every proposal and what settled it — a decision, a person picking it up,
   a run starting, a removal — and the briefing lists the undecided ones uncapped, so a window shut
   before anybody decided opens knowing. With the window closed nothing looks, so nothing is found.
-  **Intake is the one finding that is never a proposal**: its owner's grant is already the person's
-  rule about whether that source's work starts (`takeIntake`), so under `propose` it waits on them,
-  and the orchestrator cannot lift that park (`NotYours`). Work a watch says is always decided
+  **Intake is the one finding that is never a proposal** — it runs only in a Tade Server's held Tade
+  (`add-intake-source`): its owner's grant is already the person's rule about whether that source's
+  work starts (`takeIntake`), so under `propose` it waits on them, and the orchestrator cannot lift
+  that park (`NotYours`). Work a watch says is always decided
   (`WatchAgent.parked` — `jev.mistakes`'s checks) is the opposite: a proposal **even under
   `decides: itself`**, because no rule may start it. It used to be parked "for a person" and was
   never put to anybody, so four `check-for-*` tasks waited on the person on 2026-10-16. A check the
@@ -505,115 +491,11 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   (`reachedResolver`, `dns.resolve` and never `lookup`, whose cache answers the wrong question).
   The one line is said on the edge and only there (`reachSaid`), because a window that has quietly
   stopped looking must still be legible.
-- **A watch on an outside source looks from one machine per repository**
-  (`watchWhere`). Where one repository is a project here and on a remote, a review, a red build, a
-  Sentry issue or a Slack request is found from both, and "one red commit is one finding" is two
-  proposals to two orchestrators. So a watch that says it looks at the repository (`about:
-  'repository'` — declared, never read off `network`, because Jev reaches a model and reads this
-  machine's agents, which every machine has its own of) looks from the machine its project names (`projects.<name>.watches`: `here` or a remote), and
-  unsaid from the remote where the repository is a project too — the machine that never closes — or
-  here where none or several are. **Evidence may only hold**: a remote whose projection says it
-  looks with the same watch on the same repository (`ProjectRow.watching`, built by `watchingIn` from
-  this machine's own looks, matched by `repositoryNamed` through `Mirrors.sameAs`) keeps this
-  machine's off whatever the key says, and the sentence says what to turn off where. A remote not
-  heard from since the window opened holds what the last look said (`last`), as a tree's hold stands
-  until a look can read it. Not looking is a quiet look (`notLooking`): `watch_checked` with `on` and
-  `said`, said when it starts being true or says something new — and **what that machine had found
-  by then** (`handed`, asked over the link at every such look through `/api/watch/seen`,
-  `app/src/wire/watch-seen.ts`), because the watch usually comes back when that machine stopped
-  answering, the one moment it cannot be asked. Handed keys join `seen` (`handedKeys`, held whole by
-  `ScheduleFold`, never in the newest-looks window), so a watch taken back never offers what the
-  other machine acted on; its cursor comes too only where both watches' inputs hash the same
-  (`inputDigest`), and otherwise the first look back starts from the last moment the other machine
-  had it (`Watched.elsewhereAt`, handed as `turnedOn`). A remote that starts looking is written down on the next pass (`handedOver`), not at
-  the watch's next turn; `Schedules.set` and `turnWatch` refuse to turn on what another machine looks
-  with, and `writeStanding` does not write it, so it is written the day it is this machine's. The
-  row says `on vps` and the card `RUNS ON`; `tade_watches` says it per project; the Extensions page
-  says `on vps` where its button was, and why beneath it (`WatchOfferView.elsewhere`, asked of
-  `Schedules.where`), because a press there could only be refused. **No remote is called `here`**,
-  the word `watches` uses for this machine: `tade remote add` refuses it (`NewRemoteName`), and a
-  config that has one keeps working without it, the block ignored and said (`gone.ts`).
-- **Where a hub is named, whose a duty is, is the hub's word, never each machine's guess**
-  (`core/src/duties.ts`, `app/src/wire/duties.ts`, the door `/api/duties`). A duty is a
-  repository's watch (`about: 'repository'`), a batch of the full checks at one commit, or the
-  merge of a branch parted between two machines (`dutyOf`, `mergeDuty`), named by the repository
-  `origin` gives, so both machines name it alike. **A merge is named by its branch and never by a
-  head** (a head is another one after every commit, and so was the duty), its holder keeps it while
-  it cannot be heard, and nobody stands in for it (`isMerge`); which ones are open, or were declined,
-  is read out of every machine's journal (`core/src/merges.ts`, where what brings one back is). Every machine with the project claims each duty
-  it would do on every beat — `Schedules.claimWatches` keeps an hourly watch's claim fresh — and the
-  hub's `DutyBoard` (in memory, beside the turn lease, which is the same `Lease`) grants it to one:
-  ranked by `projects.<name>.watches` (`here` › unsaid › a remote), then the machine the project
-  was opened on first (its folder in the home's birth time), then the hub, then the id. A batch is
-  ranked by `projects.<name>.batches` alone (`batchRank`), so unsaid everywhere the hub runs it
-  wherever it has the commit, and another machine only after `BATCH_WAIT_MS` — at once where that
-  machine says `here`, or the hub's own setting names another (`hubBatches`). **Never two, never none**: a better-ranked machine is given a
-  watch only once the holder `yield`s after its look and lets go, with what it found and its cursor
-  (`handed`, written as seen by `takenOver` before the first look); a batch or a merge is never
-  handed on mid-way; a holder that goes quiet lapses after `LEASE_MS`, one that said goodbye at
-  once (`gone`); the asker lets go first, its grant counted from when it asked (`grantedUntil`); a
-  restarted hub grants only to a machine already doing it until every machine that links to it has
-  claimed (`GRACE_MS`). Cut off from the hub, a machine stands in only where the hub said goodbye or
-  has been silent `STAND_IN_MS` (`standsIn`) — two machines that reach the world but not each other
-  both look after that, and that is said. Before the hub has answered, or with a hub too old to know
-  the door, or several remotes and no hub named, the older rule below answers.
-- **Work moves between machines by git, and the conversation never does**
-  (`wire/moves.ts`, `wire/hand-over.ts`; the far half is `web-take.ts` behind `/api/take`). Queued
-  work started on a remote instead ("Start on vps" on its card, `tade_task_move`) is the same task
-  file made there — words, prompt, context, links, done rule, `at` — and removed here once taken,
-  **parked meanwhile** so this queue cannot start it in the gap. A running task is handed over:
-  asked there first (`check`), its agent told to commit what is its own and push, the window looking
-  on its beat until origin has it and the agent has answered — a push past the commit it was told
-  at (`task_handing`'s `head`, `pushedPast`), or a turn ended since, the quicker word and the only
-  one when there was nothing new to push; a turn that ended under tmux with Tade closed may never be
-  journalled — never on a guess that it is done — then made there with `start.from` on that branch (in a worktree there, whatever that project's
-  workspace, because `start.from` means nothing in a shared checkout) and stopped and parked here,
-  with `task_moved` here and `task_taken` there. **A hand-over in flight is a journal line**
-  (`task_handing`, asked and then `ended` or `task_moved`), because it is asked just before a lid
-  closes: the next window picks up what is open (`handOversOpen`) and counts its time from then, a
-  sleep with the window open is not counted, and every let-go is written so none is taken up twice.
-  An agent opened again since it was told (`lane_opened` — a pty lane died with the window) and idle
-  with no turn ended is told once more in the same words (`retell`); one adopted is never told
-  twice. Each hand-over has an id (`task_handing`'s `id`, the take's `handOver`), so a re-ask is
-  answered `already` and finished as handed; a no from a Tade too old to read the id (asked again
-  without it on its `400`) to a hand-over an earlier window may have asked is said as not known.
-  **Work whose move got no answer may be there too** (`task_handing` with `unsure`, `movesUnsure`),
-  so before it is picked up or starts here `startsHere` (`workbench/src/moved-away.ts`) asks that
-  machine by the id it was sent under, from every door — `park`, `changeQueued`, `startQueued`. It has
-  it: finished as moved, nothing starts. It never came: ordinary work again. Nobody can say: whoever
-  asked is told, and only a press of theirs made after that starts it (the orchestrator's is a line of
-  the person's said after it; the queue has none). `web-take.ts` answers about a take it is still
-  making only once it is made, or "not yet" would read as "never came".
-  The Mac finishes it, never the remote unasked — only this machine can tell the push was the last
-  and stop the agent here. **Waits go with the work**: what it waits on travels in the take written
-  as the machine there reads it (`waitsThere` — a task here as `<this label>:<project>/<task>`), and
-  what waits on it here follows it there (below). Only a wait for an approval keeps it here, since a
-  document is approved where it is kept. The machine there fetches with **its own credentials** and a
-  dry-run push says whether it could push back; the link never forwards an agent (`NO_AGENT`).
-- **A wait may cross machines, and evidence may still only hold** (`core/src/fleet-waits.ts`). A
-  wait is `vps:<project>/<task>` (`WaitId`), the machine by its name here or the label its journal is
-  kept under, and it is released by one thing: that task's `task_done` in that machine's own
-  journal, as the copy here holds it (`feeds.ts`). The window folds the copies into a `Fleet`
-  (`workbench/src/fleet-waits.ts`, a `stat` per copy a look, read again only when one moved) and
-  hands it to the queue as `QueueFacts.elsewhere`, only while queued work waits on another machine or
-  on a task gone from the look (`Live.fleetNeeded`). **A move is a forwarding pointer**: `task_moved
-  {to, as}` where it left and `task_taken {from, was}` where it landed, followed across any number of
-  moves and back (`followWait`); until both halves are seen it holds, and a seq from another journal
-  is never compared with one here. No copy, a copy behind, the link down: it holds, and the card
-  says why and when that machine was last heard (`thereSays`). **A machine silent for
-  `SILENT_DAYS` is said on the card and the wait offered to be dropped** — the card's and the
-  phone's Drop the wait, `dropSilentWaits` — **the person's act alone**: the orchestrator is refused
-  it and nothing drops one by itself, because a machine that is only off would come back to find
-  its work started without it. `checkWaits` and `checkPlan` refuse a machine whose journal is not
-  kept here, a task its journal never made, and an approval across machines.
-- **Queued work waits where it never sleeps** (`core/src/placement.ts`, `app/src/wire/placing.ts`).
-  A plan's agent that waits for later goes to the hub — `machine.hub`, or the one remote — when the
-  hub has the project and nothing ties it here (`placeQueued`: a project only here, a wait on
-  unfinished work here, files only here, a measurement, the hub not linked), made **parked** here and
-  sent as a take once the plan is made (`sendPlaced`), with `placed` saying where and why on its card
-  there and in the plan's answer. Work that starts now stays where it was asked. An agent may name
-  its `machine` (`checkPlan` refuses one not linked, or one with no project that is this repository);
-  not taken there, work the rule placed runs here, and work the plan placed stays parked here, said.
+- **Everything the queue does is this machine's.** A watch looks, a batch runs, and queued work
+  waits and starts where the window is: a wait names a task here, and nothing is placed on, moved to
+  or waited for on another machine. Machine links are gone (`projects.<name>.watches` and `.batches`
+  are `GONE`, `core/src/gone.ts`); a Tade Server runs its own queue under these same rules in the
+  Tade it holds (`Heart.alone`, `cli/src/server-tade.ts`).
 - **Which projects there are is asked at every look, and a project that is not open is nothing to
   watch.** A watch names its project and resolves it when it looks, so the list it is resolved
   against is read from the config each time (`projectsOf`; the window hands the host each new config

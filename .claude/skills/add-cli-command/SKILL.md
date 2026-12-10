@@ -26,26 +26,19 @@ program and exposes `run(argv, io)` which returns an exit code instead of callin
 - **A command that asks the world says what it asked and asks only when run.** `tade host domain`
   asks DNS servers and dials 443; its look takes every server and probe as an option, so a test
   hands a server on loopback and the binary is spawned only where it refuses before asking.
-- **A command that mints a credential prints it once, and what it is every time.** `tade web pair
-  --owner` puts the session on standard output — with `--json` that is the credential alone, for
-  another program to keep — and `OWNER_IS_YOUR_SSH_KEY` on standard error, because whoever runs it
-  is the one deciding. Only its digest is written down.
-- **A command that keeps a credential another machine printed never prints it back.** `tade remote
-  add` runs `tade web pair --owner --json` over SSH, writes the session into `remotes.<name>` and says
-  `REMOTE_KEPT_HERE` and `OWNER_IS_YOUR_SSH_KEY` on standard error; `list`, `status` and `--json` name
-  the device and never the session. Its status reads files only — the config and a fold of the
-  journal's `remote_linked`/`remote_unlinked` (`linksSeen`) — because the links live in the window.
-  Its test puts an `ssh` on PATH that runs the command in a shell, as ssh does on the far side; the
-  real connection is `@tade/remotes-ssh`'s conformance suite.
+- **A command that mints a credential prints it once, and what it is every time.** `tade web pair`
+  writes the code into the device list as a digest and prints the link once, with
+  `LINK_IS_THE_ACCESS`, because whoever runs it is the one deciding. Only the digest is written down.
+- **A command that keeps a credential says where, and never prints it back.** `tade server link <url>`
+  makes this machine's device key here (only its public half is sent), prints the code to approve at
+  the desk with a passkey on standard error, keeps the key in `servers/<name>/device.json` and says
+  `DEVICE_KEY_HERE`; `tade server linked --json` drops the key.
 - **A command that needs a person's press asks only where somebody can answer** (`ttyAsking` in
-  `commands/remote-guide.ts`: standard input and error both terminals, and no `--json`). With nobody
-  there it does nothing that needed the press and says what is left with the command that does it —
-  `tade remote add` meets no host never met, sends no key and starts no sign-in from an agent's shell
-  or a pipe. A press given ahead is a flag named for the act (`tade remote carry --keys --yes`, like
-  `--write`), with the sentence still said on standard error, or one that names exactly what it
-  accepts (`--accept-key <fingerprint>`, checked against what is offered and refused otherwise). Its
-  guided steps take their `Asking` and `Place` as arguments, so a test drives them in-process
-  against a scripted link and a real far end (`test/remote-carry.test.ts`).
+  `commands/machine.ts`: standard input and error both terminals, and no `--json`). With nobody
+  there it does nothing that needed the press and says what is left with the command that does it.
+  A press given ahead is a flag named for the act (`tade machine env --move --yes`, like `--write`),
+  with the diff and the sentence (`KEYS_AND_AGENTS`) still said first. Its `Asking` is an argument, and
+  the tests hold both answers to nobody being there (`test/machine.test.ts`, `machine-in-process`).
 - **A command that runs until it is stopped holds the home as the window does** (`tade serve`): it
   opens the workbench itself, says on standard error first what runs and what does not, writes
   nothing to standard output, closes on the first signal and ends at once on the second

@@ -115,10 +115,6 @@ wrong if nobody thinks about them.
   fetches the branch first and refuses one whose found head is not on it (a fork's branch of the
   same name, or one rewritten since), and the key is the head alone, so the merge it pushes is a new
   finding only if the base moved again — `attempts` in `FIXING_HOURS` bound that.
-- **One repository open on two machines is one finding, not two.** A watch about the
-  repository is a duty the hub grants to one machine (`change-the-queue`, `duties.ts`): never make
-  a review watch `about: 'machine'` to get it looking everywhere, and never dedupe across machines
-  by name after the fact — the key handed over with the duty is what keeps a finding single.
 - **Ask the cheap question first.** `branchChecks` reads the checks of the commit each branch is on;
   only once one of them is red does it spend a second request asking whether that branch has a
   review, and only then does it read the schedules. A log is fetched in `agent()` and never in
@@ -226,7 +222,7 @@ say otherwise, and nothing in this repository turns one on.**
   checkout is worse than the findings were.
 - **The pre-start check is in `agent()`, and `recheck` is deliberately not implemented.**
   `recheck` is the hook for "is this still worth starting", and the queue only drives it for an
-  **intake** finding: `intakeHold` (`app/src/wire/queue.ts`) answers null for anything else
+  **intake** finding: `intakeSays` (`app/src/wire/queue-holds.ts`) answers null for anything else
   "without asking anybody anything". So a `recheck` on these two would be a method nothing calls —
   the same fault as a setting nothing reads. `agent()` is asked only for what work is actually
   started on, and a throw from it is written down as found **with its reason**, never tried again,
@@ -281,20 +277,13 @@ anything that writes, call `forget()` so the next reader polls. `for: ['orchestr
   first project iterated for every review in the account: the side then drew all of them in every
   project. A review on a repository nothing here is a checkout of is `project: null`, which the
   window draws wherever you are rather than nowhere.
-- **Two machines' copies of one branch are never a review.** A parted branch is merged on one
-  machine (the duty's holder) in a worktree and pushed onto the branch itself, and the other
-  fast-forwards (`mergeProposal`, `core/src/sync.ts`); its task carries `merges`, so no push sentence
-  tells it to open one, whatever `push` says, and its slug names no machine, because git's merge
-  message names the branch merged into. PRs #20 and #21 on the public repository were this.
+- **A checkout's branch parted from origin's is never a review.** It is merged in a worktree and
+  pushed onto the branch itself (`mergeProposal`, `core/src/sync.ts`; `wire/project-sync.ts`); its
+  task carries `merges`, so no push sentence tells it to open one, whatever `push` says. PRs #20 and
+  #21 on the public repository were this.
 - **No host name reaches a forge.** A machine is called by `machine.name` (`machineLabel`), never
-  `os.hostname()`, which only `core/src/remotes.ts` reads; `review_open` refuses a branch, title or
-  body that carries this machine's (`hostNameIn`), and `test/hostname.test.ts` holds both.
-- **Another machine's work is read here and written there.** Where one repository is a project on
-  this machine and on a remote, that machine's branches are fetched into a mirror of the repository
-  in this home (`wire/mirrors.ts`, `status/src/mirror.ts`) — never into the person's checkout — and
-  the conflict forecast merges this machine's live branches with them there, naming the other side
-  `<task> on <machine>` so it never mixes with a task here of the same name. The side there is that
-  machine's own, and landing either is still a person's, on the forge.
+  `os.hostname()`; `review_open` refuses a branch, title or body that carries this machine's
+  (`hostNameIn`, `core/src/host-names.ts`), and `test/hostname.test.ts` holds both.
 - **Checking a review out is its own branch, and `checkout.ts` is the only place that decides it.**
   The branch is `head.branch` — the branch the review was opened from — fetched and set tracking
   `origin/<branch>`, which is what makes a push go to the review. **Nothing may ever name a branch
@@ -396,12 +385,13 @@ anything that writes, call `forget()` so the next reader polls. `for: ['orchestr
   `credentialCache`; what the App may not read (a `403`) is asked again as the person once; a key
   that is not one, an App deleted, or a count that could not be read is a throw naming the App —
   never a quiet fall back, because somebody connected it and needs to hear it stopped working.
-  Every watch here and intake's GitHub watch are handed it through `ctx.apps`, which the host
+  Every watch here and intake's GitHub watch (a Tade Server's) are handed it through `ctx.apps`, which the host
   answers out of the config at each ask (`appsKept`).
 - **What rings a review watch is declared on it** (`RINGS` in `forge.ts`): CI finishing for
   `branch-checks` and `checks-failed`, review conversations for `comments`, a review opened or
   pushed to for `conflicts`, `to-review` and `requested`, a review landing for `review-fix`, and a
-  push for `pushed` — matched on the project's own repository. A doorbell matches GitHub's event
+  push for `pushed` — matched on the project's own repository. The doorbell is a Tade Server's
+  listener's alone (`serverHooks`, `wire/web.ts`); a local away view answers none. It matches GitHub's event
   name alone, never its action, so a review asked of you is a `pull_request` and `review_requested`
   would be a bell that never rang. A delivery only makes it look now; the poll stays, hourly while
   deliveries arrive, and mergeability has no event at all, so a conflict the base moving made is

@@ -60,7 +60,7 @@ and setting up ends by actually opening a lane — because every other check is 
 ## Declaring that something needs a program
 
 1. Put a `RequiredProgram` on the implementation that shells out to it — `programs` on
-   `WorkspaceDriver`, `WorkerAdapter`, `Forge`, `RemoteLink`, `Transcriber` or `Recorder`. Not in a
+   `WorkspaceDriver`, `WorkerAdapter`, `Forge`, `Transcriber` or `Recorder`. Not in a
    list anywhere else: the point of the declaration is that a new harness arrives with its own
    requirement and **no other file changes**. The speech ports are folded in by whoever has them
    (`voiceDeclared`, handed to `programsNeeded`/`lookAtUpdates` as `also` by the CLI), because
@@ -318,15 +318,9 @@ same `tade setup`. What changes is decided by facts about *this process*, never 
   is in the Keychain and that is not Tade's to open. Codex and pi renew by themselves and keep no
   end date.
 - **No speech is asked about** where `facts.unattended` is: the `voice` and `talk` steps are left
-  out of `readiness()`, because a server has no microphone and what is said to it comes from the
-  Mac's window over the link.
-- **From the Mac, it is the same sign-in, over the link.** `tade remote add` and Settings › Remotes
-  run `ssh -t <host> tade accounts sign-in <harness>` (`RemoteLink.terminal`) in a terminal the
-  person types into, for each harness the Mac uses that the server says is not signed in — so it is
-  that server's `signInHere` that picks the headless sign-in, and the token lands where that harness
-  keeps it there. The server answers a carry with whether each is signed in and `until`, and nothing
-  else of what it keeps (`signInsOf`); a harness's login is **never copied** between machines, which
-  is the line `add-config-key`'s *What a remote is given* draws.
+  out of `readiness()`, because a server has no microphone.
+- **A harness's login is never copied between machines.** Each box signs in for itself, through its
+  own `signInHere`, in a terminal somebody types into there.
 - **The exact apt line** is `installWith`'s: `apt-get update &&` first, because a fresh box's lists
   are stale and a container's are empty, and `sudo` only where this is not root
   (`InstallersHere.root`). So `offerInstall` runs every line through `/bin/sh -c` — the line that
@@ -354,8 +348,8 @@ tade.service` is the file; written on a press or with `--write`. What it says, a
 - **`tade serve` itself, `Type=notify`.** Node is systemd's own child, its main process, so
   `Restart=on-failure` restarts a crash and not a stop, and a stop waits for it: no PIDFile, no
   ExecStop, no tmux. It is started — `systemctl start` returns, `active` — only once it says
-  `READY=1`, after it holds the home, its away view listens and its signal handlers are on, so a
-  Mac's link reaches it the moment the unit is active. It says so through `systemd-notify` (Node has
+  `READY=1`, after it holds the home, its away view listens and its signal handlers are on, so its
+  away view answers the moment the unit is active. It says so through `systemd-notify` (Node has
   no Unix datagram socket), which since systemd 246 waits until the manager has read the line — a
   sender gone before then is a pid the manager can no longer place in the unit — and a child is
   heard only under **`NotifyAccess=all`**. `NOTIFY_SOCKET` is taken out of the environment before
@@ -385,9 +379,7 @@ tade.service` is the file; written on a press or with `--write`. What it says, a
 ### Proving it
 
 No CI runner has a user manager, so this was proved in a container with systemd as its first
-process — repeat it after changing any of the above. `packages/cli/test/serve-linked.test.ts`
-holds the rest without systemd: the Mac's own ssh link through a real `sshd` to a real `tade
-serve` with an agent in tmux, pairing, the projection, `/api/attach`, and a restart it rides.
+process — repeat it after changing any of the above.
 
 The box: `docker pull` fails here, so the last one was built from the Ubuntu 22.04 image already on
 this laptop (`ghcr.io/getsentry/image-mirror-altinity-clickhouse-server`, `--entrypoint`
@@ -407,18 +399,7 @@ so the service starts the agent (never `docker exec`, which is no unit: kill the
 `START`. `systemctl --user restart` returned in 0.7 s with `StatusText=holding … with no screen` and
 the away view answering at once; the agent's tmux server is in `tade-lanes-*.scope` and its pid
 survived `restart`, `stop` + `start`, a `kill -9` of Tade (systemd restarted it), six `START`s in a
-row, and the move off V1's unit with its window holding the home. From the Mac, the ssh link with
-`-F` a config naming the box paired as an owner (`tade web pair --owner` there), held its
-projection with the agent, attached it (a pty with `TERM=xterm-256color` — the box has no terminfo
-for this laptop's Ghostty) and came back on the restarted unit's new epoch with the agent working.
-
-**The whole story, rehearsed** (2026-10-18): `scripts/rehearse-remote.sh up` builds fresh Debian 12
-boxes (debootstrap where `docker pull` cannot reach the registry), installs the staged tarball the
-installer's way, and puts pi on the stand-in model (`test/fixtures/stand-in-model.ts`); `mac` is an
-isolated Mac with `tade remote add` for each; `hook` is the scripted intake source
-(`test/fixtures/rehearsal/`) and a signed delivery through Caddy. What CI holds of it is
-`packages/app/test/wire/rehearsal.test.ts`: two real `tade serve` through a real sshd, both paired
-by the real `tade remote add`, one window linked to both.
+row, and the move off V1's unit with its window holding the home.
 
 Not proved: systemd below 246, where `systemd-notify` races; a distribution with
 `KillUserProcesses=yes`, where a tmux server started from an SSH login — by `tade setup`'s own proof
@@ -533,7 +514,7 @@ it is missing the restore half is skipped and says so in its title).
 - **The whole home, less `LEFT_OUT`** — never a list of what to keep, so a file Tade starts writing
   next month is in the next backup. Each left-out path says why beside it: the index and its WAL
   (built again on open, which also steps round copying a live SQLite file), `worktrees/`, `runs/`,
-  the lock, the check slots, mirrors and copies of another machine's documents, the speech model.
+  the lock, the check slots, what an older Tade kept of other machines, the speech model.
   Beside the home go the folders each harness keeps its agents' conversations in
   (`WorkerAdapter.records()`, read off how the adapter was made — its account — never its sign-in),
   where they are there.
@@ -542,7 +523,7 @@ it is missing the restore half is skipped and says so in its title).
   `BRANCHES_ARE_THE_WORK`. Each project's remote goes in the manifest (`backup.json`, renamed into
   the home before restic reads it), so a restore elsewhere prints `git clone <remote> <root>` for
   each checkout that is not there.
-- **The repository and the password are `backup.*`, a `never` subtree and `here` to `carryOf`.** The
+- **The repository and the password are `backup.*`, a `never` subtree.** The
   repository reaches restic in its environment (`RESTIC_REPOSITORY`), never its command line, and is
   said with any URL password cut out (`shownRepository`). restic's own `RESTIC_PASSWORD`,
   `_FILE` and `_COMMAND` win over `backup.password` (`passwordFor`). `--init <repository>` mints one
@@ -602,42 +583,30 @@ each state a box can be in.
   says which Tade opened and how many lanes it took up again — the proof the agents carried on —
   and says a service that failed, with the way back, or came back as the wrong version.
 
-- **The Mac says when a remote's Tade is behind its own** (`versusHere`, `machine-there.ts`): the
-  version each remote says it runs (`/api/machine`) against this window's `runningVersion`, as
-  numbers. Settings › Remotes says `behind this Mac’s 0.2.4` (or `ahead of`) on its Tade line, and
-  under it offers **Upgrade Tade there** where the link is up and it is behind this one or its own
-  check says a newer is out; the press runs that machine's `tade host upgrade` in a terminal over
-  the link (`RemoteLink.terminal`), pressed there as at its keyboard, and the link comes back on
-  the restarted Tade by itself. Behind is said in the strip once per pair of versions
-  (`Remotes.sayBehind`), and again only once either moves.
 - **A box can run Tade from a checkout, and then it moves by commit** — a dedicated clone, never
   the project checkout its agents edit, so a half-done edit cannot break the server on restart.
-  `/api/machine` says the checkout and the commit it started on (`runningCheckout`, read off git's
-  files; `tade_opened` carries it too), since a checkout's version says nothing. Where both ends
-  run from checkouts, the reload of every machine (`fleet-reload.ts`) pushes this HEAD into the
-  clone's `refs/tade/reload` over the link (`fleet-checkout.ts`, `RemoteLink.repository`) — this
-  branch is often ahead of origin — then runs `tade host upgrade --yes --commit <id>` there:
-  fast-forward only (`forwardTo`), `pnpm install --frozen-lockfile` only where the lockfile moved,
-  restart, and the service must come back on that commit. One not behind HEAD here is restarted
-  as it is, and said. `remotes.<name>.tade` must run the checkout's CLI, or `--commit` is unknown.
+  `tade_opened` carries the checkout and the commit it started on (`runningCheckout`, read off git's
+  files), since a checkout's version says nothing. `tade host upgrade
+  --commit <id>` moves the clone to a commit it already holds: fast-forward only (`forwardTo`),
+  `pnpm install --frozen-lockfile` only where the lockfile moved, restart, and the service must come
+  back on that commit.
 
 **Not proved**: a real upgrade from npm under systemd — the restart that keeps agents is the unit's
 own, proved in `tade-vps-jammy` ("Proving it"), and the journal's `tade_opened` after it is the new
 part, held by `workbench/test/upgrade.test.ts` against a real workbench.
 
-## What a machine has, and setting one up from another
+## What a machine has
 
 The inventory (`core/src/inventory.ts`, gathered by `workbench/src/inventory.ts` and the env-file
 scan `env-scan.ts`) is what each machine has **by name**: harness sign-ins and until when, declared
 keys, environment keys with every `file:line` that sets them, MCP servers, the git identity, `gh`,
 whether origin answers with this machine's credentials, per-machine apps and the public name. The
-window looks every ten minutes (origin hourly), serves it on `/api/machine`, tells each remote it
-links to (`/api/inventory`, kept under `<home>/machines/<name>/`), and draws Settings › Machines.
-`tade machine` reads the same from a shell; `tade machine setup --from <m>` and `tade remote add`
-walk one machine's against another's (`setup-walk.ts`, pure).
+window looks every ten minutes (origin hourly, `AGAIN_MS`, `ORIGINS_MS` in `wire/inventory.ts`) and
+draws Settings › Machines; `tade machine` reads the same from a shell, and `tade machine env --move`
+consolidates keys.
 
 - **A value never leaves the line it was parsed from.** The scan digests a literal and drops it;
-  the inventory holds digests (`keyDigest`, the one a carry compares keys by), the journal only
+  the inventory holds digests (`keyDigest`), the journal only
   `set`/`missing` per item (`inventory_changed`), telemetry nothing (none of its keys are `KEPT`),
   and a terminal not even the digest. A diff a person is shown says `‹hidden›` (`hiddenLine`).
 - **Every look has a deadline and every parser returns null.** `gh auth status`, `git config`,

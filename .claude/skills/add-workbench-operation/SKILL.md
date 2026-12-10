@@ -91,25 +91,11 @@ in step.
   Superseded, contradicted, no longer true are judgements: the orchestrator proposes them and
   retires one only on a line the person said lately (`theirLine`, the check a document approval
   uses), so it is never silent and never on something it read.
-- **Notes are shared between homes, as a union of lines** (`notes-shared.ts`,
-  `Memory.shared`/`take`): every line but `came` is given to each machine the
-  window is linked to and theirs are taken, so each `memory.jsonl` is the union of all of them. It
-  is safe because nothing is rewritten and every later word names its note by `(at, text)`: **the
-  fold reads every note first and every later word after**, so the same lines in any order are the
-  same notes; a note held twice is one; of two retirements the earlier stands, because each home
-  retires a note once and both homes must come to the same answer. Homes compare a line by the
-  digest of `keyOf`, never by its words. `came` is each home's own record of the machine a note it
-  took was taken on (the giver's word, or the giver), so **a note's machine is said only where
-  somebody asks** — its page in the window, `tade notes`, `tade_notes`' `from` — and never in a
-  prompt or the briefing. Two cleanup rules follow from it: a note about a task this journal never
-  heard of is another home's to call gone, whichever machine took it down (`notesToRetire`) — the
-  Mac's note about the VPS's work in a project both have names a task the Mac never saw — and a task
-  in a project this home has no folder for is a task (`present`); otherwise the Mac retires a note
-  about the VPS's running work and sends the retirement back. Each exchange that moved anything is
-  `notes_shared`, on both sides, counts only. The window's half (`app/src/wire/notes-shared.ts`)
-  shares when a link comes up, when this home's file moved (a shell, or lines just taken — which is
-  how a note reaches the next remote), when the remote's projection's notes moved, and every ten
-  minutes; the far half is the owner's `POST /api/notes/share` (`add-away-surface`).
+- **A home's notes are its own: nothing shares them with another machine.** Notes taken while homes
+  still shared them keep the machine they came from (`came` in `memory.jsonl`, `Note.from`), told to
+  a model apart from this machine's (`NOTES_FROM_ELSEWHERE`), and a note about a task this journal
+  never heard of is kept rather than guessed gone (`notesToRetire`). `notes_shared` stays in
+  `EVENT_TYPES` so old journals read, and nothing writes it.
 - **`reflected` is the only record that a finished task was looked back over**, which is why
   `needsReflection` (`core/src/reflect.ts`) reads it out of the journal instead of remembering it, and
   why it may not be dropped: without it Tade looks again and spends a turn per finished task every

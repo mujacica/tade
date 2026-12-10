@@ -31,7 +31,7 @@ these: it is an extension (see `add-extension`), which agents can use too and th
   socket (`packages/orchestrator/src/tool-host.ts`) to the window holding the workbench — `tade app`,
   or `tade serve`, the window with no screen; both open it and start the orchestrator through one
   module (`packages/cli/src/orchestrating.ts`), so a tool wired there is wired in both, and a part only
-  a window with a screen has (updating Tade, the links to other machines) is optional on `Holding`
+  a window with a screen has (updating Tade, putting a terminal in front) is optional on `Holding`
   and refused in words where it is missing. That socket
   is a channel between a parent and its own children, not a service: nothing discovers it, nothing
   outside the process tree may use it, and it dies with the window. If something that is not our own
@@ -128,32 +128,13 @@ an unnamed one is refused.
 - **A tool that shells out to the CLI reaches no method at all** (`tade_notes`, and `tade_updates`
   where no window answers `updates/read`), so the tool table is the only gate for it — which is
   why reads whose answer is wider than a read grant are `local` even though they change nothing.
-- **A tool whose effect is on another machine is `local` with a clause of its own** (`OWNS_ELSEWHERE`,
-  `tade_remote_tell`): what it carries is this machine's owner session there, which reaches what that
-  machine's keyboard does, and the arm of the turn that called it is not carried with it — so a
-  phone's words passed on would arrive with the keyboard's reach. The window holds it to a line of the
-  person's naming that machine (`REMOTE_TELL_REACH`, `remoteNamedBy`), and says it there as this
-  machine's orchestrator's words, never the person's. `origin.test.ts` holds both refusals.
-  **It never waits for that machine's turn**: the two may be one conversation under one lease, so it
-  answers at once and the reply comes as a message of its own. A tool that waits on another
-  orchestrator inside a turn is one that can hang for ever.
-  `tade_task_move` is the same shape for work rather than words (`REMOTE_MOVE_REACH`): it goes
-  through the window's one door for moving work (`wire/moves.ts`), the door the queued card's
-  "Start on <machine>" presses too, so the gate is in front of the act and not of the tool.
-- **A tool that reads can name another machine; a tool that acts never does.** `tade_status`,
-  `tade_documents`, `tade_intake`, `tade_intake_show` and every extension tool that declares `reads`
-  (`tools-listed.ts` adds the parameter) take `machine` (`ON_MACHINE`, `tools-remotes.ts`) and then
-  call a `remote/*` method in `host-remotes.ts` — `local` with `READS_ELSEWHERE`, since reading
-  through an owner session is wider than any phone's grant there. The window answers out of what it
-  holds of that machine (`wire/remote-reads.ts`): as of when it last said, a request's own words
-  left out as they are here, a document handed over as a path to a copy. Anything that would change
-  something there is `tade_remote_tell`'s, through that machine's own orchestrator.
-- Only where a turn runs under a remote arm does any of this apply. A local turn is checked against
-  nothing, which is the type saying it rather than a comment promising it (`Arm`) — and so is an
-  **owner device's** turn (`{ how: 'owner' }`, minted only by `tade web pair --owner` over SSH and
-  usable only on this machine), whose reach is the keyboard's while `whoOf` still names the device.
-  So a gate asks `narrowedArm(arm)`, never `arm.how === 'local'`: the second answers an owner as a
-  phone, which is the narrowing the owner channel exists to lift.
+- Only where a turn runs under a narrowed arm does any of this apply. A local turn is checked against
+  nothing, which is the type saying it rather than a comment promising it (`Arm`, `core/src/origin.ts`)
+  — and so is a **paired device's** own turn (`{ how: 'owner', theirs: true }`): every paired device
+  is the person's, so its reach is the keyboard's while `whoOf` still names the device. So a gate asks
+  `narrowedArm(arm)`, never `arm.how === 'local'`: the second answers the person's own phone as a
+  stranger's. There is no tool for another machine: a local Tade reaches a Tade Server only over
+  `tade/1` (`tade server link`), as a device, never through the orchestrator.
 
 ## Steps
 

@@ -21,10 +21,9 @@ orchestrator's arm reaches into it, and whether a person can read back what they
 | `packages/core/src/settings-queue.ts` | the Queue group — who decides what was held: `queue.holds` |
 | `packages/core/src/settings-models.ts` | the Models group — what new agents start on: each route's model, thinking and harness, and each other harness's model and thinking under it |
 | `packages/core/src/reach.ts` | `settingReach`, `Reach`, the `NEVER` table, `OPEN`, `OPEN_UNDER`, `ALLOWED_UNDER`, `namedBy`, `wordsFor`, `WATCH_REACH`, `watchNamedBy`, `LINES_LOOKED_BACK` |
-| `packages/core/src/carry.ts` | `carryOf` — what another machine's Tade is given of each key — `leavesOf`, `settle`, `registerAt`, `peerMayWrite`, `pinnedHere`, `carryDecision` (keys), `HOME_HOLDS`, `KEYS_TO_REMOTE`; `hlc.ts` for the stamps, `carry-files.ts` for the personas and templates |
 | `packages/core/src/project.ts` | what one project answers for itself: `workspaceFor`, `pushFor`, `PUSH_MODES`, `pushProblems` |
 | `packages/core/src/secrets.ts` | a credential: `findSecret`, `secretPath`, `secretCommand`, `IN_CONFIG`, `KEYS_AND_AGENTS`, `SEEN_BY_AGENTS` |
-| `packages/core/src/gone.ts` | keys that are gone: the `GONE` table, `dropGone`, `SERVER_RUNS_AS_YOU`, `SERVER_HELD_BY_NOTHING`, `CHECKS_ARE_READ` |
+| `packages/core/src/gone.ts` | keys that are gone: the `GONE` table, `dropGone`, and the sentence each says instead (`SERVER_RUNS_AS_YOU`, `CHECKS_ARE_READ`, `MACHINE_LINKS_GONE`, …) |
 | `packages/app/src/wire/settings.ts` | the page's one write, `config_changed`, `held` (a credential said as `set` / `not set`) |
 | `packages/app/src/wire/setting-tools.ts` | where reach is *enforced*: `tade_settings`' listing and `askedSetting`, the boundary asked before the row |
 | `packages/app/src/panels/settings/state.ts` | the page: `settingsClick`, `leavingField`, `visibleSettings`, `writeOf` |
@@ -95,13 +94,9 @@ orchestrator's arm reaches into it, and whether a person can read back what they
 5. Decide how far the orchestrator's arm reaches into it — `settingReach` in
    `packages/core/src/reach.ts`. See the section below; a whole new *section* of the schema fails
    `packages/core/test/reach.test.ts` until somebody has decided which side of the line it is on.
-6. Decide whether it goes to a remote this machine is an owner of — `carryOf` in
-   `packages/core/src/carry.ts`, beside `settingReach` and for the same reason. See *What a remote is
-   given* below; a whole new section is this machine's own until it is named there, and
-   `packages/core/test/carry.test.ts` fails until somebody has.
-7. Its `means` sentence is its documentation. The README shows config only for setting up something
+6. Its `means` sentence is its documentation. The README shows config only for setting up something
    people cannot start without (an extension's organization, say).
-8. `pnpm check`.
+7. `pnpm check`.
 
 ## How far the orchestrator's arm reaches
 
@@ -124,9 +119,8 @@ Three answers and no fourth:
   credential, changes who is asked, or changes where Tade sends something — `approvals`, `accounts`
   (adding, removing, signing in and every key), a route's `provider` and the orchestrator's own, `extensions` — all
   but a setting its extension declared `asked` beside it (`ExtensionSetting.reach`, `declaredReach`; never
-  `enabled`, a secret or a `*_env` key) — the whole of `mcp`, `orchestrator.extensions`, `telemetry.dsn`, a project's `root`, and the whole of `remotes` (another
-  machine this one drives, with a session that is your keyboard there: `core/src/remotes.ts`, written
-  only by `tade remote add`). Each is a **subtree** and not
+  `enabled`, a secret or a `*_env` key) — the whole of `mcp`, `orchestrator.extensions`, `telemetry.dsn`
+  and a project's `root`. Each is a **subtree** and not
   a key, which is the whole point: a key added under one of them is refused on the day it is added,
   by somebody who never read this file. Never add a lone `never` entry where a subtree is what you
   mean.
@@ -210,7 +204,7 @@ Two consequences when you add a key:
   words — because a change nobody watched has to be one somebody can find and undo. A credential is
   said there as `set` or `not set` (`held` in `wire/settings.ts`) and is never read back by any tool,
   the way it is never in the journal anywhere else. A line the journal would not take is said in the
-  conversation, never dropped: a carried one without it reads to the next carry as changed here.
+  conversation, never dropped.
 
 One thing decided here is **not a config key at all** — a watch, which lives in `schedules.jsonl`
 (`WATCH_REACH`, `watchNamedBy`). It is in `reach.ts` because the question is the same question, and
@@ -219,77 +213,6 @@ answering it somewhere else is how two answers to it come to exist. `extensions.
 a watch inside an extension already on widens nothing an agent may do, so it is `asked`. What
 `WATCH_REACH` does *not* hold is the queue's own pause and remove, and that is said in
 `WATCH_REACH` rather than papered over.
-
-## What a remote is given of this machine
-
-Somebody who set this Tade up should not have to set up the one on their server again, so
-`tade remote add` carries it there and the window keeps it in step (`@tade/workbench/carry`, over
-the owner's `POST /api/carry`, `@tade/web`'s `carried.ts`). What travels is decided per key, in one
-place — `carryOf`, beside `settingReach` — and per kind of thing a home holds (`HOME_HOLDS`), which
-is what the checklist at the end of `tade remote add` and Settings › Remotes read:
-
-| What the home holds | Becomes | How |
-|---|---|---|
-| ordinary preferences — commit and push rules, instructions, the orchestrator and routes, accounts and which one agents use, approvals, the checks' rules, queue, notes, documents, prices, the window's sizes, editor and keys, search, the talk key, telemetry's switches, which extensions are on and their other settings — and the **attention** settings | **(a) kept in step both ways** | `kept`: the latest change on either machine stands (below), written through each machine's `Settings.writeKey`, read back and applied, one `config_changed` each with `carried`, the device or machine and the stamp it came with; again when a link comes up, when the config moves here, and hourly |
-| the **personas** you wrote, the **templates** you published | **(a) carried** | `carry-files.ts`: a persona is a preference; a published version is the same file there or none, never rewritten |
-| **keys** — any leaf named `key`, `token`, `secret` or `password`, and any an extension declared — **MCP servers**, the **telemetry DSN**, **intake**'s sources and grants | **(b) on one press** | `pressed`: sent as digests until the press, so that machine can say which it already has; `KEYS_TO_REMOTE` said where the press is; written `0600` there; `remote_carried` here and `config_changed` there, neither ever the value |
-| each harness's **sign-in** — Claude Code, Codex, pi | **(c) never copied: guided** | `ssh -t <host> tade accounts sign-in <harness>`, the harness's own headless sign-in, in a terminal the person types into, from `tade remote add` or Settings › Remotes; that machine answers whether each is signed in and until when, and never more |
-| **projects**, `workspace` and `drivers`, `agents.workspace`, `keep_awake` and `give_way`, `remotes`, the GitHub App and the Slack app's client made for this machine's public name (`extensions.intake.github_app_*`, `extensions.intake.slack_client_*`), the whole away view (`surfaces.web`), voice hardware (`stt`, `mic`, `speak`, `muted`), `telemetry.environment`, `journal`, the machine's daily `budget`, `checks.run_here`/`parallel`/`suites`, `orchestrator.extensions` | **(d) each machine's own** | `here`: refused there whatever arrives, because that machine asks `carryOf` again |
-
-The rules the table stands on:
-
-- **That machine decides, not the one sending.** It asks `carryOf` again for every path, so a path
-  that is its own is refused there whatever a Mac sends.
-- **Both ways, and the latest change stands** (`settle`, `core/src/carry.ts`). Every kept setting is
-  a register: its value and the newest `config_changed` line about it — at the path, around it or
-  inside it (`registerAt`) — whose hybrid-clock stamp (`core/src/hlc.ts`) the journal writes on every
-  such line (`workbench/src/setting-stamps.ts`, so no writer can forget one), with the stamp the
-  setting held when it changed (`over`). The later stamp wins on both machines; the receiver writes
-  what came, or answers `newer` with its own register, and the sender settles that the same way
-  (`takeBack`) and writes it through its window's `writeKey` **with the stamp it came with**, so it is
-  never carried back as news. A value with no line at all is the earliest there is, and a value taken
-  away travels as a register with nothing in it. A hand edit since the newest line is written down
-  first as `by: file`, so its stamp is now (`handEdits`). The CLI carries but never takes back: it
-  says what the window will take (`WINDOW_TAKES`). `--ours <path>` still forces this machine's.
-- **Two changes neither saw are a conflict**: the winner was made over a stamp earlier than the
-  loser's. Written on both machines as `settings_conflict` and said once on each (`conflictSays`);
-  catching up on a change already seen is not one.
-- **A machine keeps what it pins** — `machine.pinned` (itself `here`, `never` to the orchestrator),
-  a section or a path: neither sent nor taken, refused there as `pinned`, listed on Settings ›
-  Machines and the checklist.
-- **A peer's change to a `never` path lands only where the person made it** (`peerMayWrite`):
-  who changed it first travels with it (`by`, and `origin` on the carried line — `whoChanged`), and
-  only `window`, `cli`, `file`, `you` or a paired device
-  count. That holds for what the linking machine sends — the owner's carry. **What comes back newer
-  to widen the linking machine waits for a press there** (`takenOnAPress`, `remote:take`, Settings ›
-  Remotes): `by` is the box's word, and its agents run as you, so `tade config` or an edit to its
-  file makes them `cli` or `file`. A take is written as `window` here, never as the box's claim, so
-  it does not relay on as checked. Landing is said in the strip; a refusal is said with why. **So
-  does what every agent is told** (`agents.instructions`, `asked` but a prompt to every new agent):
-  a key that becomes prompt text goes in `TOLD_EVERY_AGENT` (`takenOnlyOnAPress`).
-- **Two Tades that carry differently refuse rather than guess.** Every body says `schema`
-  (`CARRY_SCHEMA`); one that is not the receiver's own is refused `426` before anything is written,
-  an older receiver refuses the stamped body as malformed, and the sender says which machine to
-  update. Bump `CARRY_SCHEMA` whenever what a carry means changes.
-- **`never` to the orchestrator is not "never carried".** Approvals, which extensions are on, a
-  route's provider and the accounts are the person's own preferences, written by the person's own
-  config, and they go with them; what `never` carries on a press is a credential or a grant.
-- **What that machine reads only at a start is said as such.** It answers `nextStart` for what is
-  there and not in use yet — a row its Settings says is not `live` (a key a row writes beside its own,
-  as `<x>.provider` beside a model row, is that row's), one of yours turned on, or an MCP server on
-  now or running since it started, because the broker reads `mcp.servers` once (`waitingHere`) —
-  written now or since its Tade started by its journal, and the checklist and Settings › Remotes say
-  *applies when Tade next starts*. An older Tade says nothing, and so does this.
-- **One setting of that machine's own is turned on from here, on a press**: talking to Tade from
-  another screen (`TALK_THERE`), without which this machine's tab for its orchestrator takes nothing.
-  Every carry's answer says whether it is on, the checklist lists it until it is, and the press —
-  `tade remote add`, `tade remote carry --talk`, Settings › Remotes, each after `TALK_TO_REMOTE` —
-  is the carry's `talk: true`, an owner's and so no wider than its config over ssh. It is written
-  there **once the answer has gone** (`talkHere`), because the listener it came in on is built again
-  for it, and it goes in the last body. Only ever on; never a carry by itself, never the orchestrator's.
-- **A key is never carried by itself, wherever it is** — the leaf rule catches every credential
-  Tade declares today, and a caller that knows of one with another name passes it in (`secret`).
-- **Unnamed is `here`**, the safe direction for a key nobody has looked at.
 
 ## A key one project answers for itself
 
@@ -354,7 +277,7 @@ Twice before, the worry about a key in a file was **obeyed rather than answered*
 
 1. By refusing credentials outright, which moved the job to everybody's shell profile.
 2. By the OS keychain, which put it where nobody could look — a pasted key could not be read back
-   and checked for a typo, could not be copied to another machine, and on a Mac whose keychain
+   and checked for a typo, could not be moved by hand, and on a Mac whose keychain
    wanted a word about it could not be written at all without `security` stopping to ask, which is a
    question put to a window that has stopped drawing.
 
@@ -369,13 +292,12 @@ still never in the journal and never in anything telemetry would send. Nothing i
 else: there is no keychain, no `secrets.json` and no vault to choose between — a key pasted into an
 older Tade has to be pasted again.
 
-**A key that replaces itself declares no variable** — the one kind that does not: Linear's refresh
-token (`LINEAR_APP.refresh`) is spent by every refresh and the next one handed over, so one exported
-would be good exactly once and then win over the live one in the file for ever. It is written by
-the window through `writeKey` each time it turns over (`wire/linear-tokens.ts`, `by: linear
-refresh`), said as `set` like any key, and kept on its machine (`carryOf`: two machines refreshing
-one token would each spend the other's). Its `means` says why it has no variable, where somebody
-would look for one. The access token it buys is never written at all.
+**A key that replaces itself declares no variable** — a refresh token spent by every refresh and the
+next one handed over would be good exactly once exported, and then win over the live one in the file
+for ever. None is kept today: a Tade Server's Linear agent app holds its token by client credentials
+(`LINEAR_AGENT`, `core/src/linear-agent.ts`), so nothing it holds replaces itself and nothing is
+written back. One that does is written through `writeKey` each time it turns over, its `means` saying
+why it has no variable.
 
 **`writeKey` hands an extension's key to the extensions** (`reconfigure`) as `write` does from the
 page, so a key a connect page keeps is read on the next look rather than after a restart.
@@ -460,8 +382,14 @@ A key that stops being read does not simply leave the schema: people have it wri
 refusing the file takes away everything else they wrote at the same time. So it is **ignored and
 said** — an entry in the `GONE` table in `packages/core/src/gone.ts` (read by `dropGone`), with the
 pattern and the sentence that replaced it side by side, so that tidying one away takes the other
-with it. `mcp.servers.*.sandbox`, `checks.from_ci` and `surfaces.web.settings`/`drafts` are the examples;
-`SERVER_RUNS_AS_YOU`, `CHECKS_ARE_READ` and `AWAY_HAS_THE_WINDOW` are the sentences.
+with it. `mcp.servers.*.sandbox`, `checks.from_ci` and `surfaces.web.settings`/`drafts` are the examples,
+`SERVER_RUNS_AS_YOU`, `CHECKS_ARE_READ` and `AWAY_HAS_THE_WINDOW` their sentences. A whole feature
+leaving is the same: the machine links' keys (`remotes`, `machine.hub`, `machine.hub_may`,
+`machine.orchestrator`, `machine.pinned`, `projects.*.watches`, `projects.*.batches`) all say
+`MACHINE_LINKS_GONE`; the local intake door (`surfaces.intake.sources.cli`) says `INTAKE_DOOR_IS_GONE`
+and Slack as a source `SLACK_IS_NOT_INTAKE`. An *answer* that is gone from a key still read is not
+dropped but read as what is true now and said (`GONE_ANSWERS`: `projects.*.sync`'s `ff` and `merge`
+read as `origin`, `SYNC_IS_ORIGIN`).
 
 Never refuse the file, and never leave the key in the schema parsing quietly into nothing — that is
 the "accepts and ignores" failure with an extra step.
@@ -510,13 +438,13 @@ calling `writeSetting` bare:
 
 | Writing from | Door |
 |---|---|
-| the Settings page, a carry | `Settings.write` / `writeKey` (`app/src/wire/settings.ts`) |
+| the Settings page | `Settings.write` / `writeKey` (`app/src/wire/settings.ts`) |
 | the window, off the page — a switch, a model, a setup panel, `/settings` | `writeRecorded`, `writeApplied` where something must take it first, `editRecorded` (`app/src/wire/config-written.ts`) |
 | the workbench — accounts, an account's key | `keptIn` then `recordKept` (`workbench/src/config-kept.ts`) |
 | a process at startup that may not hold the journal | `changeOf` into `recordConfigChanges` (the extension-folder move, `by: tade`) |
 
-Every one says a key as `set` or `not set` (`heldSays`, `core/src/secrets.ts`), a carry's included,
-and never how long it is: the terminal, `writeKey` and a carry once counted its characters, which
+Every one says a key as `set` or `not set` (`heldSays`, `core/src/secrets.ts`), and never how long
+it is: the terminal and `writeKey` once counted its characters, which
 says something about a secret and wrote the same key two ways. `changeOf`
 (`config-changes.ts`) is the one rule for those lines: no line for a key written as it was, a
 credential by its leaf name or `secret`, a block as `set`. `by` is whoever asked — `window`,

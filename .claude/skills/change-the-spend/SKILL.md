@@ -19,7 +19,6 @@ arithmetic over the same tokens, in no total of money and no budget, and nobody'
 | Path | What |
 |---|---|
 | `packages/core/src/spend.ts` | the fold: `spendFrom`, `Spend`, `noSpend`, `usdExact` / `usdEstimated` / `usdListed`, `usdOnPlan` / `tokensOnPlanUnrated` / `onPlanOf`, `hasCost`, `pricedOf`, `modelIdentity`, `modelIn`, `modelDetail`, `modelsSaid`, `modelLastRunOn`, `UNRECORDED`, `HARNESS_FACTS`, `isMoney`, `runFactsOf`, `runFactsFrom`, `accountBucket` |
-| `packages/core/src/fleet-spend.ts` | **every machine's spend**, a row each and a bottom line across them: `fleetSpendFrom` folds each machine by itself over its own lines (its journal, or the copy kept here — `readFeeds`' current epoch, never a fork), one row per machine id and a line once by its `seq`, each placed by its clock's skew; the total adds each kind of money to its own kind and is a floor (`atLeast`, named with why) where a machine is `partial`, not heard in `HEARD_LATELY_MS` or never. Read by `tade spend --fleet` (`cli/src/commands/spend-fleet.ts`), whose "heard" is when a copy's file last moved — the honest floor where no window can ask; the window's Spend › MACHINES adds the same way under its rows (`everyMachine` in `panels/spend/view.ts`), heard by each link's own word; and the away view's Spend › EVERY MACHINE does it out of each machine's copy on the page (`machinesShape` in `pages/spend-shape.js`, each by its own day, `≥` naming a machine not up or holding work back). Runtime is never added across machines. **A plan is an account's, not a machine's**: each sign-in carries `identity` (`identityOf` in `workbench/src/accounts.ts` — harness, way in and address, hashed; kept by `Workbench.accounts()` whenever somebody asks, and once at the heart's start where another machine reads its plans), on the projection's plan rows to a device granted `accounts`, and Spend draws a remote's plan signed in as one here once, in PLAN, with `also on <machine>` (`sharedWith`) |
 | `packages/core/src/budget.ts` | what may be spent in a day: `BudgetSchema` (a project's and the machine's), `checkBudget`, `startBudget` — the two a start is held to — and `packages/workbench/src/budget.ts`'s `guardBudget`, which asks it before every agent starts |
 | `packages/core/src/prices.ts` | what a model costs where nobody will say: `PRICES`, `PRICES_TAKEN`, `priceFor`, `priceKey`, `estimateUsd`, `pricesFrom` — and `config.prices`, the override |
 | `packages/core/src/runtime.ts` | how long: `runtimeFrom`, `RUNTIME_EVENTS`, `Runtime`, `workedOf`, `runtimeSays`, `workedSays`, `duration` |
@@ -226,10 +225,6 @@ Tade counted.
   before the controls beside it — when each window comes back, then the window that is not the
   tightest, and the bars themselves last — because both are said again one click away on the page it
   opens, and the model and how hard it thinks are said nowhere else.
-- **Another machine's plans are that machine's subscription**, drawn under its row in MACHINES on the
-  Spend page by its own numbers (`plansThere`, out of its projection's `plans`, `machine-there.ts`)
-  and never in this machine's PLAN list or the strip, as fresh as its last word — the row above says
-  as of when while its link is down.
 - **When a plan is worrying is one rule** (`planPressure`, `PLAN_WARM`, `PLAN_TIGHT`): the strip's
   colours, the page's colours and what the orchestrator is told all read it, and it was two copies of
   the same literal before the third reader arrived.
@@ -442,7 +437,7 @@ either, warned at 80%, never a run cut off half way.
   offers the machine both rows.
 - **A journal that would not open is said, not read as nothing spent**: the start goes ahead and a
   `warning` says no budget was checked for it.
-- It is **each machine's own** (`carryOf`: `here`) and `asked` to the orchestrator, like a project's: on
+- It is **this machine's own** and `asked` to the orchestrator, like a project's: on
   a machine with nobody there no `said` line names it, so nothing a page says can raise it. Every
   surface that says a project's budget says the machine's beside it — the orchestrator's posture
   (`describePosture`), `tade spend`'s total (today only: a day's budget against a week reads as over),

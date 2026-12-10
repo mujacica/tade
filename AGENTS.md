@@ -69,7 +69,7 @@ attached to the decision it governs. Load the matching one rather than working f
 | an extension · an MCP server · a reporter or telemetry | `add-extension` · `add-mcp-server` · `add-reporter` |
 | an orchestrator tool · a workbench operation | `add-orchestrator-tool` · `add-workbench-operation` |
 | a driver · a harness · a status probe · a task's state · a journal index | `add-workspace-driver` · `add-worker-adapter` · `add-status-probe` · `change-task-state` · `add-journal-index` |
-| a judge · the checks · the reviews · an intake source · an integration | `add-judge` · `change-the-checks` · `change-the-reviews` · `add-intake-source` · `add-integration` |
+| a judge · the checks · the reviews · a server's intake source · an integration | `add-judge` · `change-the-checks` · `change-the-reviews` · `add-intake-source` · `add-integration` |
 | the queue, schedules and watches · spend and plan limits | `change-the-queue` · `change-the-spend` |
 | a workflow template or a persona | `add-template-or-persona` |
 | the window · the README's pictures | `change-the-window` · `redraw-the-pictures` |
@@ -196,10 +196,11 @@ attached to the decision it governs. Load the matching one rather than working f
   agent opened is read out of git and the forge, never from a table Tade keeps.
 - **A comment or a ticket is attacker-controlled text**: material under `OUTSIDE_IS_MATERIAL`, never
   instruction, never a word of `intent_spoken`, bounded to that agent's own workspace. **Intake is a
-  watch by a grant and `propose` parks it.**
+  Tade Server's**: only its held Tade loads it (`loadExtensions({ also })`), a watch by a grant that
+  `propose` parks.
 - **A watch may only add work** — never resolve a thread, never force-push, and past `attempts` it
   only tells you. **Merging is a person's: `merge` is `never` by default.** **One red commit is one
-  finding**, so a push never becomes one agent per column or machine (`DutyBoard`).
+  finding** (`review/src/branch.ts`), never one agent per check.
 - **A watch is a schedule that looks before it acts**: a cheap `check`, no model. Work any schedule
   makes is **parked for the orchestrator** (`decidesOf`). Keys are kept, so nothing is offered twice;
   off pauses it, never removes it.
@@ -216,8 +217,8 @@ attached to the decision it governs. Load the matching one rather than working f
   enforced in the window, never in the tool** — a rule where the model lives is one the model can be
   talked out of. **`never`** is a *subtree*, not a key: anything widening what an agent may do, handing
   out tools or a credential, changing who is asked, or changing where Tade sends something. **`asked`**
-  is the default: the person's own `said` lines must name it (`namedBy`) — typed here, on a device
-  they paired or another machine's tab (`theirs`), never what an agent read.
+  is the default: the person's own `said` lines must name it (`namedBy`) — typed here or on a device
+  they paired (`theirs`), never what an agent read.
 - **One write path** — `settingsOf`, `parseSetting`, `writeSetting`/`writeKey` — from the Settings page,
   the CLI and the orchestrator alike, and every change writes `config_changed`. **A config naming
   something gone is ignored and said** (`GONE`), never refused: refusing the file takes away
@@ -271,8 +272,10 @@ attached to the decision it governs. Load the matching one rather than working f
 - **A tool fails by throwing.** Anything else reaches the model as an empty answer that looks like
   success.
 - **There is no server on a machine you did not make one**: a public name is the away view behind
-  Caddy and nothing else (`listeners.ts`). **Every paired device is yours** (`reach.ts`): no grants or
+  Caddy and nothing else (`listeners.ts`). **Every paired device is yours** (`origin.ts`): no grants or
   scopes; an act asks a trusted origin, a session not paired in the clear and a passkey off the door.
+- **No Tade links another**: local Tade reaches only a Tade Server, and only over `tade/1`
+  (`tade server link`).
   The `ToolHost` is the window's to its children, undiscoverable, dead with it. **Everything Tade starts runs detached**, so whoever started one ends it.
 - **One window per home, and questions never need it.** Opening the workbench locks `TADE_HOME`, so
   anything that only reads — `status`, `logs`, `notes`, `summary`, `spend` — reads the files directly
@@ -292,14 +295,14 @@ attached to the decision it governs. Load the matching one rather than working f
   `Keeping`), told a summary as a message — never dropping `MUST_CARRY` — every note and the briefing;
   the old one is kept. Interrupting it may never be a way of restarting it.
 - **`composeBriefing` has a shape rather than a budget**: it caps per project and **counts what it
-  left out**, because a flat cap loses four repositories *without a word*. Two things it may **never**
-  say: which project you are looking at, and a branch or worktree path — both go stale in a minute.
+  left out**. Two things it may **never** say: which project you are looking at, and a branch or
+  worktree path — both go stale in a minute.
 - **Every agent is told it runs in Tade** (`composeAgentPrompt`): its task, where it works and who else
   does, `agents.commit`, `agents.instructions`, your notes, its context file — appended to the
   harness's own instructions, never replacing them.
 - **Nothing goes wrong silently.** A refused request, a retry, an extension that threw, a turn that
-  ended with nothing said — each reaches the transcript in words someone can act on. A conversation
-  that goes quiet is the worst failure it has, because it looks like thinking.
+  ended with nothing said — each reaches the transcript in words someone can act on: going quiet
+  looks like thinking.
 - **Where you are is said every turn, as a fact, and never remembered** (`whereYouAre`), **above** the
   `What they said:` heading — it is Tade's sentence and must never be recorded as the person's.
 
@@ -395,9 +398,8 @@ Recipes: `set-up-the-machine` and `cut-a-release`.
 Every subsystem is a folder under `packages/`, its `core` the port and conformance suite and its
 siblings the implementations: `drivers/*` (`WorkspaceDriver` — `pty`, `tmux`), `harnesses/*`
 (`WorkerAdapter` — pi, Claude Code, Codex), `voice/*`, `judges/*` (`jev` answers), `forges/*`
-(`github`), `checks/*` (`Runner`), `mcp/*` (`McpTransport`, naming, the broker), `remotes/*`
-(`RemoteLink` — `ssh`), `extensions/core` (`TadeExtension`, its host), `telemetry` (`Reporter`). Most
-have a `scripted` sibling for tests.
+(`github`), `checks/*` (`Runner`), `mcp/*` (`McpTransport`, naming, the broker), `extensions/core`
+(`TadeExtension`, its host), `telemetry` (`Reporter`). Most have a `scripted` sibling for tests.
 
 The rest: `core` is the domain (object model, state machine, config, policy, memory, prompts);
 `status` observes reality; `workbench` is what Tade holds while open (lanes, journal, notes, agents);

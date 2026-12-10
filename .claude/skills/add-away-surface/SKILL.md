@@ -13,9 +13,9 @@ switch is on by default** (the person asked for turning it on to be one click). 
 is the person's own** (decided 26 Nov, §10 T1 of `away-view-on-iphone-duo`): it reads everything and
 does everything the person can, so there are no grants, no scopes a device holds and no per-project
 reach. What stands is pairing, the session, the passkey, revocation and the guard's origin, CSRF and
-`Host` checks; and **the hub's outbox tier between machines** (`pressed-there.ts`: tidy, and the
-start tier only for an act the person pressed or typed there — `Act.person`, `startsWork`),
-which are about another *machine*, never a device.
+`Host` checks. **No machine links another** (design §8.4): the away view is this machine's own, its
+devices are phones and browsers, and the one way to another Tade is a Tade Server over `tade/1`
+(the last section).
 
 | Changing | File |
 |---|---|
@@ -31,64 +31,60 @@ which are about another *machine*, never a device.
 | which halves the window hands over | `packages/app/src/wire/web-halves.ts` |
 | the pairing exchange's own five steps | `src/paired.ts` (the order), `src/tickets.ts` (the burn) |
 | a code the terminal writes (`tade web pair`), and its claim | `src/pending.ts` — the one ticket on a disk, with the argument; the `pending` and `claimed` lines in `src/devices.ts` |
-| an owner device (`tade web pair --owner`) | `src/owner.ts` (the mint, and the five facts that keep it on this machine), `ownerOf` in `src/devices.ts`, the `here` an ask carries (`asked.ts`), and `armOf` in `packages/app/src/wire/web-asking.ts` |
 | what a device may **say to Tade** | `src/asking.ts` (the interface and the revision), `src/asked.ts` (the gate and the sequence), `ASKS` in `src/routes.ts`, the window's half in `packages/app/src/wire/web-asking.ts`, and the screen in `src/assets/talk.js` |
-| what a turn from away may **reach** | `packages/core/src/origin.ts` (the arm, the provenance, the sentences) and `packages/orchestrator/src/origin.ts` (the two tables); an owner's turn is `Arm`'s third variant, answered as local by every gate (`narrowedArm`); a paired device's is `theirs`, its words a `said` line (`theirSaid`) |
+| what a turn from away may **reach** | `packages/core/src/origin.ts` (the arm, the provenance, the sentences) and `packages/orchestrator/src/origin.ts` (the two tables); a paired device's turn is `Arm`'s `owner` variant with `theirs` (`armOf` in `packages/app/src/wire/web-asking.ts`), answered as local by every gate (`narrowedArm`), its words a `said` line (`theirSaid`) |
 | the conversation, as a device reads it | `ChatIn`/`TalkIn` in `src/input.ts`, `chatRows` in `src/snapshot.ts`, `talkIn`/`chatLines` in `packages/app/src/away.ts` — a line's kind is the strip's (`CHAT_LINE_KINDS`: `own` is Tade answering, `tade` its news, `routed`, `suggestion` with its `ask`) |
 | **the conversation with Tade read back to its first line** — nothing only in the window and no line saying it is elsewhere | `src/earlier.ts` (`chatHere`, the `WebEarlier` half), `chatBefore` in `src/snapshot.ts` (a line's id is compared, never looked up), `GET /api/chat?before=` in `src/routes.ts`; the window's half `earlierHalf` in `packages/app/src/wire/web.ts` reads it through its own scrollback (`Earlier`, the heart's, which reads the record from its end once lines fell off — `READ_FROM_END`); the page's `src/assets/next/talk-lines.js`; `scripts/browser-desk-talk.ts`. `tade serve` stays open, so it holds only the newest page (`earlierHeld: 'newest'`): a page further back is read on the record's thread for the one who asked and let go (`WebEarlier.page`, `packages/app/src/wire/web-earlier.ts`). An agent's conversation, timeline and changes are read from away as the window's own panels in the full view (`/draw/`), never by a route of their own |
 | **finding something in the whole conversation with Tade**, and opening it where it was said | `src/finding.ts` (`findHere`, `placeHere`, the `WebFinding` half; a place in the record is opaque, and one that is not a place is answered as nothing), `GET /api/chat/find` and `GET /api/chat/page` in `src/routes.ts`, told when the page stops asking (`goneSignal`); the window's half `packages/app/src/wire/web-finding.ts` — **the record is read on a thread of its own** (`record-door.ts`, `record-serve.ts`, the entry `packages/cli/src/record-thread.ts`), because one line of it can be many megabytes and parsing that holds whoever does it; the job is `record.ts`, which matches **what is sent out after cleaning, never the raw words** (a search must not answer whether a key is there); the Desk's `assets/next/over.js` (`lookedSaid`), `talk.js` (`search`, `open`) and `talk-lines.js` (`stretch`); `found` in `scripts/browser-desk-talk.ts` |
 | the model in the Tade heading, and a device's name on what it said | `TalkIn.model` and `TalkIn.devices` in `src/input.ts`; `deviceOf` in `src/snapshot.ts` sends the name and nothing else of the device |
-| **an agent's newest moments**, on `GET /api/agent/:project/:task`, which another machine's window reads | `activityIn`/`ACTIVITY_TYPES` in `packages/app/src/away-activity.ts` (the newest stretch out of what the window holds, and the cursor: a journal line's number, which a compaction keeps); `AgentOut.earlier` in `src/agent.ts` |
+| **an agent's newest moments**, on `GET /api/agent/:project/:task` | `activityIn`/`ACTIVITY_TYPES` in `packages/app/src/away-activity.ts` (the newest stretch out of what the window holds, and the cursor: a journal line's number, which a compaction keeps); `AgentOut.earlier` in `src/agent.ts` |
 | **how a conversation is drawn** — a reply as markdown, a tool call as a row that opens onto what it was handed and answered — in Tade's and an agent's alike | `src/assets/markdown.js` (the reader: a closed list of tags, `hrefOf`, parts redrawn only where the words changed, so streaming costs the part being written), `src/assets/conversation.js` (`wordsIn`, `callRow`/`callIn`), `talk.js`'s `fillChatLine`, `pages/agent-said.js`; `test/markdown-client.test.ts` throws markup at it. **A line takes the window strip's own mark and colour** (`CHAT_KINDS`, `CALL_STATES`, `lineMark`: `●` news, `◆` an answer, `✓`/`✗` a call, `❯` asked), and the dock's last lines are the same `createChatLine` (`test/talk-client.test.ts`); a call's brief lets paths out by an approval's rule (`briefOut`) |
 | **an agent's own words and work**, as numbered events: a page before or after a number, a stream that carries on from one, and a piece of one long text | `src/work.ts` (what crosses, cleaned whole before any cut; what may be asked), `src/work-follow.ts` (the stream's frames), `src/work-streams.ts` (its own caps and end, `Streams.work`), the three `agent work` routes; the window's half `packages/app/src/wire/web-work.ts`, **which reads nothing**: a thread (`work-door.ts`, `work-serve.ts`, `cli/src/work-thread.ts`) reads, cleans and makes the JSON, and the window passes it on. A stream's id is `<record>:<number>`, so nothing is kept to resume one; the next events are read only once the page took the last (`WorkPeer.ready`). A page and a stream fit together by `next`. A new kind of event is a case in `WorkIn`, `WorkOut` and `kindOut`, and in `@tade/harnesses-core`'s `work.ts` first. Words typed live would be a frame with no id: `part` on an event says where they belong |
 | **finding something in an agent's whole work** | `src/work-find.ts` (`WebWorkFinding`, which matches what is sent out after cleaning), `GET …/work/find`, `find` in `packages/app/src/wire/work.ts` on the same thread; `test/work-find.test.ts` in both packages |
-| **the work of an agent on another machine** | `src/work-there.ts` (`/api/there/agent/:machine/:project/:task/work`, `/at/:n` and `/find`: read alone, asked again every 2.5 s, never a stream), `packages/app/src/wire/work-there.ts` over `far-agents.ts`; nothing is pressed there that `THERE_VERBS` does not name |
 | **how hard an agent thinks**, changed from away | `THINKING` in `src/verbs.ts`, `wire/agent-doors.ts` and `web-agent.ts` (the levels are asked of the machine again at the press), `away-menu.ts` |
 | **a call's arguments and answer, and an agent's conversation, leaving the machine** — both an agent's own bytes, on `lanes` | `src/conversation.ts` (`callOf`, `turnsOf`, a large one off the window's thread — `callsAway`, `turnsAway`; a large call's row crosses without it until it is made — cleaned whole by `cleanText` in `src/screen.ts`; each turn kept as it was made, by the turn, and an agent's turns of `OFF_THREAD_FROM` or more made on a thread of their own before they are held — `turnsAway` in `src/cleaning.ts`, from `Lanes`' `ready` — so an ask, on the window's thread, finds them made), `withCalls` in `src/snapshot.ts`, `conversation` on `AgentOut` (sent only when it moved since `?seen=`), `Lanes.readTalk` in `packages/app/src/wire/web-lanes.ts` over `Workbench.agentHistory`; `test/conversation.test.ts` |
 | **a call's answer, which is never on a row and never cut**: a row says whether it answered (`Call.answered`) and its `id`; opening it reads the whole out of the harness's record | `src/answered.ts` (the answer and what it says), `src/answering.ts` (asking the window), `src/cleaning.ts` (`cleanText` on a thread of its own past `OFF_THREAD_FROM`, because the server answers on the window's thread and an answer is never cut), `GET /api/talk/answer/:call` in `src/routes.ts` (the orchestrator's calls; an agent's are its events'), the window's half `answers()` in `packages/app/src/wire/web.ts` over `AppOptions.callAnswer`, `WorkerAdapter.callAnswer` over `answerIn` (`@tade/harnesses-core`); the page's `answerIn` in `src/assets/conversation.js`. A history page holds only an answer's start (`headOf`, `cut`), which is never what a person reads |
 | what a task's revision is made of | `taskRev`/`TaskFacts` in `src/acting.ts`, `factsOf` in `src/input.ts` |
 | the factory floor's four collections | `src/protocol-factory.ts` (the schemas), `src/factory.ts` (the input types and the projection), `packages/app/src/away-factory.ts` (the window's own mapping), `packages/app/src/wire/web-factory.ts` (the fold it keeps) |
-| where one source of outside work stands | `intake-sources.ts` in `@tade/core` (the nine states), `doorsOf` in `wire/web-factory.ts` |
+| where one source of outside work stands — filled only where intake runs, a Tade Server's held Tade (`add-intake-source`); a local Tade's are empty | `intake-sources.ts` in `@tade/core` (the nine states), `doorsOf` in `wire/web-factory.ts` |
 | what kind of trouble a look ran into | `watch-looks.ts` in `@tade/core`, `troubleOf` in `@tade/extensions-core`, written down by `wire/schedules.ts` |
 | a request's own words, as a device reads them | `IntakeIn.material` in `src/factory.ts`, `Bodies` in `wire/web-factory.ts`, `MATERIAL_LABEL` in `@tade/core` |
 | what may be asked of one task | `ableOn`/`steeringOf` in `packages/app/src/away.ts` |
 | what a project says past its tasks (branch, limit, cost, what finished, its paused queue, its schedules), as the Desk draws it | `src/desk.ts` (`DeskIn`, the schema, `queueRev`, `clockRev`), the window's mapping in `packages/app/src/away-desk.ts`, what it reads and how often in `packages/app/src/wire/web-desk.ts`, who paused a whole queue in `packages/core/src/queue-paused.ts` |
 | moving queued work, adding work in a person's words, pausing a whole queue, turning a schedule | `PLACE`/`ADD`/`QUEUES`/`CLOCK` in `src/verbs.ts`, the window's doors in `packages/app/src/wire/web-queue.ts`, held by `packages/app/test/wire/away-queue-acts.test.ts` |
 | stopping an agent, closing a project | `STOP`/`CLOSE` in `src/verbs.ts`, the window's door in `packages/app/src/wire/web-lifecycle.ts`, the pure reading (`agentLaneOf`, `projectLines`, `projectAble`) in `packages/app/src/away-lifecycle.ts`; a stopped agent comes back by `start`, and a closed project is opened again by `open` |
-| **the rest of an agent's own menu** — start, remove, rename, model, account, the ones another machine's window presses there (`remote-agent.ts`) — and **the menu itself** | `START`…`ACCOUNT` in `src/verbs.ts`, the window's verbs in `packages/app/src/wire/web-agent.ts` over its doors in `wire/agent-doors.ts` (the same calls the row's presses make, every name asked again of what the machine offers); the menu is the window's own `menuItems` mapped by `packages/app/src/away-menu.ts` (an item it cannot carry out is `here`, off with why — handing to another machine among them), read at `GET /api/agent/:project/:task/menu` (`src/agent-menu.ts`, cut by `menuFor`, which leaves out a verb not in the table); `MENU_SHOWN` in `acts.js` is the page's copy |
+| **the rest of an agent's own menu** — start, remove, rename, model, account — and **the menu itself** | `START`…`ACCOUNT` in `src/verbs.ts`, the window's verbs in `packages/app/src/wire/web-agent.ts` over its doors in `wire/agent-doors.ts` (the same calls the row's presses make, every name asked again of what the machine offers); the menu is the window's own `menuItems` mapped by `packages/app/src/away-menu.ts` (an item it cannot carry out is `here`, off with why), read at `GET /api/agent/:project/:task/menu` (`src/agent-menu.ts`, cut by `menuFor`, which leaves out a verb not in the table); `MENU_SHOWN` in `acts.js` is the page's copy |
 | one agent looked into: the answer, its activity's words | `src/agent.ts` (`agentOf`, `activitySaid`), `AgentOutSchema` in `src/protocol.ts`, `GET /api/agent/:project/:task` in `src/routes.ts` |
 | what of an agent's screen may leave the machine | `src/screen.ts` — pure: the bounds, the wrap, the keys, the shapes, the paths |
-| **a real shell typed into from the Desk** (`?v=terminals`) | `src/shells.ts` (what is asked and sent, `carryShell`), `src/shell-follow.ts` (its stream, `GET /api/shell/stream`: a frame is what changed, its id is `record:rev`, so a page carries on from it), the `SHELL` table in `src/routes.ts` (built with acting alone); the window's `packages/app/src/wire/shell-lane.ts` (**which lanes are shells: an agent's never is**) and `web-shells.ts` (keys taken out by `screenWithoutCredentials`, which is told the widths it has had, the row being written and the keys it has shown before). A shell is its lane **and when it opened**, so an act meant for a closed one is `gone`. This machine alone: a link to another machine gets none. The page's `assets/next/shells.js` (pure), `shell-grid.js`, `shell-screen.js`; `scripts/browser-desk-shell.ts`. A shell on **another** machine is not opened from here: `shellsThere` (`next/place.js`) leads to the Terminals screen, which says to open that machine's own Desk (`thereSaid`) |
+| **a real shell typed into from the Desk** (`?v=terminals`) | `src/shells.ts` (what is asked and sent, `carryShell`), `src/shell-follow.ts` (its stream, `GET /api/shell/stream`: a frame is what changed, its id is `record:rev`, so a page carries on from it), the `SHELL` table in `src/routes.ts` (built with acting alone); the window's `packages/app/src/wire/shell-lane.ts` (**which lanes are shells: an agent's never is**) and `web-shells.ts` (keys taken out by `screenWithoutCredentials`, which is told the widths it has had, the row being written and the keys it has shown before). A shell is its lane **and when it opened**, so an act meant for a closed one is `gone`. This machine's lanes alone. The page's `assets/next/shells.js` (pure), `shell-grid.js`, `shell-screen.js`; `scripts/browser-desk-shell.ts` |
 | **hold to talk** | `src/voice.ts` (one clip, its size and length bounded, the words back and nothing sent), `POST /api/ask/voice` in `ASKS` and `GET /api/voice`; the window's `packages/app/src/wire/web-voice.ts` over the machine's own `Transcriber` (`AppOptions.hears`); the page's `assets/next/mic.js`, `wav.js`. **Only a route with `hears` is sent `microphone=(self)`, and only `/next` has it** |
-| **a command an agent on another machine waits on, answered from the Desk** | the door `src/answer-there.ts` (`POST /api/there/answer`, built with acting): only a machine this one links to as its owner, never one that links here (its outbox may not allow a command); one press, one key, done / not done / not known, and an approval answered once; `answers` on a machine's row says the page may offer it; the page's `src/assets/next/answer-there.js`; the other machine's `web_did` keeps who pressed as `via` (`pressed` on `ANSWER`, taken from an owner's link alone) |
 | **allowing only a command shown whole** | the page's one rule, `shownWhole` (`src/assets/acts.js`), read by the Desk; the machine asks it again of the device's own snapshot (`src/whole.ts`, `not_whole`). Denying is never refused for it |
 | what of an approval's **command** may leave the machine | `src/command.ts` — pure: `shortenPaths` is the one rule for paths (where the task works `.`, Tade's home `~/.tade`, the home `~`, any other absolute path its last name behind `…/`), `commandOut` takes credentials out first (`withoutCredentials`, the screen's own rule) and reads the rest `'whole'`, `commandShown` cuts it to `budget.material` with a count; the window builds it in `wire/web-beat.ts` (`commandsFrom`, the only reader of `PendingApproval.summary` here) and the page draws it in `next/pane.js` |
 | when the window reads an agent's screen, and which keys it knows | `packages/app/src/wire/web-lanes.ts` (`Lanes`, `knownKeys`) |
 | what a task has been doing, out of the journal | `packages/app/src/away-activity.ts` — pure, an allow-list over types and fields |
-| **the Desk, the page at `/`** (`/next` and `/draw` are where it and the old full view were, and lead to it) | `src/assets/next/`: `place.js` (the address), `folds.js`, `work.js` and `words.js` (what is drawn, pure: `test/desk-*.test.ts`), `acts.js` and `work-acts.js` (what may be pressed: a row's, then a queue's and a project's), `list.js`/`pane.js`/`over.js`/`frame.js` (the nodes), `screens.js` (the Projects, a project, the documents and the rest, which take the pane whole — there is no Queue screen: a project's overview draws its queue with `queue-part.js`, and `?v=queue` leads there — a word in `VIEWS` and `PANE_VIEWS`; a new one is read when it is first opened, with all its files asked for together — `later.js`, held by `installable.test.ts`), `boot.js` (the keys, the stream); **the Inbox** is `inbox.js` (what waits on the person and in what order, pure: rows never move under a finger, `seenIn`) and `inbox-press.js` (its one press a row), with `standing.js` in the pane's place on a wide screen when nothing is open — never a working agent; a machine's name opens `machine-screen.js` (`?v=machine&wm=`), and filtering is the Inbox's filter alone; Settings' first page is `settings-groups.js` and `settings-home.js` (a group or screen nobody placed lands in More, never lost); `test/desk-inbox.test.ts`; its route's `page`, `ofTheDesk` in `installable.ts` (it is never precached), and `scripts/browser-desk.ts` (every size, dark and light: look at its pictures) |
+| **the Desk, the page at `/`** (`/next` and `/draw` are where it and the old full view were, and lead to it) | `src/assets/next/`: `place.js` (the address), `folds.js`, `work.js` and `words.js` (what is drawn, pure: `test/desk-*.test.ts`), `acts.js` and `work-acts.js` (what may be pressed: a row's, then a queue's and a project's), `list.js`/`pane.js`/`over.js`/`frame.js` (the nodes), `screens.js` (the Projects, a project, the documents and the rest, which take the pane whole — there is no Queue screen: a project's overview draws its queue with `queue-part.js`, and `?v=queue` leads there — a word in `VIEWS` and `PANE_VIEWS`; a new one is read when it is first opened, with all its files asked for together — `later.js`, held by `installable.test.ts`), `boot.js` (the keys, the stream); **the Inbox** is `inbox.js` (what waits on the person and in what order, pure: rows never move under a finger, `seenIn`) and `inbox-press.js` (its one press a row), with `standing.js` in the pane's place on a wide screen when nothing is open — never a working agent; filtering is the Inbox's filter alone; Settings' first page is `settings-groups.js` and `settings-home.js` (a group or screen nobody placed lands in More, never lost); `test/desk-inbox.test.ts`; its route's `page`, `ofTheDesk` in `installable.ts` (it is never precached), and `scripts/browser-desk.ts` (every size, dark and light: look at its pictures) |
 | **the Desk's plain screens** — settings, usage, accounts, devices, notes, extensions, templates, updates, chats, projects, races and evaluations, requests, a new agent, queued work, schedules, branches, words in files: one drawing of all of them | `src/plain.ts` (what one is, and `plainOut`, which takes keys out of every word), `GET /api/plain/:page` (a person's device alone), one `packages/app/src/wire/web-plain-*.ts` a screen, read together in `web-plain.ts`; `assets/next/plain-screen.js` draws them and `plain-own.js` the two other doors answer (accounts, devices). A new one is a word in `PLAIN_PAGES`, its words in `plain.js` and a reader; `scripts/browser-desk-plain.ts` looks at it |
 | **a press on this machine** rather than a task or project (`on: 'machine'`, `machine: 'here'`) | `src/verbs-machine.ts`, `acting.ts`, the window's doors in `packages/app/src/wire/web-plain-acts.ts`. **All a person's alone.** `fresh: true` asks for a passkey used in the last ten minutes from the public name (`FRESH_MS` in `acted.ts`). `heldAtMachine` refuses the settings that decide what this page may do, what others may ask and what agents are given |
 | **turning a tool on, or publishing a template** — the two presses that start something, asked for on 3 Dec | `ENABLE` and `PUBLISH` in `src/verbs-machine.ts`: a body names one thing and carries nothing of it. All of it is shown first on a page of its own (`?v=extensions&at=on/<kind>/<name>`, `?v=templates&at=publish/<name>`), built by `packages/app/src/wire/web-plain-whole.ts`; `was` is a digest of every word shown (`wholeOf` in `src/plain.ts`), made again from the files at the press. **Where the cleaning would change one character, or which tools it brings is not known, there is no digest and the answer is `at_machine`.** A server's tools are known only from an answer by the same command or address (`declarationMark`, `wholeServers`); one of yours only while its folder is what was loaded (`ExtensionHost.whole`); a template is the very bytes `previewPublish` gives and `publishTemplate` is told to `expect`. Nothing is waited for between that check and the write. Turning off is `TOOL`, which has no body that means on |
-| **moving work to a machine this one is already linked to** — a queued task, or a running one handed over | `MOVE` in `src/verbs-machine.ts`: a body is a task, a machine's name and `was`, and carries nothing of the work. `packages/app/src/wire/web-plain-move.ts` shows all of it on `?v=move&at=to/<machine>/<project>/<task>`, the same way as the row above, and the press goes through `Moves` (`wire/moves.ts`), never a second way: `planned` is what is shown, `agreed` is the last comparison inside the move, and what is really sent is compared with `sentMark`. The other machine is asked first (`askWhether`), and its answer's `waits` says whether the work would start there; a Tade too old to answer that is refused. The Desk is stricter than the window (`staysHere`): no intake work, nothing parked, nothing that waits or is waited for, here or on another machine. **Where no answer came, nobody knows**: it is `Unsure`, written down (`movesUnsure`), and the machine is asked by the take's own id before it is offered again. It never links a machine and never carries a setting or a key |
 | **the passkey for one press** (`proof` on a `Verb`) | `always` is refused wherever no passkey works; `public` asks on the public listener alone. The challenge is set for exactly that act, what its screen showed and its key (`provedFor`), kept apart from the bar's, and taken once (`Passkeys.proveAct`); `carryOut` asks after everything else that would refuse it and before the receipt. The page fetches it on the first press and uses it on the second with nothing awaited between (`src/assets/next/proof.js`). `test/passkey-routes.test.ts`, `test/plain.test.ts`, `test/desk-proof.test.ts` |
 | the automatic review's findings on the Desk, to read | `packages/app/src/wire/web-findings.ts`, `findings` in `src/trees.ts`, `assets/next/tree-findings.js` |
 | the conversation with Tade on the Desk | `src/assets/next/`: `talk-lines.js` (the lines held, read back and joined up, and `partsIn`: what comes between two beats), `talk-items.js` (what is drawn, pure), `vlist.js` (a list that keeps only what is near the screen; a new thing in a row needs a `guess` of its height and, if it opens, to be found by `keeps`), `outbox.js` (sent once, in order: one key for as long as a message is here), `composer.js` and `attach.js`, `talk-row.js` and `talk.js` (one node for the screen and the wide column, moved by the stylesheet alone); `scripts/browser-desk-talk.ts` |
 | **an agent's screen on the Desk** | `src/assets/next/`: `agent-held.js` (the events held: sorted by `n`, a reset starts again), `agent-feed.js` (the stream, or the asking where there is none), `agent-items.js` (what is drawn, pure), `agent-row.js`, `agent-find.js`, `agent-menu.js`, `agent-work.js` (the list, the helpers, the to-do list, what was sent and is not in the record yet), `pane.js` (what it waits on, the message box and its drafts), `agent.css`; `test/desk-agent*.test.ts`, and `scripts/browser-desk-agent.ts`, where the list never lets go of the foot while words arrive and a slow swipe up is never pulled back |
-| **what was typed to Tade or to an agent on the Desk and not sent**, kept in the browser past the page | `src/assets/next/unsent.js` (a draft and the waiting messages by conversation, under one `localStorage` key and one pairing; words, and of files only how many), read back by `talk.js`'s `restore` once the device is known; `src/assets/unsent.js` (`forgetUnsent`, which both pages call when a session is over); `outbox.js` writes and drops each one, and for an agent `boxesOf` does: its message box and its question's other words (`pane.js`) and what is said of a line (`tree-line.js`), each a name from `boxName`, which begins with its row's key, so by machine too, and all under it goes with its agent; no answer says `MAYBE_WENT` and is never sent again by itself; `UNSENT_IS_KEPT` says it; `test/desk-unsent.test.ts`, `closed` and `signedOut` in `scripts/browser-desk-talk.ts`, `unsent`, `unsentAnswer` and `signedOut` in `browser-desk-agent.ts`, and `keptLine` in `browser-desk-trees.ts` |
-| **the documents agents wrote**: the list, one whole, its pictures, from here and from another machine | `src/documents.ts` (the routes) and `src/documents-there.ts` (the same from a machine this one links to: read only), the window's `wire/web-documents.ts`; read in bounded pieces, keys cleaned out of each. Tests: `test/documents.test.ts`, `packages/app/test/wire/web-documents.test.ts` |
-| **deciding about a document** (answer, approve, nothing follows) | the project verb `decide` (`verbs.ts`, `acting.ts`) and the window's `wire/web-decide.ts`, which records it as the person's own, as `tade_document_triage` does; `was` is the document's revision, so one written again is refused. Only on the machine that holds it. Test: `packages/app/test/wire/web-decide.test.ts` |
+| **what was typed to Tade or to an agent on the Desk and not sent**, kept in the browser past the page | `src/assets/next/unsent.js` (a draft and the waiting messages by conversation, under one `localStorage` key and one pairing; words, and of files only how many), read back by `talk.js`'s `restore` once the device is known; `src/assets/unsent.js` (`forgetUnsent`, which both pages call when a session is over); `outbox.js` writes and drops each one, and for an agent `boxesOf` does: its message box and its question's other words (`pane.js`) and what is said of a line (`tree-line.js`), each a name from `boxName`, which begins with its row's key, and all under it goes with its agent; no answer says `MAYBE_WENT` and is never sent again by itself; `UNSENT_IS_KEPT` says it; `test/desk-unsent.test.ts`, `closed` and `signedOut` in `scripts/browser-desk-talk.ts`, `unsent`, `unsentAnswer` and `signedOut` in `browser-desk-agent.ts`, and `keptLine` in `browser-desk-trees.ts` |
+| **the documents agents wrote**: the list, one whole, its pictures | `src/documents.ts` (the routes), the window's `wire/web-documents.ts`; read in bounded pieces, keys cleaned out of each. Tests: `test/documents.test.ts`, `packages/app/test/wire/web-documents.test.ts` |
+| **deciding about a document** (answer, approve, nothing follows) | the project verb `decide` (`verbs.ts`, `acting.ts`) and the window's `wire/web-decide.ts`, which records it as the person's own, as `tade_document_triage` does; `was` is the document's revision, so one written again is refused. Test: `packages/app/test/wire/web-decide.test.ts` |
 | **documents on the Desk** | `src/assets/next/`: `docs.js` (reading, pure), `docs-pane.js` (one document and its choices: one line on a small screen until wanted), `docs-screen.js` (the list, undecided first), `docs.css`; a queue row that waits for one is approved by `queueActs` (`work-acts.js`). `test/desk-docs.test.ts`, and by hand `scripts/browser-desk-docs.ts` |
-| **a project's work**: what it changed, its commits, checks with their whole logs, reviews, files — of a task or of the project, from here and from another machine | `src/trees.ts` (every kind's strict ask and its answer, `NOTHING`, `pieceFrom`/`pieceUpTo`: a big text is cut at a line's end with a stretch either side, so a key across the cut is still cleaned out) and `src/trees-there.ts` (read only, by the same route there); `/api/tree/:kind`, `/api/there/tree/:machine/:kind`; the window's `wire/web-trees.ts` (which tree, every read with a deadline and so many at once), `web-reviews.ts` (the forge, kept a little while). A new kind is a row in `WANTED` and in `NOTHING`. Tests: `test/trees.test.ts`, `packages/app/test/wire/web-trees.test.ts`, `web-reviews.test.ts` |
-| **running the checks, overruling a red one, merging** from a device | the verbs `check`, `overrule`, `merge` in `src/verbs.ts` (`person: true`: no other machine's session may ask one), `was` is `checksRev` or `reviewRev`; the window's `wire/web-finish.ts`. A run is started and answered before it ends; an overrule leaves the check red; a merge reads the setting first, then the review again, and hands the forge the commit that was read. Tests: `packages/app/test/wire/web-finish.test.ts`, `runs-asked.test.ts` |
-| **writing a comment on a review, or a reply in one of its conversations** — sent only by the person's own press | the verb `comment` in `src/verbs.ts` (`person: true`, `proof: 'public'`: the passkey is for these very words, this review, conversation and account); `was` is `sayRev` in `src/trees.ts`, which a posted comment moves. `wire/web-finish.ts` reads the review again, checks the conversation is one of that review's and who the forge says Tade is, then runs `review_say` with `as`. **Only the forge's own yes or no is an answer**: anything else is `Unsure` (`acting.ts`), answered `unsure`, and its key never runs again. The page's half is `next/tree-say.js`, read when Comment or Reply is pressed: the box, then all of it shown back, then one press (never a script's: `isTrusted`). What is typed is kept in memory alone; where it is not known whether it was posted there is no press for those words until the person says they looked. Text from the forge is drawn with `textContent`. Tests: `web-finish.test.ts`, `test/acted.test.ts`, `test/passkey-routes.test.ts`, `test/desk-trees.test.ts`, and `commented` in `scripts/browser-desk-trees.ts` |
+| **a project's work**: what it changed, its commits, checks with their whole logs, reviews, files — of a task or of the project | `src/trees.ts` (every kind's strict ask and its answer, `NOTHING`, `pieceFrom`/`pieceUpTo`: a big text is cut at a line's end with a stretch either side, so a key across the cut is still cleaned out); `/api/tree/:kind`; the window's `wire/web-trees.ts` (which tree, every read with a deadline and so many at once), `web-reviews.ts` (the forge, kept a little while). A new kind is a row in `WANTED` and in `NOTHING`. Tests: `test/trees.test.ts`, `packages/app/test/wire/web-trees.test.ts`, `web-reviews.test.ts` |
+| **running the checks, overruling a red one, merging** from a device | the verbs `check`, `overrule`, `merge` in `src/verbs.ts`, `was` is `checksRev` or `reviewRev`; the window's `wire/web-finish.ts`. A run is started and answered before it ends; an overrule leaves the check red; a merge reads the setting first, then the review again, and hands the forge the commit that was read. Tests: `packages/app/test/wire/web-finish.test.ts`, `runs-asked.test.ts` |
+| **writing a comment on a review, or a reply in one of its conversations** — sent only by the person's own press | the verb `comment` in `src/verbs.ts` (`proof: 'public'`: the passkey is for these very words, this review, conversation and account); `was` is `sayRev` in `src/trees.ts`, which a posted comment moves. `wire/web-finish.ts` reads the review again, checks the conversation is one of that review's and who the forge says Tade is, then runs `review_say` with `as`. **Only the forge's own yes or no is an answer**: anything else is `Unsure` (`acting.ts`), answered `unsure`, and its key never runs again. The page's half is `next/tree-say.js`, read when Comment or Reply is pressed: the box, then all of it shown back, then one press (never a script's: `isTrusted`). What is typed is kept in memory alone; where it is not known whether it was posted there is no press for those words until the person says they looked. Text from the forge is drawn with `textContent`. Tests: `web-finish.test.ts`, `test/acted.test.ts`, `test/passkey-routes.test.ts`, `test/desk-trees.test.ts`, and `commented` in `scripts/browser-desk-trees.ts` |
 | **a project's work on the Desk** | `src/assets/next/`: `trees.js` (the words and the two readers), `tree-files.js` (a change's files, and a text in pieces), `tree-checks.js`, `tree-reviews.js` (and the merge), `tree-screen.js`, `review-rows.js` (the reviews in the list), `tree.css`; the address's `j`, `w`, `wm` and `at` (`place.js`). `test/desk-trees.test.ts` over `test/desk-trees-world.ts`, and by hand `scripts/browser-desk-trees.ts` |
 | **an agent's open questions on the Desk** | `src/assets/next/asking.js`: one question with one choice is answered by its button, several are picked and sent as one message, each with a box for other words, which are kept by the question's `call` until it is answered, cleared or gone (`ends` in `agent-work.js`, which says nothing where it cannot tell). All of it is the `steer` verb, so nothing new may be done. A plan is answered in the box below |
 | words sent as they are written, between two beats | `src/parts.ts` (a part moves no revision and may be lost; the next delta is whole), `Streams.part`, `talkMoved` in the window's `wire/web.ts`, and `PLACES` in `talk-lines.js`: an agent's words are one more `in` and one more row there |
 | **a line of a file or a change told to its agent** | `src/assets/next/tree-line.js`: `pickLines` (a listbox of the lines, with the arrows and Enter; a tap that missed is put right by Line above and Line below), `lineDialog`, and `lineSaid`, which is what goes in the box; drawn by `tree-files.js` where `tells` is set (its own agent, where `steer` may be pressed), put there by `ctx.tell` and the pane's `put`, and never sent by any of it; `told` in `scripts/browser-desk-trees.ts` |
 | **the branch of an agent with a folder of its own, renamed** (`?v=branches`) | `packages/app/src/wire/web-agent-branch.ts`, the `branch` verb with a `task` (`rename` alone): `git branch -m`, and the new name in the journal as `task_named`, or it is put back. Refused where it is pushed (git's own refs, then each remote asked at the press; one that cannot be asked is a no), has a review, queued work begins from it, or `taskFolderOf` (the rule status finds a task by) would not find this task by the new name |
-| **a picture the person sent to an agent**, drawn in its work | `src/sent-picture.ts`, `GET …/work/picture/:id` (the event's number and which of its pictures, with its record: never a path), `pictures` on a `sent` event; the window's `packages/app/src/wire/web-sent-pictures.ts` looks it up in the agent's record and sends only a file `promptWithImages` wrote for that agent (`keptPicture`): no link of either kind, and a picture by its first bytes. Refused to a machine that links here; another machine's agents keep the names. `test/sent-picture.test.ts`, `pictures` in `scripts/browser-desk-agent.ts` |
+| **a picture the person sent to an agent**, drawn in its work | `src/sent-picture.ts`, `GET …/work/picture/:id` (the event's number and which of its pictures, with its record: never a path), `pictures` on a `sent` event; the window's `packages/app/src/wire/web-sent-pictures.ts` looks it up in the agent's record and sends only a file `promptWithImages` wrote for that agent (`keptPicture`): no link of either kind, and a picture by its first bytes. `test/sent-picture.test.ts`, `pictures` in `scripts/browser-desk-agent.ts` |
 | a picture or a file handed to Tade | `src/handed.ts` (the two routes), the window's `packages/app/src/wire/web-files.ts` (kept in Tade's home, with a limit) |
-| live reload while working on the page | `src/reloading.ts` — only a listener running from the repository (its own module is a `.ts`; the tarball's are `.js`) **and started with `TADE_LIVE_RELOAD=1`** (`liveReloadAsked` — the person's own window runs from the checkout agents edit, and reloading there put their half-done edits on the phone) watches `src/assets/`, drops what it read (`Files.reset`) and sends every stream a `reload` frame (`Streams.reloadAll`); the page reloads unless something is typed, and then it is a bar. Nothing reloads the server: a change to its own `.ts` (`isServerCode`), or to any package's `src/`, a `package.json` or the lockfile in the checkout since Tade started (`app/src/wire/own-code.ts`, once a minute on the beat), sends every page a `restart` frame (`Streams.restartAll`), and the same is the strip's reload and `tade_updates`' `reloadOwed`. The frame puts up the page's restart bar (`src/assets/restart.js`), whose press is `OWNED`'s `restart` — Tade started again from the phone, below |
+| live reload while working on the page | `src/reloading.ts` — only a listener running from the repository (its own module is a `.ts`; the tarball's are `.js`) **and started with `TADE_LIVE_RELOAD=1`** (`liveReloadAsked` — the person's own window runs from the checkout agents edit, and reloading there put their half-done edits on the phone) watches `src/assets/`, drops what it read (`Files.reset`) and sends every stream a `reload` frame (`Streams.reloadAll`); the page reloads unless something is typed, and then it is a bar. Nothing reloads the server: a change to its own `.ts` (`isServerCode`), or to any package's `src/`, a `package.json` or the lockfile in the checkout since Tade started (`app/src/wire/own-code.ts`, once a minute on the beat), sends every page a `restart` frame (`Streams.restartAll`), and the same is the strip's reload and `tade_updates`' `reloadOwed`. The frame puts up the page's restart bar (`src/assets/restart.js`), whose press is `MACHINE`'s `restart` — Tade started again from the phone, below |
 | what a file costs on the wire | `src/files.ts` — brotli, then gzip, for text, each encoding its own etag; `test/installable.test.ts` budgets the compressed bytes |
 | **how much of a list goes out**: all of it — every task, queued piece, plan, workflow, run, request (with its words), finding and note a device reads, and no line anywhere saying the rest is elsewhere | `BUDGET` in `src/page.ts` (every list `WHOLE`; `chat` the one stretch, read back on scroll); `pageOf` keeps the cap-and-count shape for a finite `most`. A count on a page is a count of what it holds |
 | an icon | `src/assets/icons.js` (a `<use>` of the sprite in `next/index.html` — the parser puts it in the SVG namespace, so no module spells a URL) |
@@ -102,22 +98,14 @@ which are about another *machine*, never a device.
 | who is listening, and what they are sent | `src/peers.ts` — pure, over a `Sink`; the caps, the fan-out, the backpressure, the stall |
 | what a request *is* | `src/request.ts` — reading an `IncomingMessage`, and every bound on one |
 | what a request must satisfy | `src/guard.ts` — pure, and `test/guard.test.ts` runs the cross-product |
-| a route only this machine may reach (`presence`, and the pages that connect a source) | `Route.here` — `allowed` answers it the `404` of a path nobody built anywhere but `thisMachine` |
-| **a paired phone asking what the SSH key may** — presence, every route of `OWNED`, and the connect page with its presses | every `here` route: `allowed` lets one through off this machine's door for any session and asks it a trusted origin and the passkey, whatever it needs, and nobody without a session meets the `404`; a connect page or press off the door is asked the whole session path instead of `connecting` — the page carries the session's token (`TOKEN_META`) for its presses. `test/theirs.test.ts` is the cross-product, `test/public.test.ts` the same over Caddy's socket |
-| **the pages that connect a source** (`/connect`, a press per step, where the source sends the browser back), an owner asking the same (`/api/connect`), and a paired phone opening them off this machine's door | `CONNECTS` in `src/routes.ts` (`Route.connects`, `source`), the guard's `connecting` layer, `src/connected.ts` (`ConnectStates`, `carryConnect`, `pressed`, `connectHere`, `ConnectAnswerSchema`), `src/connect-page.ts` (the HTML and `PAGE_CSP`), the fold in `@tade/core`'s `connect.ts`, the window's half in `packages/app/src/wire/web-connect.ts`; the asking side is `RemoteMachines.connectPress` (`wire/remote-machine.ts`), drawn on Settings › Remotes |
-| another machine's Tade linked to this one as an owner (`tade remote`) | `@tade/remotes-core` (the `RemoteLink` port, the stream follower, the far end its suite links to) — the client half of everything in this table, over SSH; `add-workspace-driver` has its shape. What it posts here is `presence` (`src/presence.ts`): an owner's age of a keypress at another screen, held by the window (`Presences` in `wire/web-presence.ts`) and read as one by push, and written down once a stretch as `person_present` — the cursor of `since` below. A phone's `looking` (`src/looking.ts`) is its sibling and quiets only that phone (below). And `seen` (`src/seen.ts`, `POST /api/seen`, lifecycle): its machine is up — a beat while its window is open — or closing, or woke from a sleep it says the age of, and what it is called now (`machineLabel` there: a `named` line on its device in `devices.ts`, and its record moved with `was`, so one paired under its host name is not called by it), held by the heart's `MachinesSeen` (`wire/machines-seen.ts`, for a `tade serve` too) as `machine_seen` lines and projected whole as `Snapshot.machines` (not a collection; on a delta only where it moved), drawn on the page's overview (`assets/machines.js`) |
-| **every other machine's projection on the person's own page** — the page is a door, and draws every machine from a copy it keeps of each | `src/copies.ts` (`Copies`: whole on first sight or a restart there, a change against what the page was last sent, `gone`; `copiesFor` — the person's own device and never a link; the conversation and notes left out, being one already), the `machine` stream event (`STREAM_EVENTS`, written by `Streams.pushCopies`, never in a ring; on opening only the copies the page does not already hold — it says which revision of each in the stream's address, `held=<epoch>:<rev>:<machine>`, made by `streamPath` in `store.js` and read by `copiesHeldOf` — and after an owed `resync`'s snapshot every one whole), `WebReading.copies`; the window's half `beatCopies` in `packages/app/src/wire/web.ts` over `AwayDeps.copies` (the heart's `Remotes.held` and what `ProjectionsHeld` was told — the links are the heart's, so a `tade serve` machine follows them and tells each its projection, its own page on or off); the page's `applyCopy`/`copiesOf` in `src/assets/store.js`, a store per machine and never one merged tree, its rows in the Desk's one list, read only and frozen at their last word while that machine is not up. The protocol's version does not move for it: an older page or link ignores the event |
-| what one of this machine's watches has already found, for another machine taking it back | `OWNED`'s `watch seen` (`POST /api/watch/seen`, `here`), `src/watch-seen.ts` (the body, the bound, `WatchSeenAnswerSchema`), the window's half `watchSeenFrom` in `packages/app/src/wire/watch-seen.ts`; the asking side is `Remotes.watchThere`, written down by `notLooking` as `handed` |
-| **what this machine is**, for another machine of the person's: its version, its public name's health, its problems, its schedules' looks, its documents — and one of those documents as text, and one of its extension tools that only reads | `OWNED` in `src/routes.ts` (`/api/machine`, `/api/document`, `/api/tool`, all `here`), `src/machine.ts`, `src/document.ts`, `src/tool-read.ts` (each the body, the bounds and the answer's schema), the window's half in `packages/app/src/wire/web-machine.ts` (out of what the window holds; a document only where the journal says the task wrote one by that name; a tool only where it declares `reads`); the asking side is `packages/app/src/wire/remote-machine.ts` |
-| **Tade started again from the person's own phone**: the restart bar's press, and `tade_reload` asked from it | `OWNED`'s `restart` (`POST /api/restart`, `here`), `src/restarted.ts` (the body names the lanes the device was told would stop; a different count is answered with the count and nothing done, so ending work is a second press on a number somebody saw); the window's half in `packages/app/src/wire/web-restart.ts` (`reloadWindow` a moment after a `web_did`; the count is `reloadStopsOf`, the window's reload panel's own fold, with a face or without). **`tade serve` restarts as its service**: under the unit `tade host service` wrote — read off its own cgroup, never `INVOCATION_ID` — its reload is `systemctl --user restart --no-block tade.service` (`cli/src/commands/serve-restart.ts`); started by hand, `NO_WINDOW` says nothing would start it again. **`tade_reload` from that phone is the same press** (`Updates.reload`, `UpdatesDeps.arm`): where lanes would stop, an owner arm that is `theirs` gets the count said in the conversation (`stopsAndComeBack`) and the reload, never the panel at a screen it cannot reach; a machine link and the keyboard get the panel |
-| **The orchestrator signed in from the person's own phone**: `/login` on the away line, carried out rather than pointed at the machine | `OWNED`'s `orchestrator sign-in` (`POST /api/orchestrator/sign-in`, `here`), `src/signing-in.ts` (five things a body may ask — look, start, type a line, press one of `SIGN_IN_KEYS`, cancel — each answered at once with what is held; `signInLink` reads the link across wrapped rows); the window's half in `packages/app/src/wire/web-sign-in.ts` over `sign-in-lane.ts` (the harness's own sign-in with `{ browser: false }` in a lane nobody's task owns, its screen read on the beat only while somebody looks and cleaned by `cleanScreen`, whether it ended read every beat so a finished sign-in restarts the orchestrator with the phone put away; nothing typed is journaled); the page's sheet in `src/assets/sign-in.js`, opened by `talk.js` for a full-access session. Any other device's `/login` is `LOG_IN_IS_HERE` |
-| **Every machine's accounts, from another machine's Settings › Accounts** | `OWNED`'s `accounts` (`POST /api/accounts`, `here`), `src/accounts.ts` (a look or one press, strict bodies; a call naming `machine` is that machine's, sent on over this one's link as its owner by `forwardedCall`, and what comes back is bounded by `accountsAnswerOf`); the window's half in `packages/app/src/wire/accounts-here.ts`, held by the heart so `tade serve` answers it too — the workbench's own acts, a `web_did` per press and never a key. Signing an account in is the harness's own, run at that machine (`tade accounts`); no away route drives it |
-| **its public name's records, looked at now**, for another machine whose Settings › Remotes is open on it — and its scorecards, read there while /evals is | `OWNED`'s `records` (`POST /api/records`, `here`), `src/records.ts` (the body, the bounds, `RecordsAnswerSchema`), the window's half in `packages/app/src/wire/web-records.ts` (the `tade host domain` look, one in flight, held to `RECORDS_MS`, only where `AppOptions.domain` dials); the scorecards are `GET /api/evaluations` as it is, read there by `EvaluationsAnswerSchema` (`src/evaluations.ts`); the asking side is `RemoteMachines.lookAgain`/`scorecards`, asked only while `looking` says so |
-| **where each project's work is**, for another machine's mirror of it | `OWNED` in `src/routes.ts` (`POST /api/repositories`, `here`), `src/repositories.ts` (the answer, read for its shape there), the window's half in `packages/app/src/wire/web-repositories.ts`; the asking side is `packages/app/src/wire/mirrors.ts` |
-| the person's **notes shared** with another machine of theirs | `OWNED` in `src/routes.ts` (`POST /api/notes/share`, `here`), `src/shared-notes.ts` (the body), the window's half in `packages/app/src/wire/notes-shared.ts` (`notesFor` answers, `SharedNotes` asks from the window that holds the link); the exchange is `@tade/workbench`'s `notes-shared.ts`, and `add-workbench-operation` has the rules |
-| another machine's **setup carried here** (`tade remote add`, Settings › Remotes) | `OWNED` in `src/routes.ts` (`POST /api/carry`, `here`; beside it `POST /api/attach`, an agent's attach line, `src/attached.ts`), `src/carried.ts` (the body, `applyCarry`, `carryingAt`, the folds of `config_changed` and `carried_in`), `src/owned.ts` (the one door in `server.ts` for every owner route), the window's half in `packages/app/src/wire/web-carry.ts` (through `Settings.writeKey`, and `signInsOf`); every decision is `@tade/core`'s `carry.ts`, and `add-config-key` has the table |
+| a route only this machine may reach (`MACHINE`'s, and the pages that connect a source) | `Route.here` — `allowed` answers it the `404` of a path nobody built anywhere but `thisMachine`, unless a paired device asks (the next row) |
+| **a paired phone asking a `here` route** — every route of `MACHINE`, and the connect page with its presses | every `here` route: `allowed` lets one through off this machine's door for any session and asks it a trusted origin and the passkey, whatever it needs, and nobody without a session meets the `404`; a connect page or press off the door is asked the whole session path instead of `connecting` — the page carries the session's token (`TOKEN_META`) for its presses. `test/theirs.test.ts` is the cross-product (`THEIRS` names `MACHINE`'s four), `test/public.test.ts` the same over Caddy's socket |
+| **the pages that connect a source** (`/connect`, a press per step, where the source sends the browser back) — GitHub's alone (`CONNECT_SOURCES`), which makes the App the forge reads as; Slack and Linear are a Tade Server's own setup | `CONNECTS` in `src/routes.ts` (`Route.connects`, `source`), the guard's `connecting` layer, `src/connected.ts` (`ConnectStates`, `carryConnect`, `pressed`, `connectHere`, `ConnectAnswerSchema`), `src/connect-page.ts` (the HTML and `PAGE_CSP`), the fold in `@tade/core`'s `connect.ts` (`CONNECT_FLOWS`), the window's half in `packages/app/src/wire/web-connect.ts` |
+| **Tade started again from the person's own phone**: the restart bar's press, and `tade_reload` asked from it | `MACHINE`'s `restart` (`POST /api/restart`, `here`), `src/restarted.ts` (the body names the lanes the device was told would stop; a different count is answered with the count and nothing done, so ending work is a second press on a number somebody saw); the window's half in `packages/app/src/wire/web-restart.ts` (`reloadWindow` a moment after a `web_did`; the count is `reloadStopsOf`, the window's reload panel's own fold, with a face or without). **`tade serve` restarts as its service**: under the unit `tade host service` wrote — read off its own cgroup, never `INVOCATION_ID` — its reload is `systemctl --user restart --no-block tade.service` (`cli/src/commands/serve-restart.ts`); started by hand, `NO_WINDOW` says nothing would start it again. **`tade_reload` from that phone is the same press** (`Updates.reload`, `UpdatesDeps.arm`): where lanes would stop, a paired device's arm (`theirs`) gets the count said in the conversation (`stopsAndComeBack`) and the reload, never the panel at a screen it cannot reach; the keyboard gets the panel |
+| **The orchestrator signed in from the person's own phone**: `/login` on the away line, carried out rather than pointed at the machine | `MACHINE`'s `orchestrator sign-in` (`POST /api/orchestrator/sign-in`, `here`), `src/signing-in.ts` (five things a body may ask — look, start, type a line, press one of `SIGN_IN_KEYS`, cancel — each answered at once with what is held; `signInLink` reads the link across wrapped rows); the window's half in `packages/app/src/wire/web-sign-in.ts` over `sign-in-lane.ts` (the harness's own sign-in with `{ browser: false }` in a lane nobody's task owns, its screen read on the beat only while somebody looks and cleaned by `cleanScreen`, whether it ended read every beat so a finished sign-in restarts the orchestrator with the phone put away; nothing typed is journaled); the page's sheet in `src/assets/sign-in.js`, opened by `talk.js` for a full-access session. Any other device's `/login` is `LOG_IN_IS_HERE` |
+| **this machine's accounts, from the Desk's Settings › Accounts** | `MACHINE`'s `accounts` (`POST /api/accounts`, `here`), `src/accounts.ts` (a look or one press, strict bodies, bounded by `accountsAnswerOf`); the window's half in `packages/app/src/wire/accounts-here.ts`, held by the heart so `tade serve` answers it too — the workbench's own acts, a `web_did` per press and never a key. Signing an account in is the harness's own, run at the machine (`tade accounts`); no away route drives it |
 | the public listener: Caddy's socket, its directory, the PROXY header | `src/listeners.ts` (every socket one server listens on, `dirSeen`, `answering`), `src/proxied.ts` (the header read before HTTP, `peerOf`), `src/proxy-protocol.ts` (pure: what the bytes are), and `public-listener.ts` in `@tade/core` (the directory, the socket, `caddySite`, what a health look says); `test/public.test.ts` is all of it over a real socket |
-| a **webhook delivery** (`POST /hooks/<source>`): what is checked, in what order, and what is written down | `HOOKS` in `src/routes.ts` (built only where a public name is), the guard's `rings` layer, `src/hooks.ts` (pure: each source's signature and window, the address), `src/hooked.ts` (`HookDoor`, `WebHooks`), the window's half in `packages/app/src/wire/doorbell.ts`; `test/hooked.test.ts` over Caddy's socket. What a delivery may do is `add-intake-source`'s doorbell |
+| a **webhook delivery** (`POST /hooks/<source>`) — **a Tade Server's door, never this listener's** (`routes.ts` builds no `/hooks` path) | `hookSourceOf` and `HookDoor` in `packages/server/src/server.ts`, which uses `src/hooks.ts` (pure: each source's signature and window, the address) and `src/hooked.ts` (`HookDoor`, `WebHooks`); the held Tade's half is `packages/app/src/wire/doorbell.ts` (`hooksFor`, handed over by `wire/web.ts` and held by `Server.holdHooks` from `cli/src/server-tade.ts`). `test/hook-door.test.ts` is the door alone, `packages/server/test/hooks.test.ts` the server's. What a delivery may do is `add-intake-source`'s |
 | the public listener's health: the certificate, Tade behind | `packages/app/src/wire/web-public.ts` (`PublicHealth`, on clocks of its own), `@tade/workbench/certificate` (one handshake), `tade host caddy --check` (`packages/cli/src/commands/host-caddy.ts`) |
 | whose a reading is | `src/reach.ts` (`Reach` is the device and nothing else: every device reads everything), `src/surface.ts`'s `reachOf` |
 | what kind of act a route is | `SCOPES` in `src/surface.ts` — never a list a device holds; which table a setting builds it in, and whether the guard asks it what an act is |
@@ -145,8 +133,8 @@ which are about another *machine*, never a device.
 | the listener's lifetime, the beat, the pairing panel | `packages/app/src/wire/web.ts` — `follow` brings it up, down, or up again as a setting it was built from changes (`web-follow.ts`, `builtFrom`). It is the heart's (`heart.ts`): opened by `Heart.begin` and beaten on its beat, so `tade serve` listens and sends notifications with no screen, and only its pairing panel and `Copy` are a face's |
 | what the window hands it | `packages/app/src/away.ts` — pure: `Workspace` in, the collections out |
 | what the panel draws | `packages/app/src/panels/away/{state,view,cards}.ts`, with six goldens in `test/screens/scenarios/away.ts` — and the Away page of Settings draws the same lines under its switch (`awayLines`, `codeShownOn`), never a second copy. A status line in words, a device at the door as a card **above** the code (under it, twenty rows of code scrolled it out of sight), the code and link, the devices and the controls. A device is its name, where it came from (`whereFrom`'s words, never only an address), its passkey and a revoke — nothing to tick, because every device is the person's own |
-| **another machine's away view on a tab of the panel**: a look, a code written, a device signed out, every one — done by that machine | `OWNED`'s `away` (`POST /api/away`, `here`), `src/away-there.ts` (the bodies, `AwayAnswerSchema`, `AWAY_ITSELF`); that machine's half `packages/app/src/wire/web-away-there.ts` (its panel's own facts, `tade web pair`'s `writeCode`, `revokeOne`/`revokeEvery`, a `web_did` a press, never the link); the asking side `wire/remote-away.ts` (`RemoteAways`, owned by `Remotes`: asked only while its tab is in front, the link held in memory until that machine says it is claimed or gone); the panel marked `AwayPanel.there`, so a press there is carried out by `submitsThere` alone |
-| the strip's `away on` / `away 2/3 up` chip | `awaySaid` in `view/foot.ts`: this machine's listener (`Away.facts`, `Frame.remote`, never the config) and each linked machine's `awayOn` (`machines.ts`, from `/api/machine`'s `away`) — how many of the person's machines a phone can reach now. The beat draws when the streams open differ from what the last **frame** drew, not the last beat: a page that opens and closes between two beats is otherwise left on screen |
+| **the away view's own devices and codes from the Desk's Devices screen**: a look, a code written, a device signed out, every one | `MACHINE`'s `away` (`POST /api/away`, `here`), `src/away-there.ts` (the bodies, `AwayAnswerSchema`, `AWAY_ITSELF`, `WebAway`); the window's half is the panel's own facts, `tade web pair`'s `writeCode` and `revokeOne`/`revokeEvery`, a `web_did` a press; the page's `assets/next/plain-own.js` |
+| the strip's `away on` / `away off` chip | `awaySaid` in `view/foot.ts`: this machine's listener (`Away.facts`, `Frame.remote`, never the config). The beat draws when the streams open differ from what the last **frame** drew, not the last beat: a page that opens and closes between two beats is otherwise left on screen |
 | the terminal's end of it | `packages/cli/src/commands/web.ts` |
 
 ## The rules that break things quietly
@@ -155,164 +143,62 @@ which are about another *machine*, never a device.
   `sticky` to the page. That nothing scrolls sideways at any size, and nothing is cut, is
   `scripts/browser-desk.ts`'s.
 - **No route in `ROUTES` mutates a project or a task.** The non-`GET` routes there are session
-  lifecycle — this browser's own credential, created, destroyed and proved with its passkey, an
-  owner or a paired phone saying the person is at another of their screens (`presence`, `here`),
-  and a device saying its
-  own page is being looked at (`looking`) — and `test/routes.test.ts` asserts that set is exactly
-  `LIFECYCLE` **by name**. Another fails the test until somebody puts it there deliberately, which is
-  the conversation the rule is for.
+  lifecycle — this browser's own credential, created, destroyed and proved with its passkey, and a
+  device saying its own page is being looked at (`looking`) — and `test/routes.test.ts` asserts that
+  set is exactly `LIFECYCLE` **by name**. Another fails the test until somebody puts it there
+  deliberately, which is the conversation the rule is for.
 - **A phone's word about the person counts for that phone and nothing else** (`looking.ts`, which
   carries the argument). Any device, any listener, a body of nothing: its page visible and touched in
   the last minute (`push.js`'s `looking`) quiets what *that device* is sent for the two minutes a
-  keypress counts — held in the push sender per device (`WebPush.looking`), never written down, never
-  read for another device, never "somebody is here". Machine-wide presence is an owner's and a
-  paired phone's (`presence.ts`, a `here` route). **Why a phone may:** every paired phone is the
-  person's own — the screen they can pull the plug on — and off this machine's door it is asked a
-  trusted origin and a passkey proved lately, so a copied cookie alone cannot say it from the public
-  name; revoking it ends it at the next request. `looking` is no more than a
-  session's own `forget`, which is why it asks no passkey and no trusted origin.
-- **"Nobody is here" is said to the orchestrator, from the keyboards** (`nobodyHere`, `core/src/since.ts`;
-  `Presences.nobodyHere`): above Tade's words on a turn Tade starts (`tell`), after fifteen minutes
-  with no key in this window and none an owner's link carried — and a window a service manager opened
+  keypress counts — held in the window's push half per device (`looking` in `wire/web-push.ts`),
+  never written down, never read for another device, never "somebody is here". `looking` is no more
+  than a session's own `forget`, which is why it asks no passkey and no trusted origin.
+- **"Nobody is here" is said to the orchestrator, from this window's keyboard** (`nobodyHere`,
+  `core/src/nobody-here.ts`, asked by `wire/web.ts`): above Tade's words on a turn Tade starts
+  (`tell`), after `AWAY_MS` with no key in this window — and a window a service manager opened
   (`keptBy`) is no sign of anybody. It carries its own rule (decide what `queue.holds` makes yours,
   park the rest, say what you parked), so it needs no line in the prompt.
 - **On an always-on box the Settings line says the window always is** (`alwaysOpenHere`, after
   `AWAY_IS_WHILE_OPEN` and `PUSH_IS_WHILE_OPEN`, which stay true word for word): `keptByService`
   (`core/src/service.ts`) reads systemd's `INVOCATION_ID`, which the unit's tmux hands to the window,
   once, where the window is started (`AppOptions.keptBy`) — never out of the environment by what needs it.
-- **The one route that writes a key is the owner's carry, and it is in no setting's table**
-  (`OWNED`): an owner device — the SSH key's session — on this machine's own door (`here`), or a
-  paired phone on any door, and the `404` to anybody with no session. That is what keeps it no
-  wider than what already was: whoever holds the key can edit `config.yaml` over the same SSH.
-  **Why a paired phone may:** it already changes settings and sets keys on the Desk (`set`),
-  so the carry asks nothing it could not; off the door it
-  is asked a trusted origin and the passkey, and it writes as `device <id>`. **This
-  machine decides** — every path is asked of `carryOf` again, so its own are refused whatever
-  arrives; a value somebody here changed is said back and left unless the person there pressed;
-  a key arrives as a digest until a press sends it — and **what goes back is never a key and never a
-  sign-in**: a harness's is whether and until when (`signInsOf`). `test/routes.test.ts` names it as
-  the exception to "no route reaches a credential".
-- **The one answer that is an attach line is the owner's too** (`OWNED`'s `attach`,
-  `src/attached.ts`), which every row a phone reads promises never to be: the driver's own
-  `attachCommand` for one task's agent as a pane, from the window's `attachingFor`
-  (`wire/web-attach.ts`), or why not — not running, or a driver whose lanes no other terminal can
-  reach (`remoteAttach`). An owner whose `lanes` the window took back is answered as for a task that
-  is not there. It writes nothing: the terminal is an SSH session, which is `sshd`'s record.
-  **Why a paired phone may**: the line is a command, not a way in — running it still needs the SSH
-  key the phone's terminal holds — and the person decided their own phone may do what they can.
-- **What the person missed while away is the owner's third** (`OWNED`'s `since`, `src/since.ts`):
-  the card another machine of theirs draws once its link comes back, folded here over this
-  machine's own journal (`@tade/core`'s `since.ts`) from the last `person_present` line written
-  **before** the moment the link came back — told as an age (`back`), never a moment — so a
-  presence its link carried a breath before asking cannot empty it. Those lines are the window's,
-  a line a stretch (`presenceLineDue`), never one per keystroke: an instant in this machine's own
-  clock is a cursor a compaction, a restart and a restored journal cannot move, where `seq` and a
-  byte offset can. Each list is a cap with a count. It writes nothing. **Why a paired phone
-  may**: it is a fold of what that phone's snapshot already reads, and the person coming back to their phone is the same question as coming back to the Mac.
-- **The person's notes are the owner's fourth** (`OWNED`'s `share notes`, `POST
-  /api/notes/share`, `src/shared-notes.ts`): another machine of theirs gives the lines this home
-  lacks and asks, by digest, for the ones it lacks; the window's half (`notesFor`,
-  `wire/notes-shared.ts`, over `@tade/workbench`'s `notes-shared.ts`) takes them into the
-  workbench's own memory, so every agent and the orchestrator here are told them. An owner's,
-  because that is what an edit to `memory.jsonl` over the same SSH already is. The route reads each
-  line as a string of at most 32,000 characters, a machine's name against `MACHINE_NAMED` (it is
-  drawn) and a digest as sixteen hex digits; the window's half refuses a line that is not one of
-  the file's kinds. A body is the server's 64 KB, so the asking side gives in rounds. It writes
-  `notes_shared` where it took anything — counts and the device, never a note's words. **Why a paired phone may**: the notes are the person's, and it already writes
-  them on the Desk; off the door it is asked a trusted origin and the passkey.
-- **Where each project is checked out is the owner's fifth** (`OWNED`'s `repositories`, `POST
-  /api/repositories`, `src/repositories.ts`): each open project's **root** — a path on this machine,
-  which no row a phone reads ever holds — what names its repository (`repositoryNamed`, never the
-  remote URL, which may hold a credential), its base and each task's own branch with its head and
-  whether it is live, out of status's last look (`wire/web-repositories.ts`). It is what another
-  machine of the person's fetches this one's work into its mirror by, over the same SSH, which is
-  why it is no wider than that key. A value the other machine would
-  refuse the whole answer over is sent as null rather than sent; the body is `{}` and nothing else.
-  It writes nothing. **Why a paired phone may**: a path on the person's own machine is
-  theirs to be told, and it is the one place a phone's answer holds one — every row a phone
-  *reads* still holds none.
-- **What this machine is, one of its documents and one of its tools that only reads are the owner's
-  sixth, seventh and eighth** (`OWNED`'s `machine`, `document`, `tool`): what `ssh vps tade status`,
-  `cat` on a document in its home and `tade extensions run` there already give the same key. Each
-  is bounded and cut rather
-  than refused (`machineFor`), and read by the asking machine for its shape. A document is asked by
-  its task and its file's name, never a path, and read only where the journal says that task wrote
-  it; the copy goes under `remotes/<machine>/documents/` in the asking home (`remoteDocumentPath`,
-  which refuses a name that walks). A tool runs only where it declares `reads` (`ExtensionTool.reads`,
-  never guessed from a name), with this machine's own settings and keys, after a `tool_call` line
-  naming the device. None of them writes anything else. **Why a paired phone may**:
-  each is within what it already reads, a tool that only reads is no more than
-  what its snapshot shows, and the person decided their own phone may do what their SSH key may;
-  off the door each is asked a trusted origin and the passkey, as acting is.
-- **What another machine of the person's has is told here and kept** (`OWNED`'s `inventory`, `POST
-  /api/inventory`, `src/inventory-told.ts`): its inventory by name and digest, written to
-  `<home>/machines/<name>/inventory.json` `0600` and nowhere else — nothing in the journal — so a
-  `tade machine setup --from` run here can walk it. The same SSH key can write that file, which is
-  why it is an owner's. The asking side sends it only to a Tade whose `/api/machine` answered with
-  an `inventory` of its own, and only when it is newer than the last told (`toldBody` keeps it under
-  the body's bound). **Why a paired phone may**: it is a file in the person's home.
-- **Its public name's records are the owner's ninth** (`OWNED`'s `records`), what `tade host
-  domain` over the same SSH already gives the key — and the one owner's read that **asks the
-  world**, so it keeps the look's own rule: asked when somebody is looking, never on a clock. The
-  owner asks only while its Settings › Remotes is open on this machine, once an opening and again
-  on Look again (`wire/remote-machine.ts`), and only of a machine that said it has a public name;
-  this side adds no clock, answers every ask that lands while a look runs with that one look, and
-  holds it to `RECORDS_MS` under the link's own deadline. It writes nothing. **Why a paired phone may**: it is what `tade host domain` tells the same person, and the look's own
-  rule — one in flight, `RECORDS_MS` — holds whoever asks, so a phone pressing again asks the world
-  no more often than a window does.
-- **Taking work and opening a project are the owner's eleventh and twelfth** (`OWNED`'s `take`,
-  `src/taken.ts`, and `open`, `src/opened.ts`): queued work made in a project here, started by the
-  window's own rule, and a repository cloned with this machine's own credentials and opened — what
-  `tade run start` and `git clone` over the same SSH already give the key. Each line names the
-  device. **Why a paired phone may**: it already queues work from the away view, and the person
-  decided it may do what they can; off the door each
-  is asked a trusted origin and the passkey, as acting is.
-- **Connecting a source is the owner's tenth, and its own table besides** (`/api/connect`,
-  `CONNECTS`). Turning a source on is `never`-tier, so the page and its presses
-  answer on this machine's own door (`here`) **and ask no session, but a press asks a ticket**
-  (`src/connect-tickets.ts`): every cross-site layer that can apply is asked of a press (exact
-  `Origin`, JSON, `Sec-Fetch-Site`), so no page in a browser here can make one for somebody — but
-  loopback is every account on this machine and a program that is not a browser sends any header it
-  likes, so a press also carries, in the token header, a ticket its link was opened with: `tade web
-  connect` prints one, the window's Open and Copy mint one, and an owner asks `/api/connect` with
-  `ticket: true` for one, which another machine's `pages` puts on each press it carries. The digest
-  is in `<home>/connect-tickets.jsonl` (`0600`), the ticket in the link's fragment alone, an hour
-  each, sixteen at most; the server reads whether it holds (`Guarding.ticketed`) for a press alone. A press
-  mints a one-time word (`ConnectStates`, in memory, ten minutes, sixteen at most) **for the host
-  the source will send the browser back to** — the public name where there is one, else the door
-  the press came in at — and a callback (`connects: 'back'`, on any door) is answered only for that
-  word at that host, burned before the code is exchanged. The pages are drawn by the server, not
-  the away view's page: no session, no worker, no asset, and a content policy of their own that
-  names their one script and stylesheet by digest and lets a form go to GitHub alone (`PAGE_CSP`).
-  **On this machine's own door they ask no session** — the window opens them in whatever browser is
-  here and another machine's `pages` carries no cookie — which is why the ticket stands in for one;
-  `CONNECT_IS_HERE` says on the page where a link with one comes from.
-  The owner's route exists because the Mac's link ends in a socket no browser opens: it presses
-  only where that machine has a public name, and the Mac writes the form into a page in its own
-  home that posts itself to GitHub, or opens Slack's address as it is — each held to its source's
-  hosts (`CONNECT_FLOWS.goes`). **What a source's own page shows the person** — Slack's signing
-  secret and client, Linear's client id and webhook secret — goes in through a `keep` press on this
-  machine's own door alone, shape-checked per source (`KEEP_SCHEMAS`) and never answered back; the
-  owner's route takes no `keep`, so no secret crosses the link. **Why a paired phone may**
-  (`/api/connect`, and the page and every press, `keep` included): it already turns a `never`-tier setting on from Settings and types a key into it, so a source's page,
-  a press that opens a browser and pasting what the source showed are no wider. **Off this
-  machine's door the page and presses are not sessionless**: the guard asks them the whole path an
-  act of that phone's is — its cookie bound to the host, its token (which only the page it was
-  drawn carries, in `TOKEN_META`, and its one script sends), an exact `Origin`, JSON,
-  `Sec-Fetch-Site`, a trusted origin and the passkey; the page, a navigation with no `Origin`, is
-  `https` only by a name the config trusts (`readScheme`). No session is the `404` of a path
-  nobody built, and the sessionless door stays this machine's alone. A browser off
-  the door is sent back to the public name, else to its own host on `https` where the config
-  trusts it (`homeOf`). A press nothing comes back from
-  (Slack's and Linear's making) mints no word, and a source that sends a browser back only over HTTPS
-  (`publicBack`) refuses its install with no public name. **Where a source installs with a proof key**
-  (`CONNECT_FLOWS.pkce`, Linear), the install press mints a verifier beside its word (`mintInstall`)
-  and sends only its `S256` digest; `take` hands the verifier back with the word, and nothing else
-  ever sees it — so a code read off a browser's history is worth nothing to anybody else.
+- **What a device asks of this machine itself is `MACHINE`, a table in no setting** (`restart`,
+  `orchestrator sign-in`, `accounts`, `away`): each reaches past a project — Tade's process, a
+  harness's sign-in, who may pair — so each is `here` and `test/routes.test.ts` names each. **Why a
+  paired phone may**: every paired device is the person's own, the screen they can pull the plug
+  on; off this machine's door it is asked a trusted origin and the passkey, as acting is, and
+  revoking it is read at every request. None of them writes a key or answers with one.
+- **Connecting a source is its own table** (`CONNECTS`), and **GitHub's is the only one**
+  (`CONNECT_SOURCES`): it makes the App the forge reads as. Turning a source on is `never`-tier, so
+  the page and its presses answer on this machine's own door (`here`) **and ask no session, but a
+  press asks a ticket** (`src/connect-tickets.ts`): every cross-site layer that can apply is asked
+  of a press (exact `Origin`, JSON, `Sec-Fetch-Site`), so no page in a browser here can make one for
+  somebody — but loopback is every account on this machine and a program that is not a browser
+  sends any header it likes, so a press also carries, in the token header, a ticket its link was
+  opened with: `tade web connect` prints one, the window's Open and Copy mint one. The digest is in
+  `<home>/connect-tickets.jsonl` (`0600`), the ticket in the link's fragment alone, an hour each,
+  sixteen at most; the server reads whether it holds (`Guarding.ticketed`) for a press alone. A
+  press mints a one-time word (`ConnectStates`, in memory, ten minutes, sixteen at most) **for the
+  host the source will send the browser back to** — the public name where there is one, else the
+  door the press came in at — and a callback (`connects: 'back'`, on any door) is answered only for
+  that word at that host, burned before the code is exchanged. The pages are drawn by the server,
+  not the away view's page: no session, no worker, no asset, and a content policy of their own that
+  names their one script and stylesheet by digest and lets a form go to GitHub alone (`PAGE_CSP`),
+  each press held to its source's hosts (`CONNECT_FLOWS.goes`). `CONNECT_IS_HERE` says on the page
+  where a link with a ticket comes from. **A paired phone may** open the page and press: it already
+  turns a `never`-tier setting on from Settings and types a key into it. **Off this machine's door
+  the page and presses are not sessionless**: the guard asks them the whole path an act of that
+  phone's is — its cookie bound to the host, its token (which only the page it was drawn carries,
+  in `TOKEN_META`, and its one script sends), an exact `Origin`, JSON, `Sec-Fetch-Site`, a trusted
+  origin and the passkey; the page, a navigation with no `Origin`, is `https` only by a name the
+  config trusts (`readScheme`). No session is the `404` of a path nobody built, and the sessionless
+  door stays this machine's alone. A browser off the door is sent back to the public name, else to
+  its own host on `https` where the config trusts it (`homeOf`). Slack's and Linear's apps are a
+  Tade Server's, made by its own setup (`add-integration`), never here.
 - **From the public listener, anything above `read` needs a passkey proved within
   `passkey_hours`** (`proven`, after the origin, so it never says more than it would) — and so
   does a `here` route asked off this machine's door, whatever it needs, because
-  what it reaches is the SSH key's. The **listener and never the host**, like `thisMachine`: this machine, an SSH forward and a
+  what it reaches is this machine itself. The **listener and never the host**, like `thisMachine`: this machine, an SSH forward and a
   tailnet name come in on the loopback listener, behind something of the person's own. Reading never
   asks, and nor do the two passkey routes — proving may not need the proof. `test/proven.test.ts` is
   the cross-product; `passkey.test.ts` is it over Caddy's socket with a software authenticator.
@@ -443,11 +329,10 @@ which are about another *machine*, never a device.
 - **A device is let in at the machine and nowhere else.** Pairing is a code only this machine shows
   or a shell here writes; there is no orchestrator tool and no config key that pairs one, because
   the thing that grants authority is never reachable from inside the authority it granted. **The
-  one route is the owner's `away`** (`away-there.ts`): it writes the code `tade web pair` writes,
-  which the SSH key it stands for can already run here — and a paired phone may press it too,
-  because the person decided their phone may do what they can (28 Nov: a tab per machine on the
-  window's AWAY VIEW panel). It is a `web_did` a press, and the link goes back once and is kept
-  nowhere here.
+  one route is `MACHINE`'s `away`** (`away-there.ts`): it writes the code `tade web pair` writes,
+  pressed on the Desk's Devices screen by a paired phone, because the person decided their phone
+  may do what they can. It is a `web_did` a press, and the link goes back once and is kept nowhere
+  here.
   **There is nothing to grant afterwards**: a device is the person's own from the pairing on, and
   the one act on it is revoking it. Never bring back a per-device list of what one may read or do —
   §10 T1 removed it, and its lines in an old `web-devices.jsonl` (`allowed`, `granted`, a `paired`
@@ -490,19 +375,10 @@ which are about another *machine*, never a device.
   a dead Tade left is taken over; one something answers on, or a file, never. The name is the first
   trusted host, so it is `https` and the name a code carries — on its own, and **never copied into
   `trusted_hosts`**, where it would outlive the name (`publicWrite`, `core/src/public-name.ts`).
-- **A webhook delivery is answered on the public listener alone, and only for a source with a
-  secret** (`HOOKS`; the guard's `rings` layer; the secret read at each delivery, so absence is the
-  `404` of a path nobody built). It is a source's server and not a browser, so the `Host` is asked of
-  it and none of a browser's layers, and there is no session; what authenticates it is the signature
-  `hooked.ts` checks over the raw body **before anything is parsed**, and the ring of delivery ids
-  holds only verified ones. **Verified first, counted second**: the per-source budget counts only
-  deliveries that verified, so junk at the path cannot get a source's own told to slow down; and a
-  repeat is known by what the signature covers (`HookChecked.kept` — GitHub's and Linear's signed
-  body, Slack's `event_id`), never a delivery id the sender may write afresh. It is answered `200` before anything else is done, because Slack gives
-  three seconds, and then it only ever wakes a schedule. **What a stranger can make the journal say
-  is bounded where it is written**: a new delivery that verified is a `hook_rung` line; refusals,
-  and repeats (GitHub signs no moment, so a captured delivery verifies for ever), are one line a
-  minute per source with the count since the last.
+- **This listener answers no webhook.** A delivery (`/hooks/<source>`) is a Tade Server's door
+  (`packages/server/src/server.ts`), which uses this package's `HookDoor` and `hooks.ts` — checked
+  over the raw body before anything is parsed, verified first and counted second — and wakes the
+  held Tade's schedules (`add-intake-source` has the rest). Never add a `/hooks` route here.
 - **The PROXY header is the one address that is not the socket's**, read only on that socket
   (`proxied.ts`, v1 and v2) and **optional**: Caddy writes the request itself, so no client's bytes
   start the upstream connection, and a missing header is one shared address said once, never a
@@ -521,29 +397,21 @@ which are about another *machine*, never a device.
   code the terminal wrote is burned twice: in memory before the first `await` (`Tickets.spend`), so
   two racing claims never both mint, then by a `claimed` line written **before** the device is, so a
   restart cannot make it claimable again. Expired, on the wrong host or used, it is spent all the same.
-- **An owner device is minted by a shell and nothing else, and is used only on this machine.** No
-  route writes `owner`; the fold makes an owner only of a line bound to a loopback host (`ownerOf`);
-  a session is bound to its host; a public listener refuses this machine's names; and the window
-  gives the owner arm only where the record says owner **and** the door says `thisMachine`. Its
-  words are never `said` (another machine's model may have written them) and its acts are
-  `device <id>`.
+- **A machine link an older Tade made is listed and answers nothing.** `tade web pair --owner` is
+  gone; an `owner` line in an old `web-devices.jsonl` still folds (`ownerOf`), `sessionOf` gives it
+  no session, `armOf` refuses it in words, and `tade web devices` names it (`OLD_LINK`) so it can be
+  revoked like any other.
 - **Every paired device is the person's own** (`armOf`): the owner arm with `theirs`, from any door
   the guard let it through, on any harness; what they type is `said`. It is answered every `here`
-  route — all of `OWNED`, presence, the connect page and presses — from any door. Its orchestrator
-  turn reaches **every** tool and
-  method `origin.ts` holds `local` — `tade_project_sync`, starting work, a terminal, a setting, a
-  sentence to another machine — because neither table is asked of an owner arm; a `local` clause
-  is a reason the words might not be the person's, so never add one that would hold their own phone
+  route — all of `MACHINE`, the connect page and presses — from any door. Its orchestrator turn
+  reaches **every** tool and method `origin.ts` holds `local` — `tade_project_sync`, starting work,
+  a terminal, a setting — because neither table is asked of an owner arm; a `local` clause is a
+  reason the words might not be the person's, so never add one that would hold their own phone
   (`origin.test.ts` asserts every `local` line is open to it, `tool-host-away.test.ts` over the
   socket). What it still cannot reach is what the keyboard cannot either, held in the window for
   every arm: a `never` setting, and an act needing a `said` line an agent's output never is.
-  Revoking it is read at every call. **The narrowed `remote` arm stays for the hub's outbox where a
-  person there chose `machine.hub_may: tidy`** — unset is `everything`, an owner's arm
-  (`outboxArm`, tidy alone, plus `start` — queued work started now, an agent brought back saying
-  nothing, never parked work — where the act says the person pressed or typed it there, a word the
-  hub could forge and so bounded to what this machine already holds; never a steer or a note, which reach an agent with a shell as the
-  person's words): a press another machine carries, which is about a machine and not a
-  device.
+  Revoking it is read at every call. The narrowed `remote` arm (`narrowedArm`, `REMOTE_GRANTS`) is
+  no device's.
 - **A body of `null` is a body.** `readBody` returns a discriminated answer, because `unknown | null`
   made a four-byte `null` indistinguishable from "already refused" and held the request open for ever.
 - **`(epoch, rev)` is the cursor, and nothing reads `seq` or a byte offset.** The epoch is minted by
@@ -613,7 +481,8 @@ which are about another *machine*, never a device.
   have to be the same text. What stands instead is the budget, the
   heading (`MATERIAL_LABEL`, which travels **with** the body rather than being
   the page's to choose), and the page never building markup.
-- **Every request's body crosses, framed as material** (`intakeIn`): a request
+- **Every request's body crosses, framed as material** (`intakeIn`) — requests arrive only at a
+  Tade Server's held Tade, so on a local Tade this collection is empty: a request
   somebody opens on a phone is read there, waiting on anybody or not. A body is
   bounded by `budget.material` and sent once, then only when it moved
   (`delta.ts`), and `materialSays` says where nothing was written down.
@@ -822,8 +691,9 @@ line or commit message can say the easy half. `test/separation.test.ts` holds ea
 - `DEVICES_AND_AGENTS` — `0600` keeps the file from other people, and **an agent is not another
   person**: one on this machine can append a line and pair itself. Said with the way out in the same
   breath — the list shows every device, every act is journalled under its id, and "Disconnect
-  everything" needs no network. It ends every phone and browser and **never a machine link** (an
-  owner device, `tade remote add`), which is ended on its own (`revokeAll`, `disconnectedSaid`).
+  everything" needs no network. It ends every phone and browser, and a machine link an older Tade
+  made is in the list too, ended on its own with `tade web revoke <device>` (`revokeAll`,
+  `disconnectedSaid`).
 - `OFFLINE_NEEDS_HTTPS` — installing needs a secure origin, and a private address on your own wifi
   is **not** one however local it feels. The way out in the same breath, and with it: a new name is
   a new pairing.
@@ -875,9 +745,9 @@ correct (it scrolls) and moved every settings golden.
 
 ## What is not built, and must not arrive because a route was convenient
 
-Nothing pairs a device but the owner's `away` route above, nothing grants an account, adds an extension or a tool server, or approves what waits for approval. A tool that
-is here already is turned on, and a workflow published, only by the two presses above. Nothing links or unlinks a machine,
-and nothing carries a setting or a key to one: that is the window's. **Nothing publishes a persona,
+Nothing pairs a device but `MACHINE`'s `away` route above, nothing grants an account, adds an extension or a tool server, or approves what waits for approval. A tool that
+is here already is turned on, and a workflow published, only by the two presses above. Nothing links
+a Tade Server (`tade server link` is the terminal's) or carries a setting or a key anywhere. **Nothing publishes a persona,
 nothing makes, renames or deletes a draft, and nothing touches a published version** — which never
 changes once it is out, so a run that points at `name@3` goes on pointing at it. Nothing turns a
 source on, nothing tells a new agent anything (`steer` is a message into a conversation that is
@@ -901,9 +771,7 @@ So: its own setting, its own kind of route (`ask`), its own table (`ASKS`), its
 own interface (`WebAsking`) and its own event type (`web_asked`).
 
 - **Every paired device is the owner arm (`theirs`)**, answered as the keyboard at both gates, on
-  any harness. The gates below are a **narrowed** arm's, which no device has any more: they stay for
-  the hub's outbox, a press another machine carries (`outboxArm`), and must not go with the device
-  tier.
+  any harness. The gates below are a **narrowed** arm's, which no device has.
 - **What makes it safe is two gates and a closed list, not the sentence Tade
   prepends.** `cameFromAway` is kept because a person reading the transcript
   needs it and because it tells the model why a refusal is correct — it is
@@ -952,8 +820,7 @@ own interface (`WebAsking`) and its own event type (`web_asked`).
 
 **There are twelve verbs and they are the whole of what a device may ever do**: `park`, `answer`,
 `steer`, `queue` and `done` — `stop` and `close` — and the rest of an agent's own menu, `start`,
-`remove`, `rename`, `model` and `account`: what a press here and another
-machine's window presses there. A note, an agent's context, approving a request from outside,
+`remove`, `rename`, `model` and `account`: what a press on the window's row does. A note, an agent's context, approving a request from outside,
 reopening a project, how hard an agent thinks and its harness are
 the window's own, done at the machine, but for what the later verbs carry. Park went first because it is the smallest act that
 proves the whole path; each is a line in `VERBS`, a method on `WebActing`, and a control in
@@ -1031,7 +898,8 @@ credentials behind lets every phone that was ever paired straight back in when s
 again next week.
 
 `connect` **prints where the guided pages that connect a source are** (`connectWhere`,
-`src/connect-where.ts`, which Settings › Intake draws too): this machine's own loopback door and the
+`src/connect-where.ts`, which the Settings row beside a source draws too,
+`panels/settings/connect.ts`) — GitHub's alone: this machine's own loopback door and the
 `ssh -L` that reaches it, because they are `here` routes — never the public name, and for an off
 surface or a `lan` bind a reason on standard error and exit 1 rather than a link to a refusal. It
 reads the config and the lock, mints a connect ticket for the link's fragment (the one thing it
@@ -1048,10 +916,8 @@ the strip. Still **no channel from a shell into the window**: the file is the wh
 share, as it is for `revoke`. Every new code revokes the unclaimed ones, as the panel's do, and
 "Disconnect everything" and `tade web revoke <id>` end one.
 
-`pair --owner` mints an **owner device** (`src/owner.ts`): a session for `localhost`,
-printed once — `--json` is the credential alone, `OWNER_IS_YOUR_SSH_KEY` goes to standard error every
-time — for the Tade on the machine the person reached this one from. Refused on a `lan` bind, where
-there is no loopback listener for it to be answered on.
+There is no `pair --owner`: machine links are gone (design §8.4), and the one way to another Tade
+is `tade server link` (below).
 
 ## The page, and what holds it
 
@@ -1153,7 +1019,7 @@ first.** What breaks quietly:
   written by `packages/server/src/turns.ts` as the server's Tade says it moved — `Heart.onTurn` —
   and ended in words if that Tade stops or the server restarts mid-turn) and stopped by `interrupt`
   naming the line it began with, so a stop pressed on one turn never stops the next. Its seq is
-  `talk.rev` on the tab (`servers.ts` `talkOf`), and Escape there is `RemoteTalks.stopThere`.
+  `talk.rev` on the tab (`servers.ts` `talkOf`), and Escape there is `ServerTalks`' stop (`wire/server-talk.ts`).
 - **Where a project stands past its tasks is asked, not streamed** (`look` → `looked`,
   `protocol/src/standing.ts`): its queued work, schedules and its checkout's checks, each with the
   revision its verb compares (`queuedRev`, `clockRev`/`timerRev`, the checks page's `rev`), read by

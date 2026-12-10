@@ -35,9 +35,7 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
   else, which is what keeps two extensions from shadowing each other or Tade's own `tade_*` tools.
 - **Say who a tool is for** (`for: ['orchestrator', 'agent']`). Anything that changes something
   outside the project — resolving a Sentry issue — is `['orchestrator']` only, and its description
-  says "only when asked". **A tool that changes nothing anywhere says `reads: true`**, and only then
-  may another machine of the person's ask for it there, answered with that machine's settings and
-  keys (`@tade/web`'s `tool-read.ts`) — declared, never guessed from a name.
+  says "only when asked".
 - **A call gets ten minutes, then it is stopped and given up on.** A tool that bounds its own work and
   needs longer says so (`deadlineMs`, `checks_run` has one), below what an agent's side waits
   (`TOOL_CALL_MS`).
@@ -58,7 +56,7 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
   did not already name. Everything else leaves it alone and goes where the project says.
 - **Work a person has to agree to first says `parked: true`** on what a watch's `agent()` returns
   (`WatchAgent.parked`): the task is made and parked through the one park door (`found.ts`), and
-  picking it up is approving it, as for intake under `propose`. `jev.mistakes` is the one that does,
+  picking it up is approving it, as for a Tade Server's intake under `propose`. `jev.mistakes` is the one that does,
   because a check proposed by a judge changes how a project checks itself. It may only ever **hold**
   — there is no value that hurries work a watch would otherwise have made.
 - **`ready()` never touches the network** — it runs before the window opens. Return what to do
@@ -167,12 +165,6 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
   behaviour they have. One endpoint being down is never the machine being offline: the throw is
   only the prompt, and what decides is the reach (`change-the-queue`). A watch that reads this
   machine and nothing else leaves it alone and keeps looking through an outage.
-- **A watch says what it looks at** (`about`): `repository` where it reads the repository's outside
-  services — a forge, a tracker, a chat, an error tracker, a registry — which answer the same from
-  every machine with a checkout of it, and then it looks from one machine per repository
-  (`watchWhere`, `change-the-queue`), so one red build is one finding and not one per machine.
-  Unsaid is `machine`, which looks on every machine: right for what reads this machine's own work,
-  as Jev does even though it reaches a model, and the old behaviour for anything nobody declared.
 - **A watch may be on without anybody turning it on** (`standing: true`): the window writes its
   schedule once per project, the first time its extension can look (`standingSchedules`), and from
   then on it is an ordinary schedule — pausable, changeable, removable, and removed it stays

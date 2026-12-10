@@ -1,6 +1,6 @@
 ---
 name: add-integration
-description: Add or change an Integration — a place people talk to Tade Server that is not Tade's own (Slack today; Linear and GitHub next) — or the server's surface layer that carries its conversations into a user's orchestrator and a task's thread. Use when a platform should reach the server, when a message, a reply, a plan message, a question, a stop or a task's end goes to the wrong place, or when a platform's socket, signature, retry or refusal is handled wrongly.
+description: Add or change an Integration — a place people talk to Tade Server that is not Tade's own (Slack and Linear today; GitHub next) — or the server's surface layer that carries its conversations into a user's orchestrator and a task's thread. Use when a platform should reach the server, when a message, a reply, a plan message, a question, a stop or a task's end goes to the wrong place, or when a platform's socket, signature, retry or refusal is handled wrongly.
 ---
 
 # Adding an integration
