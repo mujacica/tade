@@ -62,28 +62,8 @@ describe('what the ports say Tade needs', async () => {
     expect(commandOf('git')?.versionArgs).toEqual(['--version'])
   })
 
-  it('asks the links to other machines too, and says mosh is wanted rather than needed', async () => {
-    expect(commandOf('ssh')?.inUse).toBe(false)
-    expect(commandOf('mosh')).toMatchObject({ optional: true, inUse: false })
-    const linked = await programsNeeded(
-      ConfigSchema.parse({
-        remotes: {
-          vps: {
-            ssh: 'me@vps',
-            device: 'ab12cd34',
-            session: 'ab12cd34.0123456789abcdef',
-            csrf: '0123456789abcdef',
-            host: 'localhost:7654',
-          },
-        },
-      }),
-      HOME,
-    )
-    expect(linked.find((need) => need.command === 'ssh')?.inUse).toBe(true)
-    expect(linked.find((need) => need.command === 'mosh')).toMatchObject({
-      optional: true,
-      inUse: true,
-    })
+  it('asks nothing for links to other machines, which are gone', () => {
+    expect(commandOf('mosh')).toBeUndefined()
   })
 
   it('wants Caddy, 2.7 or newer, once a public name is set', async () => {

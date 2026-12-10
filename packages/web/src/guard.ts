@@ -428,7 +428,7 @@ export function allowed(asking: Asking, route: Route, guarding: Guarding): Verdi
   // Re-asked here and not only at pairing, because the network a device is on
   // changes. A session that may read keeps reading over plain HTTP; anything
   // above `read` needs an origin whose credential did not travel in the clear.
-  // A route that is the SSH key's, asked by a device off this machine's door
+  // A route that is this machine's own (`MACHINE`), asked by a device off its door
   // (`away`), is asked what acting is, whatever it needs.
   // **A read cannot say its scheme** (no `Origin` on a navigation), so the
   // connect page is asked it by listener and host: `https` where the `Host` is

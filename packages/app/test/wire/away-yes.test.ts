@@ -66,7 +66,6 @@ function away(over: { waiting?: number; words?: string; owner?: boolean } = {}) 
     asking?.ask(
       { was: '', key: 'k', rev: 0, said, ...more } as never,
       { how: 'remote', device: PHONE } as never,
-      true,
     )
   return { type, handed, kept, decided, entries: () => state.transcript.entries }
 }
@@ -115,14 +114,10 @@ describe('a yes typed on the away view', () => {
     expect([...spoke.decided, ...quiet.decided]).toEqual([])
   })
 
-  it('is not asked of another machine’s model, whose words are nobody’s yes', async () => {
+  it('is no yes from an old machine link, which answers nothing', async () => {
     const one = away({ words: 'The build is green.', waiting: 40, owner: true })
-    await one.type('yes')
-    expect(one.handed.map((each) => each.said)).toEqual(['yes'])
+    await expect(one.type('yes')).rejects.toThrow(/machine links are gone/)
+    expect(one.handed).toEqual([])
     expect(one.kept).toEqual([])
-    // Typed on that machine's tab for this one, it is the person's again.
-    const typed = away({ words: 'The build is green.', waiting: 40, owner: true })
-    expect((await typed.type('yes', { typed: true }))?.said).toContain('nothing was done')
-    expect(typed.handed).toEqual([])
   })
 })

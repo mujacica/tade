@@ -1,4 +1,4 @@
-import { type CarryLine, pathsMeet } from '@tade/core/carry'
+import { type CarryLine, pathsMeet } from '@tade/core/config-written'
 import {
   compareStamps,
   laterOf,

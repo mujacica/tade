@@ -320,11 +320,6 @@ export interface Verb {
    * neither carries the other's.
    */
   on: 'task' | 'project' | 'machine'
-  /**
-   * Only a device's, never another machine's own link: what a person decides
-   * here, at a screen that showed it to them.
-   */
-  person?: true
   /** From the public name, only with a passkey used minutes ago (`FRESH_MS`). */
   fresh?: true
   /**
@@ -981,7 +976,6 @@ export const CHECK: Verb = {
   needs: 'agents',
   about: 'run a project’s own checks, in their turn, and write down what they found',
   on: 'project',
-  person: true,
   read(body) {
     const got = CheckBody.safeParse(body)
     if (!got.success) return { ok: false }
@@ -998,7 +992,6 @@ export const OVERRULE: Verb = {
   needs: 'projects',
   about: 'overrule a red check for a reason, which is written down and leaves it red',
   on: 'project',
-  person: true,
   read(body) {
     const got = OverruleBody.safeParse(body)
     if (!got.success) return { ok: false }
@@ -1019,7 +1012,6 @@ export const MERGE: Verb = {
   needs: 'projects',
   about: 'merge a review that is green and approved, where the merge setting allows it',
   on: 'project',
-  person: true,
   read(body) {
     const got = MergeBody.safeParse(body)
     if (!got.success) return { ok: false }
@@ -1041,7 +1033,6 @@ export const COMMENT: Verb = {
   needs: 'projects',
   about: 'write a comment on a review, or a reply in one of its conversations',
   on: 'project',
-  person: true,
   proof: 'public',
   read(body) {
     const got = CommentBody.safeParse(body)
@@ -1072,8 +1063,7 @@ export const COMMENT: Verb = {
  * and a schedule paused, then what is decided of a document, and the last four
  * are how work is finished: its checks run, a red one overruled for a reason that
  * is written down, a review merged where the merge setting allows it, and a
- * comment written on one — each a person's, and refused to another machine's
- * link (`person`). What they have in common is
+ * comment written on one. What they have in common is
  * the shape the first one established — a target, the state it expects, and a
  * method on `WebActing` — and what they have in common is also the limit:
  * **none of them takes a path, a command, a credential or a setting**, and

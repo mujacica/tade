@@ -280,9 +280,9 @@ describe('tade web', () => {
   })
 
   describe('pair, from a shell on this machine', () => {
-    // On a box with no screen the shell is
-    // the machine, so `pair` writes a code (and `--owner` a session) itself.
-    // Neither needs a window to write; both say nothing answers until one is.
+    // On a box with no screen the shell is the machine, so `pair` writes a
+    // code itself. It needs no window to write, and says nothing answers until
+    // one is.
 
     const lines = async (): Promise<Record<string, unknown>[]> =>
       readFileSync(join(home, 'web-devices.jsonl'), 'utf8')
@@ -371,39 +371,29 @@ describe('tade web', () => {
       expect((await tade('web', 'devices')).stdout).toBe('no device is paired')
     })
 
-    it('mints an owner bound to this machine, prints it once, and says what it is', async () => {
+    it('mints no machine link any more, and lists an old one as doing nothing', async () => {
       await tade('web', 'on')
-      env.SSH_CONNECTION = '203.0.113.9 51234 198.51.100.4 22'
-      const said = await tade('web', 'pair', '--owner', '--json', '--label', 'mac')
-      expect(said.code).toBe(0)
-      const got = JSON.parse(said.stdout) as Record<string, string>
-      expect(got.host).toBe('localhost:7654')
-      expect(got.cookie).toMatch(new RegExp(`^tade_away=${got.device}\\.[A-Za-z0-9_-]{43}$`))
-      expect(said.stderr).toContain('never over a public name')
-      // Its words count as the person's where it says they were typed: said where it is minted.
-      expect(said.stderr).toContain('they are taken as yours here')
-      const written = await lines()
-      expect(written[0]).toMatchObject({
-        kind: 'paired',
-        owner: true,
-        host: 'localhost:7654',
-        label: 'mac',
-        from: '203.0.113.9',
-      })
-      expect(JSON.stringify(written)).not.toContain(got.cookie?.split('.')[1] ?? '?')
+      expect((await tade('web', 'pair', '--owner')).code).not.toBe(0)
+      await writeDevices(home, [
+        {
+          kind: 'paired',
+          device: '00112233445566aa',
+          at: new Date().toISOString(),
+          label: 'mac',
+          digest: 'a'.repeat(64),
+          host: 'localhost:7654',
+          csrf: 'x'.repeat(43),
+          until: new Date(Date.now() + 86_400_000).toISOString(),
+          from: '203.0.113.9',
+          owner: true,
+        },
+      ])
       const devices = await tade('web', 'devices')
-      expect(devices.stdout).toContain('owner, over SSH')
+      expect(devices.stdout).toContain('an old machine link, which does nothing now')
       const listed = JSON.parse((await tade('web', 'devices', '--json')).stdout) as {
         owner: boolean
       }[]
       expect(listed[0]?.owner).toBe(true)
-    })
-
-    it('will not mint an owner where nothing is this machine', async () => {
-      await tade('web', 'on', '--lan')
-      const said = await tade('web', 'pair', '--owner')
-      expect(said.code).toBe(1)
-      expect(said.stderr).toContain('bind: lan')
     })
   })
 

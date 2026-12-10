@@ -85,10 +85,9 @@ describe('one message, all the way through', () => {
     expect(JSON.stringify(lines[0])).not.toContain('waiting for me')
   })
 
-  it('gives an owner device the keyboard’s reach on this machine, and still writes it down as the device’s', async () => {
-    // A session `tade web pair --owner` minted,
-    // bound to this machine, presented on the loopback listener. Every gate
-    // answers its turn as a local one; nothing records it as the person.
+  it('answers an old machine link nothing, and hands nothing to the orchestrator', async () => {
+    // A session `tade web pair --owner` minted before machine links were gone:
+    // still in the file, and no session at all.
     const one = await machine({ talking: true })
     await owned(one.home, one.port)
     await one.away.open()
@@ -98,33 +97,10 @@ describe('one message, all the way through', () => {
       rev: 0,
       said: 'start the flaky-test task',
     })
-    expect(answer.status).toBe(200)
-    expect(one.armed).toEqual([{ how: 'owner', device: DEVICE }])
-    expect(one.said).toEqual([{ text: 'start the flaky-test task', device: DEVICE }])
-    const lines = await waitFor(one.client, 'web_asked')
-    expect(lines[0]?.detail).toMatchObject({ device: DEVICE, tool: 'ask', why: 'done' })
-    expect(await one.client.events({ types: ['said'] })).toEqual([])
+    expect(answer.status).toBe(401)
+    expect(one.armed).toEqual([])
+    expect(one.said).toEqual([])
     expect(one.theirs).toEqual([])
-  })
-
-  it('takes a machine link’s line as the person’s where it says they typed it there', async () => {
-    // From the Mac's tab for this machine: typed at the Mac's keyboard, so it
-    // names a setting here as a line typed at this one would. Without the
-    // word it is still the device's (above): what the Mac's orchestrator
-    // passes on with tade_remote_tell never carries it.
-    const one = await machine({ talking: true })
-    await owned(one.home, one.port)
-    await one.away.open()
-    const answer = await ask(one.port, 'ask', {
-      was: revOf(),
-      key: KEY,
-      rev: 0,
-      said: 'watch the rehearsal requests on app',
-      typed: true,
-    })
-    expect(answer.status).toBe(200)
-    expect(one.armed).toEqual([{ how: 'owner', device: DEVICE, theirs: true, typed: true }])
-    expect(one.theirs).toEqual(['watch the rehearsal requests on app'])
   })
 })
 
@@ -193,7 +169,7 @@ describe('the window’s slash commands typed on the away view’s line', () => 
   })
 })
 
-/** An owner device in the file, as `mintOwner` writes one, for the harness's cookie. */
+/** An old machine link in the file, as `tade web pair --owner` wrote one, for the harness's cookie. */
 async function owned(home: string, port: number): Promise<void> {
   await writeDevices(home, [
     {

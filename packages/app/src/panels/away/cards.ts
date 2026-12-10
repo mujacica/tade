@@ -143,9 +143,9 @@ function aboutLines(device: AwayDevice, ctx: PanelContext, inner: number): Line[
   const { skin } = ctx
   const row = () => new Row(inner, skin, ctx.pointer)
   const lines: Line[] = []
-  // An owner says so before anything else about it: it is another machine's
-  // link, not a phone.
-  const kind = device.owner ? 'owner' : kindOf(device.label)
+  // An old machine link says so before anything else about it: it is not a
+  // phone, and it does nothing now.
+  const kind = device.owner ? 'old machine link' : kindOf(device.label)
   const about = [
     kind,
     printable(device.owner ? device.from : `from ${device.from}`),

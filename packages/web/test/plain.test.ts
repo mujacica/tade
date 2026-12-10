@@ -21,9 +21,17 @@ import {
 import { Receipts } from '../src/receipts.ts'
 import { ACTS } from '../src/routes.ts'
 import { verbFor } from '../src/verbs.ts'
-import { MACHINE_VERBS } from '../src/verbs-machine.ts'
-import { actingStub, ask, BASE, closeAll, homeFor, pair, said, start } from './harness.ts'
-import { AT } from './plain-fixtures.ts'
+import {
+  actingStub,
+  ask,
+  BASE,
+  closeAll,
+  homeFor,
+  oldMachineLink,
+  pair,
+  said,
+  start,
+} from './harness.ts'
 
 // The plain screens: what leaves, who may read one, and what a press asks for.
 
@@ -181,10 +189,11 @@ describe('asking for one', () => {
     expect(said(got)).toMatchObject({ page: 'notes', why: 'off', parts: [] })
   })
 
-  it('is refused to another machine’s link', async () => {
+  it('is refused to an old machine link, whose session is none', async () => {
     const { one, asked } = await listening()
-    const got = await AT.owner(one, '/api/plain/settings')
-    expect(got.status).toBe(403)
+    const { headers } = await oldMachineLink(one)
+    const got = await ask(one, '/api/plain/settings', { headers })
+    expect(got.status).toBe(401)
     expect(asked).toEqual([])
   })
 })
@@ -192,10 +201,6 @@ describe('asking for one', () => {
 describe('a press on this machine', () => {
   const rest = { machine: 'here', was: 'r1', key: 'abcdefgh12345678', rev: 4 }
   const reads = (verb: string, body: object) => verbFor(verb)?.read(body).ok
-
-  it('is a person’s alone, whichever it is', () => {
-    expect(MACHINE_VERBS.every((verb) => verb.person === true)).toBe(true)
-  })
 
   it('turns a tool off and has no body that means on', () => {
     const body = { ...rest, kind: 'server', name: 'linear' }
@@ -407,7 +412,6 @@ describe('a press that uses the passkey', () => {
     }
     for (const [what, over] of [
       ['locked', { unlocked: false }],
-      ['owner', { owner: true }],
       ['origin', { origin: untrusted }],
       ['stale', { rev: 400 }],
     ] as const) {

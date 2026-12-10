@@ -3,11 +3,10 @@ import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { noFacts, type TaskFacts, type WebActing } from '../src/acting.ts'
-import type { WebAttaching } from '../src/attached.ts'
+import { appendDevice, FOR_AN_OLDER_WINDOW } from '../src/devices.ts'
 import type { Streams } from '../src/peers.ts'
 import type { Reach } from '../src/reach.ts'
 import { type Projector, projector, type WebReading } from '../src/reading.ts'
-import type { WebRepositories } from '../src/repositories.ts'
 import {
   type Confirmed,
   type PairingAsk,
@@ -16,8 +15,7 @@ import {
   webServer,
 } from '../src/server.ts'
 import type { ServerOptions } from '../src/serving.ts'
-import type { WebSide } from '../src/side.ts'
-import type { WebSince } from '../src/since.ts'
+import { mint } from '../src/sessions.ts'
 import type { Surface } from '../src/surface.ts'
 import { Tickets } from '../src/tickets.ts'
 import { input, NOW } from './fixtures.ts'
@@ -218,32 +216,15 @@ export async function start(
     publicSocket?: string
     /** The server's clock, for a test that has to move it: a passkey's hours, a pairing's minutes. */
     now?: () => number
-    /** Where an owner's presence goes, for a test that reads it. */
-    present?: (device: string, at: number) => void
     /** Where a device saying its page is being looked at goes (`looking.ts`). */
     looking?: (device: string, at: number) => void
-    /** The window's attach lines, for a test of an owner asking for one. */
-    attaching?: WebAttaching
-    /** The window's catch-up card, for a test of an owner asking what it missed. */
-    since?: WebSince
-    /** The window's projects and branches, for a test of an owner asking where they are. */
-    repositories?: WebRepositories
-    side?: WebSide
-    /** What the window says this machine is, a document, a tool that reads, work it takes, and a carry. */
+    /** The window's other halves, each a test's to hand in. */
     owned?: Pick<
       ServerOptions,
-      | 'machine'
-      | 'disk'
       | 'restarting'
-      | 'orchestratorRestart'
       | 'orchestratorSignIn'
       | 'accounts'
-      | 'inventoryTold'
-      | 'document'
-      | 'tool'
-      | 'records'
       | 'awayThere'
-      | 'carrying'
       | 'answers'
       | 'earlier'
       | 'finding'
@@ -300,12 +281,7 @@ export async function start(
     ...(opts.confirmMs === undefined ? {} : { confirmMs: opts.confirmMs }),
     ...(opts.publicSocket === undefined ? {} : { publicSocket: opts.publicSocket }),
     ...(opts.now === undefined ? {} : { now: opts.now }),
-    ...(opts.present === undefined ? {} : { present: opts.present }),
     ...(opts.looking === undefined ? {} : { looking: opts.looking }),
-    ...(opts.attaching === undefined ? {} : { attaching: opts.attaching }),
-    ...(opts.since === undefined ? {} : { since: opts.since }),
-    ...(opts.repositories === undefined ? {} : { repositories: opts.repositories }),
-    ...(opts.side === undefined ? {} : { side: opts.side }),
     ...(opts.connecting === undefined ? {} : { connecting: opts.connecting }),
     ...(opts.interfaces === undefined ? {} : { interfaces: opts.interfaces }),
     ...opts.owned,
@@ -403,4 +379,37 @@ export async function pair(
   const cookie = set.split(';')[0] ?? ''
   const body = answer.status === 201 ? (said(answer) as Record<string, string>) : {}
   return { answer, cookie, csrf: body.csrf ?? '', device: body.device ?? '' }
+}
+
+/**
+ * A machine link `tade web pair --owner` minted before machine links were
+ * gone, as its line was written: bound to this listener's loopback host, with
+ * a live session — and the headers that present it, which every door refuses.
+ */
+export async function oldMachineLink(
+  one: Running,
+): Promise<{ device: string; headers: Record<string, string>; csrf: string }> {
+  const minted = mint()
+  const port = Number(one.host.split(':')[1])
+  const host = `localhost:${port}`
+  await appendDevice(one.home, {
+    kind: 'paired',
+    device: minted.device,
+    at: new Date().toISOString(),
+    label: 'mac',
+    digest: minted.digest,
+    host,
+    csrf: minted.csrf,
+    until: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+    scopes: [...FOR_AN_OLDER_WINDOW.scopes],
+    projects: FOR_AN_OLDER_WINDOW.projects,
+    granted: [...FOR_AN_OLDER_WINDOW.granted],
+    from: '',
+    owner: true,
+  })
+  return {
+    device: minted.device,
+    headers: { host, cookie: `tade_away=${minted.cookie}` },
+    csrf: minted.csrf,
+  }
 }

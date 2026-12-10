@@ -14,7 +14,6 @@ import {
   offerInstall,
   report,
   sayNativeTrouble,
-  serverSays,
   setUpKeys,
   setUpPrograms,
   setUpSpeechPrograms,
@@ -381,18 +380,6 @@ describe('local speech, on each kind of machine', () => {
   it('names the dictation apps a person on that platform could have', () => {
     expect(dictationSaid('darwin')).toContain('macOS dictation')
     expect(dictationSaid('linux')).not.toMatch(/macOS|Wispr/)
-  })
-})
-
-describe('a server', () => {
-  it('is told what to open for mosh as a step nothing requires, and nothing else is', () => {
-    const box = { unattended: { user: 'you', linger: true, unit: '/u/tade.service' } }
-    const said = serverSays(box)
-    expect(said).toHaveLength(1)
-    expect(said[0]).toMatch(/^optional, for mosh: open UDP 60000–61000 on this machine/)
-    expect(said[0]).toContain('sudo ufw allow 60000:61000/udp')
-    // A Mac, or a desktop: nothing another machine types in over.
-    expect(serverSays({ unattended: null })).toEqual([])
   })
 })
 

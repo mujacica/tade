@@ -644,8 +644,6 @@ export interface Pushed {
   devices: () => readonly Device[]
   /** One line for the journal, through the window's own writer. */
   tell: (told: Parameters<Pushes['tell']>[0]) => void
-  /** When an owner's link last said a key was pressed at another of the person's screens. */
-  presentAt: () => number | null
 }
 
 /**
@@ -691,9 +689,8 @@ export function pushFor(
       const held = away.devices().find((one) => one.id === device && one.revoked === null)
       return held === undefined ? null : rootOf(held.host)
     },
-    // A key here, or one at another of the person's screens (`@tade/web`'s
-    // `presence.ts`): either is somebody at a keyboard of theirs.
-    lastInputAt: () => newest(wire.state.lastKeyAt, away.presentAt()),
+    // A key here: somebody at the keyboard.
+    lastInputAt: () => wire.state.lastKeyAt,
     writeKey: deps.writeKey,
     ...(deps.pusher ? { pusher: deps.pusher } : {}),
     tell: away.tell,

@@ -77,11 +77,10 @@ const Retired = {
  * so a line without them is a line it skips: the device `tade web pair` just
  * let in is refused as having no session until the window restarts, and the
  * only word of it is "1 line(s) of the paired-device list could not be read"
- * (TADE-Y, 28 Nov). So the two lines a shell writes for the window to read —
- * an owner (`mintOwner`) and a code (`writeCode`) — carry what that window's
- * `tade web pair` wrote by default: every scope and every grant it knew, and
- * every project. Nothing here reads them (`Retired`, `wasClear` does not look
- * at an owner's), and a line the window itself writes needs none of this,
+ * (TADE-Y, 28 Nov). So the line a shell writes for the window to read — a
+ * code (`writeCode`) — carries what that window's `tade web pair` wrote by
+ * default: every scope and every grant it knew, and every project. Nothing
+ * here reads them (`Retired`), and a line the window itself writes needs none of this,
  * because the window reads it with the same code that wrote it.
  *
  * Frozen: these are the older window's words, not this Tade's, and one it did
@@ -138,9 +137,9 @@ const PairedLine = z.strictObject({
   /** The address it paired from, for the device list. Metadata, bounded. */
   from: z.string().max(64),
   /**
-   * An owner device: minted by `tade web pair --owner` and nothing else, and an
-   * owner only while its `host` is this machine's (`ownerOf`). `owner.ts` has
-   * the argument.
+   * A machine link, which `tade web pair --owner` minted before machine links
+   * were gone. Still read, so the line parses and the device is listed; its
+   * session is no session (`sessionOf`), so it answers nothing.
    */
   owner: z.literal(true).optional(),
 })
@@ -359,7 +358,7 @@ export interface Device {
   from: string
   /** Null while it is live; Tade's own word for why once it is not. */
   revoked: string | null
-  /** An owner device, bound to this machine (`ownerOf`). */
+  /** An old machine link (`tade web pair --owner`, gone): listed, and its session is no session. */
   owner: boolean
   /** The passkey it made, and when it last proved it — or null for none. */
   passkey: Passkey | null
@@ -421,7 +420,7 @@ function folded(lines: readonly (ReadLine | null)[]): ReturnType<typeof devicesI
       continue
     }
     if (parsed.kind === 'paired') {
-      const owner = ownerOf(parsed)
+      const owner = parsed.owner === true
       devices.set(parsed.device, {
         id: parsed.device,
         label: parsed.label,
@@ -476,21 +475,6 @@ function folded(lines: readonly (ReadLine | null)[]): ReturnType<typeof devicesI
     } else devices.set(parsed.device, { ...held, until: Date.parse(parsed.until) })
   }
   return { devices: [...devices.values()], skipped, pending: [...pending.values()] }
-}
-
-/**
- * Whether a `paired` line is an owner device: it says so, **and** the host it
- * is bound to is this machine's.
- *
- * The second half is the fold refusing a line that could only have been made
- * by hand: `tade web pair --owner` binds every owner to `localhost`, and an
- * owner bound to a public name would be the local arm reachable from the
- * internet. A line like that is still a device — the record says somebody let
- * it in — and an ordinary one.
- */
-export function ownerOf(line: { owner?: true | undefined; host: string }): boolean {
-  const name = hostOf(line.host)
-  return line.owner === true && name !== null && loopbackHost(name)
 }
 
 /**
@@ -563,38 +547,28 @@ export async function appendDevice(home: string, line: DeviceLine): Promise<void
   await chmod(path, 0o600).catch(() => {})
 }
 
-/** What Disconnect everything did: the devices it ended, and the machine links it left. */
+/** What Disconnect everything did: the devices it ended. */
 export interface Disconnected {
   gone: string[]
-  /** Live machine links (owner devices), which it never touches. */
-  kept: number
 }
 
 /**
- * Disconnect everything, which means exactly one thing: **every away device**,
- * the phones and browsers.
+ * Disconnect everything, which means exactly one thing: **every device** —
+ * the phones and browsers, and an old machine link still listed.
  *
- * Every live device gets a `revoked` line **but a machine link** — an owner
- * device, which only `tade remote add` mints, over SSH (`owner.ts`). That is
- * another of the person's machines driving this one, not a device away from
- * it, and ending it from a phone's panel cut the laptop off from the box with
- * nothing on either screen saying so. One is listed and ended on its own:
- * `tade web revoke <id>`, or `tade remote remove` on the machine it is.
- *
- * Nothing else is touched, no file is deleted, and it needs no network — a
- * phone that is off, lost or on another continent is disconnected by this,
- * because what it holds is checked here on every request.
+ * Every live device gets a `revoked` line. Nothing else is touched, no file is
+ * deleted, and it needs no network — a phone that is off, lost or on another
+ * continent is disconnected by this, because what it holds is checked here on
+ * every request.
  */
 export async function revokeAll(home: string, at: Date): Promise<Disconnected> {
   const { devices, pending } = await readDevices(home)
   const live = devices.filter((device) => device.revoked === null)
-  const away = live.filter((device) => !device.owner)
   // **And every code the terminal wrote that nobody claimed**, expired or not:
   // one is a credential nobody has used yet, and "everything" that left it
   // claimable would be one phone short of what it says. Not counted among the
-  // devices, because none of them is one — and none is a machine link, which
-  // `mintOwner` writes with no code.
-  for (const one of [...away.map((device) => device.id), ...pending.map((code) => code.id)]) {
+  // devices, because none of them is one.
+  for (const one of [...live.map((device) => device.id), ...pending.map((code) => code.id)]) {
     await appendDevice(home, {
       kind: 'revoked',
       device: one,
@@ -602,15 +576,13 @@ export async function revokeAll(home: string, at: Date): Promise<Disconnected> {
       why: 'everything disconnected',
     })
   }
-  return { gone: away.map((device) => device.id), kept: live.length - away.length }
+  return { gone: live.map((device) => device.id) }
 }
 
-/** What is said once Disconnect everything is done: how many, and that machine links stay. */
+/** What is said once Disconnect everything is done: how many. */
 export function disconnectedSaid(done: Disconnected): string {
   const n = done.gone.length
-  if (done.kept === 0) return n === 0 ? 'no device was paired' : `${n} device(s) disconnected`
-  const devices = n === 0 ? 'no phone or browser was paired' : `${n} device(s) disconnected`
-  return `${devices}; ${done.kept} machine link(s) stay — \`tade web revoke <id>\` ends one`
+  return n === 0 ? 'no device was paired' : `${n} device(s) disconnected`
 }
 
 /**

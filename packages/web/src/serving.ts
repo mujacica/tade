@@ -5,34 +5,23 @@ import type { WebActing } from './acting.ts'
 import type { WebMenus } from './agent-menu.ts'
 import type { WebAnswers } from './answered.ts'
 import type { WebAsking } from './asking.ts'
-import type { WebAttaching } from './attached.ts'
 import type { WebAway } from './away-there.ts'
-import type { WebCarrying } from './carried.ts'
 import type { WebConnecting } from './connected.ts'
-import type { WebDisk } from './disk.ts'
-import type { WebDocument } from './document.ts'
 import type { WebDocuments } from './documents.ts'
 import type { WebEarlier } from './earlier.ts'
 import type { WebFinding } from './finding.ts'
 import type { WebSaidPicture } from './handed.ts'
-import type { WebInventoryTold } from './inventory-told.ts'
-import type { WebMachine } from './machine.ts'
 import type { Streams } from './peers.ts'
 import type { WebPlain } from './plain.ts'
 import type { WebPushing } from './pushing.ts'
 import type { Reach } from './reach.ts'
 import type { WebReading } from './reading.ts'
-import type { WebRecords } from './records.ts'
-import type { WebRepositories } from './repositories.ts'
-import type { WebOrchestratorRestart, WebRestarting } from './restarted.ts'
+import type { WebRestarting } from './restarted.ts'
 import type { WebSentPicture } from './sent-picture.ts'
 import type { WebShellActing, WebShells } from './shells.ts'
-import type { WebSide } from './side.ts'
 import type { WebSigningIn } from './signing-in.ts'
-import type { WebSince } from './since.ts'
 import type { Listener, Surface } from './surface.ts'
 import type { Tickets } from './tickets.ts'
-import type { WebToolRead } from './tool-read.ts'
 import type { WebTrees } from './trees.ts'
 import type { WebVoice } from './voice.ts'
 import type { WebWorkFinding } from './work-find.ts'
@@ -183,85 +172,27 @@ export interface ServerOptions {
    */
   vapid?: () => string
   /**
-   * Somebody is at another of their screens: an owner's link said when a key
-   * was last pressed there, as a moment in this machine's clock
-   * (`presence.ts`). Absent, the route is the `404` of a path nobody wired.
-   */
-  present?: (device: string, at: number) => void
-  /**
-   * What another machine of the person's has, told here to be kept
-   * (`inventory-told.ts`). Absent, the route is the `404` of a path nobody wired.
-   */
-  inventoryTold?: WebInventoryTold
-  /**
    * A paired device saying its own page is in front of somebody, as a moment
    * in this machine's clock (`looking.ts`): only ever about what that device
    * is sent. Absent, the route is the `404` of a path nobody wired.
    */
   looking?: (device: string, at: number) => void
   /**
-   * Another machine's Tade carrying its setup here, as an owner (`carried.ts`):
-   * the config as written, the one write path, the files and the sign-ins.
-   * Absent, the route is the `404` of a path nobody wired.
-   */
-  carrying?: WebCarrying
-  /**
-   * What to run here to be shown one task's agent, for an owner's window on
-   * another machine (`attached.ts`). Absent, the route is the `404` of a path
-   * nobody wired.
-   */
-  attaching?: WebAttaching
-  /**
-   * What the person missed while away, for an owner's window coming back
-   * (`since.ts`). Absent, the route is the `404` of a path nobody wired.
-   */
-  since?: WebSince
-  /**
-   * Where each project is checked out here and the branches its work is on,
-   * for an owner's window on another machine to fetch (`repositories.ts`).
-   * Absent, the route is the `404` of a path nobody wired.
-   */
-  repositories?: WebRepositories
-  /**
-   * One project as the window draws it, for an owner's window on another
-   * machine to draw it from as its own (`side.ts`).
-   */
-  side?: WebSide
-  /**
-   * A file, a change or the branches in one of those projects, pressed on
-   * another machine standing in it (`disk.ts`). Absent, the route is the `404`
-   * of a path nobody wired.
-   */
-  disk?: WebDisk
-  /**
-   * What this machine is, one of its documents, and one of its tools that only
-   * reads, for an owner's window on another machine (`machine.ts`,
-   * `document.ts`, `tool-read.ts`). Each absent is the `404` of a path nobody wired.
-   */
-  machine?: WebMachine
-  /**
    * Tade started again from the person's own phone (`restarted.ts`). Absent,
    * the route is the `404` of a path nobody wired.
    */
   restarting?: WebRestarting
-  /**
-   * The orchestrator alone started again on its sign-in now (`restarted.ts`).
-   * Absent, the route is the `404` of a path nobody wired.
-   */
-  orchestratorRestart?: WebOrchestratorRestart
   /**
    * The orchestrator's own sign-in, driven from the person's own phone
    * (`signing-in.ts`). Absent, the route is the `404` of a path nobody wired.
    */
   orchestratorSignIn?: WebSigningIn
   /**
-   * Settings › Accounts for this machine and every one it links to: a look,
-   * and the presses on its sign-ins (`accounts.ts`). Absent, its one route,
+   * Settings › Accounts for this machine: a look, and the presses on its
+   * sign-ins (`accounts.ts`). Absent, its one route,
    * `/api/accounts`, is the `404` of a path nobody wired.
    */
   accounts?: WebAccounts
-  document?: WebDocument
-  tool?: WebToolRead
   /**
    * One of the orchestrator's calls' whole answer, out of its record
    * (`answered.ts`). Absent, the answer route says the record could not be read.
@@ -305,15 +236,8 @@ export interface ServerOptions {
    */
   menus?: WebMenus
   /**
-   * This machine's public name's records, looked at now, for an owner's window
-   * on another machine whose Settings › Remotes is open on it (`records.ts`).
-   * Absent, the route is the `404` of a path nobody wired.
-   */
-  records?: WebRecords
-  /**
-   * This machine's away view for a tab of an owner's AWAY VIEW panel on
-   * another machine: a look, a code written, a device signed out
-   * (`away-there.ts`). Absent, the route is the `404` of a path nobody wired.
+   * This machine's away view, for the page's own AWAY screen: a look, a code
+   * written, a device signed out (`away-there.ts`). Absent, the route is the `404` of a path nobody wired.
    */
   awayThere?: WebAway
   /**

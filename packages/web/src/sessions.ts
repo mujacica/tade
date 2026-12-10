@@ -135,6 +135,8 @@ export function sessionOf(
   const device = devices.find((one) => one.id === split.device)
   if (device === undefined) return null
   if (device.revoked !== null) return null
+  // An old machine link is listed and answers nothing: machine links are gone.
+  if (device.owner) return null
   if (!Number.isFinite(device.until) || now >= device.until) return null
   if (!sameCookieHost(device.host, host)) return null
   if (!digestMatches(split.secret, device.digest)) return null

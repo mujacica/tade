@@ -407,9 +407,8 @@ describe('who is in front of which screen', () => {
     expect(it_.pusher.sent).toHaveLength(2)
   })
 
-  it('counts the person at another of their screens for every device, through the window’s own door', async () => {
-    // A VPS whose window nobody types into is told by the
-    // Mac's link when a key was pressed there, and does not buzz the phone.
+  it('counts a key pressed in this window for every device', async () => {
+    // Somebody at the keyboard is not buzzed on their phone.
     const home = await mkdtemp(join(tmpdir(), 'tade-push-'))
     await subscribed(home)
     const config = ConfigSchema.parse({
@@ -424,20 +423,19 @@ describe('who is in front of which screen', () => {
     let tasks: readonly unknown[] = [row()]
     // Midday here, outside the quiet hours a push reads by the local hour.
     const now = new Date(2026, 9, 17, 12).getTime()
-    let presentAt: number | null = now - 1_000
+    const state: { lastKeyAt: number | null } = { lastKeyAt: now - 1_000 }
     const phone = {
       id: DEVICE,
       revoked: null,
       host: 'tade.example.com',
     }
     const push = pushFor(
-      { opts: { home, config }, state: { lastKeyAt: null }, now: () => now },
+      { opts: { home, config }, state, now: () => now },
       { writeKey: async () => {}, pusher: () => pusher },
       {
         tasks: () => tasks as never,
         devices: () => [phone as never],
         tell: () => {},
-        presentAt: () => presentAt,
       },
     )
     await push.open()
@@ -447,8 +445,8 @@ describe('who is in front of which screen', () => {
     push.beat()
     await settle()
     expect(pusher.sent).toEqual([])
-    // Gone from the Mac for longer than a keypress counts: the phone is told.
-    presentAt = now - 3 * 60_000
+    // Gone from the keyboard for longer than a keypress counts: the phone is told.
+    state.lastKeyAt = now - 3 * 60_000
     tasks = [row({ approval: { tool: 'bash' }, state: 'failed' })]
     push.beat()
     await settle(() => pusher.sent.length === 1)

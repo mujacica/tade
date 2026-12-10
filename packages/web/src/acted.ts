@@ -110,8 +110,6 @@ export interface Acted extends Standing {
   receipts: Receipts
   /** The authenticated device. The first thing a key is bound to. */
   device: string
-  /** Whether that device is another machine's own link, which may say whose press it carries. */
-  owner?: boolean
   /** When this device last used its passkey, or null for never: what `fresh` asks. */
   proved?: number | null
   /**
@@ -143,9 +141,6 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
   const reading = verb.read(sent)
   if (!reading.ok) return nothing(ctx, refuse('malformed'), route.verb ?? '')
   const asked = reading.asked
-
-  // A person's alone: the link is another machine, whatever it says was pressed there.
-  if (verb.person === true && ctx.owner === true) return no(ctx, asked, refuse('out_of_scope'))
 
   // A passkey used minutes ago, from the public name, for what changes more than work.
   if (

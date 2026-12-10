@@ -9,7 +9,6 @@ import {
   LAN_IS_PLAINTEXT,
   loadConfig,
   OFFLINE_NEEDS_HTTPS,
-  OWNER_IS_YOUR_SSH_KEY,
   PUSH_IS_WHILE_OPEN,
   PUSH_NEEDS_A_GESTURE,
   printable,
@@ -19,7 +18,6 @@ import {
 import {
   appendDevice,
   blocksFor,
-  COOKIE,
   codeFor,
   connectWhere,
   type Device,
@@ -27,7 +25,6 @@ import {
   devicesPath,
   disconnectedSaid,
   mintConnectTicket,
-  mintOwner,
   PENDING_MS,
   pairingUrl,
   readDevices,
@@ -65,9 +62,8 @@ import { olderWindow } from '../older-window.ts'
 // its screen was the yes. On a box with no screen the shell is the machine:
 // the code is written into the device list as a digest, the link printed (as a
 // QR where a phone could follow it), and the listener claims it — running the
-// command was the yes (`@tade/web`'s `pending.ts` has the argument). `--owner`
-// mints an owner device the same way (`owner.ts`). With no window open both
-// say that nothing answers until one is.
+// command was the yes (`@tade/web`'s `pending.ts` has the argument). With no
+// window open it says that nothing answers until one is.
 //
 // **`connect` is where the guided pages that connect a source are**, which on
 // a box with no screen nothing else on it said: this machine's own door, the
@@ -126,9 +122,6 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
         [{ key: 'surfaces.web.enabled', value: false }],
         io.err,
       )
-      // A machine link (`tade remote add`) is kept, as Disconnect everything
-      // keeps one (`revokeAll`): it answers on this machine's loopback door
-      // alone, so off is off for it too, and on again is the link back.
       const done = await listed(io, setExit, () => revokeAll(tadeHome(), new Date()))
       io.out('off')
       if (done === null) {
@@ -153,13 +146,10 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
 
   web
     .command('pair')
-    .description(
-      'Let a device in from this shell: a one-time code to scan, or with --owner a session for the machine you reached this one from over SSH',
-    )
-    .option('--owner', 'an owner device: a session bound to this machine, printed once')
+    .description('Let a device in from this shell: a one-time code to scan')
     .option('--label <name>', 'what to call it in the device list')
     .option('--json', 'machine-readable output')
-    .action(async (opts: { owner?: boolean; label?: string; json?: boolean }) => {
+    .action(async (opts: { label?: string; json?: boolean }) => {
       const label = opts.label ?? ''
       if (label.length > 120) {
         io.err('a label is at most 120 characters')
@@ -184,18 +174,13 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
       }
       const window = (await heldBy(tadeHome())) !== null
       const pairing = { label, json: opts.json === true, window }
-      const wrote =
-        opts.owner === true
-          ? await pairOwner(io, setExit, surface, pairing)
-          : await pairCode(io, setExit, surface, pairing)
+      const wrote = await pairCode(io, setExit, surface, pairing)
       if (wrote) await sayIfOlder(io)
     })
 
   web
     .command('devices')
-    .description(
-      'Every paired device, owners marked, and every code nobody has used yet: what each is, and when',
-    )
+    .description('Every paired device, and every code nobody has used yet: what each is, and when')
     .option('--json', 'machine-readable output')
     .action(async (opts: { json?: boolean }) => {
       const read = await listed(io, setExit, () => readDevices(tadeHome()))
@@ -218,9 +203,9 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
         io.out(
           `${label(one).padEnd(width)}  ${one.id}  paired ${when(one.pairedAt)}  ${
             // Every device is the person's own; what tells them apart is
-            // whether it is another machine's link, and whether it paired in
-            // the clear, which reads and never acts.
-            one.owner ? 'owner, over SSH' : one.clear ? 'reads only: paired in the clear' : 'phone'
+            // whether it paired in the clear, which reads and never acts — and
+            // a machine link from before they were gone, which does nothing.
+            one.owner ? OLD_LINK : one.clear ? 'reads only: paired in the clear' : 'phone'
           }${
             // Whether it can still act from a public name is its passkey, and
             // when it last used it is the question about a phone gone missing.
@@ -239,7 +224,7 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
   web
     .command('revoke [device]')
     .description('Disconnect one device or an unused code, or every one. Needs no network')
-    .option('--all', 'every away device: phones and browsers, never a machine link')
+    .option('--all', 'every device: phones and browsers')
     .action(async (device: string | undefined, opts: { all?: boolean }) => {
       const home = tadeHome()
       if (opts.all === true) {
@@ -666,66 +651,11 @@ async function pairCode(
 }
 
 /**
- * An owner device: a session minted here and printed once, for the Tade on
- * the machine you reached this one from (`@tade/web`'s `owner.ts`).
- *
- * Refused on a `lan` bind, where there is no loopback listener and so no door
- * an owner could ever be answered at — a credential that can never work is a
- * line in the device list for nothing.
+ * What `tade web devices` says of a machine link `tade web pair --owner`
+ * minted before machine links were gone: listed, and its session is no session.
  */
-async function pairOwner(
-  io: Io,
-  setExit: (code: number) => void,
-  surface: Surface,
-  pairing: Pairing,
-): Promise<boolean> {
-  if (surface.bind === 'lan') {
-    io.err('the away view listens on the network (`bind: lan`), where nothing is this machine,')
-    io.err('so an owner session could never be used: `tade web on` without --lan first')
-    setExit(Exit.error)
-    return false
-  }
-  const owner = await mintOwner(
-    tadeHome(),
-    {
-      port: surface.port,
-      label: pairing.label || 'owner',
-      from: sshClient(process.env.SSH_CONNECTION),
-    },
-    Date.now(),
-  )
-  const said = {
-    device: owner.device,
-    // The whole pair, ready for a `Cookie:` header: over the loopback listener
-    // it is plain HTTP, so the name is the one without `__Host-`.
-    cookie: `${COOKIE}=${owner.cookie}`,
-    csrf: owner.csrf,
-    host: owner.host,
-    until: new Date(owner.until).toISOString(),
-  }
-  if (pairing.json) io.out(JSON.stringify(said, null, 2))
-  else {
-    io.out(`owner device ${said.device}, for ${said.host}, until ${said.until.slice(0, 10)}`)
-    io.out(`cookie: ${said.cookie}`)
-    io.out(`csrf: ${said.csrf}`)
-  }
-  // On standard error, so `--json` is the credential alone: said every time,
-  // because whoever runs this is the one deciding.
-  io.err(OWNER_IS_YOUR_SSH_KEY)
-  if (!surface.talking) {
-    io.err(
-      'talking to Tade from a device is off here, so its messages are refused until `surfaces.web.orchestrator` is on',
-    )
-  }
-  if (!pairing.window) io.err(NOTHING_ANSWERS)
-  return true
-}
-
-/** The address an SSH connection came from, or empty for a shell on this machine. */
-function sshClient(connection: string | undefined): string {
-  const first = connection?.trim().split(/\s+/)[0] ?? ''
-  return /^[0-9a-fA-F.:]{2,64}$/.test(first) ? first : ''
-}
+const OLD_LINK =
+  'an old machine link, which does nothing now: machine links are gone (`tade web revoke` takes it off the list)'
 
 /** Said wherever something was minted with no window to answer it. */
 const NOTHING_ANSWERS =

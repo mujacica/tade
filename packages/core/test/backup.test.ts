@@ -15,7 +15,6 @@ import {
   shownRepository,
   snapshotsSaid,
 } from '../src/backup.ts'
-import { carryOf } from '../src/carry.ts'
 import { parseConfig } from '../src/config-file.ts'
 import { declarationProblems } from '../src/programs.ts'
 import { settingReach } from '../src/reach.ts'
@@ -184,10 +183,9 @@ describe('the repository and its password', () => {
     expect(typo.ok && typo.config.backup.repository).toBe('')
   })
 
-  it('is a person’s to set, and this machine’s own', () => {
+  it('is a person’s to set', () => {
     for (const path of ['backup.repository', 'backup.password']) {
       expect(settingReach(path).reach, path).toBe('never')
-      expect(carryOf(path).carry, path).toBe('here')
     }
   })
 })

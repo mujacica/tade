@@ -209,8 +209,8 @@ async function carryWritten(
  * has let it in.
  *
  * `id` is a written code's own, so the code and the device it became are one
- * id in the list; null mints one. **Never an owner**: nothing a request can do
- * writes `owner` (`owner.ts`).
+ * id in the list; null mints one. **Never an owner**: nothing writes `owner`
+ * any more, and a line that has it is no session (`sessionOf`).
  */
 async function letIn(
   res: ServerResponse,

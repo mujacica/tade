@@ -4,12 +4,8 @@ import { git } from '@tade/status'
 // or make one, rename one, pull, throw away one file's changes — as git is
 // asked to do it, said back in git's own first line where it would not.
 //
-// Here rather than in `wire/files.ts`, because two halves ask it: the panels
-// on this machine's own checkout (`files.ts`), and the far half of
-// `/api/disk` (`wire/web-disk.ts`), which does the very same thing to this
-// machine's checkout where another of the person's machines pressed it. One
-// list of git's arguments, so a press there is never a different act from the
-// same press here.
+// The panels on this machine's own checkout (`files.ts`) ask it: one list of
+// git's arguments, each said back in words.
 
 /** Done, or git's reason it was not. */
 export type Wrote = { ok: true } | { ok: false; said: string }

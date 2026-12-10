@@ -163,8 +163,6 @@ export interface Shelling extends Standing {
   shells: WebShellActing
   receipts: Receipts
   device: string
-  /** Whether it is another machine's link, which types into nothing here. */
-  owner: boolean
   now: number
   request: string
 }
@@ -204,7 +202,6 @@ export async function carryShell(body: unknown, ctx: Shelling): Promise<Shelled>
 
   const allowed = admitShell(ctx)
   if (!allowed.ok) return said(null, allowed.refusal)
-  if (ctx.owner) return said(null, refuse('out_of_scope'))
 
   // The device, the word and the whole act: kept as a digest, so what was typed is in no file.
   const bound = [ctx.device, 'shell', JSON.stringify(act)].join('\n')

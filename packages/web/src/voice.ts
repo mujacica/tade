@@ -71,8 +71,6 @@ export function clipLength(bytes: Buffer): number | null {
 export interface Hearing extends Standing {
   voice: WebVoice
   device: string
-  /** Whether it is another machine's link, which says nothing here. */
-  owner: boolean
   request: string
 }
 
@@ -93,7 +91,6 @@ export async function carryVoice(
   // Before the body is read: five megabytes nobody may hand over are not worth reading.
   if (!ctx.unlocked || !ctx.surface.talking) return no(ctx, refuse('locked'))
   if (!trusted(ctx.origin, ctx.surface)) return no(ctx, refuse('locked'))
-  if (ctx.owner) return no(ctx, refuse('out_of_scope'))
   const got = await readBody(req, VOICE_BODY_MAX)
   if (!got.read) return no(ctx, got.refusal)
   const read = VoiceBody.safeParse(got.body)

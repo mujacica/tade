@@ -18,9 +18,7 @@ import type { From, Outcome } from './acting.ts'
 //
 // Every paired device is the person's own (decided 26 Nov), so a phone's turn
 // runs under the owner arm (`@tade/core`'s `Arm`, `theirs`): it reaches what the
-// keyboard reaches and what is typed on it is a `said` line. A machine link's
-// words may be another machine's model's, so they are `said` only where that
-// machine says the person typed them (`AskCall.typed`). Either way **one turn
+// keyboard reaches and what is typed on it is a `said` line. And **one turn
 // at a time**: a message sent while anything is in flight is refused rather
 // than steered into the turn that is running, because a harness delivers a
 // mid-turn prompt *into* that turn.
@@ -44,12 +42,6 @@ export interface AskCall {
   was: string
   /** What to say, verbatim and bounded. Never trimmed into meaning. */
   said: string
-  /**
-   * A machine link's word that the person typed this at its keyboard, rather
-   * than its orchestrator passing a sentence on (`tade_remote_tell`). Only an
-   * owner's turn reads it: see `Arm` in `@tade/core`'s `origin.ts`.
-   */
-  typed?: true
   /** The key of the press, which the line it makes carries back (`ChatRow.key`). */
   key?: string
   /** The files handed over for it (`keep`), by the id each was given. */
@@ -97,14 +89,8 @@ export interface WebAsking {
    * now.
    */
   unlocked(): boolean
-  /**
-   * `here` is whether the message came in on this machine — the loopback
-   * listener and a loopback `Host` (`thisMachine`) — as the door found it, and
-   * never anything the body said. An owner device's turn reaches what the
-   * keyboard does only where it is true; anywhere else it is refused
-   * (`owner.ts` has why it cannot be false for one in practice).
-   */
-  ask(call: AskCall, from: From, here: boolean): Promise<Outcome>
+  /** Hand the words over as one turn, under the device's arm as the list has it now. */
+  ask(call: AskCall, from: From): Promise<Outcome>
   stop(call: StopCall, from: From): Promise<Outcome>
   /**
    * Keep a file for the message that will name it, and answer its id. The same

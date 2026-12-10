@@ -510,11 +510,10 @@ describe('a comment on a review', () => {
     expect(calls).toHaveLength(1)
   })
 
-  it('is refused to another machine, a page not trusted, a read-only device and while locked', async () => {
+  it('is refused to a page not trusted, a read-only device and while locked', async () => {
     const { acting, calls } = writing(posted)
     const CLEAR = { scheme: 'http', host: '10.0.0.4', listener: 'private' } as const
     for (const [over, error] of [
-      [{ owner: true }, 'out_of_scope'],
       [{ origin: CLEAR }, 'locked'],
       [{ unlocked: false }, 'locked'],
     ] as const) {

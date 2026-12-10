@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
-  CONNECT_FIELDS,
   CONNECT_FLOWS,
   CONNECT_SOURCES,
   CONNECT_STATE_MS,
@@ -19,7 +18,6 @@ import {
   notInstalledPage,
   PAGE_CSP,
 } from './connect-page.ts'
-import { mintConnectTicket } from './connect-tickets.ts'
 import { type Refusal, refuse } from './errors.ts'
 import { headersFor } from './headers.ts'
 import { queryOf, readBody } from './request.ts'
@@ -33,11 +31,9 @@ import type { Route } from './routes.ts'
 // never the orchestrator's, never a paired phone's. So the page and its presses
 // answer **on this machine alone** (`Route.here`: the loopback listener and a
 // loopback `Host`), which from anywhere else is a person over SSH — the reach
-// that can already edit `config.yaml` — and to an owner device asking the same
-// over its own door (`/api/connect`, the Mac's window for a remote), or a
-// paired phone, every one the person's own, which already turns a `never`-tier
-// setting on from Settings — `/api/connect`, and the pages and presses
-// themselves, from any door, under its session: its cookie and token, an exact
+// that can already edit `config.yaml` — or to a paired phone, every one the
+// person's own, which already turns a `never`-tier setting on from Settings —
+// the pages and presses themselves, from any door, under its session: its cookie and token, an exact
 // `Origin`, a trusted origin and the passkey (`allowed`), and the page it is
 // drawn carries that token for its presses. Nothing else a phone holds gets to
 // the pages or presses: the public listener refuses this machine's names at
@@ -45,16 +41,13 @@ import type { Route } from './routes.ts'
 // path nobody built.
 //
 // **On this door no session is asked, and a ticket is** (`connect-tickets.ts`).
-// The page is opened in whatever browser is here, or through another machine's
-// link, neither of which holds a session; the cross-site layers are asked
+// The page is opened in whatever browser is here, which holds no session; the cross-site layers are asked
 // anyway — a press is a `POST` with an exact `Origin`, JSON only and
 // `Sec-Fetch-Site: same-origin` where sent, so no page in a browser here can
 // make one for somebody. But loopback is every account on this machine, and a
 // program that is not a browser sends whatever headers it likes, so a press
 // also carries the ticket its link was opened with: printed by `tade web
-// connect`, minted by Open or Copy on Settings › Intake, or handed to another
-// machine of the person's over its owner session (`connectHere`, `ticket`),
-// whose `tade remote connect` puts it on each press it carries. Without one,
+// connect`, or minted by Open or Copy on Settings › Intake. Without one,
 // another account here could replace the App with one of its own choosing; with one, only somebody running as you can.
 //
 // **No press here keeps anything pasted** (`keep`), and none installs with a
@@ -387,123 +380,4 @@ function html(res: ServerResponse, status: number, page: string): void {
     'content-security-policy': PAGE_CSP,
   })
   res.end(page)
-}
-
-/**
- * The owner's ask (`OWNED`'s `connect`): a source's page as it stands, and —
- * pressed — the form that carries a word minted here, for another machine of
- * the person's whose browser cannot reach this one's loopback door. **Only
- * where this machine has a public name**, because that is where GitHub will
- * send that browser back to; without one the way in is this machine's own
- * `/connect`, which `tade remote connect` there serves to its browser over the
- * link (`RemoteLink.pages`), and the answer says so.
- *
- * **And a ticket, asked for** (`ticket`): what that link puts on each press it
- * carries to this machine's own door (`connect-tickets.ts`), since the browser
- * there was handed none — minted for an owner's session, which is the SSH key.
- */
-export async function connectHere(
-  req: IncomingMessage,
-  at: Pick<Connecting, 'connecting' | 'states' | 'publicName' | 'host' | 'secure' | 'now'> & {
-    home: string
-  },
-): Promise<{ body: ConnectAnswer } | { refusal: Refusal }> {
-  const connecting = at.connecting
-  if (connecting === undefined) return { refusal: refuse('no_such') }
-  const got = await readBody(req)
-  if (!got.read) return { refusal: got.refusal }
-  const asked = OwnerAskSchema.safeParse(got.body)
-  if (!asked.success) return { refusal: refuse('malformed') }
-  const { source, press, ticket, ...rest } = asked.data
-  const seen = await connecting.page(source)
-  if (ticket === true) {
-    const minted = await mintConnectTicket(at.home, at.now)
-    return { body: { ...seen, publicName: at.publicName, form: null, ticket: minted.ticket } }
-  }
-  if (press === undefined) return { body: { ...seen, publicName: at.publicName, form: null } }
-  if (at.publicName === null) {
-    return {
-      body: {
-        ...seen,
-        publicName: null,
-        form: null,
-        cannot: `this machine has no public name, so ${seen.page.title} cannot send a browser elsewhere back to it: give it one with \`tade host domain\`, or open /connect on it with \`tade web connect\` there`,
-      },
-    }
-  }
-  const made = pressed(connecting, at, source, press, rest)
-  if ('refusal' in made)
-    return { body: { ...seen, publicName: at.publicName, form: null, cannot: made.said.said } }
-  return { body: { ...seen, publicName: at.publicName, form: made.form } }
-}
-
-/** What an owner may ask: one source's page, and one press on it that opens a browser. */
-export const OwnerAskSchema = PressSchema.extend({
-  source: z.enum(CONNECT_SOURCES),
-  press: z.enum(['make', 'install']).optional(),
-  /** A ticket for this machine's own pages, for the link that serves them elsewhere (`pages.ts`). */
-  ticket: z.literal(true).optional(),
-})
-
-const Said = z.string().max(600)
-const StepSchema = z.object({
-  id: z.enum(['make', 'keep', 'install', 'deliveries']),
-  title: z.string().max(80),
-  done: z.boolean(),
-  said: Said,
-  press: z
-    .object({
-      act: z.enum(['make', 'keep', 'install']),
-      label: z.string().max(40),
-      fields: z
-        .array(
-          z.object({
-            name: z.enum(CONNECT_FIELDS),
-            label: z.string().max(80),
-            secret: z.boolean(),
-            placeholder: z.string().max(80).optional(),
-          }),
-        )
-        .max(8)
-        .optional(),
-      replaces: Said.optional(),
-    })
-    .optional(),
-})
-
-/** The answer, as this machine gives it and another reads it: for its shape, every value bounded. */
-export const ConnectAnswerSchema = z.object({
-  page: z.object({
-    source: z.enum(CONNECT_SOURCES),
-    title: z.string().max(40),
-    steps: z.array(StepSchema).max(8),
-    // An older Tade's answer says nothing of what its app may write.
-    writes: Said.default(''),
-  }),
-  asks: z.array(z.object({ what: z.string().max(80), why: Said })).max(16),
-  events: z.array(z.string().max(64)).max(32),
-  publicName: z.string().max(253).nullable(),
-  /** The form a press made: where the browser goes, and what it posts there. */
-  form: z
-    .object({
-      url: z.string().max(8192),
-      fields: z.record(z.string(), z.string().max(16_384)).optional(),
-    })
-    .nullable(),
-  /** Why a press made nothing. */
-  cannot: Said.optional(),
-  /** A ticket for this machine's own pages, where one was asked for (`connect-tickets.ts`). */
-  ticket: z
-    .string()
-    .regex(/^[A-Za-z0-9_-]{27}$/)
-    .optional(),
-})
-export interface ConnectAnswer {
-  page: ConnectPage
-  asks: readonly { what: string; why: string }[]
-  events: readonly string[]
-  publicName: string | null
-  form: ConnectForm | null
-  cannot?: string
-  ticket?: string
 }

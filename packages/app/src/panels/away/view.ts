@@ -130,9 +130,9 @@ export interface AwayDevice {
    */
   from: string
   /**
-   * An owner device: minted by `tade web pair --owner` over SSH, bound to this
-   * machine, its turns reaching what the keyboard does. Said on its row,
-   * first. Absent is not one.
+   * A machine link `tade web pair --owner` minted before machine links were
+   * gone: listed, and answering nothing. Said on its row, first. Absent is
+   * not one.
    */
   owner?: boolean
   pairedAt: number
@@ -505,16 +505,7 @@ function footOf(
       row,
       inner,
       { said: view.agents, tone: skin.hint },
-      (r) =>
-        r
-          .button(
-            'Disconnect everything',
-            all,
-            // A machine link is never one it ends (`revokeAll`), so a list of
-            // only those leaves it nothing to do.
-            view.devices.every((one) => one.owner) || !thereUp(view) ? 'off' : 'harm',
-          )
-          .space(),
+      (r) => r.button('Disconnect everything', all, !thereUp(view) ? 'off' : 'harm').space(),
       all,
     ),
   )

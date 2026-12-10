@@ -180,16 +180,6 @@ export const FLOOR: Record<string, number> = {
   // the tmux driver given a place, and what is left of it is a box that
   // cannot hold tmux's folder, which its own test makes.
   'packages/drivers/sandbox': 96,
-  // 94.9 when it came in, driven over both links by the conformance suite: what
-  // is uncovered is the follower's rarer failures (a presence refused, a frame
-  // past every bound), which a far end that behaves never sends. 92 -> 87 at
-  // 87.9, when the window stopped linking to machines: what went uncovered is
-  // the fake far end's agents and talk (`far-agents.ts`, `far-talk.ts`), which
-  // only the window's link tests drove, and the package is deleted next.
-  'packages/remotes/core': 87,
-  // 86 with no `sshd` here and 100 with one (`MOVES`), so the floor is the
-  // lower: a floor has to be true on every machine that runs it.
-  'packages/remotes/ssh': 84,
   'packages/voice/tts': 96,
   // 93 -> 94 when the emulators moved to a thread of their own and read
   // 96.4: what a frame promises is held in place by `emulator.test.ts`, and the
@@ -223,7 +213,6 @@ export const FLOOR: Record<string, number> = {
   'packages/checks/box': 99,
   'packages/judges/scripted': 99,
   'packages/mcp/scripted': 99,
-  'packages/remotes/scripted': 98,
 }
 
 /**
@@ -256,10 +245,6 @@ export const MOVES: Record<string, string> = {
     'its live-lane and headless tests run only where Grok Build is installed',
   'packages/harnesses/opencode': 'its live-lane tests run only where OpenCode 2 is installed',
   'packages/orchestrator': 'claude.test.ts runs only where Claude Code is installed',
-  // 86% with no `sshd` to link through, 100% on a machine that can run one as
-  // an ordinary user: the master and its forward are only ever driven for real.
-  'packages/remotes/ssh':
-    'its conformance suite runs only where an sshd will start as the person running it',
 }
 
 /**

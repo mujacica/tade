@@ -17,7 +17,7 @@ import {
 //
 // **The value is dropped as soon as the line is parsed**: each literal is
 // digested where it is read and the scan holds the digest, never the value, so
-// nothing that reads a scan — the inventory, `/api/machine`, Settings — can
+// nothing that reads a scan — the inventory, Settings — can
 // write one down, log one or send one. `~/.npmrc` and `~/.aws/credentials`
 // are named and left alone: their tools read them as they are.
 //

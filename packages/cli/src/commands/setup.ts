@@ -31,7 +31,6 @@ import {
   patchConfig,
   report,
   sayNativeTrouble,
-  serverSays,
   setUpKeys,
   setUpPrograms,
   setUpSpeechPrograms,
@@ -134,7 +133,6 @@ export function registerSetup(program: Command, io: Io, setExit: (code: number) 
         } else {
           for (const line of render(steps)) io.out(line)
           for (const line of report(look)) io.out(line)
-          for (const line of serverSays(look)) io.out(line)
         }
         if (!isReady(steps)) setExit(Exit.error)
         return
@@ -218,7 +216,6 @@ export function registerSetup(program: Command, io: Io, setExit: (code: number) 
       for (const problem of stuck) io.err(`  ${problem}`)
       const after = [...readiness(await gather(cwd, look)), worksStep(proof)]
       for (const line of render(after)) io.out(line)
-      for (const line of serverSays(look)) io.out(line)
       io.out('')
       // On a server the next thing is the service, never a window: a `tade`
       // run there would hold the home the service is about to need.

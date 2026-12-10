@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mintOwner } from '../src/owner.ts'
 import type { SentPictureWanted } from '../src/sent-picture.ts'
 import { sentPictureHere, sentPictureWanted } from '../src/sent-picture.ts'
 import { workOut } from '../src/work.ts'
-import { ask, closeAll, pair, start } from './harness.ts'
+import { ask, closeAll, oldMachineLink, pair, start } from './harness.ts'
 
 // A picture the person sent to an agent, asked for by where it was said: what
 // the route lets through, over a real listener. What the window reads for it is
@@ -43,7 +42,7 @@ describe('a picture sent to an agent', () => {
     expect(asked).toHaveLength(1)
   })
 
-  it('is refused to a machine that links here', async () => {
+  it('is refused to an old machine link, whose session is none', async () => {
     let asked = 0
     const one = await start(
       {},
@@ -56,11 +55,9 @@ describe('a picture sent to an agent', () => {
         },
       },
     )
-    const port = Number(new URL(one.origin).port)
-    const owner = await mintOwner(one.home, { port, label: 'mac', from: '' }, Date.now())
-    const headers = { host: owner.host, cookie: `tade_away=${owner.cookie}` }
+    const { headers } = await oldMachineLink(one)
     const answer = await ask(one, AT, { headers })
-    expect([answer.status, answer.text]).toEqual([403, expect.stringContaining('out_of_scope')])
+    expect([answer.status, answer.text]).toEqual([401, expect.stringContaining('no_session')])
     expect(asked).toBe(0)
   })
 

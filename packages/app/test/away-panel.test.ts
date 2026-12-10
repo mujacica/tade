@@ -511,8 +511,8 @@ describe('what the panel never carries', () => {
     expect(text).not.toContain('192.168')
   })
 
-  it('says an owner is one before anything else about it, and how it came in', () => {
-    // Another machine's link and not a phone, so the row's first word says it.
+  it('says an old machine link is one before anything else about it, and how it came in', () => {
+    // Not a phone, and doing nothing now, so the row's first word says it.
     const text = said(
       {
         devices: [
@@ -528,7 +528,7 @@ describe('what the panel never carries', () => {
       },
       { height: 64 },
     )
-    expect(text).toMatch(/owner · over SSH · paired/)
+    expect(text).toMatch(/old machine link · over SSH · paired/)
     expect(text).not.toContain('from over SSH')
   })
 

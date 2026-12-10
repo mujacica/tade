@@ -1,28 +1,24 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mintOwner } from '../src/owner.ts'
 import { CSRF_HEADER } from '../src/request.ts'
-import type { WebOrchestratorRestart, WebRestarting } from '../src/restarted.ts'
-import { OWNED } from '../src/routes.ts'
+import type { WebRestarting } from '../src/restarted.ts'
+import { MACHINE } from '../src/routes.ts'
 import { ask, closeAll, pair, type Running, start } from './harness.ts'
 
 // Restarting Tade from the person's own phone (`restarted.ts`): any paired
-// device's and an owner's; one press
+// device's; one press
 // where nothing would stop, and where lanes would, the count first and the
 // restart only on a press that sends that count back.
 
 afterEach(closeAll)
 
 /** A window half with `stops` lanes inside it, recording each restart. */
-function half(stops: number | null): WebRestarting & { restarted: string[]; links: boolean[] } {
+function half(stops: number | null): WebRestarting & { restarted: string[] } {
   const restarted: string[] = []
-  const links: boolean[] = []
   return {
     restarted,
-    links,
     standing: () => (stops === null ? { cannot: 'no window here' } : { stops }),
-    restart: (device, link) => {
+    restart: (device) => {
       restarted.push(device)
-      links.push(link)
     },
   }
 }
@@ -54,29 +50,6 @@ describe('restarting Tade from the person’s own phone', () => {
     expect(said.status, said.text).toBe(200)
     expect(JSON.parse(said.text)).toEqual({ restarting: true, stops: 0, said: null })
     expect(restarting.restarted).toEqual([phone.device])
-    // A person's press: every machine reloads, not this one alone.
-    expect(restarting.links).toEqual([false])
-  })
-
-  it('tells the window another machine asked, where an owner link pressed', async () => {
-    // That machine's reload of every machine is what asked: this one restarts alone.
-    const restarting = half(0)
-    const one = await start({}, { owned: { restarting } })
-    const port = Number(one.host.split(':')[1])
-    const made = await mintOwner(one.home, { port, label: 'mac', from: '' }, Date.now())
-    const said = await ask(one, '/api/restart', {
-      method: 'POST',
-      headers: {
-        host: made.host,
-        origin: `http://${made.host}`,
-        cookie: `tade_away=${made.cookie}`,
-        'content-type': 'application/json',
-        [CSRF_HEADER]: made.csrf,
-      },
-      body: JSON.stringify({ stops: 0 }),
-    })
-    expect(said.status, said.text).toBe(200)
-    expect(restarting.links).toEqual([true])
   })
 
   it('answers how many lanes would stop and does nothing, then restarts on that number', async () => {
@@ -124,69 +97,9 @@ describe('restarting Tade from the person’s own phone', () => {
   })
 
   it('answers only on this machine’s own door, and a paired phone on any', () => {
-    expect(OWNED.find((route) => route.name === 'restart')).toMatchObject({
+    expect(MACHINE.find((route) => route.name === 'restart')).toMatchObject({
       method: 'POST',
       path: '/api/restart',
-      here: true,
-    })
-  })
-})
-
-/** A window half that starts its orchestrator again, or says `cannot`; recording each press. */
-function orchestrator(
-  cannot: string | null = null,
-): WebOrchestratorRestart & { pressed: string[] } {
-  const pressed: string[] = []
-  return {
-    pressed,
-    restart: (device) => {
-      pressed.push(device)
-      return cannot === null ? { restarting: true } : { cannot }
-    },
-  }
-}
-
-function again(one: Running, device: Awaited<ReturnType<typeof pair>>, body: unknown) {
-  return ask(one, '/api/orchestrator/restart', {
-    method: 'POST',
-    headers: {
-      origin: one.origin,
-      cookie: device.cookie,
-      'content-type': 'application/json',
-      [CSRF_HEADER]: device.csrf,
-    },
-    body: JSON.stringify(body),
-  })
-}
-
-describe('starting the orchestrator alone again, from another of the person’s machines', () => {
-  it('starts it again as the device’s, or says why it cannot', async () => {
-    const orchestratorRestart = orchestrator()
-    const one = await start({}, { owned: { orchestratorRestart } })
-    const phone = await theirs(one)
-    const said = await again(one, phone, {})
-    expect(said.status, said.text).toBe(200)
-    expect(JSON.parse(said.text)).toEqual({ restarting: true, said: null })
-    expect(orchestratorRestart.pressed).toEqual([phone.device])
-    const none = await start({}, { owned: { orchestratorRestart: orchestrator('nothing here') } })
-    const mine = await theirs(none)
-    expect(JSON.parse((await again(none, mine, {})).text)).toEqual({
-      restarting: false,
-      said: 'nothing here',
-    })
-  })
-
-  it('takes nothing, and is the 404 of a path nobody wired', async () => {
-    const orchestratorRestart = orchestrator()
-    const one = await start({}, { owned: { orchestratorRestart } })
-    const mine = await theirs(one)
-    expect((await again(one, mine, { account: 'work' })).status).toBe(400)
-    expect(orchestratorRestart.pressed).toEqual([])
-    const none = await start()
-    expect((await again(none, await theirs(none), {})).status).toBe(404)
-    expect(OWNED.find((route) => route.name === 'orchestrator restart')).toMatchObject({
-      method: 'POST',
-      path: '/api/orchestrator/restart',
       here: true,
     })
   })

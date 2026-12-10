@@ -4,7 +4,7 @@ import {
   ASKS,
   CONNECTS,
   LIFECYCLE,
-  OWNED,
+  MACHINE,
   PUSHES,
   ROUTES,
   routeFor,
@@ -25,11 +25,10 @@ describe('the shape of the table', () => {
   it('has exactly the lifecycle routes as its non-GET routes, by name', () => {
     const changing = ROUTES.filter((route) => route.method !== 'GET')
     expect(changing.map((route) => route.name).sort()).toEqual([...LIFECYCLE].sort())
-    // All six are session lifecycle: this browser's own credential, created,
-    // destroyed and proved with its passkey, an owner's word that the person
-    // is at another of their screens (`presence.ts`), and a device's word that
-    // its own page is being looked at (`looking.ts`) — none of which touches a
-    // project or a task. A seventh fails this test until somebody
+    // All five are session lifecycle: this browser's own credential, created,
+    // destroyed and proved with its passkey, and a device's word that its own
+    // page is being looked at (`looking.ts`) — none of which touches a
+    // project or a task. A sixth fails this test until somebody
     // puts it in `LIFECYCLE` deliberately, which is the conversation the claim
     // is for.
     expect(changing.map((route) => `${route.method} ${route.path}`).sort()).toEqual([
@@ -38,7 +37,6 @@ describe('the shape of the table', () => {
       'POST /api/pair',
       'POST /api/passkey/answer',
       'POST /api/passkey/challenge',
-      'POST /api/presence',
     ])
   })
 
@@ -159,10 +157,10 @@ describe('the three tables a setting turns on', () => {
   })
 
   it('serves none of them with every setting off', () => {
-    // The owner's table is not one of them: no setting turns it on, because
-    // the SSH key it stands for already reaches everything it does. Nor is
-    // the connect table, which answers only this machine and a callback's word.
-    expect(routesFor(OFF)).toEqual([...ROUTES, ...OWNED, ...CONNECTS])
+    // The machine's own table is not one of them: no setting turns it on,
+    // because each is what the person may do here. Nor is the connect table,
+    // which answers only this machine and a callback's word.
+    expect(routesFor(OFF)).toEqual([...ROUTES, ...MACHINE, ...CONNECTS])
   })
 
   it('serves each of them only where its own setting is on', () => {
@@ -230,11 +228,10 @@ describe('the three tables a setting turns on', () => {
     }
   })
 
-  it('still has no route that publishes, grants or reaches a credential, but the owner’s', () => {
+  it('still has no route that publishes, grants or reaches a credential, but Settings › Accounts', () => {
     // The list `LOCAL_ONLY_ACTS` names, asserted against the whole of what
     // this listener can ever serve rather than trusted as a sentence. The
-    // exceptions are `OWNED`'s — the carry, and Settings › Accounts for every
-    // machine (`accounts.ts`) — which are the SSH key's and are held below.
+    // exception is `MACHINE`'s Settings › Accounts (`accounts.ts`), held below.
     const every = routesFor({
       ...OFF,
       enabled: true,
@@ -260,9 +257,9 @@ describe('the three tables a setting turns on', () => {
       expect(paths, forbidden).not.toContain(forbidden)
     }
     // Accounts are added, signed in and chosen only by the person: at this
-    // machine's door as the SSH key's, or from a device they paired.
+    // machine's door, or from a device they paired.
     const accounts = every.find((one) => one.path === '/api/accounts')
-    expect(OWNED).toContain(accounts)
+    expect(MACHINE).toContain(accounts)
     expect(accounts).toMatchObject({ here: true })
     // **Nothing under `/api/settings` with every capability on**: a phone
     // changes a setting by the verb `set`.
@@ -286,52 +283,21 @@ describe('the doorbells', () => {
   })
 })
 
-describe('the owner’s table', () => {
-  it('is sixteen routes, at this machine’s own door only, and none of the five jobs', () => {
-    // The one route that can write a key (`carried.ts`), and the exception to
-    // "no route reaches a credential" above; the one answer that is a way
-    // into a lane (`attached.ts`), which every row a phone reads promises
-    // never to be; the catch-up read from the cursor an owner's presence
-    // wrote (`since.ts`); and where each project is
-    // checked out, a path no phone reads (`repositories.ts`); one project as
-    // this machine's window draws it, paths in it (`side.ts`); what is on disk in
-    // it, the one owner's route that takes a path (`disk.ts`); what this machine
-    // is, Tade started again on the code on disk now
-    // (`restarted.ts`) or its orchestrator alone, one of
-    // its documents, and one of its tools that only reads, run with this
-    // machine's own keys (`machine.ts`, `document.ts`, `tool-read.ts`); what
-    // another machine of the person's has, kept here as a copy
-    // (`inventory-told.ts`); its
-    // public name's records, looked at now, which asks the world (`records.ts`);
-    // and a source's guided page and a press on it, for a
-    // browser that cannot reach this machine's own door (`connected.ts`); and
-    // its away view for another machine's tab, a code written as `tade web
-    // pair` writes one and a device signed out (`away-there.ts`) — named
-    // here, by path, so another cannot join them without this line changing.
-    // What keeps them no wider than what already was is who may use them: an
-    // owner, which is the SSH key, on the one door that key reaches, or a
-    // paired phone — every one the person's own — asked what acting asks off
-    // that door (`test/theirs.test.ts`).
-    expect(OWNED.map((route) => `${route.method} ${route.path}`)).toEqual([
-      'POST /api/carry',
-      'POST /api/attach',
-      'POST /api/since',
-      'POST /api/repositories',
-      'POST /api/side',
-      'POST /api/disk',
-      'POST /api/machine',
+describe('the machine’s own table', () => {
+  it('is four routes, at this machine’s own door and a paired device’s, and none of the five jobs', () => {
+    // Tade started again on the code on disk now (`restarted.ts`), the
+    // orchestrator's sign-in driven from the phone (`signing-in.ts`), Settings
+    // › Accounts (`accounts.ts`), and the away view's own devices and codes
+    // (`away-there.ts`) — named here, by path, so another cannot join them
+    // without this line changing. Each is what the page asks; a paired device
+    // is asked what acting asks off this machine's door (`test/theirs.test.ts`).
+    expect(MACHINE.map((route) => `${route.method} ${route.path}`)).toEqual([
       'POST /api/restart',
-      'POST /api/orchestrator/restart',
       'POST /api/orchestrator/sign-in',
       'POST /api/accounts',
-      'POST /api/inventory',
-      'POST /api/document',
-      'POST /api/tool',
-      'POST /api/records',
-      'POST /api/connect',
       'POST /api/away',
     ])
-    for (const route of OWNED) {
+    for (const route of MACHINE) {
       expect(route.here, route.path).toBe(true)
       expect(route.mutates, route.path).toBe(true)
       expect(route.public, route.path).toBeUndefined()
@@ -381,7 +347,7 @@ describe('the connect pages', () => {
       }
     }
     // And no other table has a route that connects anything.
-    for (const route of [...ROUTES, ...ACTS, ...ASKS, ...PUSHES, ...OWNED]) {
+    for (const route of [...ROUTES, ...ACTS, ...ASKS, ...PUSHES, ...MACHINE]) {
       expect(route.connects, route.path).toBeUndefined()
     }
   })

@@ -12,7 +12,6 @@
 
 export * from './budget.ts'
 export * from './calibration.ts'
-export * from './carry-said.ts'
 export * from './chat.ts'
 export * from './conflicts.ts'
 export * from './connect.ts'

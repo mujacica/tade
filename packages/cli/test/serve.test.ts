@@ -244,14 +244,12 @@ it('tells its service manager it is ready once its away view listens, and that i
   expect(said().trim().split('\n')).toEqual([
     `${socket} READY=1 STATUS=holding ${home} with no screen`,
   ])
-  // Ready is reachable: the away view a Mac's link goes to already answers.
+  // Ready is reachable: the away view a phone goes to already answers.
   expect(await answers(port)).toBe(true)
   // And what it reads is answered to a device that is paired.
-  const pairing = tade(['web', 'pair', '--owner', '--json', '--label', 'phone'], home)
-  expect(await pairing.exited).toBe(0)
-  const owner = JSON.parse(pairing.out()) as { cookie: string; host: string }
-  const read = await fetch(`http://${owner.host}/api/snapshot`, {
-    headers: { cookie: owner.cookie },
+  const phone = await paired(home)
+  const read = await fetch(`http://${phone.host}/api/snapshot`, {
+    headers: { cookie: phone.cookie },
   })
   expect(read.status).toBe(200)
   // Said before systemd was told, but over a pipe that need not have delivered it yet.
@@ -330,12 +328,10 @@ it('serves the conversation from before it started, a page at a time, to a paire
   const serving = tade(['serve'], home, { PATH: `${none}:${process.env.PATH ?? ''}` })
   await until('it says what it runs', () => serving.err().includes(`${SERVES}, with no screen.`))
   await until('its away view answers', () => answers(port))
-  const pairing = tade(['web', 'pair', '--owner', '--json', '--label', 'phone'], home)
-  expect(await pairing.exited).toBe(0)
-  const owner = JSON.parse(pairing.out()) as { cookie: string; host: string }
+  const phone = await paired(home)
   const read = async (path: string) => {
-    const got = await fetch(`http://${owner.host}${path}`, {
-      headers: { cookie: owner.cookie, 'sec-fetch-site': 'same-origin' },
+    const got = await fetch(`http://${phone.host}${path}`, {
+      headers: { cookie: phone.cookie, 'sec-fetch-site': 'same-origin' },
     })
     expect(got.status).toBe(200)
     return (await got.json()) as {
@@ -378,10 +374,29 @@ it('serves the conversation from before it started, a page at a time, to a paire
   expect(opened.text).not.toContain('/srv/deep')
   expect(await read('/api/talk/answer/toolu_none')).toMatchObject({ says: 'unrecorded' })
   // And nobody else: no session is no conversation.
-  expect((await fetch(`http://${owner.host}/api/talk/answer/toolu_disk`)).status).toBe(401)
-  const stranger = await fetch(`http://${owner.host}/api/chat?before=z`)
+  expect((await fetch(`http://${phone.host}/api/talk/answer/toolu_disk`)).status).toBe(401)
+  const stranger = await fetch(`http://${phone.host}/api/chat?before=z`)
   expect(stranger.status).toBe(401)
 
   serving.child.kill('SIGTERM')
   expect(await serving.exited).toBe(0)
 }, 120_000)
+
+/**
+ * A phone paired the way a person pairs one: `tade web pair` writes a code,
+ * and the page claims it at the address it printed.
+ */
+async function paired(home: string): Promise<{ cookie: string; host: string }> {
+  const pairing = tade(['web', 'pair', '--json', '--label', 'phone'], home)
+  expect(await pairing.exited).toBe(0)
+  const code = JSON.parse(pairing.out()) as { url: string; host: string }
+  const ticket = new URL(code.url).hash.replace(/^#t=/, '')
+  const claimed = await fetch(`http://${code.host}/api/pair`, {
+    method: 'POST',
+    headers: { origin: `http://${code.host}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ ticket, label: 'phone' }),
+  })
+  expect(claimed.status).toBe(201)
+  const cookie = (claimed.headers.get('set-cookie') ?? '').split(';')[0] ?? ''
+  return { cookie, host: code.host }
+}

@@ -10,7 +10,7 @@ import { MACHINE_ID } from './feed-lines.ts'
 // never by value.
 //
 // **Three places, three depths.** The whole of it, digests and all, is the
-// live answer to an owner's `/api/machine` and the copy kept in Tade's home
+// live look and the copy kept in Tade's home
 // (`0600`, beside the config that holds the keys themselves). The journal is
 // told only `set` or `missing` per item (`inventory_changed`, `inventoryChanges`),
 // because "keys are never in the journal" is easier to keep true when nothing

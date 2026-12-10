@@ -637,20 +637,15 @@ describe('the sentences', () => {
     }
   })
 
-  it('say what a device talking to Tade is, and whose words a machine link carries', () => {
+  it('say what a device talking to Tade is', () => {
     // **The sentence that must never get comfortable**, and the clause that
     // would go first is the one saying what stands against a stranger's words:
     // a closed list of tools, in code. A control that said *Tade is careful
     // with messages from away* would be this sentence with its argument taken
     // out.
-    // **Every paired device is the person's own**, and a machine link's words
-    // are theirs only where they were typed there — the one half that is not
-    // the comfortable one, since that machine's own agents may write them.
+    // **Every paired device is the person's own**, and its words are theirs.
     expect(TALKING_IS_NOT_YOU).toContain('A message from a device you paired is yours')
     expect(TALKING_IS_NOT_YOU).toContain('counts as your own words')
-    expect(TALKING_IS_NOT_YOU).toContain('only where you typed the message at that machine')
-    expect(TALKING_IS_NOT_YOU).toContain('never your own words')
-    expect(TALKING_IS_NOT_YOU).toContain('cannot authorise a setting change')
     // And where it is: the transcript, marked, and the journal under the id.
     expect(TALKING_IS_NOT_YOU).toContain('transcript')
     expect(TALKING_IS_NOT_YOU).toContain('journal under its id')

@@ -1,4 +1,3 @@
-import type { SideAnswer, SideAsk } from '@tade/web'
 import type { FileEntry } from './files.ts'
 import type { ActionsView, Change, Frame, NoteShown, TaskSpent } from './frame.ts'
 import type { Target } from './hits.ts'
@@ -16,18 +15,16 @@ import type { AgentOffers, MenuSubject } from './panels/menu/state.ts'
 import { paneOf, queuedOf, refOf, scheduleOf, there } from './there.ts'
 import type { Drawn } from './ui.ts'
 
-// A project on another machine, drawn by this machine's own views.
+// A project on a linked Tade Server, drawn by this machine's own views.
 //
-// **There is no remote layout.** The machine there answers what its own
-// window would draw the project from (`/api/side`, `@tade/web`'s `side.ts`):
-// its `AgentPane`s, what each spent, its schedules, what changed
+// **There is no remote layout.** The server says what a window would draw the
+// project from: its `AgentPane`s, what each spent, its schedules, what changed
 // in its checkout, its files, its notes, where its work is, and the header of
 // the agent in front of you. Standing in that project, the side and the pane
 // are drawn by `renderSidebar` and `renderMain` exactly as for a project here,
 // out of a state and a frame in which that project *is* the one here
 // (`seenThere`) — so an agent there and an agent here are the same rows, the
-// same header and the same controls, and `test/same-there.test.ts` holds the
-// two frames equal apart from the machine's name.
+// same header and the same controls.
 //
 // **The machine is in the ids of what you press, and nowhere in the drawing.**
 // The drawing is handed that machine's ids as they are there, because they are
@@ -37,8 +34,7 @@ import type { Drawn } from './ui.ts'
 // with `refOf`. What the pointer is on comes back the other way
 // (`hereTarget`), so a row lights under the pointer as one here does.
 //
-// **Everything here was written on another machine.** `@tade/web` reads the
-// answer for its shape; `sideThere` reduces every string in it to text
+// **Everything here was written on another machine**, and is reduced to text
 // (`printable`) before any of it reaches a view.
 
 /** What one project there says of itself, folded for this machine's views. */
@@ -65,148 +61,6 @@ export interface SideThere {
   } | null
   /** What the agent in front has done, as its ACTIONS tab draws it there; null where not asked or not looked at. */
   actions: ActionsView | null
-}
-
-/** What this machine's window has of one project, for the far half of `/api/side` to answer. */
-export interface SideFacts {
-  ask: SideAsk
-  /** The window's state there: its panes. */
-  panes: readonly AgentPane[]
-  looking: boolean
-  spent: Readonly<Record<string, TaskSpent>> | null
-  /** What the side reads of the checkout, as `hereOf` reads it. */
-  here: Pick<Frame, 'files' | 'fileMarks' | 'where' | 'changes' | 'base'>
-  notes: readonly NoteShown[]
-  retired: readonly NoteShown[]
-  schedules: readonly ScheduleView[]
-  agent: SideThere['agent']
-  /** The agent in front's ACTIONS tab, where the ask said it is shown. */
-  actions: ActionsView | null
-}
-
-/** What an older Tade there draws for this machine's requests: there are none. */
-const NO_REQUESTS = {
-  short: 'none',
-  long: 'This machine takes no work from outside.',
-} as const
-
-/** How many of a list go: the wire's own bound, so an answer is never refused for its length. */
-function most<T>(list: readonly T[], at: number): T[] {
-  return list.slice(0, at)
-}
-
-/**
- * The answer, out of what the window has: the project's panes, and the rest as
- * its own frame would hold it for that project. Paths are said as they are on
- * this machine — the route is an owner's — and nothing is looked at here.
- */
-export function sideAnswerOf(facts: SideFacts): SideAnswer {
-  const project = facts.ask.project
-  const panes = most(
-    facts.panes.filter((pane) => pane.project === project),
-    400,
-  )
-  const ids = new Set(panes.map((pane) => pane.task))
-  return {
-    project,
-    looking: facts.looking,
-    panes: panes.map((pane) => ({
-      task: pane.task,
-      project: pane.project,
-      name: pane.name,
-      title: pane.title,
-      ...(pane.intent === undefined ? {} : { intent: pane.intent }),
-      branch: pane.branch,
-      lane: pane.lane,
-      state: pane.state,
-      ...(pane.reason === undefined ? {} : { reason: pane.reason }),
-      waiting: pane.waiting,
-      approval: pane.approval,
-      lanes: pane.lanes.map((lane) => ({ ...lane })),
-      ...(pane.finished === undefined ? {} : { finished: pane.finished }),
-      ...(pane.done === undefined ? {} : { done: pane.done }),
-      ...(pane.by === undefined ? {} : { by: pane.by }),
-      ...(pane.queued === undefined
-        ? {}
-        : {
-            queued:
-              pane.queued === null
-                ? null
-                : {
-                    state: pane.queued.state,
-                    after: [...pane.queued.after],
-                    prompt: pane.queued.prompt,
-                    touches: [...pane.queued.touches],
-                    at: pane.queued.at,
-                    ...(pane.queued.placed === undefined ? {} : { placed: pane.queued.placed }),
-                  },
-          }),
-      ...(pane.waitsOn === undefined ? {} : { waitsOn: [...pane.waitsOn] }),
-      ...(pane.effort === undefined ? {} : { effort: pane.effort }),
-      ...(pane.servers === undefined ? {} : { servers: [...pane.servers] }),
-      ...(pane.conflicts === undefined
-        ? {}
-        : {
-            conflicts: pane.conflicts.map((one) => ({
-              kind: one.kind,
-              with: one.with,
-              files: [...one.files],
-            })),
-          }),
-    })) as SideAnswer['panes'],
-    spent:
-      facts.spent === null
-        ? null
-        : Object.entries(facts.spent)
-            .filter(([task]) => ids.has(task))
-            .map(([task, spent]) => ({ task, ...spent })),
-    changes: facts.here.changes == null ? null : most(facts.here.changes, 2000),
-    base: facts.here.base ?? null,
-    files: facts.here.files == null ? null : most(facts.here.files, 5000),
-    marks: most(
-      Object.entries(facts.here.fileMarks ?? {}).map(([path, mark]) => ({ path, mark })),
-      5000,
-    ),
-    where: facts.here.where ? (facts.here.where as SideAnswer['where']) : null,
-    notes: most(facts.notes, 500) as SideAnswer['notes'],
-    retired: most(facts.retired, 500) as SideAnswer['retired'],
-    schedules: most(
-      facts.schedules.filter((one) => one.project === project),
-      200,
-    ) as SideAnswer['schedules'],
-    // None: this machine takes no work from outside. The fields stay on the
-    // wire for an older Tade reading this answer, which requires them.
-    intake: [],
-    intakeEmpty: NO_REQUESTS,
-    agent:
-      facts.agent === null || !ids.has(facts.agent.task)
-        ? null
-        : {
-            task: facts.agent.task,
-            route: {
-              harness: facts.agent.route.harness,
-              model: facts.agent.route.model,
-              thinking: facts.agent.route.thinking ?? null,
-              provider: facts.agent.route.provider,
-            },
-            vitals: facts.agent.vitals ?? null,
-            offers: facts.agent.offers as NonNullable<SideAnswer['agent']>['offers'],
-          },
-    actions:
-      facts.actions === null || !ids.has(facts.actions.task) || facts.ask.actions !== true
-        ? null
-        : ({
-            ...facts.actions,
-            mine: most(facts.actions.mine, 200),
-            others: most(facts.actions.others, 200),
-            checks: most(facts.actions.checks, 64),
-            // What clicking the review runs is a tool of this machine's: not the asking one's to run.
-            review:
-              facts.actions.review === null
-                ? null
-                : (({ opens: _opens, ...row }) => row)(facts.actions.review),
-          } as SideAnswer['actions']),
-  }
 }
 
 /** The lane a pane there is drawn with: the terminal here that is it, or none yet. */

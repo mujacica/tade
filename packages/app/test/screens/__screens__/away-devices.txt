@@ -2,27 +2,27 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2            +    █│ stripe-v15    agent    shell    actions     +        claude-opus-5 ▾     high ▾     ×   
                              █│─────────────────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15   880k ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
- ▌   wants you to appro│                                                                        │                       
-                       │ ● On — only this Mac can reach it                            port 7654 │                       
-   ⠋ refunds         $0│                                                                        │                       
-     working           │ PAIR A DEVICE                                                New code  │                       
+ ▌ ! stripe-v15   880k tok   █│                                                                                         
+ ▌   wants you to appro╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
                        │                                                                        │                       
- ▸ SMART QUEUE         │ DEVICES  3 paired · 1 connected                                        │                       
- ▸ SCHEDULES           │                                                                        │                       
- ▾ CHANGES  3        vs│  ● iPhone  connected now                                     Sign out  │                       
-  M package.json       │    phone · from your network · paired Fri 11 Sep 09:12 · passkey made  │                       
-  A …/webhooks.test.ts │    Fri 11 Sep 09:13, used Sat 12 Sep 07:30                             │                       
-  M src/webhooks.ts   +│                                                                        │                       
-                       │  ○ studio  not connected                                     Sign out  │                       
- ▾ FILES               │    owner · over SSH · paired Fri 11 Sep 09:40                          │                       
-   ▾ src/              │                                                                        │                       
-       webhooks.test.ts│  ○ kitchen screen  not connected                             Sign out  │                       
-       webhooks.ts     │    from your network · paired Thu 10 Sep 18:02 · reads only: paired in │                       
-   ▸ test/             │    the clear                                                           │                       
-     package.json      │                                                                        │                       
-━   orchestrator     + │ an agent on this machine could pair itself     Disconnect everything   │━━━━━━━━━   ↑     ↓   ━
-                       ╰────────────────────────────────────────────────────────────────────────╯                       
+   ⠋ refunds         $0│ ● On — only this Mac can reach it                            port 7654 │                       
+     working           │                                                                        │                       
+                       │ PAIR A DEVICE                                                New code  │                       
+ ▸ SMART QUEUE         │                                                                        │                       
+ ▸ SCHEDULES           │ DEVICES  2 paired · 1 connected                                        │                       
+ ▾ CHANGES  3        vs│                                                                        │                       
+  M package.json       │  ● iPhone  connected now                                     Sign out  │                       
+  A …/webhooks.test.ts │    phone · from your network · paired Fri 11 Sep 09:12 · passkey made  │                       
+  M src/webhooks.ts   +│    Fri 11 Sep 09:13, used Sat 12 Sep 07:30                             │                       
+                       │                                                                        │                       
+ ▾ FILES               │  ○ kitchen screen  not connected                             Sign out  │                       
+   ▾ src/              │    from your network · paired Thu 10 Sep 18:02 · reads only: paired in │                       
+       webhooks.test.ts│    the clear                                                           │                       
+       webhooks.ts     │                                                                        │                       
+   ▸ test/             │ an agent on this machine could pair itself     Disconnect everything   │                       
+     package.json      ╰────────────────────────────────────────────────────────────────────────╯                       
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                        
                                                                                                                        ▕
                                                                                                                        ▕
                                                                                                                        ▕

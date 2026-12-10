@@ -2,13 +2,15 @@ import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { networkInterfaces } from 'node:os'
 import { AWAY_REQUEST_SAID, publicSocket, routesOf } from '@tade/core'
+import { accountsHere } from './accounts.ts'
 import { carryOut, type Did } from './acted.ts'
 import { type MenuStanding, menuHere } from './agent-menu.ts'
 import { answerHere } from './answering.ts'
 import { carryAsk } from './asked.ts'
 import { assetsDir } from './assets.ts'
+import { awayThereHere } from './away-there.ts'
 import { connectTicketHolds } from './connect-tickets.ts'
-import { ConnectStates, carryConnect, connectHere } from './connected.ts'
+import { ConnectStates, carryConnect } from './connected.ts'
 import {
   appendDevice,
   type Device,
@@ -44,7 +46,7 @@ import { carryFile, pictureHere, type SaidPicture } from './handed.ts'
 import { headersFor } from './headers.ts'
 import { keepingOf } from './installable.ts'
 import { listenAll, listenPublic } from './listeners.ts'
-import { carryOwned, OWNED_DOOR } from './owned.ts'
+import { carryLooking } from './looking.ts'
 import { carryPairing } from './paired.ts'
 import { wantsParts } from './parts.ts'
 import { Passkeys } from './passkeyed.ts'
@@ -55,6 +57,7 @@ import { carryPush } from './pushed.ts'
 import { Receipts } from './receipts.ts'
 import { isServerCode, SETTLE_MS, serverDir, watchFolder } from './reloading.ts'
 import { askingOf, goneSignal, header, pathOf, queryOf, readBody, wentAway } from './request.ts'
+import { restartHere } from './restarted.ts'
 import { type Route, routeFor, routesFor } from './routes.ts'
 import { sentPictureHere, sentPictureWanted } from './sent-picture.ts'
 import {
@@ -75,6 +78,7 @@ import {
 } from './sessions.ts'
 import { followShell } from './shell-follow.ts'
 import { carryShell, shellBefore, shellCursor, shellNamed } from './shells.ts'
+import { signInHere } from './signing-in.ts'
 import { cursorOf } from './stream.ts'
 import { type Listener, type Origin, reachOf, sameHost } from './surface.ts'
 import { isTreeKind, NOTHING, treeWanted } from './trees.ts'
@@ -426,6 +430,9 @@ export function webServer(opts: ServerOptions): WebServer {
     if (moved !== null) res.setHeader('set-cookie', moved)
 
     const at: At = { req, origin: verdict.origin, request }
+    // What a door that reads its own body comes to: its answer, or its refusal.
+    const carried = (said: { body: object } | { refusal: Refusal }) =>
+      'refusal' in said ? answer(res, said.refusal) : json(res, said.body)
     switch (found.route.name) {
       case 'snapshot':
         return json(res, opts.readingFor(reachOf(device)).snapshot())
@@ -456,7 +463,6 @@ export function webServer(opts: ServerOptions): WebServer {
         return jsonText(res, await (read ?? JSON.stringify(noFound('off'))))
       }
       case 'agent work picture': {
-        if (device.owner) return answer(res, refuse('out_of_scope'))
         const wanted = sentPictureWanted(found.params.id ?? '', queryOf(req.url ?? '/'))
         const task = taskIn(found.params)
         return pictured(res, await sentPictureHere(task, wanted, opts.sentPicture, goneSignal(res)))
@@ -472,9 +478,8 @@ export function webServer(opts: ServerOptions): WebServer {
       case 'tree':
         return treeOf(req, res, found.params)
       case 'plain':
-        return plainPage(req, res, device, found.params)
+        return plainPage(req, res, found.params)
       case 'shells':
-        if (device.owner) return answer(res, refuse('out_of_scope'))
         return json(res, {
           shells: opts.shells?.list() ?? [],
           why: opts.shells === undefined ? 'off' : null,
@@ -484,9 +489,8 @@ export function webServer(opts: ServerOptions): WebServer {
       case 'shell stream':
         return shellStream(req, res, device)
       case 'shell lines':
-        return shellLines(req, res, device)
+        return shellLines(req, res)
       case 'voice':
-        if (device.owner) return answer(res, refuse('out_of_scope'))
         return json(res, (await opts.voice?.standing()) ?? NO_VOICE)
       case 'chat':
         return json(
@@ -523,13 +527,16 @@ export function webServer(opts: ServerOptions): WebServer {
         )
       case 'sign out':
         return signOut(res, verdict.origin, device, found.params.id ?? '')
-      case 'connect': {
-        const said = await connectHere(req, {
-          ...connectAt(asking.host ?? ''),
-          home: opts.home,
-        })
-        return 'refusal' in said ? answer(res, said.refusal) : json(res, said.body)
-      }
+      case 'looking':
+        return carried(await carryLooking(req, device, now(), opts.looking))
+      case 'restart':
+        return carried(await restartHere(req, device, opts.restarting))
+      case 'orchestrator sign-in':
+        return carried(await signInHere(req, device, opts.orchestratorSignIn))
+      case 'accounts':
+        return carried(await accountsHere(req, device, opts.accounts))
+      case 'away':
+        return carried(await awayThereHere(req, device.id, opts.awayThere))
       case 'passkey challenge':
       case 'passkey answer': {
         const said = await passkeys.carry(found.route.name, at, device, asking.origin ?? '')
@@ -537,10 +544,6 @@ export function webServer(opts: ServerOptions): WebServer {
       }
       default:
         if (found.route.shells === true) return shellAct(res, device, at)
-        if (OWNED_DOOR.has(found.route.name)) {
-          const said = await carryOwned(found.route.name, req, device, now(), opts, res)
-          return 'refusal' in said ? answer(res, said.refusal) : json(res, said.body)
-        }
         if (found.route.verb !== undefined) return act(res, found.route, device, at)
         if (found.route.says !== undefined) return say(res, found.route.says, device, at)
         if (found.route.notifies !== undefined) {
@@ -668,7 +671,6 @@ export function webServer(opts: ServerOptions): WebServer {
    * with the same end, for a person's device and no machine's (`shell-follow.ts`).
    */
   async function shellStream(req: IncomingMessage, res: Res, device: Device): Promise<void> {
-    if (device.owner) return answer(res, refuse('out_of_scope'))
     const query = queryOf(req.url ?? '/')
     const named = shellNamed(query)
     if (named === null) return answer(res, refuse('malformed'))
@@ -696,8 +698,7 @@ export function webServer(opts: ServerOptions): WebServer {
   }
 
   /** What is further back in one terminal. */
-  async function shellLines(req: IncomingMessage, res: Res, device: Device): Promise<void> {
-    if (device.owner) return answer(res, refuse('out_of_scope'))
+  async function shellLines(req: IncomingMessage, res: Res): Promise<void> {
     const query = queryOf(req.url ?? '/')
     const named = shellNamed(query)
     const before = shellBefore(query)
@@ -751,14 +752,12 @@ export function webServer(opts: ServerOptions): WebServer {
     res.end(picture.bytes)
   }
 
-  /** One plain screen of this machine's (`plain.ts`): a person's device, and no machine's. */
+  /** One plain screen of this machine's (`plain.ts`). */
   async function plainPage(
     req: IncomingMessage,
     res: Res,
-    device: Device,
     { page = '' }: Readonly<Record<string, string>>,
   ): Promise<void> {
-    if (device.owner) return answer(res, refuse('out_of_scope'))
     if (!isPlain(page)) return answer(res, refuse('no_such'))
     const wanted = plainWanted(queryOf(req.url ?? '/'))
     if (wanted === null) return answer(res, refuse('malformed'))
@@ -915,7 +914,6 @@ export function webServer(opts: ServerOptions): WebServer {
       origin: at.origin,
       clear: device.clear,
       device: device.id,
-      owner: device.owner,
       proved: device.passkey?.proved ?? null,
       now: now(),
       request: at.request,

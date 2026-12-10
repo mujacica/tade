@@ -990,10 +990,14 @@ describe('a lan bind', () => {
     const act = await ask(there, '/api/act/park', { method: 'POST', headers: mutation, body: '{}' })
     expect(act.status).toBe(403)
     expect(said(act).error).toBe('locked')
-    // Nor what is the SSH key's: asked what acting is, and paired in the clear.
-    const since = await ask(there, '/api/since', { method: 'POST', headers: mutation, body: '{}' })
-    expect(since.status).toBe(403)
-    expect(said(since).error).toBe('locked')
+    // Nor what is this machine's own: asked what acting is, and paired in the clear.
+    const restart = await ask(there, '/api/restart', {
+      method: 'POST',
+      headers: mutation,
+      body: '{}',
+    })
+    expect(restart.status).toBe(403)
+    expect(said(restart).error).toBe('locked')
   })
 
   it('reads the interfaces at the request, so an address that moved is followed', async () => {

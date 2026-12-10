@@ -13,7 +13,6 @@ import type {
 import type { ExtensionHost, ExtensionWorkbench } from '@tade/extensions-core'
 import type { HarnessModels, HistoryAsk, HistoryPage, ToolAnswer } from '@tade/harnesses-core'
 import type { ServerWhole } from '@tade/mcp-core'
-import type { MakeRemoteLink } from '@tade/remotes-core'
 import type { StatusCollector } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
 import type { Recorder, Transcriber } from '@tade/voice-core'
@@ -391,12 +390,6 @@ export interface AppOptions {
    * runs on, and what it would have sent is what a test asks about.
    */
   pusher?: (signing: Signing) => Pusher
-  /**
-   * How other machines are reached, by the name a remote's link is: the
-   * registry's (`REMOTE_LINKS`) unless given, for the reason `network` is — a
-   * test links to far ends on this machine and never dials anybody's host.
-   */
-  remoteLinks?: Readonly<Record<string, MakeRemoteLink>>
   /**
    * The Tade Servers this machine is linked to, read by whatever speaks
    * `tade/1` (the CLI, over `@tade/protocol`): drawn beside the other

@@ -17,9 +17,9 @@ import { readBody } from './request.ts'
 // and the few keys a sign-in's menu is moved with. When it ends signed in, the
 // orchestrator starts again on it, as `/login` at the machine does.
 //
-// **A paired device's and an owner's, as `/api/orchestrator/restart` is**
-// (`here` in `routes.ts`): typing into a sign-in on this machine is what the
-// SSH key that reaches it may do, and every paired device is the person's own.
+// **A paired device's, as `/api/restart` is** (`here` in `routes.ts`): typing
+// into a sign-in on this machine is what a person at it may do, and every
+// paired device is the person's own.
 // Off this machine's door it is asked a trusted origin and the passkey.
 //
 // **What goes back is never a credential.** The screen is cleaned as an

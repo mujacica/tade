@@ -135,7 +135,7 @@ export interface Talking {
   remoteSaid(text: string, device: string, sent?: Sent): void
   /**
    * The person's own words from their own phone: a `said` line, as what they
-   * type here is. Never called for a machine link's words it did not say were typed.
+   * type here is.
    */
   theirSaid(text: string): void
   /**
@@ -177,7 +177,7 @@ export interface Sent {
 
 /** One device as the record has it now. */
 export interface Paired {
-  /** Whether it is a machine link (`@tade/web`'s `owner.ts`). Absent is not. */
+  /** Whether it is a machine link from before they were gone, which answers nothing. Absent is not. */
   owner?: boolean
 }
 
@@ -195,8 +195,7 @@ export interface Paired {
  * audit needs it — and loses every project and every grant, which leaves a
  * remote arm that reaches nothing but a read its own projection refuses
  * (`seen` throws for it). An owner turn keeps the keyboard's reach only while
- * the record is still the kind of device it was minted for: a machine link
- * while it says owner, a phone while it does not.
+ * the record is still a phone's, never an old machine link's.
  */
 export function narrowed(arm: Arm, paired: (device: string) => Paired | null): Arm {
   if (arm.how === 'local') return arm
@@ -204,13 +203,11 @@ export function narrowed(arm: Arm, paired: (device: string) => Paired | null): A
   const nothing: Arm = { how: 'remote', device: arm.device, projects: [], may: [] }
   if (held === null) return nothing
   if (arm.how === 'remote') return arm
-  return stillOwner(arm, held) ? arm : nothing
+  return stillOwner(held) ? arm : nothing
 }
 
-/** Whether the record still gives an owner turn the keyboard's reach. */
-function stillOwner(arm: Extract<Arm, { how: 'owner' }>, held: Paired): boolean {
-  // A machine link, typed there or not, while the record says owner.
-  if (arm.theirs !== true || arm.typed === true) return held.owner === true
+/** Whether the record still gives an owner turn the keyboard's reach: a phone's, never an old machine link's. */
+function stillOwner(held: Paired): boolean {
   return held.owner !== true
 }
 
@@ -326,8 +323,8 @@ export function webAsking(deps: AskingDeps): WebAsking {
   return {
     unlocked: () => deps.talking(),
 
-    async ask(call: AskCall, from: From, here: boolean): Promise<Outcome> {
-      const arm = armOf(deps, from, here, call.typed === true)
+    async ask(call: AskCall, from: From): Promise<Outcome> {
+      const arm = armOf(deps, from)
       // The window's commands are the window's, never a sentence
       // (`FROM_AWAY`). Answered here, after the arm (a device revoked a second
       // ago is still refused) and before anything is written or handed over,
@@ -370,7 +367,7 @@ export function webAsking(deps: AskingDeps): WebAsking {
       })
       // **The person's own device is them**, so what they typed is a `said`
       // line, written before the turn so a setting it names is named by the
-      // time a tool asks. A machine link's words are only where it said so.
+      // time a tool asks.
       if (arm.how === 'owner' && arm.theirs === true) deps.theirs(call.said)
       await deps.ask(call.said, arm, files)
       const after = deps.seen()
@@ -419,23 +416,12 @@ export function webAsking(deps: AskingDeps): WebAsking {
  * into `LOCAL`, because the one thing that must never happen is a remote
  * request running as the keyboard without a device behind it.
  */
-function armOf(deps: AskingDeps, from: From, here: boolean, typed = false): Arm {
+function armOf(deps: AskingDeps, from: From): Arm {
   const device = pairedNow(deps, from)
-  // **A machine link needs both halves, and neither is the request's word.**
-  // The record says owner (minted only by `tade web pair --owner`, bound to a
-  // loopback host), and the door says this message came in on this machine.
-  // Its words may be another machine's model's, so they are `theirs` only
-  // where that machine says the person typed them (`AskCall.typed`).
-  if (device.owner) {
-    // Bound to a loopback host, an owner session is never answered off this
-    // machine's door; refused rather than given a reach of its own if it were.
-    if (!here) throw new OutOfScope('a machine link is answered on this machine alone')
-    return {
-      how: 'owner',
-      device: device.id,
-      ...(typed ? { theirs: true as const, typed: true as const } : {}),
-    }
-  }
+  // A machine link from before they were gone answers nothing: its session is
+  // no session (`@tade/web`'s `sessionOf`), and this says so again rather than
+  // giving it a reach.
+  if (device.owner) throw new OutOfScope('machine links are gone: this device answers nothing')
   // **Every paired phone is the person's own**, from any door the guard let it
   // through — a public name only with a passkey proved: its reach is the
   // keyboard's and its words are theirs (`Arm`'s owner variant).

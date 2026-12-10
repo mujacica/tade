@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ConfigSchema, LAN_IS_PLAINTEXT_SHORT, LOCAL, startOfToday } from '@tade/core'
-import { mintOwner, readDevices, writeDevices } from '@tade/web'
+import { readDevices, writeDevices } from '@tade/web'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Live } from '../../src/live.ts'
 import { type AppState, initialState, withTasks } from '../../src/model.ts'
@@ -573,20 +573,6 @@ describe('disconnecting', () => {
     expect(news.join(' ')).toContain('2 device(s) disconnected')
     const read = await readDevices(home)
     expect(read.devices.filter((one) => one.revoked === null)).toEqual([])
-  })
-
-  it('leaves a linked machine paired, and says it stays', async () => {
-    // The laptop's link to ipax (`tade remote add`, an owner device) once went
-    // with the phones when Disconnect everything was pressed on ipax.
-    const { away, home, news } = await wiring({ web: { enabled: true } })
-    await away.open()
-    await twoPaired(home)
-    const link = await mintOwner(home, { port: 7654, label: 'laptop', from: '' }, Date.now())
-    await away.reread()
-    await carry(away, 'away-revoke-all')
-    expect(news.join(' ')).toContain('2 device(s) disconnected; 1 machine link(s) stay')
-    const live = (await readDevices(home)).devices.filter((one) => one.revoked === null)
-    expect(live.map((one) => one.id)).toEqual([link.device])
   })
 
   it('disconnects one, by its id, and leaves the others', async () => {

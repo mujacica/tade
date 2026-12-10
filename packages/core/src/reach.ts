@@ -358,8 +358,8 @@ const EXTENSION_SETTING = /^extensions\.([a-z0-9-]+)\.([a-z0-9_]+)$/
 
 /**
  * The keys no declaration reaches: the switch, and a leaf that is a credential
- * or names where one is read from. The same leaf rule `carryOf` keeps a key
- * by, with `env` beside it for `token_env` and `key_env`.
+ * or names where one is read from: a leaf named like a key, or `env` for
+ * `token_env` and `key_env`.
  */
 const NEVER_DECLARED = /^enabled$|(?:^|_)(?:key|token|secret|password|env)$/
 

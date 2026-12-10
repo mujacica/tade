@@ -235,7 +235,9 @@ export function devicesPage(away, mine, told, now) {
               fact('From', one.from),
               fact('Paired', whenSaid(one.pairedAt, now)),
               ...(one.readsOnly === undefined ? [] : [fact('Reads only', one.readsOnly, 'warn')]),
-              ...(one.owner === true ? [fact('Is', 'another machine')] : []),
+              ...(one.owner === true
+                ? [fact('Is', 'an old machine link, which does nothing')]
+                : []),
             ],
             presses:
               one.id === mine

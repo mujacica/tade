@@ -96,14 +96,6 @@ function ipax(over: Partial<AwayView> = {}): AwayView {
         passkeyMade: Date.parse('2026-11-02T08:21:00.000Z'),
         live: true,
       },
-      {
-        id: '00112233445566ee',
-        label: 'studio',
-        from: 'over SSH',
-        owner: true,
-        pairedAt: Date.parse('2026-10-20T10:00:00.000Z'),
-        live: true,
-      },
     ],
     streams: 2,
     agents: DEVICES_SEEN_BY_AGENTS.replace('this machine', 'ipax'),
@@ -209,8 +201,7 @@ export const AWAY_SCREENS: Scenario[] = [
     about:
       'The devices already in, which is the list for answering whether one of them should not ' +
       'be: each with whether it is connected now, what it is, where it paired from and when, ' +
-      'and its passkey — a machine link said as that first, a phone paired in the clear said ' +
-      'to read only. Nothing to tick, because every paired device is the person’s own; Sign ' +
+      'and its passkey — a phone paired in the clear said to read only. Nothing to tick, because every paired device is the person’s own; Sign ' +
       'out on each row and Disconnect everything are grey until pointed at, and the pointer is ' +
       'on the first one’s. No code outstanding, because the panel somebody opens to read their ' +
       'own devices is not the one they opened to add a phone.',
@@ -239,14 +230,6 @@ export const AWAY_SCREENS: Scenario[] = [
               passkey: Date.parse('2026-09-12T07:30:00.000Z'),
               passkeyMade: Date.parse('2026-09-11T09:13:00.000Z'),
               live: true,
-            },
-            {
-              id: '00112233445566bb',
-              label: 'studio',
-              from: 'over SSH',
-              owner: true,
-              pairedAt: Date.parse('2026-09-11T09:40:00.000Z'),
-              live: false,
             },
             {
               id: '00112233445566cc',

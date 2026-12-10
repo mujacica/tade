@@ -42,23 +42,13 @@ describe('the arm, re-checked against the record', () => {
     expect(narrowed(away(), () => ({}))).toEqual(away())
   })
 
-  it('keeps an owner’s reach only while the record still says owner', () => {
-    // The lease can only ever take away: revoked is a remote arm that reaches
-    // nothing, and a record that is no longer a machine link reaches nothing
-    // either — never wider than the keyboard it had.
-    const owner: Arm = { how: 'owner', device: DEVICE }
-    expect(narrowed(owner, () => ({ owner: true }))).toBe(owner)
-    expect(narrowed(owner, () => null)).toEqual(NOTHING)
-    expect(narrowed(owner, () => ({}))).toEqual(NOTHING)
-  })
-
   it('keeps the person’s own phone as them while it is paired, and nothing once revoked', () => {
     // Revoking is the safety net and it is instant: a device disconnected
     // mid-turn reaches nothing from the next call on.
     const yours: Arm = { how: 'owner', device: DEVICE, theirs: true }
     expect(narrowed(yours, () => ({}))).toBe(yours)
     expect(narrowed(yours, () => null)).toEqual(NOTHING)
-    // A machine link is still a link: its words are not theirs.
+    // An old machine link reaches nothing: machine links are gone.
     expect(narrowed(yours, () => ({ owner: true }))).toEqual(NOTHING)
   })
 })
@@ -132,61 +122,6 @@ describe('what is handed over, and what it writes down', () => {
   })
 })
 
-describe('an owner device’s arm, built at the turn', () => {
-  // Both halves, and neither is the request's word: the record says owner, and
-  // the door says the message came in on this machine.
-  const record = (owner: boolean): Device => ({
-    id: DEVICE,
-    label: 'mac',
-    digest: 'a'.repeat(64),
-    host: 'localhost:7654',
-    csrf: 'x'.repeat(43),
-    until: Date.now() + 86_400_000,
-    pairedAt: Date.now(),
-    clear: false,
-    from: '',
-    revoked: null,
-    owner,
-    passkey: null,
-  })
-
-  async function armedFor(owner: boolean, here: boolean): Promise<Arm[]> {
-    const armed: Arm[] = []
-    const asking = webAsking({
-      talking: () => true,
-      devices: () => [record(owner)],
-      seen: () => ({ busy: false, whose: '' }),
-      ask: async (_said, arm) => {
-        armed.push(arm)
-      },
-      stop: async () => false,
-      said: () => {},
-      theirs: () => {},
-      now: () => Date.now(),
-    })
-    await asking.ask(
-      { was: chatRev({ busy: false }), said: 'hello' },
-      { how: 'remote', device: DEVICE },
-      here,
-    )
-    return armed
-  }
-
-  it('is the owner arm where the record says owner and the door says here', async () => {
-    expect(await armedFor(true, true)).toEqual([{ how: 'owner', device: DEVICE }])
-  })
-
-  it('is refused off this machine’s door, which an owner session is never answered on', async () => {
-    await expect(armedFor(true, false)).rejects.toThrow(/this machine alone/)
-  })
-
-  it('is the person’s own arm where the record is a phone, on any door', async () => {
-    const theirs = { how: 'owner', device: DEVICE, theirs: true }
-    expect(await armedFor(false, true)).toEqual([theirs])
-    expect(await armedFor(false, false)).toEqual([theirs])
-  })
-})
-
 describe('the person’s own device, built at the turn', () => {
   // Every paired phone is the person: the keyboard's reach from any door the
   // guard let it through, and what they typed kept as their own words.
@@ -206,7 +141,7 @@ describe('the person’s own device, built at the turn', () => {
     ...over,
   })
 
-  async function asked(one: Device, here: boolean) {
+  async function asked(one: Device) {
     const armed: Arm[] = []
     const theirs: string[] = []
     const asking = webAsking({
@@ -224,26 +159,23 @@ describe('the person’s own device, built at the turn', () => {
     await asking.ask(
       { was: chatRev({ busy: false }), said: 'turn the commit judge on' },
       { how: 'remote', device: DEVICE },
-      here,
     )
     return { armed, theirs }
   }
 
   it('is the keyboard’s reach from a public name, and its words are theirs', async () => {
-    const { armed, theirs } = await asked(device(), false)
+    const { armed, theirs } = await asked(device())
     expect(armed).toEqual([{ how: 'owner', device: DEVICE, theirs: true }])
     expect(theirs).toEqual(['turn the commit judge on'])
   })
 
   it('is refused at once once revoked', async () => {
-    await expect(asked(device({ revoked: 'revoked at the machine' }), false)).rejects.toThrow(
-      /not paired/,
-    )
+    await expect(asked(device({ revoked: 'revoked at the machine' }))).rejects.toThrow(/not paired/)
   })
 
-  it('never makes a machine link’s words theirs', async () => {
-    const { armed, theirs } = await asked(device({ owner: true, host: 'localhost:7654' }), true)
-    expect(armed).toEqual([{ how: 'owner', device: DEVICE }])
-    expect(theirs).toEqual([])
+  it('gives an old machine link nothing: machine links are gone', async () => {
+    await expect(asked(device({ owner: true, host: 'localhost:7654' }))).rejects.toThrow(
+      /machine links are gone/,
+    )
   })
 })

@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { From, Outcome, ParkCall, WebActing } from '../src/acting.ts'
 import { BOUNDS, projectRev, taskRev } from '../src/acting.ts'
 import { clockRev, queueRev } from '../src/desk.ts'
-import { ACTS, CONNECTS, OWNED, ROUTES, routeFor, routesFor } from '../src/routes.ts'
+import {
+  ACTS,
+  CONNECTS,
+  MACHINE as MACHINE_ROUTES,
+  ROUTES,
+  routeFor,
+  routesFor,
+} from '../src/routes.ts'
 import {
   ACCOUNT,
   ADD,
@@ -646,7 +653,7 @@ describe('the Desk\u2019s verbs', () => {
       { thread: '', words: 'PRRT_x' },
     ]
     expect(new Set(all.map(bound)).size).toBe(all.length)
-    expect(COMMENT).toMatchObject({ person: true, proof: 'public' })
+    expect(COMMENT).toMatchObject({ proof: 'public' })
   })
 
   it('decides about a document of that project, by a word and never a path', () => {
@@ -773,9 +780,13 @@ describe('the route table', () => {
     // **Read-only enforced by absence, and this is the assertion of it.** Not
     // "the route refuses", which a bug can get past — there is no route, so a
     // crafted call is the `404` of a path nobody built.
-    // The owner's carry is in every table and is no acting route (`OWNED`),
-    // and nor is connecting a source, this machine's alone (`CONNECTS`).
-    expect(routesFor({ ...BASE, acting: false })).toEqual([...ROUTES, ...OWNED, ...CONNECTS])
+    // The machine's own routes are in every table and none is an acting route
+    // (`MACHINE`), and nor is connecting a source, this machine's alone (`CONNECTS`).
+    expect(routesFor({ ...BASE, acting: false })).toEqual([
+      ...ROUTES,
+      ...MACHINE_ROUTES,
+      ...CONNECTS,
+    ])
     expect(routeFor('POST', '/api/act/park', routesFor({ ...BASE, acting: false }))).toBeNull()
     expect(routeFor('POST', '/api/act/park', routesFor({ ...BASE, acting: true }))).not.toBeNull()
   })

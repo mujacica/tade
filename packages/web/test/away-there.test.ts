@@ -6,15 +6,13 @@ import {
   type AwayAsk,
   awayFor,
 } from '../src/away-there.ts'
-import { mintOwner } from '../src/owner.ts'
 import { CSRF_HEADER } from '../src/request.ts'
 import type { ServerOptions } from '../src/serving.ts'
-import { ask, closeAll, type Running, start } from './harness.ts'
+import { ask, closeAll, pair, type Running, start } from './harness.ts'
 
-// This machine's away view, for a tab of another machine's AWAY VIEW panel
-// (`away-there.ts`): an owner's route at this machine's own door, answering a
-// look or one of three presses — and nothing else, in the shape another
-// machine reads, bounded for it. What each press does here is the window's
+// This machine's away view, for the page's own AWAY screen (`away-there.ts`):
+// a paired device's route, answering a look or one of three presses — and
+// nothing else, in the shape the page reads, bounded for it. What each press does here is the window's
 // half (`packages/app/test/wire/web-away-there.test.ts`).
 
 afterEach(closeAll)
@@ -44,18 +42,17 @@ const ANSWER: AwayAnswer = {
   cannot: null,
 }
 
-async function owner(one: Running) {
-  const port = Number(one.host.split(':')[1])
-  return mintOwner(one.home, { port, label: 'mac', from: '' }, Date.now())
+/** A paired phone: every one is the person's own. */
+function owner(one: Running) {
+  return pair(one, { label: 'mine' })
 }
 
 function asOwner(one: Running, made: Awaited<ReturnType<typeof owner>>, body: unknown) {
   return ask(one, '/api/away', {
     method: 'POST',
     headers: {
-      host: made.host,
-      origin: `http://${made.host}`,
-      cookie: `tade_away=${made.cookie}`,
+      origin: one.origin,
+      cookie: made.cookie,
       'content-type': 'application/json',
       [CSRF_HEADER]: made.csrf,
     },
@@ -67,8 +64,8 @@ async function away(half: ServerOptions['awayThere']) {
   return start({}, { owned: { awayThere: half } })
 }
 
-describe('this machine’s away view, for another machine’s tab', () => {
-  it('answers a look and each press with the device that asked, in the shape another machine reads', async () => {
+describe('this machine’s away view, for the page', () => {
+  it('answers a look and each press with the device that asked, in the shape the page reads', async () => {
     const asked: Array<{ asked: AwayAsk; device: string }> = []
     const one = await away(async (what, device) => {
       asked.push({ asked: what, device })
@@ -116,7 +113,7 @@ describe('this machine’s away view, for another machine’s tab', () => {
     expect(said.status).toBe(404)
   })
 
-  it('cuts what it answers to what another machine reads, rather than refusing the whole', () => {
+  it('cuts what it answers to what the page reads, rather than refusing the whole', () => {
     const long = 'x'.repeat(5000)
     const many = Array.from({ length: AWAY_DEVICES_MOST + 6 }, (_, at) => ({
       ...(ANSWER.devices[0] as AwayAnswer['devices'][number]),

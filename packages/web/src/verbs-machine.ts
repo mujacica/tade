@@ -179,7 +179,6 @@ function verb<T extends { was: string; key: string; rev: number }>(
     needs,
     about,
     on: 'machine',
-    person: true,
     read(sent): Reading {
       const got = body.safeParse(sent)
       if (!got.success) return { ok: false }
@@ -369,7 +368,6 @@ function onProject<T extends { project: string; was: string; key: string; rev: n
     needs: 'agents',
     about,
     on: 'project',
-    person: true,
     read(sent): Reading {
       const got = body.safeParse(sent)
       if (!got.success) return { ok: false }

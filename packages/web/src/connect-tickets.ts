@@ -15,10 +15,8 @@ import { ticketValue } from './tickets.ts'
 // and replace an App, a signing secret or a token with its own. What a session
 // would have proved is that the press is the person's, and the door does not
 // prove it. A ticket does: it is printed by `tade web connect`, minted by the
-// window's Open or Copy on Settings › Intake, or asked for by another machine
-// of the person's over its owner session (`/api/connect`, which `tade remote
-// connect` there carries on every press), so whoever holds one is running as
-// you or holds your SSH key — the reach that can already edit `config.yaml`.
+// window's Open or Copy on Settings › Intake, so whoever holds one is running
+// as you — the reach that can already edit `config.yaml`.
 //
 // What keeps it the same size of thing as a pairing code (`pending.ts`):
 //

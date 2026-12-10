@@ -25,7 +25,6 @@
     "@tade/node": "workspace:*",
     "@tade/orchestrator": "workspace:*",
     "@tade/protocol": "workspace:*",
-    "@tade/remotes-core": "workspace:*",
     "@tade/server": "workspace:*",
     "@tade/status": "workspace:*",
     "@tade/telemetry": "workspace:*",

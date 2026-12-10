@@ -10,8 +10,7 @@ import { readBody } from './request.ts'
 //
 // ## The decision, and why it is this narrow
 //
-// `presence.ts` counts an owner only, and its reason stands: a phone's session
-// saying "the person is here" would be a copied session able to silence every
+// A phone's session saying "the person is here" would be a copied session able to silence every
 // notification this machine sends, to every device, for as long as it kept
 // saying so. Yet a phone with the page open in front of somebody still
 // has to count. Both are true at once only if what a phone says is **about that
@@ -34,7 +33,7 @@ import { readBody } from './request.ts'
 //    there is nothing there to quiet.
 // 3. **It never holds, starts or skips work, and it is never "the person is
 //    here".** "Nobody is here", said to the orchestrator, is read from the
-//    keyboards — this window's and an owner's link (`nobodyHere`) — because a
+//    keyboard — this window's (`nobodyHere`) — because a
 //    page somebody glanced at on a train is not somebody the orchestrator can
 //    put a question to.
 // 4. **It is held and never written down.** A line a minute per phone would be

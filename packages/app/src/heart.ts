@@ -1,7 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { type Arming, loadConfig, printable, type TadeEvent, titlesOf } from '@tade/core'
 import { machineWatch } from '@tade/extension-resources'
-import type { OrchestratorStanding } from '@tade/web'
 import {
   type FaceCapabilities,
   type FaceOwn,
@@ -468,11 +467,6 @@ export class Heart {
   readonly sync: ProjectSync
   /** What this machine has, and what each of the person's others said it has (`inventory.ts`). */
   readonly inventory: Inventories
-  /** How the orchestrator here came up, for the machine that reloads every machine. */
-  private thinking: { state: OrchestratorStanding['state']; said: string | null } = {
-    state: 'starting',
-    said: null,
-  }
   /**
    * What was said to the orchestrator before what the conversation holds, read
    * back out of its record: by a face scrolled to the top, and by a page on a
@@ -594,8 +588,6 @@ export class Heart {
     this.ownCode = new OwnCode(this.opts.checkout ?? null)
     this.away = new Away(this.wire, {
       host: () => this.hereFigures.now(),
-      inventory: this.inventory,
-      standing: () => this.standing(),
       earlier: () => this.earlier.more(),
       theirs: () => this.earlier.said(),
       ...face.away,
@@ -620,11 +612,9 @@ export class Heart {
         menus: () => agentMenuDoors(this.wire, this.agents),
       },
       doorbell: { wake: (id, item) => this.schedules.wake(id, item) },
-      // One project as this window draws it, for another of the person's machines.
-      side: { schedules: () => this.schedules.views() },
-      // A sign-in made here from another machine's `/login`, once any turn is over.
+      // A sign-in made from the person's own phone's `/login`, once any turn is over.
       restartOrchestrator: () => this.orchestrator.moveAccount(true),
-      // Every machine's accounts, from the phone and another machine's Settings.
+      // This machine's accounts, from the phone.
       accounts: this.accounts,
     })
     this.servers = serversFor(this.wire, face.servers)
@@ -993,18 +983,6 @@ export class Heart {
     return this.inventory.tools()
   }
 
-  /** How the orchestrator here stands: what the machine that reloads every machine reads. */
-  standing(): OrchestratorStanding {
-    const { state, said } = this.thinking
-    return {
-      state,
-      said: said === null ? null : printable(said).slice(0, 600),
-      shares: false,
-      joined: null,
-      model: this.wire.opts.config.orchestrator.model || null,
-    }
-  }
-
   /**
    * What the orchestrator's update and reload tools do with no screen (`tade
    * serve`): what is installed and current is read, and Tade is started again
@@ -1039,7 +1017,6 @@ export class Heart {
    */
   attachThinker(thinker: Thinker): void {
     this.orchestrator.attach(thinker)
-    this.thinking = { state: 'up', said: null }
     // Where nothing draws, nobody will say the next thing that would carry
     // what came for it while it was starting: that is told now, once. A window
     // has somebody at it, and what waits goes with their next words.
@@ -1060,7 +1037,6 @@ export class Heart {
 
   /** The orchestrator could not be started, said where somebody would have waited for it. */
   thinkerFailed(reason: string): void {
-    this.thinking = { state: 'failed', said: reason }
     this.orchestrator.failed(reason)
   }
 

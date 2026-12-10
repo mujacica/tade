@@ -677,8 +677,9 @@ export const EventType = z.enum([
    */
   'remote_carried',
   /**
-   * Another machine's Tade carried a persona or a published template here as
-   * an owner (`carried.ts`): which, its content hash, the device and what that
+   * Another machine's Tade carried a persona or a published template here
+   * (machine links are gone; the type stays so old lines read): which, its
+   * content hash, the device and what that
    * machine calls itself. A carried *setting* is a `config_changed` line like
    * any other, with `carried` on it; this is the files' half, and the hash is
    * what tells a file somebody here edited since from the one carried.
@@ -686,7 +687,8 @@ export const EventType = z.enum([
   'carried_in',
   /**
    * A setting both this machine and another had changed without seeing the
-   * other's, settled by a carry (`settle`, `carry.ts`): the path, the machine
+   * other's, settled by a carry (machine links are gone; the type stays so
+   * old lines read): the path, the machine
    * it was settled with (`with`), and whose value stood and whose lost, each
    * as the value, the machine and its stamp. Written on both machines, said
    * once on each — a change that was quietly replaced is the one somebody
@@ -745,7 +747,10 @@ export const EventType = z.enum([
    * look; a wait for somebody mid-commit or a checks run is never a line.
    */
   'project_sync_held',
-  /** Counted present here through an owner's link (`device`): the cursor `since.ts` folds from. */
+  /**
+   * Counted present here through an owner's link (`device`): written no more,
+   * since machines stopped linking to each other, and kept so old journals read.
+   */
   'person_present',
   /**
    * One of the person's machines changed state, as this one saw it — written

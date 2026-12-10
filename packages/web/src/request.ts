@@ -136,8 +136,9 @@ export type Read = { read: true; body: unknown } | { read: false; refusal: Refus
 
 /**
  * The body, or why there is not one. Bounded as it arrives, not as declared:
- * by `BODY_MAX`, or by `most` for the one route that carries a whole file
- * (`DISK_BODY_MAX`), read only once the device asking is known.
+ * by `BODY_MAX`, or by `most` for a route that carries a whole file or a
+ * recording (`FILE_BODY_MAX`, `VOICE_BODY_MAX`), read only once the device
+ * asking is known.
  */
 export async function readBody(req: IncomingMessage, most = BODY_MAX): Promise<Read> {
   const declared = header(req, 'content-length')

@@ -194,8 +194,8 @@ describe('the socket Caddy connects to', () => {
 })
 
 describe('a paired phone at the public name', () => {
-  // What only the SSH key's session was answered on this machine's door alone,
-  // a paired phone — every one the person's own — is answered here too, and
+  // What is answered on this machine's door alone to anybody else, a paired
+  // phone — every one the person's own — is answered here too, and
   // nobody without a session meets anything but the `404` of a path nobody
   // built. `theirs.test.ts` has the guard's cross-product.
   async function upWith(heard: string[]): Promise<{ one: Running; socket: string }> {
@@ -204,7 +204,14 @@ describe('a paired phone at the public name', () => {
       { publicName: NAME, trustedHosts: [NAME] },
       {
         publicSocket: socket,
-        present: (device) => heard.push(device),
+        owned: {
+          restarting: {
+            standing: () => ({ stops: 0 }),
+            restart: (device) => {
+              heard.push(device)
+            },
+          },
+        },
         connecting: connectingHalf(heard),
       },
     )
@@ -234,15 +241,15 @@ describe('a paired phone at the public name', () => {
       body: JSON.stringify(body),
     })
 
-  itSetgid('says the person is at a screen of theirs, where nobody is a 404', async () => {
+  itSetgid('starts Tade again on its press, where nobody is a 404', async () => {
     const heard: string[] = []
     const { one, socket } = await upWith(heard)
     const mine = await phone(one, socket, '203.0.113.7')
     const nobody = { cookie: '', csrf: '' }
-    const said = await post(socket, mine, '/api/presence', { ago: 0 })
+    const said = await post(socket, mine, '/api/restart', { stops: 0 })
     expect(said.status, said.text).toBe(200)
     expect(heard).toEqual([mine.device])
-    expect((await post(socket, nobody, '/api/presence', { ago: 0 })).status).toBe(404)
+    expect((await post(socket, nobody, '/api/restart', { stops: 0 })).status).toBe(404)
     expect(heard).toEqual([mine.device])
   })
 

@@ -197,8 +197,8 @@ export function deviceViews(facts: PanelFacts, machine: string = MACHINE): AwayD
     .map((one) => ({
       id: one.id,
       label: one.label,
-      // An owner came in over SSH by definition (`@tade/web`'s `owner.ts`);
-      // the address it was minted from is a shell's, not a place to name.
+      // An old machine link was minted over SSH; the address it was minted
+      // from is a shell's, not a place to name.
       from: one.owner ? 'over SSH' : whereFrom(one.from, one.host, machine),
       owner: one.owner,
       ...(one.passkey === null ? {} : { passkey: one.passkey.proved, passkeyMade: one.passkey.at }),

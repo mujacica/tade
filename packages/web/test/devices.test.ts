@@ -13,8 +13,7 @@ import {
   revokeAll,
   writeDevices,
 } from '../src/devices.ts'
-import { mintOwner } from '../src/owner.ts'
-import { mint, SESSION_MS } from '../src/sessions.ts'
+import { mint, SESSION_MS, sessionOf } from '../src/sessions.ts'
 import { DEVICES_AND_AGENTS, DEVICES_SEEN_BY_AGENTS } from '../src/surface.ts'
 
 const NOW = Date.parse('2026-10-08T12:00:00Z')
@@ -443,9 +442,8 @@ describe('disconnect everything', () => {
     const a = pairedLine()
     const b = pairedLine()
     await writeDevices(at, [a, b] as never)
-    const { gone, kept } = await revokeAll(at, new Date(NOW + 1))
+    const { gone } = await revokeAll(at, new Date(NOW + 1))
     expect(gone.sort()).toEqual([a.device, b.device].sort())
-    expect(kept).toBe(0)
     const after = await readDevices(at)
     expect(after.devices.every((one) => one.revoked === 'everything disconnected')).toBe(true)
   })
@@ -454,38 +452,43 @@ describe('disconnect everything', () => {
     const at = await home()
     await writeDevices(at, [pairedLine()] as never)
     await revokeAll(at, new Date(NOW + 1))
-    expect(await revokeAll(at, new Date(NOW + 2))).toEqual({ gone: [], kept: 0 })
+    expect(await revokeAll(at, new Date(NOW + 2))).toEqual({ gone: [] })
     expect((await readFile(devicesPath(at), 'utf8')).trim().split('\n')).toHaveLength(2)
   })
 
-  it('leaves a linked machine paired, and says how many it disconnected and that links stay', async () => {
-    // Pressed on ipax, it once revoked the laptop's link too: `tade remote add`
-    // pairs a machine as an owner device (`mintOwner`), and Disconnect
-    // everything is about phones and browsers away from here, never about
-    // another of the person's machines driving this one.
+  it('ends an old machine link too, and says how many', async () => {
+    // Machine links are gone, so one still listed is a device like any other
+    // to Disconnect everything: nothing is kept back from it.
     const at = await home()
     const phone = pairedLine()
-    const browser = pairedLine({ label: 'Firefox' })
-    await writeDevices(at, [phone, browser] as never)
-    const link = await mintOwner(at, { port: 7654, label: 'laptop', from: '' }, NOW)
+    const link = pairedLine({ label: 'laptop', host: 'localhost:7654', owner: true })
+    await writeDevices(at, [phone, link] as never)
     const done = await revokeAll(at, new Date(NOW + 1))
-    expect(done.gone.sort()).toEqual([phone.device, browser.device].sort())
-    expect(done.kept).toBe(1)
-    const after = await readDevices(at)
-    const linked = after.devices.find((one) => one.id === link.device)
-    expect(linked).toMatchObject({ owner: true, revoked: null, label: 'laptop' })
-    expect(after.devices.filter((one) => !one.owner).map((one) => one.revoked)).toEqual([
-      'everything disconnected',
-      'everything disconnected',
-    ])
-    expect(disconnectedSaid(done)).toBe(
-      '2 device(s) disconnected; 1 machine link(s) stay — `tade web revoke <id>` ends one',
-    )
-    // Pressed again, it has nothing left to end, and says the link is still there.
-    const again = await revokeAll(at, new Date(NOW + 2))
-    expect(again).toEqual({ gone: [], kept: 1 })
-    expect(disconnectedSaid(again)).toMatch(/^no phone or browser was paired; 1 machine link/)
-    expect(disconnectedSaid({ gone: [], kept: 0 })).toBe('no device was paired')
+    expect(done.gone.sort()).toEqual([phone.device, link.device].sort())
+    expect(disconnectedSaid(done)).toBe('2 device(s) disconnected')
+    expect(disconnectedSaid({ gone: [] })).toBe('no device was paired')
+  })
+})
+
+describe('an old machine link', () => {
+  it('is still read, listed and never in the clear, and its session is no session', () => {
+    // What `tade web pair --owner` wrote, before machine links were gone.
+    const minted = mint()
+    const line = pairedLine({
+      device: minted.device,
+      digest: minted.digest,
+      host: 'localhost:7654',
+      from: '',
+      owner: true,
+    })
+    const { devices, skipped } = devicesIn(`${JSON.stringify(line)}\n`)
+    expect(skipped).toBe(0)
+    expect(devices[0]).toMatchObject({ id: minted.device, owner: true, clear: false })
+    const cookie = `tade_away=${minted.cookie}`
+    expect(sessionOf(cookie, devices, 'localhost:7654', NOW)).toBeNull()
+    // The same line without `owner` is a session: it is the mark that ends it.
+    const { devices: plain } = devicesIn(`${JSON.stringify({ ...line, owner: undefined })}\n`)
+    expect(sessionOf(cookie, plain, 'localhost:7654', NOW)).not.toBeNull()
   })
 })
 

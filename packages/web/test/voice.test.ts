@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { WebAsking } from '../src/asking.ts'
-import { mintOwner } from '../src/owner.ts'
 import { clipLength, VOICE_BODY_MAX, VOICE_MS, VOICE_RATE, type WebVoice } from '../src/voice.ts'
-import { ask, closeAll, pair, type Running, said, start } from './harness.ts'
+import { ask, closeAll, oldMachineLink, pair, type Running, said, start } from './harness.ts'
 
 // Something said out loud on the Desk: heard by the machine, handed back to be
 // read, and never sent, kept or written down by this door.
@@ -125,7 +124,7 @@ describe('something said on a page', () => {
     expect(made.heard).toEqual([])
   })
 
-  it('is refused with talking off, from elsewhere, without a session, and to a machine', async () => {
+  it('is refused with talking off, from elsewhere, without a session, and to an old machine link', async () => {
     const off = await ready(window_(), false)
     expect((await post(off.one, off.paired, clip(wav(1)))).status).toBe(404)
     const now = await ready(window_(false))
@@ -135,15 +134,13 @@ describe('something said on a page', () => {
     expect((await post(one, paired, body, { origin: 'http://evil.example' })).status).toBe(403)
     expect((await post(one, paired, body, { 'x-tade-csrf': 'no' })).status).toBe(403)
     expect((await post(one, paired, body, { cookie: '' })).status).toBe(401)
-    const port = Number(one.host.split(':')[1])
-    const owner = await mintOwner(one.home, { port, label: 'mac', from: '' }, Date.now())
-    const machine = { host: owner.host, cookie: `tade_away=${owner.cookie}` }
-    const answer = await post(one, { cookie: '', csrf: owner.csrf }, body, {
-      ...machine,
-      origin: `http://${owner.host}`,
+    const link = await oldMachineLink(one)
+    const answer = await post(one, { cookie: '', csrf: link.csrf }, body, {
+      ...link.headers,
+      origin: `http://${link.headers.host}`,
     })
-    expect(answer.status).toBe(403)
-    expect((await ask(one, '/api/voice', { headers: machine })).status).toBe(403)
+    expect(answer.status).toBe(401)
+    expect((await ask(one, '/api/voice', { headers: link.headers })).status).toBe(401)
     expect(made.heard).toEqual([])
   })
 

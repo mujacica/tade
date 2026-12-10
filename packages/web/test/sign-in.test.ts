@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { isLogin, linkOf, SIGN_IN_PATH, signInSaid, signInSheet } from '../src/assets/sign-in.js'
 import { CSRF_HEADER } from '../src/request.ts'
-import { OWNED } from '../src/routes.ts'
+import { MACHINE } from '../src/routes.ts'
 import { type SignInStanding, signInLink, type WebSigningIn } from '../src/signing-in.ts'
 import { ask, closeAll, pair, type Running, start } from './harness.ts'
 
 // `/login` carried out from the person's own phone (`signing-in.ts`): the
 // orchestrator's sign-in run on the machine and driven from the page — a
-// paired phone's and an owner's, one
+// paired phone's, one
 // of five things asked and nothing else, and the page's sheet that asks them.
 
 afterEach(closeAll)
@@ -101,7 +101,7 @@ describe('the orchestrator’s sign-in, asked from the person’s own phone', ()
     expect(signing.calls).toEqual([])
     const none = await start()
     expect((await post(none, await theirs(none), { do: 'look' })).status).toBe(404)
-    expect(OWNED.find((route) => route.name === 'orchestrator sign-in')).toMatchObject({
+    expect(MACHINE.find((route) => route.name === 'orchestrator sign-in')).toMatchObject({
       method: 'POST',
       path: SIGN_IN_PATH,
       here: true,

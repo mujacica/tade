@@ -101,7 +101,7 @@ export const COLLECTIONS = [
   // a row of them (the page's workflows screen went with 053ea9c4, and
   // `machine-there.ts` never read them), so nothing builds them any more. The
   // key stays because an older Tade refuses a snapshot that lacks any of its
-  // collections (`readSnapshot` in `@tade/remotes-core`), and an empty list is
+  // collections (`readSnapshot`, in the machine links that are gone), and an empty list is
   // what it already reads as "none".
   'workflows',
 ] as const
@@ -987,7 +987,7 @@ export const KEYED: { [C in Collection]: (row: Rows[C]) => string } = {
   // its id is the name they name and nothing derived from its members.
   runs: (row) => row.run,
   // Nothing to key: no row is ever held, an older Tade's included
-  // (`applyDelta`, and `readSnapshot` in `@tade/remotes-core`, drop them).
+  // (`applyDelta`, and an older Tade's `readSnapshot`, drop them).
   workflows: () => '',
 }
 

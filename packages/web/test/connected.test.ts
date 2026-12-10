@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { PAGE_CSP } from '../src/connect-page.ts'
 import { CONNECT_TICKET_MS, mintConnectTicket } from '../src/connect-tickets.ts'
 import {
-  ConnectAnswerSchema,
   type ConnectReturn,
   ConnectStates,
   type ConnectWant,
@@ -11,7 +10,6 @@ import {
   STATES_HELD,
   type WebConnecting,
 } from '../src/connected.ts'
-import { mintOwner } from '../src/owner.ts'
 import { CSRF_HEADER } from '../src/request.ts'
 import { type Answer, ask, closeAll, pair, type Running, start } from './harness.ts'
 
@@ -378,92 +376,6 @@ describe('where GitHub sends the browser back', () => {
     expect(done.status).toBe(200)
     expect(done.text).toContain('Installed')
     expect(asked.installed).toBe(1)
-  })
-})
-
-describe('an owner asking from another machine', () => {
-  async function asOwner(one: Running, body: unknown) {
-    const port = Number(one.host.split(':')[1])
-    const made = await mintOwner(one.home, { port, label: 'mac', from: '' }, Date.now())
-    return ask(one, '/api/connect', {
-      method: 'POST',
-      headers: {
-        host: made.host,
-        origin: `http://${made.host}`,
-        cookie: `tade_away=${made.cookie}`,
-        'content-type': 'application/json',
-        [CSRF_HEADER]: made.csrf,
-      },
-      body: JSON.stringify(body),
-    })
-  }
-
-  it('reads the page as it stands, in the shape another machine reads', async () => {
-    const { half } = connecting()
-    const one = await start({ publicName: 'tade.example.com' }, { connecting: half })
-    const answer = await asOwner(one, { source: 'github' })
-    expect(answer.status).toBe(200)
-    const read = ConnectAnswerSchema.parse(JSON.parse(answer.text))
-    expect(read.page.steps.map((step) => step.id)).toEqual(['make', 'install'])
-    expect(read.form).toBeNull()
-  })
-
-  it('presses for a browser elsewhere only where GitHub can send it back here, to the public name', async () => {
-    const { half, asked } = connecting()
-    const one = await start({ publicName: 'tade.example.com' }, { connecting: half })
-    const answer = ConnectAnswerSchema.parse(
-      JSON.parse((await asOwner(one, { source: 'github', press: 'make' })).text),
-    )
-    expect(answer.form?.url).toContain('github.com/settings/apps/new')
-    expect(asked.wants[0]?.made).toBe('https://tade.example.com/connect/github/made')
-    // Minted for the public name, so this door cannot answer it.
-    const state = asked.wants[0]?.state ?? ''
-    expect((await back(one, `/connect/github/made?code=c&state=${state}`)).status).toBe(404)
-  })
-
-  it('says why it cannot where this machine has no public name', async () => {
-    const { half, asked } = connecting()
-    const one = await start({}, { connecting: half })
-    const answer = ConnectAnswerSchema.parse(
-      JSON.parse((await asOwner(one, { source: 'github', press: 'make' })).text),
-    )
-    expect(answer.form).toBeNull()
-    expect(answer.cannot).toContain('no public name')
-    // And the way in that is this machine's own, not a forward written by hand.
-    expect(answer.cannot).toContain('open /connect on it with `tade web connect` there')
-    expect(asked.wants).toEqual([])
-  })
-
-  it('hands an owner a ticket this machine’s own door then takes, for the link that serves its pages', async () => {
-    const { half, asked } = connecting()
-    const one = await start({}, { connecting: half })
-    const answer = await asOwner(one, { source: 'github', ticket: true })
-    expect(answer.status).toBe(200)
-    const read = ConnectAnswerSchema.parse(JSON.parse(answer.text))
-    expect(read.form).toBeNull()
-    const ticket = read.ticket ?? ''
-    expect(ticket).toMatch(/^[A-Za-z0-9_-]{27}$/)
-    const made = await press(one, '/connect/github/make', {}, { [CSRF_HEADER]: ticket })
-    expect(made.status, made.text).toBe(200)
-    expect(asked.wants).toHaveLength(1)
-  })
-
-  it('answers a paired phone as it answers an owner', async () => {
-    const { half } = connecting()
-    const one = await start({}, { connecting: half })
-    const phone = await pair(one)
-    const answer = await ask(one, '/api/connect', {
-      method: 'POST',
-      headers: {
-        origin: one.origin,
-        cookie: phone.cookie,
-        'content-type': 'application/json',
-        [CSRF_HEADER]: phone.csrf,
-      },
-      body: JSON.stringify({ source: 'github' }),
-    })
-    // Every paired device is the person's own.
-    expect(answer.status, answer.text).toBe(200)
   })
 })
 

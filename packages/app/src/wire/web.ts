@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
-import type { Arming, Config, Queued, Schedule } from '@tade/core'
+import { type Arming, type Config, nobodyHere, type Queued, type Schedule } from '@tade/core'
 import type { ToolAnswer } from '@tade/harnesses-core'
 import {
   AGENT,
@@ -74,7 +74,6 @@ import { Calls } from './web-calls.ts'
 import { CheckRecords } from './web-checks.ts'
 import { connectingFor } from './web-connect.ts'
 import type { AwayDeps } from './web-deps.ts'
-import { diskFrom } from './web-disk.ts'
 import { documentsFor } from './web-documents.ts'
 import { pagesBack } from './web-earlier.ts'
 import { pictureSaid } from './web-files.ts'
@@ -84,17 +83,14 @@ import { halvesFor } from './web-halves.ts'
 import { knownHere, Lanes } from './web-lanes.ts'
 import { projectSeen } from './web-lifecycle.ts'
 import { carryConnect, carryLink, isConnect, isLink } from './web-link.ts'
-import { ownedFor } from './web-owned.ts'
 import { awayView, codeShownOn, keepCode, mintPairing, type PanelFacts } from './web-panel.ts'
 import { plainWired } from './web-plain.ts'
-import { Presences } from './web-presence.ts'
 import { PublicHealth } from './web-public.ts'
 import { pushFor, type WebPush } from './web-push.ts'
-import { orchestratorRestartFrom, restartingFrom } from './web-restart.ts'
+import { restartingFrom } from './web-restart.ts'
 import { sentPictures } from './web-sent-pictures.ts'
 import { letGoOfRevoked, revokeEvery, revokeOne, type Sessions } from './web-sessions.ts'
 import { Shells } from './web-shells.ts'
-import { sideFrom } from './web-side.ts'
 import { OrchestratorSignIn } from './web-sign-in.ts'
 import { heard, toldTo } from './web-told.ts'
 import { type TreesWired, treesWired } from './web-trees-half.ts'
@@ -210,14 +206,11 @@ export class Away implements Subject {
   private readers = 0
   /** The certificate and the version, while a public listener is up (`web-public.ts`). */
   private readonly health: PublicHealth
-  /** The person at another of their screens, held and written once a stretch (`web-presence.ts`). */
-  private readonly presences: Presences
 
   constructor(wire: Wiring, deps: AwayDeps) {
     this.wire = wire
     this.deps = deps
     this.log = toldTo(wire, (said) => deps.news(said))
-    this.presences = new Presences(wire, (said) => deps.news(said))
     this.health = new PublicHealth({
       look: () => wire.opts.certificate ?? null,
       newer: async () => keptHere(await lastUpdates(wire.opts.home))?.tade.newer ?? null,
@@ -263,7 +256,6 @@ export class Away implements Subject {
         tasks: () => this.collections().tasks,
         devices: () => this.trusted(),
         tell: (told) => void this.log(told),
-        presentAt: () => this.presences.presentAt(),
       },
     )
   }
@@ -278,9 +270,19 @@ export class Away implements Subject {
     return this.lanes.keys(() => knownHere(this.wire, this.config()))
   }
 
-  /** "Nobody is here", for a turn Tade starts, or null where somebody has been (`web-presence.ts`). */
+  /**
+   * "Nobody is here", for a turn Tade starts — or null where somebody has been
+   * lately (`nobodyHere`): a key in this window, or its opening where a person
+   * opened it.
+   */
   nobodyHere(): string | null {
-    return this.presences.nobodyHere()
+    return nobodyHere({
+      seen: this.wire.state.lastKeyAt,
+      opened: this.wire.openedAt,
+      keptBy: this.wire.opts.keptBy ?? null,
+      holds: this.wire.opts.config.queue.holds,
+      now: this.wire.now(),
+    })
   }
 
   /** The listener made to match the config as a setting changes (`Settings.use`, `web-follow.ts`). */
@@ -435,29 +437,21 @@ export class Away implements Subject {
       plain: plain.plain,
       saidPicture: (id) =>
         this.talking() ? pictureSaid(this.wire.state.transcript, id) : Promise.resolve(null),
-      present: (device, at) => this.presences.seen(device, at),
       looking: (device, at) => this.push.looking(device, at),
-      since: this.presences.since(),
-      ...(this.deps.side && { side: sideFrom(this.wire, this.deps.side) }),
-      // What is on disk in a project the side drew, pressed there: confined to its tree.
-      ...(this.deps.side && { disk: diskFrom(this.wire) }),
-      ...ownedFor(this.wire, () => this.panelFacts(), this.deps.inventory, this.deps.standing),
-      // Tade started again from the person's own phone: every machine, as the strip's reload.
+      // Tade started again from the person's own phone, as the strip's reload.
       restarting: restartingFrom(this.wire, this.deps.reloadStops),
-      // Its orchestrator alone, on a sign-in made here from another machine's `/login`.
-      orchestratorRestart: orchestratorRestartFrom(this.wire, this.deps.restartOrchestrator),
       // `/login` from the person's own phone: its sign-in, run here and typed into from there.
       orchestratorSignIn: this.signIn,
-      // Settings › Accounts for every machine, and an account's sign-in from away.
+      // Settings › Accounts, and an account's sign-in from away.
       ...(this.deps.accounts && { accounts: this.deps.accounts }),
       // The guided page that connects GitHub (`web-connect.ts`): this
-      // machine's own door and an owner's, and the callbacks it sends a browser to.
+      // machine's own door, and the callbacks it sends a browser to.
       connecting: connectingFor({
         config: () => this.config(),
         settings: this.deps.settings,
         now: () => this.wire.now(),
       }),
-      // This machine's away view, for a tab of another machine's AWAY VIEW panel.
+      // This machine's away view, for the page's own AWAY screen.
       awayThere: awayThereFrom({
         home: this.wire.opts.home,
         facts: () => this.panelFacts(),
@@ -616,7 +610,7 @@ export class Away implements Subject {
   }
 
   /**
-   * This machine's own projection as an owner of it is sent: what a Tade
+   * This machine's own projection, whole: what a Tade
    * Server's held Tade glances at (`glanceOf`). Built at most once a beat, by a
    * projector of its own, and only when asked — **whether or not this
    * machine's own page is on**. With the listener off there is no beat

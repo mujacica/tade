@@ -8,11 +8,11 @@ import {
   type WebAccounts,
 } from '../src/accounts.ts'
 import { CSRF_HEADER } from '../src/request.ts'
-import { OWNED } from '../src/routes.ts'
+import { MACHINE } from '../src/routes.ts'
 import { ask, closeAll, pair, type Running, start } from './harness.ts'
 
 // Settings › Accounts for every machine, asked from the person's own phone
-// (`accounts.ts`): a paired phone's and an owner's, a look
+// (`accounts.ts`): a paired phone's, a look
 // or one of six presses and nothing else, each handed to the window's half
 // parsed and as the device's — and what another machine answers, read back
 // bounded, so nothing it says reaches the phone but the fields Tade writes.
@@ -123,12 +123,12 @@ describe('a machine’s accounts, asked from the person’s own phone', () => {
     const none = await start()
     const nobody = await theirs(none)
     expect((await post(none, nobody, '/api/accounts', { do: 'look' })).status).toBe(404)
-    expect(OWNED.find((route) => route.name === 'accounts')).toMatchObject({
+    expect(MACHINE.find((route) => route.name === 'accounts')).toMatchObject({
       method: 'POST',
       here: true,
       mutates: true,
     })
-    expect(OWNED.find((route) => route.name === 'accounts sign-in')).toBeUndefined()
+    expect(MACHINE.find((route) => route.name === 'accounts sign-in')).toBeUndefined()
   })
 })
 

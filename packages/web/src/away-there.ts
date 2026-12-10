@@ -3,10 +3,9 @@ import { z } from 'zod'
 import { type Refusal, refuse } from './errors.ts'
 import { readBody } from './request.ts'
 
-// This machine's away view, as another machine of the person's window draws it
-// on a tab of its AWAY VIEW panel: whether it listens and how it is reached,
-// its devices, and the three things done to it from there — a code written,
-// one device signed out, every one of them.
+// This machine's away view, as the page's own AWAY screen draws it: whether it
+// listens and how it is reached, its devices, and the three things done to it
+// from there — a code written, one device signed out, every one of them.
 //
 // **Done here, by this machine's own away-view code**, never by the asking
 // one: a code is `tade web pair`'s (`writeCode`, `pending.ts`), a sign-out is
@@ -14,13 +13,10 @@ import { readBody } from './request.ts'
 // panel's own facts (`awayView`'s readers). The asking window only draws the
 // answer, so the two panels can never say different things about one machine.
 //
-// **An owner's, and only at this machine's own door** (`here`), as its
-// neighbours are: whoever holds the SSH key can already run `tade web pair`,
-// `tade web devices` and `tade web revoke` here. **And a paired device's**,
-// on any door, every one being the person's own — off this machine's asked a
-// trusted origin and the passkey. A code written this way is a code the
-// terminal wrote: nobody here is asked when it is used, because the press was
-// the yes, exactly as running `tade web pair` over SSH is.
+// **A paired device's**, on any door, every one being the person's own — off
+// this machine's asked a trusted origin and the passkey. A code written this
+// way is a code the terminal wrote: nobody here is asked when it is used,
+// because the press was the yes, exactly as running `tade web pair` is.
 //
 // **The secret goes back once and is kept nowhere here**: the digest is in
 // `web-devices.jsonl` and the link is in the answer to the press that wrote

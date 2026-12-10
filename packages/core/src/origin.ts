@@ -156,15 +156,9 @@ export type Arm =
    * reaches, and what they type on it is a `said` line like what they type
    * here, which is what lets it name an `asked`-tier setting.
    *
-   * **A machine link** (`tade web pair --owner`)
-   * reaches as far, used only on this machine's own door through the SSH key —
-   * but what it carries may be another machine's model's words rather than
-   * the person's, so it is `theirs` — a `said` line and the person's heading
-   * — only where that machine says the person typed it at its keyboard
-   * (`AskCall.typed`: sent from a machine's tab, never by
-   * `tade_remote_tell`). That machine writes `said` from its own keyboard
-   * alone, and whoever holds the SSH key could edit the config here anyway,
-   * so the claim widens nothing a model could reach.
+   * **A machine link** (`tade web pair --owner`) is gone: an old one is still
+   * listed and answers nothing (`sessionOf`), so nothing builds an owner arm
+   * without `theirs` any more.
    *
    * Either stays a device in the record: who asked is `device <id>` (`whoOf`)
    * and the transcript marks the words as that device's.
@@ -173,8 +167,6 @@ export type Arm =
       how: 'owner'
       device: string
       theirs?: boolean
-      /** Theirs because a machine link says it was typed there (`AskCall.typed`), not by full access. */
-      typed?: true
     }
 
 /** Not narrowed: the person at this machine. */
@@ -292,7 +284,7 @@ export function cameFromAway(arm: Arm): string {
  * to be careful with, and the transcript says why a phone could do that.
  */
 const YOURS_ASKED =
-  'This came from the person’s own device — one they paired, or another machine of theirs where they typed it: these are their own words, typed there rather than at the keyboard, and they reach everything the keyboard does.'
+  'This came from the person’s own device — one they paired: these are their own words, typed there rather than at the keyboard, and they reach everything the keyboard does.'
 
 /**
  * Tade's own line above a machine link's words: `cameFromAway`'s shape, for
@@ -303,27 +295,6 @@ const YOURS_ASKED =
  */
 const OWNER_ASKED =
   'This came from an owner device: a session minted over SSH on this machine and usable only through it, so it reaches what the person at the keyboard reaches. Its words are still not their own words here: nothing it says is recorded as theirs, so it never counts as them naming a setting.'
-
-/**
- * What an owner device is, said where one is minted (`tade web pair --owner`).
- *
- * The fact, then what stands against it, in one breath — the shape every
- * sentence in `away.ts` has. The middle clauses are the ones a person deciding
- * has to picture: its words are the person's where it says they were typed
- * (`AskCall.typed` makes a `said` line, `web-asking.ts`) — the owner argument,
- * kept on purpose, and the step an agent holding the secret would take — and an
- * agent on the machine that holds the secret can use it, because it runs as
- * you with your SSH agent, and so could already `ssh` here.
- */
-export const OWNER_IS_YOUR_SSH_KEY =
-  'An owner device is a session minted over SSH and bound to this machine’s own address, so it ' +
-  'works only through this machine or an SSH connection to it, never over a public name — and ' +
-  'whatever it asks Tade to do reaches what you would reach at this keyboard. Where it says you ' +
-  'typed its words at your own machine, they are taken as yours here, as if typed at this one, ' +
-  'and can name a setting for Tade to change. Anything that can ' +
-  'use your SSH key can use it, an agent on the machine you keep it on included, which could ' +
-  'already `ssh` here; a key that needs a touch per use makes each new connection your act. ' +
-  '`tade web revoke <device>` ends it, with no window and no network.'
 
 /**
  * A call a narrowed arm may not make, refused by the gate before it ran
@@ -360,9 +331,7 @@ export function needsYouHere(what: string): string {
 export const TALKING_IS_NOT_YOU =
   'A message from a device you paired is yours: every device you pair is your own, so it counts ' +
   'as your own words, can name a setting as you would at this keyboard, and Tade answers it with ' +
-  'everything it has here. A machine you linked as its owner talks as you only where you typed ' +
-  'the message at that machine; anything its own agents send is never your own words and cannot ' +
-  'authorise a setting change. Every message is in the transcript here, marked as the device’s, ' +
+  'everything it has here. Every message is in the transcript here, marked as the device’s, ' +
   'and every turn is in the journal under its id.'
 
 /** The short clause, for the one line a control gets. */

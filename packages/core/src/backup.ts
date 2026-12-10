@@ -39,7 +39,7 @@ export const BACKUP_PROGRAMS: readonly RequiredProgram[] = [RESTIC]
  * and the password restic encrypts it with. Nothing is backed up anywhere
  * until `repository` is set, which `tade host backup --init <repository>`
  * does. Both are where Tade sends something and a credential, so the whole
- * section is a person's (`settingReach`), and each machine's own (`carryOf`).
+ * section is a person's (`settingReach`).
  */
 export const BackupConfigSchema = z
   .strictObject({

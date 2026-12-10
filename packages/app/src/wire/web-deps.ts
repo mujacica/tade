@@ -1,12 +1,10 @@
-import type { Host, OrchestratorStanding, WebAccounts } from '@tade/web'
+import type { Host, WebAccounts } from '@tade/web'
 import type { Waking } from './doorbell.ts'
-import type { Inventories } from './inventory.ts'
 import type { Settings } from './settings.ts'
 import type { Talking } from './web-asking.ts'
 import type { FactoryHeld } from './web-beat.ts'
 import type { Lifecycle } from './web-lifecycle.ts'
 import type { PlainFace } from './web-plain.ts'
-import type { SideDeps } from './web-side.ts'
 
 // What the away subject (`web.ts`) needs of the rest of the window, in a file
 // of its own so the list can be read without the subject: each one a method or
@@ -20,15 +18,6 @@ export interface AwayDeps {
    * before its first look. Absent, the projection names no figures.
    */
   host?: () => Host | null
-  /**
-   * What this machine has, as its last look found it, for `/api/machine`; and
-   * what another machine of the person's tells it it has, kept here
-   * (`/api/inventory`). Methods, never the subject. Absent, `/api/machine`
-   * says nothing of it and the told door is the `404` of a path nobody wired.
-   */
-  inventory?: Pick<Inventories, 'latest' | 'heard'>
-  /** How the orchestrator here stands, for the machine that reloads every machine. */
-  standing?: () => OrchestratorStanding
   /** What the approve/deny keys do when no device is waiting to be let in. */
   decided(allow: boolean): void | Promise<void>
   /** Said in the strip, where somebody who was not looking at the panel sees it. */
@@ -83,14 +72,13 @@ export interface AwayDeps {
   reloadStops?: () => number
   /**
    * Start the orchestrator again once any turn it is in is over, on what it is
-   * signed in as now (`Orchestrator.moveAccount`), for `/login` on this
-   * machine's tab on another machine (`web-restart.ts`). Absent, it is said
-   * that there is no orchestrator here to start again.
+   * signed in as now (`Orchestrator.moveAccount`), once `/login` from the
+   * person's own phone is done (`web-sign-in.ts`).
    */
   restartOrchestrator?: () => void
   /**
-   * Settings › Accounts for this machine and every one it links to, and an
-   * account's sign-in from away (`accounts-here.ts`). Absent, both routes are
+   * Settings › Accounts for this machine, and an account's sign-in from away
+   * (`accounts-here.ts`). Absent, both routes are
    * the `404` of a path nobody wired.
    */
   accounts?: WebAccounts
@@ -101,11 +89,4 @@ export interface AwayDeps {
    * Absent, every delivery is the `404` of a path nobody wired.
    */
   doorbell?: Waking
-  /**
-   * One project as this window draws it, for another of the person's machines
-   * to draw it from (`/api/side`, `web-side.ts`): the schedules and the
-   * requests, which are the heart's subjects' to say. Absent, the route is the
-   * `404` of a path nobody wired.
-   */
-  side?: SideDeps
 }

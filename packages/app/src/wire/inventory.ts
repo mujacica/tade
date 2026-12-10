@@ -48,8 +48,8 @@ import { notify, type Subject, saidLately, type Wiring, why } from './context.ts
 
 // What this machine has, and what each of the person's other machines last
 // said it has (`@tade/core`'s `inventory.ts`): looked at on the beat, kept,
-// written to the journal as `set` or `missing` an item at a time, served to an
-// owner on `/api/machine`, drawn as Settings › Machines, and folded into the
+// written to the journal as `set` or `missing` an item at a time, drawn as
+// Settings › Machines, and folded into the
 // findings worth saying once — a sign-in running out, a key that changed on
 // one machine and not another.
 //
@@ -59,8 +59,7 @@ import { notify, type Subject, saidLately, type Wiring, why } from './context.ts
 // (`told`), kept in this home so a guided setup run here can walk it.
 //
 // **Nothing here waits on a child process.** A look is every small look at
-// once, each with its own deadline and the whole under `LOOK_MS`; the answer to
-// `/api/machine` is the last look, never one started for it.
+// once, each with its own deadline and the whole under `LOOK_MS`.
 
 /** How often this machine looks at what it has, while nothing asks sooner. */
 export const AGAIN_MS = 10 * 60_000

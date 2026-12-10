@@ -2,13 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { appendDevice } from '../src/devices.ts'
 import { type Asking, allowed, type Guarding } from '../src/guard.ts'
 import { CSRF_HEADER } from '../src/request.ts'
-import { CONNECTS, OWNED, ROUTES, type Route } from '../src/routes.ts'
+import { CONNECTS, MACHINE, ROUTES, type Route } from '../src/routes.ts'
 import type { Surface } from '../src/surface.ts'
 import { ask, closeAll, pair, type Running, start } from './harness.ts'
 
-// A paired phone asks what only the SSH key's session could: every route of
-// the owner's, presence, and the guided pages that connect a source with their
-// presses. Every paired device is the person's own — their phone is the screen
+// A paired phone asks what is this machine's own door's to anybody else: every
+// route of the machine's own (`MACHINE`), and the guided pages that connect a
+// source with their presses. Every paired device is the person's own — their phone is the screen
 // they can pull the plug on — so it is answered these on any door, asked there
 // what acting asks. Nobody without a session gets anything but the `404` of a
 // path nobody built, and the connect pages on this machine's door stay
@@ -17,40 +17,21 @@ import { ask, closeAll, pair, type Running, start } from './harness.ts'
 afterEach(closeAll)
 
 /** The routes a paired device is answered on any door that are asked with a body, by name. */
-const THEIRS = [
-  'presence',
-  'carry',
-  'attach',
-  'since',
-  'repositories',
-  'side',
-  'disk',
-  'machine',
-  'restart',
-  'orchestrator restart',
-  'orchestrator sign-in',
-  'accounts',
-  'inventory',
-  'document',
-  'tool',
-  'records',
-  'connect',
-  'away',
-] as const
+const THEIRS = ['restart', 'orchestrator sign-in', 'accounts', 'away'] as const
 
 /** The connect page and its presses: each source's, as its flow says. */
 const PRESSES = CONNECTS.filter((one) => one.connects === 'press')
 const CONNECT_PAGE = CONNECTS.find((one) => one.connects === 'page') as Route
 
 const routeNamed = (name: string): Route => {
-  const found = [...ROUTES, ...OWNED, ...CONNECTS].find((one) => one.name === name)
+  const found = [...ROUTES, ...MACHINE, ...CONNECTS].find((one) => one.name === name)
   if (found === undefined) throw new Error(`no route named ${name}`)
   return found
 }
 
 describe('which routes a paired device reaches from any door', () => {
-  it('is every route only this machine’s door answered: the owner’s, presence, and the connect page and presses', () => {
-    const here = [...ROUTES, ...OWNED, ...CONNECTS].filter((one) => one.here === true)
+  it('is every route only this machine’s door answered: the machine’s own, and the connect page and presses', () => {
+    const here = [...ROUTES, ...MACHINE, ...CONNECTS].filter((one) => one.here === true)
     expect(here.map((one) => one.name).sort()).toEqual(
       [...THEIRS, 'connect page', ...PRESSES.map((one) => one.name)].sort(),
     )
@@ -59,7 +40,7 @@ describe('which routes a paired device reaches from any door', () => {
   })
 })
 
-describe('the door, for a route that is the SSH key’s', () => {
+describe('the door, for a route that is this machine’s own', () => {
   const NAME = 'tade.example.com'
   const NOW = Date.parse('2026-10-18T12:00:00Z')
   const HOUR = 3_600_000
@@ -105,7 +86,7 @@ describe('the door, for a route that is the SSH key’s', () => {
     now: NOW,
     ...over,
   })
-  const here = [...ROUTES, ...OWNED, ...CONNECTS].filter((one) => one.here === true)
+  const here = [...ROUTES, ...MACHINE, ...CONNECTS].filter((one) => one.here === true)
   const ALL = [...THEIRS, 'connect page', ...PRESSES.map((one) => one.name)]
 
   it('lets a paired device through from the public name, on every one of them', () => {
@@ -167,7 +148,7 @@ describe('the door, for a route that is the SSH key’s', () => {
   })
 
   it('still needs the session’s own token, as every mutation does', () => {
-    for (const route of [routeNamed('carry'), routeNamed('records'), ...PRESSES]) {
+    for (const route of [routeNamed('restart'), routeNamed('accounts'), ...PRESSES]) {
       const verdict = allowed(through({ token: 'y'.repeat(43) }), route, guarding())
       expect(!verdict.ok && verdict.refusal.error, route.name).toBe('bad_origin')
       const none = allowed(through({ token: null }), route, guarding())
@@ -273,19 +254,13 @@ async function wired(): Promise<{ one: Running; asked: string[] }> {
   const one = await start(
     {},
     {
-      present: (device) => asked.push(`presence ${device}`),
-      attaching: (task) => {
-        asked.push(`attach ${task}`)
-        return { command: `tmux attach -t ${task}` }
-      },
-      since: heard('since'),
-      repositories: heard('repositories'),
-      side: heard('side'),
       owned: {
-        machine: heard('machine'),
-        disk: heard('disk'),
-        restarting: { standing: heard('restart'), restart: heard('restart') },
-        orchestratorRestart: { restart: heard('orchestrator restart') },
+        restarting: {
+          standing: () => ({ stops: 0 }),
+          restart: (device) => {
+            asked.push(`restart ${device}`)
+          },
+        },
         orchestratorSignIn: {
           look: heard('orchestrator sign-in'),
           start: heard('orchestrator sign-in'),
@@ -294,13 +269,7 @@ async function wired(): Promise<{ one: Running; asked: string[] }> {
           cancel: heard('orchestrator sign-in'),
         },
         accounts: { carry: heard('accounts') },
-        inventoryTold: heard('inventory'),
-        document: heard('document'),
-        tool: heard('tool'),
-        records: heard('records'),
         awayThere: heard('away'),
-        // Never reached: its body is read before anything of it is.
-        carrying: {} as never,
       },
       connecting: { page: heard('connect') } as never,
     },
@@ -327,7 +296,7 @@ describe('a paired device at this machine’s door', () => {
   // lets it through and what is under test is each handler: a body that does
   // not parse is `malformed`, so no window half is ever reached.
 
-  it('is answered each of them past the door, as an owner is', async () => {
+  it('is answered each of them past the door', async () => {
     const { one, asked } = await wired()
     const phone = await pair(one, { label: 'mine' })
     for (const name of THEIRS) {
@@ -337,27 +306,25 @@ describe('a paired device at this machine’s door', () => {
     expect(asked).toEqual([])
   })
 
-  it('says presence and gets an attach line, as the window answers an owner', async () => {
+  it('starts Tade again on its press, as the window answers it', async () => {
     const { one, asked } = await wired()
     const phone = await pair(one)
-    expect((await post(one, phone, '/api/presence', { ago: 0 })).status).toBe(200)
-    const line = await post(one, phone, '/api/attach', { task: 'app/fix-it' })
-    expect(line.status, line.text).toBe(200)
-    expect(JSON.parse(line.text)).toEqual({ command: 'tmux attach -t app/fix-it' })
-    expect(asked).toEqual([`presence ${phone.device}`, 'attach app/fix-it'])
+    const said = await post(one, phone, '/api/restart', { stops: 0 })
+    expect(said.status, said.text).toBe(200)
+    expect(asked).toEqual([`restart ${phone.device}`])
   })
 
   it('is nothing at the next request once it is revoked', async () => {
     const { one, asked } = await wired()
     const phone = await pair(one)
-    expect((await post(one, phone, '/api/presence', { ago: 0 })).status).toBe(200)
+    expect((await post(one, phone, '/api/restart', { stops: 0 })).status).toBe(200)
     await appendDevice(one.home, {
       kind: 'revoked',
       device: phone.device,
       at: new Date().toISOString(),
       why: 'revoked at the machine',
     })
-    expect((await post(one, phone, '/api/presence', { ago: 0 })).status).toBe(401)
+    expect((await post(one, phone, '/api/restart', { stops: 0 })).status).toBe(401)
     expect(asked).toHaveLength(1)
   })
 })

@@ -1,7 +1,6 @@
 import { request } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
 import { type From, Moved, NotOffered, NotThere, type Outcome, TooMuch } from '../src/acting.ts'
-import { mintOwner } from '../src/owner.ts'
 import { Receipts } from '../src/receipts.ts'
 import { routesFor, SHELL } from '../src/routes.ts'
 import {
@@ -19,7 +18,17 @@ import {
   type WebShells,
 } from '../src/shells.ts'
 import { OFF, type Surface } from '../src/surface.ts'
-import { ask, BASE, closeAll, homeFor, pair, type Running, said, start } from './harness.ts'
+import {
+  ask,
+  BASE,
+  closeAll,
+  homeFor,
+  oldMachineLink,
+  pair,
+  type Running,
+  said,
+  start,
+} from './harness.ts'
 
 // This machine's terminals for a page: who may read one, what the one act on
 // one is asked, and that nothing typed is in anything that is kept.
@@ -57,7 +66,6 @@ async function context(shells: WebShellActing, over: Partial<Shelling> = {}): Pr
     rev: 0,
     origin: { scheme: 'http', host: '127.0.0.1', listener: 'loopback' },
     device: DEVICE,
-    owner: false,
     now: Date.parse('2026-12-03T09:00:00.000Z'),
     request: 'req-1',
     ...over,
@@ -116,13 +124,12 @@ describe('the one act on a terminal', () => {
     expect((await carryShell({ key: `${KEY}b`, act: TYPE }, ctx)).refusal?.error).toBe('unsure')
   })
 
-  it('is refused with the setting off now, from an origin nobody trusts, and to a machine', async () => {
+  it('is refused with the setting off now, and from an origin nobody trusts', async () => {
     const made = acting()
     for (const [over, error] of [
       [{ unlocked: false }, 'locked'],
       [{ surface: { ...ON, acting: false } }, 'locked'],
       [{ origin: { scheme: 'http', host: 'evil.example', listener: 'lan' } }, 'locked'],
-      [{ owner: true }, 'out_of_scope'],
     ] as const) {
       const ctx = await context(made.shells, over as Partial<Shelling>)
       const one = await carryShell({ key: KEY, act: TYPE }, ctx)
@@ -303,12 +310,11 @@ describe('a terminal, over a real listener', () => {
     for (const path of ['/api/shells', `/api/shell/lines?id=${ROW.id}&since=5&before=9`]) {
       expect((await ask(one, path)).status, path).toBe(401)
     }
-    const port = Number(one.host.split(':')[1])
-    const owner = await mintOwner(one.home, { port, label: 'mac', from: '' }, Date.now())
-    const headers = { host: owner.host, cookie: `tade_away=${owner.cookie}` }
-    for (const path of ['/api/shells', STREAM, `/api/shell/lines?id=${ROW.id}&since=5&before=9`]) {
+    // A machine link from before they were gone holds a session that is none.
+    const { headers } = await oldMachineLink(one)
+    for (const path of ['/api/shells', `/api/shell/lines?id=${ROW.id}&since=5&before=9`]) {
       const answer = await ask(one, path, { headers })
-      expect([answer.status, said(answer).error], path).toEqual([403, 'out_of_scope'])
+      expect([answer.status, said(answer).error], path).toEqual([401, 'no_session'])
     }
     expect(it.asked).toEqual([])
     const { cookie } = await pair(one)

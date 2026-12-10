@@ -119,11 +119,10 @@ export interface Route {
    * SSH. Everywhere else it is the `404` of a path nobody built — the public
    * listener above all, which is the internet through Caddy.
    *
-   * `presence` is the first: an owner's link saying the person is at another
-   * of their screens, which an owner session could only ever say through here.
    * The guided page that connects a source and its presses (`CONNECTS`) are
-   * the others, so that a page like that is one word in its route rather than
-   * a rule somebody remembers.
+   * the ones, so that a page like that is one word in its route rather than a
+   * rule somebody remembers; `MACHINE`'s are this machine's too, and a paired
+   * device's under its session from any door.
    */
   here?: true
   /**
@@ -397,27 +396,11 @@ export const ROUTES: readonly Route[] = [
     mutates: true,
   },
 
-  // **Somebody is at another of their screens** (`presence.ts`): an owner's
-  // link saying how long ago a key was pressed there, so nothing buzzes a
-  // phone while the person sits at the Mac. Lifecycle like the passkey — this
-  // device's own word about the person holding it, written to no file and
-  // touching no project — and only on this machine's own door (`here`), which
-  // is the one door an owner session can be used at, but for a paired
-  // phone, which may say it from any door.
-  {
-    method: 'POST',
-    path: '/api/presence',
-    name: 'presence',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-
   // **This device's own page is in front of somebody** (`looking.ts`): any
   // paired device, from any listener, and only ever about what *it* is sent —
-  // the push sender reads it for that device and no other. Lifecycle for the
-  // reason `presence` is: the device's word about the person holding it,
-  // written to no file and touching no project.
+  // the push sender reads it for that device and no other. Lifecycle: the
+  // device's word about the person holding it, written to no file and
+  // touching no project.
   { method: 'POST', path: '/api/looking', name: 'looking', needs: 'read', mutates: true },
 ]
 
@@ -426,16 +409,14 @@ export const ROUTES: readonly Route[] = [
  *
  * Written out here rather than computed in the test, so that adding one is a
  * line in this file next to the argument for it. All are session lifecycle —
- * minting one, ending one, its passkey, an owner saying the person is at
- * another of their screens, and a device saying its own page is being looked
- * at — and none touches a project or a task.
+ * minting one, ending one, its passkey, and a device saying its own page is
+ * being looked at — and none touches a project or a task.
  */
 export const LIFECYCLE = [
   'pair',
   'sign out',
   'passkey challenge',
   'passkey answer',
-  'presence',
   'looking',
 ] as const
 
@@ -515,116 +496,24 @@ export const PUSHES: readonly Route[] = Object.keys(PUSHINGS).map((name) => ({
 }))
 
 /**
- * What only an owner may do, and only at this machine's own door: another
- * machine's Tade carrying its setup here (`carried.ts`), asking what to run
- * here to be shown one of its agents (`attached.ts`), asking what the person
- * missed while away (`since.ts`), and what this machine is (`machine.ts`).
+ * What a paired device asks of this machine itself rather than of its work:
+ * Tade started again on the code on disk now (`restarted.ts`), the
+ * orchestrator's sign-in driven from the phone (`signing-in.ts`), Settings ›
+ * Accounts (`accounts.ts`), and the away view's own devices and codes
+ * (`away-there.ts`) — each from the page.
  *
- * A table of its own because each is the SSH key's: the
- * carry writes the config beyond `settingReach`'s `open` tier — preferences,
- * files and, on a press, keys — and so is the one exception to "no route
- * reaches a credential", and the attach line is the one answer that is a way
- * into a lane; `test/routes.test.ts`
- * names each rather than lets one slip. What
- * makes them no wider than what already was is who may use them: an owner
- * session, which is the SSH key's (`owner.ts`), on the loopback listener for a
- * loopback `Host` (`here`), which from anywhere else is that same SSH
- * connection — and whoever holds the key can already edit `config.yaml` and
- * attach to a lane over it. No setting turns them on, because none would add
- * anything: each is answered where the window wired it, and the `404` of a
- * path nobody built to anybody with no session on every other door.
- *
- * **And a paired device**, on every one of them, on any door: presence, the
- * carry, the attach line, the catch-up, sharing notes, where each project is,
- * what this machine is, a document, a tool that reads, its public name's
- * records and connecting a source. Every
- * paired device is the person's own — their phone is the screen they can pull
- * the plug on, so it may do what their SSH key may — and off this machine's
- * door it is asked what acting asks, a trusted origin and the passkey.
- * Revoking it is read at every request.
+ * A table of its own because each reaches past a project — Tade's process, a
+ * harness's sign-in, who may pair — and `test/routes.test.ts` names each
+ * rather than lets one slip. `here` on this machine's own door; **and a paired
+ * device's**, on any door, because every paired device is the person's own —
+ * their phone is the screen they can pull the plug on — and off this
+ * machine's door it is asked what acting asks, a trusted origin and the
+ * passkey. Revoking it is read at every request.
  */
-export const OWNED: readonly Route[] = [
-  {
-    method: 'POST',
-    path: '/api/carry',
-    name: 'carry',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  {
-    method: 'POST',
-    path: '/api/attach',
-    name: 'attach',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  // What the person missed while they were away (`since.ts`): a read, folded
-  // over this machine's journal from the last moment it counted them present.
-  // A `POST` and `here` like its neighbours — an owner's, through SSH — and it
-  // changes nothing; it is here rather than in `ROUTES` because it is read
-  // from the cursor an owner's presence wrote, which no phone carries.
-  {
-    method: 'POST',
-    path: '/api/since',
-    name: 'since',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  // Where each project is checked out here and the branches its work is on
-  // (`repositories.ts`): a path on this machine, which no phone reads, for the
-  // fetch another machine of the person's makes over the same SSH. A read.
-  {
-    method: 'POST',
-    path: '/api/repositories',
-    name: 'repositories',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  // One project as this machine's window draws it (`side.ts`): its agents,
-  // its queued work, its schedules and requests, what changed in its checkout,
-  // its files, its notes and where it is — what another of the person's
-  // machines draws that project from, as its own. A read, with paths in it.
-  {
-    method: 'POST',
-    path: '/api/side',
-    name: 'side',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  // What is on disk in one of those projects, pressed there (`disk.ts`): a
-  // file, a change with what git says of it, or its branches — the one
-  // owner's route that takes a path, confined by the window to the tree the
-  // side was drawn from. A read.
-  {
-    method: 'POST',
-    path: '/api/disk',
-    name: 'disk',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  // What this machine is, for another of the person's that links to it
-  // (`machine.ts`): its version, its public name's health, its own problems,
-  // its schedules' looks and its documents. One of its documents, as text
-  // (`document.ts`). And one of its extension tools that only reads, run with
-  // its own settings (`tool-read.ts`). Each a read an `ssh` already allows.
-  {
-    method: 'POST',
-    path: '/api/machine',
-    name: 'machine',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  // Tade started again on the code on disk now (`restarted.ts`), from the
-  // page's restart bar: what the SSH key that started it may do. A press that
-  // would stop lanes is answered with how many and does nothing, so stopping
-  // work is a second press on the number somebody was shown.
+export const MACHINE: readonly Route[] = [
+  // Tade started again on the code on disk now, from the page's restart bar. A
+  // press that would stop lanes is answered with how many and does nothing, so
+  // stopping work is a second press on the number somebody was shown.
   {
     method: 'POST',
     path: '/api/restart',
@@ -633,20 +522,8 @@ export const OWNED: readonly Route[] = [
     mutates: true,
     here: true,
   },
-  // The orchestrator alone started again on what it is signed in as now
-  // (`restarted.ts`): what `/login` on this machine's tab elsewhere ends in.
-  // Smaller than a restart, which the same key may ask for; no lane stops.
-  {
-    method: 'POST',
-    path: '/api/orchestrator/restart',
-    name: 'orchestrator restart',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  // The orchestrator's own sign-in, driven from the person's own phone
-  // (`signing-in.ts`): `/login` typed on the away view's line, carried out on
-  // this machine in a lane of the window's, the phone typing the code back.
+  // `/login` typed on the away view's line, carried out on this machine in a
+  // lane of the window's, the phone typing the code back.
   {
     method: 'POST',
     path: '/api/orchestrator/sign-in',
@@ -655,10 +532,7 @@ export const OWNED: readonly Route[] = [
     mutates: true,
     here: true,
   },
-  // Settings › Accounts for every machine of the person's (`accounts.ts`):
-  // this machine's sign-ins and the presses on them, or another machine's,
-  // asked over this one's link to it as its owner. What the SSH key that
-  // reaches each machine may do there.
+  // Settings › Accounts: this machine's sign-ins and the presses on them.
   {
     method: 'POST',
     path: '/api/accounts',
@@ -667,61 +541,9 @@ export const OWNED: readonly Route[] = [
     mutates: true,
     here: true,
   },
-  // What another machine of the person's has, told here (`inventory-told.ts`):
-  // its sign-ins and keys by name and digest, kept as a copy in this home so
-  // a guided setup run here can walk it. A file written in this home, which
-  // an edit over the same SSH already is; nothing in the journal.
-  {
-    method: 'POST',
-    path: '/api/inventory',
-    name: 'inventory',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  {
-    method: 'POST',
-    path: '/api/document',
-    name: 'document',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  {
-    method: 'POST',
-    path: '/api/tool',
-    name: 'tool',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  // The records this machine's public name needs, looked at now (`records.ts`):
-  // what `tade host domain` says here, asked only while somebody there has its
-  // Settings › Remotes open, because the look is asking the world. A read.
-  {
-    method: 'POST',
-    path: '/api/records',
-    name: 'records',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  // A source's guided page as it stands, and one press on it (`connected.ts`):
-  // for another machine of the person's whose browser cannot reach this one's
-  // own `/connect`, because its link ends in a socket no browser opens. What
-  // the SSH key could already do here: edit `config.yaml`.
-  {
-    method: 'POST',
-    path: '/api/connect',
-    name: 'connect',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  // This machine's away view, for a tab of another machine's AWAY VIEW panel
-  // (`away-there.ts`): a look, a code written as `tade web pair` writes one, a
-  // device signed out, every one — what the SSH key already does here with
-  // `tade web pair`, `tade web devices` and `tade web revoke`.
+  // The away view's devices: a look, a code written as `tade web pair` writes
+  // one, a device signed out, every one — what `tade web pair`, `tade web
+  // devices` and `tade web revoke` do.
   {
     method: 'POST',
     path: '/api/away',
@@ -830,7 +652,7 @@ export function routesFor(surface: Surface): readonly Route[] {
     ...(surface.acting ? [...ACTS, ...SHELL] : []),
     ...(surface.talking ? ASKS : []),
     ...(surface.pushing ? PUSHES : []),
-    ...OWNED,
+    ...MACHINE,
     ...CONNECTS,
   ]
 }
