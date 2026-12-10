@@ -494,7 +494,7 @@ export async function pushCheck(
     : { ok: false, said: `this machine cannot push to origin${firstLine(ran.stderr)}` }
 }
 
-/** The per-machine apps intake connects: each set here or not, never its secrets. */
+/** The GitHub App Connect GitHub (/connect) writes for this machine: set here or not, never its secrets. */
 function apps(config: Config): InventoryItem[] {
   const intake = (config.extensions.intake ?? {}) as Record<string, unknown>
   const has = (key: string) => {
@@ -519,8 +519,6 @@ function apps(config: Config): InventoryItem[] {
     )
   }
   one('github', 'GitHub App', ['github_app_id', 'github_app_key'])
-  one('slack', 'Slack app', ['slack_client_id', 'slack_client_secret'])
-  one('linear', 'Linear app', ['linear_client_id', 'linear_refresh_token'])
   return out
 }
 

@@ -197,8 +197,8 @@ describe('an agent an extension starts', () => {
   })
 
   it('says of every watch it ships whether it looks at the repository or at this machine', () => {
-    // One machine per repository looks with the first kind (`watchWhere`), and
-    // every machine with the second. Read off nothing: a watch added here makes
+    // Only the first kind may be rung by a doorbell matched on the project's
+    // repository (`doorbellShape`). Read off nothing: a watch added here makes
     // this list wrong until somebody decides which it is.
     const about = BUILTIN_EXTENSIONS.flatMap((one) =>
       (one.watches ?? []).map((watch) => [`${one.name}.${watch.id}`, watch.about ?? 'machine']),

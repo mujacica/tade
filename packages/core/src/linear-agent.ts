@@ -5,10 +5,9 @@
 // intake extension declares them and Tade Server's Linear reads them, through
 // this one table, so the two can never name a different key.
 //
-// **Not intake's own Linear app** (`linear_client_id`, which only reads, by a
-// person's refresh token): this one is installed as the app (`actor=app`) and
-// holds its token by its client credentials, so nothing it holds replaces
-// itself and nothing has to be written back.
+// It is installed as the app (`actor=app`) and holds its token by its client
+// credentials, so nothing it holds replaces itself and nothing has to be
+// written back.
 //
 // **The environment always wins** (`findSecret`): the server's variable first,
 // then the config, where the server's desk (step 8) writes them through the

@@ -106,13 +106,6 @@ export interface ExtensionTool {
   /** Who may call it. */
   for: readonly Audience[]
   /**
-   * It only reads — it changes nothing here or anywhere it reaches — so
-   * another machine of the person's that links to this one as an owner may
-   * ask for it, and is answered with this machine's own settings and keys
-   * (`@tade/web`'s `tool-read.ts`). Declared, never guessed from a name.
-   */
-  reads?: true
-  /**
    * How long a call may go on before it is stopped and given up on, for a tool
    * that bounds its own work and needs more than the ten minutes every other
    * tool gets. An agent's side waits only so long (`TOOL_CALL_MS`), so it stays

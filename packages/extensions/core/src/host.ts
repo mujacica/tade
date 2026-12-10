@@ -160,8 +160,6 @@ export interface ToolSpec {
   label: string
   description: string
   parameters: Record<string, unknown>
-  /** It only reads (`ExtensionTool.reads`): another machine of the person's may ask for it. */
-  reads?: true
 }
 
 /** A tool being run, as the window shows it. */
@@ -938,7 +936,6 @@ export class ExtensionHost {
         offers: watch.offers ?? 'agent',
         standing: watch.standing === true,
         network: watch.network === true,
-        about: watch.about ?? 'machine',
         most: watch.most ?? null,
         // Read off the schema it already declares rather than said twice.
         needs: required(watch.input),
@@ -1073,7 +1070,6 @@ export class ExtensionHost {
           label: `${entry.extension.title}: ${tool.name.slice(entry.extension.name.length + 1).replace(/_/g, ' ')}`,
           description: tool.description,
           parameters: tool.parameters,
-          ...(tool.reads ? { reads: true as const } : {}),
         })),
     )
   }

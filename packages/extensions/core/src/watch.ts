@@ -349,8 +349,10 @@ export interface ExtensionWatch {
   network?: boolean
   /**
    * What it looks at: the repository as a service outside this machine sees
-   * it — its forge, its tracker, its chat, its errors, its dependencies — the
-   * same from every machine with a checkout of it; or this machine's own work.
+   * it — its forge, its tracker, its chat, its errors, its dependencies — or
+   * this machine's own work. What it decides is whether a doorbell matched on
+   * the project's repository may ring it (`doorbellShape`): only a watch about
+   * the repository.
    *
    * Declared, never read off `network`: a judge reaches a model somewhere else
    * and reads this machine's agents. Unsaid is `machine`.
