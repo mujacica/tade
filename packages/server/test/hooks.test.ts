@@ -83,11 +83,12 @@ describe('the server’s doorbells', () => {
     expect((await deliver(url, { ...seerDone, action: 'x' }, 'seer', 'a guess')).status).toBe(403)
 
     // The line it left names the source, the kind and what it woke — never a word of the body.
-    const lines = await server.journal.range({
-      where: { types: ['hook_rung'] },
-      order: 'asc',
-      limit: 10,
-    })
+    // Waited on, not read straight after: a line is written a beat behind its answer.
+    const rung = () =>
+      server.journal.range({ where: { types: ['hook_rung'] }, order: 'asc', limit: 10 })
+    // The delivery, the repeat and the refusal: each the first of its kind, so each a line.
+    await expect.poll(async () => (await rung()).length).toBe(3)
+    const lines = await rung()
     expect(lines[0]?.detail).toMatchObject({
       source: 'sentry',
       verified: true,

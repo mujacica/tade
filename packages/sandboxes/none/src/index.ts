@@ -45,6 +45,15 @@ const WHY = {
   limits: 'nothing caps a process on this machine beyond what caps the node itself',
 } as const
 
+// A box with no boundary runs this machine's programs (`WHY.nested`), so it
+// finds them where this machine does — Homebrew's node and tmux, or a CI
+// runner's tool cache, are in none of the usual folders — and the node it runs
+// first is the one running this, which is what gVisor's image carries too.
+const BOX_PATH = [
+  dirname(process.execPath),
+  process.env.PATH || baseEnv({ home: '', user: '', provider: 'none' }).PATH,
+].join(':')
+
 interface Saved {
   info: SandboxInfo
   env: Record<string, string>
@@ -146,7 +155,12 @@ class NoneBox implements Sandbox {
     this.info = saved.info
     this.dir = dir
     this.env = {
-      ...baseEnv({ home: saved.info.user.home, user: saved.info.user.name, provider: 'none' }),
+      ...baseEnv({
+        home: saved.info.user.home,
+        user: saved.info.user.name,
+        provider: 'none',
+        path: BOX_PATH,
+      }),
       ...saved.env,
     }
   }
@@ -155,10 +169,22 @@ class NoneBox implements Sandbox {
     return isAbsolute(path) ? path : join(this.info.workdir, path)
   }
 
+  /**
+   * Where a program starts, and its `PWD` saying so as a shell's `cd` would: a
+   * shell's `pwd` then says the folder as the box names it, not as the system
+   * resolves it (on macOS /tmp is /private/tmp). One that does not name the
+   * folder is ignored by the shell, so a caller's own is still allowed.
+   */
+  private startIn(cwd: string | undefined): { cwd: string; env: { PWD: string } } {
+    const at = this.inside(cwd ?? this.info.workdir)
+    return { cwd: at, env: { PWD: at } }
+  }
+
   exec(argv: readonly string[], options: ExecOptions = {}): Promise<Executed> {
+    const start = this.startIn(options.cwd)
     return collect(argv, {
-      cwd: this.inside(options.cwd ?? this.info.workdir),
-      env: { ...this.env, ...options.env },
+      cwd: start.cwd,
+      env: { ...this.env, ...start.env, ...options.env },
       ...(options.stdin === undefined ? {} : { stdin: options.stdin }),
       ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
     })
@@ -167,12 +193,13 @@ class NoneBox implements Sandbox {
   terminal(argv: readonly string[], options: TerminalOptions): SandboxTerminal {
     const [file, ...args] = argv
     if (!file) throw new Error('there is no program to run')
+    const start = this.startIn(options.cwd)
     const pty = openPty(file, args, {
       name: 'xterm-256color',
       cols: options.cols,
       rows: options.rows,
-      cwd: this.inside(options.cwd ?? this.info.workdir),
-      env: { ...this.env, TERM: 'xterm-256color', ...options.env },
+      cwd: start.cwd,
+      env: { ...this.env, ...start.env, TERM: 'xterm-256color', ...options.env },
     })
     let closed = false
     const term: SandboxTerminal = {
@@ -201,15 +228,17 @@ class NoneBox implements Sandbox {
     if (!command) throw new Error('there is no program to run')
     // Nothing between this machine and the box: the program itself, with the
     // box's environment in place of the node's, in the box's folder.
+    const start = this.startIn(options.cwd)
     return {
       command,
       args,
       env: {
         ...this.env,
+        ...start.env,
         ...(options.terminal ? { TERM: 'xterm-256color' } : {}),
         ...options.env,
       },
-      cwd: this.inside(options.cwd ?? this.info.workdir),
+      cwd: start.cwd,
     }
   }
 
@@ -250,19 +279,21 @@ class NoneBox implements Sandbox {
  * found by what each started with: this box's own `HOME`, which is a folder
  * no other box or program has. Found again after a restart too, which a list
  * of process groups kept in memory would not be. Linux's `/proc`; where there
- * is none, nothing here can find them, and that is said rather than passed.
+ * is none, `ps` (`startedInByPs`); where neither can say, nothing here can find
+ * them, and that is said rather than passed.
  */
-export async function endStartedIn(home: string, proc = '/proc'): Promise<void> {
+export async function endStartedIn(
+  home: string,
+  proc = '/proc',
+  ps: readonly string[] = ['ps'],
+): Promise<void> {
   let pids: string[]
   try {
     pids = (await readdir(proc)).filter((name) => /^\d+$/.test(name))
   } catch (cause) {
-    if (isMissing(cause)) {
-      throw new Error(
-        `there is no ${proc} here to find what the box at ${home} left running, so it may still be running`,
-      )
-    }
-    throw cause
+    if (!isMissing(cause)) throw cause
+    for (const pid of await startedInByPs(home, ps, proc)) end(pid)
+    return
   }
   const mark = Buffer.from(`\0HOME=${home}\0`)
   for (const pid of pids) {
@@ -276,10 +307,54 @@ export async function endStartedIn(home: string, proc = '/proc'): Promise<void> 
       throw cause
     }
     if (!Buffer.concat([Buffer.from('\0'), environ]).includes(mark)) continue
-    try {
-      process.kill(Number(pid), 'SIGKILL')
-    } catch (cause) {
-      if ((cause as NodeJS.ErrnoException).code !== 'ESRCH') throw cause
-    }
+    end(Number(pid))
   }
+}
+
+function end(pid: number): void {
+  try {
+    process.kill(pid, 'SIGKILL')
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== 'ESRCH') throw cause
+  }
+}
+
+/**
+ * This user's processes that started with `HOME=<home>`, where there is no
+ * `/proc` (macOS): BSD `ps -E` prints a process's environment after its
+ * arguments, so each line is read against the same process's line without
+ * `-E`, and only what follows the arguments is its environment — a command
+ * that merely names the box's home is not one of its processes. macOS shows
+ * no environment for its own signed programs (`/bin/sh`, `sleep`), so one of
+ * those left running in a box is not found; what Tade starts in one (node, its
+ * relay, tmux, a harness) is.
+ */
+async function startedInByPs(home: string, ps: readonly string[], proc: string): Promise<number[]> {
+  const look = async (flags: string): Promise<Map<number, string>> => {
+    const ran = await collect([...ps, flags, '-o', 'pid=,command='], {
+      env: { ...process.env, LC_ALL: 'C' },
+      timeoutMs: 10_000,
+    }).catch((cause: Error) => ({ code: null, stdout: '', stderr: cause.message }))
+    if (ran.code !== 0) {
+      throw new Error(
+        `there is no ${proc} here, and ${ps.join(' ')} ${flags} could not list processes either (${ran.stderr.trim() || `it ended ${ran.code}`}), so what the box at ${home} left running may still be running`,
+      )
+    }
+    const lines = new Map<number, string>()
+    for (const line of ran.stdout.split('\n')) {
+      const found = /^\s*(\d+) (.*)$/.exec(line)
+      if (found) lines.set(Number(found[1]), found[2] as string)
+    }
+    return lines
+  }
+  const bare = await look('-wwx')
+  const withEnv = await look('-wwxE')
+  const pids: number[] = []
+  for (const [pid, line] of withEnv) {
+    const command = bare.get(pid)
+    // Gone between the two looks, or another process since under the same pid.
+    if (command === undefined || !line.startsWith(command) || pid === process.pid) continue
+    if (` ${line.slice(command.length)} `.includes(` HOME=${home} `)) pids.push(pid)
+  }
+  return pids
 }

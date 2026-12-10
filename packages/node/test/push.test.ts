@@ -153,7 +153,8 @@ describe('a node’s journal, given to its server over tade/1', () => {
         return warnings.some((one) => one.detail.message === 'written while the server was away')
       }, 'the line written while away, at the server')
       expect(await heldOf(server, 'usage')).toHaveLength(1)
-      expect(node.agent.pushed.after).toBe(node.agent.seq)
+      // The server holds a line before it answers, and the node moves its cursor on the answer.
+      await until(() => node.agent.pushed.after === node.agent.seq, 'the node told it is all held')
     } finally {
       for (const one of node.agent.held()) await node.agent.stop(one.box)
       await node.stop()

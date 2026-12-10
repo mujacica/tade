@@ -1,3 +1,4 @@
+import { existsSync, realpathSync } from 'node:fs'
 import { connect, createServer, type Server } from 'node:net'
 import { fileURLToPath } from 'node:url'
 
@@ -27,8 +28,12 @@ export function relay(socket: string, port = RELAY_PORT, host = '127.0.0.1'): Pr
   })
 }
 
-// Run as a program (Node 22 has no `import.meta.main`).
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Run as a program (Node 22 has no `import.meta.main`). Node resolves this
+// module's URL through symlinks and leaves argv[1] as it was given, so both are
+// compared resolved: on macOS a box's home is under /tmp, which is /private/tmp.
+// An argv[1] that is no file (`node -`) is not this module run as a program.
+const self = process.argv[1]
+if (self && existsSync(self) && realpathSync(self) === fileURLToPath(import.meta.url)) {
   const [socket, port] = process.argv.slice(2)
   if (!socket) throw new Error('usage: relay.ts <egress socket> [port]')
   await relay(socket, port ? Number(port) : RELAY_PORT)

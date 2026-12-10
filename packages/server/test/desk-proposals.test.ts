@@ -74,25 +74,32 @@ async function deskOf() {
     })
     return { status: response.status, json: await response.json() }
   }
+  // The platform has its DM as soon as it is sent, and the desk lists it once
+  // its line is written, a beat later: waited on, never read straight after.
+  const listed = () =>
+    until('the proposal on the desk', async () => {
+      const now = await waiting()
+      return now.json.length > 0 ? now : null
+    })
   const answer = (id: string, yes: boolean, as: string | null = token) =>
     post('/v1/proposals/answer', { id, yes }, as ?? undefined)
   await s.linkIdentity('u_1', 'scripted:P1')
   const platform = new ScriptedIntegration()
   await s.surfaces.add(platform)
-  return { s, platform, waiting, answer }
+  return { s, platform, waiting, listed, answer }
 }
 
 describe('the desk, where somebody else asked the owner’s Tade for something', () => {
   it('lists what is waiting on the owner with their words, and their yes there is their turn on the thread it was asked in', async () => {
-    const { s, platform, waiting, answer } = await deskOf()
+    const { s, platform, waiting, listed, answer } = await deskOf()
     expect((await waiting(null)).status).toBe(401)
     expect((await waiting()).json).toEqual([])
 
     const at = platform.direct('please fix the refund test', 'P2')
     const receipt = await until('the proposal in the owner’s DM', () => platform.told.at(-1))
-    const listed = await waiting()
-    expect(listed.status).toBe(200)
-    expect(listed.json).toEqual([
+    const desk = await listed()
+    expect(desk.status).toBe(200)
+    expect(desk.json).toEqual([
       {
         id: expect.any(String),
         integration: 'scripted',
@@ -102,7 +109,7 @@ describe('the desk, where somebody else asked the owner’s Tade for something',
       },
     ])
 
-    const id = listed.json[0].id as string
+    const id = desk.json[0].id as string
     expect((await answer(id, true, null)).status).toBe(401)
     expect(await answer(id, true)).toEqual({ status: 200, json: { answered: id } })
     await until('the asker told it was taken on', () => platform.shown(at)[0]?.edits === 1)
@@ -130,10 +137,10 @@ describe('the desk, where somebody else asked the owner’s Tade for something',
   })
 
   it('declined there, starts nothing and says so to both on the platform', async () => {
-    const { s, platform, waiting, answer } = await deskOf()
+    const { s, platform, listed, answer } = await deskOf()
     const at = platform.direct('deploy everything', 'P2')
     const receipt = await until('the proposal', () => platform.told.at(-1))
-    const [one] = (await waiting()).json
+    const [one] = (await listed()).json
     expect((await answer(one.id, false)).status).toBe(200)
     await until('declined where it was asked', () => platform.shown(at)[0]?.edits === 1)
     await s.surfaces.settled()
@@ -169,10 +176,10 @@ describe('the desk, where somebody else asked the owner’s Tade for something',
   })
 
   it('takes off the desk what the owner pressed on the platform, and lists nothing to anybody but the owner', async () => {
-    const { s, platform, waiting } = await deskOf()
+    const { s, platform, waiting, listed } = await deskOf()
     platform.direct('please fix the refund test', 'P2')
     const receipt = await until('the proposal', () => platform.told.at(-1))
-    expect((await waiting()).json).toHaveLength(1)
+    expect((await listed()).json).toHaveLength(1)
     expect(s.surfaces.waiting('u_2')).toEqual([])
     expect(await s.surfaces.answer('u_2', (await waiting()).json[0].id, true)).toContain(
       'only the owner',

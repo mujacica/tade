@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -74,10 +75,53 @@ describe('ending what a box left running', () => {
     writeFileSync(join(proc, pid, 'environ'), environ)
   }
 
-  it('says it cannot look where there is no /proc, rather than ending nothing quietly', async () => {
-    await expect(endStartedIn(home, join(base, 'no-proc'))).rejects.toThrow(
-      /there is no .*no-proc here to find what the box at \/boxes\/one\/home left running/,
+  it('says it cannot look where there is neither /proc nor a ps, rather than ending nothing quietly', async () => {
+    await expect(endStartedIn(home, join(base, 'no-proc'), [join(base, 'no-ps')])).rejects.toThrow(
+      /there is no .*no-proc here, and .*no-ps -wwx could not list processes either \(.*ENOENT.*\), so what the box at \/boxes\/one\/home left running may still be running/,
     )
+    const failing = join(base, 'ps-fails')
+    writeFileSync(failing, '#!/bin/sh\necho "ps: no such flag" >&2\nexit 1\n', { mode: 0o755 })
+    await expect(endStartedIn(home, join(base, 'no-proc'), [failing])).rejects.toThrow(
+      /could not list processes either \(ps: no such flag\)/,
+    )
+  })
+
+  it('ends, where there is no /proc, what ps says started with the box’s home, and not what only names it', async () => {
+    const hold = () =>
+      spawn(process.execPath, ['-e', 'setInterval(()=>{},1e6)'], { stdio: 'ignore' })
+    const box = hold()
+    const other = hold()
+    const ended = new Promise((resolve) => box.on('exit', (_code, signal) => resolve(signal)))
+    try {
+      // BSD ps: without -E the arguments, with it the environment after them.
+      const ps = join(base, 'ps-bsd')
+      writeFileSync(
+        ps,
+        [
+          '#!/bin/sh',
+          'if [ "$1" = -wwxE ]; then',
+          `  echo "  ${box.pid} node -e hold PATH=/bin HOME=${home} LANG=C"`,
+          `  echo "${other.pid} node HOME=${home} PATH=/bin"`,
+          `  echo "${process.pid} vitest HOME=${home}"`,
+          `  echo "4194305 started since HOME=${home}"`,
+          'else',
+          `  echo "  ${box.pid} node -e hold"`,
+          `  echo "${other.pid} node HOME=${home}"`,
+          `  echo "${process.pid} vitest"`,
+          'fi',
+          '',
+        ].join('\n'),
+        { mode: 0o755 },
+      )
+      await endStartedIn(home, join(base, 'no-proc'), [ps])
+      expect(await ended).toBe('SIGKILL')
+      // Its arguments name the home; its environment does not.
+      expect(other.exitCode).toBeNull()
+      expect(() => process.kill(other.pid as number, 0)).not.toThrow()
+    } finally {
+      box.kill('SIGKILL')
+      other.kill('SIGKILL')
+    }
   })
 
   it('passes over a process that ended or started with another home', async () => {
