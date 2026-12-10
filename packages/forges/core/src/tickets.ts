@@ -191,3 +191,32 @@ export interface RemarkPage {
   unchanged: boolean
   validator: string | null
 }
+
+/**
+ * What Tade says on a ticket — or on a review, where the forge lists a review's
+ * conversation with its tickets' — **as the forge's app, alone**: the answer a
+ * server gives where a `/tade` was asked (Tade Server design §8.3).
+ *
+ * Never the person's: where somebody is signed in, Tade writes nothing on a
+ * ticket, which is what keeps a laptop's GitHub door one with no way back.
+ * The body is one of Tade's own sentences, and nothing here can carry a label,
+ * an assignee, a state or a reaction — an answer closes, assigns and merges
+ * nothing.
+ */
+export interface TicketAnswer {
+  body: string
+  /**
+   * Tade's own stable marker for this answer (`intakeMark`), so the same one
+   * asked again — a window that died between posting and writing it down —
+   * creates nothing and says the ticket already has it.
+   */
+  mark: string
+}
+
+/** What came of one answer. */
+export interface TicketAnswered {
+  /** The forge's own id for the comment it is. */
+  posted: string
+  /** True where the ticket already had this marker and nothing was created. */
+  already: boolean
+}

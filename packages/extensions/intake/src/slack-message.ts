@@ -69,7 +69,7 @@ const WRITTEN = new Set(['file_share', 'me_message', 'thread_broadcast'])
  *
  * **One emoji per saying, so each has its own idempotency slot**: Slack's
  * `already_reacted` is per message, per emoji, per app, so two sayings sharing
- * one emoji would make the second silently "already said". All seven are stock
+ * one emoji would make the second silently "already said". All of them are stock
  * Slack aliases, which exist in every workspace — a custom one would fail with
  * `invalid_name` in somebody else's.
  */
@@ -81,6 +81,9 @@ export const SLACK_REACTIONS: Readonly<Record<IntakeSaying, string>> = {
   held: 'warning',
   review: 'mag',
   finished: 'white_check_mark',
+  // Never asked of Slack — `declined` is a GitHub answer (`INTAKE_ANSWERED`) —
+  // and still its own slot, so no two sayings could ever share one.
+  declined: 'no_entry_sign',
 }
 
 /** This app, as `auth.test` answers: the mention to look for, and its own messages. */

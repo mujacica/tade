@@ -1,4 +1,4 @@
-import type { IntakeGrantRead } from './intake.ts'
+import type { IntakeGrantRead, IntakeSource } from './intake.ts'
 import type { InboxRow } from './intake-inbox.ts'
 import type { IntakeItem, IntakeReply } from './intake-journal.ts'
 
@@ -39,8 +39,10 @@ import type { IntakeItem, IntakeReply } from './intake-journal.ts'
  * them: `noticed` is that a look found it, `proposed` is that a person has to
  * approve it, `accepted` is that a task exists and is queued, `started` is
  * that an agent is running, `review` is that there is something to look at,
- * `finished` is that its own done rule is met, and `held` is that it stopped
- * and somebody here has to look. "We'll run it when you're back" is not in the
+ * `finished` is that its own done rule is met, `held` is that it stopped
+ * and somebody here has to look, and `declined` is that a person here said no
+ * to a request the grant allowed — said only where a source is `answers`
+ * (`INTAKE_ANSWERED`), and never about a refusal a rule made. "We'll run it when you're back" is not in the
  * list and never will be — a sleeping laptop runs nothing and promises
  * nothing.
  *
@@ -56,8 +58,92 @@ export const INTAKE_SAYINGS = [
   'held',
   'review',
   'finished',
+  'declined',
 ] as const
 export type IntakeSaying = (typeof INTAKE_SAYINGS)[number]
+
+/**
+ * How a source is answered: `statuses`, the seven words of where a request
+ * stands (the local door, Slack, Linear), or `answers`, the four things a
+ * server's GitHub App says on the issue a `/tade` was written on — that it was
+ * **taken on**, its **review** when one opens, and that it **finished** or was
+ * **declined** (`declined`: a person here said no to a request the grant
+ * allowed). Never noticed, proposed or held there, never an agent's words, and
+ * nothing at all unless the owner granted `reply`.
+ *
+ * Per source rather than per watch because the grant is: a GitHub door that
+ * has no transport (the labelled-issue watch) is simply never asked
+ * (`replies` on its offer). Holding it complete is tsc's job.
+ */
+export const INTAKE_ANSWERED: Readonly<Record<IntakeSource, 'statuses' | 'answers'>> = {
+  cli: 'statuses',
+  github: 'answers',
+  slack: 'statuses',
+  linear: 'statuses',
+}
+
+/** How one row's source is answered; a source this Tade does not know gets the statuses. */
+export function answeredOf(source: string): 'statuses' | 'answers' {
+  return (INTAKE_ANSWERED as Readonly<Record<string, 'statuses' | 'answers'>>)[source] ?? 'statuses'
+}
+
+/**
+ * The two addresses an answer may carry, and nothing else may: the task's
+ * place on the desk and its review. Built by `answerLinks`, never handed in
+ * as text, so a link is only ever one of these two shapes.
+ */
+export interface IntakeLinks {
+  /** `https://<public name>/?t=<task>`: only where the grant lets a sentence name the work. */
+  desk: string | null
+  /** The review the forge reports for the task, in the request's own repository. */
+  review: string | null
+}
+
+export const NO_LINKS: IntakeLinks = Object.freeze({ desk: null, review: null })
+
+/** A host and nothing else: what a public name may be before it goes in a link. */
+const HOSTNAME = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?$/i
+
+/**
+ * The links an answer about one request may carry, out of facts Tade holds:
+ * this machine's public name, the task, and the review the forge reported.
+ *
+ * **Bounded by shape, so nothing can widen it.** The desk link is built here
+ * from a hostname and a task name, and only where the grant's `names` lets a
+ * sentence name the work (`METADATA_IS_DISCLOSURE`): it carries both. The
+ * review link is taken only as an `https` address with no credentials, on the
+ * forge's host, **in the repository the request was written in** — a review in
+ * another, perhaps private, repository is never named on somebody's issue.
+ */
+export function answerLinks(req: {
+  /** The request's `owner/name`, out of its external id. */
+  repo: string | null
+  publicName: string | null
+  names: boolean
+  task: string | null
+  review: string | null
+}): IntakeLinks {
+  const desk =
+    req.names && req.task && req.publicName && HOSTNAME.test(req.publicName)
+      ? `https://${req.publicName.toLowerCase()}/?t=${encodeURIComponent(req.task)}`
+      : null
+  return { desk, review: reviewLink(req.review, req.repo) }
+}
+
+function reviewLink(url: string | null, repo: string | null): string | null {
+  if (!url || !repo || /\s/.test(url)) return null
+  // Asked rather than thrown: what is not an address is simply no link.
+  if (!URL.canParse(url)) return null
+  const at = new URL(url)
+  if (at.protocol !== 'https:' || at.username || at.password) return null
+  if (!at.pathname.toLowerCase().startsWith(`/${repo.toLowerCase()}/`)) return null
+  return at.href
+}
+
+/** `acme/api` out of `acme/api#412/c901`: the repository a GitHub request was written in. */
+export function repoOfExternal(externalId: string): string | null {
+  return /^([^/\s#]+\/[^/\s#]+)#/.exec(externalId)?.[1] ?? null
+}
 
 /**
  * What a status may name besides the fact itself — and the honest default is
@@ -100,7 +186,42 @@ export function intakeSays(saying: IntakeSaying, facts: IntakeSayFacts): string 
       return facts.names ? `${task} is up for review${where}.` : 'Up for review.'
     case 'finished':
       return facts.names ? `${task} is finished${where}.` : 'Finished.'
+    case 'declined':
+      return 'Declined: somebody here decided not to take this on.'
   }
+}
+
+/**
+ * What a server's GitHub App says on the issue (`INTAKE_ANSWERED`): four
+ * sentences of Tade's own, and the two links `answerLinks` allowed.
+ */
+export function intakeAnswers(saying: IntakeSaying, links: IntakeLinks): string {
+  switch (saying) {
+    case 'accepted':
+    case 'started':
+      return links.desk ? `Taken on: ${links.desk}` : 'Taken on.'
+    case 'review':
+      return links.review ? `Up for review: ${links.review}` : 'Up for review.'
+    case 'finished':
+      return links.review ? `Finished: ${links.review}` : 'Finished.'
+    case 'declined':
+      return 'Declined: somebody here decided not to take this on.'
+    // Never asked for (`answerFor`), and said plainly if it ever were.
+    case 'noticed':
+    case 'proposed':
+    case 'held':
+      return intakeSays(saying, { names: false })
+  }
+}
+
+/** The one sentence for a status about a request from `source`: the only thing that goes out. */
+export function sayingSays(
+  source: string,
+  saying: IntakeSaying,
+  facts: IntakeSayFacts,
+  links: IntakeLinks = NO_LINKS,
+): string {
+  return answeredOf(source) === 'answers' ? intakeAnswers(saying, links) : intakeSays(saying, facts)
 }
 
 /**
@@ -130,7 +251,7 @@ export function intakeMark(item: string, saying: IntakeSaying): string {
  *
  * **As many as there are sayings, so it can never be what stops an honest
  * status.** The bound that matters is one per saying, ever, which already caps
- * a request's whole life at seven; this is the belt for a journal nobody
+ * a request's whole life at one each; this is the belt for a journal nobody
  * expected — duplicate items, a clock that moved, lines nothing can read — and
  * what stops anything here becoming a conversation.
  *
@@ -183,10 +304,53 @@ export const NEVER_REPLIED_TO =
 export const REPLIES_MOVE_REVISIONS =
   'a source whose revision moves when something is posted to it must report the revision it moved to, or Tade reads its own status as somebody’s edit'
 
+/** Why a GitHub `/tade` is not told where it stands now, said where somebody might wonder. */
+export const ANSWERS_ONLY =
+  'a /tade on GitHub is answered only when it is taken on, up for review, finished or declined'
+
+/**
+ * Which answer one row's standing calls for, on a source that is `answers`.
+ *
+ * A review is said once the forge reports one (`links.review`), whatever the
+ * agent is doing — "the review when one opens" — and finished carries it too,
+ * so a review that opened while nobody was looking is still named once.
+ */
+function answerFor(
+  row: Pick<InboxRow, 'state' | 'work' | 'refusal'>,
+  links: IntakeLinks,
+): { saying: IntakeSaying } | { nothing: string } {
+  switch (row.state) {
+    case 'refused':
+      // A person here said no to somebody the grant allowed. Every other
+      // refusal is a rule's, about somebody it did not allow, and is never
+      // answered (`NEVER_REPLIED_TO`).
+      return row.refusal === 'by_hand' ? { saying: 'declined' } : { nothing: NEVER_REPLIED_TO }
+    case 'noticed':
+    case 'proposed':
+    case 'held':
+    case 'failure':
+      return { nothing: ANSWERS_ONLY }
+    case 'accepted':
+      return { saying: 'accepted' }
+    case 'started': {
+      const started = row.work.filter((task) => task.started)
+      if (started.length > 0 && started.every((task) => task.finished)) {
+        return { saying: 'finished' }
+      }
+      if (links.review) return { saying: 'review' }
+      return { saying: 'accepted' }
+    }
+  }
+}
+
 /** Which saying one row's standing calls for, or why it calls for none. */
 export function sayingFor(
-  row: Pick<InboxRow, 'state' | 'work'>,
+  row: Pick<InboxRow, 'state' | 'work'> & Partial<Pick<InboxRow, 'refusal' | 'source'>>,
+  links: IntakeLinks = NO_LINKS,
 ): { saying: IntakeSaying } | { nothing: string } {
+  if (row.source !== undefined && answeredOf(row.source) === 'answers') {
+    return answerFor(row, links)
+  }
   switch (row.state) {
     case 'refused':
       return { nothing: NEVER_REPLIED_TO }
@@ -319,8 +483,11 @@ export function outboxFor(req: {
   now: number
   /** What this machine is called, used only where the grant allows a name. */
   machine: string
+  /** The links an answer may carry (`answerLinks`); none where unsaid. */
+  links?: IntakeLinks
 }): OutboxStanding {
   const { row, grant } = req
+  const links = req.links ?? NO_LINKS
   if (!grant.on) {
     return {
       outbox: 'nothing',
@@ -330,7 +497,7 @@ export function outboxFor(req: {
   if (!grant.reply) {
     return { outbox: 'nothing', because: `${grant.path}.reply is off: nothing is posted anywhere` }
   }
-  const wanted = sayingFor(row)
+  const wanted = sayingFor(row, links)
   if ('nothing' in wanted) return { outbox: 'nothing', because: wanted.nothing }
   const saying = wanted.saying
   const said = req.item?.said ?? []
@@ -378,11 +545,13 @@ export function outboxFor(req: {
       externalId: row.externalId,
       saying,
       mark: intakeMark(row.item, saying),
-      say: intakeSays(
+      say: sayingSays(
+        row.source,
         saying,
         grant.names
           ? { names: true, task: row.tasks[0] ?? null, machine: req.machine }
           : { names: false },
+        links,
       ),
       attempt: attempts + 1,
     },

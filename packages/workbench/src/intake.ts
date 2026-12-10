@@ -7,6 +7,7 @@ import {
   type IntakeCandidate,
   type IntakeGrantRead,
   type IntakeItem,
+  type IntakeLinks,
   type IntakeMode,
   type IntakeReceipt,
   type IntakeSaying,
@@ -22,7 +23,6 @@ import {
   intakeMark,
   intakeNext,
   intakeRepliesLeft,
-  intakeSays,
   intakeSuffix,
   intakeSummary,
   machineLabel,
@@ -31,6 +31,7 @@ import {
   planTooTight,
   readPublished,
   type StartSays,
+  sayingSays,
 } from '@tade/core'
 import { readTaskFile } from './tasks.ts'
 import { fillFor, stampTemplate, type TemplateFilled } from './templates.ts'
@@ -591,6 +592,8 @@ export async function sayBackAbout(
     saying: IntakeSaying
     task: string | null
     now: number
+    /** The links an answer may carry (`answerLinks`); none where unsaid. */
+    links?: IntakeLinks
     /** The one thing that actually posts: the host's door to that watch's `reply`. */
     post: (request: { key: string; say: string; mark: string }) => Promise<IntakeReceipt>
   },
@@ -633,12 +636,14 @@ export async function sayBackAbout(
       because: `enough has already been said back about ${req.candidate.externalId} today`,
     }
   }
-  const say = intakeSays(
+  const say = sayingSays(
+    req.source,
     req.saying,
     // What the grant allows a sentence to name, and nothing more. With `names`
     // off neither field is in the argument at all, so there is no task name
     // and no hostname a sentence could carry: `METADATA_IS_DISCLOSURE`.
     grant.names ? { names: true, task: req.task, machine: intakeMachine() } : { names: false },
+    req.links,
   )
   const mark = intakeMark(item, req.saying)
   const key = intakeKey({ ...req.candidate, source: req.source })

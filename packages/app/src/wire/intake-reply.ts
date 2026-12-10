@@ -1,9 +1,13 @@
 import {
+  answeredOf,
+  answerLinks,
   type Config,
   INTAKE_REPLY_ATTEMPTS,
   type InboxRow,
   type IntakeItem,
+  NO_LINKS,
   outboxFor,
+  repoOfExternal,
   type Schedule,
 } from '@tade/core'
 import type { ExtensionHost } from '@tade/extensions-core'
@@ -43,6 +47,13 @@ export interface SayDue {
   /** The schedules, for the input each watch was turned on with. */
   schedules: readonly Schedule[]
   machine: string
+  /**
+   * This machine's public name, where it has one: what a task's desk link is
+   * made of on a server (`answerLinks`). Null, or unsaid, is no desk link.
+   */
+  publicName?: string | null
+  /** The review the forge reports for each task, by task: what "up for review" links to. */
+  reviews?: ReadonlyMap<string, string>
 }
 
 /**
@@ -60,6 +71,15 @@ export async function sayDue(deps: SayDue): Promise<string[]> {
   const host = deps.host
   if (!host) return []
   const quiet: string[] = []
+  // Which watches have a way back at all. One with none — the labelled-issue
+  // door, which a server's GitHub grant covers too — is never asked, rather
+  // than asked and failing three times a status: there is nothing to post with.
+  const replying = new Set(
+    host
+      .watches()
+      .filter((one) => one.replies)
+      .map((one) => one.id),
+  )
   for (const row of deps.rows) {
     // A row from a source this Tade does not implement any more: there is
     // nothing to post with and nothing to say about it here, because the row
@@ -70,13 +90,26 @@ export async function sayDue(deps: SayDue): Promise<string[]> {
     // The grant as the config says it *now*, at the moment of posting: a
     // person who turned replies off a minute ago turned them off for this.
     const grant = intakeGrant(deps.config, source)
-    const standing = outboxFor({ row, item, grant, now: deps.now, machine: deps.machine })
-    if (standing.outbox !== 'due') continue
-    const entry = standing.entry
     // Which watch found it, and what it was turned on with. A watch that is
     // gone — the extension off, the schedule removed — has no transport, and
     // that is not a failure to shout about: there is nothing to post with.
-    if (!row.watch) continue
+    if (!row.watch || !replying.has(row.watch)) continue
+    const task = row.tasks[0] ?? null
+    // The two addresses an answer may carry, out of what Tade holds itself:
+    // its own public name and the review the forge reported for the task.
+    const links =
+      answeredOf(source) === 'answers'
+        ? answerLinks({
+            repo: repoOfExternal(row.externalId),
+            publicName: deps.publicName ?? null,
+            names: grant.names,
+            task,
+            review: row.tasks.map((one) => deps.reviews?.get(one)).find(Boolean) ?? null,
+          })
+        : NO_LINKS
+    const standing = outboxFor({ row, item, grant, now: deps.now, machine: deps.machine, links })
+    if (standing.outbox !== 'due') continue
+    const entry = standing.entry
     const schedule = deps.schedules.find((one) => one.id === row.schedule)
     const input = schedule?.does.kind === 'watch' ? schedule.does.input : {}
     try {
@@ -90,8 +123,9 @@ export async function sayDue(deps: SayDue): Promise<string[]> {
           correlation: item?.correlation ?? row.item,
         },
         saying: entry.saying,
-        task: row.tasks[0] ?? null,
+        task,
         now: deps.now,
+        links,
         // The transport, and only the transport: the key, the sentence and the
         // marker, every one of them the door's own. There is nothing else it
         // can be asked for.

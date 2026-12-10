@@ -13,6 +13,8 @@ import type { CredentialCache } from './credentials.ts'
 import type {
   RemarkPage,
   RemarkQuery,
+  TicketAnswer,
+  TicketAnswered,
   TicketDetail,
   TicketPage,
   TicketQuery,
@@ -560,6 +562,17 @@ export interface Forge {
    * moved is an empty page, never `missing`; `validator` as for `tickets`.
    */
   ticketRemarks(query: RemarkQuery): Promise<RemarkPage>
+  /**
+   * Say one of Tade's own sentences on a ticket, or on the review a comment
+   * was written on, **as this forge's app and nobody else** (`TicketAnswer`).
+   * Needs `capabilities.tickets` and `capabilities.write`.
+   *
+   * Where somebody is signed in here it is `refused` and nothing is written:
+   * Tade never writes on a ticket as a person. Where no app may — none was
+   * connected, or its installation may not write there — it is `auth`. A
+   * marker the ticket already carries creates nothing and answers `already`.
+   */
+  answer(ref: TicketRef, what: TicketAnswer): Promise<TicketAnswered>
   /**
    * Where a browser posts to make the app described, and what it posts — with
    * what the app will be allowed and why, and the deliveries it will be sent.

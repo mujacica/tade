@@ -220,3 +220,25 @@ describe('a forge that answers from a table', () => {
     expect(forge.wrote).toEqual([])
   })
 })
+
+describe('answering on a ticket, as the app alone', () => {
+  const on = { repo: 'acme/api', number: 501, host: 'scripted.test' }
+  const what = { body: 'Taken on.', mark: 'tade:github:acme/api#501/c9:accepted' }
+
+  it('answers as the app where nobody is signed in, once per marker', async () => {
+    const forge = makeScriptedForge({ me: null, appAccount: 'tade-next[bot]', tickets })
+    expect(await forge.answer(on, what)).toEqual({ posted: 'answer-1', already: false })
+    expect(await forge.answer(on, what)).toEqual({ posted: 'answer-1', already: true })
+    expect(forge.wrote).toEqual([
+      { kind: 'answered', ref: on, by: 'tade-next[bot]', body: 'Taken on.', mark: what.mark },
+    ])
+  })
+
+  it('never answers as a person, and needs an app where nobody is', async () => {
+    const signedIn = makeScriptedForge({ appAccount: 'tade-next[bot]', tickets })
+    await expect(signedIn.answer(on, what)).rejects.toMatchObject({ trouble: 'refused' })
+    const noApp = makeScriptedForge({ me: null, tickets })
+    await expect(noApp.answer(on, what)).rejects.toMatchObject({ trouble: 'auth' })
+    expect([...signedIn.wrote, ...noApp.wrote]).toEqual([])
+  })
+})

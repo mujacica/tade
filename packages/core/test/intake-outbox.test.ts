@@ -5,15 +5,21 @@ import type { InboxRow, InboxWork } from '../src/intake-inbox.ts'
 import { inboxRowOf } from '../src/intake-inbox.ts'
 import { type IntakeItem, intakeFrom } from '../src/intake-journal.ts'
 import {
+  ANSWERS_ONLY,
+  answerLinks,
   INTAKE_REPLY_ATTEMPTS,
   INTAKE_REPLY_CAP,
   INTAKE_REPLY_RETRY_MS,
   INTAKE_SAYINGS,
   type IntakeSaying,
+  intakeAnswers,
   intakeMark,
   intakeSays,
+  NEVER_REPLIED_TO,
+  NO_LINKS,
   outboxFor,
   outboxOf,
+  repoOfExternal,
   sayingFor,
 } from '../src/intake-outbox.ts'
 
@@ -322,5 +328,145 @@ describe('the whole outbox', () => {
         machine: 'studio',
       }).map((entry) => entry.item),
     ).toEqual(['cli:req-1'])
+  })
+})
+
+describe('what a server’s GitHub App answers where a /tade was asked', () => {
+  // GitHub is `answers`: four things, said by its App on the issue, and the
+  // two links `answerLinks` allows. Everything else here is the same outbox.
+  const COMMAND = 'acme/api#412/c901'
+  const on = { item: `github:${COMMAND}`, source: 'github', external_id: COMMAND }
+  const PR = 'https://github.com/acme/api/pull/999'
+
+  const journal = (lines: readonly TadeEvent[] = []): Map<string, IntakeItem> =>
+    intakeFrom([
+      event('intake_received', { ...on, revision: '1', project: 'app', requester: 'kim' }),
+      event(
+        'intake_accepted',
+        { ...on, revision: '1', mode: 'propose', grant: 'surfaces.intake.sources.github' },
+        { task: 'app/gh-412' },
+      ),
+      ...lines,
+    ])
+  const github = (items: Map<string, IntakeItem>, tasks: readonly InboxWork[]): InboxRow =>
+    inboxRowOf(items.get(`github:${COMMAND}`) as IntakeItem, tasks)
+  const task = (over: Partial<InboxWork> = {}): InboxWork => work({ task: 'app/gh-412', ...over })
+  const linksFor = (over: { review?: string | null; names?: boolean } = {}) =>
+    answerLinks({
+      repo: repoOfExternal(COMMAND),
+      publicName: 'next.example.com',
+      names: over.names ?? false,
+      task: 'app/gh-412',
+      review: over.review ?? null,
+    })
+  const answer = (
+    tasks: readonly InboxWork[],
+    over: { items?: Map<string, IntakeItem>; review?: string | null; names?: boolean } = {},
+  ) => {
+    const items = over.items ?? journal()
+    return outboxFor({
+      row: github(items, tasks),
+      item: items.get(`github:${COMMAND}`),
+      grant: grant({ path: 'surfaces.intake.sources.github', names: over.names ?? false }),
+      now: AT,
+      machine: 'studio',
+      links: linksFor(over),
+    })
+  }
+  const says = (standing: ReturnType<typeof answer>) =>
+    standing.outbox === 'due' ? standing.entry.say : standing.because
+
+  it('says nothing while it is only noticed, proposed or held', () => {
+    expect(says(answer([task({ parked: true })]))).toBe(ANSWERS_ONLY)
+    expect(says(answer([task({ held: 'the plan is nearly used up' })]))).toBe(ANSWERS_ONLY)
+  })
+
+  it('says it was taken on once a task exists, with the desk link only where names are granted', () => {
+    expect(says(answer([task()]))).toBe('Taken on.')
+    // An agent already on it, with nothing said yet, is still "taken on".
+    expect(says(answer([task({ started: true })]))).toBe('Taken on.')
+    expect(says(answer([task()], { names: true }))).toBe(
+      'Taken on: https://next.example.com/?t=app%2Fgh-412',
+    )
+  })
+
+  it('says the review when the forge reports one, and finished with it', () => {
+    const started = task({ started: true })
+    expect(says(answer([started], { review: PR }))).toBe(`Up for review: ${PR}`)
+    expect(says(answer([task({ started: true, finished: true })], { review: PR }))).toBe(
+      `Finished: ${PR}`,
+    )
+    expect(says(answer([task({ started: true, finished: true })]))).toBe('Finished.')
+  })
+
+  it('never says a status late, the same as every source', () => {
+    const items = journal([
+      event(
+        'intake_replied',
+        { ...on, saying: 'review', state: 'said' },
+        { ts: new Date(AT).toISOString() },
+      ),
+    ])
+    expect(answer([task({ started: true })], { items, review: PR })).toMatchObject({
+      outbox: 'nothing',
+    })
+  })
+
+  it('answers a person’s decline, and never a refusal a rule made', () => {
+    const declined = journal([
+      event('intake_refused', { ...on, revision: '1', why: 'by_hand', problem: 'not now' }),
+    ])
+    expect(says(answer([task({ parked: true })], { items: declined }))).toBe(
+      'Declined: somebody here decided not to take this on.',
+    )
+    const stranger = intakeFrom([
+      event('intake_received', { ...on, revision: '1', project: 'app', requester: 'eve' }),
+      event('intake_refused', { ...on, revision: '1', why: 'not_allowed', requester: 'eve' }),
+    ])
+    expect(says(answer([], { items: stranger }))).toBe(NEVER_REPLIED_TO)
+  })
+
+  it('keeps declining GitHub’s alone: every other source still never answers a refusal', () => {
+    expect(sayingFor({ state: 'refused', work: [], refusal: 'by_hand', source: 'slack' })).toEqual({
+      nothing: NEVER_REPLIED_TO,
+    })
+    expect(sayingFor({ state: 'refused', work: [], refusal: 'by_hand', source: 'github' })).toEqual(
+      { saying: 'declined' },
+    )
+  })
+
+  it('carries a link only of the two shapes it builds, and none from anywhere else', () => {
+    const at = (review: string | null, more: { publicName?: string; names?: boolean } = {}) =>
+      answerLinks({
+        repo: 'acme/api',
+        publicName: more.publicName ?? 'next.example.com',
+        names: more.names ?? true,
+        task: 'app/gh-412',
+        review,
+      })
+    expect(at(PR)).toEqual({ desk: 'https://next.example.com/?t=app%2Fgh-412', review: PR })
+    // A review in another repository — perhaps a private one — is never named
+    // on somebody's issue, and nor is anything that is not a plain https link.
+    expect(at('https://github.com/acme/secret/pull/3').review).toBeNull()
+    expect(at('http://github.com/acme/api/pull/3').review).toBeNull()
+    expect(at('https://kim:pw@github.com/acme/api/pull/3').review).toBeNull()
+    expect(at('https://github.com/acme/api/pull/3 and more').review).toBeNull()
+    // A public name that is not a host is no desk link; and nor is one without names.
+    expect(at(null, { publicName: 'evil.example/path?' }).desk).toBeNull()
+    expect(at(null, { names: false }).desk).toBeNull()
+    expect(repoOfExternal('acme/api#412/c901')).toBe('acme/api')
+    expect(repoOfExternal('req-1')).toBeNull()
+  })
+
+  it('has four sentences, none of them anybody else’s words', () => {
+    const plain = (['accepted', 'review', 'finished', 'declined'] as const).map((saying) =>
+      intakeAnswers(saying, NO_LINKS),
+    )
+    expect(plain).toEqual([
+      'Taken on.',
+      'Up for review.',
+      'Finished.',
+      'Declined: somebody here decided not to take this on.',
+    ])
   })
 })

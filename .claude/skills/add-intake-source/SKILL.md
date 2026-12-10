@@ -132,10 +132,18 @@ required, no "any comment"), and differs from the labelled-issue watch only in t
   again or that no longer begins with the command. Only the words after the command reach the agent,
   as material.
 
-**The loop is bounded by there being no way back.** Neither GitHub watch implements `reply`, so Tade
-cannot write a word into GitHub and nothing it reads there can be something it wrote. The bot filter
-by actor is the second line, not the first, and what is left is why `propose` is the default forever:
-an agent runs as you and could label an issue itself, and then somebody is looking at a proposal.
+**On a laptop the loop is bounded by there being no way back, and on a server by who may write.**
+The labelled-issue watch has no `reply`. `github-commands` has one, and it only ever goes through
+`Forge.answer`, which writes **as the server's GitHub App, alone**: where somebody is signed in, the
+forge refuses and nothing is written, so a local Tade still cannot write a word into GitHub. On a
+server, past the owner's `reply`, it says one of four answers (`INTAKE_ANSWERED`: taken on, up for
+review, finished, declined) as a new comment, with Tade's marker in an HTML comment the page does not
+show. It never moves the command's own revision, never begins with the command, and its author is an
+app the grant refuses by actor. `declined` is a person's `refuse` of a request the grant allowed. A
+rule's refusal is never answered. The links are only the two `answerLinks` builds: the task's desk
+link only with `names`, and a review only in the request's own repository. What is left is why
+`propose` is the default forever: an agent runs as you and could label an issue itself, and then
+somebody is looking at a proposal.
 
 ## What the rules are, and why each is the way it is
 
@@ -223,8 +231,9 @@ an agent runs as you and could label an issue itself, and then somebody is looki
 
 ## Saying a status back, which is the other direction and a separate act
 
-`reply` is optional, and the local door is the only transport Tade ships one for: GitHub
-deliberately has none, so nothing Tade reads there can be something it wrote.
+`reply` is optional. The local door and Slack say where a request stands. A GitHub `/tade` is
+*answered* only by a server's App (`Forge.answer`, above). `sayDue` asks only a watch whose offer
+`replies`, so the labelled-issue door is never asked to post.
 
 - **The outbox is a fold, not a queue.** `intake_replied` lines say which statuses have gone and
   which try failed (`IntakeItem.said`); the task files say where the work stands; `outboxFor` is the

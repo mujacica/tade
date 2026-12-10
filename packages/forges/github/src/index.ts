@@ -17,6 +17,7 @@ import {
   type ReviewDetail,
   type ReviewQuery,
   type ReviewRef,
+  type TicketAnswered,
 } from '@tade/forges-core'
 import { appFormAt, appToken, botAuthor, madeFrom } from './app.ts'
 import { asCheckRun, asDetail, asReview } from './map.ts'
@@ -804,6 +805,58 @@ export function makeGithubForge(options: ForgeOptions): Forge {
       if (put.status !== 201) throw unknown()
     },
 
+    async answer(ref, what): Promise<TicketAnswered> {
+      // Refused before anything is asked: a marker that could close the
+      // comment it hides in would put Tade's machinery on the page.
+      if (!what.body.trim() || !what.mark.trim() || /-->|[\r\n]/.test(what.mark)) {
+        throw new ForgeError(
+          'refused',
+          'an answer needs something to say and a marker to know it by',
+        )
+      }
+      // **Only ever as the App, alone** (design §8.3). Where somebody is signed
+      // in this is a laptop, and a laptop's GitHub door has no way back: Tade
+      // never writes on an issue as a person, whatever the App may do.
+      const bot = await alone()
+      if (bot === null) {
+        throw new ForgeError(
+          'refused',
+          `Tade answers on ${ref.repo}#${ref.number} only as a server's GitHub App, where nobody is signed in: here it writes nothing on an issue`,
+        )
+      }
+      // The marker rides in an HTML comment, which GitHub does not draw, so
+      // the page shows the sentence and nothing of Tade's bookkeeping.
+      const tag = `<!-- ${what.mark} -->`
+      // Looked for first, every time: a try after a failure always might have
+      // gone, and only the App's own comments count — anybody can paste a tag.
+      for (let page = 1; page <= ANSWER_PAGES; page += 1) {
+        const seen = await request(
+          rest(`/repos/${ref.repo}/issues/${ref.number}/comments?per_page=100&page=${page}`),
+          { about: ref.repo },
+        )
+        const list = Array.isArray(seen.body) ? (seen.body as Record<string, unknown>[]) : []
+        const mine = list.find(
+          (one) =>
+            ((one.user ?? {}) as { login?: unknown }).login === bot &&
+            typeof one.body === 'string' &&
+            one.body.includes(tag),
+        )
+        if (mine) return { posted: String(mine.id ?? ''), already: true }
+        if (list.length < 100) break
+      }
+      const put = await request(rest(`/repos/${ref.repo}/issues/${ref.number}/comments`), {
+        method: 'POST',
+        body: { body: `${what.body}\n\n${tag}` },
+        about: ref.repo,
+        write: 'issues',
+      })
+      const id = (put.body as { id?: unknown } | null)?.id
+      if (put.status !== 201 || (typeof id !== 'number' && typeof id !== 'string')) {
+        throw new ForgeError('server', `${host} did not say whether it was posted`)
+      }
+      return { posted: String(id), already: false }
+    },
+
     async patch(ref, limit): Promise<Patch> {
       const ends = await endsOf(ref)
       const want = limit?.files !== undefined && limit.files > 0 ? limit.files : 300
@@ -1088,6 +1141,13 @@ function safeJson(text: string): unknown {
     return null
   }
 }
+
+/**
+ * How many pages of an issue's comments an answer reads for its own marker
+ * before posting: a thousand comments is somebody's long argument, and one
+ * past that is posted again rather than read for ever.
+ */
+const ANSWER_PAGES = 10
 
 function said(body: unknown): string {
   const raw = body as { message?: unknown; errors?: { message?: unknown }[] } | null

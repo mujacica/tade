@@ -598,6 +598,33 @@ export function testForge(
       }
     })
 
+    it('answers on a ticket once per marker, and only where it may at all', async () => {
+      const forge = await make()
+      if (!forge.capabilities.tickets) return
+      const on = { repo: options.ref.repo, number: options.ref.number, host: options.ref.host }
+      // Nothing to say is refused before anybody is asked: there is no empty
+      // comment Tade could leave on somebody's issue.
+      await expect(
+        forge.answer(on, { body: ' ', mark: 'tade:conformance:x' }),
+      ).rejects.toMatchObject({ trouble: 'refused' })
+      const ask = () => forge.answer(on, { body: 'Taken on.', mark: 'tade:conformance:accepted' })
+      const first = await ask().catch((err: unknown) => err)
+      if (first instanceof Error) {
+        // A person signed in here, or no app that may: an ordinary refusal
+        // with a sentence on it, never a comment written as somebody.
+        expect(first).toBeInstanceOf(ForgeError)
+        expect(['refused', 'auth', 'unsupported']).toContain((first as ForgeError).trouble)
+        expect(first.message).toBeTruthy()
+        return
+      }
+      expect((first as { already: boolean }).already).toBe(false)
+      // **Idempotent by the marker**: a window that died between posting and
+      // writing it down asks again, and nothing is created the second time.
+      const again = await ask()
+      expect(again.already).toBe(true)
+      expect(again.posted).toBe((first as { posted: string }).posted)
+    })
+
     it('hands back no review as a ticket, whatever it was asked', async () => {
       const forge = await make()
       if (!forge.capabilities.tickets || !options.tickets) return

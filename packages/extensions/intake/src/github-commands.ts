@@ -41,10 +41,19 @@ import { type ForgePlace, forgeAt } from '@tade/status'
 //
 // **What the agent is given is the prompt alone, verbatim**, in its context
 // file under the material heading, with where it was written; the issue's own
-// words are the agent's to read there, as anybody's. And there is no `reply`:
-// an answer goes back on GitHub only as a review the agent opens or a thing the
-// orchestrator says on one (`review_say`), so nothing this reads can be a word
-// Tade wrote itself.
+// words are the agent's to read there, as anybody's.
+//
+// **A server answers where it was asked, and a laptop never does** (`reply`).
+// Only as the server's GitHub App, alone (`Forge.answer`): where somebody is
+// signed in the forge refuses, so a local Tade's GitHub door keeps no way back.
+// Only past the owner's `reply` for `github`, only to a command whose author
+// the grant allowed (a rule's refusal is never answered), and only Tade's four
+// answers (`INTAKE_ANSWERED`): taken on, with the task's desk link where
+// `names` allows it; the review when one opens; finished; declined. Never an
+// agent's words. The answer is a new comment on the issue, so the command's
+// own revision — the comment's `updated_at` — does not move, and it never
+// begins with anything but Tade's sentence, written by an app the grant
+// refuses by actor anyway.
 
 /** What this suggests be typed, and nothing defaults to it. */
 export const SUGGESTED_COMMAND = '/tade'
@@ -124,7 +133,7 @@ export const githubCommands: ExtensionWatch = {
   id: 'github-commands',
   title: 'Commands somebody wrote on GitHub',
   means:
-    'takes in each comment on an issue or a pull request in this project’s own repository that begins with the command you name, written by somebody on the list in surfaces.intake — as far as that grant allows it',
+    'takes in each comment on an issue or a pull request in this project’s own repository that begins with the command you name, written by somebody on the list in surfaces.intake — as far as that grant allows it; on a server, where the grant allows replies, its GitHub App answers there that the request was taken on, is up for review, finished or was declined',
   every: '10m',
   about: 'repository',
   intake: 'github',
@@ -179,6 +188,30 @@ export const githubCommands: ExtensionWatch = {
             said: `no comment in ${place.repo} begins with ${command}${page.more ? `; more was written than one look reads (${MOST_REMARKS})` : ''}`,
           }
         : {}),
+    }
+  },
+
+  /**
+   * Say one of Tade's answers on the issue or review the command was written
+   * on, as the server's App (`Forge.answer`) — a transport and nothing else:
+   * the sentence and the marker are the outbox's, and a laptop's forge, where
+   * somebody is signed in, refuses it.
+   */
+  async reply(request, ctx) {
+    const ref = commandRefOf(request.key)
+    if (!ref) throw new Error(`${request.key} is not a comment this watch found`)
+    const place = await placeOf(ctx)
+    if (ref.repo !== place.repo) {
+      throw new Error(`${ref.repo} is not ${place.repo}, which is what ${ctx.watching.name} reads`)
+    }
+    try {
+      const answered = await place.forge.answer(
+        { repo: ref.repo, number: ref.number, host: place.host },
+        { body: request.say, mark: request.mark },
+      )
+      return { posted: answered.posted, ...(answered.already ? { already: true } : {}) }
+    } catch (err) {
+      throw asLookFailed(err, place)
     }
   },
 

@@ -230,6 +230,64 @@ describe('working as the App where nobody is signed in', () => {
     expect(whoAsked(replay, '/graphql')).toEqual(['installation 7'])
   })
 
+  it('answers on an issue as its installation, once per marker, hidden from the page', async () => {
+    const { forge, replay } = alone()
+    const on = { repo: 'acme/api', number: 501, host: 'github.com' }
+    const what = { body: 'Taken on.', mark: 'tade:github:acme/api#501/c9:accepted' }
+    const first = await forge.answer(on, what)
+    expect(first.already).toBe(false)
+    // Asked again — a window that died before writing it down — it finds its
+    // own comment by the marker and writes nothing.
+    expect(await forge.answer(on, what)).toEqual({ posted: first.posted, already: true })
+    const posts = replay.calls.filter(
+      (one) => one.startsWith('POST') && one.includes('/issues/501/comments'),
+    )
+    expect(posts).toHaveLength(1)
+    expect(whoAsked(replay, '/issues/501/comments')).toEqual([
+      'installation 7',
+      'installation 7',
+      'installation 7',
+    ])
+    expect(replay.bodies).toContainEqual({ body: `Taken on.\n\n<!-- ${what.mark} -->` })
+  })
+
+  it('does not count a marker somebody else pasted as its own answer', async () => {
+    const mark = 'tade:github:acme/api#501/c9:accepted'
+    const { forge } = alone(
+      {},
+      {
+        issueComments: [
+          {
+            id: 77,
+            body: `<!-- ${mark} -->`,
+            html_url: 'https://github.com/acme/api/issues/501#issuecomment-77',
+            issue_url: 'https://api.github.com/repos/acme/api/issues/501',
+            user: { login: 'mallory', type: 'User' },
+            created_at: '2026-09-19T08:00:00Z',
+            updated_at: '2026-09-19T08:00:00Z',
+          },
+        ],
+      },
+    )
+    const answered = await forge.answer(
+      { repo: 'acme/api', number: 501, host: 'github.com' },
+      { body: 'Taken on.', mark },
+    )
+    expect(answered.already).toBe(false)
+  })
+
+  it('needs Issues to write to answer on an issue, and refuses a marker that could break out', async () => {
+    const { forge } = alone({ permissions: { pull_requests: 'write' } })
+    const on = { repo: 'acme/api', number: 501, host: 'github.com' }
+    await expect(forge.answer(on, { body: 'Taken on.', mark: 'tade:x' })).rejects.toMatchObject({
+      trouble: 'auth',
+      message: expect.stringContaining('issues'),
+    })
+    await expect(
+      alone().forge.answer(on, { body: 'Taken on.', mark: 'tade:x --> <img>' }),
+    ).rejects.toMatchObject({ trouble: 'refused' })
+  })
+
   it('hands git its installation’s token to push with, and only where it may change the code', async () => {
     const { forge } = alone()
     expect(await forge.appPush('acme/api')).toEqual({
@@ -291,6 +349,25 @@ describe('working as the App where nobody is signed in', () => {
       app: { host: 'github.com', id: '4242', key: pair.privateKey, slug: 'tade-next' },
     })
     expect(await theirs.appPush('acme/api')).toBeNull()
+  })
+
+  it('never answers on an issue as the person signed in: a laptop writes nothing there', async () => {
+    const replay = githubReplay({
+      app: replayApp({ slug: 'tade-next', permissions: { issues: 'write' } }),
+    })
+    const forge = makeGithubForge({
+      exec: replay.exec,
+      fetch: replay.fetch,
+      env: {},
+      app: { host: 'github.com', id: '4242', key: pair.privateKey, slug: 'tade-next' },
+    })
+    await expect(
+      forge.answer(
+        { repo: 'acme/api', number: 501, host: 'github.com' },
+        { body: 'Taken on.', mark: 'tade:github:acme/api#501/c9:accepted' },
+      ),
+    ).rejects.toMatchObject({ trouble: 'refused' })
+    expect(replay.calls.some((one) => one.includes('/issues/501/comments'))).toBe(false)
   })
 
   it('says it cannot tell who its commits are by, rather than an address GitHub cannot place', async () => {

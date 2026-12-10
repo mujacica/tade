@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -42,11 +43,36 @@ const comment = (
   updated_at: over.at ?? '2026-09-19T08:00:00Z',
 })
 
-async function host(comments: Record<string, unknown>[]) {
+const pair = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+  privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
+})
+
+/**
+ * A server's GitHub: nobody signed in, and its App installed on the repository
+ * with Issues to write — or, `asLaptop`, the person signed in beside the same App.
+ */
+async function host(comments: Record<string, unknown>[], server?: { asLaptop?: boolean }) {
   const repo = mkrepo()
   repo.commit('a first commit')
   repo.git('remote', 'add', 'origin', 'git@github.com:acme/api.git')
-  const replay = githubReplay({ issueComments: comments })
+  const replay = githubReplay({
+    issueComments: comments,
+    ...(server
+      ? {
+          signedOut: server.asLaptop !== true,
+          app: {
+            id: '4242',
+            publicKey: pair.publicKey,
+            installations: [{ id: 7, account: 'acme', repositories: ['acme/api'] }],
+            permissions: { issues: 'write' as const, pull_requests: 'write' as const },
+            slug: 'tade-next',
+            account: 991,
+          },
+        }
+      : {}),
+  })
   const exec: ExtensionContext['exec'] = async (command, args) => {
     if (command === 'git') {
       try {
@@ -68,7 +94,18 @@ async function host(comments: Record<string, unknown>[]) {
         watches: [githubCommands],
       },
     ],
-    config: { extensions: {}, projects: { app: { root: repo.root } } },
+    config: {
+      extensions: server
+        ? {
+            intake: {
+              github_app_id: '4242',
+              github_app_key: pair.privateKey,
+              github_app_slug: 'tade-next',
+            },
+          }
+        : {},
+      projects: { app: { root: repo.root } },
+    },
     home: mkdtempSync(join(tmpdir(), 'tade-gh-commands-')),
     env: {},
     fetch: replay.fetch,
@@ -183,6 +220,60 @@ describe('a /tade comment on GitHub', () => {
       still: false,
       because: expect.stringContaining('not there to read any more'),
     })
+  })
+})
+
+describe('answering a /tade where it was asked', () => {
+  const asked = (key: string, saying = 'accepted') => ({
+    project: 'app',
+    input: { command: '/tade' },
+    key,
+    say: 'Taken on.',
+    mark: `tade:github:acme/api#501/c901:${saying}`,
+  })
+
+  it('answers on the issue as the server’s App, once per marker', async () => {
+    const { loaded, replay } = await host([comment(901, '/tade look at this')], {})
+    const looked = await loaded.look('intake.github-commands', looking())
+    const key = looked.found[0]?.key ?? ''
+    const first = await loaded.reply('intake.github-commands', asked(key))
+    expect(first.already).toBeUndefined()
+    expect(first.posted).toBeTruthy()
+    expect(await loaded.reply('intake.github-commands', asked(key))).toMatchObject({
+      already: true,
+    })
+    const posts = replay.calls.filter(
+      (one) => one.startsWith('POST') && one.includes('/issues/501/comments'),
+    )
+    expect(posts).toHaveLength(1)
+    expect(replay.bodies).toContainEqual({
+      body: 'Taken on.\n\n<!-- tade:github:acme/api#501/c901:accepted -->',
+    })
+    // Its own answer is no request: it does not begin with the command, and
+    // the comment that asked did not move.
+    const again = await loaded.look('intake.github-commands', looking())
+    expect(again.found.map((one) => one.key)).toEqual([key])
+  })
+
+  it('writes nothing where somebody is signed in: a laptop’s door has no way back', async () => {
+    const { loaded, replay } = await host([comment(901, '/tade look at this')], {
+      asLaptop: true,
+    })
+    const looked = await loaded.look('intake.github-commands', looking())
+    await expect(
+      loaded.reply('intake.github-commands', asked(looked.found[0]?.key ?? '')),
+    ).rejects.toThrow(/only as a server's GitHub App/)
+    expect(replay.calls.some((one) => one.includes('/issues/501/comments'))).toBe(false)
+  })
+
+  it('answers nothing it did not find', async () => {
+    const { loaded } = await host([], {})
+    await expect(
+      loaded.reply('intake.github-commands', asked('github:acme/other#1/c2:2026')),
+    ).rejects.toThrow(/is not acme\/api/)
+    await expect(loaded.reply('intake.github-commands', asked('nothing'))).rejects.toThrow(
+      /not a comment this watch found/,
+    )
   })
 })
 

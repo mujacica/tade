@@ -1,4 +1,4 @@
-import type { IntakeMode } from './intake.ts'
+import type { IntakeMode, IntakeRefusal } from './intake.ts'
 import type { IntakeItem } from './intake-journal.ts'
 import { INTAKE_ATTEMPTS } from './intake-journal.ts'
 import type { TaskState } from './model.ts'
@@ -121,6 +121,12 @@ export interface InboxRow {
   tasks: readonly string[]
   work: readonly InboxWork[]
   state: InboxState
+  /**
+   * Which rule refused it, where one did — `by_hand` is a person here saying
+   * no to a request the grant allowed, the one refusal a source may be told
+   * of (`declined`). Unsaid is no refusal anybody can name.
+   */
+  refusal?: IntakeRefusal | null
   /** Tade's own sentence about why it is in that state. Never a word of the request. */
   because: string
   /** How many times carrying it out has failed since the last one that worked. */
@@ -268,6 +274,7 @@ export function inboxRowOf(one: IntakeItem, work: readonly InboxWork[]): InboxRo
     tasks: one.tasks,
     work: mine,
     state,
+    refusal: one.why,
     because,
     attempts: one.attempts,
     tries: INTAKE_ATTEMPTS,

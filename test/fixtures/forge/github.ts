@@ -233,6 +233,8 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
   const as: string[] = []
   const exchanged = new Set<string>()
   const bodies: unknown[] = []
+  /** Comments written on an issue's conversation here, by number, as GitHub lists them. */
+  const written: { number: number; comment: Record<string, unknown> }[] = []
   let lastHeadSha = ''
   const me = options.me ?? 'mujacica'
   const readOnly = options.scopes !== undefined && !/repo/.test(options.scopes)
@@ -368,7 +370,18 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
       }
       // A write is refused unless the App was given it, as GitHub refuses one.
       const may = (permission: string) => app?.permissions?.[permission] === 'write'
-      const needs = /\/(pulls|issues)\b/.test(url) ? 'pull_requests' : 'contents'
+      // A comment on an issue's conversation is GitHub's "Create an issue
+      // comment", which an App may make with Issues to write — and on a pull
+      // request's, with Pull requests to write as well.
+      const talking = /\/issues\/(\d+)\/comments$/.exec(url)
+      const onReview = nodes.some((one) => one.number === Number(talking?.[1]))
+      const needs = talking
+        ? may('issues') || (onReview && may('pull_requests'))
+          ? null
+          : 'issues'
+        : /\/(pulls|issues)\b/.test(url)
+          ? 'pull_requests'
+          : 'contents'
       if (url.endsWith('/graphql')) {
         const sent = JSON.parse(String(init?.body ?? '{}')) as {
           query: string
@@ -381,7 +394,7 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
         }
         return answer(graphql(sent, nodes, me, app?.slug))
       }
-      if (method !== 'GET' && !may(needs)) {
+      if (method !== 'GET' && needs !== null && !may(needs)) {
         return answer({ message: 'Resource not accessible by integration' }, 403)
       }
     }
@@ -625,9 +638,37 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
       nodes.push(made)
       return answer({ number: 999 })
     }
+    // One issue's own conversation, as `GET …/issues/<n>/comments` pages it:
+    // what the fixture was given for that number, then what was written here.
+    const talk = /\/repos\/[^/]+\/[^/]+\/issues\/(\d+)\/comments\?(.*)$/.exec(url)
+    if (talk && method === 'GET') {
+      const number = Number(talk[1])
+      const query = new URLSearchParams(talk[2] ?? '')
+      const all = [
+        ...(options.issueComments ?? []).filter((one) =>
+          String(one.issue_url ?? '').endsWith(`/issues/${number}`),
+        ),
+        ...written.filter((one) => one.number === number).map((one) => one.comment),
+      ]
+      const per = Math.min(Math.max(1, Number(query.get('per_page') ?? 30)), 100)
+      const page = Math.max(1, Number(query.get('page') ?? 1))
+      return answer(all.slice((page - 1) * per, page * per))
+    }
     const remarked = /\/issues\/(\d+)\/comments$/.exec(url)
     if (remarked && method === 'POST') {
       const sent = JSON.parse(String(init?.body ?? '{}')) as { body?: string }
+      // Whose it is, as REST names the author: an App's installation writes as
+      // `<slug>[bot]`, a type GitHub says is a Bot.
+      written.push({
+        number: Number(remarked[1]),
+        comment: {
+          id: 8000 + bodies.length,
+          body: sent.body ?? '',
+          user: installation
+            ? { login: `${options.app?.slug ?? ''}[bot]`, type: 'Bot' }
+            : { login: asking, type: 'User' },
+        },
+      })
       const node = nodes.find((one) => one.number === Number(remarked[1])) as
         | { comments?: { nodes: unknown[] } }
         | undefined

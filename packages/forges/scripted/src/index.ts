@@ -21,6 +21,8 @@ import {
   type ReviewQuery,
   type ReviewRef,
   type Ticket,
+  type TicketAnswer,
+  type TicketAnswered,
   type TicketDetail,
   type TicketPage,
   type TicketQuery,
@@ -52,6 +54,8 @@ export type Wrote =
   | { kind: 'said'; ref: ReviewRef; body: string; thread?: string }
   | { kind: 'marked'; ref: ReviewRef; what: Record<string, unknown> }
   | { kind: 'merged'; ref: ReviewRef; how: string }
+  /** One of Tade's own sentences on a ticket, as the app (`Forge.answer`). */
+  | { kind: 'answered'; ref: TicketRef; by: string; body: string; mark: string }
   | {
       kind: 'noted'
       ref: ReviewRef
@@ -64,6 +68,12 @@ export type Wrote =
 export interface ScriptedForgeOptions {
   /** Who we are here; null for nobody signed in. */
   me?: string | null
+  /**
+   * The app's own account, which answers on a ticket where nobody is signed
+   * in (`Forge.answer`): a server's. Unsaid, there is no app, and an answer
+   * is `auth`. Not `app`, which every forge is made with as `ForgeOptions.app`.
+   */
+  appAccount?: string
   can?: 'read' | 'write'
   /** What is wrong with everything it is asked, when something is. */
   trouble?: ForgeTrouble | null
@@ -447,6 +457,41 @@ export function makeScriptedForge(options: ScriptedForgeOptions = {}): ScriptedF
         unchanged: false,
         validator: null,
       }
+    },
+
+    async answer(ref: TicketRef, what: TicketAnswer): Promise<TicketAnswered> {
+      writable()
+      if (!capabilities.tickets) {
+        throw new ForgeError('unsupported', 'the scripted forge was told it has no tickets')
+      }
+      if (!what.body.trim() || !what.mark.trim()) {
+        throw new ForgeError(
+          'refused',
+          'an answer needs something to say and a marker to know it by',
+        )
+      }
+      // As the port says, and in this order: a person signed in is never
+      // written as, and with nobody it is the app's or nobody's.
+      if (me !== null) {
+        throw new ForgeError(
+          'refused',
+          `${me} is signed in here, and Tade never answers as a person`,
+        )
+      }
+      if (!options.appAccount) {
+        throw new ForgeError('auth', 'nobody is signed in and there is no app')
+      }
+      const by = options.appAccount
+      const had = wrote.find(
+        (one) =>
+          one.kind === 'answered' &&
+          one.ref.repo === ref.repo &&
+          one.ref.number === ref.number &&
+          one.mark === what.mark,
+      )
+      if (had) return { posted: `answer-${wrote.indexOf(had) + 1}`, already: true }
+      wrote.push({ kind: 'answered', ref, by, body: what.body, mark: what.mark })
+      return { posted: `answer-${wrote.length}`, already: false }
     },
 
     appForm() {

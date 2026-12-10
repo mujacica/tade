@@ -11,6 +11,7 @@ import {
   watchedFrom,
 } from '@tade/core'
 import type { ExtensionHost } from '@tade/extensions-core'
+import { surfaceOf } from '@tade/web'
 import type { TemplateDeps } from '@tade/workbench'
 import {
   approveIntake,
@@ -320,6 +321,22 @@ export class Intake implements Subject {
     return out
   }
 
+  /**
+   * The review status reports for each task, open or merged: what an answer on
+   * GitHub links to as up for review. Status's own look at the forge, never
+   * anything an agent said about its work.
+   */
+  private reviews(): Map<string, string> {
+    const out = new Map<string, string>()
+    for (const project of this.wire.live?.world?.projects ?? []) {
+      for (const task of project.tasks) {
+        const pr = task.git?.pr
+        if (pr && pr.state !== 'closed' && pr.url) out.set(task.id, pr.url)
+      }
+    }
+    return out
+  }
+
   /** The floor, for whoever hands it to the away view. */
   factory(): FactoryHeld {
     return this.floor
@@ -348,6 +365,8 @@ export class Intake implements Subject {
       items: intakeFrom(events),
       schedules: this.wire.opts.client.schedules(),
       machine: intakeMachine(),
+      publicName: surfaceOf(this.wire.opts.config.surfaces.web).publicName,
+      reviews: this.reviews(),
     }).catch((err: unknown) => [`nothing could be said back to a source: ${why(err)}`])
     // Only what nobody at a source ever saw. Everything else about a reply —
     // a grant that is off, a cap, a status already said — is the rule working

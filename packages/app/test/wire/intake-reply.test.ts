@@ -62,8 +62,14 @@ describe('saying a status back to a source', () => {
   /** The revision the source reports once something has been posted to it. */
   let moved: string | null
 
+  /** Which watches have a way back: the local door and the /tade one do; a labelled issue does not. */
   const host = (): ExtensionHost =>
     ({
+      watches: () => [
+        { id: 'intake.cli', replies: true },
+        { id: 'intake.github-commands', replies: true },
+        { id: 'intake.github', replies: false },
+      ],
       reply: async (_id: string, req: Record<string, unknown>) => {
         if (broken) throw new Error(broken)
         const mark = String(req.mark)
@@ -107,7 +113,14 @@ describe('saying a status back to a source', () => {
   }
 
   /** Drain the outbox once, the way the inbox's fold does. */
-  const drain = async (one: { host?: ExtensionHost | null; now?: number } = {}) => {
+  const drain = async (
+    one: {
+      host?: ExtensionHost | null
+      now?: number
+      publicName?: string
+      reviews?: ReadonlyMap<string, string>
+    } = {},
+  ) => {
     const events = await client.log.read({})
     const rows = await inboxFrom({ home, events })
     return {
@@ -121,6 +134,8 @@ describe('saying a status back to a source', () => {
         items: intakeFrom(events),
         schedules: client.schedules(),
         machine: 'studio',
+        ...(one.publicName ? { publicName: one.publicName } : {}),
+        ...(one.reviews ? { reviews: one.reviews } : {}),
       }),
     }
   }
@@ -368,5 +383,82 @@ describe('saying a status back to a source', () => {
     expect(rows[0]?.work[0]?.task).toBe('app/cli-req-1')
     expect(quiet[0]).toContain('cannot comment')
     expect((rows[0] as InboxRow).state).toBe('accepted')
+  })
+
+  describe('on GitHub, where a server’s App answers a /tade', () => {
+    const COMMAND = 'acme/api#501/c901'
+    const asked = (watch: string, id: string): Schedule => ({
+      ...schedule,
+      id,
+      name: id,
+      does: { kind: 'watch', watch, input: { command: '/tade' }, found: 'agent', most: 1 },
+    })
+
+    /** A grant for GitHub, and the two GitHub doors as schedules. */
+    const openGithub = async (grant: string[]): Promise<void> => {
+      await client?.close().catch(() => {})
+      writeFileSync(
+        join(home, 'config.yaml'),
+        `${[
+          'projects:',
+          '  app:',
+          `    root: ${repo.root}`,
+          'surfaces:',
+          '  intake:',
+          '    enabled: true',
+          '    sources:',
+          '      github:',
+          '        accept: true',
+          '        reply: true',
+          '        mode: queue',
+          '        projects: [app]',
+          '        from: [kim]',
+          ...grant.map((line) => `        ${line}`),
+        ].join('\n')}\n`,
+      )
+      client = await Workbench.open({ home, version: '9.9.9', sessionsRoot: tmp('tade-sessions-') })
+      await client.setSchedule(asked('intake.github-commands', 'gh-commands'), 'you')
+      await client.setSchedule(asked('intake.github', 'gh-issues'), 'you')
+    }
+
+    const takeFrom = async (id: string, externalId: string): Promise<void> => {
+      const one = candidate({
+        source: 'github',
+        externalId,
+        revision: '2026-10-09T00:00:00Z',
+        correlation: `${externalId}@1`,
+      })
+      await client.watchFound(
+        id,
+        { key: `github:${externalId}:${one.revision}`, title: externalId, intake: one },
+        { agent: { title: externalId, prompt: 'A request came in.' } },
+      )
+    }
+
+    it('says it was taken on, and no desk link without names', async () => {
+      await openGithub([])
+      await takeFrom('gh-commands', COMMAND)
+      await drain({ publicName: 'next.example.com' })
+      expect(posted.map((one) => one.say)).toEqual(['Taken on.'])
+      expect(posted[0]?.mark).toBe(`tade:github:${COMMAND}:accepted`)
+    })
+
+    it('carries the desk link where the owner granted names', async () => {
+      await openGithub(['names: true'])
+      await takeFrom('gh-commands', COMMAND)
+      await drain({ publicName: 'next.example.com' })
+      const task = (await drain()).rows[0]?.tasks[0] ?? ''
+      expect(posted.map((one) => one.say)).toEqual([
+        `Taken on: https://next.example.com/?t=${encodeURIComponent(task)}`,
+      ])
+    })
+
+    it('never asks a door that has no way back, and says nothing about it', async () => {
+      await openGithub([])
+      await takeFrom('gh-issues', 'acme/api#502')
+      const { quiet } = await drain({ publicName: 'next.example.com' })
+      expect(posted).toEqual([])
+      expect(quiet).toEqual([])
+    })
   })
 })
