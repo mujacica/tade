@@ -329,6 +329,20 @@ describe('tade server migrate', () => {
     expect(runGit(clone, 'remote', 'get-url', 'origin').trim()).toBe(origin)
   })
 
+  it('refuses a project whose name would reach outside the server’s folders', async () => {
+    const { from } = localHome()
+    writeFileSync(
+      join(from, 'config.yaml'),
+      `${readFileSync(join(from, 'config.yaml'), 'utf8')}projects:\n  ../../escape:\n    root: /tmp\n`.replace(
+        /^projects:\n {2}tade:[\s\S]*?(?=^workspace)/m,
+        '',
+      ),
+    )
+    const plan = await planMigration({ from, home: join(tmp('tade-server-'), 'server') })
+    expect(plan.blockers.join('\n')).toMatch(/"\.\.\/\.\.\/escape" is not a project's name/)
+    expect(plan.projects.map((one) => one.name)).not.toContain('../../escape')
+  })
+
   it('names a project it has nothing to clone from, and refuses to import without it', async () => {
     const { from, root } = localHome()
     writeFileSync(

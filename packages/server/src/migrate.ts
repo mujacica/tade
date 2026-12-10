@@ -379,6 +379,9 @@ export function taskFate(
   return 'unfinished'
 }
 
+/** A project's name, as `ConfigSchema.projects` holds it: the only kind joined onto a path here. */
+export const PROJECT_NAME = /^[a-z0-9][a-z0-9-]*$/
+
 /** Where a project's clone goes in the server's home. */
 export const repoDir = (home: string, project: string) => join(home, 'repos', project)
 
@@ -542,6 +545,14 @@ export async function planMigration(opts: { from: string; home: string }): Promi
   const configured = Object.entries((fromRaw.projects as Record<string, { root?: string }>) ?? {})
   const names = new Set([...configured.map(([name]) => name), ...(await listed(projectsDir))])
   for (const name of [...names].sort()) {
+    // A name is joined onto the server's paths, so it is the config's own
+    // shape or nothing: the old config is read as YAML, not through its schema.
+    if (!PROJECT_NAME.test(name)) {
+      plan.blockers.push(
+        `${JSON.stringify(name)} is not a project's name (${PROJECT_NAME}), so nothing of it is carried: rename it in the old config, or take it out`,
+      )
+      continue
+    }
     const root = configured.find(([one]) => one === name)?.[1]?.root ?? null
     const theirs = serverProjects.has(name)
     const to = repoDir(home, name)
@@ -889,6 +900,10 @@ export async function handOver(opts: {
   const projects = (raw.projects as Record<string, { root?: unknown }> | undefined) ?? {}
   await mkdir(join(home, 'repos'), { recursive: true, mode: 0o700 })
   for (const [project, one] of Object.entries(projects)) {
+    if (!PROJECT_NAME.test(project))
+      throw new Error(
+        `${JSON.stringify(project)} is not a project's name (${PROJECT_NAME}), so no bundle was made of it`,
+      )
     if (typeof one?.root !== 'string') continue
     const root =
       one.root === '~' || one.root.startsWith('~/') ? join(homedir(), one.root.slice(1)) : one.root

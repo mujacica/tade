@@ -12,6 +12,11 @@ import { afterAll, describe, expect, it } from 'vitest'
 // of its own, a folder standing for `/` (`TADE_SERVER_ROOT`). The import it
 // runs is `tade server migrate`, held by `packages/server/test/migrate.test.ts`
 // and rehearsed against copies of ipax's home.
+//
+// **What this cannot hold:** the drain check (`lanes_running`), which asks the
+// old user's live tmux as that user — root's `runuser`, which no unprivileged
+// test can do — so under `TADE_SERVER_ROOT` it says nothing is running. That
+// refusal is shown on the machine, by `--go --dry-run` before the switch.
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const SCRIPT = join(ROOT, 'scripts/server-switch.sh')
