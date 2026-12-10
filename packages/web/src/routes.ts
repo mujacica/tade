@@ -685,19 +685,6 @@ export const OWNED: readonly Route[] = [
     mutates: true,
     here: true,
   },
-  // One orchestrator conversation on every machine (`shared-conversation.ts`):
-  // what it gives is kept as a copy in this home, apart from this machine's
-  // own record and checked against the chain over its lines; what it asks for
-  // is this machine's conversation; and the turn lease this machine keeps as
-  // the hub — so an owner's, as an edit to a file in this home over SSH is.
-  {
-    method: 'POST',
-    path: '/api/conversation',
-    name: 'conversation',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
   // Another machine of the person's acting here through this machine's own
   // gate (`shared-acts.ts`): what it reaches is what this machine's own
   // orchestrator reaches, which the SSH key to this box reaches already.
@@ -715,17 +702,6 @@ export const OWNED: readonly Route[] = [
     method: 'POST',
     path: '/api/acts/outbox',
     name: 'acts outbox',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  // What is said on another of the person's machines, whose one conversation
-  // with the orchestrator this machine owns (`hub-words.ts`): words it may
-  // already say on this machine's tab there, kept here until they are said.
-  {
-    method: 'POST',
-    path: '/api/hub/words',
-    name: 'hub words',
     needs: 'read',
     mutates: true,
     here: true,

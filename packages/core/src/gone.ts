@@ -93,6 +93,14 @@ export const SLACK_IS_NOT_INTAKE =
   'Slack is not an intake source any more: a Tade Server’s Slack integration is where people ask it for work'
 
 /**
+ * What became of linking one Tade to another over SSH (`tade remote`, the hub,
+ * one conversation on every machine): a local Tade links to a Tade Server,
+ * which holds the work and the conversation every device reaches.
+ */
+export const MACHINE_LINKS_GONE =
+  'machine links are gone: link to a Tade Server with `tade server link`'
+
+/**
  * Keys Tade used to read and does not any more, and what to say about each.
  *
  * A setting somebody wrote down is a sentence they meant. Refusing the whole
@@ -120,6 +128,7 @@ const GONE: readonly (readonly [pattern: string, said: string])[] = [
   ['surfaces.web.drafts', AWAY_HAS_THE_WINDOW],
   ['surfaces.intake.sources.cli', INTAKE_DOOR_IS_GONE],
   ['surfaces.intake.sources.slack', SLACK_IS_NOT_INTAKE],
+  ['machine.orchestrator', MACHINE_LINKS_GONE],
   // Not a key that went, but a name that never was one: a remote called what
   // `watches` calls this machine, from before `tade remote add` refused it.
   [

@@ -1,10 +1,14 @@
-import type { CopyIn, WebAccounts, WebAnswersThere, WebWorkThere } from '@tade/web'
+import type {
+  CopyIn,
+  OrchestratorStanding,
+  WebAccounts,
+  WebAnswersThere,
+  WebWorkThere,
+} from '@tade/web'
 import type { MachineActs } from './acts.ts'
-import type { FleetConversation } from './conversation.ts'
 import type { Waking } from './doorbell.ts'
 import type { FleetDuties } from './duties.ts'
 import type { FleetFeeds } from './feeds.ts'
-import type { HubWords } from './hub-words.ts'
 import type { Inventories } from './inventory.ts'
 import type { MachinesSeen } from './machines-seen.ts'
 import type { WaitingThere } from './notes-shared.ts'
@@ -65,25 +69,14 @@ export interface AwayDeps {
    * `404` of a path nobody wired.
    */
   feeds?: Pick<FleetFeeds, 'web' | 'synced'>
-  /**
-   * The orchestrator's conversation, one on every machine (`conversation.ts`):
-   * the far half of `/api/conversation`, the exchange and the turn lease this
-   * machine keeps as the hub. Absent, the route is the `404` of a path nobody
-   * wired.
-   */
-  conversation?: Pick<FleetConversation, 'web' | 'standing'>
+  /** How the orchestrator here stands, for the machine that reloads every machine. */
+  standing?: () => OrchestratorStanding
   /**
    * Whose each duty is, where one repository is a project on several machines
    * (`duties.ts`): the far half of `/api/duties`, the board this machine keeps
    * as the hub. Absent, the route is the `404` of a path nobody wired.
    */
   duties?: Pick<FleetDuties, 'door'>
-  /**
-   * What is said on the machines whose conversation this one owns
-   * (`hub-words.ts`): `/api/hub/words`. Absent, the route is the `404` of a
-   * path nobody wired.
-   */
-  hubWords?: Pick<HubWords, 'take'>
   /**
    * Another machine of the person's acting here through this machine's own
    * gate (`acts.ts`): `/api/acts`, and the outbox a machine that links here

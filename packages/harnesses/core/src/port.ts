@@ -536,15 +536,6 @@ export interface WorkerCapabilities {
    */
   pins: boolean
   /**
-   * The conversation Tade drives headless (`start`) — the orchestrator's — can
-   * be one conversation on every machine (`replicate`): its record read as
-   * entries of a tree, entries from another machine appended to it, and the
-   * running process told to read it again between turns (`conversation` on
-   * the adapter). Where it cannot, every machine has a conversation of its own,
-   * and `why.conversation` says so.
-   */
-  conversation: { replicate: boolean }
-  /**
    * Gives each session a temporary folder of its own, and the adapter can say
    * exactly which one (`scratch`). What its task leaves there goes when the
    * task is removed. One that keeps none, or one it shares between sessions,
@@ -932,8 +923,9 @@ export interface WorkerAdapter {
    */
   carryConversation(task: TaskId, cwd: string, to: WorkerAdapter): Promise<boolean>
   /**
-   * The conversation a task's agent is driven headless in, as one on every
-   * machine: present exactly where `capabilities.conversation.replicate` is.
+   * The conversation a task's agent is driven headless in, as a record Tade
+   * can name — what the orchestrator going fresh measures (`recordBytes`).
+   * Absent where the harness keeps none Tade can read.
    */
   readonly conversation?: ConversationReplica
   /**

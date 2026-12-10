@@ -151,7 +151,6 @@ describe('the orchestrator going on in a fresh conversation', () => {
     const keeps = harness(true)
     const record = join(tmp('tade-fresh-record-'), 'record.jsonl')
     writeFileSync(record, 'x'.repeat(1234))
-    keeps.capabilities.conversation = { replicate: true }
     const asked: string[] = []
     Object.assign(keeps, {
       conversation: {

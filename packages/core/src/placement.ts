@@ -54,9 +54,6 @@ export function hubOf(config: Pick<Config, 'machine' | 'remotes'>): {
   return { hub: null }
 }
 
-/** Where a machine's one conversation with the orchestrator is run (`machine.orchestrator`). */
-export const ORCHESTRATOR_AT = ['here', 'hub'] as const
-
 /** What the hub's orchestrator may do on this machine while it is the one talked to (`machine.hub_may`). */
 export const HUB_MAY = ['tidy', 'everything'] as const
 
@@ -64,19 +61,9 @@ export const HUB_MAY = ['tidy', 'everything'] as const
 export const HUB_MAY_UNSET: (typeof HUB_MAY)[number] = 'everything'
 
 /**
- * The hub that is to own this machine's conversation with the orchestrator, or
- * null: the switch is off, or there is no hub — on the hub itself, always.
- */
-export function hubOwns(config: Pick<Config, 'machine' | 'remotes'>): string | null {
-  return config.machine.orchestrator === 'hub' ? (hubOf(config).hub?.name ?? null) : null
-}
-
-/**
- * The hub whose orchestrator may act here, and how far (`machine.hub_may`): the
- * hub that owns this machine's conversation (`owned`, the window's settled
- * answer), else the one `hubOf` names — so a person who keeps the conversation
- * one by exchange, as the laptop does with ipax, can still let the hub do more
- * than tidy. Null where there is no hub.
+ * The hub whose orchestrator may act here, and how far (`machine.hub_may`):
+ * `owned` where the caller names one, else the one `hubOf` names. Null where
+ * there is no hub.
  *
  * Unset is `everything`: the person's phone talks to the hub, and a hub that
  * can only tidy cannot start the work they ask it for there. `tidy` is the

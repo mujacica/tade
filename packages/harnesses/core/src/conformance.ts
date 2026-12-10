@@ -127,9 +127,6 @@ const PARTIAL: Array<[HarnessFeature, (adapter: WorkerAdapter) => boolean]> = [
   // short, or had to compact it to bring what it was told up to date.
   ['compact', (a) => a.capabilities.compact !== 'live'],
   ['pins', (a) => a.capabilities.pins],
-  // What a person reads where the one conversation cannot live on every
-  // machine, and every machine then has its own.
-  ['conversation', (a) => !a.capabilities.conversation.replicate],
   // Why nothing temporary goes when one of its tasks is removed.
   ['scratch', (a) => !a.capabilities.scratch],
   // What a page says in place of a list, a thought or a helper it cannot draw.

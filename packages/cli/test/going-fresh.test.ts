@@ -14,7 +14,7 @@ import { ORCHESTRATOR_RUN, Orchestrator } from '@tade/orchestrator'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { FakeAdapter } from '../../workbench/test/workers-harness.ts'
-import { Fresh, followFresh, type GoingFresh, goFresh } from '../src/going-fresh.ts'
+import { Fresh, type GoingFresh, goFresh } from '../src/going-fresh.ts'
 
 // The orchestrator going on in a fresh conversation, end to end against a
 // scripted harness: the one ending is asked for what carries over, it is
@@ -42,7 +42,6 @@ const note: Note = {
 function harness(record: string, answer: () => string): FakeAdapter {
   const adapter = new FakeAdapter()
   adapter.capabilities.mcp = true
-  adapter.capabilities.conversation = { replicate: true }
   const begun = new Set<string>()
   Object.assign(adapter, { hasConversation: async (task: string) => begun.has(task) })
   Object.assign(adapter, {
@@ -257,25 +256,5 @@ describe('the orchestrator going on in a fresh conversation', () => {
     const after = it.current()
     expect(after).not.toBe(before)
     expect(it.adapter.prompted.at(-1)?.message).toContain('are the payments done?')
-  })
-
-  it('follows another machine that went on first, between turns, carrying nothing of its own', async () => {
-    const it = world()
-    await it.startHere()
-    const laptop = { id: '00000000-0000-4000-8000-000000000009', name: 'laptop' }
-    // Already there or further on: nothing to follow.
-    expect(await followFresh(it.going, FIRST_CONVERSATION, laptop)).toBe(false)
-    expect(await followFresh(it.going, 'tade/orchestrator/3', laptop)).toBe(true)
-    const [start] = await readFreshStarts(it.home)
-    expect(start).toMatchObject({
-      session: 'tade/orchestrator/3',
-      from: FIRST_CONVERSATION,
-      why: 'followed',
-      machine: 'laptop',
-    })
-    expect(start?.summary).toBeUndefined()
-    expect(it.current()?.session).toBe('tade/orchestrator/3')
-    // Nothing was asked of the one it left: the summary is the other machine's.
-    expect(it.adapter.prompted).toEqual([])
   })
 })

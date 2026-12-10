@@ -279,7 +279,6 @@ export class CodexAdapter implements WorkerAdapter {
     // start (`SessionStart`), so nothing it was told is pinned.
     compact: 'none',
     pins: false,
-    conversation: { replicate: false },
     scratch: false,
     work: {
       messages: true,
@@ -306,8 +305,6 @@ export class CodexAdapter implements WorkerAdapter {
         'writes a message down once it is whole, so its words arrive together rather than as they are typed',
       scratch:
         'gives a session no temporary folder of its own: what its agents leave in the machine’s is not one task’s to delete',
-      conversation:
-        'keeps a thread Tade cannot append to as entries of a tree, so each machine has a conversation of its own',
       compact:
         'has /compact only in its own terminal, and runs one process per turn when Tade draws it, with nothing in between to ask',
       model:

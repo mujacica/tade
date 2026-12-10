@@ -5,8 +5,7 @@ import { join } from 'node:path'
 //
 // Everything another machine hands this one is written under
 // `<home>/machines/` — the copy of its journal and every copy of it a fork set
-// aside (`feeds.ts`), its conversation and the files beside it
-// (`conversation-share.ts`) — and each answer is bounded, but answers come every
+// aside (`feeds.ts`) — and each answer is bounded, but answers come every
 // beat and a fork, a new epoch or a machine id nobody has heard of each start
 // another file. **Whoever controls another machine** — an agent there, which
 // runs as you — could fill this one's disk a megabyte a beat. So all of it

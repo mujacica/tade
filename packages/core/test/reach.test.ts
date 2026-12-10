@@ -475,8 +475,6 @@ describe('the shape of the rule', () => {
       // its commits land as that machine's branches, which a hub
       // fast-forwards its checkout to. Where Tade sends something, so never.
       'machine.name',
-      // Whether what is said here goes to the hub: where Tade sends something.
-      'machine.orchestrator',
       'machine.pinned',
       // A command run as you before an agent starts, and how long it may
       // run: `projects` is `never` because of `root`, and neither of these is

@@ -137,7 +137,6 @@ export class AcpAdapter implements WorkerAdapter {
     accounts: false,
     compact: 'none',
     pins: false,
-    conversation: { replicate: false },
     scratch: false,
     work: {
       messages: true,
@@ -162,8 +161,6 @@ export class AcpAdapter implements WorkerAdapter {
         'writes a message down once it is whole, so its words arrive together rather than as they are typed',
       scratch:
         'drives agents whose temporary folders are each their own business, so nothing temporary is deleted with its task',
-      conversation:
-        'keeps its conversation inside the agent it drives, where Tade cannot read it as entries, so each machine has its own',
       permissionGate:
         'is asked only about the calls the agent itself chooses to ask about over ACP — what it does without asking, Tade sees only once it is done',
       steer:

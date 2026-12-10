@@ -29,7 +29,6 @@ import {
   type Wiring,
   type WorkerImageFile,
 } from './wire/context.ts'
-import type { ConversationPlace } from './wire/conversation.ts'
 import type { Earlier } from './wire/earlier.ts'
 import { Evaluations } from './wire/evaluations.ts'
 import { Extensions } from './wire/extensions.ts'
@@ -197,7 +196,6 @@ export class App {
         due: () => this.looks.soonTick(),
         twins: (project) => this.remotes.watchTwins(project),
         watchThere: (machine, project, watch) => this.remotes.watchThere(machine, project, watch),
-        places: () => this.remotes.places(),
         asked: () => ({ elsewhere: this.remotes.mirrored()?.elsewhere() ?? {} }),
         sawTasks: (tasks) => {
           // Focus can only be restored once there are panes to restore it to,
@@ -389,8 +387,8 @@ export class App {
       answer: (name) => this.remotes.asked()?.held(name) ?? null,
       ask: async (name) => await this.remotes.asked()?.ask(name),
       hub: () => hubOf(this.wire.opts.config).hub?.name ?? null,
-      oneWith: () => this.heart.conversation.oneWith(),
-      here: () => this.heart.conversation.standing(),
+      oneWith: () => null,
+      here: () => this.heart.standing(),
       version: () => runningVersion(),
       hereName: MACHINE,
       onScreenWith: (flow) => this.screens.onScreenWith(flow),
@@ -901,11 +899,6 @@ export class App {
   /** What the orchestrator's `tade_machines` and `tade_env_move` do. */
   inventoryTools(): InventoryTools {
     return this.heart.inventoryTools()
-  }
-
-  /** What makes the orchestrator's conversation one on every machine, for whoever starts it. */
-  conversationPlace(): ConversationPlace {
-    return this.heart.conversationPlace()
   }
 
   /** Its tool calls run on another machine, and other machines' run here. */

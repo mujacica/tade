@@ -7,7 +7,7 @@ import {
   type ThinkingLevel,
 } from './config.ts'
 import { GIVE_WAY_DEFAULT, GIVE_WAY_MAX, GIVE_WAY_MEANS } from './give-way.ts'
-import { HUB_MAY, HUB_MAY_UNSET, ORCHESTRATOR_AT } from './placement.ts'
+import { HUB_MAY, HUB_MAY_UNSET } from './placement.ts'
 import { PUSH_BY_DEFAULT, PUSH_MODES, pushDefault } from './project.ts'
 import { machineNameByDefault } from './remotes.ts'
 import { KEYS_AND_AGENTS, SEEN_BY_AGENTS } from './secrets.ts'
@@ -367,28 +367,6 @@ export function settingsOf(
           type: { kind: 'choice', options: ['', 'here', ...Object.keys(config.remotes)] } as const,
           live: true,
           keywords: ['hub', 'queue', 'queued', 'later', 'lid', 'vps', 'server', 'machine', 'night'],
-        },
-        {
-          // Taken between turns, live (`FleetConversation`). `never` to the
-          // orchestrator with the rest of `machine`: it is where what you say goes.
-          path: 'machine.orchestrator',
-          title: 'Who you talk to',
-          means:
-            'hub: what you type here goes to the hub’s orchestrator, the only one, and this machine keeps no copy of the conversation — it takes hold once the hub has everything said so far. here: this machine’s own orchestrator, its conversation exchanged with the hub’s',
-          value: config.machine.orchestrator ?? '',
-          fallback: 'here',
-          type: { kind: 'choice', options: [...ORCHESTRATOR_AT] },
-          live: true,
-          keywords: [
-            'orchestrator',
-            'conversation',
-            'hub',
-            'one',
-            'talk',
-            'line',
-            'machine',
-            'sync',
-          ],
         },
         {
           // Read as each act is taken from the hub's outbox (`outboxArm`), so

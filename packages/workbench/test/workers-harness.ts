@@ -60,7 +60,6 @@ export class FakeAdapter implements WorkerAdapter {
     withoutOwnTools: true,
     compact: 'idle',
     pins: false,
-    conversation: { replicate: false },
     scratch: false,
     work: {
       messages: true,

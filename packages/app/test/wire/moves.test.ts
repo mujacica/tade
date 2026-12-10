@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { ConfigSchema, machineLabel, taskDir } from '@tade/core'
+import { ConfigSchema, taskDir } from '@tade/core'
 import { type FarEnd, startFarEnd } from '@tade/remotes-core/far'
 import { makeScriptedLink, type ScriptedRemote } from '@tade/remotes-scripted'
 import type { Workbench } from '@tade/workbench'
@@ -211,26 +211,8 @@ describe('queued work, started on another machine instead', () => {
     expect(await client.events({ types: ['task_moved'] })).toEqual([])
   }, 90_000)
 
-  it('places a plan’s later work on the hub where nothing ties it here, and says where and why', async () => {
+  it('keeps a plan’s later work here, linked to a hub or not, and sends nothing there', async () => {
     const { far, window } = await linked()
-    await until('vps has said which project is this repository', async () => {
-      const answer = await window.queueTools().plan({
-        project: 'app',
-        said: 'the nightly page and the menu',
-        agents: [
-          {
-            name: `probe-${Date.now()}`,
-            said: 'probe',
-            prompt: 'probe',
-            after: [],
-            touches: [],
-            at: TOMORROW,
-          },
-        ],
-      })
-      return answer.includes('went to vps')
-    })
-    far.taken.length = 0
     const answer = await window.queueTools().plan({
       project: 'app',
       said: 'the nightly page, and the menu here',
@@ -254,12 +236,9 @@ describe('queued work, started on another machine instead', () => {
         },
       ],
     })
-    expect(far.taken.map((one) => one.take.name)).toEqual(['nightly'])
-    expect(far.taken[0]?.take.placed).toBe(
-      `placed on vps from ${machineLabel()}: it waits for later and nothing ties it to ${machineLabel()}, and vps is the hub (it is the one machine this one links to), so closing the lid strands nothing`,
-    )
-    expect(answer).toContain('app/nightly went to vps as tade/nightly')
-    expect(await readTaskFile(home, 'app/nightly')).toBeNull()
+    expect(answer).not.toContain('went to vps')
+    expect(far.taken).toEqual([])
+    expect((await readTaskFile(home, 'app/nightly'))?.parked).toBe(false)
     expect((await readTaskFile(home, 'app/menu'))?.parked).toBe(false)
   }, 90_000)
 

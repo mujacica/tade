@@ -32,7 +32,6 @@ import {
   wordsHeading,
 } from '@tade/core'
 import {
-  type ConversationReplica,
   type HarnessModels,
   type HistoryAsk,
   type HistoryPage,
@@ -40,7 +39,6 @@ import {
   NO_HISTORY,
   offer,
   type ToolAnswer,
-  TurnHeld,
   type WorkerAdapter,
   type WorkerCapabilities,
   type WorkerExtras,
@@ -66,9 +64,6 @@ export { TOOLS_MCP, writeToolServer }
 // Tade's own and nobody supervises it: it is the interface, not the work.
 
 export const TOOLS_EXTENSION = fileURLToPath(new URL('./tools-extension.ts', import.meta.url))
-
-/** How long a device's request waits for its turn to be readied before its words are taken and it is answered. */
-const READY_MS = 3_000
 
 export const ORCHESTRATOR_RUN = 'orchestrator'
 /** Its first conversation; each fresh one after it is named from it (`nextConversation`, `@tade/core`'s `fresh.ts`). */
@@ -215,24 +210,6 @@ export interface OrchestratorOptions {
    * runs as another (`orchestrator.account`).
    */
   after?: Orchestrator
-}
-
-/**
- * What happens around each turn of its own where its conversation is one on
- * every machine (`OneConversation`, `@tade/harnesses-core`): before one, the
- * turn lease and what the other machines said taken in; after it, what it said
- * given back and the lease let go. `wait` false refuses rather than waits.
- */
-export interface TurnGate {
-  before(wait: boolean): Promise<void>
-  after(): Promise<void>
-  /**
-   * Tade's sentence about what another machine wrote that the record took in
-   * since the last turn here, once, or null: put at the head of the prompt,
-   * above everything else, so the model reads those entries as another
-   * machine's and never as words said to it here.
-   */
-  framed?(): string | null
 }
 
 export interface OrchestratorUsage {
@@ -529,10 +506,6 @@ export class Orchestrator {
   private compacting: Promise<void> | null = null
   /** What it was told at launch, and what of it its conversation holds: set once it has started. */
   private holding: Holding | null = null
-  /** Around each turn of its own, where its conversation is one on every machine. */
-  private gate: TurnGate | null = null
-  /** A turn being readied (`TurnGate.before`), which every other ask meanwhile waits for. */
-  private opening: Promise<void> | null = null
   /** The last of a device's words waiting for the turn before them to be over (`behind`). */
   private waiting: Promise<void> | null = null
   /** Whoever is waiting for the turn in flight to be over: `idle`, a compaction's end, or the harness gone. */
@@ -735,7 +708,6 @@ export class Orchestrator {
         // while a call from the turn is still in the air.
         orchestrator.leased = null
         orchestrator.working = false
-        orchestrator.closed()
         // The turn is over, so this is the last moment anything can notice it
         // ended on a tool call and said nothing. Said before `idle`, because
         // `idle` is what stops the spinner and the reason has to be on screen
@@ -750,7 +722,6 @@ export class Orchestrator {
         orchestrator.leased = null
         orchestrator.working = false
         orchestrator.gone = signal.error
-        orchestrator.closed()
         emit({ type: 'failed', reason: signal.error })
         orchestrator.free()
       } else if (signal.type === 'exited') {
@@ -822,83 +793,33 @@ export class Orchestrator {
     return orchestrator
   }
 
-  /**
-   * Its conversation as one on every machine: present where its harness can
-   * keep one (`capabilities.conversation.replicate`), null where it cannot.
-   */
-  get replica(): ConversationReplica | null {
-    return this.adapter.capabilities.conversation.replicate
-      ? (this.adapter.conversation ?? null)
-      : null
-  }
-
   /** Which harness it talks through. */
   get harness(): string {
     return this.adapter.id
   }
 
-  /** What readies and closes each turn of its own, where its conversation is one on every machine. */
-  useTurns(gate: TurnGate | null): void {
-    this.gate = gate
-  }
-
-  /**
-   * Its harness reads its record again, between turns: what another machine
-   * said, appended to it, is in the conversation from the next turn on. Never
-   * in a turn — that would be an interruption, and interrupting it may never
-   * be a way of restarting it.
-   */
-  async reload(): Promise<void> {
-    if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
-    if (this.working)
-      throw new Error(
-        'the orchestrator is answering, and reads its record again only between turns',
-      )
-    const replica = this.replica
-    if (!replica)
-      throw new Error(
-        `${this.adapter.id} ${this.adapter.capabilities.why.conversation ?? 'keeps a conversation of its own on each machine'}`,
-      )
-    await replica.reload(ORCHESTRATOR_RUN)
-  }
-
   /**
    * A turn readied, where it is not one already under way. A device's words
-   * waiting for another machine's turn (`waiting`) go first, so nothing said
-   * here meanwhile takes the lease ahead of them and has them steered into it.
+   * waiting for the turn before them (`waiting`) go first, so nothing said
+   * here meanwhile is steered into theirs.
    */
-  private async opened(wait: boolean, theirs = false): Promise<void> {
+  private async opened(): Promise<void> {
     if (this.working) return
-    // Gate or none: a turn of this machine's own goes after them too.
-    if (this.waiting && !theirs) {
+    if (this.waiting) {
       await Promise.allSettled([this.waiting])
-      return this.opened(wait)
-    }
-    const gate = this.gate
-    if (!gate) return
-    if (this.opening) {
-      await Promise.allSettled([this.opening])
-      return this.opened(wait, theirs)
-    }
-    this.opening = gate.before(wait)
-    try {
-      await this.opening
-    } finally {
-      this.opening = null
+      return this.opened()
     }
   }
 
   /**
-   * A prompt with Tade's own words above it: the gate's sentence about another
-   * machine's entries, where there is one, then what the conversation before
+   * A prompt with Tade's own words above it: what the conversation before
    * carried over and the briefing, where this is the first thing said since it
    * started, then the notes it has not heard. Above
    * the prompt, so none is ever read as the person's — their words are under
    * their own heading in `text`.
    */
   private framing(text: string, told: readonly (string | null)[]): string {
-    const frame = this.gate?.framed?.() ?? null
-    return [frame, ...told]
+    return [...told]
       .filter((part) => part)
       .concat(text)
       .join('\n\n')
@@ -964,11 +885,6 @@ export class Orchestrator {
     this.heardSaid()
   }
 
-  /** A turn of its own is over: what it said goes to the other machines. Never throws. */
-  private closed(): void {
-    void this.gate?.after()
-  }
-
   /** The turn in flight is over, however it ended: whoever waited for it (`turnOver`) goes on. */
   private free(): void {
     const waited = this.freed
@@ -999,13 +915,11 @@ export class Orchestrator {
   /**
    * How large its record is, in bytes: what every start of its harness reads
    * whole. Null where its harness keeps no record Tade can name
-   * (`capabilities.conversation.replicate`), or none yet — not measured is
-   * neither small nor large.
+   * (`conversation` on the adapter), or none yet — not measured is neither
+   * small nor large.
    */
   async recordBytes(): Promise<number | null> {
-    const replica = this.adapter.capabilities.conversation.replicate
-      ? this.adapter.conversation
-      : undefined
+    const replica = this.adapter.conversation
     if (!replica) return null
     const path = await replica.recordFor(this.conversation, this.cwd)
     const found = await stat(path).catch((err: unknown) => {
@@ -1051,14 +965,13 @@ export class Orchestrator {
       timer.unref?.()
     })
     try {
-      await this.opened(true)
+      await this.opened()
       this.working = true
       try {
         await this.say(ask, [], { whenBusy: 'queue' })
       } catch (err) {
         // Never started, so no `idle` will end it.
         this.working = false
-        this.closed()
         this.free()
         throw err
       }
@@ -1095,7 +1008,7 @@ export class Orchestrator {
     if (this.working)
       throw new Error('the orchestrator is answering, and compacts only between turns')
     // A compaction writes to its conversation like a turn does.
-    await this.opened(true)
+    await this.opened()
     this.working = true
     const compacting = (async () => {
       try {
@@ -1108,7 +1021,6 @@ export class Orchestrator {
       } finally {
         this.working = false
         this.compacting = null
-        this.closed()
         this.free()
       }
     })()
@@ -1132,7 +1044,7 @@ export class Orchestrator {
   async ask(text: string, images: readonly WorkerImage[] = []): Promise<void> {
     if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
     await this.afterCompacting()
-    await this.opened(true)
+    await this.opened()
     this.working = true
     await this.say(text, images)
   }
@@ -1216,26 +1128,11 @@ export class Orchestrator {
     if (arm.how === 'local') throw new Error('a turn asked for from away is never a local arm')
     if (this.inFlight || this.waiting) return this.queued(text, arm, images, began, as)
     try {
-      // Readying it asks the hub, which may be slow to answer: past a few
-      // seconds the words are taken and the request is answered, as they are
-      // where the lease is another machine's.
-      if ((await inTime(this.opened(false), READY_MS)) === 'late') {
-        return this.queued(text, arm, images, began, as)
-      }
-    } catch (err) {
-      if (!(err instanceof TurnHeld)) throw err
-      return this.queued(text, arm, images, began, as)
-    }
-    // Something here started while the turn was being readied.
-    if (this.inFlight) return this.queued(text, arm, images, began, as)
-    try {
       await this.sendFrom(text, arm, images, began, as)
     } catch (err) {
-      // The turn readied above never started, so no `idle` will close it: the
-      // gate's lease is let go here, or it stays held on every machine until
-      // it runs out — and whatever a device said while the prompt was in the
-      // air, waiting on `turnOver`, goes now rather than at some later idle.
-      this.closed()
+      // The turn never started, so no `idle` will close it: whatever a device
+      // said while the prompt was in the air, waiting on `turnOver`, goes now
+      // rather than at some later idle.
       this.free()
       throw err
     }
@@ -1267,10 +1164,9 @@ export class Orchestrator {
 
   /**
    * A device's words, sent as a turn of their own once the turn before them
-   * is over — this machine's, an earlier device's, or another machine's
-   * holding the lease. Never throws: whoever asked has had their answer, so a
-   * send that fails is said where the conversation is drawn, and the turn it
-   * never started is closed.
+   * is over — this machine's or an earlier device's. Never throws: whoever
+   * asked has had their answer, so a send that fails is said where the
+   * conversation is drawn.
    */
   private async behind(
     text: string,
@@ -1279,21 +1175,11 @@ export class Orchestrator {
     began: (() => void) | undefined,
     as: FromAway,
   ): Promise<void> {
-    let opened = false
     try {
-      for (;;) {
-        while (this.inFlight && !this.gone) await this.turnOver()
-        if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
-        await this.opened(true, true)
-        // Readying it awaited, so a turn here may have started meanwhile:
-        // never steered into it, it is waited out too.
-        if (!this.inFlight) break
-      }
-      opened = true
+      while (this.inFlight && !this.gone) await this.turnOver()
       if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
       await this.sendFrom(text, arm, images, began, as)
     } catch (err) {
-      if (opened && !this.working) this.closed()
       as.unsent?.(err)
       const reason = `what ${byOf(whoOf(arm))} said waited for the turn before it and could not be sent: ${err instanceof Error ? err.message : String(err)}`
       for (const listener of this.eventListeners) listener({ type: 'error', reason })
@@ -1342,7 +1228,7 @@ export class Orchestrator {
   async tell(text: string): Promise<void> {
     if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
     await this.afterCompacting()
-    await this.opened(true)
+    await this.opened()
     this.working = true
     await this.say(text, [], { whenBusy: 'queue' })
   }
@@ -1493,18 +1379,5 @@ export class Orchestrator {
 
   async stop(): Promise<void> {
     await this.adapter.shutdown()
-  }
-}
-
-/** `late` where it has not settled within `ms`; what it threw is thrown. */
-async function inTime(work: Promise<unknown>, ms: number): Promise<'done' | 'late'> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<'late'>((resolve) => {
-    timer = setTimeout(() => resolve('late'), ms)
-  })
-  try {
-    return await Promise.race([work.then(() => 'done' as const), late])
-  } finally {
-    clearTimeout(timer)
   }
 }

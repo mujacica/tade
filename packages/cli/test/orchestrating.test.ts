@@ -1,7 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Thinker } from '@tade/app/wire/context'
-import type { ConversationPlace } from '@tade/app/wire/conversation'
 import {
   type Arm,
   ConfigSchema,
@@ -61,7 +60,7 @@ async function over(tools: Orchestrating, method: string, params: Record<string,
 
 /**
  * A harness that answers every prompt with `answer` at once, and keeps a
- * record Tade can measure where it `records` (`conversation.replicate`).
+ * record Tade can measure where it `records` (`conversation` on the adapter).
  */
 function harness(
   home: string,
@@ -70,11 +69,10 @@ function harness(
 ): FakeAdapter {
   const adapter = new FakeAdapter()
   adapter.capabilities.mcp = true
-  adapter.capabilities.conversation = { replicate: records }
   const record = join(home, 'record.jsonl')
   writeFileSync(record, 'x'.repeat(4_096))
   Object.assign(adapter, {
-    conversation: { format: {}, recordFor: async () => record, take: async () => {} },
+    ...(records ? { conversation: { recordFor: async () => record } } : {}),
     modelOf: async () => ({ provider: 'fake', id: 'picked' }),
     resolveModel: async (said: string) =>
       said === 'nowhere'
@@ -460,67 +458,13 @@ describe('the orchestrator for whatever holds the home', () => {
     expect(await warned(journal, missed)).toContain(missed)
   })
 
-  it('starts none where another machine owns its conversation, and says so to whatever asks', async () => {
-    const { tools, fake } = await opening((home) => harness(home))
-    const adapter = fake as FakeAdapter
-    const it = holding([])
-    const place = { owner: async () => 'hub' } as unknown as ConversationPlace
-    tools.hold({ ...it.held, conversationPlace: () => place })
-    tools.start()
-    await until(
-      'it to be owned',
-      async () =>
-        (await tools.models()).why !== undefined &&
-        (await tools.models()).why?.includes('hub') === true,
-    )
-    expect((await tools.models()).why).toBe(
-      'runs on hub, which owns the conversation: its model is chosen there',
-    )
-    await expect(tools.fresh()).rejects.toThrow('it runs on hub')
-    await expect(over(tools, 'orchestrator/model', { model: 'one' })).rejects.toThrow(
-      'the orchestrator runs on hub: its model is changed there',
-    )
-    expect(adapter.starts).toHaveLength(0)
-    expect(it.thinkers).toHaveLength(0)
-  })
-
-  it('starts its own where who owns it cannot be settled, and says why', async () => {
-    const { tools } = await opening((home) => harness(home))
-    const it = holding([])
-    const warned: string[] = []
-    const used: unknown[] = []
-    let up = 0
-    const place = {
-      owner: async () => {
-        throw new Error('the hub did not answer')
-      },
-      warn: (text: string) => warned.push(text),
-      use: (one: unknown) => used.push(one),
-      ownUp: () => {
-        up++
-      },
-    } as unknown as ConversationPlace
-    tools.hold({ ...it.held, conversationPlace: () => place })
-    tools.start()
-    await until('its own to be up', () => up === 1)
-    expect(warned).toEqual([
-      "who owns it could not be settled, so this machine's own orchestrator answers: the hub did not answer",
-    ])
-    expect(it.thinkers).toHaveLength(1)
-    // Its harness keeps no conversation across machines: it is this one's alone.
-    expect(used).toEqual([null])
-  })
-
   it('says why it could not start, where it is waited for', async () => {
     const { tools } = await opening(() => new FakeAdapter())
     const it = holding([])
-    const used: unknown[] = []
-    const place = { use: (one: unknown) => used.push(one) } as unknown as ConversationPlace
-    tools.hold({ ...it.held, conversationPlace: () => place })
+    tools.hold(it.held)
     tools.start()
     await until('it to fail', () => it.failed.length === 1)
     expect(it.failed[0]).toContain("cannot be given Tade's own tools")
-    expect(used).toEqual([null])
   })
 
   it('talks in its first conversation where which one it talks in cannot be read, and says so', async () => {

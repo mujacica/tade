@@ -1,8 +1,7 @@
 import { existsSync } from 'node:fs'
-import { readdir, realpath } from 'node:fs/promises'
-import { join } from 'node:path'
+import { appendFile, mkdir, readdir, realpath } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import {
-  appendLines,
   type ConversationFormat,
   type ConversationLine,
   derivedHex,
@@ -160,4 +159,11 @@ export async function piTakeInto(
         }) ?? '',
       ]
   await appendLines(record, [...head, ...lines])
+}
+
+/** Lines appended to a record, made first where there is none. Each ends in a newline. */
+async function appendLines(path: string, lines: readonly string[]): Promise<void> {
+  if (lines.length === 0) return
+  await mkdir(dirname(path), { recursive: true })
+  await appendFile(path, `${lines.join('\n')}\n`, { mode: 0o600 })
 }

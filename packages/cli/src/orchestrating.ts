@@ -27,7 +27,7 @@ import {
   tadeHome,
 } from '@tade/core'
 import type { ExtensionHost, ExtensionWorkbench } from '@tade/extensions-core'
-import type { HarnessModels, MachineNamed, WorkerAdapter } from '@tade/harnesses-core'
+import type { HarnessModels, WorkerAdapter } from '@tade/harnesses-core'
 import {
   Orchestrator,
   type OrchestratorOptions,
@@ -39,8 +39,7 @@ import type { StatusCollector } from '@tade/status'
 import type { Workbench } from '@tade/workbench'
 import { copyLines, linesSettled } from '@tade/workbench/copy-lines'
 import { livenessTableFrom } from '@tade/workbench/lane-liveness'
-import { Fresh, followFresh, type GoingFresh } from './going-fresh.ts'
-import { shareConversation } from './one-conversation.ts'
+import { Fresh, type GoingFresh } from './going-fresh.ts'
 import { againForToolsAt, TOOLS_AGAIN } from './tools-again.ts'
 
 // The orchestrator, and the way back for its tools, for whatever holds the
@@ -71,17 +70,7 @@ export type Holding = Pick<
   | 'thinkerMovedTo'
   | 'thinkerFailed'
 > &
-  Partial<
-    Pick<
-      App,
-      | 'updateTools'
-      | 'inventoryTools'
-      | 'handOff'
-      | 'showTerminal'
-      | 'conversationPlace'
-      | 'machineActs'
-    >
-  >
+  Partial<Pick<App, 'updateTools' | 'inventoryTools' | 'handOff' | 'showTerminal' | 'machineActs'>>
 
 export interface OrchestratingOptions {
   client: Workbench
@@ -200,8 +189,6 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
   // (`Orchestrator.start`'s `signal`) rather than waited out and stopped.
   const quitting = new AbortController()
   let starting: Promise<void> = Promise.resolve()
-  /** The hub whose orchestrator answers here, where it owns the conversation. */
-  let owned: string | null = null
   // How many times this window has begun starting it: every one after the
   // first is a start again inside the window.
   let starts = 0
@@ -290,9 +277,6 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       // that there is nobody there to ask — pi's catalog is not Claude Code's
       // or Codex's to answer out of.
       const asked = settings()
-      if (!orchestrator && owned !== null) {
-        throw new Error(`the orchestrator runs on ${owned}: its model is changed there`)
-      }
       if (!orchestrator) throw opening()
       // It writes the orchestrator's own Model row, so it takes the person's
       // words that row takes, before anything is resolved.
@@ -464,21 +448,6 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       task: null,
       detail: { again: starts++ > 0 },
     })
-    // Another machine's orchestrator is this machine's, where a person said so
-    // and it has everything said here: none is started, and none of what is
-    // said is kept here.
-    const at = holding.conversationPlace?.()
-    const owner = await at?.owner?.().catch((err: unknown) => {
-      at.warn(
-        `who owns it could not be settled, so this machine's own orchestrator answers: ${err instanceof Error ? err.message : String(err)}`,
-      )
-      return null
-    })
-    if (owner) {
-      owned = owner
-      return
-    }
-    owned = null
     const options = await thinkerOptions()
     const config = options.config
     return (
@@ -522,26 +491,6 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
             context: () => started.context,
             told: () => started.told,
           })
-          // One conversation on every machine, where its harness can keep one:
-          // what it could not open is written down, and it runs as this
-          // machine's alone meanwhile.
-          const place = holding.conversationPlace?.()
-          if (place) {
-            await shareConversation(
-              started,
-              place,
-              options.cwd ?? process.cwd(),
-              undefined,
-              follow,
-            ).catch((err: unknown) => {
-              place.use(null)
-              place.warn(
-                `it could not be made one across the machines, so it is this machine's alone for now: ${err instanceof Error ? err.message : String(err)}`,
-              )
-            })
-            // Only now, so what waited starts from the whole conversation.
-            place.ownUp?.()
-          }
           // Nothing chosen, so the harness picked: keep what it picked, so the
           // next time an agent switches model the orchestrator does not follow.
           if (!config.orchestrator.model) {
@@ -553,8 +502,6 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
         // — unless it was closing that stopped it.
         .catch((err: unknown) => {
           if (quitting.signal.aborted) return
-          // Not starting any more: a machine asking is told why, not to wait.
-          holding.conversationPlace?.().use(null)
           holding.thinkerFailed(err instanceof Error ? err.message : String(err))
         })
     )
@@ -571,9 +518,6 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     // Stopped first, so what it said last is in its conversation before that
     // is carried to another account, where one was chosen (`after`).
     const before = orchestrator ?? undefined
-    // Its conversation is answered for by the one that starts next.
-    holding.conversationPlace?.().use('starting')
-    before?.useTurns(null)
     await stopOrchestrator()
     orchestrator = null
     starting = startThinker(holding, before)
@@ -613,36 +557,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
   const restart = () => freshly.restart()
   const fresh = async (): Promise<string> => {
     await starting
-    if (!orchestrator && owned !== null) throw new Error(`it runs on ${owned}`)
     return freshly.go()
-  }
-
-  // Another machine's conversation went on fresh first: followed once, between
-  // turns, and said where the conversation is drawn.
-  let following: Promise<void> | null = null
-  const follow = (session: string, from: MachineNamed) => {
-    if (following) return
-    following = (async () => {
-      await starting
-      const place = held?.holding.conversationPlace?.()
-      if (await followFresh(going, session, from)) {
-        place?.say(
-          `${from.name}'s orchestrator went on in a fresh conversation, so this machine's follows it; the one before is kept here.`,
-        )
-      }
-    })()
-      .catch((err: unknown) => {
-        void client.log.append({
-          type: 'warning',
-          task: null,
-          detail: {
-            message: `${ORCHESTRATOR_SAID}following ${from.name} into a fresh conversation failed, so the two are kept apart: ${err instanceof Error ? err.message : String(err)}`,
-          },
-        })
-      })
-      .finally(() => {
-        following = null
-      })
   }
 
   // Started without its tools: started again on the same conversation once
@@ -728,10 +643,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
         : {
             harness: o.config.orchestrator.harness,
             models: [],
-            why:
-              owned === null
-                ? 'is still starting: ask again in a moment'
-                : `runs on ${owned}, which owns the conversation: its model is chosen there`,
+            why: 'is still starting: ask again in a moment',
           },
     closes: () => [
       // An orchestrator still starting is stopped under its start, which then

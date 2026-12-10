@@ -1,7 +1,6 @@
-import { realpath } from 'node:fs/promises'
-import { join } from 'node:path'
+import { appendFile, mkdir, realpath } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import {
-  appendLines,
   type ConversationFormat,
   type ConversationLine,
   derivedHex,
@@ -42,7 +41,7 @@ import { isCopy, sessionIdFor, transcriptFor } from './transcript.ts'
 // when it needs more than the preview. That path is the one other thing
 // touched: blanked to `<tade:beside>/tool-results/<file>` to compare, and set
 // to this machine's folder on the way in, where the file itself is put after
-// it has travelled with the entries (`beside`, `conversation-share.ts`). A
+// it has travelled with the entries (`beside`). A
 // path written some other way — `~/`, a folder with a space in it — is left
 // as it was, and its file does not travel.
 //
@@ -572,4 +571,11 @@ async function ownSide(
   }
   const answer = await told(whole)
   return answer === undefined ? (pointed ?? last) : answer
+}
+
+/** Lines appended to a record, made first where there is none. Each ends in a newline. */
+async function appendLines(path: string, lines: readonly string[]): Promise<void> {
+  if (lines.length === 0) return
+  await mkdir(dirname(path), { recursive: true })
+  await appendFile(path, `${lines.join('\n')}\n`, { mode: 0o600 })
 }

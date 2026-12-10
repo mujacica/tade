@@ -73,7 +73,6 @@ export function grokCapabilities(account: HarnessAccount | undefined): WorkerCap
     accounts: true,
     compact: 'none',
     pins: false,
-    conversation: { replicate: false },
     scratch: false,
     work: {
       messages: true,
@@ -124,8 +123,6 @@ export function grokCapabilities(account: HarnessAccount | undefined): WorkerCap
         'shows how much of a plan is used only in its own /usage, inside its terminal; grok usage answers only on its shared-daemon route, which Tade’s lanes do not run on',
       compact:
         'compacts only by itself, or when /compact is typed into its own terminal; it takes no compaction from Tade between turns',
-      conversation:
-        'keeps its conversation as ACP updates Tade cannot merge across machines yet, so each machine has its own',
     },
   }
 }

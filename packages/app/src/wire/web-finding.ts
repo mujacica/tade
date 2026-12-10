@@ -10,7 +10,6 @@ import {
   type WebFinding,
 } from '@tade/web'
 import { chatLines } from '../away.ts'
-import { HUB_EARLIER } from '../hub-transcript.ts'
 import { READ_FROM_END, type Transcript } from '../transcript.ts'
 import { HELD, NEWEST, type RecordJob, spotOf } from './record.ts'
 import { RecordBusy, type RecordDoor } from './record-door.ts'
@@ -84,8 +83,6 @@ export function findingFor(one: Finding): WebFinding {
       // One batch with something in it is an answer; the next ask carries on before it.
       if (got.found.length > 0) return { ...got, next: `${HELD}~${oldest}` }
     }
-    // What is further back is on the hub, so this is not all there is to look through.
-    if (inHubsRecord(one)) return NOT_FOUND('unread')
     return { ...NOT_FOUND(null), next: recordStart(one) }
   }
 
@@ -107,11 +104,6 @@ export function findingFor(one: Finding): WebFinding {
         return (await one.door.ask(job, signal)) as ChatPlace
       }),
   }
-}
-
-/** Whether what came before is in the record of the hub that owns the conversation, not in this machine's. */
-export function inHubsRecord(one: Finding): boolean {
-  return one.transcript().earlier?.cursor === HUB_EARLIER
 }
 
 /** Where the record is read from: just before what the window holds. Null where there is no more. */

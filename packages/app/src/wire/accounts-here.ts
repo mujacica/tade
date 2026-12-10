@@ -21,7 +21,7 @@ import { takeAccountRequests } from '@tade/workbench/account-requests'
 import { withTranscript } from '../model.ts'
 import { problem } from '../transcript.ts'
 import { type Wiring, why } from './context.ts'
-import type { ConversationReach } from './conversation.ts'
+import type { LinkReach } from './remotes.ts'
 
 // Settings › Accounts for this machine and every one it links to, as this
 // window answers it (`@tade/web`'s `accounts.ts`) — for the person's own phone,
@@ -53,7 +53,7 @@ export interface AccountsHereDeps {
 export class AccountsHere implements WebAccounts {
   private readonly wire: Wiring
   private readonly deps: AccountsHereDeps
-  private reach: ConversationReach | null = null
+  private reach: LinkReach | null = null
   /** One take of the spool at a time: an act can take longer than a beat. */
   private taking = false
   /** What stopped the last take, so a beat that finds it again says nothing. */
@@ -65,7 +65,7 @@ export class AccountsHere implements WebAccounts {
   }
 
   /** How another machine is reached, once the window's links are made. */
-  withReach(reach: ConversationReach): void {
+  withReach(reach: LinkReach): void {
     this.reach = reach
   }
 

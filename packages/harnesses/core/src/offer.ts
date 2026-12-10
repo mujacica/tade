@@ -101,8 +101,6 @@ export type HarnessFeature =
   | 'compact'
   /** Coming back to a conversation declared what it was first told, not what it is told now. */
   | 'pins'
-  /** The conversation it is driven headless in, kept as one on every machine (`conversation.replicate`). */
-  | 'conversation'
   /** A temporary folder of its own for each session, which goes when its task does. */
   | 'scratch'
   /** A kind of thing its record holds of an agent's own words and work (`WorkerCapabilities.work`). */

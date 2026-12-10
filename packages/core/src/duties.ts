@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import type { LeaseOp } from './conversation-share.ts'
 import { MACHINE_ID } from './feed-lines.ts'
 
 // What exactly one of the person's machines does when one repository is a
@@ -13,8 +12,8 @@ import { MACHINE_ID } from './feed-lines.ts'
 // of one branch. A machine that has the duty does it; every other one says
 // whose it is and does not.
 //
-// **Whose a duty is, is the hub's word** (`DutyBoard`), kept in memory where
-// the turn lease is (`Lease`, which the orchestrator's `TurnLease` is too):
+// **Whose a duty is, is the hub's word** (`DutyBoard`), kept in memory as a
+// lease (`Lease`):
 // every machine that has the project claims the duty with its rank on every
 // beat, the hub grants it to one, and a machine that wants it says so again
 // until it is given. A claim is renewed every `RENEW_MS` and lapses after
@@ -52,6 +51,9 @@ import { MACHINE_ID } from './feed-lines.ts'
 // nothing, since a merge may be waiting on a machine it cannot see.
 //
 // Pure apart from the board's memory: facts and `now` in, answers out.
+
+/** What a lease request asks of the hub. */
+export type LeaseOp = 'take' | 'renew' | 'release' | 'look'
 
 /** How long a lease or a claim lasts unheard: a holder renews every `RENEW_MS`. */
 export const LEASE_MS = 90_000

@@ -220,6 +220,20 @@ projects:
     expect(r.config.surfaces.intake.sources.github.from).toEqual(['kim'])
   })
 
+  it('ignores who runs the conversation, and says machine links are gone, rather than refusing the file', () => {
+    // `machine.orchestrator: hub` sent what was typed here to the hub's
+    // orchestrator, one conversation on every machine; that went with the
+    // links, and a config that still says it keeps loading with the rest.
+    const r = parseConfig(['machine:', '  orchestrator: hub', '  hub_may: tidy', ''].join('\n'))
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.warnings.join('\n')).toContain(
+      'machine.orchestrator is ignored: machine links are gone: link to a Tade Server with `tade server link`',
+    )
+    expect('orchestrator' in r.config.machine).toBe(false)
+    expect(r.config.machine.hub_may).toBe('tidy')
+  })
+
   it('ignores a remote called here and says so, rather than refusing the file', () => {
     // `here` is what `projects.<name>.watches` calls this machine, so a remote
     // by that name would make the setting name two. `tade remote add` refuses

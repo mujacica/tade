@@ -316,7 +316,6 @@ export class PiAdapter implements WorkerAdapter {
     // Its session is a tree of entries by id, and `switch_session` reads it
     // again between turns: the orchestrator's conversation is one on every
     // machine (`conversation.ts`).
-    conversation: { replicate: true },
     scratch: false,
     work: {
       messages: true,

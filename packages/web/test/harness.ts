@@ -17,7 +17,6 @@ import {
 } from '../src/server.ts'
 import type { ServerOptions } from '../src/serving.ts'
 import type { WebActs } from '../src/shared-acts.ts'
-import type { WebConversation } from '../src/shared-conversation.ts'
 import type { WebFeeds } from '../src/shared-feeds.ts'
 import type { WebNotes } from '../src/shared-notes.ts'
 import type { WebSide } from '../src/side.ts'
@@ -238,7 +237,6 @@ export async function start(
     notes?: WebNotes
     /** The window's half of sharing journals, for a test of an owner sharing them. */
     feeds?: WebFeeds
-    conversation?: WebConversation
     acts?: WebActs
     /** The window's projects and branches, for a test of an owner asking where they are. */
     repositories?: WebRepositories
@@ -246,7 +244,6 @@ export async function start(
     /** What the window says this machine is, a document, a tool that reads, work it takes, and a carry. */
     owned?: Pick<
       ServerOptions,
-      | 'hubWords'
       | 'machine'
       | 'disk'
       | 'restarting'
@@ -330,7 +327,6 @@ export async function start(
     ...(opts.since === undefined ? {} : { since: opts.since }),
     ...(opts.notes === undefined ? {} : { notes: opts.notes }),
     ...(opts.feeds === undefined ? {} : { feeds: opts.feeds }),
-    ...(opts.conversation === undefined ? {} : { conversation: opts.conversation }),
     ...(opts.acts === undefined ? {} : { acts: opts.acts }),
     ...(opts.repositories === undefined ? {} : { repositories: opts.repositories }),
     ...(opts.side === undefined ? {} : { side: opts.side }),

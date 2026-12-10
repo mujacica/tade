@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseConfig } from '../src/config-file.ts'
-import { ConfigSchema, carryOf, hubMayOf, hubOwns, settingReach } from '../src/index.ts'
+import { ConfigSchema, carryOf, hubMayOf, settingReach } from '../src/index.ts'
 import { remotePort } from '../src/remotes.ts'
 
 // `remotes.<name>`: another machine's Tade this one is an owner of. Every value
@@ -81,10 +81,9 @@ describe('remotes in the config', () => {
   })
 })
 
-// Who owns the conversation with the orchestrator (`machine.orchestrator`): the
-// switch is off until a person turns it, is this machine's alone, and is never
+// What the hub may do here (`machine.hub_may`): this machine's alone, and never
 // the orchestrator's to turn.
-describe('who owns the conversation', () => {
+describe('what the hub may do here', () => {
   const remote = {
     ssh: 'vps',
     tade: 'tade',
@@ -94,22 +93,7 @@ describe('who owns the conversation', () => {
     host: 'localhost:4173',
   }
 
-  it('is this machine, unless it is told the hub and there is one', () => {
-    const of = (machine: object, remotes: object = { vps: remote }) =>
-      hubOwns(ConfigSchema.parse({ machine, remotes }))
-    expect(of({})).toBeNull()
-    expect(of({ orchestrator: 'here' })).toBeNull()
-    expect(of({ orchestrator: 'hub' })).toBe('vps')
-    // On the hub itself, which links to nobody, the switch says nothing.
-    expect(of({ orchestrator: 'hub' }, {})).toBeNull()
-    expect(of({ orchestrator: 'hub', hub: 'here' })).toBeNull()
-    expect(of({ orchestrator: 'hub' }, { vps: remote, nas: remote })).toBeNull()
-  })
-
-  it('lets the hub do what a person here said, whether it owns the conversation or keeps one with it', () => {
-    // The laptop keeps its conversation one with ipax by exchange, and the
-    // person's phone talks to ipax: `hub_may` must count there too, or an
-    // away request about the laptop's work can never be more than tidy.
+  it('lets the hub do what a person here said', () => {
     const of = (machine: object, owned: string | null = null, remotes: object = { vps: remote }) =>
       hubMayOf(ConfigSchema.parse({ machine, remotes }), owned)
     // Unset, the hub may do here what one of this machine's own could: the
@@ -117,7 +101,7 @@ describe('who owns the conversation', () => {
     expect(of({})).toEqual({ hub: 'vps', may: 'everything' })
     expect(of({ hub_may: 'tidy' })).toEqual({ hub: 'vps', may: 'tidy' })
     expect(of({ hub_may: 'everything' })).toEqual({ hub: 'vps', may: 'everything' })
-    expect(of({ orchestrator: 'hub', hub_may: 'everything' }, 'vps')).toEqual({
+    expect(of({ hub_may: 'everything' }, 'vps')).toEqual({
       hub: 'vps',
       may: 'everything',
     })
@@ -127,8 +111,8 @@ describe('who owns the conversation', () => {
     expect(of({ hub_may: 'everything' }, null, { vps: remote, nas: remote })).toBeNull()
   })
 
-  it('is never the orchestrator’s to change, nor what the hub may do here', () => {
-    for (const path of ['machine.orchestrator', 'machine.hub_may']) {
+  it('is never the orchestrator’s to change', () => {
+    for (const path of ['machine.hub_may']) {
       expect(settingReach(path).reach, path).toBe('never')
       expect(carryOf(path).carry, path).toBe('here')
     }

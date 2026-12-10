@@ -9,7 +9,6 @@ import { type DiskAnswer, diskHere } from './disk.ts'
 import { type DocumentAnswer, documentHere } from './document.ts'
 import { dutiesHere } from './duties.ts'
 import type { Refusal } from './errors.ts'
-import { type HubWordsAnswer, hubWordsHere } from './hub-words.ts'
 import { type InventoryToldAnswer, inventoryToldHere } from './inventory-told.ts'
 import { carryLooking } from './looking.ts'
 import { type MachineAnswer, machineHere } from './machine.ts'
@@ -28,7 +27,6 @@ import {
 import { seenHere } from './seen.ts'
 import type { ServerOptions } from './serving.ts'
 import { type ActBody, type ActDone, actHere, outboxHere } from './shared-acts.ts'
-import { type ConversationShareAnswer, conversationHere } from './shared-conversation.ts'
 import { type FeedsShareAnswer, feedsHere } from './shared-feeds.ts'
 import { type NotesShareAnswer, shareHere } from './shared-notes.ts'
 import { type SideAnswer, sideHere } from './side.ts'
@@ -73,10 +71,8 @@ export const OWNED_DOOR: ReadonlySet<string> = new Set([
   'since',
   'share notes',
   'share feeds',
-  'conversation',
   'acts',
   'acts outbox',
-  'hub words',
   'press there',
   'repositories',
   'side',
@@ -116,9 +112,7 @@ export async function carryOwned(
     | 'since'
     | 'notes'
     | 'feeds'
-    | 'conversation'
     | 'acts'
-    | 'hubWords'
     | 'pressThere'
     | 'repositories'
     | 'side'
@@ -147,10 +141,8 @@ export async function carryOwned(
         | SinceAnswer
         | NotesShareAnswer
         | FeedsShareAnswer
-        | ConversationShareAnswer
         | ActDone
         | { acts: ActBody[] }
-        | HubWordsAnswer
         | PressedThere
         | RepositoriesAnswer
         | SideAnswer
@@ -178,10 +170,8 @@ export async function carryOwned(
   if (route === 'since') return sinceHereFor(req, now, opts.since)
   if (route === 'share notes') return shareHere(req, device, opts.notes)
   if (route === 'share feeds') return feedsHere(req, device, opts.feeds)
-  if (route === 'conversation') return conversationHere(req, opts.conversation)
   if (route === 'acts') return actHere(req, device, opts.acts)
   if (route === 'acts outbox') return outboxHere(req, device, opts.acts)
-  if (route === 'hub words') return hubWordsHere(req, device, opts.hubWords)
   if (route === 'press there') return pressThereHere(req, device, opts.pressThere)
   if (route === 'repositories') return repositoriesHere(req, opts.repositories)
   if (route === 'side') return sideHere(req, opts.side)

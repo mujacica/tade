@@ -64,7 +64,7 @@ export interface AwayStanding {
   problem(): string | null
   /** What this machine has, as its last look found it; absent, nothing is said of it. */
   inventory?(): Inventory | null
-  /** How the orchestrator here stands (`FleetConversation.standing`); absent, nothing is said of it. */
+  /** How the orchestrator here stands (`Heart.standing`); absent, nothing is said of it. */
   orchestrator?(): OrchestratorStanding
   /** Whether the away view listens, and its devices paired and connected; absent, nothing is said of it. */
   away?(): NonNullable<MachineAnswer['away']>

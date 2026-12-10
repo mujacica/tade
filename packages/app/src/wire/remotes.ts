@@ -105,7 +105,6 @@ import {
   type WaitingThere,
   waitingSaid,
 } from './notes-shared.ts'
-import type { Places } from './placing.ts'
 import type { ProjectDoor } from './project-moves.ts'
 import { ProjectionShared } from './projection-shared.ts'
 import { type RemoteAgentDeps, RemoteAgents, type ThereDoor } from './remote-agent.ts'
@@ -125,6 +124,12 @@ import type { Settings } from './settings.ts'
 import { type Asking, StartingThere } from './starting-there.ts'
 import type { WatchTwinsHere } from './watch-where.ts'
 import { MACHINE } from './web-panel.ts'
+
+/** A machine this window links to, reached by its name here: its link, and whether it is up. */
+export type LinkReached = { link: RemoteLink; remote: Remote; live: boolean }
+
+/** How a part of the window reaches a machine it links to, by its name here. */
+export type LinkReach = (name: string) => LinkReached | null
 
 /** What a machine that links here last told this one of itself (`ProjectionsHeld`). */
 export interface ToldCopy {
@@ -470,25 +475,6 @@ export class Remotes implements Subject {
   }
 
   /**
-   * Where a plan's work may go (`placing.ts`): the machines linked here, which
-   * are up, the one project each has that is a project here's repository, and
-   * sending queued work there as a take. Null where this window moves none.
-   */
-  places(): Places | null {
-    const moves = this.moves
-    if (moves === null) return null
-    return {
-      machines: () => this.machines().remotes.map((one) => one.name),
-      up: (machine) => this.reachFor(machine)?.live === true,
-      projectThere: (machine, project) => {
-        const there = (this.mirrors?.sameAs(project) ?? []).filter((one) => one.machine === machine)
-        return there.length === 1 && there[0] ? there[0].project : null
-      },
-      send: (task, machine, how) => moves.startThere(task, machine, 'orchestrator', how),
-    }
-  }
-
-  /**
    * What an agent there may be asked from here — looked at, typed into, told,
    * stopped, parked — and one of a machine's documents read here.
    */
@@ -698,7 +684,7 @@ export class Remotes implements Subject {
   }
 
   /** The link holding one remote, the remote as opened, and whether it is up — or null. */
-  reachFor(name: string): { link: RemoteLink; remote: Remote; live: boolean } | null {
+  reachFor(name: string): LinkReached | null {
     return this.reach(name)
   }
 

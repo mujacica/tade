@@ -6,7 +6,7 @@ import { GIVE_WAY_DEFAULT, GIVE_WAY_MAX } from './give-way.ts'
 import { expandHome } from './home.ts'
 import { IntakeSurface } from './intake.ts'
 import { NotesConfigSchema } from './memory.ts'
-import { HUB_MAY, ORCHESTRATOR_AT } from './placement.ts'
+import { HUB_MAY } from './placement.ts'
 import { PrepareConfigSchema } from './prepare.ts'
 import { ModelPriceSchema } from './prices.ts'
 import { PUSH_MODES } from './project.ts'
@@ -855,16 +855,8 @@ export const ConfigSchema = z
          */
         hub: z.string().min(1).optional(),
         /**
-         * Who runs the one conversation with the orchestrator this machine's
-         * line talks to: `here` or unset, this machine's own, kept one with the hub's
-         * by exchange — or `hub`, the hub's alone, which what is typed here
-         * goes to and which this machine keeps no copy of (`hubOwns`).
-         */
-        orchestrator: z.enum(ORCHESTRATOR_AT).optional(),
-        /**
          * What the hub's orchestrator may do here — the one talked to from
-         * the away view, whether it owns this machine's conversation or keeps
-         * one with it: `everything` or unset, whatever this machine's own
+         * the away view: `everything` or unset, whatever this machine's own
          * could — code from the hub running here, said where it is chosen
          * (Settings) — or `tidy`: stop, park and pause, and start what is
          * already queued here on the person's own press there (`outboxArm`).

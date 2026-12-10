@@ -53,7 +53,6 @@ export const OPENCODE_CAPABILITIES: WorkerCapabilities = {
   // lane, the TUI's own /compact.
   compact: 'idle',
   pins: false,
-  conversation: { replicate: false },
   scratch: false,
   work: {
     messages: true,
@@ -93,7 +92,5 @@ export const OPENCODE_CAPABILITIES: WorkerCapabilities = {
       'can say how much of a plan is used only for OpenCode Go, signed in with an OpenCode account; it reads no ChatGPT or Copilot limits at all',
     compact:
       'compacts only between turns, and an agent in a lane only when /compact is typed into it',
-    conversation:
-      'keeps its conversation in its own database, which Tade cannot merge across machines, so each machine has its own',
   },
 }

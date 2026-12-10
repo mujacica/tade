@@ -32,8 +32,8 @@ import {
 import { repositoryAt } from '@tade/status'
 import type { WebDuties } from '@tade/web'
 import { type Wiring, why } from './context.ts'
-import type { ConversationReach } from './conversation.ts'
 import { seenName } from './machines-seen.ts'
+import type { LinkReach } from './remotes.ts'
 import { inputDigest } from './watch-seen.ts'
 
 // Whose each duty is, from the window and the heart (`@tade/core`'s
@@ -110,7 +110,7 @@ export class FleetDuties {
   private readonly wire: Wiring
   private readonly deps: FleetDutiesDeps
   private board: DutyBoard | null = null
-  private reach: ConversationReach | null = null
+  private reach: LinkReach | null = null
   private readonly held = new Map<string, Held>()
   private readonly letting = new Set<string>()
   /** Which repository each project is and when it was opened here, by project; undefined until read. */
@@ -149,7 +149,7 @@ export class FleetDuties {
   }
 
   /** How the window reaches the hub. Never set under `tade serve`, which dials nobody. */
-  withReach(reach: ConversationReach): void {
+  withReach(reach: LinkReach): void {
     this.reach = reach
   }
 

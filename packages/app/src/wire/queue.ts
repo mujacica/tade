@@ -1,5 +1,4 @@
 import {
-  agentMachine,
   approvedFrom,
   atOnceIn,
   describeQueueState,
@@ -9,11 +8,9 @@ import {
   intakeOf,
   inWrittenOrder,
   joined,
-  machineLabel,
   orderFirst,
   type Plan,
   pastLimitSays,
-  projectOf,
   projectsIn,
   QUEUE_CHANGES,
   type Queued,
@@ -63,7 +60,6 @@ import {
 } from './context.ts'
 import { Forecast } from './forecast.ts'
 import { type Tellable, tellOrKeep } from './handed.ts'
-import { type Places, placePlan } from './placing.ts'
 import { decideProposal, type ProposalRequest } from './proposals.ts'
 import { intakeSays, planHold, plansFor, probingNow } from './queue-holds.ts'
 import { type RaceTools, raceTools } from './races.ts'
@@ -73,7 +69,6 @@ import { type ReplayTools, replaysLook, replayTools } from './replays.ts'
 // subjects: the queue's tools answer for schedules as well, and this is the
 // shape of what `queue_schedule` takes. What it *does* is the schedules'.
 import type { ScheduleRequest } from './schedules.ts'
-import { NoAnswer } from './take-parts.ts'
 
 // Queued work is a task that has not started, and this is what starts it.
 //
@@ -130,8 +125,6 @@ export interface QueueDeps {
     set(req: ScheduleRequest): Promise<string>
     runNow(id: string, asked: boolean): Promise<string>
   }
-  /** The other machines a plan's work may go to (`placing.ts`); null where this window links to none. */
-  places?(): Places | null
   /** A paired device's name, so a start from it says which (`whyStarting`); null where unknown. */
   deviceName?(id: string): string | null
 }
@@ -659,9 +652,6 @@ export class Queue implements Subject {
         // Every repository the plan reaches into, since it may reach several.
         const reaches = projectsIn(asked)
         const busy = planBusyOf(this.wire.live?.tasks ?? [], reaches)
-        // Where each agent waits — on the hub where nothing ties it here — and
-        // the other machines it may name or wait on, read before anything is made.
-        const places = this.deps.places?.() ?? null
         // The other machines' journals, read only where a wait names one: one
         // that cannot be read refuses the plan with why.
         const elsewhere = asked.agents.some((agent) =>
@@ -669,26 +659,14 @@ export class Queue implements Subject {
         )
           ? await this.wire.live?.readFleet()
           : undefined
-        const finished = this.wire.live?.queueFacts().finished
-        const {
-          plan,
-          why: reasons,
-          byRule,
-        } = placePlan(asked, {
-          config: this.wire.opts.config,
-          home: this.wire.opts.home,
-          self: machineLabel(),
-          places,
-          finished: (task) => finished?.has(task) === true,
-          now: this.wire.now(),
-        })
+        const plan = asked
         const since = this.starts
+        // Work runs here: a plan naming another machine for an agent is refused.
         const made = await this.wire.opts.client.planTasks(plan, 'orchestrator', busy, {
-          machines: places?.machines() ?? [],
-          projectThere: (machine, project) => places?.projectThere(machine, project) ?? null,
+          machines: [],
+          projectThere: () => null,
           ...(elsewhere ? { elsewhere } : {}),
         })
-        const sent = await this.sendPlaced(plan, made.made, places, reasons, byRule)
         // Settled like any other change: `refresh` and `advance` hand back the
         // look and the pass under way, which read the queue before the plan was
         // in it, and the answer said "Queued" about work the next beat started.
@@ -700,7 +678,7 @@ export class Queue implements Subject {
         const facts = live?.queueFacts()
         const waiting = made.made
           .map((task) => task.id)
-          .filter((task) => !started.includes(task) && !sent.gone.has(task))
+          .filter((task) => !started.includes(task))
           .map((task) => {
             const item = live?.queued.find((one) => one.task === task)
             return {
@@ -715,69 +693,10 @@ export class Queue implements Subject {
           made: made.made.map((task) => task.id),
           started,
           waiting,
-          placed: sent.said,
           warnings: made.warnings,
         })
       },
     }
-  }
-
-  /**
-   * A plan's parts bound for another machine, made parked here, sent there in
-   * the order they were made — so a part waiting on another goes after it and
-   * its wait is written as the bare id there. One not taken: placed by the rule,
-   * it is picked up and runs here, said; planned for that machine, it stays
-   * parked here, said, for somebody to decide.
-   */
-  private async sendPlaced(
-    plan: Plan,
-    made: readonly { id: string; project: string }[],
-    places: Places | null,
-    reasons: ReadonlyMap<string, string>,
-    byRule: ReadonlySet<string>,
-  ): Promise<{ said: string[]; gone: Set<string> }> {
-    const said: string[] = []
-    const gone = new Set<string>()
-    const self = machineLabel()
-    for (const task of made) {
-      const name = task.id.slice(task.project.length + 1)
-      const agent = plan.agents.find(
-        (one) => one.name === name && projectOf(plan, one) === task.project,
-      )
-      const machine = agent ? agentMachine(agent, self) : null
-      const reason = agent ? reasons.get(agent.name) : undefined
-      if (!agent || machine === null) {
-        if (reason) said.push(`${task.id} ${reason}.`)
-        continue
-      }
-      try {
-        if (!places) throw new Error('this window links to no other machine')
-        const went = await places.send(task.id, machine, {
-          placed: reason ?? `planned for ${machine} from ${self}`,
-          madeParked: true,
-        })
-        gone.add(task.id)
-        said.push(`${went}${reason ? ` (${reason})` : ''}`)
-      } catch (err) {
-        if (err instanceof NoAnswer) {
-          // It may be queued there: picked up here as well, it would run on both.
-          said.push(`${task.id} was sent to ${machine} and no answer came back: ${why(err)}.`)
-        } else if (byRule.has(agent.name)) {
-          const back = await this.wire.opts.client
-            .parkTask(task.id, false, { by: 'orchestrator', was: true })
-            .then(
-              () => 'so it runs here',
-              (e: unknown) => `and could not be picked up here (${why(e)}): pick it up`,
-            )
-          said.push(`${task.id} was meant for ${machine} and did not go: ${why(err)} — ${back}.`)
-        } else {
-          said.push(
-            `${task.id} was planned for ${machine} and did not go: ${why(err)} — it is parked here: pick it up to run it here, or move it with Start on ${machine} once it can go.`,
-          )
-        }
-      }
-    }
-    return { said, gone }
   }
 
   /** What `queue_change` does when it names a schedule rather than a task. */

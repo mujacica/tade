@@ -17,7 +17,6 @@ import type { WebDuties } from './duties.ts'
 import type { WebEarlier } from './earlier.ts'
 import type { WebFinding } from './finding.ts'
 import type { WebSaidPicture } from './handed.ts'
-import type { WebHubWords } from './hub-words.ts'
 import type { WebInventoryTold } from './inventory-told.ts'
 import type { WebMachine } from './machine.ts'
 import type { WebOpening } from './opened.ts'
@@ -34,7 +33,6 @@ import type { WebOrchestratorRestart, WebRestarting } from './restarted.ts'
 import type { WebSeen } from './seen.ts'
 import type { WebSentPicture } from './sent-picture.ts'
 import type { WebActs } from './shared-acts.ts'
-import type { WebConversation } from './shared-conversation.ts'
 import type { WebFeeds } from './shared-feeds.ts'
 import type { WebNotes } from './shared-notes.ts'
 import type { WebShellActing, WebShells } from './shells.ts'
@@ -272,25 +270,12 @@ export interface ServerOptions {
    */
   feeds?: WebFeeds
   /**
-   * One orchestrator conversation on every machine, exchanged with an owner's
-   * window on another machine, and the turn lease this machine keeps as the
-   * hub (`shared-conversation.ts`). Absent, the route is the `404` of a path
-   * nobody wired.
-   */
-  conversation?: WebConversation
-  /**
    * Another machine of the person's acting here through this machine's own
    * gate, and the outbox a machine that links here asks for what this one's
    * orchestrator wants done there (`shared-acts.ts`). Absent, both routes are
    * the `404` of a path nobody wired.
    */
   acts?: WebActs
-  /**
-   * What is said on another of the person's machines, handed to this one's
-   * orchestrator because it owns the conversation (`hub-words.ts`). Absent, the
-   * route is the `404` of a path nobody wired.
-   */
-  hubWords?: WebHubWords
   /**
    * A press on another machine's row, put in the outbox for that machine and
    * answered once it has run it (`pressed-there.ts`). Absent, the route is the

@@ -17,10 +17,8 @@ import {
   DevicesUnread,
   factsOf,
   type Host,
-  type HubWordsAnswer,
   type MachineIn,
   nameDevice,
-  type OrchestratorStanding,
   PARTS_EVERY_MS,
   PARTS_OF,
   type PairingAsk,
@@ -476,7 +474,7 @@ export class Away implements Subject {
         this.deps.lifecycle,
         this.deps.inventory,
         this.deps.waiting,
-        this.standing(),
+        this.deps.standing,
       ),
       // Tade started again from the person's own phone: every machine, as the strip's reload.
       restarting: restartingFrom(this.wire, this.deps.reloadStops, this.deps.reloadAll),
@@ -488,11 +486,6 @@ export class Away implements Subject {
       ...(this.deps.accounts && { accounts: this.deps.accounts }),
       ...(this.deps.feeds && { feeds: this.deps.feeds.web() }),
       ...(this.deps.projections && { projectionTold: this.deps.projections.web() }),
-      ...(this.deps.conversation && { conversation: this.deps.conversation.web() }),
-      ...(this.deps.hubWords && {
-        hubWords: (body, device) =>
-          this.deps.hubWords?.take(body, device) as Promise<HubWordsAnswer>,
-      }),
       ...(this.deps.duties && { duties: this.deps.duties.door() }),
       ...(this.deps.acts && {
         acts: {
@@ -1512,12 +1505,6 @@ export class Away implements Subject {
 
   private talking(): boolean {
     return surfaceOf(this.config().surfaces.web).talking
-  }
-
-  /** How the orchestrator here stands, where this window holds the one conversation. */
-  private standing(): (() => OrchestratorStanding) | undefined {
-    const conversation = this.deps.conversation
-    return conversation && (() => conversation.standing())
   }
 
   /** The conversation as it stands: the one fact a message assumes, and whose. */

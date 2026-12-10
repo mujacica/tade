@@ -3,18 +3,16 @@ import {
   FRESH_FIRST_ASK,
   type FreshStart,
   handOverAsk,
-  laterConversation,
   megabytes,
   nextConversation,
   writeFreshStart,
 } from '@tade/core'
-import type { MachineNamed } from '@tade/harnesses-core'
 import type { Orchestrator } from '@tade/orchestrator'
 
 // The orchestrator going on in a fresh conversation (`@tade/core`'s
 // `fresh.ts`), for whatever holds the home (`orchestrating.ts`): the one
 // ending hands over, what it wrote is written down, and it is started again on
-// the next — or, where another machine went on first, it follows.
+// the next.
 
 /** How long the conversation that is ending has to write what carries over. */
 export const HAND_OVER_MS = 10 * 60_000
@@ -156,45 +154,4 @@ export class Fresh {
   private async settled(): Promise<void> {
     while (this.going.size > 0) await Promise.allSettled([...this.going])
   }
-}
-
-/** Settled once it is between turns: now, or at the end of the turn it is on. */
-async function between(on: Orchestrator): Promise<void> {
-  while (on.busy && !on.stopped) {
-    await new Promise<void>((resolve) => {
-      const off = on.onIdle(() => {
-        off()
-        resolve()
-      })
-    })
-  }
-}
-
-/**
- * Another machine's conversation went on fresh first: this one follows, once it
- * is between turns, with nothing of its own carried — what the other carried
- * over comes in that conversation's own entries. False where there was nothing
- * to follow: it is already there or further on, or it was started again or
- * stopped meanwhile.
- */
-export async function followFresh(
-  g: GoingFresh,
-  session: string,
-  from: MachineNamed,
-): Promise<boolean> {
-  const on = g.current()
-  if (!on || !laterConversation(session, on.session)) return false
-  await between(on)
-  if (g.current() !== on || on.stopped) return false
-  const start: FreshStart = {
-    session,
-    from: on.session,
-    began: new Date(g.now?.() ?? Date.now()).toISOString(),
-    why: 'followed',
-    machine: from.name,
-  }
-  await writeFreshStart(g.home, start)
-  g.said(start)
-  await g.restart()
-  return true
 }

@@ -126,22 +126,6 @@ export interface OrchestratorDeps {
   nobodyHere?: () => string | null
 }
 
-/** Words another machine handed to this one's orchestrator (`hub-words.ts`). */
-export interface Handed {
-  text: string
-  /** Its line in the conversation, moved to the end as its turn begins; null where it has none. */
-  line: string | null
-  key: string
-  arm: Exclude<Arm, { how: 'local' }>
-  /** The person's own words, and not Tade's. */
-  theirs: boolean
-  /** Tade's own lines above the words. */
-  above: string
-  files: readonly string[]
-  /** Waited for as its turn begins, before a word of it is sent. */
-  began: () => Promise<void>
-}
-
 export class Orchestrator implements Subject {
   private readonly wire: Wiring
   private readonly deps: OrchestratorDeps
@@ -273,12 +257,6 @@ export class Orchestrator implements Subject {
   attach(thinker: Thinker): void {
     this.use(thinker)
     notify(this.wire, 'orchestrator ready')
-    this.wire.draw()
-  }
-
-  /** Another machine's orchestrator answers: what stands in for it here, until this machine's own is up. */
-  standIn(thinker: Thinker): void {
-    this.use(thinker)
     this.wire.draw()
   }
 
@@ -526,7 +504,6 @@ export class Orchestrator implements Subject {
     files: readonly string[] = [],
   ): Promise<string> {
     if (!this.thinker) return 'The orchestrator is still starting.'
-    if (this.thinker.hand) return this.handOn(this.thinker.hand, text, about, files)
     this.wire.put(
       withTranscript(this.wire.state, thinking(this.wire.state.transcript, this.wire.now())),
     )
@@ -577,53 +554,6 @@ export class Orchestrator implements Subject {
       projects: this.wire.state.known,
       elsewhere: this.wire.state.elsewhere,
     })
-  }
-
-  /**
-   * Free text where another machine owns the conversation: kept for it, with
-   * what happened here since it last heard, and answered there.
-   */
-  private async handOn(
-    hand: NonNullable<Thinker['hand']>,
-    text: string,
-    about: string | null,
-    files: readonly string[],
-  ): Promise<string> {
-    const carried = this.newsWaiting
-    this.newsWaiting = []
-    const news =
-      carried.length === 0
-        ? null
-        : [
-            'What happened on that machine since you last heard from it:',
-            ...carried.map((one) => `- ${clockOf(one.at)} ${one.text}`),
-          ].join('\n')
-    const above = [news, this.hereNow(), about].filter(Boolean).join('\n\n')
-    try {
-      await hand({ said: text, above, files, device: null, typed: true })
-    } catch (err) {
-      this.newsWaiting = [...carried, ...this.newsWaiting].slice(-NEWS_MAX)
-      this.wire.put(
-        withTranscript(
-          this.wire.state,
-          problem(
-            this.wire.state.transcript,
-            `This could not be kept for the hub, so it was not said: ${why(err)}`,
-            this.wire.now(),
-          ),
-        ),
-      )
-      this.wire.draw()
-    }
-    return ''
-  }
-
-  /**
-   * What was said for an orchestrator on another machine and never reached it,
-   * said to this machine's own: its line is drawn already.
-   */
-  async takenBack(words: { text: string; files: readonly string[] }): Promise<void> {
-    await this.ask(words.text, null, words.files)
   }
 
   /** How far the turn in flight reaches: what the `ToolHost` asks at every call. */
@@ -678,10 +608,6 @@ export class Orchestrator implements Subject {
     if (!thinker || !askFrom || cannot) {
       throw new Error(cannot ?? 'this Tade cannot answer a paired device')
     }
-    if (thinker.hand && arm.how === 'owner') {
-      const typed = arm.theirs === true
-      return thinker.hand({ said: text, above: '', files, device: arm.device, typed })
-    }
     // Shown before the words are handed over, so a turn Tade is already on is
     // never a spinner with nothing above it.
     this.wire.put(
@@ -709,73 +635,6 @@ export class Orchestrator implements Subject {
       this.wire.put(withTranscript(this.wire.state, thinking(begun, now)))
       this.deps.moved?.()
       this.wire.draw()
-    })
-  }
-
-  /**
-   * Words another machine handed over, as a turn of their own: settled once
-   * that turn is over, thrown where it did not begin or was cut off. It takes
-   * the news that waits here, because on a machine nobody types at these are
-   * the person's next words.
-   */
-  async handed(words: Handed): Promise<void> {
-    const thinker = this.thinker
-    const askFrom = thinker?.askFrom
-    const cannot = cannotTalk(thinker, words.arm)
-    if (!thinker || !askFrom || cannot)
-      throw new Error(cannot ?? 'this Tade cannot be handed words')
-    const images = words.files.flatMap((path) => readImage(path) ?? [])
-    const named = words.files.filter((path) => !images.some((one) => one.path === path))
-    const text = [words.text, ...named.map((path) => `[file: ${path}]`)].join('\n\n')
-    let carried: News[] = []
-    let begun = false
-    await new Promise<void>((resolve, reject) => {
-      const off = thinker.onEvent?.((event) => {
-        if (event.type === 'idle' && begun) settle(null)
-        else if (event.type === 'failed' || event.type === 'exited') {
-          settle(new Error('the orchestrator stopped before it had answered'))
-        }
-      })
-      const settle = (err: unknown) => {
-        off?.()
-        if (err === null) return resolve()
-        // Never heard, so it still waits.
-        if (!begun) this.newsWaiting = [...carried, ...this.newsWaiting].slice(-NEWS_MAX)
-        reject(err)
-      }
-      askFrom
-        .call(
-          thinker,
-          text,
-          words.arm,
-          images,
-          () => {
-            begun = true
-            if (words.files.length > 0) {
-              this.answering = words.files
-              this.answeringDevice = true
-            }
-            const now = this.wire.now()
-            const before = this.wire.state.transcript
-            const moved =
-              words.line === null ? before : deviceTurn(before, words.line, now, words.arm.device)
-            this.wire.put(withTranscript(this.wire.state, thinking(moved, now)))
-            this.deps.moved?.()
-            this.wire.draw()
-          },
-          {
-            message: () => {
-              carried = this.newsWaiting
-              this.newsWaiting = []
-              const above = [this.machinesNow(), words.above].filter(Boolean).join('\n\n')
-              const heading = words.theirs ? THEIR_WORDS : TADE_WORDS
-              return withNews(text, carried, clockOf, heading, above)
-            },
-            ready: words.began,
-            unsent: settle,
-          },
-        )
-        .catch(settle)
     })
   }
 
@@ -959,8 +818,6 @@ export class Orchestrator implements Subject {
   async reflect(tasks: readonly TaskSnapshot[]): Promise<void> {
     const thinker = this.thinker
     if (!thinker || !this.wire.opts.config.orchestrator.reflect) return
-    // A lesson is written down where its task is, which is not where this conversation is.
-    if (thinker.hand) return
     const finished = needsReflection(
       tasks.map((task) => ({ task: task.task, state: task.state })),
       this.wire.live?.events ?? [],
