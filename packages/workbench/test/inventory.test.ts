@@ -17,7 +17,6 @@ import {
   pushCheck,
   readInventory,
 } from '../src/inventory.ts'
-import { setupWalk, walkLines } from '../src/setup-walk.ts'
 
 // This machine's inventory, looked at out of a fixture home: where each key is
 // set, by file and line, with no value anywhere it goes — the journal's lines,
@@ -314,94 +313,5 @@ describe('keeping another machine’s', () => {
     expect(existsSync(join(home, 'machines', 'vps', 'projection.json'))).toBe(true)
     // A home that has heard from nobody has nothing to take back.
     expect(await forgetFormerNames(tmp('tade-inv-none-'), 'laptop', MAC)).toEqual([])
-  })
-})
-
-describe('the guided walk', () => {
-  it('walks what the target lacks, in the order of the steps, and ends with the checklist', () => {
-    const item = (id: string, kind: Inventory['items'][number]['kind'], fields = {}) => ({
-      id,
-      kind,
-      label: id,
-      state: 'set' as const,
-      digest: null,
-      until: null,
-      where: [],
-      said: null,
-      variables: [],
-      service: null,
-      ...fields,
-    })
-    const source: Inventory = {
-      machine: 'mac',
-      at: '',
-      shell: 'zsh',
-      service: false,
-      items: [
-        item('git:identity', 'git'),
-        item('env:OPENROUTER_API_KEY', 'env', {
-          label: 'OPENROUTER_API_KEY',
-          where: ['~/.zshenv:2'],
-        }),
-        item('secret:extensions.jev.key', 'secret', {
-          variables: ['JEV_API_KEY'],
-          said: 'Jev turns off without it',
-        }),
-        item('sign-in:claude-code:work', 'sign-in', { label: 'claude-code · work' }),
-        item('app:github', 'app'),
-        item('origin:shop', 'origin'),
-      ],
-    }
-    const target: Inventory = { ...source, machine: 'vps', items: [item('git:identity', 'git')] }
-    const how = {
-      target: 'vps',
-      source: 'mac',
-      there: (command: string) => `\`ssh -t vps ${command}\``,
-      sendKeys: '`tade remote carry vps --keys`',
-      connect: '`tade remote connect vps`',
-    }
-    const walk = setupWalk(source, target, how)
-    expect(walk.steps.map((one) => one.item)).toEqual([
-      'sign-in:claude-code:work',
-      'secret:extensions.jev.key',
-      'env:OPENROUTER_API_KEY',
-      'app:github',
-    ])
-    const text = walkLines(walk, how).join('\n')
-    expect(text).toContain('`ssh -t vps tade accounts sign-in claude-code work`')
-    expect(text).toContain('`tade remote carry vps --keys`')
-    expect(text).toContain("JEV_API_KEY='…' in ~/.config/tade/env")
-    expect(text).toContain('or leave it unset: Jev turns off without it')
-    expect(text).toContain("add OPENROUTER_API_KEY='…' to ~/.config/tade/env on vps")
-    expect(text).toContain('`tade remote connect vps`')
-    expect(text).toContain('checklist: 1 of 5')
-  })
-
-  it('signs gh in on the other machine with no question gh would ask over ssh -t', () => {
-    const gh: Inventory['items'][number] = {
-      id: 'git:github',
-      kind: 'git',
-      label: 'gh',
-      state: 'set',
-      said: '',
-      where: [],
-      variables: [],
-      digest: null,
-      until: null,
-      service: null,
-    }
-    const source: Inventory = { machine: 'mac', at: '', shell: 'zsh', service: false, items: [gh] }
-    const target: Inventory = { ...source, machine: 'vps', items: [{ ...gh, state: 'missing' }] }
-    const how = {
-      target: 'vps',
-      source: 'mac',
-      there: (command: string) => `\`ssh -t vps ${command}\``,
-      sendKeys: '`tade remote carry vps --keys`',
-      connect: '`tade remote connect vps`',
-    }
-    const text = walkLines(setupWalk(source, target, how), how).join('\n')
-    expect(text).toContain(
-      '`ssh -t vps GH_PROMPT_DISABLED=1 gh auth login --hostname github.com --git-protocol https --web && gh auth setup-git`',
-    )
   })
 })

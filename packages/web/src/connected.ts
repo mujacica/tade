@@ -427,7 +427,7 @@ export async function connectHere(
         ...seen,
         publicName: null,
         form: null,
-        cannot: `this machine has no public name, so ${seen.page.title} cannot send a browser elsewhere back to it: give it one with \`tade host domain\`, or open /connect here with \`tade remote connect\` on the machine asking`,
+        cannot: `this machine has no public name, so ${seen.page.title} cannot send a browser elsewhere back to it: give it one with \`tade host domain\`, or open /connect on it with \`tade web connect\` there`,
       },
     }
   }

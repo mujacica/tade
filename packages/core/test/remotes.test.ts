@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseConfig } from '../src/config-file.ts'
 import { ConfigSchema, carryOf, hubMayOf, hubOwns, settingReach } from '../src/index.ts'
-import { REMOTE_KEPT_HERE, remotePort } from '../src/remotes.ts'
+import { remotePort } from '../src/remotes.ts'
 
 // `remotes.<name>`: another machine's Tade this one is an owner of. Every value
 // that reaches another program is refused at the schema for anything that is
@@ -78,12 +78,6 @@ describe('remotes in the config', () => {
     )
     expect(read.ok && read.unknown).toEqual(['remotes.vps.port'])
     expect(read.ok && read.config.remotes.vps?.host).toBe('localhost:7654')
-  })
-
-  it('says where the session is kept and who can read it, with the way out', () => {
-    expect(REMOTE_KEPT_HERE).toContain('config.yaml')
-    expect(REMOTE_KEPT_HERE).toContain('any agent you run can read it')
-    expect(REMOTE_KEPT_HERE).toContain('tade remote remove')
   })
 })
 

@@ -81,7 +81,7 @@ export const DEVICES_AND_AGENTS =
   'machine runs as you with nothing containing it, so it can append a line to that file and pair ' +
   'itself. What stands against that: the device list here shows every device there is, every act ' +
   'one takes is in the journal under its id, and “Disconnect everything” needs no network. It ' +
-  'ends every phone and browser; a machine link (`tade remote add`) is in the list too, and is ' +
+  'ends every phone and browser; a machine link an older Tade made is in the list too, and is ' +
   'ended on its own with `tade web revoke <device>`.'
 
 /** The short clause, for the one line a control gets. */

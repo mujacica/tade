@@ -82,7 +82,6 @@ describe('writing the unit', () => {
     expect(ask.asked).toEqual([`write it to ${unit.path}?`, 'start it now, and at every boot?'])
     expect(ask.ran).toEqual([START])
     expect(ask.said.join('\n')).toContain(LOG)
-    expect(ask.said.join('\n')).toContain('`tade remote add` shows it all')
   })
 
   it('writes nothing and starts nothing when the answer is no', async () => {

@@ -30,8 +30,8 @@ import { drivers } from '@tade/workbench/registry'
 // (`host.ts`) asks in a terminal and `tade setup` on its own screen, through
 // these same functions, with linger first.
 
-/** Where to look at it once it runs: its log here, and the window on the Mac. */
-const LOOK = `read what it says with \`${LOG}\`, and from your Mac \`tade remote add\` shows it all`
+/** Where to look at it once it runs: its log here. */
+const LOOK = `read what it says with \`${LOG}\``
 
 /** What asking needs: the setup screen, or this terminal. */
 export interface Asker {
@@ -174,7 +174,7 @@ export async function offerLinger(ask: Asker, box: Unattended): Promise<void> {
  */
 export async function setUpUnattended(ask: Asker, box: Unattended): Promise<void> {
   ask.say('This is a server: Tade can keep working here with nobody logged in, kept running')
-  ask.say('by your own service manager as `tade serve`, and seen from your Mac over SSH.')
+  ask.say('by your own service manager as `tade serve`.')
   ask.say('')
   if (!box.linger) await offerLinger(ask, box)
   if (box.unit && !box.unitTrouble) {

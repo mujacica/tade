@@ -1,4 +1,4 @@
-import { printable, type RemoteConfig, type TadeEvent } from '@tade/core'
+import { printable, type RemoteConfig } from '@tade/core'
 import type { Held, MakeRemoteLink, Remote } from '@tade/remotes-core'
 import { makeScriptedLink } from '@tade/remotes-scripted'
 import { makeSshLink } from '@tade/remotes-ssh'
@@ -76,8 +76,8 @@ export function lineFor(
   word: LinkWord,
 ): { type: 'remote_linked' | 'remote_unlinked'; detail: Record<string, string> } {
   // The epoch and why it went are the remote's words — a `notice` frame's, or a
-  // parser quoting what it was sent — and `tade remote status` and `tade logs`
-  // print them, so they are written down as text (`printable`).
+  // parser quoting what it was sent — and `tade logs` prints them, so they are
+  // written down as text (`printable`).
   if (word === 'up') {
     return {
       type: 'remote_linked',
@@ -94,36 +94,4 @@ export function lineFor(
       ...(link.kind === 'ended' ? { said: printable(link.said) } : {}),
     },
   }
-}
-
-/** How one remote's link last stood, as the journal says: what `tade remote status` reads. */
-export interface LinkSeen {
-  word: LinkWord
-  at: string
-  said: string
-  problem: string
-}
-
-/**
- * The newest word per remote, out of the journal's lines — a fold, never a
- * memory, so `tade remote status` answers from the file with the window open
- * or closed, and two answers from two places cannot disagree.
- */
-export function linksSeen(events: readonly TadeEvent[]): Map<string, LinkSeen> {
-  const seen = new Map<string, LinkSeen>()
-  for (const event of events) {
-    if (event.type !== 'remote_linked' && event.type !== 'remote_unlinked') continue
-    const detail = event.detail as Record<string, unknown>
-    const remote = typeof detail.remote === 'string' ? detail.remote : ''
-    if (remote === '') continue
-    const state =
-      event.type === 'remote_linked' ? 'up' : detail.state === 'ended' ? 'ended' : 'down'
-    seen.set(remote, {
-      word: state,
-      at: event.ts,
-      said: typeof detail.said === 'string' ? detail.said : '',
-      problem: typeof detail.problem === 'string' ? detail.problem : '',
-    })
-  }
-  return seen
 }

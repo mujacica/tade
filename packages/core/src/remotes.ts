@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { IN_CONFIG, SEEN_BY_AGENTS } from './secrets.ts'
 
 // Another machine's Tade that this one is an owner of: `remotes.<name>` in the
 // config, written by `tade remote add` and by nothing else.
@@ -93,7 +92,7 @@ export const RemoteConfigSchema = z.strictObject({
   /**
    * The owner session: `<device>.<secret>`, the cookie value `tade web pair
    * --owner` printed once. A credential, kept here in plain sight like every
-   * other key (`REMOTE_KEPT_HERE`).
+   * other key.
    */
   session: z
     .string()
@@ -187,18 +186,3 @@ export function machineLabel(name: string = named ?? machineNameByDefault()): st
   const plain = name.replace(/\.local$/, '').replace(/[^A-Za-z0-9._-]+/g, '-')
   return (plain === '' ? 'this machine' : plain).slice(0, 60)
 }
-
-/**
- * What is said where a remote is added, beside the remote's own
- * `OWNER_IS_YOUR_SSH_KEY`: where the session is kept here, and who can read it.
- *
- * The same honesty `KEYS_AND_AGENTS` has about every key: the file is `0600`,
- * and an agent is not another person. What makes it no wider than what an agent
- * here already has is the binding — the session works only through an SSH
- * connection to that machine, which an agent here could already open with your
- * key. The way out is in the same breath.
- */
-export const REMOTE_KEPT_HERE =
-  `The session is kept in ${IN_CONFIG}, and ${SEEN_BY_AGENTS} — it works only through an SSH ` +
-  'connection to that machine, which an agent here could already open with your key. ' +
-  '`tade remote remove <name>` signs this machine out there.'

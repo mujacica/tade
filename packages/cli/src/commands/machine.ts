@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline/promises'
 import {
   defaultConfigPath,
   ENV_FILE_SAID,
@@ -9,25 +10,13 @@ import {
   loadConfig,
   tadeHome,
 } from '@tade/core'
-import { MachineAnswerSchema } from '@tade/web'
 import { applyConsolidation, loginShellHas, planConsolidation } from '@tade/workbench/consolidate'
 import { EventLog } from '@tade/workbench/events'
-import {
-  keptInventoryPath,
-  machineFolder,
-  namesThatMatter,
-  placeSaid,
-  pushCheck,
-  readInventory,
-} from '@tade/workbench/inventory'
+import { namesThatMatter, placeSaid } from '@tade/workbench/inventory'
 import { HomeBusyError, lockHome } from '@tade/workbench/lock'
-import { linkOf, REMOTE_LINKS, remoteOf } from '@tade/workbench/remotes'
-import { setupWalk, walkLines } from '@tade/workbench/setup-walk'
 import type { Command } from 'commander'
 import { Exit, type Io } from '../io.ts'
-import { adapterFor } from './accounts.ts'
 import { declaredHere, inventoryFromShell, scanHere } from './machine-here.ts'
-import { type Asking, ttyAsking } from './remote-guide.ts'
 
 // `tade machine` — what this machine has, by name: each harness's sign-in and
 // until when, each key and where it comes from, each environment key and the
@@ -43,20 +32,14 @@ import { type Asking, ttyAsking } from './remote-guide.ts'
 // login shell asked before and after, and every file put back byte for byte
 // where anything differs (`@tade/workbench`'s `consolidate.ts`).
 //
-// **`setup --from <machine>`**, run on a new box, walks everything the other
-// machine has against what this one has (`setup-walk.ts`): each sign-in
-// through the harness's own flow here, in this terminal; each key with its
-// three ways here; each environment key by name; MCP servers, per-machine
-// apps, the git identity, and each project's origin checked with a dry-run
-// push. The other machine's inventory is asked of it where it is a remote
-// here, and otherwise read from what it told this machine when it linked.
+// **Every question is a person's.** With nobody at the terminal — `--json`, a
+// pipe, an agent's shell — nothing is asked, and what is left is said with the
+// flag that does it.
 
 export function registerMachine(program: Command, io: Io, setExit: (code: number) => void): void {
   const machine = program
     .command('machine')
-    .description(
-      'What this machine has — sign-ins, keys and where each is set, git and origin — and setting it up from another',
-    )
+    .description('What this machine has — sign-ins, keys and where each is set, git and origin')
 
   machine
     .command('show', { isDefault: true })
@@ -153,23 +136,38 @@ export function registerMachine(program: Command, io: Io, setExit: (code: number
         )
       }
     })
+}
 
-  machine
-    .command('setup')
-    .description(
-      'Set this machine up from another: walk every sign-in, key, environment key, MCP server, app, git identity and origin it has',
-    )
-    .requiredOption(
-      '--from <machine>',
-      'the machine to set up from: a remote here, or one that linked here',
-    )
-    .option('--json', 'machine-readable output')
-    .action(async (opts: { from: string; json?: boolean }) => {
-      await setupFrom(io, setExit, opts.from, {
-        json: opts.json === true,
-        asking: ttyAsking(opts.json === true),
-      })
-    })
+/** How the person is asked. A test hands its own. */
+export interface Asking {
+  /** Whether anybody is at this terminal to answer. */
+  interactive: boolean
+  /** A question with `[y/N]` (or `[Y/n]` where `yes` is the default). */
+  ask(question: string, yes: boolean): Promise<boolean>
+}
+
+/** Asking at this terminal, where there is one. */
+export function ttyAsking(json: boolean): Asking {
+  const interactive = !json && process.stdin.isTTY === true && process.stderr.isTTY === true
+  return {
+    interactive,
+    ask: async (question, yes) => {
+      const rl = createInterface({ input: process.stdin, output: process.stderr })
+      try {
+        rl.setPrompt(`${question} ${yes ? '[Y/n]' : '[y/N]'} `)
+        rl.prompt()
+        // Iterated rather than `question()`, which never settles at the end of
+        // input: ctrl+d is nobody saying yes.
+        for await (const line of rl) {
+          const said = line.trim()
+          return said === '' ? yes : /^y(?:es)?$/i.test(said)
+        }
+        return false
+      } finally {
+        rl.close()
+      }
+    },
+  }
 }
 
 async function configOrSay(io: Io, setExit: (code: number) => void) {
@@ -293,115 +291,5 @@ async function writeDown(detail: Record<string, string>): Promise<boolean> {
   } catch (err) {
     if (err instanceof HomeBusyError) return false
     throw err
-  }
-}
-
-/** The other machine's inventory: asked of it where it is a remote here, or what it told this one. */
-async function sourceOf(
-  name: string,
-  home: string,
-): Promise<{ inventory: Inventory; asked: boolean } | { said: string }> {
-  const loaded = await loadConfig(defaultConfigPath())
-  const remote = loaded.ok ? loaded.config.remotes[name] : undefined
-  let unasked: string | null = null
-  if (remote !== undefined) {
-    const link = REMOTE_LINKS[linkOf(remote)]?.({ home })
-    if (link !== undefined) {
-      try {
-        const answer = await link.call(remoteOf(name, remote), '/api/machine', {})
-        const read = MachineAnswerSchema.safeParse(answer.body)
-        if (answer.status === 200 && read.success && read.data.inventory) {
-          return { inventory: read.data.inventory, asked: true }
-        }
-        unasked =
-          answer.status === 200
-            ? `${name} runs a Tade that does not say what it has yet`
-            : `${name} answered ${answer.status}`
-      } catch (err) {
-        unasked = `${name} could not be asked (${err instanceof Error ? err.message : String(err)})`
-      }
-    }
-  }
-  for (const folder of [name, machineFolder(name)]) {
-    if (folder === null) continue
-    const path = keptInventoryPath(home, folder)
-    const kept = path === null ? null : await readInventory(path)
-    if (kept !== null) return { inventory: kept.inventory, asked: false }
-  }
-  return {
-    said:
-      unasked ??
-      `${name} has never told this machine what it has: link this machine from ${name} (\`tade remote add\` there, with a window open here), or name a remote here`,
-  }
-}
-
-/** `setup --from`: the walk, each sign-in offered here, each origin checked by a dry run, and the checklist. */
-async function setupFrom(
-  io: Io,
-  setExit: (code: number) => void,
-  from: string,
-  opts: { json: boolean; asking: Asking },
-): Promise<void> {
-  const config = await configOrSay(io, setExit)
-  if (config === null) return
-  const home = tadeHome()
-  const source = await sourceOf(from, home)
-  if ('said' in source) {
-    io.err(source.said)
-    setExit(Exit.error)
-    return
-  }
-  if (!source.asked) io.err(`what ${from} told this machine it has, as of ${source.inventory.at}`)
-  let here = await inventoryFromShell(config, home)
-  const how = {
-    target: 'this machine',
-    source: from,
-    there: (command: string) => `\`${command}\``,
-    sendKeys: `\`tade remote carry <this machine> --keys\` on ${from}`,
-    connect: `this machine's own /connect (\`tade remote connect <this machine>\` from ${from})`,
-  }
-  let walk = setupWalk(source.inventory, here, how)
-
-  // Each sign-in it lacks, through the harness's own flow in this terminal.
-  if (opts.asking.interactive) {
-    let signed = false
-    for (const step of walk.steps.filter(
-      (one) => one.kind === 'sign-in' && one.there !== 'different',
-    )) {
-      const [, harness = '', account] = step.item.split(':')
-      if (account !== undefined && config.accounts[account] === undefined) continue
-      if (!(await opts.asking.ask(`${step.label} is not signed in here. Sign it in now?`, true)))
-        continue
-      let signing: ReturnType<ReturnType<typeof adapterFor>['signIn']>
-      try {
-        signing = adapterFor(config, home, harness, account ?? null).signIn()
-      } catch (err) {
-        io.err(err instanceof Error ? err.message : String(err))
-        continue
-      }
-      if (signing === null) continue
-      io.err(signing.how)
-      await opts.asking.run(signing.launch.command, signing.launch.args)
-      signed = true
-    }
-    if (signed) {
-      here = await inventoryFromShell(config, home)
-      walk = setupWalk(source.inventory, here, how)
-    }
-  }
-
-  // Each project's origin, checked with a dry-run push: what hand-over and sync need.
-  const pushes: { project: string; ok: boolean | null; said: string }[] = []
-  for (const [project, one] of Object.entries(config.projects)) {
-    const checked = await pushCheck(one.root, { env: process.env })
-    pushes.push({ project, ...checked })
-  }
-
-  if (opts.json) {
-    io.out(JSON.stringify({ from, asked: source.asked, walk, pushes }, null, 2))
-  } else {
-    for (const line of walkLines(walk, how)) io.out(line)
-    for (const one of pushes)
-      io.out(`${one.ok === true ? '✓' : one.ok === false ? '✗' : '?'} ${one.project}: ${one.said}`)
   }
 }

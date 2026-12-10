@@ -2,14 +2,13 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { type Inventory, resolveCommand } from '@tade/core'
+import { resolveCommand } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 
 // `tade machine`, run as a person runs it, over a home of its own: where each
 // key is set by file and line and never what it is, the keys moved into one
-// file on a press with the move written down, and a new box walked against
-// what another machine told it it has.
+// file on a press with the move written down.
 
 const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
 const VALUES = ['sk-or-cli-111', 'sk-ant-cli-222']
@@ -99,46 +98,5 @@ describe('tade machine env', () => {
     const said = await run(['machine', 'env', '--move'], where)
     expect(said.stderr).toContain('nobody here to ask, so nothing was moved')
     expect(existsSync(join(where.dir, '.config', 'tade', 'env'))).toBe(false)
-  }, 60_000)
-})
-
-describe('tade machine setup --from', () => {
-  it('walks what another machine told this one it has, and says what to do here for each', async () => {
-    const where = homes()
-    const mac: Inventory = {
-      machine: 'mac',
-      at: '2026-11-22T12:00:00.000Z',
-      shell: 'zsh',
-      service: false,
-      items: [
-        {
-          id: 'env:LINEAR_API_KEY',
-          kind: 'env',
-          label: 'LINEAR_API_KEY',
-          state: 'set',
-          digest: 'c'.repeat(64),
-          until: null,
-          where: ['~/.zshenv:3'],
-          said: null,
-          variables: ['LINEAR_API_KEY'],
-          service: null,
-        },
-      ],
-    }
-    const kept = join(where.tade, 'machines', 'mac')
-    mkdirSync(kept, { recursive: true })
-    writeFileSync(join(kept, 'inventory.json'), JSON.stringify({ inventory: mac, heardAt: 1 }))
-    const said = await run(['machine', 'setup', '--from', 'mac'], where)
-    expect(said.code, said.stderr).toBe(0)
-    expect(said.stderr).toContain('what mac told this machine it has')
-    expect(said.stdout).toContain('LINEAR_API_KEY: this machine does not have it')
-    expect(said.stdout).toContain("add LINEAR_API_KEY='…' to ~/.config/tade/env on this machine")
-    expect(said.stdout).toContain('checklist: 0 of 1')
-  }, 60_000)
-
-  it('says where nothing was told, rather than walking nothing', async () => {
-    const said = await run(['machine', 'setup', '--from', 'nowhere'], homes())
-    expect(said.code).toBe(1)
-    expect(said.stderr).toContain('nowhere has never told this machine what it has')
   }, 60_000)
 })

@@ -234,7 +234,7 @@ function installedSaid(one: { account: string; repositories: 'all' | number }): 
  * signing secret with its own. Said here, where somebody decides to use them.
  */
 export const CONNECT_IS_HERE =
-  'These pages answer on this machine’s own door — here, or through SSH — opened from a link with a ticket on it: `tade web connect`, Open or Copy here, or `tade remote connect` on another of your machines. Anywhere else only your own device reaches them, under its session and passkey. Connecting lets Tade read; it grants nobody anything: whose words count and whether Tade may answer are still yours to write, wherever intake runs — on a Tade Server, or in Settings › Intake on a Tade that loads an intake watch.'
+  'These pages answer on this machine’s own door — here, or through SSH — opened from a link with a ticket on it: `tade web connect`, or Open or Copy here. Anywhere else only your own device reaches them, under its session and passkey. Connecting lets Tade read; it grants nobody anything: whose words count and whether Tade may answer are still yours to write, wherever intake runs — on a Tade Server, or in Settings › Intake on a Tade that loads an intake watch.'
 
 /** Said where a press on this machine's own door carried no ticket that holds. */
 export const CONNECT_UNTICKETED =

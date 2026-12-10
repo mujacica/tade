@@ -52,11 +52,11 @@ describe('the unit', () => {
     expect(unit).toContain('never ends one')
   })
 
-  it('says where its log is, as Tade, and how the Mac sees it', () => {
+  it('says where its log is, as Tade', () => {
     expect(line('SyslogIdentifier')).toEqual(['SyslogIdentifier=tade'])
     expect(LOG).toBe('journalctl --user -u tade.service -f')
     expect(unit).toContain(`#   ${LOG}`)
-    expect(unit).toContain('`tade remote add`')
+    expect(unit).not.toContain('tade remote')
   })
 
   it('carries the PATH the harnesses are on, and a locale to draw in, and no key at all', () => {

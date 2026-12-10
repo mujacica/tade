@@ -239,9 +239,7 @@ function machineProblems(plan: Plan, context: PlanContext): string[] {
       const linked = fleet?.machines ?? []
       problems.push(
         `${agent.name} is for ${machine}, which is not a machine this one links to: ${
-          linked.length > 0
-            ? `the ones linked are ${joined([...linked])}`
-            : 'none is (tade remote add)'
+          linked.length > 0 ? `the ones linked are ${joined([...linked])}` : 'none is'
         }`,
       )
       continue

@@ -223,7 +223,7 @@ export function registerSetup(program: Command, io: Io, setExit: (code: number) 
       // On a server the next thing is the service, never a window: a `tade`
       // run there would hold the home the service is about to need.
       const next = look.unattended
-        ? 'Run `tade host service` to start the service that keeps it running here, then `tade remote add` from your Mac.'
+        ? 'Run `tade host service` to start the service that keeps it running here.'
         : 'Run `tade`.'
       if (isReady(after)) io.out(todo ? `Ready. ${next}` : `Everything is set up. ${next}`)
       else io.out('Still missing something — see above.')

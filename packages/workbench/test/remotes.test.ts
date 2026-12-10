@@ -1,10 +1,10 @@
-import type { RemoteConfig, TadeEvent } from '@tade/core'
+import type { RemoteConfig } from '@tade/core'
 import { heldFor, lost } from '@tade/remotes-core'
 import { describe, expect, it } from 'vitest'
-import { lineFor, linkOf, linksSeen, REMOTE_LINKS, remoteOf, wordOf } from '../src/remotes.ts'
+import { lineFor, linkOf, REMOTE_LINKS, remoteOf, wordOf } from '../src/remotes.ts'
 
 // The registry, and what the journal says about links: written on a change of
-// word and never on a redial, and folded back by `tade remote status`.
+// word and never on a redial.
 
 const CONFIG: RemoteConfig = {
   ssh: 'vps',
@@ -13,19 +13,6 @@ const CONFIG: RemoteConfig = {
   session: 'ab12cd34.secret',
   csrf: 'token',
   host: 'localhost:7654',
-}
-
-function line(seq: number, type: string, detail: Record<string, string>): TadeEvent {
-  return {
-    seq,
-    ts: `2026-10-17T0${seq}:00:00.000Z`,
-    type,
-    urgency: 'routine',
-    task: null,
-    lane: null,
-    run: null,
-    detail,
-  } as TadeEvent
 }
 
 describe('the remote links there are', () => {
@@ -98,29 +85,5 @@ describe('what the journal is told', () => {
     expect(lineFor(lost(up, 'failed', said, 2), 'down').detail.said).toBe('refused␛ by the remote')
     const over = { ...up, link: { kind: 'ended' as const, since: 3, said } }
     expect(lineFor(over, 'ended').detail.said).toBe('refused␛ by the remote')
-  })
-
-  it('folds the newest word per remote back out of the journal', () => {
-    const seen = linksSeen([
-      line(1, 'remote_linked', { remote: 'vps', epoch: 'e1' }),
-      line(2, 'remote_unlinked', {
-        remote: 'vps',
-        state: 'down',
-        problem: 'failed',
-        said: 'nothing answers',
-      }),
-      line(3, 'remote_linked', { remote: 'box', epoch: 'e2' }),
-      line(4, 'warning', { message: 'unrelated' }),
-      line(5, 'remote_unlinked', { remote: 'box', state: 'ended', said: 'signed out' }),
-      line(6, 'remote_linked', { epoch: 'no remote named' }),
-    ])
-    expect([...seen.keys()].sort()).toEqual(['box', 'vps'])
-    expect(seen.get('vps')).toEqual({
-      word: 'down',
-      at: '2026-10-17T02:00:00.000Z',
-      said: 'nothing answers',
-      problem: 'failed',
-    })
-    expect(seen.get('box')?.word).toBe('ended')
   })
 })

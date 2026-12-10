@@ -1,11 +1,9 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { type Inventory, type InventoryItem, isCredentialName } from '@tade/core'
-import { type FarEnd, startFarEnd } from '@tade/remotes-core/far'
-import type { MachineAnswer } from '@tade/web'
 import { lockHome } from '@tade/workbench/lock'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
+import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { inventoryLines } from '../src/commands/machine.ts'
 import { run } from '../src/program.ts'
 
@@ -14,8 +12,7 @@ import { run } from '../src/program.ts'
 // where `machine.test.ts` runs the binary. What is held here is what the
 // binary's test leaves to chance: every refusal and its exit code, the JSON a
 // script reads, no value printed whatever was asked, a move that a fresh login
-// shell disagrees with put back byte for byte, and a new box walked against a
-// machine that is asked over a real link.
+// shell disagrees with put back byte for byte.
 
 const VALUES = ['sk-fixture-alpha-111', 'tok-fixture-beta-222', 'npm_fixture_333']
 
@@ -97,12 +94,7 @@ const item = (over: Partial<InventoryItem> & Pick<InventoryItem, 'id' | 'kind' |
 describe('tade machine, refusing', () => {
   it('refuses every subcommand on a config it cannot read, with exit 2 and the way to find out why', async () => {
     const where = homes(BASH_KEYS, 'projects: [unclosed\n')
-    for (const args of [
-      ['machine'],
-      ['machine', 'env'],
-      ['machine', 'env', '--move', '--yes'],
-      ['machine', 'setup', '--from', 'mac'],
-    ]) {
+    for (const args of [['machine'], ['machine', 'env'], ['machine', 'env', '--move', '--yes']]) {
       const said = await tade(where, args)
       expect(said.code, args.join(' ')).toBe(2)
       expect(said.err).toContain('`tade config --check` says what is wrong with it')
@@ -110,12 +102,6 @@ describe('tade machine, refusing', () => {
     }
     expect(existsSync(join(where.dir, '.config', 'tade', 'env'))).toBe(false)
   }, 120_000)
-
-  it('refuses setup with no --from before it looks at anything', async () => {
-    const said = await tade(homes({}), ['machine', 'setup'])
-    expect(said.code).toBe(2)
-    expect(said.err).toContain("required option '--from <machine>'")
-  }, 60_000)
 })
 
 describe('tade machine show', () => {
@@ -356,180 +342,5 @@ describe('tade machine env --move', () => {
     } finally {
       await lock.release()
     }
-  }, 120_000)
-})
-
-describe('tade machine setup --from', () => {
-  const mac: Inventory = {
-    machine: 'mac',
-    at: '2026-11-22T12:00:00.000Z',
-    shell: 'zsh',
-    service: false,
-    items: [
-      item({
-        id: 'env:LINEAR_API_KEY',
-        kind: 'env',
-        label: 'LINEAR_API_KEY',
-        where: ['~/.zshenv:3'],
-        variables: ['LINEAR_API_KEY'],
-      }),
-    ],
-  }
-  let far: FarEnd | null = null
-
-  afterEach(async () => {
-    await far?.close()
-    far = null
-  })
-
-  /** `ssh -W`, as far as a call goes: a pipe to that port, and refused the way ssh says it. */
-  function sshIn(dir: string): string {
-    const bin = join(dir, 'bin')
-    mkdirSync(bin, { recursive: true })
-    writeFileSync(
-      join(bin, 'ssh'),
-      `#!${process.execPath}
-const args = process.argv.slice(2)
-const [host, port] = args[args.indexOf('-W') + 1].split(':')
-const socket = require('node:net').connect(Number(port), host)
-socket.on('error', () => {
-  process.stderr.write('channel 0: open failed: connect failed: Connection refused\\nstdio forwarding failed\\n')
-  process.exit(255)
-})
-socket.on('connect', () => {
-  process.stdin.pipe(socket)
-  socket.pipe(process.stdout)
-})
-socket.on('close', () => process.exit(0))
-`,
-    )
-    chmodSync(join(bin, 'ssh'), 0o755)
-    return `${bin}:${process.env.PATH ?? ''}`
-  }
-
-  async function linkedTo(answer: MachineAnswer | null) {
-    far = await startFarEnd()
-    far.machine = answer
-    const session = await far.pair('this-box')
-    const where = homes(
-      BASH_KEYS,
-      [
-        'remotes:',
-        '  mac:',
-        '    ssh: mac',
-        `    device: ${session.device}`,
-        `    session: ${session.cookie}`,
-        `    csrf: ${session.csrf}`,
-        `    host: ${session.host}`,
-        '',
-      ].join('\n'),
-    )
-    return { where, path: sshIn(where.dir) }
-  }
-
-  const answered = (inventory: Inventory | null): MachineAnswer => ({
-    at: '2026-11-22T12:00:00.000Z',
-    version: '0.3.0',
-    newer: null,
-    public: null,
-    problems: [],
-    schedules: [],
-    documents: [],
-    inventory,
-  })
-
-  it('asks a remote what it has and walks it, each key with how to have it here', async () => {
-    const { where, path } = await linkedTo(answered(mac))
-    const said = await tade(where, ['machine', 'setup', '--from', 'mac', '--json'], { PATH: path })
-    expect(said.code, said.err).toBe(0)
-    expect(far?.machineAsked).toBe(1)
-    const read = JSON.parse(said.out) as {
-      from: string
-      asked: boolean
-      walk: { steps: { item: string; there: string }[]; set: number }
-      pushes: unknown[]
-    }
-    expect(read).toMatchObject({ from: 'mac', asked: true, pushes: [] })
-    expect(read.walk.steps.map((one) => [one.item, one.there])).toEqual([
-      ['env:LINEAR_API_KEY', 'missing'],
-    ])
-    // Asked, so not prefaced as something told long ago.
-    expect(said.err).not.toContain('what mac told this machine it has')
-    neverSaysAValue(said)
-  }, 120_000)
-
-  it('says a remote that answers with nothing to say, and one that cannot be reached, rather than walking nothing', async () => {
-    const quiet = await linkedTo(answered(null))
-    const said = await tade(quiet.where, ['machine', 'setup', '--from', 'mac'], {
-      PATH: quiet.path,
-    })
-    expect(said.code).toBe(1)
-    expect(said.err).toBe('mac runs a Tade that does not say what it has yet')
-    expect(said.out).toBe('')
-
-    await far?.close()
-    far = null
-    const gone = await tade(quiet.where, ['machine', 'setup', '--from', 'mac'], {
-      PATH: quiet.path,
-    })
-    expect(gone.code).toBe(1)
-    // Through ssh a closed Tade and a busy one drop the connection alike, so neither is claimed.
-    expect(gone.err).toContain(
-      'mac could not be asked (the connection to mac dropped before it answered: its Tade may be busy or closed',
-    )
-  }, 120_000)
-
-  it('falls back to what an unreachable remote told this machine, and checks each origin with a dry-run push', async () => {
-    const { where, path } = await linkedTo(answered(mac))
-    await far?.close()
-    far = null
-    const kept = join(where.tade, 'machines', 'mac')
-    mkdirSync(kept, { recursive: true })
-    writeFileSync(join(kept, 'inventory.json'), JSON.stringify({ inventory: mac, heardAt: 1 }))
-    const pushes = mkrepo({ remote: true })
-    const stuck = mkrepo()
-    runGit(stuck.root, 'remote', 'add', 'origin', join(stuck.root, 'no-such-origin'))
-    const config = readFileSync(join(where.tade, 'config.yaml'), 'utf8')
-    writeFileSync(
-      join(where.tade, 'config.yaml'),
-      `${config}projects:\n  shop:\n    root: ${pushes.root}\n  stuck:\n    root: ${stuck.root}\n`,
-    )
-
-    const said = await tade(where, ['machine', 'setup', '--from', 'mac'], { PATH: path })
-    expect(said.code, said.err).toBe(0)
-    expect(said.err).toBe('what mac told this machine it has, as of 2026-11-22T12:00:00.000Z')
-    const lines = said.out.split('\n')
-    expect(lines).toContain('✓ shop: this machine can push to origin')
-    expect(
-      lines.find((line) => line.startsWith('✗ stuck: this machine cannot push to origin')),
-    ).toBeDefined()
-    expect(said.out).toContain('LINEAR_API_KEY: this machine does not have it')
-
-    const json = await tade(where, ['machine', 'setup', '--from', 'mac', '--json'], { PATH: path })
-    expect(json.code, json.err).toBe(0)
-    const read = JSON.parse(json.out) as {
-      asked: boolean
-      pushes: { project: string; ok: boolean }[]
-    }
-    expect(read.asked).toBe(false)
-    expect(read.pushes.map((one) => [one.project, one.ok])).toEqual([
-      ['shop', true],
-      ['stuck', false],
-    ])
-    neverSaysAValue(said)
-  }, 120_000)
-
-  it('finds a machine told by its label under the folder that label is kept in', async () => {
-    const where = homes({})
-    const kept = join(where.tade, 'machines', 'build-box-2')
-    mkdirSync(kept, { recursive: true })
-    writeFileSync(
-      join(kept, 'inventory.json'),
-      JSON.stringify({ inventory: { ...mac, machine: 'Build Box #2' }, heardAt: 1 }),
-    )
-    const said = await tade(where, ['machine', 'setup', '--from', 'Build Box 2'])
-    expect(said.code, said.err).toBe(0)
-    expect(said.err).toContain('what Build Box 2 told this machine it has')
-    expect(said.out).toContain('LINEAR_API_KEY: this machine does not have it')
   }, 120_000)
 })
