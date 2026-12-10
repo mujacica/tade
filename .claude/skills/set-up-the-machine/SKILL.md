@@ -40,6 +40,7 @@ and setting up ends by actually opening a lane — because every other check is 
 | `packages/workbench/src/upgrade.ts` | `openedAs` (which Tade holds the home, out of the journal's `tade_opened`), `startsAs` (whether the Tade on disk starts) |
 | `packages/app/src/wire/web-domain.ts`, `panels/settings/domain.ts` | the same look under the Public name row in Settings › Away view |
 | `packages/workbench/src/machine.ts` (`unattendedHere`, `systemdHere`, `serviceUnitPath`, `lookAtService`) | whether this is a server, linger, the unit and what it runs — files, no process — and how the service stands, one `systemctl show` |
+| `packages/server/src/tunnel.ts`, `scripts/server-install.sh` | Tade Server's address: `CLOUDFLARED` (declared, pinned and installed by the install's `--tunnel`/`--quick-tunnel`), `makeTunnel` (the desk's named tunnel, Cloudflare's API with the owner's token), `keepTunnel`/`readTunnel` (`tunnel.env`, `0600`, which the `tade-tunnel` unit runs with) |
 | `packages/harnesses/core/src/sign-in.ts` | `signInHere` (is a browser here?), `signInLasts` (how long a sign-in has left) |
 | `packages/drivers/tmux/src/scope.ts` | the lanes' tmux server in a systemd scope of its own, under a user service |
 | `packages/cli/src/commands/update.ts` | `tade update`, and `--check` as the only thing that dials |

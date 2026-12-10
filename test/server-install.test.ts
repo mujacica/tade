@@ -182,6 +182,71 @@ describe('the server install', () => {
     expect(text).not.toMatch(/^\s*sudo /m)
   })
 
+  it('runs the tunnel the desk made for its name, and refuses one that is not there', () => {
+    const here = machine({ files: ['var/lib/tade-server/tunnel.env'] })
+    writeFileSync(join(here.root, 'var/lib/tade-server/tunnel.env'), 'TUNNEL_TOKEN=fake\n')
+    writeFileSync(
+      join(here.root, 'var/lib/tade-server/tunnel.json'),
+      `${JSON.stringify({ name: 'next.tade.example', tunnel: 't', account: 'a', zone: 'z' }, null, 2)}\n`,
+    )
+    const ran = run([...ORIGIN, '--tunnel', '--dry-run'], here)
+    expect(ran.err).toBe('')
+    expect(ran.status).toBe(0)
+    for (const step of [
+      'It runs the Cloudflare tunnel made on the desk for next.tade.example, as the unit tade-tunnel.',
+      '/releases/download/2026.11.2/cloudflared-linux-',
+      '| sha256sum -c -',
+      '+ ln -sfn /usr/local/lib/cloudflared-2026.11.2/cloudflared /usr/local/bin/cloudflared',
+      'tade-tunnel.service, which runs /usr/local/bin/cloudflared tunnel --no-autoupdate run',
+      '+ systemctl --user -M tade-server@ restart --no-block tade-tunnel.service',
+    ])
+      expect(ran.out).toContain(step)
+    // Its token is read from the file the desk kept, never put on a line.
+    expect(ran.out).not.toContain('fake')
+    // The tunnel is up before the server, which is written with the same origin.
+    expect(ran.out.indexOf('tade-tunnel.service')).toBeLessThan(
+      ran.out.indexOf('tade-server.service'),
+    )
+    expect(ran.out).toContain('server unit --origin https://next.tade.example')
+
+    const refusals: Array<[string[], string, ReturnType<typeof machine>]> = [
+      [
+        [...ORIGIN, '--tunnel', '--dry-run'],
+        'none is made here yet: make it there (Setup, step 3)',
+        machine(),
+      ],
+      [
+        ['--origin', 'https://other.tade.example', '--tunnel', '--dry-run'],
+        'is not for other.tade.example',
+        here,
+      ],
+      [[...ORIGIN, '--tunnel', '--caddy', '--dry-run'], 'two ways to one name', here],
+      [['--tunnel', '--dry-run'], '--tunnel serves an https --origin', here],
+      [[...ORIGIN, '--quick-tunnel', '--dry-run'], 'give no --origin', machine()],
+    ]
+    for (const [args, says, on] of refusals) {
+      const refused = run(args, on)
+      expect(refused.status, args.join(' ')).not.toBe(0)
+      expect(refused.err, args.join(' ')).toContain(says)
+      expect(refused.out, args.join(' ')).not.toContain('+ ')
+    }
+  })
+
+  it('gives a server with no name a quick tunnel’s, and says it will not stay', () => {
+    const ran = run(['--quick-tunnel', '--dry-run'])
+    expect(ran.err).toBe('')
+    expect(ran.status).toBe(0)
+    expect(ran.out).toContain('for a quick tunnel’s trycloudflare.com name'.replace('’', "'"))
+    expect(ran.out).toContain('its name lasts until cloudflared starts again')
+    expect(ran.out).toContain(
+      'tade-tunnel.service, which runs /usr/local/bin/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:7480',
+    )
+    // The server is written with the tunnel's name, read once cloudflared has said it.
+    expect(ran.out).toContain('server unit --origin https://<quick-tunnel>.trycloudflare.com')
+    // Without a tunnel, nothing of cloudflared is installed.
+    expect(run([...ORIGIN, '--dry-run']).out).not.toContain('cloudflared')
+  })
+
   it('appends its site to Caddy’s file rather than rewriting it', () => {
     const here = machine({ files: ['etc/caddy/Caddyfile'] })
     const ran = run([...ORIGIN, '--caddy', '--dry-run'], here)

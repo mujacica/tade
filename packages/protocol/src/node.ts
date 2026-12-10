@@ -20,7 +20,17 @@ import { NODE_OPEN_MS } from './client.ts'
 // Code's `--resume`, pi's session), so there is one verb for a harness put on
 // a lane, and the opening is what says whether it is told anything.
 
-export const NODE_VERBS = ['start', 'stop', 'launch', 'boxes', 'decide', 'steer', 'answer'] as const
+export const NODE_VERBS = [
+  'start',
+  'stop',
+  'launch',
+  'boxes',
+  'decide',
+  'steer',
+  'answer',
+  'sign-in',
+  'sign-in-code',
+] as const
 export type NodeVerb = (typeof NODE_VERBS)[number]
 
 /** How long a server waits for a node to answer, unless the verb says longer. */
@@ -104,9 +114,24 @@ export const BoxStart = z.strictObject({
       branch: z.string().regex(/^tade\/[a-z0-9][a-z0-9._-]{0,99}$/),
       /** The commit the task's work stands on, where its branch is made. */
       base: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/),
-      /** Who its commits are by: the person's own name and address, as their repository says. */
+      /**
+       * Who its commits are by: the person's own name and address, as their
+       * repository says — or, on a server whose GitHub App pushes, the App's
+       * own account (design §8.3).
+       */
       author: z
         .strictObject({ name: z.string().min(1).max(200), email: z.string().min(1).max(200) })
+        .optional(),
+      /**
+       * What every commit made in it carries at its end, as git writes a
+       * trailer — `Co-authored-by: <the requester>`, `Tade-Task: <task>` —
+       * added by a `commit-msg` hook the node writes into the checkout, and
+       * never twice. One line each, a token and a value; nothing a shell or
+       * git could read as more than that.
+       */
+      trailers: z
+        .array(z.string().regex(/^[A-Za-z][A-Za-z0-9-]{0,40}: [^\n\r\0]{1,300}$/))
+        .max(8)
         .optional(),
     })
     .optional(),
@@ -247,6 +272,37 @@ export const BoxHeld = z.strictObject({
 })
 export type BoxHeld = z.infer<typeof BoxHeld>
 
+/**
+ * A subscription signed in to inside a box (design §10.2 step 5): the
+ * harness's vendor's own program, run on the node in a box of its own, whose
+ * link the server hands the person. **The token never crosses**: the node
+ * keeps it as the person's subscription, and answers the code with the name
+ * it is kept under.
+ */
+export const SignIn = z.strictObject({
+  harness: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
+  /** Whose subscription: null for the owner. */
+  person: z
+    .string()
+    .regex(/^u_[a-z0-9]{1,32}$/)
+    .nullable(),
+})
+export type SignIn = z.infer<typeof SignIn>
+
+/** The code the vendor's page gave the person, for the sign-in `id`. */
+export const SignInCode = z.strictObject({
+  id: BoxId,
+  code: z
+    .string()
+    .min(1)
+    .max(1_024)
+    .regex(/^[A-Za-z0-9_#.~-]+$/),
+})
+export type SignInCode = z.infer<typeof SignInCode>
+
+/** How long a server waits for a sign-in's box to be made and its program to print a link. */
+export const SIGN_IN_ASK_MS = 120_000
+
 /** Each verb's body, read by the node before it does anything. */
 export const NODE_BODIES = {
   start: BoxStart,
@@ -256,6 +312,8 @@ export const NODE_BODIES = {
   decide: Decide,
   steer: Steer,
   answer: AnswerInLane,
+  'sign-in': SignIn,
+  'sign-in-code': SignInCode,
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 /** Each verb's answer, read by the server before it believes one. */
@@ -273,6 +331,16 @@ export const NODE_ANSWERS = {
   decide: z.strictObject({ lane: LaneName, request: z.string() }),
   steer: z.strictObject({ lane: LaneName }),
   answer: z.strictObject({ lane: LaneName }),
+  'sign-in': z.strictObject({
+    id: BoxId,
+    /** Where the person signs in: the vendor's page, as its program printed it. */
+    link: z
+      .string()
+      .max(4_096)
+      .regex(/^https:\/\/\S+$/),
+  }),
+  /** The name the token is kept under on the node: never the token. */
+  'sign-in-code': z.strictObject({ kept: z.string().regex(/^subscription(:u_[a-z0-9]{1,32})?$/) }),
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 export type NodeAnswer<V extends NodeVerb> = z.infer<(typeof NODE_ANSWERS)[V]>

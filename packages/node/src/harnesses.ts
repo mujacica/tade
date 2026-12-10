@@ -51,6 +51,31 @@ export interface BoxedHarness {
   files(route: BoxRoute, base: string): Record<string, string>
   /** Its own adapter, everything it writes under `at.folder`. */
   adapter(at: BoxedAt): WorkerAdapter
+  /**
+   * How its owner signs in to a subscription inside a box (design §10.2 step
+   * 5), where the harness's vendor has a program of its own for that; none
+   * for a harness that runs on keys only.
+   */
+  readonly signIn?: SignInWay
+}
+
+/**
+ * A subscription signed in to by the vendor's own program, run unmodified in
+ * a box of its own (`NodeAgent.signIn`): it prints a link the person opens on
+ * their own device, takes the code that page gives back, and prints a token
+ * the node keeps — never the server, the desk or the box after it ends.
+ */
+export interface SignInWay {
+  /** The program, as run in the box. */
+  argv: readonly string[]
+  /** Its environment beyond the box's way out. */
+  env: Readonly<Record<string, string>>
+  /** The vendor's hosts it reaches, as `host:443`: the box's tunnels, and nothing else. */
+  hosts: readonly string[]
+  /** Where the link a person is handed may point: one of these, or a name under one. */
+  linkHosts: readonly string[]
+  /** What the token it prints looks like. */
+  token: RegExp
 }
 
 /** Claude Code's config folder for a box: its sign-in state, settings, transcripts. */
@@ -103,6 +128,24 @@ export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
               },
             }),
       })
+    },
+    // `claude setup-token`: the year-long token its terms allow into the
+    // unmodified binary (§1.6), made by that binary. It prints a link to
+    // claude.ai, takes the code the page there shows, and exchanges it with
+    // Anthropic's console; the hosts are every name Anthropic has served
+    // those from, and a link anywhere else is never handed to a person.
+    signIn: {
+      argv: ['claude', 'setup-token'],
+      env: { IS_SANDBOX: '1' },
+      hosts: [
+        'claude.ai:443',
+        'claude.com:443',
+        'console.anthropic.com:443',
+        'platform.claude.com:443',
+        'api.anthropic.com:443',
+      ],
+      linkHosts: ['claude.ai', 'claude.com', 'anthropic.com'],
+      token: /sk-ant-oat\d\d-[A-Za-z0-9_-]{20,}/,
     },
   },
   pi: {

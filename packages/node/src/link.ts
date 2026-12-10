@@ -7,7 +7,8 @@ import type { NodeAgent } from './node.ts'
 // A node's end of `tade/1` (design §6.1): what it does when its master asks —
 // start a box, launch an agent's harness in it, stop it, say what it holds,
 // answer a tool call its agent's gate is holding, say something to its agent,
-// answer what its agent has up in its lane —
+// answer what its agent has up in its lane, sign its owner in to a
+// subscription in a box of its own and keep the token —
 // and its lanes carried to whoever opens one. The node dials out to the master
 // as a device of kind `node` and says `node` in its hello (`LinkClient`'s
 // `node` option); it never listens for anybody.
@@ -96,6 +97,14 @@ export function nodeHandler(
           const { lane, id, picks, by } = NODE_BODIES.answer.parse(body)
           await node.answer(lane, id, picks, by)
           return { lane }
+        }
+        case 'sign-in': {
+          const { harness, person } = NODE_BODIES['sign-in'].parse(body)
+          return node.signIn(harness, person)
+        }
+        case 'sign-in-code': {
+          const { id, code } = NODE_BODIES['sign-in-code'].parse(body)
+          return node.signInCode(id, code)
         }
       }
     },

@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { LinkClient, type LinkState } from '@tade/protocol/client'
 import { signWith } from '@tade/protocol/keys'
 import { type LinkedServer, readLinked } from '@tade/protocol/linked'
-import { KEYS_FILE, secretsFrom } from '@tade/server/node-keys'
+import { KEYS_FILE, secretsFrom, writeNodeKey } from '@tade/server/node-keys'
 import type { Reporter } from '@tade/telemetry'
 import { nodeHandler } from './link.ts'
 import { NodeAgent, type NodeOptions } from './node.ts'
@@ -64,6 +64,8 @@ export async function runNode(opts: {
     name: master.name,
     provider: opts.provider,
     secret,
+    // What it signs its owner in to in a box, kept where it reads its keys.
+    keep: (name, value) => writeNodeKey(join(opts.home, KEYS_FILE), name, value),
     ...(opts.trouble ? { trouble: opts.trouble } : {}),
     ...(opts.report ? { report: opts.report } : {}),
     ...opts.node,

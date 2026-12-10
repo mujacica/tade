@@ -1,0 +1,86 @@
+import { randomBytes } from 'node:crypto'
+import { join } from 'node:path'
+import { readLinked } from '@tade/protocol/linked'
+import { type NodeAnswer, SIGN_IN_ASK_MS } from '@tade/protocol/node'
+import type { NodeSession } from '@tade/protocol/serve'
+
+// The owner's subscription, signed in to inside a box on this machine's node
+// (design §10.2 step 5): the desk's half. The node runs the vendor's own
+// program in a box of its own and keeps the token it prints
+// (`NodeAgent.signIn`); the server only hands the owner the link it printed
+// and carries the code back. **The token never reaches the server or the
+// desk**: the node answers with the name it kept it under, and the step's fold
+// reads that the node's `keys.env` has it.
+//
+// A sign-in is the owner's act, approved with their passkey when it begins
+// (`setup models`), and finished by the same signed-in owner with a handle the
+// server minted: good once, for ten minutes, so a code never reaches a box
+// somebody else began.
+
+/** How long a begun sign-in waits for its code: the node lets its box go at the same time. */
+const HELD_MS = 10 * 60_000
+
+/** What a sign-in asks of a node. */
+export type SignInAsk = <V extends 'sign-in' | 'sign-in-code'>(
+  verb: V,
+  body: unknown,
+  ms?: number,
+) => Promise<NodeAnswer<V>>
+
+/**
+ * This machine's node, while it is linked: the one whose home the server was
+ * told (`TADE_NODE_HOME`), found among the linked by the device it linked as.
+ */
+export async function localNode(
+  nodeHome: string | null,
+  of: (device: string) => NodeSession | null,
+): Promise<SignInAsk | null> {
+  if (nodeHome === null) return null
+  const linked = await readLinked(join(nodeHome, 'master'))
+  const session = linked ? of(linked.device) : null
+  return session ? (verb, body, ms) => session.ask(verb, body, ms) : null
+}
+
+export class SignIns {
+  private readonly node: () => Promise<SignInAsk | null>
+  private readonly clock: () => number
+  private readonly held = new Map<string, { box: string; user: string; until: number }>()
+
+  constructor(opts: { node: () => Promise<SignInAsk | null>; clock?: () => number }) {
+    this.node = opts.node
+    this.clock = opts.clock ?? Date.now
+  }
+
+  /** A sign-in begun on this machine's node: the link for the owner to open, and the handle to finish it with. */
+  async begin(user: string, harness: string): Promise<{ handle: string; link: string }> {
+    const node = await this.node()
+    if (node === null)
+      throw new Error(
+        'the node on this machine is not linked to this server now, so there is no box to sign in from: start tade-node, then try again',
+      )
+    const begun = await node('sign-in', { harness, person: null }, SIGN_IN_ASK_MS)
+    this.forget()
+    const handle = randomBytes(18).toString('base64url')
+    this.held.set(handle, { box: begun.id, user, until: this.clock() + HELD_MS })
+    return { handle, link: begun.link }
+  }
+
+  /** The code the owner was given, carried to their sign-in: the name the node kept the token under. */
+  async code(user: string, handle: string, code: string): Promise<{ kept: string }> {
+    const held = this.held.get(handle)
+    // Burned before anything is asked: a replay and a race both find nothing.
+    this.held.delete(handle)
+    if (!held || held.user !== user || this.clock() >= held.until)
+      throw new Error('nothing is signing in by that: begin again')
+    const node = await this.node()
+    if (node === null)
+      throw new Error('the node on this machine is not linked now, and its sign-in went with it')
+    return node('sign-in-code', { id: held.box, code })
+  }
+
+  private forget(): void {
+    const now = this.clock()
+    for (const [handle, one] of this.held) if (now >= one.until) this.held.delete(handle)
+    while (this.held.size >= 4) this.held.delete(this.held.keys().next().value as string)
+  }
+}

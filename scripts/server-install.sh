@@ -17,7 +17,8 @@
 #      halfway runs nothing at all.
 #   5. Everything it fetches is pinned, and checked against a digest written
 #      here: Node by sha256, gVisor's `runsc` by sha512 (its apt repository
-#      only ever holds the newest build, so a pin is the dated tarball).
+#      only ever holds the newest build, so a pin is the dated tarball), and
+#      cloudflared by sha256.
 #
 # **One Tade per machine.** It refuses where a Tade is already here — a home
 # with `tade.lock`, a `tade` unit — except with `--beside`, which only the dev
@@ -37,12 +38,20 @@
 #   - the node linked to the server through the server's own socket
 #     (`tade node link --local`), so there is no code to approve;
 #   - with `--caddy`, the site in Caddy's file for `--origin`'s name;
+#   - with `--tunnel`, cloudflared and the unit `tade-tunnel`, running the
+#     named Cloudflare tunnel the desk made for `--origin`'s name (Setup, step
+#     3: it holds the owner's Cloudflare token, which never belongs on a
+#     command line); with `--quick-tunnel`, the same unit running a quick
+#     tunnel, whose `trycloudflare.com` name becomes the origin — for setting
+#     up, because the name changes whenever cloudflared starts again, and a
+#     passkey is held to the name it was made at;
 #   - `/etc/tade-server/install.env`, what was installed and how.
 #
 # It never touches another user's home, units or files, and nothing of a Tade
 # already here.
 #
-#   sudo sh server-install.sh --origin https://next.tade.example [--caddy]
+#   sudo sh server-install.sh --origin https://next.tade.example [--caddy | --tunnel]
+#   sudo sh server-install.sh --quick-tunnel
 #        [--from tade-sh-X.tgz | --version X.Y.Z] [--beside --channel dev]
 #        [--port 7480] [--dry-run]
 
@@ -53,6 +62,10 @@ NODE_SHA256_X64='cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f
 NODE_SHA256_ARM64='2babb9eb5264860d540849f4b064a6fbdebcdc323657d9d382ce23d313fd5e09'
 GVISOR_VERSION='20261130.0'
 GVISOR_SHA512_X64='8f8f9763dc3dc7df0962ad1cd694d06542154f9b56bfc5d385d94efb698a55e5bef9835841840f173725c3a8f029c33d786f6902225dbd05edeb5984fa2c2a55'
+# A Cloudflare tunnel, for --tunnel and --quick-tunnel: the release binary.
+CLOUDFLARED_VERSION='2026.11.2'
+CLOUDFLARED_SHA256_X64='56f13335143ec0e22772963290683a84a04114a35ec64cbc794a4d39ff9bb8cf'
+CLOUDFLARED_SHA256_ARM64='04a7b7f08bce85d56b26ffe1fdbfbb21a074495a363d16f0783c40e25b5c5281'
 # The harnesses a box runs, pinned as Tade declares them.
 CLAUDE_CODE='@anthropic-ai/claude-code@2.1.337'
 PI='@earendil-works/pi-coding-agent@1.8.0'
@@ -77,6 +90,8 @@ usage() {
   say ''
   say '  --origin URL        the address the desk and devices use (default: http://localhost:PORT, over ssh -L)'
   say '  --caddy             put the site for --origin in Caddy, which gets its certificate'
+  say '  --tunnel            run the Cloudflare tunnel made on the desk (Setup, step 3) for --origin'
+  say '  --quick-tunnel      a trycloudflare.com name with no account, to set up with: it changes when cloudflared restarts'
   say '  --from FILE.tgz     install this tade-sh tarball (default: tade-sh from npm)'
   say '  --version X.Y.Z     install this version of tade-sh from npm'
   say '  --mode personal     one owner, subscriptions allowed (team mode is not built yet)'
@@ -104,8 +119,8 @@ kib_free() { df -Pk "$1" | awk 'NR == 2 { print $4 }'; }
 preflight() {
   [ "$(uname -s)" = Linux ] || die 'Tade Server runs on Linux.'
   case "$(uname -m)" in
-    x86_64) arch=x64 node_sha="$NODE_SHA256_X64" gvisor_arch=x86_64 gvisor_sha="$GVISOR_SHA512_X64" ;;
-    aarch64) arch=arm64 node_sha="$NODE_SHA256_ARM64" gvisor_arch=aarch64 gvisor_sha='' ;;
+    x86_64) arch=x64 node_sha="$NODE_SHA256_X64" gvisor_arch=x86_64 gvisor_sha="$GVISOR_SHA512_X64" cf_arch=amd64 cf_sha="$CLOUDFLARED_SHA256_X64" ;;
+    aarch64) arch=arm64 node_sha="$NODE_SHA256_ARM64" gvisor_arch=aarch64 gvisor_sha='' cf_arch=arm64 cf_sha="$CLOUDFLARED_SHA256_ARM64" ;;
     *) die "Tade Server runs on x86_64 or aarch64, not $(uname -m)." ;;
   esac
   [ -d "$R/run/systemd/system" ] || die 'Tade Server runs under systemd, and this machine was not started by it.'
@@ -133,11 +148,24 @@ preflight() {
   host="${origin#*://}"
   case "$host" in '' | */*) die "--origin is an address with nothing after its name, not $origin" ;; esac
   name="${host%%:*}"
+  [ -z "$tunnel" ] || [ -z "$caddy" ] || die "--caddy and a tunnel are two ways to one name: give one."
   if [ -n "$caddy" ]; then
     case "$origin" in https://*) ;; *) die '--caddy serves an https --origin.' ;; esac
     have caddy || die '--caddy needs Caddy here (https://caddyserver.com/docs/install).'
     [ -f "$R/etc/caddy/Caddyfile" ] || die "--caddy needs Caddy's file at /etc/caddy/Caddyfile."
   fi
+  case "$tunnel" in
+    named)
+      case "$origin" in https://*) ;; *) die '--tunnel serves an https --origin: the name its tunnel was made for on the desk.' ;; esac
+      [ -s "$R/var/lib/tade-server/tunnel.env" ] ||
+        die '--tunnel runs the tunnel made on the desk, and none is made here yet: make it there (Setup, step 3), or use --caddy or --quick-tunnel.'
+      grep -q "\"name\": \"$name\"" "$R/var/lib/tade-server/tunnel.json" 2>/dev/null ||
+        die "The tunnel made on the desk is not for $name: install with the --origin it was made for, or make it again there."
+      ;;
+    quick)
+      [ -z "$origin_given" ] || die '--quick-tunnel gives the server its name, so give no --origin.'
+      ;;
+  esac
   [ -z "$from" ] || [ -r "$from" ] || die "--from $from: no such file to read."
 }
 
@@ -145,18 +173,25 @@ preflight() {
 
 plan() {
   say ''
-  say "Tade Server, personal, for $origin (listening on 127.0.0.1:$port), on $(uname -m) with $cpus CPUs."
+  if [ "$tunnel" = quick ]; then
+    say "Tade Server, personal, for a quick tunnel's trycloudflare.com name (listening on 127.0.0.1:$port), on $(uname -m) with $cpus CPUs."
+  else
+    say "Tade Server, personal, for $origin (listening on 127.0.0.1:$port), on $(uname -m) with $cpus CPUs."
+  fi
   say "Boxes run under gVisor, platform $platform."
   say 'It installs, each pinned and checked:'
   say "  Node $NODE_VERSION                  $OPT/node"
   say "  ${from:-tade-sh${version:+@$version}}  $OPT/node (the command is $OPT/node/bin/tade)"
   say "  $CLAUDE_CODE and $PI, the harnesses its boxes run"
   say "  gVisor runsc $GVISOR_VERSION           /usr/local/lib/gvisor-$GVISOR_VERSION, and AppArmor's tade-runsc"
+  [ -z "$tunnel" ] || say "  cloudflared $CLOUDFLARED_VERSION         /usr/local/lib/cloudflared-$CLOUDFLARED_VERSION"
   missing=''
   for program in git tmux; do have "$program" || missing="$missing $program"; done
   [ -z "$missing" ] || say "  from this machine's packages:$missing"
   say "It makes the $USER_NAME user, /var/lib/tade-server, /var/lib/tade-node, and their two units."
   [ -z "$caddy" ] || say "It adds $name to Caddy's file, which then asks for its certificate."
+  [ "$tunnel" != named ] || say "It runs the Cloudflare tunnel made on the desk for $name, as the unit tade-tunnel."
+  [ "$tunnel" != quick ] || say 'It runs a quick tunnel as the unit tade-tunnel: its name lasts until cloudflared starts again.'
   say ''
 }
 
@@ -219,6 +254,24 @@ install_gvisor() {
   fi
 }
 
+# cloudflared's release binary, for --tunnel and --quick-tunnel only.
+install_cloudflared() {
+  [ -n "$tunnel" ] || return 0
+  dir="/usr/local/lib/cloudflared-$CLOUDFLARED_VERSION"
+  if [ ! -x "$R$dir/cloudflared" ]; then
+    run mkdir -p "$dir"
+    run curl -fsSL -o /tmp/cloudflared \
+      "https://github.com/cloudflare/cloudflared/releases/download/$CLOUDFLARED_VERSION/cloudflared-linux-$cf_arch"
+    say "+ echo '$cf_sha  /tmp/cloudflared' | sha256sum -c -"
+    [ -n "$dry" ] || echo "$cf_sha  /tmp/cloudflared" | sha256sum -c - >/dev/null
+    run install -m 0755 /tmp/cloudflared "$dir/cloudflared"
+    run rm -f /tmp/cloudflared
+  else
+    say "cloudflared $CLOUDFLARED_VERSION is in $dir already."
+  fi
+  run ln -sfn "$dir/cloudflared" /usr/local/bin/cloudflared
+}
+
 make_user() {
   if getent passwd "$USER_NAME" >/dev/null; then
     say "The $USER_NAME user is here already."
@@ -258,6 +311,50 @@ make_slice() {
 as_server() {
   run runuser -u "$USER_NAME" -- env HOME=/var/lib/tade-server PATH="$OPT/node/bin:/usr/local/bin:/usr/bin:/bin" \
     XDG_RUNTIME_DIR="/run/user/$uid" "$@"
+}
+
+# The tunnel, as a user unit of the server's user beside its other two, started
+# before them: a quick tunnel's name is the origin the server is written with.
+# A named tunnel runs with the token the desk kept (`tunnel.env`, `0600`),
+# which cloudflared reads as TUNNEL_TOKEN, so it is never on a command line.
+start_tunnel() {
+  [ -n "$tunnel" ] || return 0
+  units=/var/lib/tade-server/.config/systemd/user
+  if [ "$tunnel" = named ]; then
+    runs='/usr/local/bin/cloudflared tunnel --no-autoupdate run'
+  else
+    runs="/usr/local/bin/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:$port"
+  fi
+  say "+ write $units/tade-tunnel.service, which runs $runs"
+  if [ -z "$dry" ]; then
+    install -d -o "$USER_NAME" -g "$USER_NAME" -m 0755 "$units"
+    {
+      printf '[Unit]\nDescription=Tade Server, its Cloudflare tunnel\nAfter=network-online.target\n\n[Service]\n'
+      [ "$tunnel" != named ] || printf 'EnvironmentFile=/var/lib/tade-server/tunnel.env\n'
+      printf 'ExecStart=%s\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n' "$runs"
+    } >"$units/tade-tunnel.service"
+    chown "$USER_NAME:$USER_NAME" "$units/tade-tunnel.service"
+  fi
+  run systemctl --user -M "$USER_NAME@" daemon-reload
+  since="$(date '+%Y-%m-%d %H:%M:%S')"
+  start_unit tade-tunnel.service
+  [ "$tunnel" = quick ] || return 0
+  if [ -n "$dry" ]; then
+    origin='https://<quick-tunnel>.trycloudflare.com'
+    return 0
+  fi
+  tries=0
+  quick=''
+  until [ -n "$quick" ]; do
+    quick="$(journalctl -q --no-pager -o cat _UID="$uid" _SYSTEMD_USER_UNIT=tade-tunnel.service --since "$since" 2>/dev/null |
+      grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -n 1)" || quick=''
+    [ -n "$quick" ] && break
+    tries=$((tries + 1))
+    [ "$tries" -lt 60 ] || die "cloudflared gave no trycloudflare.com name within a minute: journalctl --user -M $USER_NAME@ -u tade-tunnel says why."
+    sleep 1
+  done
+  origin="$quick"
+  say "Its name, for as long as cloudflared runs: $origin"
 }
 
 write_units() {
@@ -337,8 +434,8 @@ record() {
   say '+ write /etc/tade-server/install.env'
   [ -n "$dry" ] && return 0
   mkdir -p /etc/tade-server
-  printf 'TADE_SERVER_CHANNEL=%s\nTADE_SERVER_BESIDE=%s\nTADE_SERVER_MODE=%s\nTADE_SERVER_ORIGIN=%s\nTADE_SERVER_INSTALLED=%s\nTADE_SERVER_PACKAGE=%s\n' \
-    "$channel" "${beside:+yes}" "$mode" "$origin" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  printf 'TADE_SERVER_CHANNEL=%s\nTADE_SERVER_BESIDE=%s\nTADE_SERVER_MODE=%s\nTADE_SERVER_ORIGIN=%s\nTADE_SERVER_TUNNEL=%s\nTADE_SERVER_INSTALLED=%s\nTADE_SERVER_PACKAGE=%s\n' \
+    "$channel" "${beside:+yes}" "$mode" "$origin" "$tunnel" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     "$(basename "${from:-tade-sh${version:+@$version}}")" >/etc/tade-server/install.env
 }
 
@@ -364,17 +461,25 @@ report() {
     say "  sudo cat /var/lib/tade-server/setup-url"
   fi
   case "$origin" in http://*) say "  from your own machine: ssh -L $port:127.0.0.1:$port $(hostname -f)" ;; esac
+  if [ "$tunnel" = quick ]; then
+    say ''
+    say 'That name is a quick tunnel’s, and lasts only until cloudflared starts again; a passkey is held to the'
+    say 'name it was made at. Give the server a name that stays: a Cloudflare tunnel on the desk (Setup, step 3),'
+    say 'then install again with --origin https://<that name> --tunnel.'
+  fi
   say ''
-  say "Its log: journalctl --user -M $USER_NAME@ -u tade-server -u tade-node"
+  say "Its log: journalctl --user -M $USER_NAME@ -u tade-server -u tade-node${tunnel:+ -u tade-tunnel}"
 }
 
 main() {
-  mode=personal origin='' caddy='' from='' version='' beside='' channel=stable port=7480 dry=''
+  mode=personal origin='' caddy='' tunnel='' from='' version='' beside='' channel=stable port=7480 dry=''
   while [ $# -gt 0 ]; do
     case "$1" in
       --mode) mode="${2:?--mode wants personal}"; shift ;;
       --origin) origin="${2:?--origin wants https://<name>}"; shift ;;
       --caddy) caddy=yes ;;
+      --tunnel) tunnel=named ;;
+      --quick-tunnel) tunnel=quick ;;
       --from) from="${2:?--from wants a tade-sh tarball}"; shift ;;
       --version) version="${2:?--version wants X.Y.Z}"; shift ;;
       --beside) beside=yes ;;
@@ -389,6 +494,7 @@ main() {
   case "$port" in '' | *[!0-9]*) die "--port is a number, not $port" ;; esac
   case "$channel" in stable | dev) ;; *) die "--channel is stable or dev, not $channel" ;; esac
   [ -z "$from" ] || [ -z "$version" ] || die '--from and --version both say what to install: give one.'
+  origin_given="$origin"
   origin="${origin:-http://localhost:$port}"
   preflight
   plan
@@ -396,8 +502,10 @@ main() {
   install_node
   install_tade
   install_gvisor
+  install_cloudflared
   make_user
   make_slice
+  start_tunnel
   write_units
   start
   add_caddy

@@ -31,9 +31,15 @@ export interface BoxEnvOptions {
   port?: number
 }
 
-export function boxEnv(opts: BoxEnvOptions): Record<string, string> {
-  const base = `http://127.0.0.1:${opts.port ?? RELAY_PORT}`
-  const env: Record<string, string> = {
+/**
+ * The box's way out and nothing else: every program in it that honours the
+ * proxy variables goes through its relay, and telemetry, error reports and
+ * update checks have no route. What a box with no model route — one that
+ * signs a person in, and ends — is given.
+ */
+export function proxyEnv(port: number = RELAY_PORT): Record<string, string> {
+  const base = `http://127.0.0.1:${port}`
+  return {
     HTTPS_PROXY: base,
     https_proxy: base,
     HTTP_PROXY: base,
@@ -43,6 +49,11 @@ export function boxEnv(opts: BoxEnvOptions): Record<string, string> {
     // Telemetry, error reports and update checks are not the work, and have no route.
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
   }
+}
+
+export function boxEnv(opts: BoxEnvOptions): Record<string, string> {
+  const base = `http://127.0.0.1:${opts.port ?? RELAY_PORT}`
+  const env = proxyEnv(opts.port)
   const route = opts.route
   if (route.kind === 'anthropic') {
     env.ANTHROPIC_BASE_URL = `${base}/anthropic`

@@ -11,6 +11,7 @@ import {
   type BudgetLimits,
   boxEnv,
   EgressProxy,
+  proxyEnv,
   RELAY_PORT,
   type Route,
   routesFor,
@@ -26,10 +27,20 @@ import { type Carried, carriedOf, noReporter, type Reporter, type Span } from '@
 import type { ExtensionCall } from '@tade/workbench/workers'
 import { type Checkout, checkOut, checkoutFolder } from './checkout.ts'
 import { boxCode } from './code.ts'
-import { type BoxedHarness, boxedHarness } from './harnesses.ts'
+import { BOXED_HARNESSES, type BoxedHarness, boxedHarness } from './harnesses.ts'
 import { BoxLane } from './lanes.ts'
+import { subscriptionSecret } from './link.ts'
 import { openProvider } from './providers.ts'
 import { BATCH_BYTES } from './push.ts'
+import {
+  linkIn,
+  SIGN_IN_CODE,
+  SIGN_IN_HELD_MS,
+  SIGN_IN_LINK_MS,
+  SIGN_IN_TASK,
+  SIGN_IN_TOKEN_MS,
+  SigningIn,
+} from './sign-in.ts'
 import {
   canSupervise,
   carriedFolder,
@@ -70,6 +81,12 @@ export interface NodeOptions {
   provider: string | ((root: string) => SandboxProvider)
   /** A credential by name, read at the moment a call needs it. */
   secret: (name: string) => string | undefined
+  /**
+   * A credential kept by name, where the node made one itself — its owner's
+   * subscription, signed in to in a box (`signIn`). None, and the node signs
+   * nobody in.
+   */
+  keep?: (name: string, value: string) => void
   /** The master's socket, where this node's journal goes. None: it is kept here only. */
   master?: string
   limits?: BudgetLimits
@@ -261,6 +278,11 @@ export class NodeAgent {
   /** Lanes whose agent changed, to be told the server together a moment later (`changed`). */
   private readonly changing = new Set<string>()
   private telling: ReturnType<typeof setTimeout> | null = null
+  /** Subscriptions being signed in to (`signIn`), by their box, each let go of past `SIGN_IN_HELD_MS`. */
+  private readonly signingIn = new Map<
+    string,
+    { one: SigningIn; timer: ReturnType<typeof setTimeout> }
+  >()
 
   private constructor(
     opts: NodeOptions,
@@ -1008,6 +1030,124 @@ export class NodeAgent {
     await this.keep(id)
   }
 
+  /**
+   * A subscription's sign-in begun (`sign-in.ts`): a box of its own whose
+   * only way out is a tunnel to the harness's vendor, its sign-in program on a
+   * terminal there, and the link it printed for a person to open. The box is
+   * let go of if nobody comes back with the code (`SIGN_IN_HELD_MS`).
+   */
+  async signIn(harness: string, person: string | null): Promise<{ id: string; link: string }> {
+    const way = (this.opts.harnesses ?? BOXED_HARNESSES)[harness]?.signIn
+    if (!way)
+      throw new Error(
+        `${harness} has no sign-in of its own to run in a box: a subscription is signed in to with its vendor's own program`,
+      )
+    if (!this.opts.keep)
+      throw new Error('this node cannot keep a credential, so a sign-in here would come to nothing')
+    const id = `signin-${randomBytes(6).toString('hex')}`
+    const socket = egressSocket(this.opts.home, id)
+    await mkdir(egressFolder(this.opts.home, id), { recursive: true, mode: 0o700 })
+    const port = this.opts.relayPort ?? RELAY_PORT
+    await this.proxy.open({
+      socket,
+      task: SIGN_IN_TASK,
+      person,
+      harness,
+      // No model route: the vendor's sign-in hosts, tunnelled, and nothing else.
+      routes: [],
+      allow: [...way.hosts],
+      trace: () => null,
+    })
+    let box: Sandbox | null = null
+    try {
+      box = await this.provider.create({
+        id,
+        task: SIGN_IN_TASK,
+        env: { ...way.env, ...proxyEnv(port) },
+        egress: { socket },
+        limits: { cpus: 1, memoryBytes: 1024 * 1024 * 1024, pids: 256 },
+      })
+      await this.relay(box, port)
+      const one = new SigningIn({
+        id,
+        box,
+        socket,
+        way,
+        harness,
+        person,
+        // Wide, so a link of hundreds of characters is one line of it.
+        terminal: box.terminal([...way.argv], { cols: 1000, rows: 50 }),
+      })
+      const timer = setTimeout(() => {
+        this.endSignIn(id).catch((cause: Error) => this.say(`${id}: ${cause.message}`))
+      }, SIGN_IN_HELD_MS)
+      timer.unref?.()
+      this.signingIn.set(id, { one, timer })
+      const link = await one.until(
+        (said) => linkIn(said, way.linkHosts),
+        SIGN_IN_LINK_MS,
+        'a link to sign in at',
+      )
+      return { id, link }
+    } catch (cause) {
+      await this.endSignIn(id, box).catch((err: Error) => {
+        ;(cause as Error).message += ` (and its box could not be taken down: ${err.message})`
+      })
+      throw cause
+    }
+  }
+
+  /**
+   * The code a person was given, typed into their sign-in's program, and the
+   * token it prints kept as their subscription (`subscriptionSecret`): the
+   * name it is kept under is the answer, never the token. The box is gone
+   * afterwards whichever way it went; a code that was not taken is begun again.
+   */
+  async signInCode(id: string, code: string): Promise<{ kept: string }> {
+    const held = this.signingIn.get(id)
+    if (!held) throw new Error('nothing is signing in by that here: begin again')
+    if (!SIGN_IN_CODE.test(code)) throw new Error('that is not the shape of a sign-in code')
+    const { one } = held
+    const keep = this.opts.keep as NonNullable<NodeOptions['keep']>
+    try {
+      one.type(code)
+      const token = await one.until(
+        (said) => one.way.token.exec(said)?.[0] ?? null,
+        SIGN_IN_TOKEN_MS,
+        'a token',
+      )
+      const name = subscriptionSecret(one.person)
+      keep(name, token)
+      return { kept: name }
+    } finally {
+      await this.endSignIn(id)
+    }
+  }
+
+  /** A sign-in's program hung up, its box gone and its way out closed. Safe twice. */
+  private async endSignIn(id: string, made?: Sandbox | null): Promise<void> {
+    const held = this.signingIn.get(id)
+    this.signingIn.delete(id)
+    if (held) {
+      clearTimeout(held.timer)
+      held.one.close()
+    }
+    const box = held?.one.box ?? made ?? null
+    if (box) {
+      // Its relay outlives the command that started it (`stop` says why).
+      await box
+        .exec(['pkill', '-f', `${box.info.user.home}/.tade-relay.mjs`], { timeoutMs: 5_000 })
+        .catch((cause: Error) =>
+          this.say(
+            `the relay in ${id} could not be ended, and may outlive its box: ${cause.message}`,
+          ),
+        )
+      await box.destroy()
+    }
+    await this.proxy.close(egressSocket(this.opts.home, id))
+    await rm(egressFolder(this.opts.home, id), { recursive: true, force: true })
+  }
+
   /** Where the master's copy of this journal ends, as it last said. */
   get pushed(): { after: number; h: string } {
     return { ...this.cursor }
@@ -1102,6 +1242,9 @@ export class NodeAgent {
     this.uplink = null
     if (this.telling) clearTimeout(this.telling)
     this.telling = null
+    // A sign-in is held by this process's terminal, so it ends with it.
+    for (const id of [...this.signingIn.keys()])
+      await this.endSignIn(id).catch((cause: Error) => this.say(`${id}: ${cause.message}`))
     // Every agent let go of, none ended: their channels close before the journal they write to.
     for (const one of this.boxes.values()) {
       await one.supervision
