@@ -422,7 +422,7 @@ async function deskPage(start = 'talk') {
 
   const list = h('ul', { class: 'list', role: 'listbox' })
   const messages = h('div', { class: 'messages', 'aria-live': 'polite' })
-  const title = h('h2', { style: 'margin:0 0 8px;font-size:17px' })
+  const title = h('h2')
   const words = h('textarea', { placeholder: 'Say something…', 'aria-label': 'Say something' })
   const said = h('p', { class: 'said' })
   const form = h(
@@ -469,7 +469,7 @@ async function deskPage(start = 'talk') {
   )
   // --- the wizard: what is left to set up, each step done from here ---
 
-  const setupView = h('div', { class: 'card' })
+  const setupView = h('div', { class: 'card setup' })
   const setupSaid = h('p', { class: 'said' })
 
   /** A step's write, with the owner's passkey set for exactly that step. */
@@ -492,18 +492,8 @@ async function deskPage(start = 'talk') {
       placeholder,
       autocomplete: 'off',
       type: secret ? 'password' : 'text',
-      style:
-        'width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit',
     })
-    return {
-      input,
-      row: h(
-        'label',
-        { style: 'display:block;margin:6px 0' },
-        h('span', { class: 'muted' }, label),
-        input,
-      ),
-    }
+    return { input, row: h('label', {}, h('span', { class: 'muted' }, label), input) }
   }
 
   function keysForm(step, fields) {
@@ -538,7 +528,7 @@ async function deskPage(start = 'talk') {
   function modelsForm(routes) {
     const choose = h(
       'select',
-      { style: 'padding:8px;border-radius:8px' },
+      {},
       ...routes.map((one) => h('option', { value: one.route }, one.title)),
     )
     const key = field('value', 'Key or token', 'sk-…', true)
@@ -595,13 +585,17 @@ async function deskPage(start = 'talk') {
    */
   function hooksForm(hooks) {
     const asked = hooks.filter((one) => one.write)
+    const kept = (set) => (set ? ' (kept: leave empty to keep it)' : '')
     const form = keysForm(
       'hooks',
-      asked.map((one) => [
-        one.write,
-        `${one.title}’s secret${one.set ? ' (kept: leave empty to keep it)' : ''}`,
-        '',
-        true,
+      asked.flatMap((one) => [
+        [one.write, `${one.title}’s secret${kept(one.set)}`, '', true],
+        ...(one.tokens ?? []).map((token) => [
+          token.write,
+          `${token.title}${kept(token.set)}`,
+          '',
+          true,
+        ]),
       ]),
     )
     return h(
@@ -610,7 +604,7 @@ async function deskPage(start = 'talk') {
       ...hooks.map((one) =>
         h(
           'div',
-          { style: 'margin:8px 0' },
+          { class: 'hook' },
           h('div', { class: 'what' }, `${one.set ? '✓' : '○'} ${one.title}`),
           one.url ? h('div', {}, h('code', {}, one.url)) : '',
           ...one.how.map((line) => h('div', { class: 'muted' }, line)),
@@ -674,7 +668,7 @@ async function deskPage(start = 'talk') {
       { class: 'primary', type: 'button' },
       'Sign in to your Claude subscription, in a box',
     )
-    const held = h('div', { style: 'margin-top:10px' }, begin)
+    const held = h('div', { class: 'held' }, begin)
     begin.addEventListener('click', async () => {
       setupSaid.textContent = ''
       begin.disabled = true
@@ -755,12 +749,12 @@ async function deskPage(start = 'talk') {
     const said = await got.json()
     const { steps } = said
     setupView.replaceChildren(
-      h('h2', { style: 'margin-top:0;font-size:17px' }, 'Set up this server'),
+      h('h2', {}, 'Set up this server'),
       h('p', { class: 'muted' }, 'Every step can be left for later.'),
       ...steps.map((step) =>
         h(
           'section',
-          { style: 'border-top:1px solid var(--line);padding:10px 0' },
+          {},
           h('div', { class: 'what' }, `${step.done ? '✓' : '○'} ${step.title}`),
           h('div', { class: 'muted' }, step.says),
           STEP_FORMS[step.id]

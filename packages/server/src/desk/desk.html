@@ -135,20 +135,23 @@ button.quiet {
 }
 button.quiet:hover { background: var(--hover); }
 input, select, textarea {
-  border: 1px solid var(--line2) !important; border-radius: var(--r) !important;
-  background: var(--bg) !important; color: var(--ink);
+  border: 1px solid var(--line2); border-radius: var(--r);
+  background: var(--bg); color: var(--ink);
 }
-input, select { min-height: 38px; padding: var(--s2) var(--s3) !important; }
+input, select { min-height: 38px; padding: var(--s2) var(--s3); }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
-label { display: grid !important; gap: var(--s1); margin: var(--s3) 0 !important; font-size: 14px; }
+label { display: grid; gap: var(--s1); margin: var(--s3) 0; font-size: 14px; }
 form > button { margin-top: var(--s2); }
 details { margin-top: var(--s2); }
 summary { cursor: pointer; color: var(--dim); font-size: 14px; width: fit-content; }
 summary:hover { color: var(--ink); }
 details[open] > summary { margin-bottom: var(--s2); }
-section { border-top-color: var(--line) !important; padding: var(--s4) 0 !important; }
+section { border-top: 1px solid var(--line); padding: var(--s4) 0; }
+.card.setup > h2 { font-size: 17px; }
 section > .what { font-size: 15px; }
 section > .muted { font-size: 14px; }
+.hook { margin: var(--s2) 0; }
+.held { margin-top: var(--s3); }
 
 /* Conversations: the list column, then the one that is open. */
 main:has(> .desk) { padding: 0; overflow: hidden; }
@@ -158,7 +161,7 @@ main:has(> .desk) { padding: 0; overflow: hidden; }
   display: flex; flex-direction: column; min-height: 0;
   padding: calc(var(--s4) + var(--sat)) var(--s6) calc(var(--s4) + var(--sab));
 }
-.desk > .card:last-child > h2 { font-size: 17px !important; padding-bottom: var(--s3); margin: 0 calc(-1 * var(--s6)) !important; padding-left: var(--s6); border-bottom: 1px solid var(--line); }
+.desk > .card:last-child > h2 { font-size: 17px; padding-bottom: var(--s3); margin: 0 calc(-1 * var(--s6)); padding-left: var(--s6); border-bottom: 1px solid var(--line); }
 .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
 .list li { padding: var(--s2) var(--s3); border-radius: var(--r); cursor: pointer; border-left: 3px solid transparent; }
 .list li:hover { background: var(--hover); }
@@ -171,7 +174,7 @@ main:has(> .desk) { padding: 0; overflow: hidden; }
 .message .who { font-size: 12px; color: var(--faint); margin-bottom: 2px; }
 form.say { display: flex; align-items: flex-end; gap: var(--s2); max-width: 760px; width: 100%; margin: 0 auto; padding: var(--s1); border: 1px solid var(--line2); border-radius: 10px; }
 form.say:focus-within { border-color: var(--ink); }
-form.say textarea { flex: 1; min-height: 40px; max-height: 30vh; resize: none; border: 0 !important; padding: var(--s2) var(--s3); background: none !important; outline: none; }
+form.say textarea { flex: 1; min-height: 40px; max-height: 30vh; resize: none; border: 0; padding: var(--s2) var(--s3); background: none; outline: none; }
 .desk .said { max-width: 760px; width: 100%; margin: var(--s1) auto 0; }
 
 /* Tasks and Devices: rows on lines. */
@@ -194,7 +197,7 @@ td a:hover { text-decoration: underline; }
   .desk { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .desk > .card:first-child { border-right: 0; border-bottom: 1px solid var(--line); max-height: 30dvh; padding: var(--s2); }
   .desk > .card:last-child { padding: var(--s3) var(--s4) calc(var(--s3) + var(--sab)); }
-  .desk > .card:last-child > h2 { margin: 0 calc(-1 * var(--s4)) !important; padding-left: var(--s4); }
+  .desk > .card:last-child > h2 { margin: 0 calc(-1 * var(--s4)); padding-left: var(--s4); }
   .card.center { margin-top: 6vh; }
 }
 </style>
