@@ -594,6 +594,48 @@ describe('Slack over HTTP', () => {
     )
     expect((await lines(s, 'said')).map((one) => one.detail.text)).toEqual(['what is running?'])
   })
+
+  it('hears a press at /hooks/slack/interactive and the command at /hooks/slack/commands, both through the door', async () => {
+    const fake = await new FakeSlack({ retries: 0 }).start()
+    open.push({ close: () => fake.stop() })
+    const s = await Server.open({
+      home: tmp('tade-surfaces-'),
+      socket: false,
+      journal: { batch: { events: 64, ms: 1 } },
+      link: { port: 0 },
+    })
+    open.push(s)
+    ownersTade(s)
+    s.holdHooks({
+      secret: (source) => (source === 'slack' ? fake.signing : null),
+      match: async () => [],
+      wake: () => {},
+    })
+    fake.webhook = `http://127.0.0.1:${s.port}/hooks/slack`
+    const integration = fake.integration()
+    await s.linkIdentity('u_1', `slack:${TEAM}:${PERSON}`)
+    await s.surfaces.add(integration)
+    const at: ConversationRef = { integration: 'slack', place: DM, thread: fake.dm('hi').ts }
+    const said = await integration.say(
+      at,
+      { text: 'Stop?', buttons: [{ action: 'stop', label: 'Stop', value: 'nobody/task' }] },
+      'k',
+    )
+
+    fake.press(DM, said.external, 'nobody/task')
+    fake.command('status', DM)
+    const rung = async () =>
+      (await lines(s, 'hook_rung')).filter((one) => one.detail.verified === true)
+    await until('both rung', async () => {
+      const events = (await rung()).map((one) => one.detail.event)
+      return events.includes('block_actions') && events.includes('slash_command')
+    })
+    await s.surfaces.settled()
+    // Both read by the integration, and neither said back as unreadable.
+    const warned = (await lines(s, 'warning')).map((one) => String(one.detail.message))
+    expect(warned.filter((one) => one.includes('could not be read'))).toEqual([])
+    expect(fake.answered).toHaveLength(3)
+  })
 })
 
 describe('the pieces', () => {
