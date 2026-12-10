@@ -1,13 +1,15 @@
+import { existsSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { newFindings } from '@tade/core'
 import { ExtensionHost, type TadeExtension, Unreachable } from '@tade/extensions-core'
 import { extensionConformance } from '@tade/extensions-core/conformance'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { githubReplay, type ReplayOptions } from '../../../../test/fixtures/forge/github.ts'
-import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { runGit, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { reviewExtension } from '../src/extension.ts'
 import { forget, refFrom, settingsOf } from '../src/forge.ts'
 import { marksOf, ready, rowOf } from '../src/format.ts'
-import { checkout, reallyExec } from './repo.ts'
+import { checkout, reallyExec, worktree } from './repo.ts'
 
 // The loop, with GitHub answering from files and git really asked. Every
 // project is a repository `mkrepo` built, whose `origin` is GitHub's URL
@@ -358,6 +360,46 @@ describe('opening one', () => {
     expect(replay.calls.some((call) => call.includes('POST') && call.endsWith('/pulls'))).toBe(
       false,
     )
+  })
+
+  it('opens an agent’s review for the branch its own worktree is on', async () => {
+    const repo = checkout()
+    const work = worktree(repo, 'refunds', { subject: 'retry refunds twice' })
+    const { host, replay } = load({ projects: { api: { root: repo.root } } })
+    await (await host).call(
+      'review_open',
+      {},
+      { caller: { kind: 'agent', task: 'api/refunds', project: 'api', cwd: work.path } },
+    )
+    const sent = replay.bodies.find((body) => (body as { head?: string }).head === work.branch)
+    expect((sent as { title?: string } | undefined)?.title).toBe('retry refunds twice')
+  })
+
+  it('never runs git in a box’s clone, whose config is the box’s to write', async () => {
+    // A server's agent works in a clone at the same path outside its box, and
+    // git reads that clone's `.git/config` as whoever runs it: here, a command
+    // in `remote.origin.uploadpack` that an `ls-remote` from it would run
+    // outside the box. Its review is read in the project's repository instead.
+    const repo = checkout()
+    const work = worktree(repo, 'refunds', { subject: 'retry refunds twice' })
+    const box = join(tmp('tade-box-'), 'w')
+    runGit(repo.root, 'clone', '-q', '--no-hardlinks', repo.root, box)
+    runGit(box, 'checkout', '-q', '-b', 'tade/elsewhere')
+    const ran = join(tmp('tade-box-ran-'), 'ran')
+    runGit(box, 'remote', 'set-url', 'origin', repo.remote ?? '')
+    runGit(box, 'config', 'remote.origin.uploadpack', `touch ${ran}; git-upload-pack`)
+    // Which is a real command, as the box planted it: asked from the clone, it runs.
+    runGit(box, 'ls-remote', '--heads', 'origin')
+    expect(existsSync(ran)).toBe(true)
+    rmSync(ran)
+
+    const { host, replay } = load({ projects: { api: { root: repo.root } } })
+    const caller = { kind: 'agent', task: 'api/refunds', project: 'api', cwd: box } as const
+    await (await host).call('review_open', {}, { caller })
+    await (await host).call('review_open', { branch: 'tade/elsewhere' }, { caller }).catch(() => {})
+    expect(existsSync(ran)).toBe(false)
+    const sent = replay.bodies.find((body) => (body as { head?: string }).head === work.branch)
+    expect((sent as { title?: string } | undefined)?.title).toBe('retry refunds twice')
   })
 })
 
