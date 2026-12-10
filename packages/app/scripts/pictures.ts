@@ -278,19 +278,6 @@ export const PICTURES: readonly Picture[] = [
       'what it can be given, every tool it brings, and what it offers to watch.',
   },
   {
-    // The window draws no request page any more — another machine's was the
-    // last, and no machine reads another's — so the README's picture of
-    // intake is where a source is turned on and answered for, until that
-    // section is rewritten.
-    file: 'intake-request.svg',
-    scenario: 'settings-intake',
-    crop: 'panel',
-    about:
-      'Settings › Intake, one source at a time: the switch every source is behind, where the ' +
-      'guided page that connects it is, and that source’s own answers — where it may make work, ' +
-      'whose requests count, whether an accepted one is proposed or queued, and what is said back.',
-  },
-  {
     file: 'accounts.svg',
     scenario: 'settings-accounts',
     crop: 'panel',

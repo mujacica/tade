@@ -114,14 +114,6 @@ a red `main`, a new Sentry issue, a vulnerable dependency — and puts an agent 
 
 ![A watch: every hour it looks, starts an agent on each new issue, and keeps what it found and every look](https://raw.githubusercontent.com/mujacica/tade/main/images/watches.svg)
 
-## Work that arrives on its own
-
-A labelled GitHub issue, an `@tade` in Slack, a Linear issue or `tade intake` — each through a door
-you opened, under a grant naming whose requests count. What a stranger wrote is material, never
-instruction, and by default a person approves each request.
-
-![One request: where it came from, what approving it would start, and the keys to approve or refuse](https://raw.githubusercontent.com/mujacica/tade/main/images/intake-request.svg)
-
 ## Approvals, on your terms
 
 Off by default, and every command is written down either way. Turn them on and risky commands stop
