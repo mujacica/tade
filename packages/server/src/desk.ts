@@ -11,6 +11,7 @@ import { ALGORITHMS, type Credential, userIdOf, verifyMade, verifyProved } from 
 import { userDir } from './home.ts'
 import type { Proving } from './proving.ts'
 import { Setup, type SetupOptions } from './setup.ts'
+import type { Waiting } from './surfaces.ts'
 
 // The desk's side of `tade/1` (design §8.4): what is done with the person's
 // passkey, and the pages that do it.
@@ -33,6 +34,10 @@ import { Setup, type SetupOptions } from './setup.ts'
 // - **Challenges are kept by the ceremony that asked**, never by the user, so
 //   two desks approving at once do not replace each other's (the pairing
 //   spike's §2.3 #5).
+// - **What somebody nobody linked asked is put to the owner here too**
+//   (`/v1/proposals`), beside their DM on the platform: listed for whoever is
+//   signed in (the surfaces list only the owner's), and answered as the press
+//   there is — whichever comes first decides it, once.
 
 const OWNER = 'u_1'
 
@@ -74,6 +79,11 @@ export interface DeskOptions {
     SetupOptions,
     'nodeHome' | 'forge' | 'fetch' | 'mode' | 'append' | 'signIns' | 'serves'
   >
+  /** The proposals waiting on the owner, and their answer from here (`Surfaces.waiting`, `answer`). */
+  proposals?: {
+    waiting(user: string): Waiting[]
+    answer(user: string, id: string, yes: boolean): Promise<string | null>
+  }
   /** Told of what happened, for the journal. */
   noted?: (what: {
     type: 'web_paired' | 'web_denied' | 'web_proved'
@@ -211,10 +221,26 @@ export class Desk {
     const path = url.pathname
     const method = req.method ?? 'GET'
     if (this.setup !== null && path.startsWith('/v1/setup')) return this.setup.route(req, res, url)
-    if (method === 'GET')
-      return path === '/v1/devices' ? this.devices(req, res) : this.page(path, res)
+    if (method === 'GET') {
+      if (path === '/v1/devices') return this.devices(req, res)
+      return path === '/v1/proposals' ? this.waiting(req, res) : this.page(path, res)
+    }
     if (method !== 'POST') return false
     const link = this.opts.link()
+
+    if (path === '/v1/proposals/answer') {
+      const user = this.signedIn(req)
+      if (user === null) return deny(res, 401, 'not signed in')
+      const body = await bodyOf(req)
+      if (typeof body?.id !== 'string' || typeof body.yes !== 'boolean')
+        return deny(res, 400, 'an answer names a proposal by its id, and says yes or no')
+      const why = this.opts.proposals
+        ? await this.opts.proposals.answer(user, body.id, body.yes)
+        : 'this server takes nobody else’s requests'
+      if (why !== null) return deny(res, 409, why)
+      send(res, 200, { answered: body.id })
+      return true
+    }
 
     if (path === '/v1/owner/passkey/options') {
       if (!this.setupOk((await bodyOf(req))?.setup)) return deny(res, 403, 'not the setup link')
@@ -409,6 +435,14 @@ export class Desk {
       return true
     }
     return false
+  }
+
+  /** The proposals waiting on a signed-in desk's user: none but the owner's. */
+  private waiting(req: IncomingMessage, res: ServerResponse): true {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    send(res, 200, this.opts.proposals?.waiting(user) ?? [])
+    return true
   }
 
   /** The devices a signed-in desk may list: its user's. */

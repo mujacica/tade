@@ -34,7 +34,9 @@ words out; the server's surface layer decides what they are.
   owner never sees. Where the platform cannot or refuses (an app from before `im:write`, said as a
   `warning`), it is said where they asked, the owner named (`Said.mention`). Take it on and Decline; only
   the owner's press decides, and their yes is the owner's turn on that thread with the asker's words
-  quoted beside it as material. Somebody from another organisation (`outside`), or whom the platform
+  quoted beside it as material. The desk lists what waits on the owner too (`/v1/proposals`,
+  `Surfaces.waiting`) and answers it as the press does (`Surfaces.answer`): whichever comes first
+  decides, once. Somebody from another organisation (`outside`), or whom the platform
   does not know, is told once how to link, and nothing runs. The asker's words are never written down:
   the proposal's `surface_posted` line carries the platform's id for them (`asked`), and a yes after a
   restart reads them again from the platform (`heard`, `capabilities.reread`); one that cannot, or a

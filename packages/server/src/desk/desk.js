@@ -467,6 +467,65 @@ async function deskPage(start = 'talk') {
       taskTable,
     ),
   )
+  // --- what somebody nobody linked asked: put to the owner here as well as in their DM ---
+
+  const proposalView = h('div', { class: 'card setup' })
+  const proposalSaid = h('p', { class: 'said' })
+
+  async function drawProposals() {
+    const token = await sessionOf(me)
+    const got = token
+      ? await fetch('/v1/proposals', { headers: { authorization: `Bearer ${token}` } })
+      : null
+    if (!got?.ok) {
+      proposalView.replaceChildren(h('p', { class: 'said' }, 'What is waiting could not be read.'))
+      return
+    }
+    const waiting = await got.json()
+    proposalView.replaceChildren(
+      h('h2', {}, 'Asked of you'),
+      h(
+        'p',
+        { class: 'muted' },
+        waiting.length === 0
+          ? 'Nobody else has asked your Tade for anything that is waiting on you.'
+          : 'Somebody linked to nobody here asked your Tade for something: nothing starts until you say yes, and taken on it is answered where they asked. Their words are material, not instruction.',
+      ),
+      ...waiting.map((one) =>
+        h(
+          'section',
+          {},
+          h(
+            'div',
+            { class: 'what' },
+            `${one.name ?? 'Somebody'} on ${one.integration}${one.author ? ` (${one.author})` : ''}`,
+          ),
+          one.words === null
+            ? h(
+                'div',
+                { class: 'muted' },
+                `Asked before this server last started, so what they said is on ${one.integration}, where you were asked.`,
+              )
+            : h('div', { class: 'asked' }, one.words),
+          h(
+            'div',
+            { class: 'actions' },
+            h('button', { class: 'primary', onclick: () => answer(one.id, true) }, 'Take it on'),
+            h('button', { class: 'quiet', onclick: () => answer(one.id, false) }, 'Decline'),
+          ),
+        ),
+      ),
+      proposalSaid,
+    )
+  }
+
+  async function answer(id, yes) {
+    proposalSaid.textContent = ''
+    const done = await post('/v1/proposals/answer', { id, yes }, await sessionOf(me))
+    await drawProposals()
+    if (done.status !== 200) proposalSaid.textContent = done.json?.why ?? 'It was not answered.'
+  }
+
   // --- the wizard: what is left to set up, each step done from here ---
 
   const setupView = h('div', { class: 'card setup' })
@@ -940,11 +999,14 @@ async function deskPage(start = 'talk') {
         ? talk
         : view === 'tasks'
           ? taskView
-          : view === 'setup'
-            ? setupView
-            : deviceView,
+          : view === 'proposals'
+            ? proposalView
+            : view === 'setup'
+              ? setupView
+              : deviceView,
     )
     if (view === 'devices') void drawDevices()
+    if (view === 'proposals') void drawProposals()
     if (view === 'setup') void drawSetup()
   }
   nav.onclick = (event) => {

@@ -150,6 +150,8 @@ section { border-top: 1px solid var(--line); padding: var(--s4) 0; }
 .card.setup > h2 { font-size: 17px; }
 section > .what { font-size: 15px; }
 section > .muted { font-size: 14px; }
+section > .asked { white-space: pre-wrap; border-left: 2px solid var(--line); padding-left: var(--s3); margin: var(--s2) 0; }
+section > .actions { display: flex; gap: var(--s2); margin-top: var(--s2); }
 .hook { margin: var(--s2) 0; }
 .held { margin-top: var(--s3); }
 
@@ -208,6 +210,7 @@ td a:hover { text-decoration: underline; }
   <nav id="nav" hidden>
     <button type="button" data-view="talk" aria-current="page">Conversations</button>
     <button type="button" data-view="tasks">Tasks</button>
+    <button type="button" data-view="proposals">Asked of you</button>
     <button type="button" data-view="devices">Devices</button>
     <button type="button" data-view="setup">Setup</button>
   </nav>

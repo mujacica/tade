@@ -143,6 +143,22 @@ interface Proposal {
   decided: boolean
 }
 
+/** A proposal waiting on the owner, as the desk draws it (`Surfaces.waiting`). */
+export interface Waiting {
+  /** The platform's id for what was asked: what an answer names. */
+  id: string
+  integration: string
+  /** Their name on the platform; null where it did not say, or since this server last started. */
+  name: string | null
+  /** Who asked, by the platform's id for them; null since this server last started. */
+  author: string | null
+  /**
+   * AUTHORED by somebody linked to nobody: material, never instruction. Null
+   * since this server last started, since Tade never wrote it down.
+   */
+  words: string | null
+}
+
 interface Attached {
   task: string
   user: string
@@ -1054,42 +1070,99 @@ export class Surfaces {
     if (user !== this.ownerOf()) return
     const rest = press.value.slice(PROPOSAL.length)
     const bar = rest.indexOf('|')
-    const answer = rest.slice(0, bar)
-    const id = rest.slice(bar + 1)
+    await this.settle(integration, rest.slice(bar + 1), rest.slice(0, bar) === 'yes', {
+      at: press.at,
+      id: press.id,
+      user,
+    })
+  }
+
+  /**
+   * The proposals put to the owner and not answered yet, newest first, for the
+   * desk: none but the owner's, since only they decide one. What was asked is
+   * there while this server holds it, and null for one put to the owner before
+   * it last started, whose words Tade never wrote down.
+   */
+  waiting(user: string): Waiting[] {
+    if (user !== this.ownerOf()) return []
+    return [...this.proposals.entries()]
+      .filter(([, one]) => !one.decided && one.receipt !== null)
+      .reverse()
+      .map(([id, one]) => ({
+        id,
+        integration: one.at.integration,
+        name: one.name,
+        author: one.envelope?.author.id ?? null,
+        words: one.envelope
+          ? [one.envelope.text, one.envelope.about ?? '']
+              .filter((part) => part.trim() !== '')
+              .join('\n\n')
+          : null,
+      }))
+  }
+
+  /**
+   * The owner's answer to a proposal from the desk, as their press on it on the
+   * platform is: said to both where it was put to them, their yes their turn on
+   * the thread it was asked in. Null where it was decided now; otherwise why
+   * nothing was started, in words.
+   */
+  async answer(user: string, id: string, yes: boolean): Promise<string | null> {
+    if (user !== this.ownerOf())
+      return 'only the owner of this server decides what somebody else asked'
     const proposal = this.proposals.get(id)
-    if (!proposal) {
-      await this.gone(press, `${PROPOSED}${id}:gone`, user, 'what was asked went with it')
-      return
-    }
-    if (proposal.decided) return
+    if (!proposal?.receipt || proposal.decided)
+      return 'nothing by that id is waiting on you: it was answered, or this server forgot it'
+    const integration = this.integrations.get(proposal.at.integration)
+    if (!integration)
+      return `${proposal.at.integration} is not connected to this server now, so answer it once it is`
+    return this.settle(integration, id, yes, {
+      at: proposal.receipt.at,
+      id: keyOf('desk', id, String(this.clock())),
+      user,
+    })
+  }
+
+  /**
+   * The owner's answer to a proposal, pressed on the platform or on the desk.
+   * Why nothing was started is said to the owner where they pressed, and is
+   * the answer; null where it was decided now.
+   */
+  private async settle(
+    integration: Integration,
+    id: string,
+    yes: boolean,
+    press: { at: ConversationRef; id: string; user: string },
+  ): Promise<string | null> {
+    const { user } = press
+    const proposal = this.proposals.get(id)
+    if (!proposal)
+      return this.gone(press.at, `${PROPOSED}${id}:gone`, user, 'what was asked went with it')
+    if (proposal.decided) return 'it was answered already'
     proposal.decided = true
-    const yes = answer === 'yes'
     let asked = proposal.envelope
     if (yes && asked === null) {
       // Put to the owner before this server last started: read again from the platform.
       const again = await this.askedAgain(integration, proposal)
       if (again === 'unread') {
         proposal.decided = false
-        await this.gone(
-          press,
+        return this.gone(
+          press.at,
           `${PROPOSED}${id}:unread:${press.id}`,
           user,
           `${integration.name} could not be asked for what was asked just now, so press it again in a while`,
           false,
         )
-        return
       }
-      if (again === null) {
-        await this.gone(
-          press,
+      if (again === null)
+        return this.gone(
+          press.at,
           `${PROPOSED}${id}:gone`,
           user,
           integration.capabilities.reread
             ? `what was asked is not on ${integration.name} any more`
             : `${integration.name} cannot read it again`,
         )
-        return
-      }
       asked = again
     }
     const decided = yes
@@ -1099,9 +1172,9 @@ export class Surfaces {
     const told = this.posted.get(`${PROPOSED}${id}:told`)
     if (proposal.receipt) {
       const receipt = proposal.receipt
-      await this.queue(press.at, 'what the owner decided', () =>
+      await this.queue(receipt.at, 'what the owner decided', () =>
         this.say(
-          press.at,
+          receipt.at,
           `${PROPOSED}${id}:${yes ? 'yes' : 'no'}`,
           {
             text: !told
@@ -1125,7 +1198,7 @@ export class Surfaces {
           { user },
         ),
       )
-    if (!yes || asked === null) return
+    if (!yes || asked === null) return null
     const theirs = asked.about
       ? [asked.text, asked.about].filter((one) => one.trim() !== '').join('\n\n')
       : asked.text
@@ -1137,6 +1210,7 @@ export class Surfaces {
       ...theirs.split('\n').map((line) => `> ${line}`),
     ].join('\n')
     this.turn(user, integration, asked, text, `${integration.name}:propose:${id}`)
+    return null
   }
 
   /**
@@ -1168,26 +1242,21 @@ export class Surfaces {
     }
   }
 
-  /** Tell the owner a proposal's yes starts nothing, and why. */
-  private gone(
-    press: Extract<Envelope, { kind: 'press' }>,
+  /** Tell the owner a proposal's yes starts nothing, and why: what was said, for the desk to say too. */
+  private async gone(
+    at: ConversationRef,
     key: string,
     user: string,
     why: string,
     restarted = true,
-  ): Promise<void> {
-    return this.queue(press.at, 'that a proposal was forgotten', () =>
-      this.say(
-        press.at,
-        key,
-        {
-          text: restarted
-            ? `That was asked before this server last started, and ${why}: nothing was started. Ask them to say it again.`
-            : `Nothing was started: ${why}.`,
-        },
-        { user },
-      ),
+  ): Promise<string> {
+    const text = restarted
+      ? `That was asked before this server last started, and ${why}: nothing was started. Ask them to say it again.`
+      : `Nothing was started: ${why}.`
+    await this.queue(at, 'that a proposal was forgotten', () =>
+      this.say(at, key, { text }, { user }),
     )
+    return text
   }
 
   /** A user's own id on a platform, where they linked one there. */

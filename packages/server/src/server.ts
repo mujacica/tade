@@ -593,6 +593,11 @@ export class Server {
         mode: () => this.identity.mode,
         append: (input) => this.append(input),
       },
+      // What somebody nobody linked asked, put to the owner here as well as in their DM.
+      proposals: {
+        waiting: (user) => this.surfaces.waiting(user),
+        answer: (user, id, yes) => this.surfaces.answer(user, id, yes),
+      },
       noted: (what) => note(what.type, what.detail),
     })
     this.desk = desk
