@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { IntegrationUnreachable } from '@tade/integrations-core'
 import { until } from '@tade/integrations-core/conformance'
 import { ScriptedIntegration } from '@tade/integrations-scripted'
 import { makeDeviceKey } from '@tade/protocol/keys'
@@ -173,6 +174,143 @@ describe('the desk, where somebody else asked the owner’s Tade for something',
     expect(again.surfaces.waiting('u_1')).toEqual([
       { id: expect.any(String), integration: 'scripted', name: null, author: null, words: null },
     ])
+  })
+
+  it('keeps on the desk a held proposal whose platform could not be read at a start, reads nothing again at the next, and answers it there', async () => {
+    const home = tmp('tade-desk-proposals-')
+    const opened = async () => {
+      const s = await Server.open({
+        home,
+        socket: false,
+        journal: { batch: { events: 64, ms: 1 } },
+      })
+      open.push(s)
+      return s
+    }
+    const heldLines = async (s: Server) => s.journal.read({ types: ['surface_held'] })
+    const platform = new ScriptedIntegration()
+    // A platform that cannot say anything to one person alone, so the proposal is said where it was asked.
+    Object.assign(platform, {
+      capabilities: {
+        ...platform.capabilities,
+        tell: false,
+        why: { ...platform.capabilities.why, tell: 'this test says so' },
+      },
+    })
+    const heard = platform.heard.bind(platform)
+    let unreachable = 0
+    platform.heard = async (at, external) => {
+      if (unreachable > 0) {
+        unreachable--
+        platform.calls.push('heard')
+        throw new IntegrationUnreachable('scripted', 'this test says so')
+      }
+      return heard(at, external)
+    }
+    const heardCalls = () => platform.calls.filter((one) => one === 'heard').length
+
+    // Refused before the server stopped: held, to be put to the owner when it starts again.
+    const first = await opened()
+    await first.linkIdentity('u_1', 'scripted:P1')
+    await first.surfaces.add(platform)
+    platform.refuseNext('internal_error')
+    const at = platform.direct('please fix the refund test', 'P2')
+    await until('held', async () => (await heldLines(first)).length === 1)
+    await first.close()
+
+    // It starts again while the platform cannot be read: let go there, kept on the desk.
+    unreachable = 1
+    const second = await opened()
+    await second.surfaces.add(platform)
+    await until('let go for the desk', async () => (await heldLines(second)).length === 2)
+    await second.surfaces.settled()
+    expect((await heldLines(second))[1]?.detail).toMatchObject({ gave_up: true, desk: true })
+    expect(platform.shown(at)).toEqual([])
+    const kept = [
+      { id: `ev-${at.thread}`, integration: 'scripted', name: null, author: null, words: null },
+    ]
+    expect(second.surfaces.waiting('u_1')).toEqual(kept)
+    const warned = (await second.journal.read({ types: ['warning'] })).map((one) =>
+      String(one.detail.message),
+    )
+    expect(warned.join('\n')).toContain('waits on the owner on the desk alone')
+    await second.close()
+
+    // Another start asks the platform nothing, and the desk still has it.
+    const read = heardCalls()
+    const third = await opened()
+    await third.surfaces.add(platform)
+    await third.surfaces.settled()
+    expect(heardCalls()).toBe(read)
+    expect(third.surfaces.waiting('u_1')).toEqual(kept)
+
+    // Taken on while the platform still cannot be read: nothing starts, and it waits.
+    unreachable = 1
+    expect(await third.surfaces.answer('u_1', `ev-${at.thread}`, true)).toContain(
+      'Nothing was started: scripted could not be asked',
+    )
+    expect(third.surfaces.waiting('u_1')).toEqual(kept)
+    // Taken on once it can: the owner's turn on the thread it was asked in, with their words read again.
+    expect(await third.surfaces.answer('u_1', `ev-${at.thread}`, true)).toBeNull()
+    const [said] = await until('the owner’s turn', async () => {
+      const lines = await third.journal.read({ types: ['said'] })
+      return lines.length > 0 ? lines : null
+    })
+    expect(said?.detail.surface).toBe(`scripted:${at.place}/${at.thread}`)
+    expect(String(said?.detail.text)).toContain('> please fix the refund test')
+    expect(third.surfaces.waiting('u_1')).toEqual([])
+    await third.surfaces.settled()
+    await third.close()
+
+    // Answered, it is offered at no start again.
+    const fourth = await opened()
+    await fourth.surfaces.add(platform)
+    await fourth.surfaces.settled()
+    expect(fourth.surfaces.waiting('u_1')).toEqual([])
+    expect(heardCalls()).toBe(read + 2)
+  })
+
+  it('declines on the desk a proposal kept there, saying nothing on the platform it was never put on', async () => {
+    const home = tmp('tade-desk-proposals-')
+    const opened = async () => {
+      const s = await Server.open({
+        home,
+        socket: false,
+        journal: { batch: { events: 64, ms: 1 } },
+      })
+      open.push(s)
+      return s
+    }
+    const platform = new ScriptedIntegration()
+    Object.assign(platform, {
+      capabilities: { ...platform.capabilities, reread: true, tell: false },
+    })
+    const first = await opened()
+    await first.linkIdentity('u_1', 'scripted:P1')
+    await first.surfaces.add(platform)
+    platform.refuseNext('internal_error')
+    const at = platform.direct('deploy everything', 'P2')
+    await until(
+      'held',
+      async () => (await first.journal.read({ types: ['surface_held'] })).length === 1,
+    )
+    await first.close()
+    platform.heard = async () => {
+      throw new IntegrationUnreachable('scripted', 'this test says so')
+    }
+    const second = await opened()
+    await second.surfaces.add(platform)
+    await until('kept on the desk', () => second.surfaces.waiting('u_1').length === 1)
+    expect(await second.surfaces.answer('u_1', `ev-${at.thread}`, false)).toBeNull()
+    await second.surfaces.settled()
+    expect(second.surfaces.waiting('u_1')).toEqual([])
+    expect(platform.shown(at)).toEqual([])
+    expect(await second.journal.read({ types: ['said'] })).toEqual([])
+    await second.close()
+    const third = await opened()
+    await third.surfaces.add(platform)
+    await third.surfaces.settled()
+    expect(third.surfaces.waiting('u_1')).toEqual([])
   })
 
   it('refuses a malformed answer in words', async () => {
