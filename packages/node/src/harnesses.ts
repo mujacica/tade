@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { type BoxRoute, PLACEHOLDER } from '@tade/egress'
 import { ClaudeAdapter } from '@tade/harnesses-claude'
+import { CodexAdapter, toml } from '@tade/harnesses-codex'
 import type { RunId, WorkerAdapter } from '@tade/harnesses-core'
 import { PiAdapter } from '@tade/harnesses-pi'
 
@@ -21,7 +22,8 @@ import { PiAdapter } from '@tade/harnesses-pi'
 // which the box sees at the same path (`SandboxSpec.shared`): the adapter
 // writes the files its harness is launched with there and listens on its
 // channel's socket there, and the harness inside writes its own record there
-// — Claude Code its config folder and transcripts, pi its agent folder — so
+// — Claude Code its config folder and transcripts, Codex its home and threads,
+// pi its agent folder — so
 // the adapter on the node reads what it would read on the host, at the path
 // it would read it. Nothing the adapter writes is anywhere else, and nothing
 // of the node's environment reaches the harness (`env: {}`): a box's
@@ -83,6 +85,12 @@ export const claudeConfig = (folder: string) => join(folder, 'claude')
 
 /** pi's agent folder for a box (`PI_CODING_AGENT_DIR`): its model catalog and sessions. */
 export const piAgentDir = (folder: string) => join(folder, 'pi')
+
+/** Codex's home for a box (`CODEX_HOME`): its config, its sign-in and its threads. */
+export const codexHome = (folder: string) => join(folder, 'codex')
+
+/** The model provider a boxed Codex is told to use, by its name in `config.toml`. */
+const CODEX_PROVIDER = 'tade'
 
 export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
   'claude-code': {
@@ -181,6 +189,53 @@ export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
         args: ['--provider', 'openrouter'],
         onWarning: at.onWarning,
       }),
+  },
+  codex: {
+    routes: ['openai'],
+    why: 'Codex runs on an OpenAI key, through the proxy’s OpenAI route',
+    env: () => ({}),
+    // Codex's own configuration of where its model is (`config.toml`), in its
+    // home: a provider of its own at the proxy's OpenAI route, speaking the
+    // Responses API, whose key is read from `OPENAI_API_KEY` — the placeholder,
+    // which the proxy strips and replaces. A provider of its own rather than
+    // its built-in `openai`, which wants a sign-in in its home before it
+    // starts; and nothing it checks for itself — updates — has a route.
+    files: (_route, base) => ({
+      'codex/config.toml': [
+        `model_provider = ${toml(CODEX_PROVIDER)}`,
+        'check_for_update_on_startup = false',
+        '',
+        `[model_providers.${CODEX_PROVIDER}]`,
+        `name = ${toml('Tade')}`,
+        `base_url = ${toml(`${base}/openai/v1`)}`,
+        `env_key = ${toml('OPENAI_API_KEY')}`,
+        `wire_api = ${toml('responses')}`,
+        '',
+      ].join('\n'),
+    }),
+    adapter: (at) => {
+      const home = codexHome(at.folder)
+      mkdirSync(home, { recursive: true, mode: 0o700 })
+      return new CodexAdapter({
+        runDir: join(at.folder, 'run'),
+        socketDir: at.folder,
+        bin: at.bin ?? 'codex',
+        approvals: at.approvals,
+        env: {},
+        type: at.type,
+        onWarning: at.onWarning,
+        // Its home is the box's, under the shared folder, so its threads are
+        // where the adapter reads them. Its key is the proxy's placeholder,
+        // printed by a helper: the launch line drops a key handed in the
+        // environment (`INHERITED_KEYS`) and reads an account's own.
+        account: {
+          name: 'box',
+          dir: home,
+          kind: 'api-key' as const,
+          key: `printf %s ${PLACEHOLDER}`,
+        },
+      })
+    },
   },
 }
 

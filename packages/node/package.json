@@ -13,6 +13,7 @@
     "@tade/drivers-sandbox": "workspace:*",
     "@tade/egress": "workspace:*",
     "@tade/harnesses-claude": "workspace:*",
+    "@tade/harnesses-codex": "workspace:*",
     "@tade/harnesses-core": "workspace:*",
     "@tade/harnesses-pi": "workspace:*",
     "@tade/journal": "workspace:*",

@@ -924,6 +924,9 @@ importers:
       '@tade/harnesses-claude':
         specifier: workspace:*
         version: link:../harnesses/claude
+      '@tade/harnesses-codex':
+        specifier: workspace:*
+        version: link:../harnesses/codex
       '@tade/harnesses-core':
         specifier: workspace:*
         version: link:../harnesses/core

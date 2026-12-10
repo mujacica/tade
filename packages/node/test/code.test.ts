@@ -2,6 +2,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync 
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { HOOK_PATH, MCP_PATH, STATUSLINE_PATH } from '@tade/harnesses-claude/adapter'
+import {
+  HOOK_PATH as CODEX_HOOK_PATH,
+  MCP_PATH as CODEX_MCP_PATH,
+} from '@tade/harnesses-codex/adapter'
 import { COMPAT_PATH, EXTENSION_PATH, piBinary } from '@tade/harnesses-pi/adapter'
 import { describe, expect, it } from 'vitest'
 import { boxCode, isCheckout, isShown, TADE_ROOT } from '../src/code.ts'
@@ -12,8 +16,16 @@ import { boxCode, isCheckout, isShown, TADE_ROOT } from '../src/code.ts'
 // rather than as a hook that cannot load inside a box. Whether a box can see
 // anything else is `node.test.ts`'s, on gVisor.
 
-/** What runs inside a box: Claude Code's hook, status line and tool server, pi's extension. */
-const IN_BOX = [HOOK_PATH, STATUSLINE_PATH, MCP_PATH, EXTENSION_PATH, COMPAT_PATH]
+/** What runs inside a box: Claude Code's and Codex's hooks and tool servers, Claude Code's status line, pi's extension. */
+const IN_BOX = [
+  HOOK_PATH,
+  STATUSLINE_PATH,
+  MCP_PATH,
+  CODEX_HOOK_PATH,
+  CODEX_MCP_PATH,
+  EXTENSION_PATH,
+  COMPAT_PATH,
+]
 
 const IMPORTS =
   /(?:^|\n)\s*(?:import|export)\s[^'"]*?from\s+['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)|(?:^|\n)\s*import\s+['"]([^'"]+)['"]/g

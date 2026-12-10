@@ -6,8 +6,9 @@ import type { SharedFolder } from '@tade/sandboxes-core'
 // What of Tade's own code a box is shown, read-only and at the same path, so
 // the line a boxed agent's adapter writes runs there as it does here: Claude
 // Code's hook, status line and tool server (`harnesses-claude`'s `hook.mjs`,
-// `statusline.mjs`, `mcp.ts`), pi's extension (`harnesses-pi`'s `tade.ts`,
-// `compat.ts`) and pi itself.
+// `statusline.mjs`, `mcp.ts`), Codex's hook and tool server
+// (`harnesses-codex`'s `hook.mjs`, `mcp.ts`), pi's extension (`harnesses-pi`'s
+// `tade.ts`, `compat.ts`) and pi itself.
 //
 // **In a checkout, the packages those import and nothing else of the tree.**
 // There Tade's root is the whole repository — its `.git`, whatever somebody
@@ -31,7 +32,13 @@ import type { SharedFolder } from '@tade/sandboxes-core'
 export const TADE_ROOT = resolve(import.meta.dirname, '../../..')
 
 /** Tade's packages whose code runs inside a box. */
-export const IN_BOX = ['core', 'harnesses/core', 'harnesses/claude', 'harnesses/pi'] as const
+export const IN_BOX = [
+  'core',
+  'harnesses/core',
+  'harnesses/claude',
+  'harnesses/codex',
+  'harnesses/pi',
+] as const
 
 /** The `node_modules` pi was installed in, or null where it was not. */
 function piModules(): string | null {
