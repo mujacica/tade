@@ -811,13 +811,13 @@ describe('the Away page', () => {
 })
 
 describe('the Intake page', () => {
-  it('says what reaches it: a clock everywhere, and a webhook where there is a public name', () => {
+  it('says what reaches it: a Tade Server, on a clock, and a webhook to the server', () => {
     // Held because "with no listener and no inbound port" outlived the
-    // doorbell: on a machine with a public name a signed delivery from a source
-    // rings its door, so the page that turns intake on must say so.
+    // doorbell: a signed delivery to a Tade Server rings its door, so the page
+    // that turns intake on must say so — and that it is the server's.
     const about = settingsOf(config()).find((group) => group.id === 'intake')?.about ?? ''
     expect(about).toContain('on a clock')
-    expect(about).toContain('public name')
+    expect(about).toContain('Tade Server')
     expect(about).toContain('webhook')
     expect(about).not.toMatch(/no listener|no inbound port/)
   })

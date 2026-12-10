@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import {
   defaultConfigPath,
   extensionsRoot,
+  intakeGrantedHere,
   isReady,
   keptByService,
   loadConfig,
@@ -209,6 +210,10 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
       warn = async (message) => {
         await client.log.append({ type: 'warning', detail: { message } }).catch(() => {})
       }
+      // Intake is a Tade Server's: grants in this machine's config are said
+      // once per open to be read only there (`server-tade.ts` opens no window).
+      const granted = intakeGrantedHere(cfg.config.surfaces.intake)
+      if (granted) void warn(granted)
 
       // Everything the journal says, for whoever is watching Tade itself.
       const stopReporting = reportJournal(report, client)

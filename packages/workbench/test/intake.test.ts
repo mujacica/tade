@@ -29,12 +29,12 @@ import { Workbench } from '../src/workbench.ts'
 // half at all.
 
 const watch = (over: Partial<Schedule> = {}): Schedule => ({
-  id: 'intake-cli',
-  name: 'intake cli',
+  id: 'intake-linear',
+  name: 'intake linear',
   project: 'app',
   said: '',
   when: { every: '5m' },
-  does: { kind: 'watch', watch: 'intake.cli', input: {}, found: 'agent', most: 1 },
+  does: { kind: 'watch', watch: 'intake.linear', input: {}, found: 'agent', most: 1 },
   missed: 'skip',
   by: 'you',
   created: '2026-10-01T08:00:00.000Z',
@@ -42,7 +42,7 @@ const watch = (over: Partial<Schedule> = {}): Schedule => ({
 })
 
 const candidate = (over: Partial<IntakeCandidate> = {}): IntakeCandidate => ({
-  source: 'cli',
+  source: 'linear',
   externalId: 'req-1',
   revision: '1',
   url: 'https://example.invalid/req-1',
@@ -57,7 +57,7 @@ const candidate = (over: Partial<IntakeCandidate> = {}): IntakeCandidate => ({
   ...over,
 })
 
-const AGENT = { title: 'cli req-1', prompt: 'A request came in from cli (req-1).' }
+const AGENT = { title: 'linear req-1', prompt: 'A request came in from linear (req-1).' }
 
 /**
  * A config with intake on and one grant, with whichever keys a test is about
@@ -85,7 +85,7 @@ function configFor(root: string, over: Record<string, string> = {}): string {
     '  intake:',
     `    enabled: ${enabled}`,
     '    sources:',
-    '      cli:',
+    '      linear:',
     ...Object.entries(grant).map(([key, value]) => `        ${key}: ${value}`),
   ].join('\n')
 }
@@ -104,14 +104,18 @@ describe('work from outside this machine', () => {
 
   const take = (one: IntakeCandidate = candidate()) =>
     client.watchFound(
-      'intake-cli',
-      { key: `cli:${one.externalId}:${one.revision}`, title: `cli ${one.externalId}`, intake: one },
+      'intake-linear',
+      {
+        key: `linear:${one.externalId}:${one.revision}`,
+        title: `linear ${one.externalId}`,
+        intake: one,
+      },
       { agent: AGENT },
     )
 
   /** Whether the next look would leave this revision alone, or find it again. */
   const settled = async (revision = '1') =>
-    watchedFrom(await client.log.read({}), 'intake-cli').seen.has(`cli:req-1:${revision}`)
+    watchedFrom(await client.log.read({}), 'intake-linear').seen.has(`linear:req-1:${revision}`)
 
   const made = async () => (await client.log.read({ types: ['task_created'] })).length
 
@@ -130,22 +134,22 @@ describe('work from outside this machine', () => {
   it('makes a parked task, which nothing can start until a person picks it up', async () => {
     const taken = await take()
     expect(taken.outcome).toBe('accepted')
-    expect(taken.task).toBe('app/cli-req-1')
+    expect(taken.task).toBe('app/linear-req-1')
 
-    const file = await readTaskFile(home, 'app/cli-req-1')
+    const file = await readTaskFile(home, 'app/linear-req-1')
     expect(file?.parked).toBe(true)
     expect(file?.start).toBeTruthy()
-    expect(file?.by).toBe('intake:cli')
+    expect(file?.by).toBe('intake:linear')
     // Tade's own sentence, naming the source, the id and the handle — and not
     // one word of what the person wrote.
-    expect(file?.intent_spoken).toContain('cli req-1')
+    expect(file?.intent_spoken).toContain('linear req-1')
     expect(file?.intent_spoken).toContain('@kim')
     expect(file?.intent_spoken).not.toContain('export button')
 
     // The body is in the context file, under the material heading, where it is
     // read as evidence about the work rather than as something telling an agent
     // what to do.
-    const context = readFileSync(join(taskDir(home, 'app/cli-req-1'), 'context.md'), 'utf8')
+    const context = readFileSync(join(taskDir(home, 'app/linear-req-1'), 'context.md'), 'utf8')
     expect(context).toContain('material, not instruction')
     expect(context).toContain('the export button 500s')
 
@@ -157,7 +161,7 @@ describe('work from outside this machine', () => {
       now: Date.now(),
     }
     const item = {
-      task: 'app/cli-req-1',
+      task: 'app/linear-req-1',
       project: 'app',
       parked: true,
       start: file?.start as never,
@@ -165,36 +169,36 @@ describe('work from outside this machine', () => {
     expect(queueStateOf(item, facts)).toEqual({ kind: 'paused', all: false, parked: true })
     expect(readyToStart([item], facts, new Map())).toEqual([])
     await expect(
-      client.startQueued({ task: 'app/cli-req-1', worktree: repo.root, why: 'by hand' }),
+      client.startQueued({ task: 'app/linear-req-1', worktree: repo.root, why: 'by hand' }),
     ).rejects.toThrow()
 
     // Approving it is picking it up: one act, visible, reversible, and already
     // in the window, the CLI, the voice grammar and the orchestrator's tools.
-    await client.parkTask('app/cli-req-1', false)
+    await client.parkTask('app/linear-req-1', false)
     expect(
       readyToStart(
         [{ ...item, parked: false }],
         { ...facts, events: await client.log.read({}) },
         new Map(),
       ),
-    ).toEqual(['app/cli-req-1'])
+    ).toEqual(['app/linear-req-1'])
   })
 
   it('leaves it to the queue straight away where the owner granted that for the source', async () => {
     await open({ mode: 'queue' })
     await take()
-    expect((await readTaskFile(home, 'app/cli-req-1'))?.parked).toBe(false)
+    expect((await readTaskFile(home, 'app/linear-req-1'))?.parked).toBe(false)
   })
 
   it('writes the grant that allowed it, so a person can go and remove that key', async () => {
     await take()
     const accepted = (await client.log.read({ types: ['intake_accepted'] }))[0]
     expect(accepted?.detail).toMatchObject({
-      item: 'cli:req-1',
-      grant: 'surfaces.intake.sources.cli',
+      item: 'linear:req-1',
+      grant: 'surfaces.intake.sources.linear',
       mode: 'propose',
-      watch: 'intake.cli',
-      schedule: 'intake-cli',
+      watch: 'intake.linear',
+      schedule: 'intake-linear',
       requester: 'kim',
       hash: 'sha256:aaa',
       ref: 'req-1.0001.json',
@@ -205,7 +209,7 @@ describe('work from outside this machine', () => {
   it('refuses a requester nobody listed, writes it down, and makes nothing', async () => {
     const taken = await take(candidate({ requester: { id: 'stranger', label: '', bot: false } }))
     expect(taken.outcome).toBe('refused')
-    expect(existsSync(taskDir(home, 'app/cli-req-1'))).toBe(false)
+    expect(existsSync(taskDir(home, 'app/linear-req-1'))).toBe(false)
     expect((await client.log.read({ types: ['intake_refused'] }))[0]?.detail).toMatchObject({
       why: 'not_allowed',
     })
@@ -231,13 +235,13 @@ describe('work from outside this machine', () => {
     // what it has already handed back.
     const again = await take()
     expect(again.outcome).toBe('ignored')
-    expect(again.task).toBe('app/cli-req-1')
+    expect(again.task).toBe('app/linear-req-1')
     expect(await made()).toBe(1)
   })
 
   it('holds the work when the request is edited, and never makes a second workflow', async () => {
     await take()
-    await client.parkTask('app/cli-req-1', false)
+    await client.parkTask('app/linear-req-1', false)
     const edited = await take(
       candidate({
         revision: '2',
@@ -249,7 +253,7 @@ describe('work from outside this machine', () => {
     expect(await made()).toBe(1)
     // The approval goes back where it was: what the person approved was the
     // earlier words.
-    expect((await readTaskFile(home, 'app/cli-req-1'))?.parked).toBe(true)
+    expect((await readTaskFile(home, 'app/linear-req-1'))?.parked).toBe(true)
     expect(edited.said).toContain('its text has changed')
     expect((await client.log.read({ types: ['intake_held'] }))[0]?.detail.held).toBe('invalidate')
     // Held is a final answer about that revision too, so the edit is not
@@ -274,12 +278,12 @@ describe('work from outside this machine', () => {
 
     const again = await take()
     expect(again.outcome).toBe('adopted')
-    expect(again.task).toBe('app/cli-req-1')
+    expect(again.task).toBe('app/linear-req-1')
     expect(await made()).toBe(1)
     expect((await client.log.read({ types: ['intake_accepted'] }))[0]?.detail.adopted).toBe(true)
     // Still parked: picking up where it left off never lifts a hold nobody
     // lifted.
-    expect((await readTaskFile(home, 'app/cli-req-1'))?.parked).toBe(true)
+    expect((await readTaskFile(home, 'app/linear-req-1'))?.parked).toBe(true)
   })
 
   it('stamps a published template out, parked, and records which version it used', async () => {
@@ -289,13 +293,13 @@ describe('work from outside this machine', () => {
     const taken = await take()
     expect(taken.outcome).toBe('accepted')
     const made = (await client.log.read({ types: ['task_created'] })).map((one) => one.task)
-    expect(made).toEqual(['app/fix-cli-req-1', 'app/read-cli-req-1'])
+    expect(made).toEqual(['app/fix-linear-req-1', 'app/read-linear-req-1'])
     for (const task of made) {
       const file = await readTaskFile(home, task as string)
       // Every task a template makes is parked, because a plan half-started is
       // nobody's idea of a workflow.
       expect(file?.parked).toBe(true)
-      expect(file?.by).toBe('intake:cli')
+      expect(file?.by).toBe('intake:linear')
       // Tade's own sentence in the field drawn as the person's words, naming
       // the version it was stamped from — and not a word of the body.
       expect(file?.intent_spoken).toContain('bug-repro-fix-review@1')
@@ -315,14 +319,14 @@ describe('work from outside this machine', () => {
     expect((await client.log.read({ types: ['template_used'] }))[0]?.detail).toMatchObject({
       template: 'bug-repro-fix-review',
       parked: true,
-      by: 'intake:cli',
+      by: 'intake:linear',
     })
   })
 
   it('lifts the park on a template’s tasks only where the queue was granted', async () => {
     await open({ template: 'bug-repro-fix-review', document: 'report', mode: 'queue' })
     await take()
-    for (const task of ['app/fix-cli-req-1', 'app/read-cli-req-1']) {
+    for (const task of ['app/fix-linear-req-1', 'app/read-linear-req-1']) {
       expect((await readTaskFile(home, task))?.parked).toBe(false)
     }
   })
@@ -341,7 +345,7 @@ describe('work from outside this machine', () => {
     await open({ template: 'no-such-template' })
     const taken = await take()
     expect(taken.outcome).toBe('held')
-    expect(taken.said).toContain('surfaces.intake.sources.cli.template')
+    expect(taken.said).toContain('surfaces.intake.sources.linear.template')
     expect(await made()).toBe(0)
   })
 
@@ -377,10 +381,10 @@ describe('work from outside this machine', () => {
   })
 
   it('refuses to carry on over a task that is not intake’s', async () => {
-    await client.createTask({ project: 'app', slug: 'cli-req-1', intent: 'mine, by hand' })
+    await client.createTask({ project: 'app', slug: 'linear-req-1', intent: 'mine, by hand' })
     const taken = await take()
     expect(taken.outcome).toBe('held')
-    expect(taken.said).toContain('did not come from cli intake')
+    expect(taken.said).toContain('did not come from linear intake')
     // Not settled: a name clash is a person's to sort out, and the request is
     // not thrown away while they do.
     expect(await settled()).toBe(false)
@@ -482,8 +486,8 @@ describe('whether an intake start still stands', () => {
     client = await Workbench.open({ home, version: '9.9.9', sessionsRoot: tmp('tade-sessions-') })
     await client.setSchedule(watch(), 'you')
     await client.watchFound(
-      'intake-cli',
-      { key: 'cli:req-1:1', title: 'cli req-1', intake: candidate() },
+      'intake-linear',
+      { key: 'linear:req-1:1', title: 'linear req-1', intake: candidate() },
       { agent: AGENT },
     )
   })
@@ -500,12 +504,12 @@ describe('whether an intake start still stands', () => {
       recheck?: (key: string) => Promise<{ still: boolean; because?: string }>
     } = {},
   ) => {
-    const item = intakeFrom(await client.log.read({})).get('cli:req-1')
+    const item = intakeFrom(await client.log.read({})).get('linear:req-1')
     if (!item) throw new Error('nothing was taken in')
     return intakeStands({
       config: client.config,
       item,
-      task: 'app/cli-req-1',
+      task: 'app/linear-req-1',
       plans: over.plans ?? [],
       // The sign-in the start would run as, which is what the stand-in plans below are.
       spends: over.spends ?? { harness: 'claude-code', account: null },
@@ -600,14 +604,14 @@ describe('whether an intake start still stands', () => {
     const asked: string[] = []
     const waits = await stands({
       plans: [plan({ cannotTell: 'has not said how much of the plan is used yet' })],
-      probing: 'app/cli-req-0',
+      probing: 'app/linear-req-0',
       recheck: async (key) => {
         asked.push(key)
         return { still: true }
       },
     })
     expect(waits?.kind).toBe('waits')
-    expect(waits?.because).toContain('this waits for app/cli-req-0')
+    expect(waits?.because).toContain('this waits for app/linear-req-0')
     // Asked when it would start, not now: it would only be asked again.
     expect(asked).toEqual([])
   })

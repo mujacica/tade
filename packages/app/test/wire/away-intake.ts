@@ -11,7 +11,7 @@ import type { Machine } from './away-harness.ts'
 /** The window's own intake block, where a test asks for one. */
 export const INTAKE = {
   enabled: true,
-  sources: { cli: { accept: true, projects: ['app'], from: ['kim'] } },
+  sources: { linear: { accept: true, projects: ['app'], from: ['kim'] } },
 }
 
 /** The home's own `config.yaml`, which is what the workbench reads. */
@@ -23,7 +23,7 @@ export function homeConfig(root: string, intake: boolean): string {
       '  intake:',
       '    enabled: true',
       '    sources:',
-      '      cli:',
+      '      linear:',
       '        accept: true',
       '        projects: [app]',
       '        from: [kim]',
@@ -45,12 +45,12 @@ export async function delivered(
 ): Promise<string> {
   await one.client.setSchedule(
     {
-      id: 'intake-cli',
-      name: 'intake cli',
+      id: 'intake-linear',
+      name: 'intake linear',
       project: 'app',
       said: '',
       when: { every: '5m' },
-      does: { kind: 'watch', watch: 'intake.cli', input: {}, found: 'agent', most: 1 },
+      does: { kind: 'watch', watch: 'intake.linear', input: {}, found: 'agent', most: 1 },
       missed: 'skip',
       by: 'you',
       created: '2026-10-01T08:00:00.000Z',
@@ -59,12 +59,12 @@ export async function delivered(
   )
   const revision = over.revision ?? '1'
   const taken = await one.client.watchFound(
-    'intake-cli',
+    'intake-linear',
     {
-      key: `cli:req-1:${revision}`,
-      title: 'cli req-1',
+      key: `linear:req-1:${revision}`,
+      title: 'linear req-1',
       intake: {
-        source: 'cli',
+        source: 'linear',
         externalId: 'req-1',
         revision,
         url: 'https://example.invalid/req-1',
@@ -78,7 +78,7 @@ export async function delivered(
         correlation: `req-1-${revision}`,
       },
     },
-    { agent: { title: 'cli req-1', prompt: 'A request came in from cli (req-1).' } },
+    { agent: { title: 'linear req-1', prompt: 'A request came in from linear (req-1).' } },
   )
   const task = taken.task ?? ''
   if (task === '') throw new Error(`that delivery made nothing: ${taken.outcome}`)

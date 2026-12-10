@@ -118,42 +118,40 @@ describe('the Intake page, which is one source at a time', () => {
 
   it('offers every source as a tab, in the order the sources are declared', () => {
     expect(scopesOf(INTAKE, groups)).toEqual([
-      { id: 'cli', title: 'Local door' },
       { id: 'github', title: 'GitHub' },
-      { id: 'slack', title: 'Slack' },
       { id: 'linear', title: 'Linear' },
     ])
     const drawn = drawnAt(INTAKE, {}, panelFor(INTAKE, { scope: 'github' }))
     const ids = drawn.hits
       .map((hit) => (hit.target.kind === 'control' ? hit.target.id : ''))
       .filter((id) => id.startsWith('scope:'))
-    expect([...new Set(ids)]).toEqual(['scope:cli', 'scope:github', 'scope:slack', 'scope:linear'])
+    expect([...new Set(ids)]).toEqual(['scope:github', 'scope:linear'])
     // Led by the word for where work comes from, and every tab its title.
     const said = plainRows(drawn).join('\n')
-    expect(said).toMatch(/from +.*Local door.*GitHub.*Slack.*Linear/)
+    expect(said).toMatch(/from +.*GitHub.*Linear/)
   })
 
   it('shows one source’s own rows, under the surface’s own switch', () => {
-    const shown = visibleSettings(settingsPanel(INTAKE, '', 'slack'), groups).map(
+    const shown = visibleSettings(settingsPanel(INTAKE, '', 'linear'), groups).map(
       (setting) => setting.path,
     )
     expect(shown).toEqual([
       // On every source's page, because every source is behind it.
       'surfaces.intake.enabled',
-      'surfaces.intake.sources.slack.accept',
-      'surfaces.intake.sources.slack.projects',
-      'surfaces.intake.sources.slack.from',
-      'surfaces.intake.sources.slack.mode',
-      'surfaces.intake.sources.slack.template',
-      'surfaces.intake.sources.slack.document',
-      'surfaces.intake.sources.slack.reply',
-      'surfaces.intake.sources.slack.names',
+      'surfaces.intake.sources.linear.accept',
+      'surfaces.intake.sources.linear.projects',
+      'surfaces.intake.sources.linear.from',
+      'surfaces.intake.sources.linear.mode',
+      'surfaces.intake.sources.linear.template',
+      'surfaces.intake.sources.linear.document',
+      'surfaces.intake.sources.linear.reply',
+      'surfaces.intake.sources.linear.names',
     ])
     // Nobody chose, so the first; and one that is not a source is the first too.
     expect(visibleSettings(settingsPanel(INTAKE), groups)[1]?.path).toBe(
-      'surfaces.intake.sources.cli.accept',
+      'surfaces.intake.sources.github.accept',
     )
-    expect(scopeHere('jira', INTAKE, groups)).toBe('cli')
+    expect(scopeHere('jira', INTAKE, groups)).toBe('github')
   })
 
   it('names each setting and never the source, which the selector says once', () => {
@@ -165,7 +163,7 @@ describe('the Intake page, which is one source at a time', () => {
     // A search crosses sources, so there each row says whose it is.
     const found = plainRows(drawnAt(INTAKE, {}, panelFor(INTAKE, { search: 'whose requests' })))
     expect(found.join('\n')).toContain('github — Whose requests count')
-    expect(found.join('\n')).toContain('slack — Whose requests count')
+    expect(found.join('\n')).toContain('linear — Whose requests count')
   })
 
   it('walks the sources with the keyboard and the pointer, as Projects does', () => {
@@ -173,12 +171,13 @@ describe('the Intake page, which is one source at a time', () => {
       .panel as SettingsPanel
     expect(up.focus).toBe('scopes')
     const right = panelKey(up, 'right', '', inputs).panel as SettingsPanel
-    expect(right.scope).toBe('github')
-    const left = panelKey(up, 'left', '', inputs).panel as SettingsPanel
-    expect(left.scope).toBe('linear')
-    const clicked = panelClick(panelFor(INTAKE, { row: 4 }), 'scope:slack', inputs)
+    expect(right.scope).toBe('linear')
+    expect((panelKey(right, 'right', '', inputs).panel as SettingsPanel).scope).toBe('github')
+    const left = panelKey(right, 'left', '', inputs).panel as SettingsPanel
+    expect(left.scope).toBe('github')
+    const clicked = panelClick(panelFor(INTAKE, { row: 4 }), 'scope:linear', inputs)
       .panel as SettingsPanel
-    expect(clicked).toMatchObject({ scope: 'slack', row: 0, focus: 'scopes' })
+    expect(clicked).toMatchObject({ scope: 'linear', row: 0, focus: 'scopes' })
     // Another page is another list, so it opens on its own first.
     const away = panelClick(clicked, `category:${PROJECTS}`, inputs).panel as SettingsPanel
     expect(away.scope).toBe('')

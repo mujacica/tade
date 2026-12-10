@@ -185,14 +185,14 @@ describe('a watch’s doorbell, folded', () => {
 })
 
 describe('what deliveries named for a look, folded', () => {
-  // A Slack mention inside a thread, which no poll of the channel can see: a
+  // A Sentry issue Seer finished with, which no poll of issues can see: a
   // delivery names it (`HookRung.item`), its next look is handed it, and a look
   // that read it to the end lets go of it — so a window closed before a look
   // could read one hands it to the first look after it opens.
   const mention = (minutes: number, item: string, woke = ['mentions']) =>
-    line('hook_rung', minutes, { source: 'slack', delivery: 'd', verified: true, woke, item })
-  const A = '1727445000.000200/1727442000.000100'
-  const B = '1727445100.000300/1727442000.000100'
+    line('hook_rung', minutes, { source: 'sentry', delivery: 'd', verified: true, woke, item })
+  const A = '1170820242'
+  const B = '1170820243'
 
   it('hands every look what was named until one says it read it', () => {
     const fold = folded([
@@ -217,12 +217,10 @@ describe('what deliveries named for a look, folded', () => {
   })
 
   it('is held for the schedules it woke and no other, and only so many', () => {
-    const lines = Array.from({ length: OWED + 4 }, (_, n) =>
-      mention(n, `${1727445000 + n}.000100/1727442000.000100`),
-    )
+    const lines = Array.from({ length: OWED + 4 }, (_, n) => mention(n, `${1727445000 + n}`))
     const rang = folded([...lines, mention(99, A, ['other'])]).watchedOf('mentions').rang
     expect(rang).toHaveLength(OWED)
-    expect(rang?.[0]).toBe(`${1727445000 + 4}.000100/1727442000.000100`)
+    expect(rang?.[0]).toBe(`${1727445000 + 4}`)
     expect(rang).not.toContain(A)
   })
 })

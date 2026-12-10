@@ -43,11 +43,16 @@ describe('the connect pages, from Settings › Intake', () => {
     await until('the settings', () => screen().some((row) => row.includes('Intake')))
     const category = find('Intake')
     click(category.col + 1, category.row)
-    await until('the sources', () => screen().some((row) => row.includes('Local door')))
+    await until('the sources', () => screen().some((row) => row.includes('Linear')))
     // The first source is the one the page opens on; pressing its tab again is a press like any other.
     const tab = find(title)
     click(tab.col + 1, tab.row)
-    await until(`${title}'s page`, () => screen().some((row) => row.includes('Accept requests')))
+    await until(
+      `${title}'s page`,
+      () =>
+        screen().some((row) => row.includes(`[ ${title} ]`)) &&
+        screen().some((row) => row.includes('Accept requests')),
+    )
   }
 
   it('says this machine’s own address on a source it connects, and Open hands it over', async () => {
@@ -78,8 +83,8 @@ describe('the connect pages, from Settings › Intake', () => {
     expect(screen().some((row) => row.includes(start))).toBe(true)
   })
 
-  it('draws nothing to connect on the local door', async () => {
-    await onSource({ enabled: true, port: await freePort() }, 'Local door')
+  it('draws nothing to connect on a source Tade Server connects', async () => {
+    await onSource({ enabled: true, port: await freePort() }, 'Linear')
     expect(screen().some((row) => row.includes('Connect '))).toBe(false)
   })
 })

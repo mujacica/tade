@@ -196,6 +196,30 @@ projects:
     expect('settings' in r.config.surfaces.web).toBe(false)
   })
 
+  it('ignores the local door’s and Slack’s intake grants, and says a Tade Server’s sources are what is left', () => {
+    // Both were sources once: a config that still grants them keeps loading,
+    // with the grants it can still honour, and says so.
+    const r = parseConfig(
+      [
+        'surfaces:',
+        '  intake:',
+        '    enabled: true',
+        '    sources:',
+        '      cli: { accept: true, from: [kim] }',
+        '      slack: { accept: true, from: [U1] }',
+        '      github: { accept: true, from: [kim] }',
+        '',
+      ].join('\n'),
+    )
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.warnings.join('\n')).toContain('surfaces.intake.sources.cli is ignored')
+    expect(r.warnings.join('\n')).toContain('surfaces.intake.sources.slack is ignored')
+    expect(r.warnings.join('\n')).toContain('a Tade Server’s')
+    expect(Object.keys(r.config.surfaces.intake.sources)).toEqual(['github', 'linear'])
+    expect(r.config.surfaces.intake.sources.github.from).toEqual(['kim'])
+  })
+
   it('ignores a remote called here and says so, rather than refusing the file', () => {
     // `here` is what `projects.<name>.watches` calls this machine, so a remote
     // by that name would make the setting name two. `tade remote add` refuses

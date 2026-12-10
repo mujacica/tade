@@ -64,7 +64,7 @@ export type IntakeSaying = (typeof INTAKE_SAYINGS)[number]
 
 /**
  * How a source is answered: `statuses`, the seven words of where a request
- * stands (the local door, Slack, Linear), or `answers`, the four things a
+ * stands (Linear's), or `answers`, the four things a
  * server's GitHub App says on the issue a `/tade` was written on — that it was
  * **taken on**, its **review** when one opens, and that it **finished** or was
  * **declined** (`declined`: a person here said no to a request the grant
@@ -76,9 +76,7 @@ export type IntakeSaying = (typeof INTAKE_SAYINGS)[number]
  * (`replies` on its offer). Holding it complete is tsc's job.
  */
 export const INTAKE_ANSWERED: Readonly<Record<IntakeSource, 'statuses' | 'answers'>> = {
-  cli: 'statuses',
   github: 'answers',
-  slack: 'statuses',
   linear: 'statuses',
 }
 

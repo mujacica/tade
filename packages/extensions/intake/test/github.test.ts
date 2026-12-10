@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import {
-  INTAKE_SETUP,
   type IntakeCandidate,
   type IntakeGrantRead,
   intakeAgain,
@@ -16,7 +15,6 @@ import {
   intakePrompt,
   intakeSuffix,
   intakeSummary,
-  intakeUnfinished,
   mustBeTold,
   newerRevision,
   watchesToOffer,
@@ -372,10 +370,6 @@ describe('what a look cannot do', () => {
     expect(choice?.state).toBe('cannot')
     expect(choice?.ticked).toBe(false)
     expect(choice?.costs).toBe(mustBeTold(['label']))
-    // And the local door, which needs nothing, is still offered.
-    expect(watchesToOffer(loaded.watches()).find((one) => one.id === 'intake.cli')?.state).toBe(
-      'offered',
-    )
   })
 
   it('says a project with no GitHub repository has none, rather than reading somebody else’s', async () => {
@@ -659,18 +653,5 @@ describe('revisions, and the setup a person reads', () => {
     // honest.
     expect(newerRevision('github', '2026-1-2T00:00:00Z', '2026-01-03T00:00:00Z')).toBeNull()
     expect(newerRevision('github', 'whenever', '2026-09-19T08:00:00Z')).toBeNull()
-  })
-
-  it('says what turning it on takes, and only while somebody has not finished', () => {
-    const steps = INTAKE_SETUP.github
-    expect(steps.length).toBeGreaterThan(0)
-    expect(steps.join(' ')).toContain('surfaces.intake.sources.github.from')
-    // The sample mapping: the one template Tade ships, and which of its
-    // documents the request body goes in.
-    expect(steps.join(' ')).toContain('bug-repro-fix-review')
-    expect(steps.join(' ')).toContain('document: report')
-    expect(intakeUnfinished(grant())).toBeNull()
-    expect(intakeUnfinished(grant({ from: [] }))).toBe('nobody is on its list')
-    expect(intakeUnfinished(grant({ on: false }))).toContain('enabled is off')
   })
 })

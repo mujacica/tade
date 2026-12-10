@@ -235,7 +235,6 @@ const ALLOWED: Record<string, number> = {
   'packages/extensions/deps/src/manifests.ts': 2,
   'packages/extensions/deps/src/registries.ts': 1,
   'packages/extensions/deps/src/updates.ts': 4,
-  'packages/extensions/intake/src/spool.ts': 3,
   'packages/extensions/jev/src/changes.ts': 2,
   'packages/extensions/jev/src/record.ts': 1,
   'packages/extensions/jev/src/replay.ts': 3,

@@ -1,5 +1,12 @@
 import type { App } from '@tade/app/app'
-import { defaultConfigPath, keptByService, loadConfig, tadeHome, type Unclosed } from '@tade/core'
+import {
+  defaultConfigPath,
+  intakeGrantedHere,
+  keptByService,
+  loadConfig,
+  tadeHome,
+  type Unclosed,
+} from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import {
   brokerFor,
@@ -148,6 +155,10 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
           .catch((writing: unknown) => io.err(`${message} (not in the journal: ${why(writing)})`))
       }
       const stopReporting = reportJournal(report, client)
+      // Intake is a Tade Server's, which `tade serve` is not: grants in this
+      // config are said once per open to be read only there.
+      const granted = intakeGrantedHere(cfg.config.surfaces.intake)
+      if (granted) void warn(granted)
       const notify = notifier(told, (message) => {
         io.err(message)
         void warn(message)

@@ -105,7 +105,7 @@ function one(row: InboxRow, facts: IntakeFacts, body: IntakeBody | null): Intake
     run: row.tasks.map((task) => facts.efforts.get(task) ?? '').find((name) => name !== '') ?? '',
     at: row.at,
     // Nothing here offers approving: only a person at the machine approves a
-    // request (the window's Intake panel, `tade intake approve`). Where one
+    // request (`approveIntake`). Where one
     // stands is said out of `because` by another machine's window, whose Intake
     // panel draws this row (`machine-there.ts`); a page only counts the
     // waiting ones.

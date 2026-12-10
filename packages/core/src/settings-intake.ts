@@ -9,7 +9,6 @@ import {
   PROPOSE_IS_THE_TYPING,
 } from './intake.ts'
 import { INTAKE_REPLY_CAP, INTAKE_SAYINGS, NEVER_REPLIED_TO } from './intake-outbox.ts'
-import { INTAKE_NO_REALTIME } from './intake-setup.ts'
 import type { Setting, SettingGroup } from './settings.ts'
 
 // Intake's controls, as a person changes them.
@@ -158,7 +157,7 @@ export function intakeGroup(config: Config): SettingGroup {
       scopes: INTAKE_SOURCES.map((source) => ({ id: source, title: INTAKE_SOURCE_TITLES[source] })),
       none: '',
     },
-    about: `Work that arrives from outside this machine — a ticket somebody filed, a message in a channel, a line typed at the local door — read on a clock like every other watch, everywhere; and where this machine has a public name, a signed webhook from the source rings its door there too, which only makes that watch look now. Off by default, and every source is a separate act. ${INTAKE_NO_REALTIME} ${INTAKE_IS_SOMEBODY_ELSE}`,
+    about: `Work that arrives from outside, read by a Tade Server — an issue somebody labelled, a /tade command on GitHub, a labelled issue in Linear — on a clock like every other watch; a signed webhook to the server only makes that watch look now. Off by default, and every source is a separate act. A Linear agent is the server's Linear integration, not a source, and Jira is not supported. ${INTAKE_IS_SOMEBODY_ELSE}`,
     keywords: [
       'intake',
       'inbox',
@@ -167,7 +166,6 @@ export function intakeGroup(config: Config): SettingGroup {
       'request',
       'github',
       'linear',
-      'slack',
       // Here so that somebody who types the name of a tracker Tade does not
       // support finds the group whose heading says so, rather than nothing.
       'jira',

@@ -1,16 +1,7 @@
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  ConfigSchema,
-  draftYaml,
-  type InboxRow,
-  type Schedule,
-  type TadeEvent,
-  type Template,
-  templateDirs,
-  watchedFrom,
-} from '@tade/core'
+import { ConfigSchema, type InboxRow, type Schedule, type TadeEvent, watchedFrom } from '@tade/core'
 import type { WatchOffer } from '@tade/extensions-core'
 import { describe, expect, it } from 'vitest'
 import {
@@ -109,16 +100,11 @@ describe('the doors, folded out of the config, the watches and the journal', () 
       schedules: [],
       watches: null,
     })
-    expect(doors.map((one) => one.source)).toEqual(['cli', 'github', 'slack', 'linear'])
-    // And each says *its own* reason: the three nobody granted are `ungranted`
+    expect(doors.map((one) => one.source)).toEqual(['github', 'linear'])
+    // And each says *its own* reason: the one nobody granted is `ungranted`
     // and the one that is granted with nothing looking is `unwatched`. One word
-    // over all four would be the silence this collection exists to break.
-    expect(doors.map((one) => one.state)).toEqual([
-      'ungranted',
-      'unwatched',
-      'ungranted',
-      'ungranted',
-    ])
+    // over both would be the silence this collection exists to break.
+    expect(doors.map((one) => one.state)).toEqual(['unwatched', 'ungranted'])
   })
 
   it('finds the watch by what it declares, never by matching a name', () => {
@@ -194,20 +180,20 @@ describe('the titles a watch found', () => {
 describe('the request bodies', () => {
   const row = (over: Partial<InboxRow> = {}): InboxRow =>
     ({
-      item: 'cli:one',
-      source: 'cli',
+      item: 'linear:one',
+      source: 'linear',
       externalId: 'one',
       requester: 'me',
       project: 'sentry',
-      grant: 'surfaces.intake.sources.cli',
+      grant: 'surfaces.intake.sources.linear',
       template: null,
       revision: 'r1',
       taken: 'r1',
       hash: 'sha256:aaa',
-      ref: 'spool/one',
+      ref: 'ENG-1',
       url: '',
-      watch: 'intake.cli',
-      schedule: 'cli-spool',
+      watch: 'intake.linear',
+      schedule: 'linear-issues',
       mode: 'propose',
       tasks: [],
       work: [],
@@ -227,8 +213,8 @@ describe('the request bodies', () => {
     const bodies = new Bodies()
     await bodies.fill(home, [row()])
     const held = bodies.byItem([row()])
-    expect(held.get('cli:one')?.body).toBeNull()
-    expect(held.get('cli:one')?.problem).toContain('keeps no copy of a request')
+    expect(held.get('linear:one')?.body).toBeNull()
+    expect(held.get('linear:one')?.problem).toContain('keeps no copy of a request')
   })
 
   it('keeps the whole of an error reading a request, however long', async () => {
@@ -244,7 +230,7 @@ describe('the request bodies', () => {
     }) as InboxRow
     const bodies = new Bodies()
     await bodies.fill(home, [threw])
-    const held = bodies.byItem([row()]).get('cli:one')
+    const held = bodies.byItem([row()]).get('linear:one')
     expect(held?.body).toBeNull()
     expect(held?.problem).toBe(`the request could not be read: Error: ${long}`)
   })
@@ -258,7 +244,7 @@ describe('the request bodies', () => {
       },
     }) as InboxRow
     const deps = { home, config: ConfigSchema.parse({}), events: async () => [] }
-    const would = (await wouldOf(deps, [threw])).get('cli:one')
+    const would = (await wouldOf(deps, [threw])).get('linear:one')
     expect(would?.problems).toEqual([
       `what approving it would start could not be worked out: Error: ${long}`,
     ])
@@ -279,16 +265,16 @@ describe('the request bodies', () => {
 
   it('reads the body Tade wrote into a task’s context file', async () => {
     const home = await mkdtemp(join(tmpdir(), 'tade-bodies-read-'))
-    await mkdir(join(home, 'projects', 'sentry', 'tasks', 'cli-one'), { recursive: true })
+    await mkdir(join(home, 'projects', 'sentry', 'tasks', 'linear-one'), { recursive: true })
     await writeFile(
-      join(home, 'projects', 'sentry', 'tasks', 'cli-one', 'context.md'),
+      join(home, 'projects', 'sentry', 'tasks', 'linear-one', 'context.md'),
       'somebody else’s words',
       'utf8',
     )
-    const one = row({ tasks: ['sentry/cli-one'] })
+    const one = row({ tasks: ['sentry/linear-one'] })
     const bodies = new Bodies()
     await bodies.fill(home, [one])
-    expect(bodies.byItem([one]).get('cli:one')?.body).toContain('somebody else’s words')
+    expect(bodies.byItem([one]).get('linear:one')?.body).toContain('somebody else’s words')
   })
 })
 
@@ -363,7 +349,7 @@ describe('the whole fold, as the away view takes it', () => {
     expect(floor.intake).toEqual([])
     expect(floor.runFrom.size).toBe(0)
     // And the doors are there, which is the whole point: an empty inbox with
-    // four rows saying why is not an empty screen.
-    expect(floor.sources).toHaveLength(4)
+    // a row per source saying why is not an empty screen.
+    expect(floor.sources).toHaveLength(2)
   })
 })

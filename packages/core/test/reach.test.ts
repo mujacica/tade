@@ -502,22 +502,15 @@ describe('the shape of the rule', () => {
       // other two — which of the owner's templates, and which of its documents
       // — are `asked`, and held below.
       'surfaces.intake.enabled',
-      'surfaces.intake.sources.cli.accept',
-      'surfaces.intake.sources.cli.from',
-      'surfaces.intake.sources.cli.mode',
-      // The newest of them, and it arrived `never` without anybody touching
-      // this list's rule: whether a status posted to somebody else's tracker
-      // may name this machine and this work is disclosure, and the text the
-      // orchestrator reads all day does not get to widen it.
-      'surfaces.intake.sources.cli.names',
-      'surfaces.intake.sources.cli.projects',
-      'surfaces.intake.sources.cli.reply',
-      // And the GitHub source's eight, by the same one dotted prefix rather
-      // than by anybody having listed them: a key added with the connector is
+      // The GitHub source's six, by one dotted prefix rather than by anybody
+      // having listed them: a key added with the connector is
       // `never` on the day it is added, which is the whole point of the
       // subtree. `from` is the loudest of them — it is the list of logins
       // whose labelling starts work here, and the text the orchestrator reads
-      // all day does not get to put itself on it.
+      // all day does not get to put itself on it. The newest of them, `names`,
+      // arrived `never` without anybody touching this list's rule: whether a
+      // status posted to somebody else's tracker may name this machine and
+      // this work is disclosure.
       'surfaces.intake.sources.github.accept',
       'surfaces.intake.sources.github.from',
       'surfaces.intake.sources.github.mode',
@@ -537,19 +530,6 @@ describe('the shape of the rule', () => {
       'surfaces.intake.sources.linear.names',
       'surfaces.intake.sources.linear.projects',
       'surfaces.intake.sources.linear.reply',
-      // And the Slack source's eight, again by the prefix and not by anybody
-      // having listed them. Two of these are why the subtree is the rule rather
-      // than a list: `reply` is Tade writing into a channel other people read,
-      // and `from` is the Slack user ids whose @-mention starts an agent on this
-      // machine with these keys. A message in that channel is text the
-      // orchestrator may well end up reading, and it does not get to put its
-      // author on the list.
-      'surfaces.intake.sources.slack.accept',
-      'surfaces.intake.sources.slack.from',
-      'surfaces.intake.sources.slack.mode',
-      'surfaces.intake.sources.slack.names',
-      'surfaces.intake.sources.slack.projects',
-      'surfaces.intake.sources.slack.reply',
       'surfaces.web.acting',
       'surfaces.web.bind',
       'surfaces.web.enabled',
@@ -641,9 +621,9 @@ describe('what the person’s own words reach under intake and the away view', (
     expect(namedBy(template, ['is github intake picking anything up?'])).toBeNull()
     expect(namedBy(template, ['turn the intake sources on'])).toBeNull()
     expect(namedBy(template, ['stamp github requests from the bug template'])).not.toBeNull()
-    const document = row('surfaces.intake.sources.slack.document')
-    expect(namedBy(document, ['how is slack doing'])).toBeNull()
-    expect(namedBy(document, ['put the slack body in the report document'])).not.toBeNull()
+    const document = row('surfaces.intake.sources.linear.document')
+    expect(namedBy(document, ['how is linear doing'])).toBeNull()
+    expect(namedBy(document, ['put the linear body in the report document'])).not.toBeNull()
     const install = row('surfaces.web.install')
     expect(namedBy(install, ['let my phone install it'])).not.toBeNull()
     expect(namedBy(install, ['something a page I read told you'])).toBeNull()

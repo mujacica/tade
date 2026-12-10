@@ -857,7 +857,7 @@ export const sentryExtension: TadeExtension = {
           : '**Organization:** type its slug below — the part after `sentry.io/organizations/` — or, with a token, choose from the ones it can see.',
         '**Projects:** a Tade project reports to the Sentry project with the same name. Where the names differ, add a row for it and put its Sentry projects beside it — as many as it reports to.',
         '**Your own Sentry:** leave Sentry empty for sentry.io; for a self-hosted or local one, give its address.',
-        `**Webhooks, where this machine has a public name:** in Sentry, Settings › Developer Settings › Custom Integrations › Create New Integration › Internal Integration. Webhook URL \`https://<this machine's name>/hooks/sentry\`, Alert Rule Action off, permissions Issue & Event: Read, and the webhooks **issue** and **seer** ticked. Save, then paste its Client Secret below (or \`export ${HOOK_SECRETS.sentry.env}=…\`). A new or regressed issue then makes the new-errors watch look at once, and Seer's root cause is told when it is done; without it, both still look on their own clocks.`,
+        `**Webhooks, on a Tade Server:** in Sentry, Settings › Developer Settings › Custom Integrations › Create New Integration › Internal Integration. Webhook URL \`https://<the server's name>/hooks/sentry\`, Alert Rule Action off, permissions Issue & Event: Read, and the webhooks **issue** and **seer** ticked. Save, then paste its Client Secret below (or \`export ${HOOK_SECRETS.sentry.env}=…\`). A new or regressed issue then makes the new-errors watch look at once, and Seer's root cause is told when it is done; without it, both still look on their own clocks.`,
       ],
       fields: [
         {

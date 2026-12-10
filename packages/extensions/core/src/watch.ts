@@ -143,9 +143,9 @@ export class Unreachable extends Error {
  * **Three ways a connector can say which, in widening order of trust.**
  * `Unreachable` is this package's own type and means nothing came back at all.
  * A `trouble` field is a connector's own answer about its own provider —
- * `LinearError` and the Slack door both carry one, with `ratelimited` among
- * their words — and it is read as a *word*, never as a class, so a connector
- * that is not loaded here cannot be `instanceof`-ed and does not have to be.
+ * `LinearError` carries one, with `ratelimited` among its words — and it is
+ * read as a *word*, never as a class, so a connector that is not loaded here
+ * cannot be `instanceof`-ed and does not have to be.
  * A `status` of `429` is HTTP's own answer and is the last resort. Everything
  * else is `refused` where something answered and `other` where nothing says.
  *
@@ -198,7 +198,7 @@ export interface WatchContext extends ExtensionContext {
   /**
    * What deliveries that rang its doorbell named and no look has read yet
    * (`HookAddress.item`), oldest first: things this look cannot see by
-   * looking the way its clock does — a Slack message inside a thread. Ids,
+   * looking the way its clock does — a Sentry issue Seer finished with. Ids,
    * never a word of the delivery, and read like anything else this look
    * reads: from the source, with its own credentials. Unsaid, there are none.
    */

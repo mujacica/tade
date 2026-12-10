@@ -12,8 +12,6 @@ import {
   INTAKE_SOURCES,
   rungFrom,
   sentryItem,
-  slackItem,
-  slackItemOf,
   type WatchDoorbell,
 } from '@tade/core'
 import { describe, expect, it } from 'vitest'
@@ -93,17 +91,17 @@ describe('which schedule a delivery rings', () => {
 describe('the secrets and the sources', () => {
   it('has a secret and a variable for every source a delivery may come from, each its own', () => {
     for (const source of HOOK_SOURCES) {
-      // An intake source's secret is the intake extension's; Sentry's is its own.
-      if (HOOK_SECRETS[source].extension === 'intake') expect(INTAKE_SOURCES).toContain(source)
-      else expect(HOOK_SECRETS[source].extension).toBe(source)
+      // An intake source's secret, and the server's Slack's, are the intake
+      // extension's keys; Sentry's is its own.
+      if (HOOK_SECRETS[source].extension === 'intake') {
+        expect([...INTAKE_SOURCES, 'slack']).toContain(source)
+      } else expect(HOOK_SECRETS[source].extension).toBe(source)
       expect(HOOK_SECRETS[source].key).toMatch(/^[a-z_]+$/)
       expect(HOOK_SECRETS[source].env).toMatch(/^[A-Z_]+$/)
       expect(HOOK_SECRETS[source].means).toContain(`/hooks/${source}`)
     }
     const keys = HOOK_SOURCES.map((source) => HOOK_SECRETS[source].key)
     expect(new Set(keys).size).toBe(keys.length)
-    // The local door has nothing to ring: its next look is five minutes away.
-    expect(HOOK_SOURCES).not.toContain('cli')
   })
 })
 
@@ -117,19 +115,13 @@ describe('a delivery’s line, read back', () => {
     ).toEqual({ source: 'github', delivery: 'abc', verified: true, woke: ['intake'] })
   })
 
-  it('reads what a Slack delivery named for the look, only where it verified and only as the door spells it', () => {
+  it('reads no item off a Slack line: an old one named a thread no look reads now', () => {
     const line = (detail: Record<string, unknown>) =>
       rungFrom({
         type: 'hook_rung',
         detail: { source: 'slack', verified: true, woke: ['s'], ...detail },
       })
-    expect(line({ item: '1727445000.000200/1727442000.000100' })?.item).toBe(
-      '1727445000.000200/1727442000.000100',
-    )
-    for (const item of ['../../etc', '1727445000.000200', 'a/b', 7, '1.2/1.2']) {
-      expect(line({ item })).not.toHaveProperty('item')
-    }
-    expect(line({ verified: false, item: '1.2/3.4' })).not.toHaveProperty('item')
+    expect(line({ item: '1727445000.000200/1727442000.000100' })).not.toHaveProperty('item')
     expect(
       rungFrom({
         type: 'hook_rung',
@@ -150,21 +142,6 @@ describe('a delivery’s line, read back', () => {
     }
     expect(sentryItem(1170820242)).toBe('1170820242')
     expect(sentryItem(null)).toBeNull()
-  })
-
-  it('spells a message inside a thread one way, and reads only that spelling back', () => {
-    expect(slackItem('1727445000.000200', '1727442000.000100')).toBe(
-      '1727445000.000200/1727442000.000100',
-    )
-    // A parent is its own thread, which a poll already sees.
-    expect(slackItem('1727442000.000100', '1727442000.000100')).toBeNull()
-    expect(slackItem('now', '1727442000.000100')).toBeNull()
-    expect(slackItemOf('1727445000.000200/1727442000.000100')).toEqual({
-      ts: '1727445000.000200',
-      thread: '1727442000.000100',
-    })
-    expect(slackItemOf('1.2/3.4/5.6')).toBeNull()
-    expect(slackItemOf('1.2')).toBeNull()
   })
 
   it('reads a line it cannot place as no line at all', () => {

@@ -194,10 +194,8 @@ describe('an agent an extension starts', () => {
     expect(Object.fromEntries(about)).toEqual({
       'deps.vulnerabilities': 'repository',
       'deps.updates': 'repository',
-      'intake.cli': 'machine',
       'intake.github': 'repository',
       'intake.github-commands': 'repository',
-      'intake.slack': 'repository',
       'intake.linear': 'repository',
       // A judge reaches a model somewhere else, and reads this machine's agents.
       'jev.review': 'machine',

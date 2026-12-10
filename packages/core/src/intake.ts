@@ -37,35 +37,28 @@ import type { Template } from './templates.ts'
  * config that will not load, and a watch that declared one would be a grant
  * nobody could honour.
  *
- * **It grows in the commit that implements one.** `cli` is the local door — a
- * person at this machine writing a request into the spool — and it is both the
- * way the whole pipeline is exercised without a credential and the testing
- * adapter the conformance suite runs against, the way `drivers/scripted` and
- * `forges/scripted` are. `github` is the first source that reaches off this
- * machine: a poll of one repository's issues, through the forge the project
- * already has. `slack` is **`@tade` in one channel, polled** — not a slash
- * command and not a chat: there is no listener and no socket, so Tade notices a
- * mention on its own clock rather than answering one, and nothing anywhere may
- * describe it as the other thing. `linear` is **one team's labelled issues,
- * read over GraphQL** on a clock, or at once where the Linear app delivers to
- * a public name — not Linear's agents, which must answer every session inside
- * seconds, are a Developer Preview, and are Tade Server's Linear integration
- * rather than a source (`INTAKE_NOT_SUPPORTED`).
+ * **It grows in the commit that implements one, and shrinks in the one that
+ * takes one away.** Intake is a Tade Server's (design §16): `github` is one
+ * repository's issues — labelled, or carrying a `/tade` command — through the
+ * forge the project already has, and `linear` is **one team's labelled issues,
+ * read over GraphQL** on a clock — not Linear's agents, which must answer every
+ * session inside seconds, are a Developer Preview, and are Tade Server's
+ * Linear integration rather than a source. The local door (`cli`) and Slack's
+ * channel watch were sources once; old journal lines naming them still read,
+ * because a line's source is read as text (`intakeFrom`).
  *
  * **Jira is not in this list and is not a source that exists.** That is the
  * list's whole job: a name here with nothing implementing it would be a grant
  * nobody could honour and a config key that read as a connector somebody had
  * only to switch on.
  */
-export const INTAKE_SOURCES = ['cli', 'github', 'slack', 'linear'] as const
+export const INTAKE_SOURCES = ['github', 'linear'] as const
 export const IntakeSource = z.enum(INTAKE_SOURCES)
 export type IntakeSource = (typeof INTAKE_SOURCES)[number]
 
 /** What a source is called on screen, keyed so tsc names the one nobody titled. */
 export const INTAKE_SOURCE_TITLES: Readonly<Record<IntakeSource, string>> = {
-  cli: 'Local door',
   github: 'GitHub',
-  slack: 'Slack',
   linear: 'Linear',
 }
 
@@ -113,7 +106,7 @@ export const IntakeAttachment = z.strictObject({
  * Where the exact bytes are, and what they were.
  *
  * `ref` is the source's own stable reference to the raw material — a node id, a
- * permalink, the spool file the `cli` door wrote — and the whole point of it is
+ * permalink — and the whole point of it is
  * that it does not change under us: Tade stores no copy of a body outside the
  * context file it wrote. `hash` is of `verbatim` as it was read, which is how
  * "an edit is a new revision" is *checked* rather than trusted, and how an
@@ -144,7 +137,7 @@ export const IntakeMapping = z.strictObject({
  */
 export const Intake = z.strictObject({
   source: IntakeSource,
-  /** The source's own id for the thing: `owner/repo#412`, `ENG-412`, a spool id. */
+  /** The source's own id for the thing: `owner/repo#412`, `ENG-412`. */
   externalId: z.string().min(1),
   /**
    * The source's own marker for *this version* of it. An edit is a new
@@ -203,20 +196,20 @@ export type IntakeCandidate = Omit<Intake, 'project' | 'mapping' | 'grant' | 'te
 
 /** What the rule allowed, written into the envelope so a person can go and remove that rule. */
 export interface IntakeGranted {
-  /** The dotted config path of the grant that matched: `surfaces.intake.sources.cli`. */
+  /** The dotted config path of the grant that matched: `surfaces.intake.sources.linear`. */
   grant: string
   mode: IntakeMode
   /** The template the grant names, and the published version resolved here. Absent for one task. */
   template?: { name: string; version: number }
 }
 
-/** `cli:spool-7:3` — the `Finding.key`, and the whole of idempotency for one revision. */
+/** `linear:ENG-412:2026-10-09T08:00:00.000Z` — the `Finding.key`, and the whole of idempotency for one revision. */
 export function intakeKey(one: { source: string; externalId: string; revision: string }): string {
   return `${one.source}:${one.externalId}:${one.revision}`
 }
 
 /**
- * `cli:spool-7` — the thing itself, across every revision of it.
+ * `linear:ENG-412` — the thing itself, across every revision of it.
  *
  * **This is the key that is preserved**, and the difference between the two
  * matters at every step after it: one active intake per external id, so a new
@@ -280,7 +273,7 @@ export function intakePrompt(said: Pick<Intake, 'source' | 'externalId' | 'reque
   ].join(' ')
 }
 
-/** How a source's own word for a thing is said in a title: `cli cli-spool-7`. */
+/** How a source's own word for a thing is said in a title: `linear ENG-412`. */
 export function intakeTitle(one: { source: string; externalId: string }): string {
   return `${one.source} ${one.externalId}`
 }
@@ -384,8 +377,8 @@ export const IntakeGrant = z
   .prefault({})
 
 /**
- * Intake: work that arrives from outside this machine — a ticket
- * somebody filed, a line somebody typed at the local door — read in one
+ * Intake: work that arrives from outside, at a Tade Server — an issue
+ * somebody labelled, a `/tade` command — read in one
  * place (`intakeGrant`, `@tade/core`'s `intake.ts`), which is also
  * where every honest sentence about it is written once.
  *
@@ -414,14 +407,6 @@ export const IntakeSurface = z
     sources: z
       .strictObject({
         /**
-         * The local door: `tade intake` writes a request into Tade's
-         * own spool and `intake.cli` picks it up on its next look. No
-         * credential, no network, no listener — and the way the whole
-         * pipeline is exercised, and tested, before any connector
-         * exists.
-         */
-        cli: IntakeGrant,
-        /**
          * One repository's issues, polled through the forge the
          * project already has. What selects one is the watch's own
          * input — the repository and the label — and what authorises
@@ -431,21 +416,6 @@ export const IntakeSurface = z
          * put it there.
          */
         github: IntakeGrant,
-        /**
-         * `@tade` in one Slack channel, polled. The channel is the
-         * watch's own input — said once, locally, per project — and
-         * `from` is the Slack **user ids** whose mentions count,
-         * because a display name is its owner's to change and two
-         * people may have the same one.
-         *
-         * `reply` here is a reaction on the message and one of
-         * Tade's own seven sentences in its thread. That is the one
-         * source that can write into where a request came from, so
-         * what keeps it from reading its own words back is that a
-         * reply moves `latest_reply` and a Slack revision is the
-         * request's own `edited.ts` — never the thread's.
-         */
-        slack: IntakeGrant,
         /**
          * One Linear team's labelled issues — or the ones moved into one
          * workflow state — polled. The team, and the label or the state,
@@ -471,6 +441,24 @@ export const IntakeSurface = z
       .prefault({}),
   })
   .prefault({})
+
+/**
+ * What a machine's own Tade says about intake grants in its config: intake is
+ * a Tade Server's (design §16), so they are read only by a server and nothing
+ * here takes in a request. Said once each time a window or `tade serve` opens,
+ * where its config grants anything; `surfaces.intake` itself stays a key,
+ * because the server reads the same schema.
+ */
+export const INTAKE_IS_A_SERVERS =
+  'intake is a Tade Server’s now: the surfaces.intake grants in this config are read only by a server, and this machine takes in no request'
+
+/** `INTAKE_IS_A_SERVERS` where the surface grants anything — on, or a source accepting or naming anybody — and null where it grants nothing. */
+export function intakeGrantedHere(intake: z.output<typeof IntakeSurface>): string | null {
+  const grants = Object.values(intake.sources).some(
+    (grant) => grant.accept || grant.from.length > 0 || grant.projects.length > 0,
+  )
+  return intake.enabled || grants ? INTAKE_IS_A_SERVERS : null
+}
 
 /**
  * One source's grant, as the rule reads it: what `IntakeSurface` parses,

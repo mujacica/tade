@@ -36,7 +36,7 @@ const configFor = (root: string): Config =>
     surfaces: {
       intake: {
         enabled: true,
-        sources: { cli: { accept: true, projects: ['app'], from: ['kim'], mode: 'queue' } },
+        sources: { linear: { accept: true, projects: ['app'], from: ['kim'], mode: 'queue' } },
       },
     },
   })
@@ -63,11 +63,11 @@ describe('work from outside on a plan nobody can see yet', () => {
           description: 'Requests from outside.',
           watches: [
             {
-              id: 'cli',
+              id: 'linear',
               title: 'requests written at this machine',
               means: 'takes in each request in the spool',
               every: '1d',
-              intake: 'cli',
+              intake: 'linear',
               check: async () => ({ found: [] }),
               agent: (finding) => ({ title: finding.title, prompt: 'A request came in.' }),
               recheck: async () => ({ still: true }),
@@ -107,12 +107,12 @@ describe('work from outside on a plan nobody can see yet', () => {
   async function delivered(id: string): Promise<string> {
     await client.setSchedule(
       {
-        id: 'intake-cli',
-        name: 'intake cli',
+        id: 'intake-linear',
+        name: 'intake linear',
         project: 'app',
         said: '',
         when: { every: '1d' },
-        does: { kind: 'watch', watch: 'intake.cli', input: {}, found: 'agent', most: 1 },
+        does: { kind: 'watch', watch: 'intake.linear', input: {}, found: 'agent', most: 1 },
         missed: 'skip',
         by: 'you',
         created: '2026-10-17T02:00:00.000Z',
@@ -120,12 +120,12 @@ describe('work from outside on a plan nobody can see yet', () => {
       'you',
     )
     const made = await client.watchFound(
-      'intake-cli',
+      'intake-linear',
       {
-        key: `cli:${id}:1`,
-        title: `cli ${id}`,
+        key: `linear:${id}:1`,
+        title: `linear ${id}`,
         intake: {
-          source: 'cli',
+          source: 'linear',
           externalId: id,
           revision: '1',
           url: `https://example.invalid/${id}`,
@@ -139,7 +139,7 @@ describe('work from outside on a plan nobody can see yet', () => {
           correlation: `${id}-1`,
         },
       },
-      { agent: { title: `cli ${id}`, prompt: `A request came in from cli (${id}).` } },
+      { agent: { title: `linear ${id}`, prompt: `A request came in from linear (${id}).` } },
     )
     if (!made.task) throw new Error(`that delivery made nothing: ${made.outcome}`)
     return made.task

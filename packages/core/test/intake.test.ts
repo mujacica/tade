@@ -9,6 +9,7 @@ import {
   type IntakeSaid,
   intakeContext,
   intakeDecision,
+  intakeGrantedHere,
   intakeInputs,
   intakeItem,
   intakeKey,
@@ -35,7 +36,7 @@ import type { Template } from '../src/templates.ts'
 // they exist for. Pure: no filesystem, no clock, no window.
 
 const grant = (over: Partial<IntakeGrantRead> = {}): IntakeGrantRead => ({
-  path: 'surfaces.intake.sources.cli',
+  path: 'surfaces.intake.sources.linear',
   on: true,
   accept: true,
   reply: false,
@@ -49,7 +50,7 @@ const grant = (over: Partial<IntakeGrantRead> = {}): IntakeGrantRead => ({
 })
 
 const candidate = (over: Partial<IntakeCandidate> = {}): IntakeCandidate => ({
-  source: 'cli',
+  source: 'linear',
   externalId: 'req-1',
   revision: '1',
   url: '',
@@ -69,8 +70,8 @@ const envelope = (over: Partial<Intake> = {}): Intake => {
   return {
     ...rest,
     project: 'app',
-    mapping: { from, by: 'surfaces.intake.sources.cli.projects' },
-    grant: 'surfaces.intake.sources.cli',
+    mapping: { from, by: 'surfaces.intake.sources.linear.projects' },
+    grant: 'surfaces.intake.sources.linear',
     ...over,
   }
 }
@@ -97,7 +98,7 @@ describe('whether an outside request may make work here', () => {
     const decision = intakeDecision(candidate(), one, intakeMapped('app', one))
     expect(decision).toEqual({
       outcome: 'accepted',
-      granted: { grant: 'surfaces.intake.sources.cli', mode: 'propose', template: '' },
+      granted: { grant: 'surfaces.intake.sources.linear', mode: 'propose', template: '' },
     })
   })
 
@@ -121,7 +122,7 @@ describe('whether an outside request may make work here', () => {
     const decision = intakeDecision(candidate(), one, intakeMapped('app', one))
     expect(decision).toMatchObject({ outcome: 'refused', why: 'not_allowed' })
     expect(decision.outcome === 'refused' && decision.because).toContain(
-      'surfaces.intake.sources.cli.from',
+      'surfaces.intake.sources.linear.from',
     )
   })
 
@@ -149,7 +150,7 @@ describe('what a person sees as the request', () => {
   it('is Tade’s own sentence, and cannot be the body because the body is not in the type', () => {
     const one = envelope()
     const said = intakeSummary(one)
-    expect(said).toContain('cli req-1')
+    expect(said).toContain('linear req-1')
     expect(said).toContain('@kim')
     expect(said).toContain('app')
     // The sample beside the guarantee. The guarantee itself is that
@@ -164,14 +165,14 @@ describe('what a person sees as the request', () => {
     // while the body is not one of those fields, so the day somebody widens
     // that type to carry it, this stops building rather than starting to pass.
     const said: IntakeSaid = {
-      source: 'cli',
+      source: 'linear',
       externalId: 'req-1',
       requester: { id: 'kim', label: 'Kim', bot: false },
       project: 'app',
-      mapping: { from: 'app', by: 'surfaces.intake.sources.cli.projects' },
+      mapping: { from: 'app', by: 'surfaces.intake.sources.linear.projects' },
     }
     expect('verbatim' in said).toBe(false)
-    expect(intakeSummary(said)).toContain('cli req-1')
+    expect(intakeSummary(said)).toContain('linear req-1')
     expect(intakePrompt(said)).toContain('req-1')
   })
 
@@ -220,15 +221,18 @@ describe('revisions', () => {
   it('are compared by the source’s own semantics, never as strings', () => {
     // The case a lexical comparison gets wrong, which is the whole reason this
     // is a function per source.
-    expect(newerRevision('cli', '10', '9')).toBe(1)
-    expect('10' > '9').toBe(false)
-    expect(newerRevision('cli', '9', '10')).toBe(-1)
-    expect(newerRevision('cli', '3', '3')).toBe(0)
+    // 10:00+02:00 is 08:00Z, which is earlier than 09:00Z and later as text.
+    const later = '2026-10-09T09:00:00Z'
+    const earlier = '2026-10-09T10:00:00+02:00'
+    expect(newerRevision('linear', later, earlier)).toBe(1)
+    expect(later > earlier).toBe(false)
+    expect(newerRevision('linear', earlier, later)).toBe(-1)
+    expect(newerRevision('linear', later, later)).toBe(0)
   })
 
   it('answer "cannot be ordered" rather than guessing, for anything that is not one', () => {
-    expect(newerRevision('cli', 'abc', '1')).toBeNull()
-    expect(newerRevision('cli', '1', '')).toBeNull()
+    expect(newerRevision('linear', 'abc', '2026-10-09T10:00:00Z')).toBeNull()
+    expect(newerRevision('linear', '2026-10-09T10:00:00Z', '')).toBeNull()
   })
 
   it('have an entry for every source there is, so tsc names the one somebody forgot', () => {
@@ -242,28 +246,28 @@ describe('revisions', () => {
   it('make an edit update what exists rather than spawn a second workflow', () => {
     const items = intakeFrom([
       event('intake_received', {
-        item: 'cli:req-1',
-        source: 'cli',
+        item: 'linear:req-1',
+        source: 'linear',
         external_id: 'req-1',
         revision: '1',
       }),
       event(
         'intake_accepted',
         {
-          item: 'cli:req-1',
-          source: 'cli',
+          item: 'linear:req-1',
+          source: 'linear',
           external_id: 'req-1',
           revision: '1',
           mode: 'propose',
           hash: 'sha256:aaa',
         },
-        { task: 'app/cli-req-1', seq: 2 },
+        { task: 'app/linear-req-1', seq: 2 },
       ),
     ])
-    const one = items.get('cli:req-1')
-    expect(one?.tasks).toEqual(['app/cli-req-1'])
+    const one = items.get('linear:req-1')
+    expect(one?.tasks).toEqual(['app/linear-req-1'])
     const again = intakeAgain(one as never, {
-      source: 'cli',
+      source: 'linear',
       revision: '2',
       material: { hash: 'sha256:bbb' },
     })
@@ -275,17 +279,23 @@ describe('revisions', () => {
     const items = intakeFrom([
       event(
         'intake_accepted',
-        { item: 'cli:req-1', source: 'cli', external_id: 'req-1', revision: '3', mode: 'propose' },
-        { task: 'app/cli-req-1' },
+        {
+          item: 'linear:req-1',
+          source: 'linear',
+          external_id: 'req-1',
+          revision: '3',
+          mode: 'propose',
+        },
+        { task: 'app/linear-req-1' },
       ),
     ])
-    const one = items.get('cli:req-1') as never
-    expect(intakeAgain(one, { source: 'cli', revision: '3', material: { hash: '' } }).again).toBe(
-      'ignore',
-    )
-    expect(intakeAgain(one, { source: 'cli', revision: '2', material: { hash: '' } }).again).toBe(
-      'ignore',
-    )
+    const one = items.get('linear:req-1') as never
+    expect(
+      intakeAgain(one, { source: 'linear', revision: '3', material: { hash: '' } }).again,
+    ).toBe('ignore')
+    expect(
+      intakeAgain(one, { source: 'linear', revision: '2', material: { hash: '' } }).again,
+    ).toBe('ignore')
   })
 
   it('hold rather than assume an order nobody can work out', () => {
@@ -293,17 +303,17 @@ describe('revisions', () => {
       event(
         'intake_accepted',
         {
-          item: 'cli:req-1',
-          source: 'cli',
+          item: 'linear:req-1',
+          source: 'linear',
           external_id: 'req-1',
           revision: 'first',
           mode: 'propose',
         },
-        { task: 'app/cli-req-1' },
+        { task: 'app/linear-req-1' },
       ),
     ])
-    const again = intakeAgain(items.get('cli:req-1') as never, {
-      source: 'cli',
+    const again = intakeAgain(items.get('linear:req-1') as never, {
+      source: 'linear',
       revision: 'second',
       material: { hash: '' },
     })
@@ -314,15 +324,17 @@ describe('revisions', () => {
 
 describe('the keys', () => {
   it('tell one revision apart from the thing itself', () => {
-    expect(intakeKey({ source: 'cli', externalId: 'req-1', revision: '2' })).toBe('cli:req-1:2')
+    expect(intakeKey({ source: 'linear', externalId: 'req-1', revision: '2' })).toBe(
+      'linear:req-1:2',
+    )
     // The item key carries no revision, which is what makes a retry find the
     // same request rather than a new one.
-    expect(intakeItem({ source: 'cli', externalId: 'req-1' })).toBe('cli:req-1')
+    expect(intakeItem({ source: 'linear', externalId: 'req-1' })).toBe('linear:req-1')
   })
 
   it('make a task name that a second attempt asks for again', () => {
-    const name = intakeSuffix({ source: 'cli', externalId: 'REQ/1 fix' })
-    expect(name).toBe(intakeSuffix({ source: 'cli', externalId: 'REQ/1 fix' }))
+    const name = intakeSuffix({ source: 'linear', externalId: 'REQ/1 fix' })
+    expect(name).toBe(intakeSuffix({ source: 'linear', externalId: 'REQ/1 fix' }))
     expect(name).toMatch(/^[a-z0-9-]+$/)
   })
 })
@@ -334,8 +346,8 @@ describe('trying again', () => {
         event(
           'intake_held',
           {
-            item: 'cli:req-1',
-            source: 'cli',
+            item: 'linear:req-1',
+            source: 'linear',
             external_id: 'req-1',
             problem: 'disk full',
             ...(gaveUp && n === attempts - 1 ? { gave_up: true } : {}),
@@ -343,7 +355,7 @@ describe('trying again', () => {
           { seq: n + 1, ts: new Date(failedAt).toISOString() },
         ),
       ),
-    ).get('cli:req-1')
+    ).get('linear:req-1')
 
   it('tries a first delivery at once', () => {
     expect(intakeNext(undefined, 1_000_000)).toEqual({ next: 'retry', attempt: 1 })
@@ -376,19 +388,25 @@ describe('trying again', () => {
   it('forgets the failures once a delivery is carried out', () => {
     const items = intakeFrom([
       event('intake_held', {
-        item: 'cli:req-1',
-        source: 'cli',
+        item: 'linear:req-1',
+        source: 'linear',
         external_id: 'req-1',
         problem: 'disk full',
       }),
       event(
         'intake_accepted',
-        { item: 'cli:req-1', source: 'cli', external_id: 'req-1', revision: '1', mode: 'propose' },
-        { task: 'app/cli-req-1', seq: 2 },
+        {
+          item: 'linear:req-1',
+          source: 'linear',
+          external_id: 'req-1',
+          revision: '1',
+          mode: 'propose',
+        },
+        { task: 'app/linear-req-1', seq: 2 },
       ),
     ])
-    expect(items.get('cli:req-1')?.attempts).toBe(0)
-    expect(intakeNext(items.get('cli:req-1'), 1).next).toBe('retry')
+    expect(items.get('linear:req-1')?.attempts).toBe(0)
+    expect(intakeNext(items.get('linear:req-1'), 1).next).toBe('retry')
   })
 })
 
@@ -398,13 +416,13 @@ describe('what the journal says about a delivery', () => {
     // the work and writing down that it had.
     const items = intakeFrom([
       event('intake_received', {
-        item: 'cli:req-1',
-        source: 'cli',
+        item: 'linear:req-1',
+        source: 'linear',
         external_id: 'req-1',
         revision: '1',
       }),
     ])
-    const one = items.get('cli:req-1')
+    const one = items.get('linear:req-1')
     expect(one?.state).toBe('received')
     expect(one?.tasks).toEqual([])
   })
@@ -414,8 +432,8 @@ describe('what the journal says about a delivery', () => {
       event(
         'intake_accepted',
         {
-          item: 'cli:req-1',
-          source: 'cli',
+          item: 'linear:req-1',
+          source: 'linear',
           external_id: 'req-1',
           revision: '1',
           mode: 'queue',
@@ -424,7 +442,7 @@ describe('what the journal says about a delivery', () => {
         { task: 'app/a' },
       ),
     ])
-    expect(intakeOf(items, 'app/b')?.item).toBe('cli:req-1')
+    expect(intakeOf(items, 'app/b')?.item).toBe('linear:req-1')
     expect(intakeOf(items, 'app/not-intake')).toBeNull()
   })
 
@@ -441,14 +459,14 @@ describe('what the journal says about a delivery', () => {
     const replies = Array.from({ length: INTAKE_REPLY_CAP }, (_, n) =>
       event(
         'intake_replied',
-        { item: 'cli:req-1', source: 'cli', external_id: 'req-1' },
+        { item: 'linear:req-1', source: 'linear', external_id: 'req-1' },
         { seq: n + 1, ts: new Date(1_000_000_000).toISOString() },
       ),
     )
     const items = intakeFrom(replies)
-    expect(intakeRepliesLeft(items.get('cli:req-1'), 1_000_000_000)).toBe(0)
+    expect(intakeRepliesLeft(items.get('linear:req-1'), 1_000_000_000)).toBe(0)
     // And a day later it is a day later.
-    expect(intakeRepliesLeft(items.get('cli:req-1'), 1_000_000_000 + 25 * 3_600_000)).toBe(
+    expect(intakeRepliesLeft(items.get('linear:req-1'), 1_000_000_000 + 25 * 3_600_000)).toBe(
       INTAKE_REPLY_CAP,
     )
   })
@@ -559,7 +577,7 @@ describe('the shape of the settings', () => {
       expect(settingReach(path).reach, path).toBe(owners.test(path) ? 'asked' : 'never')
     }
     // And the subtree, so a key nothing offers yet is refused too.
-    expect(settingReach('surfaces.intake.sources.cli.something-new').reach).toBe('never')
+    expect(settingReach('surfaces.intake.sources.linear.something-new').reach).toBe('never')
   })
 
   it('takes no path, file, directory, command or prompt from anybody', () => {
@@ -615,16 +633,12 @@ describe('a cursor over a polled source', () => {
   it('does not move at all until a sweep reached the bottom of its own window', () => {
     // Re-reading what it already has costs one request and no agent: Tade
     // knows which keys it has seen.
-    expect(advanceCursor('slack', ['3.000100', '4.000100'], [], '1.000100', false)).toBe('1.000100')
     expect(
       advanceCursor('linear', ['2026-01-02T00:00:00Z'], [], '2026-01-01T00:00:00Z', false),
     ).toBe('2026-01-01T00:00:00Z')
   })
 
   it('moves to the newest it dealt with, by that source’s own ordering', () => {
-    // `.9` is nine hundred thousand microseconds and sorts after `.10` as a
-    // number and before it as text, which is why the rule asks the comparator.
-    expect(advanceCursor('slack', ['5.10', '5.9'], [], '1.000100', true)).toBe('5.9')
     expect(
       advanceCursor(
         'linear',
@@ -640,8 +654,14 @@ describe('a cursor over a polled source', () => {
 
   it('stops below the oldest it deferred, whichever source it is', () => {
     expect(
-      advanceCursor('slack', ['2.000100', '3.000100', '4.000100'], ['3.000100'], '1.000100', true),
-    ).toBe('2.000100')
+      advanceCursor(
+        'github',
+        ['2026-01-02T00:00:00Z', '2026-01-03T00:00:00Z', '2026-01-04T00:00:00Z'],
+        ['2026-01-03T00:00:00Z'],
+        '2026-01-01T00:00:00Z',
+        true,
+      ),
+    ).toBe('2026-01-02T00:00:00Z')
     expect(
       advanceCursor(
         'linear',
@@ -656,8 +676,10 @@ describe('a cursor over a polled source', () => {
   })
 
   it('skips a mark the source cannot compare with itself, rather than sorting it as nothing', () => {
-    expect(advanceCursor('slack', ['3.000100', 'whenever'], [], '1.000100', true)).toBe('3.000100')
-    expect(advanceCursor('slack', ['whenever'], [], '1.000100', true)).toBe('1.000100')
+    const start = '2026-01-01T00:00:00Z'
+    const later = '2026-01-03T00:00:00Z'
+    expect(advanceCursor('linear', [later, 'whenever'], [], start, true)).toBe(later)
+    expect(advanceCursor('linear', ['whenever'], [], start, true)).toBe(start)
   })
 })
 
@@ -673,5 +695,22 @@ describe('the hash of a request', () => {
 
   it('says which algorithm it is, so a later one is different rather than incomparable', () => {
     expect(intakeHash('x').startsWith('sha256:')).toBe(true)
+  })
+})
+
+describe('a machine’s own config that grants intake', () => {
+  const surface = (intake: unknown) => ConfigSchema.parse({ surfaces: { intake } }).surfaces.intake
+
+  it('is told intake is a Tade Server’s, where it grants anything', () => {
+    expect(intakeGrantedHere(surface({ enabled: true }))).toContain('a Tade Server’s')
+    expect(intakeGrantedHere(surface({ sources: { github: { from: ['kim'] } } }))).toContain(
+      'read only by a server',
+    )
+    expect(intakeGrantedHere(surface({ sources: { linear: { accept: true } } }))).not.toBeNull()
+  })
+
+  it('is told nothing where it grants nothing', () => {
+    expect(intakeGrantedHere(surface({}))).toBeNull()
+    expect(intakeGrantedHere(surface({ sources: { github: { mode: 'queue' } } }))).toBeNull()
   })
 })

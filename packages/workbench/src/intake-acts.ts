@@ -60,7 +60,7 @@ export interface IntakeDoors {
 // grant and the source that approving without having read the request needs.
 //
 // **Reading never needs the window.** `inboxFrom` takes a home and a journal,
-// so `tade intake` answers from the files while a window is open — the
+// so a reader answers from the files while a window is open — the
 // existing rule that questions never need the workbench. Acting does need it,
 // because acting writes, and `withWorkbench` is what says so.
 //
@@ -237,7 +237,7 @@ export async function approveIntake(
   req: {
     item: string
     start?: boolean
-    /** Who asked: a keypress here, in the window or with `tade intake`. */
+    /** Who asked: a person's keypress. */
     by: 'you'
     /**
      * The config as it stands *now*, where the caller has a fresher answer

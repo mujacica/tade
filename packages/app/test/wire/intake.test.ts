@@ -21,8 +21,8 @@ async function handedOver(
 ): Promise<void> {
   const id = over.id ?? 'req-1'
   const where = {
-    item: `cli:${id}`,
-    source: 'cli',
+    item: `linear:${id}`,
+    source: 'linear',
     external_id: id,
     revision: '1',
     project: 'app',
@@ -30,8 +30,8 @@ async function handedOver(
     hash: 'sha256:aaa',
     ref: `${id}.0001.json`,
     url: `https://example.invalid/${id}`,
-    watch: 'intake.cli',
-    schedule: 'intake-cli',
+    watch: 'intake.linear',
+    schedule: 'intake-linear',
   }
   await client.log.append({ type: 'intake_received', detail: where })
   await client.log.append({
@@ -39,7 +39,7 @@ async function handedOver(
     task: over.task ?? 'app/refunds',
     detail: {
       ...where,
-      grant: 'surfaces.intake.sources.cli',
+      grant: 'surfaces.intake.sources.linear',
       mode: over.mode ?? 'propose',
       template: 'bug',
       version: 3,
@@ -108,7 +108,7 @@ describe('the window, and work handed to it from outside', () => {
         surfaces: {
           intake: {
             enabled: true,
-            sources: { cli: { accept: true, projects: ['app'], from: ['kim'] } },
+            sources: { linear: { accept: true, projects: ['app'], from: ['kim'] } },
           },
         },
       }),
@@ -144,7 +144,7 @@ describe('the window, and work handed to it from outside', () => {
     const page = screenOf(terminal.written).join('\n')
     // The grant as the key somebody can go and remove, and the published
     // version resolved when it was accepted.
-    expect(page).toContain('surfaces.intake.sources.cli')
+    expect(page).toContain('surfaces.intake.sources.linear')
     expect(page).toContain('bug@3')
     // The request itself, under the label saying whose words it is.
     expect(page).toContain('THE REQUEST ITSELF')
@@ -275,8 +275,8 @@ describe('the window, and work handed to it from outside', () => {
     await client.log.append({
       type: 'intake_held',
       detail: {
-        item: 'cli:req-1',
-        source: 'cli',
+        item: 'linear:req-1',
+        source: 'linear',
         external_id: 'req-1',
         revision: '1',
         project: 'app',

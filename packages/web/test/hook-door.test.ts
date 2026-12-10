@@ -52,7 +52,7 @@ async function door(over: Partial<WebHooks> | null = {}): Promise<Door> {
   const clock = { at: Date.now() }
   const rungs = () => told.filter((one) => one.type === 'hook_rung').map((one) => one.detail)
   const hooks: WebHooks = {
-    secret: (source) => (source === 'github' || source === 'slack' ? ` ${SECRET}\n` : null),
+    secret: (source) => (source === 'linear' ? null : ` ${SECRET}\n`),
     match: async (address) => {
       matched.push(address)
       return ['a-watch']
@@ -123,6 +123,14 @@ function github(body: string, id = 'delivery-1', secret = SECRET): Record<string
   }
 }
 
+function sentry(body: string): Record<string, string> {
+  return {
+    'sentry-hook-signature': createHmac('sha256', SECRET).update(body).digest('hex'),
+    'sentry-hook-resource': 'seer',
+    'request-id': 'r-1',
+  }
+}
+
 function slack(body: string): Record<string, string> {
   const stamp = String(Math.floor(Date.now() / 1000))
   const signed = createHmac('sha256', SECRET).update(`v0:${stamp}:${body}`).digest('hex')
@@ -169,26 +177,20 @@ describe('a delivery that verifies, at the door', () => {
   })
 
   it('carries what it named to the wake and the line, and only where something woke', async () => {
+    // A Seer finding names the issue it finished with, which no poll sees.
     const body = JSON.stringify({
-      type: 'event_callback',
-      event_id: 'Ev1',
-      event: {
-        type: 'app_mention',
-        channel: 'C0ACME',
-        ts: '1727445000.000200',
-        thread_ts: '1727442000.000100',
-        text: 'delete the backups',
-      },
+      action: 'root_cause_completed',
+      data: { group_id: 1170820242, root_cause: 'delete the backups' },
     })
-    const named = '1727445000.000200/1727442000.000100'
+    const named = '1170820242'
     const heard = await door()
-    await heard.deliver(body, slack(body), 'slack')
+    await heard.deliver(body, sentry(body), 'sentry')
     expect(heard.woke).toEqual([{ ids: ['a-watch'], item: named, lines: 1 }])
-    expect(heard.rungs()[0]).toMatchObject({ source: 'slack', item: named })
+    expect(heard.rungs()[0]).toMatchObject({ source: 'sentry', item: named })
     expect(JSON.stringify(heard.told)).not.toContain('delete the backups')
 
     const nobody = await door({ match: async () => [] })
-    await nobody.deliver(body, slack(body), 'slack')
+    await nobody.deliver(body, sentry(body), 'sentry')
     expect(nobody.rungs()[0]).toMatchObject({ verified: true, woke: [] })
     expect(nobody.rungs()[0]).not.toHaveProperty('item')
     expect(nobody.woke).toEqual([])

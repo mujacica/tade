@@ -548,6 +548,11 @@ export class EgressProxy {
     // until the hello names the host the tunnel was opened for.
     socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
     const hello = await readFirst(socket, head, 10_000)
+    // A client that hung up before a byte of its hello was not refused: it left.
+    if (hello.length === 0 && (socket.readableEnded || socket.destroyed)) {
+      socket.destroy()
+      return false
+    }
     const verdict = helloAllowed(host, readHello(hello))
     if (!verdict.ok) {
       this.refuse(box, 'server name', `CONNECT ${target}: ${verdict.why}`)
@@ -691,13 +696,20 @@ function readCommands(req: IncomingMessage): Promise<Exclude<PushParse, { kind: 
   })
 }
 
-/** The first bytes a tunnel's client sends, up to one whole ClientHello, or what came by the deadline. */
+/**
+ * The first bytes a tunnel's client sends, up to one whole ClientHello, or
+ * what came by the deadline or before it hung up. An http server's sockets
+ * are half-open, so a client's hang-up is `end`, not `close`: waiting for
+ * `close` alone held every tunnel left without a hello — and the server's
+ * `close` with it — for the whole deadline.
+ */
 function readFirst(socket: Socket, head: Buffer, ms: number): Promise<Buffer> {
   return new Promise((resolve) => {
     let buf = Buffer.from(head)
     const done = () => {
       clearTimeout(timer)
       socket.off('data', onData)
+      socket.off('end', done)
       socket.off('close', done)
       socket.pause()
       resolve(buf)
@@ -712,6 +724,7 @@ function readFirst(socket: Socket, head: Buffer, ms: number): Promise<Buffer> {
       return
     }
     socket.on('data', onData)
+    socket.on('end', done)
     socket.on('close', done)
   })
 }

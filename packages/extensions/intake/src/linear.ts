@@ -28,16 +28,14 @@ import {
 // of it, and is not half-built here: it must send a first activity inside 10
 // seconds of every session, its API is a Developer Preview, and subscribing
 // shows the agent to the whole workspace at once, so it is Tade Server's
-// (`@tade/integrations-linear`), never a switch here, and
-// `INTAKE_NOT_SUPPORTED` says so where somebody is deciding. **Jira is not here at all**, and is likewise
-// not a switch somebody has to find.
+// (`@tade/integrations-linear`), never a switch here. **Jira is not here at
+// all**, and is likewise not a switch somebody has to find.
 //
-// What a public name changes is how soon it looks, never what it reads: where
-// the app Connect Linear makes (`linear-app.ts`) delivers to this machine, a
-// delivery to `/hooks/linear` is a doorbell (`doorbell` below) that makes this
-// watch look now, and the poll slows to hourly. There is still no listener, no
-// webhook and no signature in this file — those are the away view's — and the
-// look reads Linear exactly as it does on a clock.
+// A webhook changes how soon it looks, never what it reads: a delivery to a
+// Tade Server's `/hooks/linear` is a doorbell (`doorbell` below) that makes
+// this watch look now, and the poll slows to hourly. There is still no
+// listener, no webhook and no signature in this file — those are the server's
+// door's — and the look reads Linear exactly as it does on a clock.
 //
 // What is here is the two things a connector has to answer for itself: asking
 // Linear, and saying what came back. What selects an issue, who asked, and what
@@ -239,7 +237,7 @@ export const linearIssues: ExtensionWatch = {
   id: 'linear',
   title: 'Linear issues somebody labelled or moved for Tade',
   means:
-    'reads one Linear team every ten minutes — or at once, where the app Connect Linear makes delivers to this machine’s public name — and takes in each open issue carrying the label you name, or moved into the workflow state you name, where somebody on the list in surfaces.intake applied that label or made that move — as far as that grant allows it. It notices a labelled or moved issue rather than answering one: there is no @-mention, no assignment and no agent session, and nothing is ever posted back',
+    'reads one Linear team every ten minutes — or at once, where a Linear webhook delivers to the Tade Server — and takes in each open issue carrying the label you name, or moved into the workflow state you name, where somebody on the list in surfaces.intake applied that label or made that move — as far as that grant allows it. It notices a labelled or moved issue rather than answering one: there is no @-mention, no assignment and no agent session, and nothing is ever posted back',
   // Ten minutes, the same as the GitHub door, and for the same reason: this is
   // about how soon somebody wants an answer rather than about a budget. Two
   // requests a look is nothing against 2,500 an hour.

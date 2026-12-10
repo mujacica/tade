@@ -35,16 +35,16 @@ const unlooked: StatusCollector = {
   close: async () => {},
 }
 
-/** The local door's grant, with whatever else a test grants it, as the home and the window read it. */
+/** Linear's grant, with whatever else a test grants it, as the home and the window read it. */
 function granted(root: string, more: Record<string, string | boolean>) {
-  const cli = { accept: true, projects: ['app'], from: ['kim'], ...more }
-  const surfaces = { intake: { enabled: true, sources: { cli } } }
+  const linear = { accept: true, projects: ['app'], from: ['kim'], ...more }
+  const surfaces = { intake: { enabled: true, sources: { linear } } }
   const config: Config = ConfigSchema.parse({ projects: { app: { root } }, surfaces })
   // JSON is YAML, so the home's file says exactly what the window was handed.
   return { yaml: JSON.stringify({ projects: { app: { root } }, surfaces }), config }
 }
 
-/** The watch that looks with the local door, saying back whatever it is handed. */
+/** The watch that looks at Linear, saying back whatever it is handed. */
 async function watching(root: string, home: string, said: string[]): Promise<ExtensionHost> {
   return ExtensionHost.load({
     builtin: [
@@ -54,11 +54,11 @@ async function watching(root: string, home: string, said: string[]): Promise<Ext
         description: 'Requests from outside.',
         watches: [
           {
-            id: 'cli',
+            id: 'linear',
             title: 'requests written at this machine',
             means: 'takes in each request in the spool',
             every: '1d',
-            intake: 'cli',
+            intake: 'linear',
             check: async () => ({ found: [] }),
             agent: (finding) => ({ title: finding.title, prompt: 'A request came in.' }),
             recheck: async () => ({ still: true }),
@@ -90,12 +90,12 @@ async function longAgo(
   const client = await Workbench.open({ home })
   await client.setSchedule(
     {
-      id: 'intake-cli',
-      name: 'intake cli',
+      id: 'intake-linear',
+      name: 'intake linear',
       project: 'app',
       said: '',
       when: { every: '5m' },
-      does: { kind: 'watch', watch: 'intake.cli', input: {}, found: 'agent', most: 1 },
+      does: { kind: 'watch', watch: 'intake.linear', input: {}, found: 'agent', most: 1 },
       missed: 'skip',
       by: 'you',
       created: '2026-10-17T02:00:00.000Z',
@@ -105,20 +105,20 @@ async function longAgo(
   await client.log.append({
     type: 'watch_checked',
     detail: {
-      schedule: 'intake-cli',
+      schedule: 'intake-linear',
       found: 1,
-      fresh: ['cli:req-1:1'],
+      fresh: ['linear:req-1:1'],
       left: 0,
       since: '2026-10-17T00:00:00.000Z',
     },
   })
   const made = await client.watchFound(
-    'intake-cli',
+    'intake-linear',
     {
-      key: 'cli:req-1:1',
+      key: 'linear:req-1:1',
       title: 'Export button 500s',
       intake: {
-        source: 'cli',
+        source: 'linear',
         externalId: 'req-1',
         revision: '1',
         url: 'https://example.invalid/req-1',
@@ -132,7 +132,7 @@ async function longAgo(
         correlation: 'req-1-1',
       },
     },
-    { agent: { title: 'cli req-1', prompt: 'A request came in from cli (req-1).' } },
+    { agent: { title: 'linear req-1', prompt: 'A request came in from linear (req-1).' } },
   )
   const task = made.task
   if (!task) throw new Error(`that delivery made nothing: ${made.outcome}`)
@@ -183,7 +183,7 @@ describe('the inbox, folded out of the whole journal', () => {
     // On the away view, with the title its watch found it under.
     expect(intake.factory().intake[0]?.title).toBe('Export button 500s')
     // And its door has looked, and found it: not a door that never looked.
-    expect(intake.factory().sources.find((one) => one.source === 'cli')?.state).toBe('found')
+    expect(intake.factory().sources.find((one) => one.source === 'linear')?.state).toBe('found')
 
     // A row down the side opens: the page reads the same lines the side did.
     const item = intake.facts().intake?.[0]?.item ?? ''

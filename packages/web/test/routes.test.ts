@@ -372,16 +372,6 @@ describe('the connect pages', () => {
       'POST /connect/github/install',
       'GET /connect/github/made',
       'GET /connect/github/installed',
-      // Slack keeps what its own page shows the person, and comes back once.
-      'POST /connect/slack/make',
-      'POST /connect/slack/keep',
-      'POST /connect/slack/install',
-      'GET /connect/slack/installed',
-      // Linear keeps its client id the same way, and comes back to any door.
-      'POST /connect/linear/make',
-      'POST /connect/linear/keep',
-      'POST /connect/linear/install',
-      'GET /connect/linear/installed',
     ])
     // Each carries which press or callback it is, so nothing reads it out of a name.
     for (const route of CONNECTS.slice(1)) {

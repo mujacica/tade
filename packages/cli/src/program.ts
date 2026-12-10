@@ -45,7 +45,6 @@ export const COMMANDS: readonly { names: readonly string[]; load: () => Promise<
     names: ['spawn', 'lanes', 'kill', 'attach', 'logs'],
     load: async () => (await import('./commands/lanes.ts')).registerLanes,
   },
-  { names: ['intake'], load: async () => (await import('./commands/intake.ts')).registerIntake },
   {
     names: ['remember', 'notes'],
     load: async () => (await import('./commands/notes.ts')).registerNotes,

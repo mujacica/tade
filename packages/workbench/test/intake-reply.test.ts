@@ -45,7 +45,7 @@ function configFor(root: string, over: Record<string, string> = {}): string {
     '  intake:',
     `    enabled: ${enabled}`,
     '    sources:',
-    '      cli:',
+    '      linear:',
     ...Object.entries(grant).map(([key, value]) => `        ${key}: ${value}`),
   ].join('\n')
 }
@@ -107,10 +107,10 @@ describe('saying a status back', () => {
     one: { saying?: IntakeSaying; now?: number } = {},
   ) =>
     sayBackAbout(client, {
-      source: 'cli',
+      source: 'linear',
       candidate: { externalId: 'req-1', revision: '1', correlation: 'req-1-1' },
       saying: one.saying ?? 'accepted',
-      task: 'app/cli-req-1',
+      task: 'app/linear-req-1',
       now: one.now ?? Date.now(),
       post,
     })
@@ -120,7 +120,7 @@ describe('saying a status back', () => {
     // implies the other: replying posts into somebody else's system, and
     // naming puts a repository and a laptop in a stranger's tracker. What
     // each sentence then says is `packages/app/test/wire/intake-reply.test.ts`.
-    const grant = intakeGrant(client.config, 'cli')
+    const grant = intakeGrant(client.config, 'linear')
     expect([grant.reply, grant.names]).toEqual([false, false])
     const one = transport()
     const answer = await say(one.post)
@@ -156,7 +156,7 @@ describe('saying a status back', () => {
     // them: a distinct sentence each, and a marker naming which status it is.
     expect(new Set(one.posted.map((each) => each.say)).size).toBe(INTAKE_SAYINGS.length)
     expect(one.posted.map((each) => each.mark)).toEqual(
-      INTAKE_SAYINGS.map((saying) => `tade:cli:req-1:${saying}`),
+      INTAKE_SAYINGS.map((saying) => `tade:linear:req-1:${saying}`),
     )
   })
 
@@ -176,10 +176,10 @@ describe('saying a status back', () => {
     }
     await expect(
       sayBackAbout({ ...client, log: broken } as unknown as Workbench, {
-        source: 'cli',
+        source: 'linear',
         candidate: { externalId: 'req-1', revision: '1', correlation: 'req-1-1' },
         saying: 'accepted',
-        task: 'app/cli-req-1',
+        task: 'app/linear-req-1',
         now: Date.now(),
         post: one.post,
       }),
@@ -242,7 +242,7 @@ describe('saying a status back', () => {
     const one = transport({ revision: '2' })
     await say(one.post)
     const items = intakeFrom(await client.log.read({}))
-    expect(items.get('cli:req-1')?.said[0]).toMatchObject({
+    expect(items.get('linear:req-1')?.said[0]).toMatchObject({
       saying: 'accepted',
       sent: true,
       revision: '2',
@@ -259,7 +259,7 @@ describe('saying a status back', () => {
     for (let n = 0; n < INTAKE_REPLY_CAP; n++) {
       await client.log.append({
         type: 'intake_replied',
-        detail: { item: 'cli:req-1', source: 'cli', external_id: 'req-1' },
+        detail: { item: 'linear:req-1', source: 'linear', external_id: 'req-1' },
       })
     }
     const one = transport()

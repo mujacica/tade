@@ -3,8 +3,7 @@ import type { IntakeSource } from './intake.ts'
 // How each source says which version of a request this is, and the one rule
 // about moving a cursor past something a look did not finish.
 //
-// Its own file for the reason `intake-setup.ts` is one: this table grows by an
-// entry per source, while `intake.ts` is the rule and must not. Pure — no
+// Its own file because this table grows by an entry per source, while `intake.ts` is the rule and must not. Pure — no
 // `node:`, no clock, no zod — so the whole cross-product of a source's
 // revisions is a table in a test.
 //
@@ -15,23 +14,15 @@ import type { IntakeSource } from './intake.ts'
 
 /**
  * How each source's revisions compare. **Per source, in code, with a test
- * each**, because the three values the trackers use are an ISO timestamp, an
- * epoch with decimals and an opaque id, and none of them is safely compared as
- * a string: `"10"` sorts before `"9"`, and `"2026-1-2"` before `"2026-01-03"`.
+ * each**, because the values trackers use — an ISO timestamp, an epoch with
+ * decimals, an opaque id — are none of them safely compared as a string:
+ * `"10"` sorts before `"9"`, and `"2026-1-2"` before `"2026-01-03"`.
  *
  * `null` means *these two cannot be compared*, which is a third answer and the
  * one that keeps this honest. A source that reorders, renumbers or hands back
  * something unparseable gets a hold and a sentence, never a guess.
  */
 const REVISIONS: Readonly<Record<IntakeSource, (a: string, b: string) => number | null>> = {
-  // A decimal counter the local door assigns, compared as a number. Anything
-  // that is not one — a hand-edited spool file — is not comparable.
-  cli: (a, b) => {
-    const left = /^\d+$/.test(a) ? Number(a) : Number.NaN
-    const right = /^\d+$/.test(b) ? Number(b) : Number.NaN
-    if (!Number.isFinite(left) || !Number.isFinite(right)) return null
-    return left === right ? 0 : left > right ? 1 : -1
-  },
   // An issue's `updated_at`, which GitHub documents as an ISO 8601 timestamp
   // (`YYYY-MM-DDTHH:MM:SSZ`), parsed to a time. Compared as text it is right
   // until one carries an offset — `09:00+02:00` is `07:00Z`, which is earlier
@@ -66,41 +57,6 @@ const REVISIONS: Readonly<Record<IntakeSource, (a: string, b: string) => number 
   // which is the answer this wants — a duration is not a revision — and it is
   // why a cursor is checked against this before it is sent as a filter.
   linear: isoOrder,
-  // A Slack `ts` — `1727442000.123456`, seconds and microseconds — compared as
-  // **two integers and never as one number**, which is the whole reason this
-  // has a line of its own rather than reusing the decimal counter above.
-  // `Number('1727442000.123456')` is sixteen significant digits put through a
-  // double whose spacing at that magnitude is about a quarter of a microsecond,
-  // so two messages a microsecond apart are a rounding error away from
-  // comparing equal — and will be exactly equal once the seconds gain a digit.
-  // As text it is worse: `.9` sorts after `.10`.
-  //
-  // Anything that is not a Slack ts is not comparable, which holds rather than
-  // guessing an order.
-  slack: (a, b) => {
-    const left = slackTs(a)
-    const right = slackTs(b)
-    if (!left || !right) return null
-    if (left.seconds !== right.seconds) return left.seconds > right.seconds ? 1 : -1
-    return left.micros === right.micros ? 0 : left.micros > right.micros ? 1 : -1
-  },
-}
-
-/**
- * A Slack `ts` pulled apart into whole seconds and whole microseconds, or null
- * where it is not one.
- *
- * Exported because a connector has the same two things to do with one — order
- * two of them, and say when the thing happened — and a second parser of a
- * source's own id format is a second answer about which message is newer.
- */
-export function slackTs(ts: string): { seconds: number; micros: number } | null {
-  const found = /^(\d{1,12})\.(\d{1,6})$/.exec(ts)
-  if (!found?.[1] || !found[2]) return null
-  // Padded, so `.9` is nine hundred thousand microseconds and not nine: Slack
-  // writes six digits, and a hand-written or truncated one must not sort as if
-  // the missing digits were leading zeroes.
-  return { seconds: Number(found[1]), micros: Number(found[2].padEnd(6, '0')) }
 }
 
 /**

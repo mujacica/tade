@@ -698,6 +698,34 @@ describe('tunnels', () => {
     }
   })
 
+  it('lets go of a tunnel whose client hangs up before its hello, and writes no refusal', async () => {
+    const t = tunnelling(['api.anthropic.com:443'], '203.0.113.7')
+    await t.proxy.open(t.box)
+    try {
+      const waited = await new Promise<number>((resolve) => {
+        const req = http.request({
+          socketPath: t.box.socket,
+          method: 'CONNECT',
+          path: 'api.anthropic.com:443',
+        })
+        req.on('connect', (_res, raw: Socket) => {
+          raw.on('error', () => undefined)
+          raw.resume()
+          const at = Date.now()
+          raw.on('close', () => resolve(Date.now() - at))
+          // As the box's relay passes a client's hang-up on: its half ended, not destroyed.
+          raw.end()
+        })
+        req.end()
+      })
+      // The proxy's half goes when the client's does, not at the hello's 10s deadline.
+      expect(waited).toBeLessThan(5_000)
+      expect(t.lines).toEqual([])
+    } finally {
+      await t.proxy.closeAll()
+    }
+  })
+
   it('refuses a host off the allow-list, and one that resolves to an address that is not public', async () => {
     const off = tunnelling(['api.anthropic.com:443'], '203.0.113.7')
     const rebinding = tunnelling(['api.anthropic.com:443'], '169.254.169.254')

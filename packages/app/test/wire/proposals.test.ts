@@ -538,7 +538,7 @@ describe('the window, and what a schedule or a watch puts to the orchestrator', 
       surfaces: {
         intake: {
           enabled: true,
-          sources: { cli: { accept: true, projects: ['app'], from: ['kim'] } },
+          sources: { linear: { accept: true, projects: ['app'], from: ['kim'] } },
         },
       },
     })
@@ -552,17 +552,17 @@ describe('the window, and what a schedule or a watch puts to the orchestrator', 
           description: 'Requests handed in.',
           watches: [
             {
-              id: 'cli',
+              id: 'linear',
               title: 'Handed in',
               means: 'Takes requests handed in at the door.',
               every: '5m',
               check: async () => ({
                 found: [
                   {
-                    key: 'cli:req-1:1',
-                    title: 'cli req-1',
+                    key: 'linear:req-1:1',
+                    title: 'linear req-1',
                     intake: {
-                      source: 'cli',
+                      source: 'linear',
                       externalId: 'req-1',
                       revision: '1',
                       url: 'https://example.invalid/req-1',
@@ -578,7 +578,10 @@ describe('the window, and what a schedule or a watch puts to the orchestrator', 
                   },
                 ],
               }),
-              agent: () => ({ title: 'cli req-1', prompt: 'A request came in from cli (req-1).' }),
+              agent: () => ({
+                title: 'linear req-1',
+                prompt: 'A request came in from linear (req-1).',
+              }),
             },
           ],
         },
@@ -600,20 +603,20 @@ describe('the window, and what a schedule or a watch puts to the orchestrator', 
     await client.setSchedule(
       watchSchedule(
         {
-          id: 'door.cli',
+          id: 'door.linear',
           title: 'Handed in',
           every: '5m',
           offers: 'agent',
           standing: false,
           problem: null,
         },
-        { id: 'door-cli', name: 'Handed in', project: 'app', by: 'you' },
+        { id: 'door-linear', name: 'Handed in', project: 'app', by: 'you' },
         Date.now(),
       ),
       'you',
     )
     const tools = window.queueTools()
-    await tools.change({ schedule: 'door-cli', change: 'start' })
+    await tools.change({ schedule: 'door-linear', change: 'start' })
     const found = (await client.events({ types: ['watch_found'] })).at(-1)
     const task = found?.task ?? ''
     expect(task).not.toBe('')

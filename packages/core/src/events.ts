@@ -275,8 +275,8 @@ export const EventType = z.enum([
   'leftovers_reported',
   // intake: work that came from outside this machine
   /**
-   * An external request was handed to this machine — a ticket, a message, a
-   * line typed at the local door — and is Tade's business: its source, its own
+   * An external request was handed to this machine — a labelled issue, a
+   * `/tade` command — and is Tade's business: its source, its own
    * id, the revision it is at, and the correlation id every line about it
    * carries. **Written before anything is made**, which is what makes a crash
    * in the middle readable: a `received` with no `accepted` or `refused` after

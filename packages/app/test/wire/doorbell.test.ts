@@ -205,7 +205,7 @@ describe('a delivery, in this window', () => {
     })
     const config = ConfigSchema.parse({ projects: { app: { root: repo.root } } })
     const hooks = hooksFor(wire, () => config, schedules)
-    const item = '1727445000.000200/1727442000.000100'
+    const item = '1170820242'
     const checked = async () =>
       (await client.events({ types: ['watch_checked'] })).filter(
         (event) => event.detail.schedule === 'mentions',
@@ -226,7 +226,7 @@ describe('a delivery, in this window', () => {
     reads.read = false
     await client.log.append({
       type: 'hook_rung',
-      detail: { source: 'slack', delivery: 'd2', verified: true, woke: ['mentions'], item },
+      detail: { source: 'sentry', delivery: 'd2', verified: true, woke: ['mentions'], item },
     })
     await until(
       'the window reads the line',

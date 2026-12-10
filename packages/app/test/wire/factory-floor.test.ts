@@ -1,5 +1,3 @@
-import { mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { watchedFrom } from '@tade/core'
 import type { WatchOffer } from '@tade/extensions-core'
 import { inboxFrom, readTaskFile } from '@tade/workbench'
@@ -41,7 +39,7 @@ import { delivered } from './away-intake.ts'
 afterEach(closeAll)
 
 /**
- * The watch the local door looks with, as its extension declares it.
+ * The watch the local door looked with, as its extension declares it.
  *
  * Handed in rather than loaded, because the extension host is not what this is
  * about — what is being checked is that a door's state is read out of the
@@ -49,7 +47,7 @@ afterEach(closeAll)
  * left the declaration out would make every door `unwatched` for ever.
  */
 const CLI_WATCH: WatchOffer = {
-  id: 'intake.cli',
+  id: 'intake.linear',
   extension: 'intake',
   title: 'requests written at this machine',
   means: 'takes in each request in the spool',
@@ -61,7 +59,7 @@ const CLI_WATCH: WatchOffer = {
   about: 'machine',
   most: 1,
   needs: [],
-  intake: 'cli',
+  intake: 'linear',
   rechecks: true,
   replies: true,
   problem: null,
@@ -173,16 +171,16 @@ describe('a request from outside, as a phone reads it', () => {
     // watch found it, and the raw material by the source's own reference —
     // every one a fact this machine wrote down rather than a word of the
     // request.
-    expect(row?.source).toBe('cli')
-    expect(row?.grant).toBe('surfaces.intake.sources.cli')
+    expect(row?.source).toBe('linear')
+    expect(row?.grant).toBe('surfaces.intake.sources.linear')
     expect(row?.who).toBe('kim')
     expect(row?.ref).toBe('req-1.0001.json')
-    expect(row?.watch).toBe('intake.cli')
+    expect(row?.watch).toBe('intake.linear')
 
     // And what approving it would start, read off the work that exists rather
     // than simulated.
     expect(row?.would?.starts.map((start) => start.task)).toEqual([task])
-    expect(row?.would?.grant.join(' ')).toContain('surfaces.intake.sources.cli')
+    expect(row?.would?.grant.join(' ')).toContain('surfaces.intake.sources.linear')
   })
 
   it('carries the request’s own words, under the heading that says whose they are', async () => {
@@ -206,33 +204,33 @@ describe('a request from outside, as a phone reads it', () => {
     const off = await machine({})
     const offFold = await foldOf(off)
     expect(offFold.intake).toEqual([])
-    expect(offFold.sources).toHaveLength(4)
+    expect(offFold.sources).toHaveLength(2)
     for (const door of offFold.sources) expect(door.state, door.source).toBe('off')
     expect(offFold.sources[0]?.because).toContain('work from outside this machine is off')
 
     const { one } = await floorMachine()
     const granted = await foldOf(one)
-    const cli = granted.sources.find((door) => door.source === 'cli')
+    const linear = granted.sources.find((door) => door.source === 'linear')
     // Granted, and nothing looks with it until a schedule is turned on — which
     // is a completely different thing to do next from *off*.
-    expect(cli?.state).toBe('unwatched')
-    expect(cli?.accept).toBe(true)
-    expect(cli?.projects).toEqual(['app'])
+    expect(linear?.state).toBe('unwatched')
+    expect(linear?.accept).toBe(true)
+    expect(linear?.projects).toEqual(['app'])
   })
 
   it('tells a door that found nothing from one nothing could reach', async () => {
     const { one } = await floorMachine()
     // The delivery turned the schedule on, so there is something looking now.
     await delivered(one)
-    await one.client.watchChecked('intake-cli', { found: 0, fresh: [], left: 0, since: null })
-    const quiet = (await foldOf(one)).sources.find((door) => door.source === 'cli')
+    await one.client.watchChecked('intake-linear', { found: 0, fresh: [], left: 0, since: null })
+    const quiet = (await foldOf(one)).sources.find((door) => door.source === 'linear')
     expect(quiet?.state).toBe('quiet')
 
-    await one.client.watchChecked('intake-cli', {
+    await one.client.watchChecked('intake-linear', {
       problem: 'the spool could not be read',
       trouble: 'unreachable',
     })
-    const broken = (await foldOf(one)).sources.find((door) => door.source === 'cli')
+    const broken = (await foldOf(one)).sources.find((door) => door.source === 'linear')
     expect(broken?.state).toBe('unreachable')
     expect(broken?.because).toContain('nothing came back from it at all')
     // And what the last look that **worked** found is still there, which is

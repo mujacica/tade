@@ -100,9 +100,8 @@ export interface ParkedBy {
  * and approving one is `parkTask(id, false)`. So a device that could lift any
  * park could approve a stranger's ticket into an agent on this machine, which
  * is *accept work from an outside source* by a longer route.
- * Only a person at the machine approves one — the window's Intake panel or
- * `tade intake approve`, which reads the grant again at the press — and no
- * verb from away reaches it.
+ * Only a person approves one — `approveIntake`, which reads the grant again
+ * at the press — and no verb from away reaches it.
  *
  * Only ever the **lift**: adding a hold is always safe, and a device parking
  * one of these is a person saying *not this one yet*.
@@ -111,7 +110,7 @@ export class NotYours extends Error {
   constructor(task: string, by?: string) {
     super(
       by === 'orchestrator'
-        ? `${task} came from outside this machine: approving it is the person's, in the window or with tade intake, never the orchestrator's`
+        ? `${task} came from outside this machine: approving it is a person's, never the orchestrator's`
         : `${task} came from outside this machine: approving it is a keypress here, not a request from away`,
     )
     this.name = 'NotYours'

@@ -1,6 +1,4 @@
 import type { TadeEvent } from './events.ts'
-import type { IntakeSource } from './intake.ts'
-import { slackTs } from './intake-revisions.ts'
 import { type Due, dueNow, intervalOf, type When } from './schedule.ts'
 
 // Webhooks as a doorbell: what a delivery from a
@@ -25,29 +23,25 @@ import { type Due, dueNow, intervalOf, type When } from './schedule.ts'
 // or handed on: the look reads the real thing.
 //
 // **One address goes further, because a poll cannot see what it names**: a
-// Slack message inside a thread (`HookAddress.item`), which
-// `conversations.history` never returns. Its ids — the message's `ts` and its
-// thread's — are handed to the next look, which reads that one thread with
-// `conversations.replies` under the grant like anything else it reads, and are
-// written on the delivery's line, so a window closed before a look could read
-// them hands them to the first look after it opens (`ScheduleFold`). Ids, never
-// a word of the message: a forged one could only make Tade read a thread of the
-// channel it already reads, sooner.
+// Sentry issue Seer finished with (`HookAddress.item`). Its id is handed to the
+// next look and written on the delivery's line, so a window closed before a
+// look could read it hands it to the first look after it opens
+// (`ScheduleFold`). An id, never a word of the payload.
 //
-// Pure: no I/O and no clock. The door that reads a delivery is `@tade/web`'s
-// `hooked.ts`, over the checks in `hooks.ts` beside it; the window's half that
-// wakes a schedule is `wire/doorbell.ts`.
+// **A delivery is a Tade Server's** (design §16): its door is `@tade/web`'s
+// `HookDoor`, over the checks in `hooks.ts` beside it, held at the server's own
+// listener; the half that wakes a schedule is `wire/doorbell.ts`. Pure: no I/O
+// and no clock.
 
 /**
- * The sources a delivery may come from: the intake sources that live off this
- * machine, and Sentry, whose issues and Seer's findings ring its watches (Tade
- * Server design §8.6). The local door has nothing to ring — a file in the spool
- * is found by the next look, which is five minutes away and costs nothing.
+ * The sources a delivery may come from, at a Tade Server's door: GitHub's and
+ * Linear's, which ring intake's watches; Slack's, which is the server's Slack
+ * integration and rings no watch; and Sentry's, whose issues and Seer's
+ * findings ring its watches (Tade Server design §8.6). Not the intake sources'
+ * list (`INTAKE_SOURCES`): Slack is a place people talk to the server, not a
+ * source of intake.
  */
-export const HOOK_SOURCES = ['github', 'slack', 'linear', 'sentry'] as const satisfies readonly (
-  | IntakeSource
-  | 'sentry'
-)[]
+export const HOOK_SOURCES = ['github', 'slack', 'linear', 'sentry'] as const
 export type HookSource = (typeof HOOK_SOURCES)[number]
 
 /**
@@ -80,7 +74,7 @@ export const HOOK_SECRETS: Readonly<
     key: 'slack_signing_secret',
     env: 'SLACK_SIGNING_SECRET',
     means:
-      'the Slack app’s signing secret (Basic Information), where this machine has a public name: an event at /hooks/slack only makes the Slack watch look now',
+      'the Slack app’s signing secret (Basic Information), read by Tade Server’s Slack: an event at /hooks/slack is checked with it before anything of it is read',
   },
   linear: {
     extension: 'intake',
@@ -114,21 +108,10 @@ export interface HookAddress {
   where: string | null
   /**
    * The one thing there it names, where a look cannot see it by looking the
-   * way its clock does: a Slack message inside a thread, as `slackItem`
-   * spells it, or a Sentry issue Seer finished with (`sentryItem`). Ids and
-   * nothing else; absent for everything a poll finds.
+   * way its clock does: a Sentry issue Seer finished with (`sentryItem`). An
+   * id and nothing else; absent for everything a poll finds.
    */
   item?: string
-}
-
-/**
- * A Slack message inside a thread, as a delivery names it to the look:
- * `<ts>/<thread_ts>`, the message first, because it alone says which one.
- * Null for a message that is its own thread or either `ts` Slack never writes.
- */
-export function slackItem(ts: string, thread: string): string | null {
-  if (!slackTs(ts) || !slackTs(thread) || ts === thread) return null
-  return `${ts}/${thread}`
 }
 
 /**
@@ -140,13 +123,6 @@ export function slackItem(ts: string, thread: string): string | null {
 export function sentryItem(id: unknown): string | null {
   const said = typeof id === 'number' ? String(id) : id
   return typeof said === 'string' && /^\d{1,20}$/.test(said) ? said : null
-}
-
-/** `slackItem` pulled apart again, or null for anything it would not have written. */
-export function slackItemOf(item: string): { ts: string; thread: string } | null {
-  const [ts, thread, ...rest] = item.split('/')
-  if (ts === undefined || thread === undefined || rest.length > 0) return null
-  return slackItem(ts, thread) === null ? null : { ts, thread }
 }
 
 /**
@@ -230,14 +206,7 @@ export function rungFrom(event: Pick<TadeEvent, 'type' | 'detail'>): HookRung | 
   }
   // Only a spelling the door writes: a line is a line somebody wrote, and an
   // item is handed to a look.
-  const named =
-    source === 'slack' && typeof item === 'string'
-      ? slackItemOf(item)
-      : source === 'sentry'
-        ? sentryItem(item)
-        : null
-  const spelt =
-    named === null ? null : typeof named === 'string' ? named : `${named.ts}/${named.thread}`
+  const spelt = source === 'sentry' ? sentryItem(item) : null
   return {
     source: source as HookSource,
     delivery: typeof event.detail.delivery === 'string' ? event.detail.delivery : '',

@@ -22,19 +22,19 @@ import { sayDue } from '../../src/wire/intake-reply.ts'
 // this file reaches a network.
 
 const schedule: Schedule = {
-  id: 'intake-cli',
-  name: 'intake cli',
+  id: 'intake-linear',
+  name: 'intake linear',
   project: 'app',
   said: '',
   when: { every: '5m' },
-  does: { kind: 'watch', watch: 'intake.cli', input: {}, found: 'agent', most: 1 },
+  does: { kind: 'watch', watch: 'intake.linear', input: {}, found: 'agent', most: 1 },
   missed: 'skip',
   by: 'you',
   created: '2026-10-01T08:00:00.000Z',
 }
 
 const candidate = (over: Partial<IntakeCandidate> = {}): IntakeCandidate => ({
-  source: 'cli',
+  source: 'linear',
   externalId: 'req-1',
   revision: '1',
   url: 'https://example.invalid/req-1',
@@ -62,11 +62,11 @@ describe('saying a status back to a source', () => {
   /** The revision the source reports once something has been posted to it. */
   let moved: string | null
 
-  /** Which watches have a way back: the local door and the /tade one do; a labelled issue does not. */
+  /** Which watches have a way back: the Linear one and the /tade one do; a labelled issue does not. */
   const host = (): ExtensionHost =>
     ({
       watches: () => [
-        { id: 'intake.cli', replies: true },
+        { id: 'intake.linear', replies: true },
         { id: 'intake.github-commands', replies: true },
         { id: 'intake.github', replies: false },
       ],
@@ -92,7 +92,7 @@ describe('saying a status back to a source', () => {
         '  intake:',
         '    enabled: true',
         '    sources:',
-        '      cli:',
+        '      linear:',
         '        accept: true',
         '        projects: [app]',
         '        from: [kim]',
@@ -106,9 +106,13 @@ describe('saying a status back to a source', () => {
   /** Take one request in, the way the schedules' look does. */
   const take = async (one: IntakeCandidate = candidate()): Promise<void> => {
     await client.watchFound(
-      'intake-cli',
-      { key: `cli:${one.externalId}:${one.revision}`, title: `cli ${one.externalId}`, intake: one },
-      { agent: { title: `cli ${one.externalId}`, prompt: 'A request came in.' } },
+      'intake-linear',
+      {
+        key: `linear:${one.externalId}:${one.revision}`,
+        title: `linear ${one.externalId}`,
+        intake: one,
+      },
+      { agent: { title: `linear ${one.externalId}`, prompt: 'A request came in.' } },
     )
   }
 
@@ -170,7 +174,7 @@ describe('saying a status back to a source', () => {
     // `propose` is the default, so the task is parked and the status says so.
     // Acceptance is not execution, and no copy may blur the two.
     expect(posted.map((one) => one.say)).toEqual(['Picked up. Waiting for a person to approve it.'])
-    expect(posted[0]?.key).toBe('cli:req-1:1')
+    expect(posted[0]?.key).toBe('linear:req-1:1')
   })
 
   it('says it is queued where the owner granted the queue that source', async () => {
@@ -197,7 +201,7 @@ describe('saying a status back to a source', () => {
     await open(['reply: true', 'mode: queue', 'names: true'])
     await take()
     await drain()
-    expect(posted[0]?.say).toContain('app/cli-req-1')
+    expect(posted[0]?.say).toContain('app/linear-req-1')
   })
 
   it('says each status once, however many times the fold runs', async () => {
@@ -214,9 +218,9 @@ describe('saying a status back to a source', () => {
     await open(['reply: true', 'mode: queue'])
     await take()
     await drain()
-    await client.log.append({ type: 'run_started', task: 'app/cli-req-1', detail: {} })
+    await client.log.append({ type: 'run_started', task: 'app/linear-req-1', detail: {} })
     await drain()
-    await client.log.append({ type: 'task_done', task: 'app/cli-req-1', detail: {} })
+    await client.log.append({ type: 'task_done', task: 'app/linear-req-1', detail: {} })
     await drain()
     // Queued, running, done: three distinct facts and three distinct words.
     expect(posted.map((one) => one.say)).toEqual(['Queued.', 'Being worked on.', 'Finished.'])
@@ -228,8 +232,8 @@ describe('saying a status back to a source', () => {
     // a machine talking about itself.
     await open(['reply: true', 'mode: queue'])
     await take()
-    await client.log.append({ type: 'run_started', task: 'app/cli-req-1', detail: {} })
-    await client.log.append({ type: 'task_done', task: 'app/cli-req-1', detail: {} })
+    await client.log.append({ type: 'run_started', task: 'app/linear-req-1', detail: {} })
+    await client.log.append({ type: 'task_done', task: 'app/linear-req-1', detail: {} })
     await drain()
     expect(posted.map((one) => one.say)).toEqual(['Finished.'])
     // And the ones it passed over stay passed over.
@@ -287,7 +291,7 @@ describe('saying a status back to a source', () => {
     // records that nothing was created this time.
     await open(['reply: true', 'mode: queue'])
     await take()
-    seen.add('tade:cli:req-1:accepted')
+    seen.add('tade:linear:req-1:accepted')
     const { quiet } = await drain()
     expect(quiet).toEqual([])
     expect(posted).toEqual([])
@@ -308,7 +312,7 @@ describe('saying a status back to a source', () => {
     await drain()
     expect(posted).toHaveLength(1)
     const items = intakeFrom(await client.log.read({}))
-    const one = items.get('cli:req-1')
+    const one = items.get('linear:req-1')
     expect(one?.said[0]).toMatchObject({ saying: 'accepted', revision: '2' })
     expect(intakeAgain(one as never, candidate({ revision: '2' })).again).toBe('ignore')
     // A real edit still invalidates: the hash is the independent check, so a
@@ -337,7 +341,7 @@ describe('saying a status back to a source', () => {
     expect(await client.log.read({ types: ['intake_held'] })).toEqual([])
     expect((await client.log.read({ types: ['task_created'] })).length).toBe(made)
     const rows = await inboxFrom({ home, events: await client.log.read({}) })
-    expect(rows[0]?.work[0]).toMatchObject({ task: 'app/cli-req-1', parked: false, held: null })
+    expect(rows[0]?.work[0]).toMatchObject({ task: 'app/linear-req-1', parked: false, held: null })
     // And somebody else's edit still does all of that, which is the half that
     // makes the rule a rule rather than a hole.
     await take(candidate({ revision: '3', material: { ref: 'x', hash: 'sha256:bbb' } }))
@@ -380,7 +384,7 @@ describe('saying a status back to a source', () => {
     broken = 'this sign-in cannot comment on that repository'
     const { rows, quiet } = await drain()
     expect(rows).toHaveLength(1)
-    expect(rows[0]?.work[0]?.task).toBe('app/cli-req-1')
+    expect(rows[0]?.work[0]?.task).toBe('app/linear-req-1')
     expect(quiet[0]).toContain('cannot comment')
     expect((rows[0] as InboxRow).state).toBe('accepted')
   })

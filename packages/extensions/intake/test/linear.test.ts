@@ -4,8 +4,6 @@ import { join } from 'node:path'
 import {
   advanceCursor,
   ConfigSchema,
-  INTAKE_NOT_SUPPORTED,
-  INTAKE_SETUP,
   INTAKE_SOURCES,
   type IntakeCandidate,
   type IntakeGrantRead,
@@ -15,7 +13,6 @@ import {
   intakeMapped,
   intakePrompt,
   intakeSummary,
-  intakeUnfinished,
   mustBeTold,
   watchesToOffer,
 } from '@tade/core'
@@ -601,17 +598,10 @@ describe('what the Linear door does when Linear will not answer', () => {
   it('says what it needs when there is no key, and takes nothing else down with it', async () => {
     const empty = await host(linear(), { key: undefined })
     await expect(empty.look('intake.linear', looking())).rejects.toThrow(/LINEAR_API_KEY/)
-    // The local door never needed one and keeps working, which is why
-    // readiness is the extension's and not a credential check: one missing
-    // credential never takes the others down with it.
+    // GitHub's watches never needed it, which is why readiness is the
+    // extension's and not a credential check: one missing credential never
+    // takes the others down with it.
     expect(empty.list().find((one) => one.name === 'intake')?.problem).toBeNull()
-    const spooled = await empty.look('intake.cli', {
-      project: 'app',
-      input: {},
-      since: null,
-      turnedOn: TURNED_ON,
-    })
-    expect(spooled.found).toEqual([])
   })
 })
 
@@ -826,41 +816,8 @@ describe('what the owner’s grant decides about a Linear request', () => {
   })
 })
 
-describe('what somebody is told about turning it on, and about what is not there', () => {
-  it('has setup steps of its own, and says the key goes nowhere near a write', () => {
-    const steps = INTAKE_SETUP.linear.join(' ')
-    expect(steps).toContain('LINEAR_API_KEY')
-    // The app made at /connect first, and never its client secret.
-    expect(INTAKE_SETUP.linear[0]).toContain('/connect')
-    expect(steps).toContain('never its client secret')
-    expect(steps).toContain('USER IDS')
-    expect(steps).toContain('team key')
-    expect(steps).toContain('no reply at all')
-    // What `tade intake status` prints the steps for: a grant nobody has
-    // finished writing. Each clause in the order somebody meets it.
-    expect(intakeUnfinished(grant({ on: false }))).toContain('surfaces.intake.enabled is off')
-    expect(intakeUnfinished(grant({ accept: false }))).toBe('accept is off')
-    expect(intakeUnfinished(grant({ projects: [] }))).toContain('project')
-    expect(intakeUnfinished(grant({}))).toContain('nobody is on its list')
-    expect(intakeUnfinished(grant({ from: ['u-kim'] }))).toBeNull()
-  })
-
-  it('says what is not a source, in words, where somebody is deciding', () => {
-    const said = INTAKE_NOT_SUPPORTED.join(' ')
-    // Not a disabled switch and not a roadmap: a sentence saying what each
-    // would need and that nothing here is half-built towards it.
-    expect(said).toContain('Jira is not supported')
-    // What a public name changed: the app's deliveries make the look happen
-    // at once there. What it did not: Linear's agents, which are not a source
-    // here but Tade Server's own, and are never called unsupported.
-    expect(said).toContain('Linear agents')
-    expect(said).toContain('Tade Server is one')
-    expect(said).not.toContain('Linear agents are not supported')
-    expect(INTAKE_NOT_SUPPORTED[0]).not.toContain('are not supported')
-    expect(said).toContain('Developer Preview')
-    expect(said).toContain('publicly accessible HTTPS')
-    expect(said).toContain('5 seconds')
-    expect(said).toContain('30 days')
+describe('what is not there', () => {
+  it('names no Jira source', () => {
     expect(INTAKE_SOURCES).not.toContain('jira')
   })
 

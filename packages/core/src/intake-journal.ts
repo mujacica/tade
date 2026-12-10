@@ -49,7 +49,7 @@ export interface IntakeItem {
   template: { name: string; version: number } | null
   /**
    * The source's own stable reference to the raw material — a node id, a
-   * permalink, the spool file the local door wrote.
+   * permalink.
    *
    * Carried so a surface can say *where the request is* without Tade keeping a
    * second copy of it. Never a path Tade took from a caller: it comes off the

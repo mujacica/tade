@@ -77,6 +77,22 @@ export const AWAY_HAS_THE_WINDOW =
   'the away view has no settings or drafts page of its own: a phone changes a setting or a draft on the Desk, where acting is on'
 
 /**
+ * What became of the local intake door, `tade intake add`'s spool: intake is a
+ * Tade Server's (design §16), and a request reaches one as a labelled issue or
+ * a `/tade` command on GitHub, or a labelled issue in Linear.
+ */
+export const INTAKE_DOOR_IS_GONE =
+  'the local intake door is gone: intake is a Tade Server’s, and a request reaches it as a labelled GitHub issue, a /tade command or a labelled Linear issue'
+
+/**
+ * What became of Slack as an intake source, the `@tade` channel watch: Slack
+ * is where people talk to a Tade Server (its Slack integration), not a source
+ * a watch polls.
+ */
+export const SLACK_IS_NOT_INTAKE =
+  'Slack is not an intake source any more: a Tade Server’s Slack integration is where people ask it for work'
+
+/**
  * Keys Tade used to read and does not any more, and what to say about each.
  *
  * A setting somebody wrote down is a sentence they meant. Refusing the whole
@@ -102,6 +118,8 @@ const GONE: readonly (readonly [pattern: string, said: string])[] = [
   ['projects.*.checks.from_ci', CHECKS_ARE_READ],
   ['surfaces.web.settings', AWAY_HAS_THE_WINDOW],
   ['surfaces.web.drafts', AWAY_HAS_THE_WINDOW],
+  ['surfaces.intake.sources.cli', INTAKE_DOOR_IS_GONE],
+  ['surfaces.intake.sources.slack', SLACK_IS_NOT_INTAKE],
   // Not a key that went, but a name that never was one: a remote called what
   // `watches` calls this machine, from before `tade remote add` refused it.
   [
