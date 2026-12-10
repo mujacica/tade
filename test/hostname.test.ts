@@ -61,7 +61,7 @@ describe("a machine's host name", () => {
   })
 
   it('refuses a name a ref namespace or another meaning would trip over', async () => {
-    for (const name of ['origin', 'here', 'Has Spaces', 'x'.repeat(25)]) {
+    for (const name of ['origin', 'Has Spaces', 'x'.repeat(25)]) {
       const path = join(tmp('tade-name-'), 'config.yaml')
       writeFileSync(path, `machine:\n  name: ${JSON.stringify(name)}\n`)
       const loaded = await loadConfig(path)

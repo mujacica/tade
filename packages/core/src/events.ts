@@ -643,7 +643,8 @@ export const EventType = z.enum([
    * sentence in it.
    */
   'web_pushed',
-  // other machines' Tades this one is an owner of (`remotes.ts`)
+  // other machines' Tades this one was an owner of, while machine links were:
+  // written no more, and kept so old journals read
   /**
    * The link to a remote came up: which remote, the server lifetime it
    * reached (its `epoch`), and whether what was held could be caught up

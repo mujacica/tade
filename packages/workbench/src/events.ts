@@ -12,7 +12,7 @@ import {
   type Urgency,
 } from '@tade/core/events'
 import type { JournalPolicy } from '@tade/core/journal'
-import { machineLabel } from '@tade/core/remotes'
+import { machineLabel } from '@tade/core/machine-name'
 import { JOURNAL_UNCOMPACTED_SAID } from '@tade/core/standing'
 import { type Compaction, compactJournal } from './compact.ts'
 import { EventIndex } from './event-index.ts'

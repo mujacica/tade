@@ -212,7 +212,7 @@ describe('what is changed at the machine alone', () => {
   it('is every setting no words reach, but an extension’s own key', () => {
     for (const act of ['reviews', 'comments', 'fixes', 'pushes', 'rounds', 'merge'])
       expect(heldAtMachine(`extensions.review.${act}`, false), act).not.toBe('')
-    for (const path of ['approvals', 'workers.routes.x.provider', 'remotes.mini', 'backup.to'])
+    for (const path of ['approvals', 'workers.routes.x.provider', 'machine.name', 'backup.to'])
       expect(heldAtMachine(path, false), path).not.toBe('')
     // A key is no way round it, anywhere but an extension's own.
     expect(heldAtMachine('backup.password', true)).not.toBe('')

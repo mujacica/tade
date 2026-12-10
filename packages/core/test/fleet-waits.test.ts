@@ -11,7 +11,6 @@ import {
   waitThereProblem,
 } from '../src/fleet-waits.ts'
 import type { StartCondition } from '../src/model.ts'
-import { hubOf, placeQueued } from '../src/placement.ts'
 import { checkPlan, type Plan } from '../src/plan.ts'
 import {
   checkWaits,
@@ -437,62 +436,5 @@ describe('a plan naming a machine', () => {
 
   it('reads `here` as no machine', () => {
     expect(checkPlan(plan([agent('a', { machine: 'here' })]), context).ok).toBe(true)
-  })
-})
-
-describe('where queued work waits', () => {
-  const remotes = (...names: string[]) =>
-    Object.fromEntries(names.map((name) => [name, {}])) as never
-  const facts = {
-    hub: { name: 'vps', why: 'it is the one machine this one links to' },
-    self: 'mac',
-    hubUp: true,
-    projectThere: 'api',
-    startsNow: false,
-    waitsHere: [],
-    filesHere: false,
-    measurement: false,
-  }
-
-  it('the hub is machine.hub, or the one remote, and none for here, several, or one gone', () => {
-    expect(hubOf({ machine: {}, remotes: remotes('vps') }).hub?.name).toBe('vps')
-    expect(hubOf({ machine: {}, remotes: remotes('vps', 'nas') }).hub).toBeNull()
-    expect(hubOf({ machine: { hub: 'nas' }, remotes: remotes('vps', 'nas') }).hub).toEqual({
-      name: 'nas',
-      why: 'machine.hub names it',
-    })
-    expect(hubOf({ machine: { hub: 'here' }, remotes: remotes('vps') }).hub).toBeNull()
-    expect(hubOf({ machine: { hub: 'old' }, remotes: remotes('vps') })).toEqual({
-      hub: null,
-      gone: 'machine.hub names old, which is not a remote here, so no queued work is sent anywhere',
-    })
-  })
-
-  it('work queued for later on a hub project goes to the hub, and says where and why', () => {
-    expect(placeQueued(facts)).toEqual({
-      on: 'vps',
-      project: 'api',
-      why: 'placed on vps from mac: it waits for later and nothing ties it to mac, and vps is the hub (it is the one machine this one links to), so closing the lid strands nothing',
-    })
-  })
-
-  it('stays where something ties it, and says what', () => {
-    expect(placeQueued({ ...facts, startsNow: true })).toEqual({ on: null, why: null })
-    expect(placeQueued({ ...facts, hub: null })).toEqual({ on: null, why: null })
-    expect(placeQueued({ ...facts, projectThere: null }).why).toBe(
-      'stays on mac: vps has no one project that is this repository',
-    )
-    expect(placeQueued({ ...facts, waitsHere: ['api/a'] }).why).toBe(
-      'stays on mac: it builds on api/a, which works here',
-    )
-    expect(placeQueued({ ...facts, filesHere: true }).why).toBe(
-      'stays on mac: it has files only this machine holds',
-    )
-    expect(placeQueued({ ...facts, measurement: true }).why).toBe(
-      'stays on mac: it is a measurement of this machine',
-    )
-    expect(placeQueued({ ...facts, hubUp: false }).why).toBe(
-      'stays on mac: vps is not linked now, so it was not sent there',
-    )
   })
 })

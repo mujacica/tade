@@ -5,11 +5,11 @@ import { BudgetSchema } from './budget.ts'
 import { GIVE_WAY_DEFAULT, GIVE_WAY_MAX } from './give-way.ts'
 import { expandHome } from './home.ts'
 import { IntakeSurface } from './intake.ts'
+import { MachineName } from './machine-name.ts'
 import { NotesConfigSchema } from './memory.ts'
 import { PrepareConfigSchema } from './prepare.ts'
 import { ModelPriceSchema } from './prices.ts'
 import { PUSH_MODES } from './project.ts'
-import { MachineName, RemotesSchema } from './remotes.ts'
 import { PROJECT_SYNC } from './sync.ts'
 import { THINKING_LEVELS, type ThinkingLevel } from './thinking.ts'
 
@@ -814,24 +814,13 @@ export const ConfigSchema = z
      */
     prices: z.record(z.string().min(1), ModelPriceSchema).default({}),
     projects: z.record(z.string().regex(/^[a-z0-9][a-z0-9-]*$/), ProjectConfigSchema).default({}),
-    /** Other machines' Tades this one is an owner of, by name (`remotes.ts`). */
-    remotes: RemotesSchema,
-    /** This machine, as against the servers it links to. */
+    /** This machine. */
     machine: z
       .strictObject({
         /**
-         * The machine that never sleeps, which queued work goes to when
-         * nothing ties it here (`placeQueued`): a remote by its name here, or
-         * `here` for none. Unset, the one remote this machine links to, where
-         * it links to exactly one — the laptop dials the box, so the box is
-         * the one it names; a server that links to another says `here`.
-         */
-        hub: z.string().min(1).optional(),
-        /**
-         * What this machine is called on the person's other machines
-         * (`machineLabel`, `remotes.ts`): never its host name, which the
-         * machine that dials in is otherwise known by and which reached a
-         * public forge that way. Unset, the kind of machine it is.
+         * What this machine is called where Tade names it (`machineLabel`,
+         * `machine-name.ts`): never its host name, which reached a public
+         * forge that way once. Unset, the kind of machine it is.
          */
         name: MachineName.optional(),
       })

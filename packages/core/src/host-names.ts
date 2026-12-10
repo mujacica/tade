@@ -2,7 +2,7 @@ import { hostname } from 'node:os'
 
 // The one place this machine's host name is read, and only to refuse it where
 // Tade publishes (`test/hostname.test.ts`).
-// Apart from `remotes.ts`, whose names and sentences are drawn in the window —
+// Apart from `machine-name.ts`, whose names and sentences are drawn in the window —
 // in a browser too (`pure.ts`), where there is no host name to read.
 
 /**

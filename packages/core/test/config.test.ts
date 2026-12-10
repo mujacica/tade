@@ -57,17 +57,6 @@ describe('parseConfig', () => {
     expect(refused.issues[0]?.path).toBe('surfaces.voice.muted')
   })
 
-  it('names no hub until somebody does, takes a name or here, and refuses an empty one', () => {
-    const fresh = parseConfig('')
-    expect(fresh.ok && fresh.config.machine.hub).toBeUndefined()
-    const named = parseConfig('machine: { hub: vps }')
-    expect(named.ok && named.config.machine.hub).toBe('vps')
-    const refused = parseConfig('machine: { hub: "" }')
-    expect(refused.ok).toBe(false)
-    if (refused.ok) return
-    expect(refused.issues[0]?.path).toBe('machine.hub')
-  })
-
   it('accepts a fully populated config', () => {
     const r = parseConfig(`
 workspace: { driver: tmux, adopt: true }
@@ -231,21 +220,22 @@ projects:
     expect('pinned' in r.config.machine).toBe(false)
   })
 
-  it('ignores a remote called here and says so, rather than refusing the file', () => {
-    // `here` is what `machine.hub` calls this machine, so a remote
-    // by that name would make the setting name two. `tade remote add` refuses
-    // it now; one written before is dropped and said, and the rest stands.
+  it('ignores a hub and every remote, and says machine links are gone, rather than refusing the file', () => {
+    // `machine.hub` sent queued work to another machine and `remotes.<name>`
+    // was how this machine reached one: both went with the links, and a
+    // config that still says them keeps loading with the rest.
     const remote =
       '    ssh: vps\n    device: 0123abcd\n    session: 0123abcd.abcdefghijklmnop\n' +
       '    csrf: abcdefghijklmnop\n    host: localhost:7654\n'
-    const r = parseConfig(`remotes:\n  here:\n${remote}  vps:\n${remote}machine:\n  hub: here\n`)
+    const r = parseConfig(`remotes:\n  vps:\n${remote}machine:\n  hub: vps\n  name: studio\n`)
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(r.warnings).toHaveLength(1)
-    expect(r.warnings[0]).toContain('remotes.here is ignored')
-    expect(r.warnings[0]).toContain('what machine.hub calls this machine')
-    expect(Object.keys(r.config.remotes)).toEqual(['vps'])
-    expect(r.config.machine.hub).toBe('here')
+    expect(r.warnings).toEqual([
+      'remotes is ignored: machine links are gone: link to a Tade Server with `tade server link`',
+      'machine.hub is ignored: machine links are gone: link to a Tade Server with `tade server link`',
+    ])
+    expect('remotes' in r.config).toBe(false)
+    expect(r.config.machine).toEqual({ name: 'studio' })
   })
 
   it('lets one project answer the checks rules for itself', () => {

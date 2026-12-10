@@ -7,8 +7,8 @@ import {
   type ThinkingLevel,
 } from './config.ts'
 import { GIVE_WAY_DEFAULT, GIVE_WAY_MAX, GIVE_WAY_MEANS } from './give-way.ts'
+import { machineNameByDefault } from './machine-name.ts'
 import { PUSH_BY_DEFAULT, PUSH_MODES, pushDefault } from './project.ts'
-import { machineNameByDefault } from './remotes.ts'
 import { KEYS_AND_AGENTS, SEEN_BY_AGENTS } from './secrets.ts'
 import { awayGroup } from './settings-away.ts'
 import { withDecimals } from './settings-decimals.ts'
@@ -319,12 +319,12 @@ export function settingsOf(
           ],
         },
         {
-          // Read at every carry, claim and push (`machineLabel`), so it is
+          // Read wherever this machine is named (`machineLabel`), so it is
           // live. `never` to the orchestrator with the rest of `machine`.
           path: 'machine.name',
           title: 'This machine’s name',
           means:
-            'what your other machines call this one — in a merge one of them proposes, in who holds a duty, in its branches handed to them; never the host name',
+            'what Tade calls this machine wherever it names it — a device’s list, a note’s machine, a backup; never the host name',
           value: config.machine.name ?? '',
           fallback: machineNameByDefault(),
           type: { kind: 'text', placeholder: machineNameByDefault() },
@@ -339,20 +339,6 @@ export function settingsOf(
             'remote',
             'mirror',
           ],
-        },
-        {
-          // Read where work is planned (`hubOf`, `placeQueued`), so it is live.
-          // `never` to the orchestrator with the rest of `machine`: it is where
-          // Tade sends work.
-          path: 'machine.hub',
-          title: 'Hub',
-          means:
-            'the machine that never sleeps: work queued for later goes there when it has the project and nothing ties the work here, so closing the lid strands nothing — here sends none anywhere',
-          value: config.machine.hub ?? '',
-          fallback: 'the one remote, where this machine links to exactly one',
-          type: { kind: 'choice', options: ['', 'here', ...Object.keys(config.remotes)] } as const,
-          live: true,
-          keywords: ['hub', 'queue', 'queued', 'later', 'lid', 'vps', 'server', 'machine', 'night'],
         },
         {
           // The machine's, beside each project's on its own tab: every

@@ -105,9 +105,10 @@ export interface CreateTaskOptions {
   /** When it starts, for queued work: kept in the task file until it does. */
   start?: StartCondition
   /**
-   * Made parked: queued work on its way to another machine (`placeQueued`, a
-   * plan's `machine`), which this queue must never start in the moment before
-   * it goes — and which stays here, parked and said, where it is not taken.
+   * Made parked: work this queue must never start by rule — what a schedule
+   * or a template made, and once queued work on its way to another machine (a
+   * plan's `machine`) — which stays here, parked and said, until somebody
+   * starts it.
    */
   parked?: boolean
   /** The project's own answer about preparing a new worktree, over what it says (`prepare.ts`). */

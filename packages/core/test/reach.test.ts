@@ -149,23 +149,9 @@ describe('what no words reach', () => {
     expect(settingReach('telemetry.driver').reach).toBe('asked')
   })
 
-  it('refuses every key of a remote, the ones there are and the next one', () => {
-    // Where it is, what runs there and the session that is your keyboard on
-    // it: a page I read pointing this machine at another, or handing it a
-    // session, is the whole of what the subtree is for.
-    for (const path of [
-      'remotes.vps.ssh',
-      'remotes.vps.tade',
-      'remotes.vps.session',
-      'remotes.vps.next',
-    ])
-      expect(settingReach(path).reach, path).toBe('never')
-  })
-
-  it('refuses renaming this machine, or naming the one it hands work to', () => {
-    // Its name is the namespace its branches go under: whose work is whose.
+  it('refuses renaming this machine', () => {
+    // Its name is whose its lines, notes and backups are said to be.
     expect(settingReach('machine.name').reach).toBe('never')
-    expect(settingReach('machine.hub').reach).toBe('never')
   })
 
   it('refuses moving a project, and allows the rest of its block', () => {
@@ -416,7 +402,6 @@ describe('the shape of the rule', () => {
       'prices',
       'projects',
       'queue',
-      'remotes',
       'surfaces',
       'telemetry',
       'workers',
@@ -459,14 +444,8 @@ describe('the shape of the rule', () => {
       'extensions.sentry.seer',
       'extensions.sentry.token_env',
       'extensions.sentry.url',
-      // Where queued work is sent, and which settings this machine keeps out
-      // of the ones it shares: where Tade sends something, and whose word
-      // reaches it from the person's other machines.
-      'machine.hub',
-      // What this machine is called on the others, and so the namespace its
-      // branches are pushed under in their mirrors: named another machine's,
-      // its commits land as that machine's branches, which a hub
-      // fast-forwards its checkout to. Where Tade sends something, so never.
+      // What this machine is called, and so whose its lines, notes and
+      // backups are said to be: never.
       'machine.name',
       // A command run as you before an agent starts, and how long it may
       // run: `projects` is `never` because of `root`, and neither of these is

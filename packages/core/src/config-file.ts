@@ -16,8 +16,8 @@ import { awayProblems } from './away.ts'
 import { type Config, ConfigSchema } from './config.ts'
 import { dropGone } from './gone.ts'
 import { defaultConfigPath } from './home.ts'
+import { nameThisMachine } from './machine-name.ts'
 import { pushProblems } from './project.ts'
-import { nameThisMachine } from './remotes.ts'
 
 // The file `ConfigSchema` is read out of and written back to. Its own file
 // because the schema is the half that grows with every setting anybody adds,
@@ -193,7 +193,7 @@ function ownerOnly(path: string, text: string): void {
 export async function loadConfig(path = defaultConfigPath()): Promise<ConfigResult> {
   const loaded = await readConfig(path)
   // What this machine is called is the file's, the moment it is read: every
-  // `machineLabel` after this reads it, and nothing holds a copy (`remotes.ts`).
+  // `machineLabel` after this reads it, and nothing holds a copy (`machine-name.ts`).
   if (loaded.ok) nameThisMachine(loaded.config.machine.name)
   return loaded
 }

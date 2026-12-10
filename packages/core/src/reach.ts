@@ -203,15 +203,6 @@ const NEVER: readonly (readonly [string, string])[] = [
     'surfaces.intake',
     'intake is whose words can make work on this machine, and the words I read all day do not get to put themselves on that list',
   ],
-  // Another machine's Tade this one is an owner of (`remotes.ts`): where it is,
-  // the command run there, and the session whose reach is that keyboard's.
-  // Every clause at once — where Tade sends something, a credential, and what
-  // this machine may do on another — so the whole section, and anything added
-  // under it, is the person's.
-  [
-    'remotes',
-    'a remote is another machine I would reach and drive as you, with a session that is yours there — only a person points me at one',
-  ],
   // Where `tade host backup` sends this machine's home — every key and every
   // word Tade keeps — and the password it is read with: where Tade sends
   // something and a credential, both, so the whole section.
@@ -219,13 +210,11 @@ const NEVER: readonly (readonly [string, string])[] = [
     'backup',
     'a backup is every key and every word Tade keeps, sent where it names — where it goes and the password that opens it are a person’s',
   ],
-  // What this machine is called on the others (`machine.name`), which is the
-  // namespace its branches are pushed under: another machine's name, and its
-  // commits are that machine's branches. And which machine it hands work to
-  // (`machine.hub`), until that key goes with the links.
+  // What this machine is called (`machine.name`), which is whose its lines,
+  // notes and backups are said to be.
   [
     'machine',
-    'what this machine is called, and which machine it hands work to, decide whose work is whose, and that is yours to move',
+    'what this machine is called decides whose lines, notes and backups are said to be whose, and that is yours to move',
   ],
 ]
 

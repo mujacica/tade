@@ -3,10 +3,10 @@ import { isChatTask } from './chat.ts'
 import { checksTold } from './checks.ts'
 import type { AgentWorkspace, ChecksConfig, Config, QueueHolds } from './config.ts'
 import { PLAN_TIGHT } from './limits.ts'
+import { machineLabel } from './machine-name.ts'
 import { type Note, scopesOf } from './memory.ts'
 import type { PushMode } from './project.ts'
 import { NEVER_GO_QUIET } from './quiet.ts'
-import { machineLabel } from './remotes.ts'
 import { type Skill, skillText } from './skills.ts'
 
 // What the orchestrator is told about your world before it says anything.
