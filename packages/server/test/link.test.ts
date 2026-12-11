@@ -769,6 +769,15 @@ describe('the desk', () => {
     expect(passkey).toContain('export function answerOf')
     const desk = await (await fetch(`${url}/desk/desk.js`)).text()
     expect(desk).toContain("from '/desk/client.js'")
+    // The guided Setup's two modules, by name, as the page imports them.
+    expect(desk).toContain("from '/desk/setup-view.js'")
+    const view = await (await fetch(`${url}/desk/setup-view.js`)).text()
+    expect(view).toContain('export function setupScreens')
+    expect(view).toContain("from '/desk/setup-flow.js'")
+    expect(await (await fetch(`${url}/desk/setup-flow.js`)).text()).toContain(
+      'export function explain',
+    )
+    expect((await fetch(`${url}/desk/setup-other.js`)).status).toBe(404)
     expect((await fetch(`${url}/v1/devices`)).status).toBe(401)
   })
 
