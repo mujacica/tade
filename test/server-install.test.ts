@@ -275,8 +275,49 @@ describe('the server install', () => {
     const again = run([...ORIGIN, '--caddy', '--dry-run'], here).out
     expect(again).toContain('Caddy serves next.tade.example already.\n')
     expect(again).not.toContain('+ append the site')
-    // An older install's site, to loopback: kept, and said to count everybody as one.
+    // A site somebody wrote, or an older install's edited by hand: kept, and said to count everybody as one.
     writeFileSync(join(here.root, 'etc/caddy/Caddyfile'), 'next.tade.example {\n}\n')
+    expect(run([...ORIGIN, '--caddy', '--dry-run'], here).out).toContain(
+      'Caddy serves next.tade.example already, and not through /run/tade-server/caddy.sock',
+    )
+  })
+
+  it('moves an older install’s untouched site onto the socket, and nobody else’s', () => {
+    const here = machine({ files: ['etc/caddy/Caddyfile'] })
+    const older =
+      'next.tade.example {\n\theader Strict-Transport-Security "max-age=31536000"\n\theader -Server\n\treverse_proxy 127.0.0.1:7480\n}\n'
+    const theirs = 'other.example {\n\treverse_proxy 127.0.0.1:9000\n}\n'
+    const file = join(here.root, 'etc/caddy/Caddyfile')
+    writeFileSync(file, `${theirs}\n${older}\nlast.example {\n}\n`)
+    const ran = run([...ORIGIN, '--caddy', '--dry-run'], here)
+    expect(ran.err).toBe('')
+    expect(ran.out).toContain('+ cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.before-tade-server')
+    expect(ran.out).toContain(
+      '+ move the site next.tade.example in /etc/caddy/Caddyfile from 127.0.0.1 to /run/tade-server/caddy.sock',
+    )
+    expect(ran.out).toContain('+ systemctl reload caddy')
+    expect(ran.out).not.toContain('not through /run/tade-server/caddy.sock')
+    // What it would write, asked of the script's own functions: that one site, and every other byte as it was.
+    const functions = text.match(
+      /^caddy_site\(\) \{[\s\S]*?\n\}\n[\s\S]*?^caddy_moved\(\) \{[\s\S]*?\n\}\n/m,
+    )?.[0]
+    const moved = (path: string) =>
+      spawnSync('/bin/sh', ['-c', `${functions}\ncaddy_moved "$1"`, 'sh', path], {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          name: 'next.tade.example',
+          CADDY_SOCKET: '/run/tade-server/caddy.sock',
+        },
+      })
+    const now = moved(file)
+    expect(now.status).toBe(0)
+    expect(now.stdout).toBe(
+      `${theirs}\nnext.tade.example {\n\theader Strict-Transport-Security "max-age=31536000"\n\theader -Server\n\treverse_proxy unix//run/tade-server/caddy.sock {\n\t\ttransport http {\n\t\t\tproxy_protocol v2\n\t\t}\n\t}\n}\n\nlast.example {\n}\n`,
+    )
+    // Changed by hand — a line added — it is somebody's now.
+    writeFileSync(file, older.replace('\theader -Server\n', '\theader -Server\n\tencode gzip\n'))
+    expect(moved(file).status).not.toBe(0)
     expect(run([...ORIGIN, '--caddy', '--dry-run'], here).out).toContain(
       'Caddy serves next.tade.example already, and not through /run/tade-server/caddy.sock',
     )

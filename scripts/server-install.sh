@@ -446,25 +446,54 @@ start() {
   start_unit tade-node.service
 }
 
-# Appended, never rewritten: the sites already in Caddy's file are somebody's.
-# Checked by Caddy before it is reloaded, and put back as it was if refused.
-# `proxy_protocol` is Caddy 2.7's, so an older one refuses the site.
+# The site's own lines, below `<name> {`.
+caddy_site() {
+  printf '\theader Strict-Transport-Security "max-age=31536000"\n\theader -Server\n\treverse_proxy unix/%s {\n\t\ttransport http {\n\t\t\tproxy_protocol v2\n\t\t}\n\t}\n}\n' "$CADDY_SOCKET"
+}
+
+# Caddy's file with an older install's site for $name — byte for byte what
+# every install before the socket appended, to 127.0.0.1 — made this one's, on
+# stdout; nothing, and false, where there is no such site.
+caddy_moved() {
+  caddy_site | awk -v site="$name {" '
+    FNR == NR { now = now sep $0; sep = "\n"; next }
+    { line[++n] = $0 }
+    END {
+      for (i = 1; i <= n; i++) {
+        if (!done && line[i] == site && line[i+1] == "\theader Strict-Transport-Security \"max-age=31536000\"" &&
+          line[i+2] == "\theader -Server" && line[i+3] ~ /^\treverse_proxy 127\.0\.0\.1:[0-9]+$/ && line[i+4] == "}") {
+          print site; print now; i += 4; done = 1
+        } else print line[i]
+      }
+      exit !done
+    }' - "$1"
+}
+
+# Appended, never rewritten: the sites already in Caddy's file are somebody's —
+# all but one an older install appended untouched, which is this install's to
+# move onto the socket. Checked by Caddy before it is reloaded, and put back as
+# it was if refused. `proxy_protocol` is Caddy 2.7's, so an older one refuses the site.
 add_caddy() {
   [ -n "$caddy" ] || return 0
   file=/etc/caddy/Caddyfile
   if grep -q "^$name {" "$R$file"; then
     if grep -q "unix/$CADDY_SOCKET" "$R$file"; then
       say "Caddy serves $name already."
-    else
-      # An older install's site, to 127.0.0.1: it still works, as one address for everybody.
+      return 0
+    elif ! moved="$(caddy_moved "$R$file")"; then
+      # Somebody's own, or an older install's edited by hand: it still works, as one address for everybody.
       say "Caddy serves $name already, and not through $CADDY_SOCKET: every client is one address to the server until"
       say "its reverse_proxy in $file is \`reverse_proxy unix/$CADDY_SOCKET { transport http { proxy_protocol v2 } }\`."
+      return 0
     fi
-    return 0
+    run cp "$file" "$file.before-tade-server"
+    say "+ move the site $name in $file from 127.0.0.1 to $CADDY_SOCKET, where each client is its own address"
+    [ -n "$dry" ] || printf '%s\n' "$moved" >"$file"
+  else
+    run cp "$file" "$file.before-tade-server"
+    say "+ append the site $name to $file"
+    [ -n "$dry" ] || printf '\n%s {\n%s\n' "$name" "$(caddy_site)" >>"$file"
   fi
-  run cp "$file" "$file.before-tade-server"
-  say "+ append the site $name to $file"
-  [ -n "$dry" ] || printf '\n%s {\n\theader Strict-Transport-Security "max-age=31536000"\n\theader -Server\n\treverse_proxy unix/%s {\n\t\ttransport http {\n\t\t\tproxy_protocol v2\n\t\t}\n\t}\n}\n' "$name" "$CADDY_SOCKET" >>"$file"
   if [ -z "$dry" ] && ! caddy validate --adapter caddyfile --config "$file" >/dev/null 2>&1; then
     cp "$file.before-tade-server" "$file"
     die "Caddy refused the site for $name, so its file is back as it was: \`caddy validate --config $file\` says why (proxy_protocol needs Caddy 2.7)."
