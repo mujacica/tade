@@ -424,11 +424,12 @@ export function testSandboxProvider(
       const b = await box()
       const mark = `conformance-${b.info.id}`
       const stopping = new AbortController()
-      const ran = execStoppable(b, ['sh', '-c', 'sleep 30 & echo up > started; sleep 30'], {
-        mark,
-        signal: stopping.signal,
-        timeoutMs: 60_000,
-      })
+      // Longer than the test may take, so a stop that stopped nothing cannot pass by waiting it out.
+      const ran = execStoppable(
+        b,
+        ['sh', '-c', 'sleep 600 & echo $! > background; echo up > started; sleep 600'],
+        { mark, signal: stopping.signal, timeoutMs: 900_000 },
+      )
       // Paced by the program saying it is up, never by a sleep here.
       const until = Date.now() + 20_000
       while ((await b.exec(['test', '-e', 'started'])).code !== 0) {
@@ -439,6 +440,9 @@ export function testSandboxProvider(
       const stopped = await ran
       expect(stopped.stopped).toBe(true)
       expect(stopped.timedOut).toBe(false)
+      // Asked by its pid, which needs no /proc: a box without one is stopped too.
+      const background = await b.exec(['sh', '-c', 'kill -0 "$(cat background)" 2>/dev/null'])
+      expect(background.code).not.toBe(0)
       const left = await b.exec([
         'sh',
         '-c',
