@@ -12,6 +12,7 @@ import {
 } from '../layout.ts'
 import {
   type AgentMark,
+  type AppState,
   conversing,
   FOLDED_AT_START,
   focusTask,
@@ -108,6 +109,13 @@ export class Window implements Subject {
   private clock: { from: number; until: number; say: (at: number) => string } | null = null
   /** A moment with its date, which reads no clock at all, so it is made once. */
   private readonly date = (at: number) => this.dateOf(at)
+  /**
+   * How the linked servers were seen when `window.json` was last written
+   * (`AppState.there`): whatever changed it — a row's `×`, `A`, a server's
+   * menu — it is written on the next frame, so a window killed rather than
+   * closed keeps it. Undefined until the view is put back.
+   */
+  private thereWritten: AppState['there'] | undefined = undefined
 
   constructor(wire: Wiring, deps: WindowDeps) {
     this.wire = wire
@@ -126,6 +134,15 @@ export class Window implements Subject {
     const layout = this.layout()
     this.drawnGrown = layout.grow === true
     const state = this.wire.state
+    // Only the face somebody sits at writes the window's file (`faces.ts`).
+    if (
+      this.wire.face.fronts &&
+      this.thereWritten !== undefined &&
+      state.there !== this.thereWritten
+    ) {
+      this.thereWritten = state.there
+      this.remember()
+    }
     const flash = flashing(state, now)
     this.drawnFlash = flash
     const unread = unreadSince(state, this.seen)
@@ -273,7 +290,9 @@ export class Window implements Subject {
       folded: view.folded ?? state.folded,
       opened: view.opened ?? state.opened,
       queueViews: view.queueViews ?? state.queueViews,
+      there: view.there ?? state.there,
     })
+    this.thereWritten = this.wire.state.there
   }
 
   private read(): RememberedWindow | null {
@@ -313,6 +332,11 @@ export class Window implements Subject {
           ? {}
           : { folded: this.wire.state.folded }),
         ...(this.wire.state.opened.length > 0 ? { opened: this.wire.state.opened } : {}),
+        // Each linked server as it is seen here, where somebody chose: a
+        // machine nobody touched has no row, as a project nobody narrowed does not.
+        ...(Object.keys(this.wire.state.there).length > 0
+          ? { there: { ...this.wire.state.there } }
+          : {}),
         ...(Object.keys(this.wire.state.order).length > 0 ? { order: this.wire.state.order } : {}),
         // Empty is a row nobody has arranged, which is the config's order and
         // not a choice — written down it would freeze today's list the way

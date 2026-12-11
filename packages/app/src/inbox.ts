@@ -8,7 +8,7 @@ import {
   unsentSaid,
 } from '@tade/core'
 import { withoutCredentials } from '@tade/web'
-import type { Machine, Machines } from './machines.ts'
+import { listedThere, type Machine, type Machines } from './machines.ts'
 import type { TaskSnapshot } from './model.ts'
 
 // What Tade tells the orchestrator without being asked.
@@ -467,7 +467,15 @@ export function machinesTold(
     lines.push(`- ${machine.name} (${how}):`)
     let told = 0
     let left = 0
-    const projects = machine.projects.filter((one) => one.agents.length > 0 || one.more > 0)
+    // Only what is running, queued or parked there is named (`listedThere`);
+    // its stopped and finished task files — hundreds, where a server took over
+    // another's journal — are one number, said once below.
+    let history = 0
+    const projects = machine.projects.flatMap((one) => {
+      const listed = one.agents.filter(listedThere)
+      history += one.agents.length - listed.length
+      return listed.length > 0 || one.more > 0 ? [{ ...one, agents: listed }] : []
+    })
     for (const [at, project] of projects.entries()) {
       if (at >= TOLD_PROJECTS) {
         left += project.agents.length + project.more
@@ -491,6 +499,12 @@ export function machinesTold(
       )
     } else if (left > 0 && told >= TOLD_PER_MACHINE) {
       lines.push(`  (${left} agents there not named above)`)
+    }
+    if (projects.length === 0) lines.push('  nothing running, queued or parked')
+    if (history > 0) {
+      lines.push(
+        `  ${history} more tasks there are stopped or finished — its history, not named; ask its orchestrator for any of them`,
+      )
     }
   }
   return lines.join('\n')

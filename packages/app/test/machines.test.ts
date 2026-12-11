@@ -4,11 +4,19 @@ import {
   ageThere,
   elsewhereOf,
   goElsewhere,
+  hiddenThere,
+  hideThere,
+  listedThere,
   type Machine,
   NO_DETAIL,
   type RemoteAgent,
+  type RemoteProject,
+  shownThere,
+  toggleClosedThere,
+  unhideThere,
 } from '../src/machines.ts'
 import { focusTask, initialState, selectProject, withProjects, withTasks } from '../src/model.ts'
+import { remoteStanding } from '../src/view/standing.ts'
 import { NOW } from './screens/scenarios/fixtures.ts'
 
 // A linked server's projects as the window draws them (`machines.ts`): how old
@@ -114,5 +122,67 @@ describe('standing in a project on another machine', () => {
         elsewhere: { machine: 'vps', project: 'tade' },
       }),
     ).toBe("You are looking at tade on vps, another machine's Tade — not a project here.")
+  })
+})
+
+describe('what of a server this window lists', () => {
+  const marked = (id: string, mark: RemoteAgent['mark'], over: Partial<RemoteAgent> = {}) => ({
+    ...agent(null),
+    id,
+    name: id,
+    mark,
+    counts: mark,
+    ...over,
+  })
+  const project = (agents: RemoteAgent[]): RemoteProject => ({
+    name: 'tade',
+    title: null,
+    agents,
+    more: 0,
+    rev: null,
+    can: [],
+    cannot: [],
+  })
+
+  it('lists what is running, waiting on a person, queued or parked, and never a stopped or finished task', () => {
+    expect(listedThere(marked('a', 'working'))).toBe(true)
+    expect(listedThere(marked('b', 'idle'))).toBe(true)
+    expect(listedThere(marked('c', 'needs-you'))).toBe(true)
+    expect(listedThere(marked('d', 'failed'))).toBe(true)
+    expect(listedThere(marked('e', 'parked'))).toBe(true)
+    expect(listedThere(marked('f', 'stopped', { queued: true, counts: 'queued' }))).toBe(true)
+    expect(listedThere(marked('g', 'stopped', { parked: true }))).toBe(true)
+    expect(listedThere(marked('h', 'stopped'))).toBe(false)
+    expect(listedThere(marked('i', 'done'))).toBe(false)
+  })
+
+  it('hands back the same list for the same project and view, so the side is kept between frames', () => {
+    const one = project([marked('a', 'working'), marked('b', 'stopped')])
+    const view = { hidden: ['x'] }
+    expect(shownThere(one, view)).toBe(shownThere(one, view))
+    expect(shownThere(one, undefined).map((agent) => agent.id)).toEqual(['a'])
+  })
+
+  it('counts on a server’s tab only what it lists, and the finished as done', () => {
+    const history = Array.from({ length: 849 }, (_, at) => marked(`old-${at}`, 'stopped'))
+    const standing = remoteStanding(
+      project([...history, marked('a', 'working'), marked('z', 'done')]),
+    )
+    expect(standing?.counts.stopped).toBe(0)
+    expect(standing?.counts.working).toBe(1)
+    expect(standing?.counts.done).toBe(1)
+    expect(standing?.outstanding).toBe(1)
+  })
+
+  it('remembers what was hidden and closed per machine, and forgets a machine nothing differs on', () => {
+    const state = withProjects(initialState(), ['checkout'])
+    const hidden = hideThere(hideThere(state, 'tade', 't1'), 'tade', 't1')
+    expect(hidden.there).toEqual({ tade: { hidden: ['t1'] } })
+    expect(hiddenThere(hidden, 'tade')).toBe(1)
+    expect(hiddenThere(hidden, 'lab')).toBe(0)
+    const closed = toggleClosedThere(hidden, 'lab')
+    expect(closed.there).toEqual({ tade: { hidden: ['t1'] }, lab: { closed: true } })
+    expect(toggleClosedThere(closed, 'lab').there).toEqual({ tade: { hidden: ['t1'] } })
+    expect(unhideThere(closed, 'tade').there).toEqual({ lab: { closed: true } })
   })
 })

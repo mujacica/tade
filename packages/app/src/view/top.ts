@@ -523,7 +523,8 @@ export function renderTop(
       remoteGroup(r, machine, {
         tabs: fits.tabs,
         manage: fits.manage,
-        folded,
+        // Closed by somebody (`ThereView.closed`, its name's menu), or for room.
+        folded: folded || state.there[machine.name]?.closed === true,
         away,
         now,
         hover: state.hover,

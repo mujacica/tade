@@ -1,6 +1,6 @@
  ▄▀   T A D E      checkout !⠋    search ●      +      vps    tade !⠋◌   ≡   web ✓     lab    firmware      ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  4         H  X     +    █│ tade › Webhooks ring the doorbell    agent    actions     +        agent ▾     its default model ▾     thinking ▾     ×   
+ ▾ AGENTS  3                  +    █│ tade › Webhooks ring the doorbell    agent    actions     +        agent ▾     its default model ▾     thinking ▾     ×   
                                    ▕│───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ▌ ! Webhooks ring the d…          ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                                           
  ▌   wants approval: gh api        ▕│  ▸ bash npm i stripe@15                                                                                                   

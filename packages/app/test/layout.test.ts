@@ -79,6 +79,20 @@ describe('resolveLayout', () => {
 })
 
 describe('asRemembered', () => {
+  it('reads back how each linked server is seen, and leaves out what has the wrong shape', () => {
+    expect(
+      asRemembered({
+        focused: null,
+        there: {
+          tade: { closed: true, hidden: ['tade/old', 4] },
+          lab: { closed: 'yes', hidden: 'tade/x' },
+          mini: [],
+        },
+      }),
+    ).toEqual({ focused: null, there: { tade: { closed: true, hidden: ['tade/old'] } } })
+    expect(asRemembered({ focused: null, there: 'all' })).toEqual({ focused: null })
+  })
+
   it('reads back which pane you were on', () => {
     expect(asRemembered({ focused: 'checkout/refunds' })).toEqual({ focused: 'checkout/refunds' })
   })

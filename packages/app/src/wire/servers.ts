@@ -1,7 +1,16 @@
 import type { Frame } from '../frame.ts'
-import { goElsewhere, type Machines, type Place, type RemoteScreen } from '../machines.ts'
-import { notice } from '../model.ts'
-import { projectsMenuItems, remoteProjectMenuItems } from '../panels/menu/state.ts'
+import {
+  goElsewhere,
+  hiddenThere,
+  hideThere,
+  type Machines,
+  type Place,
+  type RemoteScreen,
+  toggleClosedThere,
+  unhideThere,
+} from '../machines.ts'
+import { type AppState, notice } from '../model.ts'
+import { type MenuItem, projectsMenuItems, remoteProjectMenuItems } from '../panels/menu/state.ts'
 import {
   type ServerHeld,
   type ServerSource,
@@ -10,6 +19,7 @@ import {
   serverScreen,
 } from '../servers.ts'
 import { showTalk, talkTab } from '../talk-tab.ts'
+import { refOf } from '../there.ts'
 import { remoteStanding } from '../view/standing.ts'
 import { projectSays } from '../view/top.ts'
 import type { Actions, Menus, Prompts, Subject, Wiring } from './context.ts'
@@ -43,6 +53,27 @@ import { MACHINE } from './web-panel.ts'
 // says when anything moved; the fold is kept while the held array is the same
 // one, because the frame asks four times a second.
 
+/**
+ * A server's name's menu ends in how it is seen here, by ids no project can
+ * have: a project's name is a folder's, and never starts with a NUL.
+ */
+const VIEW_ITEMS: Readonly<Record<string, (state: AppState, machine: string) => AppState>> = {
+  '\u0000close': toggleClosedThere,
+  '\u0000hidden': unhideThere,
+}
+
+/**
+ * The view items of a server's menu, in the words of what pressing each does
+ * now: its tabs closed or shown again, and the rows hidden here listed again
+ * where there are any.
+ */
+export function thereViewItems(view: { closed: boolean; hidden: number }): MenuItem[] {
+  return [
+    { id: '\u0000close', label: view.closed ? 'Show its tabs' : 'Close its tabs' },
+    ...(view.hidden > 0 ? [{ id: '\u0000hidden', label: `Show ${view.hidden} hidden here` }] : []),
+  ]
+}
+
 /** No linked servers: one array, so a fold over none is kept. */
 const NO_SERVERS: readonly ServerHeld[] = []
 
@@ -57,6 +88,13 @@ export interface ServersDeps {
   talk?: (machine: string) => void
   /** Something a server holds moved: a frame, to draw it. */
   draw: () => void
+  /**
+   * How a server is seen here changed (`ThereView`): the state put and drawn.
+   * Written to `window.json` by the window (`Window.facts`), whoever changed it.
+   */
+  view?: (change: (state: AppState) => AppState) => void
+  /** How a server is seen here now, for its menu's words. */
+  viewOf?: (machine: string) => { closed: boolean; hidden: number }
   /**
    * The Tade Servers this machine is linked to (`tade server link`), read by
    * whatever speaks `tade/1` (`servers.ts`). Absent, there are none.
@@ -170,7 +208,18 @@ export class Servers implements Subject {
 
   /** What an agent there may be asked from here: looked at, typed into, told, stopped, parked. */
   actions(): Actions {
-    return this.agents?.actions() ?? {}
+    return {
+      ...this.agents?.actions(),
+      // How a server is seen here: a view each, never a word to the server.
+      'there-close:': (machine) => this.deps.view?.((state) => toggleClosedThere(state, machine)),
+      // A row's `×` there (`side.ts`): out of this window's list.
+      'there-hide:': (id) => {
+        const ref = refOf(id)
+        if (ref.machine === null || ref.id === '') return
+        const machine = ref.machine
+        this.deps.view?.((state) => hideThere(state, machine, ref.id))
+      },
+    }
   }
 
   prompts(): Prompts {
@@ -212,15 +261,23 @@ export class Servers implements Subject {
             return [{ id: '', label: machine.said ?? why, off: why }]
           }
           const now = this.deps.now()
-          return projectsMenuItems(
-            machine.projects.map((project) => ({
-              project: project.name,
-              label: project.title ?? project.name,
-              says: projectSays(remoteStanding(project), now),
-            })),
-          )
+          return [
+            ...projectsMenuItems(
+              machine.projects.map((project) => ({
+                project: project.name,
+                label: project.title ?? project.name,
+                says: projectSays(remoteStanding(project), now),
+              })),
+            ),
+            ...(this.deps.view && this.deps.viewOf
+              ? thereViewItems(this.deps.viewOf(machine.name))
+              : []),
+          ]
         },
         choose: (subject, project) => {
+          const view = VIEW_ITEMS[project]
+          if (view !== undefined)
+            return void this.deps.view?.((state) => view(state, subject.machine))
           if (project !== '') this.deps.go({ machine: subject.machine, project })
         },
       },
@@ -304,6 +361,14 @@ export function serversFor(
       wire.draw()
     },
     draw: () => wire.draw(),
+    view: (change) => {
+      wire.put(change(wire.state))
+      wire.draw()
+    },
+    viewOf: (machine) => ({
+      closed: wire.state.there[machine]?.closed === true,
+      hidden: hiddenThere(wire.state, machine),
+    }),
     // Where nothing draws there is no browser: none is offered.
     ...(subjects.files && {
       openLink: async (url: string) => await subjects.files?.().openLink(url),

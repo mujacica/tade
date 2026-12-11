@@ -10,6 +10,7 @@
 //
 // Pure: preferences and a terminal size in, concrete rows and columns out.
 
+import type { ThereView } from './machines.ts'
 import type { QueueScope, QueueView } from './queue-view.ts'
 
 export interface LayoutPrefs {
@@ -275,6 +276,8 @@ export interface RememberedWindow {
   queueViews?: Record<string, QueueView>
   /** By project, where you were standing in it — the pane, never the tab (`worthKeeping`). */
   spots?: Record<string, Spot>
+  /** By linked server, how it is seen here (`ThereView`): only where that is not the default. */
+  there?: Record<string, ThereView>
 }
 
 /**
@@ -341,6 +344,7 @@ export function asRemembered(value: unknown): RememberedWindow | null {
       queueViews[project] = { scope }
     }
   }
+  const there = thereViews(raw.there)
   return {
     focused: typeof raw.focused === 'string' ? raw.focused : null,
     ...size('sidebarWidth'),
@@ -355,7 +359,31 @@ export function asRemembered(value: unknown): RememberedWindow | null {
     ...(projectOrder && projectOrder.length > 0 ? { projectOrder } : {}),
     ...(Object.keys(spots).length > 0 ? { spots } : {}),
     ...(Object.keys(queueViews).length > 0 ? { queueViews } : {}),
+    ...(Object.keys(there).length > 0 ? { there } : {}),
   }
+}
+
+/**
+ * Each linked server's view as written, by its shape: a machine no longer
+ * linked keeps its row, since it may be linked again this afternoon, and a
+ * field of the wrong shape is left out rather than the whole machine's.
+ */
+function thereViews(value: unknown): Record<string, ThereView> {
+  const out: Record<string, ThereView> = {}
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return out
+  for (const [machine, one] of Object.entries(value)) {
+    if (typeof one !== 'object' || one === null || Array.isArray(one)) continue
+    const raw = one as Record<string, unknown>
+    const hidden = Array.isArray(raw.hidden)
+      ? raw.hidden.filter((task): task is string => typeof task === 'string')
+      : []
+    const view: ThereView = {
+      ...(raw.closed === true ? { closed: true } : {}),
+      ...(hidden.length > 0 ? { hidden } : {}),
+    }
+    if (Object.keys(view).length > 0) out[machine] = view
+  }
+  return out
 }
 
 /**

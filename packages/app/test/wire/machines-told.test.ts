@@ -134,6 +134,41 @@ describe('the other machines, as the orchestrator is told them', () => {
     expect(linesOf(told, 'mini')).toEqual(['  site: deploy (working — pushing the site)'])
     expect(told).toContain('- lab (linked):')
   })
+
+  it('names only what is running, queued or parked there, and says its history as one number', () => {
+    // A server that took over another's journal: hundreds of task files its
+    // old Tade ran, each stopped or finished, and two agents that are not.
+    const history = Array.from({ length: 860 }, (_, at) => ({
+      ...agent(`old-${at + 1}`),
+      mark: at % 2 === 0 ? ('stopped' as const) : ('done' as const),
+      counts: at % 2 === 0 ? ('stopped' as const) : ('done' as const),
+    }))
+    const queued = { ...agent('nightly-bump'), mark: 'stopped' as const, queued: true }
+    const parked = { ...agent('later'), mark: 'stopped' as const, parked: true }
+    const told = machinesTold(
+      of(machine('tade', [project('tade', [...history, agent('fix-door'), queued, parked])])),
+      clock,
+    )
+    const lines = linesOf(told, 'tade')
+    expect(lines[0]).toBe('  tade: fix-door (working); nightly-bump (queued); later (stopped)')
+    expect(lines.at(-1)).toBe(
+      '  860 more tasks there are stopped or finished — its history, not named; ask its orchestrator for any of them',
+    )
+    expect(told).not.toContain('old-1')
+    expect(lines).toHaveLength(2)
+  })
+
+  it('says a server with nothing live as that, in a sentence, rather than naming its history', () => {
+    const stopped = { ...agent('merge-laptop-main'), mark: 'stopped' as const }
+    const lines = linesOf(
+      machinesTold(of(machine('tade', [project('tade', [stopped])])), clock),
+      'tade',
+    )
+    expect(lines).toEqual([
+      '  nothing running, queued or parked',
+      '  1 more tasks there are stopped or finished — its history, not named; ask its orchestrator for any of them',
+    ])
+  })
 })
 
 /** An orchestrator that hands back what it was asked, over the machines `machines` returns. */

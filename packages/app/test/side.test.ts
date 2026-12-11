@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Target } from '../src/hits.ts'
-import { goElsewhere } from '../src/machines.ts'
+import { goElsewhere, hideThere, unhideThere } from '../src/machines.ts'
 import { initialState, withProjects } from '../src/model.ts'
 import { type ServerHeld, type StandingHeld, serverMachine } from '../src/servers.ts'
 import { hereTarget, seenThere, thereTarget } from '../src/side.ts'
@@ -76,6 +76,7 @@ describe('a project on a linked server, stood in', () => {
       asOf: NOW,
       lines: [
         { seq: 1, ts: new Date(NOW).toISOString(), type: 'task_created', task: TASK, detail: {} },
+        { seq: 2, ts: new Date(NOW).toISOString(), type: 'run_started', task: TASK, detail: {} },
       ],
     }
     const state = goElsewhere(withProjects(initialState(), ['checkout']), {
@@ -96,6 +97,55 @@ describe('a project on a linked server, stood in', () => {
     // Of its checkout nothing was said: not looked at, never this machine's.
     expect(seen?.frame.changes).toBeNull()
     expect(seen?.frame.where).toBeNull()
+  })
+
+  it('lists only what is running, queued or parked there, never a stopped or finished task file', () => {
+    const at = new Date(NOW).toISOString()
+    const line = (seq: number, type: string, task: string) => ({
+      seq,
+      ts: at,
+      type,
+      task,
+      detail: {},
+    })
+    // What a server carried over from another's journal: task files its old
+    // Tade made, ran and finished, each once drawn here as "not started".
+    const held: ServerHeld = {
+      name: 'tade',
+      link: 'live',
+      said: null,
+      asOf: NOW,
+      lines: [
+        line(1, 'task_created', 'tade/merge-laptop-main'),
+        line(2, 'run_started', 'tade/red-full-run'),
+        line(3, 'task_done', 'tade/red-full-run'),
+        line(4, 'run_exited', 'tade/red-full-run'),
+        line(5, 'task_created', 'tade/fix-door'),
+        line(6, 'turn_started', 'tade/fix-door'),
+        line(7, 'task_created', 'tade/asking'),
+        line(8, 'permission_request', 'tade/asking'),
+      ],
+    }
+    const machine = serverMachine(held)
+    const base = goElsewhere(withProjects(initialState(), ['checkout']), {
+      machine: 'tade',
+      project: 'tade',
+    })
+    const tasks = (state = base) =>
+      seenThere(
+        state,
+        frame({ machines: { here: 'this Mac', remotes: [machine] } }),
+      )?.state.panes.map((pane) => pane.task)
+    expect(tasks()).toEqual(['tade/fix-door', 'tade/asking'])
+    // A row's `×` hides it here; one asking for a person is listed whatever was hidden.
+    const hidden = hideThere(hideThere(base, 'tade', 'tade/fix-door'), 'tade', 'tade/asking')
+    expect(tasks(hidden)).toEqual(['tade/asking'])
+    expect(tasks(unhideThere(hidden, 'tade'))).toEqual(['tade/fix-door', 'tade/asking'])
+  })
+
+  it('carries a row’s × there as hiding it here, and asks the server nothing', () => {
+    const out = thereTarget({ kind: 'action', name: `close-task:${TASK}` }, 'vps')
+    expect(out).toEqual({ kind: 'action', name: `there-hide:${there('vps', TASK)}` })
   })
 
   it('is nothing to stand in where you stand here', () => {

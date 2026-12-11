@@ -248,6 +248,105 @@ export function ageThere(agent: RemoteAgent, machine: Machine, now: number): num
   return Math.max(0, at - agent.movedAt)
 }
 
+// ── What of a machine is listed ──────────────────────────────────────────────
+
+/**
+ * Whether an agent there is listed in this window: it is working, waiting on a
+ * person — asking, failed, or at its prompt — queued, or parked. Stopped and
+ * finished work is not drawn here at all, not even as a count: it is the
+ * server's history, which its own desk shows, and a server that took over
+ * another's journal carries hundreds of task files its old Tade ran — each
+ * stopped, each once drawn as work not started. The orchestrator is told them
+ * as one number (`machinesTold`).
+ *
+ * By its mark and nothing else, never by how long ago it moved: a mark is what
+ * the server said, and an age would make the list a question of the clock.
+ */
+export function listedThere(agent: RemoteAgent): boolean {
+  if (agent.queued || agent.parked) return true
+  return (
+    agent.mark === 'parked' ||
+    agent.mark === 'working' ||
+    agent.mark === 'needs-you' ||
+    agent.mark === 'failed' ||
+    agent.mark === 'idle'
+  )
+}
+
+/**
+ * How a person chose to see one machine in this window, written down per
+ * machine in `window.json` (`RememberedWindow.there`): a view, never an act on
+ * the server, which keeps every one of these tasks whatever is chosen here.
+ */
+export interface ThereView {
+  /** Its project tabs are folded into its name on the top row. */
+  closed?: boolean
+  /** Agents there put out of this window's list (a row's `×`), by their ids there. */
+  hidden?: readonly string[]
+}
+
+const SHOWN = new WeakMap<
+  RemoteProject,
+  { view: ThereView | undefined; agents: readonly RemoteAgent[] }
+>()
+
+/**
+ * The agents of a project there this window lists (`listedThere`), less the
+ * ones hidden here. One asking for a person is listed even where it was
+ * hidden: hiding is about what was there when it was hidden, and a question
+ * asked since is news. The same array for the same project and view, because
+ * the side is kept from frame to frame by identity (`view/last-frame.ts`).
+ */
+export function shownThere(
+  project: RemoteProject,
+  view: ThereView | undefined,
+): readonly RemoteAgent[] {
+  const was = SHOWN.get(project)
+  if (was !== undefined && was.view === view) return was.agents
+  const hidden = new Set(view?.hidden ?? [])
+  const agents = project.agents.filter(
+    (agent) => listedThere(agent) && (agent.mark === 'needs-you' || !hidden.has(agent.id)),
+  )
+  SHOWN.set(project, { view, agents })
+  return agents
+}
+
+/** How many agents of a machine are hidden here: what its menu offers to show again. */
+export function hiddenThere(state: AppState, machine: string): number {
+  return state.there[machine]?.hidden?.length ?? 0
+}
+
+/** One machine's view with a change made, the rest of the machines' views as they were. */
+function viewing(
+  state: AppState,
+  machine: string,
+  change: (view: ThereView) => ThereView,
+): AppState {
+  const next = change(state.there[machine] ?? {})
+  const { [machine]: _was, ...rest } = state.there
+  const kept = Object.keys(next).length === 0 ? rest : { ...rest, [machine]: next }
+  return { ...state, there: kept }
+}
+
+/** An agent there put out of this window's list; the server is asked nothing. */
+export function hideThere(state: AppState, machine: string, task: string): AppState {
+  return viewing(state, machine, (view) =>
+    (view.hidden ?? []).includes(task) ? view : { ...view, hidden: [...(view.hidden ?? []), task] },
+  )
+}
+
+/** Every agent of a machine hidden here, listed again. */
+export function unhideThere(state: AppState, machine: string): AppState {
+  return viewing(state, machine, ({ hidden: _hidden, ...view }) => view)
+}
+
+/** A machine's project tabs folded into its name, or drawn again. */
+export function toggleClosedThere(state: AppState, machine: string): AppState {
+  return viewing(state, machine, ({ closed, ...view }) =>
+    closed ? view : { ...view, closed: true },
+  )
+}
+
 /** The machine and project a place names, as the frame has them now, or null where either has gone. */
 export function placeIn(
   machines: Machines | undefined,

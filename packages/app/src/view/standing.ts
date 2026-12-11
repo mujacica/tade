@@ -1,5 +1,5 @@
 import type { AgentMark } from '@tade/core'
-import type { RemoteProject } from '../machines.ts'
+import { listedThere, type RemoteProject } from '../machines.ts'
 
 // What a project's tab says is happening in it, counted: the marks its agents
 // wear, in the order a tab reads them and gives them up. One rule for a
@@ -74,11 +74,15 @@ export function standingOf(counts: Record<ProjectMark, number>, stalled = 0): Pr
 /**
  * What a project on another machine says on its tab: the marks that machine
  * drew beside its agents (`RemoteAgent.counts`), counted the way a project
- * here is. Undefined where nothing there has been asked of it yet.
+ * here is — only what its side lists (`listedThere`), and the finished, which
+ * a tab says as `✓`: a server carrying another's journal holds hundreds of
+ * stopped tasks, and a tab counting them says nothing about now. Undefined
+ * where nothing there has been asked of it yet.
  */
 export function remoteStanding(project: RemoteProject): ProjectStanding | undefined {
   if (project.agents.length === 0) return undefined
   const counts = noneYet()
-  for (const agent of project.agents) counts[agent.counts] += 1
+  for (const agent of project.agents)
+    if (listedThere(agent) || agent.mark === 'done') counts[agent.counts] += 1
   return standingOf(counts)
 }

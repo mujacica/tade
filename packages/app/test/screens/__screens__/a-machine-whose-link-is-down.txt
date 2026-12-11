@@ -1,6 +1,6 @@
  ▄▀   T A D E      checkout !⠋    search ●      +      ○ vps    tade !⠋◌   ≡   web ✓     lab    firmware    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  4         H  X     +    █│                                                                                                                           
+ ▾ AGENTS  3                  +    █│                                                                                                                           
                                    █│                                                                                                                           
    ! Webhooks ring the d…          █│                                                                                                                           
      wants approval: gh api        █│                                                                                                                           
@@ -11,16 +11,16 @@
    ⠋ mirror-branches               █│                                             ██     ██    ██  ██   ▄██  ██                                                 
      working                       █│                                             ██     ██    ██  ██████▀   ████████                                           
                                    █│                                                                                                                           
-   ✓ Notes are shared bo…          █│                                                      said, and done.                                                      
-     finished: set union, tombs…   █│                                                                                                                           
-                                   █│                                          + New agent      Open project     in tade                                        
- ▾ SMART QUEUE  1                  █│                                                                                                                           
-                                   ▕│                                                                                                                           
-   ◌ linear-door                   ▕│                                                                                                                           
-     ❯ after                       ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
+ ▾ SMART QUEUE  1                  █│                                                      said, and done.                                                      
+                                   █│                                                                                                                           
+   ◌ linear-door                   █│                                          + New agent      Open project     in tade                                        
+     ❯ after                       █│                                                                                                                           
+                                   █│                                                                                                                           
  ▸ SCHEDULES    nothing on a clock ▕│                                                                                                                           
  ▾ CHANGES                         ▕│                                                                                                                           
+   no checkout here                ▕│                                                                                                                           
+                                   ▕│                                                                                                                           
+ ▾ FILES                           ▕│                                                                                                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

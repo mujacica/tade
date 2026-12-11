@@ -1,6 +1,6 @@
  ▄▀   T A D E      checkout !⠋    search ●      +      vps    tade !⠋◌   ≡   web ✓     lab    firmware      ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  4         H  X     +    █│ tade › Webhooks ring the doorbell    agent    actions     +        agent ▾     its default model ▾     thinking ▾     ×   
+ ▾ AGENTS  3                  +    █│ tade › Webhooks ring the doorbell    agent    actions     +        agent ▾     its default model ▾     thinking ▾     ×   
                                    █│───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ▌ ! Webhooks ring the d…          █│                                                                                                                           
  ▌   wants approval: gh api        █│                                                                                                                           
@@ -11,16 +11,16 @@
    ⠋ mirror-branches               █│                                                                                                                           
      working                       █│                                                                                                                           
                                    █│                                                                                                                           
-   ✓ Notes are shared bo…          █│> wire the GitHub webhook to the doorbell, then prove a delivery wakes the watch                                           
-     finished: set union, tombs…   █│                                                                                                                           
-                                   █│● I will register the hook on acme/checkout and send a test delivery.                                                      
- ▾ SMART QUEUE  1                  █│                                                                                                                           
-                                   ▕│● Bash(gh api repos/acme/checkout/hooks --method POST -f name=web …)                                                       
-   ◌ linear-door                   ▕│                                                                                                                           
-     ❯ after                       ▕│  Do you want to proceed?                                                                                                  
-                                   ▕│  ❯ 1. Yes                                                                                                                 
- ▸ SCHEDULES    nothing on a clock ▕│    2. Yes, and don’t ask again for gh api commands                                                                        
- ▾ CHANGES                         ▕│    3. No, and tell Claude what to do differently                                                                          
+ ▾ SMART QUEUE  1                  █│> wire the GitHub webhook to the doorbell, then prove a delivery wakes the watch                                           
+                                   █│                                                                                                                           
+   ◌ linear-door                   █│● I will register the hook on acme/checkout and send a test delivery.                                                      
+     ❯ after                       █│                                                                                                                           
+                                   █│● Bash(gh api repos/acme/checkout/hooks --method POST -f name=web …)                                                       
+ ▸ SCHEDULES    nothing on a clock ▕│                                                                                                                           
+ ▾ CHANGES                         ▕│  Do you want to proceed?                                                                                                  
+   no checkout here                ▕│  ❯ 1. Yes                                                                                                                 
+                                   ▕│    2. Yes, and don’t ask again for gh api commands                                                                        
+ ▾ FILES                           ▕│    3. No, and tell Claude what to do differently                                                                          
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

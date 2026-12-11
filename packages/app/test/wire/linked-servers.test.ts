@@ -149,6 +149,50 @@ describe('a linked server in the project list', () => {
     expect(rows().some((row) => row.includes('u_1 · desk'))).toBe(true)
   })
 
+  it('lists only live work there, hides a row with its × without asking the server, and remembers it per machine', async () => {
+    // What a server carried over from another's journal: a task file its old
+    // Tade ran and stopped, drawn here once as work not started.
+    const carried: ServerHeld = {
+      ...NEXT,
+      lines: [
+        ...NEXT.lines,
+        { seq: 4, ts: at(4), type: 'task_created', task: 'shop/merge-old-main', detail: {} },
+        { seq: 5, ts: at(5), type: 'run_exited', task: 'shop/merge-old-main', detail: {} },
+      ],
+    }
+    const servers = source([carried])
+    await wired.start({ linkedServers: servers })
+    await until(said('the server along the top'), () => top().includes('next'), 20_000)
+    wired.click(top().indexOf('next') + 1, 0)
+    await until(said('its projects in the menu'), () =>
+      rows()
+        .slice(1)
+        .some((row) => row.includes('shop')),
+    )
+    const project = wired.find('shop')
+    wired.click(project.col + 1, project.row)
+    await until(said('its agents down the side'), () => /refund(?!s)/.test(wired.sidebar()), 20_000)
+    expect(wired.sidebar()).not.toContain('merge-old-main')
+
+    const row = wired.find('refund')
+    terminal.press(`\x1b[<35;${row.col + 1};${row.row + 1}M`)
+    await until(said('its buttons'), () => (rows()[row.row] ?? '').includes('×'))
+    wired.click((rows()[row.row] ?? '').indexOf('×'), row.row)
+    await until(said('the row hidden here'), () => !/refund(?!s)/.test(wired.sidebar()))
+    expect(servers.asked).toEqual([])
+    await until(said('the view written down'), async () => {
+      const file = await readFile(join(wired.home, 'window.json'), 'utf8').catch(() => '{}')
+      return JSON.stringify(JSON.parse(file).there ?? {}) === '{"next":{"hidden":["shop/refund"]}}'
+    })
+
+    // Its name's menu shows it again, and closes its tabs.
+    wired.click(top().indexOf('next') + 1, 0)
+    await until(said('the menu'), () => rows().some((one) => one.includes('Show 1 hidden here')))
+    const show = wired.find('Show 1 hidden here')
+    wired.click(show.col + 1, show.row)
+    await until(said('the row back'), () => /refund(?!s)/.test(wired.sidebar()))
+  })
+
   /** Right-click a row down the side: its menu, as a right-click on an agent here opens it. */
   function menuOf(label: string): void {
     const at = wired.find(label)

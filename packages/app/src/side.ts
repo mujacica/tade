@@ -9,6 +9,8 @@ import {
   type ProjectChecks,
   placeIn,
   type RemoteProject,
+  shownThere,
+  type ThereView,
 } from './machines.ts'
 import type { AgentPane, AppState, ScheduleView } from './model.ts'
 import type { AgentOffers, MenuSubject } from './panels/menu/state.ts'
@@ -86,8 +88,11 @@ export function seenThere(
   const found = placeIn(frame.machines, place)
   // Drawn from what the server said — its agents, its queued work, its
   // schedules — through the same views, every other section as not looked at.
-  const side = found?.project ? projected(found.machine, found.project) : null
-  const panes = side === null ? [] : lanedPanes(side, place.agent, place.lane)
+  const side = found?.project
+    ? projected(found.machine, found.project, state.there[found.machine.name])
+    : null
+  const panes =
+    side === null || !found?.project ? [] : lanedPanes(side, found.project, place.agent, place.lane)
   const focused =
     place.agent !== undefined && panes.some((pane) => pane.task === place.agent)
       ? place.agent
@@ -168,16 +173,23 @@ export function seenThere(
 // nothing on every frame a lane prints. So the same inputs hand back the same
 // objects — keyed on what they are made of, which is never changed in place.
 
-const PROJECTED = new WeakMap<Machine, WeakMap<RemoteProject, SideThere>>()
+const PROJECTED = new WeakMap<
+  Machine,
+  WeakMap<RemoteProject, { view: ThereView | undefined; side: SideThere }>
+>()
 
-/** `fromProjection`, the same object for the same machine and project as folded. */
-function projected(machine: Machine, project: RemoteProject): SideThere {
-  const of = PROJECTED.get(machine) ?? new WeakMap<RemoteProject, SideThere>()
+/** `fromProjection`, the same object for the same machine, project and view of it as folded. */
+function projected(
+  machine: Machine,
+  project: RemoteProject,
+  view: ThereView | undefined,
+): SideThere {
+  const of = PROJECTED.get(machine) ?? new WeakMap()
   PROJECTED.set(machine, of)
   const was = of.get(project)
-  if (was !== undefined) return was
-  const side = fromProjection(machine, project)
-  of.set(project, side)
+  if (was !== undefined && was.view === view) return was.side
+  const side = fromProjection(machine, project, view)
+  of.set(project, { view, side })
   return side
 }
 
@@ -253,11 +265,28 @@ function checksPage(machine: string, project: RemoteProject, task: string): Acti
 
 const LANED = new WeakMap<SideThere, { agent?: string; lane?: string; panes: AgentPane[] }>()
 
-/** The side's panes, the agent in front with its lane here, the same array for the same three. */
-function lanedPanes(side: SideThere, agent?: string, lane?: string): AgentPane[] {
+/**
+ * The side's panes, the agent in front with its lane here, the same array for
+ * the same three. The agent you are looking at is listed even where the side
+ * would not list it — stopped, finished, hidden here — because a list that
+ * leaves out what is on the screen is a list that disagrees with it, as `H`
+ * keeps the agent in front here.
+ */
+function lanedPanes(
+  side: SideThere,
+  project: RemoteProject,
+  agent?: string,
+  lane?: string,
+): AgentPane[] {
   const was = LANED.get(side)
   if (was !== undefined && was.agent === agent && was.lane === lane) return was.panes
-  const panes = side.panes.map((pane) => (pane.task === agent ? withLane(pane, lane) : pane))
+  const looked = side.panes.some((pane) => pane.task === agent)
+    ? null
+    : project.agents.find((one) => one.id === agent)
+  const listed = looked
+    ? [...side.panes, looked.queued ? queuedOf(looked, project) : paneOf(looked, project)]
+    : side.panes
+  const panes = listed.map((pane) => (pane.task === agent ? withLane(pane, lane) : pane))
   LANED.set(side, { agent, lane, panes })
   return panes
 }
@@ -369,12 +398,25 @@ const FOCUSED_HERE: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries(FOCUSED_THERE).map(([here, there]) => [there, here]),
 )
 
+/**
+ * A row's `×` there puts it out of this window's list (`there-hide:`) and asks
+ * the server nothing: removing a task on a server is its menu's Remove, asked
+ * there, and a task its Tade no longer holds — every one a server carried over
+ * from another's journal — could never be removed at all, so a `×` meaning
+ * that was a `×` that did nothing.
+ */
+const CLOSE_HERE = 'close-task'
+const CLOSE_THERE = 'there-hide'
+
 function actionCarried(name: string, move: (id: string) => string, out: boolean): string {
   const focused = (out ? FOCUSED_THERE : FOCUSED_HERE)[name]
   if (focused !== undefined) return focused
   const cut = name.indexOf(':')
   if (cut < 0) return name
   const head = name.slice(0, cut)
+  if (head === (out ? CLOSE_HERE : CLOSE_THERE)) {
+    return `${out ? CLOSE_THERE : CLOSE_HERE}:${move(name.slice(cut + 1))}`
+  }
   if (!(ID_ACTIONS as readonly string[]).includes(head)) return name
   return `${head}:${move(name.slice(cut + 1))}`
 }
@@ -461,13 +503,18 @@ export function carriedTo(drawn: Drawn, machine: string): Drawn {
  * schedules — and of its checkout and its notes nothing, which is unknown and
  * drawn as not looked at, never as empty.
  */
-function fromProjection(machine: Machine, project: RemoteProject): SideThere {
+function fromProjection(
+  machine: Machine,
+  project: RemoteProject,
+  view: ThereView | undefined,
+): SideThere {
+  // Only what is running, queued or parked there (`shownThere`): its history
+  // is the server's own desk's to show, never a row of this window's.
+  const shown = shownThere(project, view)
   return {
     project: project.name,
     looking: !machine.heard,
-    panes: project.agents.map((agent) =>
-      agent.queued ? queuedOf(agent, project) : paneOf(agent, project),
-    ),
+    panes: shown.map((agent) => (agent.queued ? queuedOf(agent, project) : paneOf(agent, project))),
     spent: null,
     changes: null,
     base: null,

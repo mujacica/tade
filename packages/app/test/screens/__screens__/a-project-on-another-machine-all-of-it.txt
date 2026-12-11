@@ -1,6 +1,6 @@
  ▄▀   T A D E      checkout !⠋    search ●      +      vps    tade !⠋◌   ≡   web ✓     lab    firmware      ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  4         H  X     +    ▕│                                                                                                                           
+ ▾ AGENTS  3                  +    ▕│                                                                                                                           
                                    ▕│                                                                                                                           
    ! Webhooks ring the d…          ▕│                                                                                                                           
      wants approval: gh api        ▕│                                                                                                                           
@@ -11,22 +11,19 @@
    ⠋ mirror-branches               ▕│                                                                                                                           
      working                       ▕│                                                                                                                           
                                    ▕│                                                                                                                           
-   ✓ Notes are shared bo…          ▕│                                                                                                                           
-     finished: set union, tombs…   ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
  ▾ SMART QUEUE  1                  ▕│                                                                                                                           
+                                   ▕│                                                                                                                           
+   ◌ linear-door                   ▕│                                                                                                                           
+     ❯ after                       ▕│                                                                                                                           
                                    ▕│                                          ████████   ▄████▄   ██████▄   ████████                                           
-   ◌ linear-door                   ▕│                                             ██     ██▀  ▀██  ██   ▀██  ██                                                 
-     ❯ after                       ▕│                                             ██     ████████  ██    ██  ██████                                             
-                                   ▕│                                             ██     ██    ██  ██   ▄██  ██                                                 
- ▾ SCHEDULES  2                    ▕│                                             ██     ██    ██  ██████▀   ████████                                           
+ ▾ SCHEDULES  2                    ▕│                                             ██     ██▀  ▀██  ██   ▀██  ██                                                 
+                                   ▕│                                             ██     ████████  ██    ██  ██████                                             
+   ◎ New Sentry errors     14:20   ▕│                                             ██     ██    ██  ██   ▄██  ██                                                 
+     every hour            tells   ▕│                                             ██     ██    ██  ██████▀   ████████                                           
                                    ▕│                                                                                                                           
-   ◎ New Sentry errors     14:20   ▕│                                                      said, and done.                                                      
-     every hour            tells   ▕│                                                                                                                           
-                                   ▕│                                          + New agent      Open project     in tade                                        
-   ‖ Nightly dependency … paused   ▕│                                                                                                                           
+   ‖ Nightly dependency … paused   ▕│                                                      said, and done.                                                      
      every day at 03:00   agents   ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
+                                   ▕│                                          + New agent      Open project     in tade                                        
  ▾ CHANGES                         ▕│                                                                                                                           
    no checkout here                ▕│                                                                                                                           
                                    ▕│                                                                                                                           
@@ -36,6 +33,9 @@
  ▸ NOTES                      +    ▕│                                                                                                                           
  ▾ GIT                             ▕│                                                                                                                           
    —                               ▕│                                                                                                                           
+                                   ▕│                                                                                                                           
+                                   ▕│                                                                                                                           
+                                   ▕│                                                                                                                           
                                    ▕│                                                                                                                           
                                    ▕│                                                                                                                           
                                    ▕│                                                                                                                           

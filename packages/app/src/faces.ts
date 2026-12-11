@@ -41,6 +41,7 @@ export const FACE_OWN = [
   'folded',
   'opened',
   'hidingDone',
+  'there',
   'queueViews',
   'showingPlan',
   'plans',

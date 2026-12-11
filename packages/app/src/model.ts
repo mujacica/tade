@@ -15,7 +15,7 @@ import type { Turn } from '@tade/voice-core'
 import { parseCommand } from './commands.ts'
 import type { ScrollArea, Target } from './hits.ts'
 import { type Spot, standingIn, whereYouWere } from './layout.ts'
-import type { Place } from './machines.ts'
+import type { Place, ThereView } from './machines.ts'
 import type { PanelOutcome } from './panels/outcome.ts'
 import type { Panel } from './panels.ts'
 import { type Offered, offeredBy, stillAnswered } from './pending.ts'
@@ -258,6 +258,12 @@ export interface AppState {
    */
   hidingDone: boolean
   /**
+   * How each linked server is seen here, by its name: its tabs closed, and
+   * agents hidden from the list by a row's `×` (`ThereView`, `shownThere`). A
+   * view, remembered in `window.json`, never an act on the server.
+   */
+  there: Readonly<Record<string, ThereView>>
+  /**
    * What the SMART QUEUE shows, by project. A project is a place you come back
    * to, so it comes back showing what you left it showing — the same courtesy
    * the pane you were on and the sections you folded already get. Keyed by
@@ -455,6 +461,7 @@ export function initialState(): AppState {
     folded: [...FOLDED_AT_START],
     opened: [],
     hidingDone: false,
+    there: {},
     queueViews: {},
     hushed: [],
     showingPlan: false,
