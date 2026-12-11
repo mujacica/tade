@@ -441,7 +441,15 @@ export function testSandboxProvider(
       expect(stopped.stopped).toBe(true)
       expect(stopped.timedOut).toBe(false)
       // Asked by its pid, which needs no /proc: a box without one is stopped too.
-      const background = await b.exec(['sh', '-c', 'kill -0 "$(cat background)" 2>/dev/null'])
+      // A zombie answers `kill -0` as well, and is not running: until whatever
+      // it was handed to reaps it (at once, or never where that reaps nothing)
+      // the killed sleep is one, so a `Z` in what ps says of it is gone too.
+      // Where ps cannot say, it is not.
+      const background = await b.exec([
+        'sh',
+        '-c',
+        'p=$(cat background); kill -0 "$p" 2>/dev/null || exit 1; case $(ps -o stat= -p "$p" 2>/dev/null) in *Z*) exit 1 ;; esac',
+      ])
       expect(background.code).not.toBe(0)
       const left = await b.exec([
         'sh',

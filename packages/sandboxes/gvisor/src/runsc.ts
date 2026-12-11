@@ -207,8 +207,13 @@ export function ociSpec(box: {
       // refused to uid 1000). The spike's rootless run, which carried Tade's
       // suite, ran the same way.
       user: { uid: 0, gid: 0 },
-      // The box's first process does nothing; the work is run beside it.
-      args: ['/bin/sleep', 'infinity'],
+      // The box's first process does nothing but reap; the work is run beside
+      // it. Whatever the work leaves behind is the first process's once its
+      // parent ends, and a `sleep` there never waited on one: every orphan
+      // that ended stayed a zombie, holding its pid, for the box's life. sh
+      // waiting on a child waits on any (`wait3`), so it takes them as they
+      // end, and the loop brings its sleep back if the work kills it.
+      args: ['/bin/sh', '-c', 'while :; do sleep infinity & wait; done'],
       env: Object.entries(box.env).map(([k, v]) => `${k}=${v}`),
       cwd: '/',
     },
