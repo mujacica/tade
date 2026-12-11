@@ -216,7 +216,11 @@ describe('step 3, a tunnel made on the desk', () => {
 describe('step 5, a subscription signed in to in a box', () => {
   it('says so where there is no node to sign in from, and in team mode', async () => {
     const nobody = await desk()
-    for (const path of ['/v1/setup/models/sign-in', '/v1/setup/models/sign-in/code'])
+    for (const path of [
+      '/v1/setup/models/sign-in',
+      '/v1/setup/models/sign-in/code',
+      '/v1/setup/models/sign-in/state',
+    ])
       expect(await nobody.post(path, PROVED)).toEqual({
         status: 409,
         json: { why: 'the server knows of no node on this machine to sign in from' },
@@ -241,6 +245,11 @@ describe('step 5, a subscription signed in to in a box', () => {
     expect(begun.status).toBe(200)
     expect(begun.json.link).toBe('https://claude.ai/oauth/x')
     const handle = begun.json.handle as string
+    // Its stage is asked only while its code is being finished.
+    expect(await here.post('/v1/setup/models/sign-in/state', { handle })).toEqual({
+      status: 422,
+      json: { why: 'nothing is finishing by that' },
+    })
 
     const done = await here.post('/v1/setup/models/sign-in/code', { handle, code: ' good#s ' })
     expect(done).toEqual({ status: 200, json: { kept: true } })

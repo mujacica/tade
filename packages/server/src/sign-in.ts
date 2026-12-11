@@ -22,8 +22,11 @@ import type { NodeSession } from '@tade/protocol/serve'
 /** How long a begun sign-in waits for its code: the node lets its box go at the same time. */
 const HELD_MS = 10 * 60_000
 
+/** How long the desk's question of where a sign-in is waits on the node: it asks again each second. */
+const STATE_ASK_MS = 5_000
+
 /** What a sign-in asks of a node. */
-export type SignInAsk = <V extends 'sign-in' | 'sign-in-code'>(
+export type SignInAsk = <V extends 'sign-in' | 'sign-in-code' | 'sign-in-state'>(
   verb: V,
   body: unknown,
   ms?: number,
@@ -70,6 +73,8 @@ export class SignIns {
   private readonly node: () => Promise<SignInAsk | string | null>
   private readonly clock: () => number
   private readonly held = new Map<string, { box: string; user: string; until: number }>()
+  /** Sign-ins whose code is being finished, by their spent handle: what the desk asks the stage of. */
+  private readonly finishing = new Map<string, { box: string; user: string }>()
 
   /** `node`: this machine's node, or why there is none (`localNode`). */
   constructor(opts: { node: () => Promise<SignInAsk | string | null>; clock?: () => number }) {
@@ -106,11 +111,30 @@ export class SignIns {
     this.held.delete(handle)
     if (!held || held.user !== user || this.clock() >= held.until)
       throw new Error('nothing is signing in by that: begin again')
+    this.finishing.set(handle, { box: held.box, user })
+    try {
+      const node = await this.node()
+      if (typeof node !== 'function')
+        throw new Error(`${node ?? NO_NODE}; the sign-in begun on it went with it`)
+      // As long as a begin: a device sign-in's program is waited for to finish.
+      return await node('sign-in-code', { id: held.box, ...(code ? { code } : {}) }, SIGN_IN_ASK_MS)
+    } finally {
+      this.finishing.delete(handle)
+    }
+  }
+
+  /**
+   * Where a sign-in whose code is being finished is, as its node sees it
+   * (`sign-in-state`): asked by the desk while it waits, so the owner reads
+   * each stage as it happens. Only while it is finishing, and only by whoever
+   * began it.
+   */
+  async state(user: string, handle: string): Promise<NodeAnswer<'sign-in-state'>> {
+    const finishing = this.finishing.get(handle)
+    if (!finishing || finishing.user !== user) throw new Error('nothing is finishing by that')
     const node = await this.node()
-    if (typeof node !== 'function')
-      throw new Error(`${node ?? NO_NODE}; the sign-in begun on it went with it`)
-    // As long as a begin: a device sign-in's program is waited for to finish.
-    return node('sign-in-code', { id: held.box, ...(code ? { code } : {}) }, SIGN_IN_ASK_MS)
+    if (typeof node !== 'function') throw new Error(node ?? NO_NODE)
+    return node('sign-in-state', { id: finishing.box }, STATE_ASK_MS)
   }
 
   private forget(): void {

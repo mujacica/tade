@@ -55,9 +55,12 @@ import {
   SIGN_IN_DOWN_MS,
   SIGN_IN_HELD_MS,
   SIGN_IN_LINK_MS,
+  SIGN_IN_TAKEN_MS,
   SIGN_IN_TASK,
   SIGN_IN_TOKEN_MS,
+  type SignInStage,
   SigningIn,
+  screenOf,
   within,
 } from './sign-in.ts'
 import {
@@ -140,6 +143,10 @@ export interface NodeOptions {
   boxStartMs?: number
   /** How long a sign-in's box has to be made and its way out started; `SIGN_IN_BOX_MS` unless said. */
   signInBoxMs?: number
+  /** How long a sign-in's program has to show it took the code; `SIGN_IN_TAKEN_MS` unless said. */
+  signInTakenMs?: number
+  /** How long a sign-in's program has to give what it signed in to; `SIGN_IN_TOKEN_MS` unless said. */
+  signInTokenMs?: number
   /** For tests of the egress proxy: how a tunnel's name resolves and what counts as public. */
   tunnels?: Pick<ConstructorParameters<typeof EgressProxy>[0], 'lookup' | 'reachable' | 'connect'>
 }
@@ -1313,19 +1320,55 @@ export class NodeAgent {
     if (code === undefined || !SIGN_IN_CODE.test(code))
       throw new Error('that is not the shape of a sign-in code')
     const keep = this.opts.keep as NonNullable<NodeOptions['keep']>
+    const program = one.way.argv.join(' ')
+    const taken = this.opts.signInTakenMs ?? SIGN_IN_TAKEN_MS
+    const tokenMs = this.opts.signInTokenMs ?? SIGN_IN_TOKEN_MS
     try {
-      one.type(code)
-      const token = await one.until(
-        (said) => one.way.token?.exec(said)?.[0] ?? null,
-        SIGN_IN_TOKEN_MS,
+      // Each stage is one the program was seen to reach, and each has a
+      // deadline of its own, so a stall is said in seconds (`SignInStage`).
+      one.moved('typed', taken)
+      await one.type(code)
+      const mark = one.count
+      await one
+        .until(() => (one.count > mark ? true : null), taken, 'any sign it took the code')
+        .catch((cause: Error) => {
+          if (one.ended !== undefined) throw cause
+          throw new Error(
+            `${program} did not take the code: nothing on its screen changed within ${Math.round(taken / 1000)} seconds of Enter. ${one.screen}`,
+          )
+        })
+      one.moved('checking', tokenMs)
+      const found = await one.until<{ token: string } | { refused: string }>(
+        (said) => {
+          const token = one.way.token?.exec(said)?.[0]
+          if (token) return { token }
+          const refused = one.way.refused?.exec(screenOf(one.since(mark)).join('\n'))
+          return refused ? { refused: (refused[1] ?? refused[0]).trim() } : null
+        },
+        tokenMs,
         'a token',
       )
+      if ('refused' in found)
+        throw new Error(`${program} says the code was refused: ${found.refused} ${one.screen}`)
+      one.moved('token')
       const name = subscriptionSecret(one.person, one.way.vendor)
-      keep(name, token)
+      keep(name, found.token)
+      one.moved('kept')
       return { kept: name }
     } finally {
       await this.endSignIn(id)
     }
+  }
+
+  /**
+   * Where the sign-in `id` is (`SignInStage`), how long it has been there and
+   * how long that stage may last: read while its code is being finished, so a
+   * person sees each stage as it happens.
+   */
+  signInState(id: string): { stage: SignInStage; ms: number; within: number | null } {
+    const held = this.signingIn.get(id)
+    if (!held) throw new Error('nothing is signing in by that here: begin again')
+    return held.one.stage
   }
 
   /**
@@ -1336,7 +1379,9 @@ export class NodeAgent {
    */
   private async signedInFile(one: SigningIn): Promise<{ kept: string }> {
     const home = one.way.home as NonNullable<SigningIn['way']['home']>
-    await one.until(() => (one.ended === 0 ? true : null), SIGN_IN_TOKEN_MS, 'it was signed in')
+    const tokenMs = this.opts.signInTokenMs ?? SIGN_IN_TOKEN_MS
+    one.moved('checking', tokenMs)
+    await one.until(() => (one.ended === 0 ? true : null), tokenMs, 'it was signed in')
     const path = join(signInHome(this.opts.home, one.id), home.credential)
     let text: string
     try {
@@ -1353,10 +1398,12 @@ export class NodeAgent {
     } catch {
       throw new Error(`what ${one.way.argv.join(' ')} wrote in ${home.credential} is not JSON`)
     }
+    one.moved('token')
     // Throws, in the vendor's words, where it is not a sign-in at all.
     this.credentialFor(one.way.vendor).current(line, Date.now())
     const name = subscriptionSecret(one.person, one.way.vendor)
     ;(this.opts.keep as NonNullable<NodeOptions['keep']>)(name, line)
+    one.moved('kept')
     return { kept: name }
   }
 

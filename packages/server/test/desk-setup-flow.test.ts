@@ -5,6 +5,7 @@ import {
   SCREENS,
   screenAfter,
   screenOf,
+  signInStages,
   stepLine,
   waitsSaid,
 } from '../src/desk/setup-flow.js'
@@ -94,6 +95,74 @@ describe('a refusal', () => {
       details: null,
     })
     expect(explain('').said).toContain('said nothing more')
+  })
+})
+
+describe('a sign-in being finished', () => {
+  const states = (at: Parameters<typeof signInStages>[0]) =>
+    signInStages(at).map((one) => `${one.state} ${one.label}${one.note ? ` · ${one.note}` : ''}`)
+
+  it('draws each stage its node saw, with how long the one under way has had of its own deadline', () => {
+    expect(states({ harness: 'claude-code', at: 'checking', ms: 3_400, within: 60_000 })).toEqual([
+      'done Code sent to the box',
+      'now Claude checking the code · 3 s of 60 s',
+      'later Token received',
+      'later Token saved',
+      'later Signed in',
+    ])
+    // Before the node has said anything, the code is on its way.
+    expect(states({ harness: 'claude-code', at: 'waiting' })[0]).toBe(
+      'now Code sent to the box · 0 s',
+    )
+    expect(
+      states({ harness: 'claude-code', at: 'done' }).every((one) => one.startsWith('done')),
+    ).toBe(true)
+    // A device sign-in pastes nothing: the box is told the person entered the code.
+    expect(
+      states({ harness: 'codex', device: true, at: 'checking', ms: 0, within: 60_000 })[1],
+    ).toBe('now ChatGPT finishing the sign-in · 0 s of 60 s')
+  })
+
+  it('marks where it stopped, and nothing after it as done', () => {
+    expect(states({ harness: 'claude-code', at: 'checking', failed: true })).toEqual([
+      'done Code sent to the box',
+      'failed Claude checking the code',
+      'later Token received',
+      'later Token saved',
+      'later Signed in',
+    ])
+  })
+
+  it('says why it stopped and what to do, the program’s screen under Details', () => {
+    const screen = 'Its screen:\nPaste code here if prompted > ****'
+    const deaf = `claude setup-token did not take the code: nothing on its screen changed within 10 seconds of Enter. ${screen}`
+    expect(explain(deaf, { harness: 'claude-code' })).toEqual({
+      said: 'Claude Code didn’t take the code.',
+      fix: 'Start again, and paste the whole code from the sign-in page in one go.',
+      details: deaf,
+    })
+    expect(
+      explain(
+        "claude setup-token says the code was refused: That code wasn't accepted. It may be incomplete, expired, already used. Its screen:\n…",
+        { harness: 'claude-code' },
+      ).said,
+    ).toBe('Claude refused the code.')
+    expect(
+      explain(`claude setup-token did not give a token within 60 seconds. ${screen}`, {
+        harness: 'claude-code',
+      }).fix,
+    ).toContain('check the server’s internet connection')
+    expect(
+      explain('claude setup-token ended (1) before a token. Its screen:\nboom', {
+        harness: 'claude-code',
+      }).said,
+    ).toBe('Claude Code stopped before it signed in.')
+    // A device code that ran out is still said as running out.
+    expect(
+      explain('codex login ended (1) before it was signed in. Its screen:\ndevice code expired', {
+        harness: 'codex',
+      }).said,
+    ).toBe('The sign-in ran out.')
   })
 })
 

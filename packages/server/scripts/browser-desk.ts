@@ -340,14 +340,22 @@ const glanced: Glance = {
  * This machine's node, as the desk's sign-in reaches it: a stand-in that
  * takes a while to make its box, as a real one does, refuses the first
  * sign-in in a vendor's program's words, and gives a link — never a real
- * one — the next time. The node's own half is `packages/node/test/sign-in.test.ts`.
+ * one — the next time; its code takes a few seconds to finish, through the
+ * stages a real one reports, so the desk draws them. The node's own half is
+ * `packages/node/test/sign-in.test.ts`.
  */
 function nodeStandIn(nodeHome: string) {
   const asked: string[] = []
   let refused = false
+  let finishing = 0
   const ask = (async (verb: string) => {
+    if (verb === 'sign-in-state') {
+      const ms = Date.now() - finishing
+      return { stage: ms < 2_000 ? 'checking' : 'token', ms: ms % 2_000, within: 60_000 }
+    }
     asked.push(verb)
-    await new Promise((resolve) => setTimeout(resolve, 1_500))
+    if (verb === 'sign-in-code') finishing = Date.now()
+    await new Promise((resolve) => setTimeout(resolve, verb === 'sign-in-code' ? 4_000 : 1_500))
     if (verb === 'sign-in-code') {
       // Kept where the node keeps it, as the real one does: never a real token.
       writeNodeKey(keysPath(nodeHome), 'subscription', 'sk-ant-oat01-FAKEFAKEFAKEFAKEFAKEFAKE')
@@ -740,10 +748,20 @@ async function main(): Promise<void> {
       if (SHOTS) await pictures(page, 'setup-signin')
       await page.fill('input[name="code"]', 'FAKE-code#state')
       await page.click('button:has-text("Finish")')
+      // Each stage as the node sees it, never a countdown.
+      await page.waitForSelector('ul.stages li.is-now:has-text("Claude checking the code")', {
+        timeout: WAIT,
+      })
+      await page.waitForSelector('ul.stages li.is-done:has-text("Code sent to the box")', {
+        timeout: 1_000,
+      })
+      if (SHOTS) await pictures(page, 'setup-signin-finishing')
+      if (await page.evaluate<boolean>("document.querySelector('.timer') !== null"))
+        throw new Error('a countdown is drawn beside the stages')
       await shows('Signed in to Claude.')
       if (node.asked.join(' ') !== 'sign-in sign-in sign-in-code')
         throw new Error(`the node was asked ${node.asked.join(', ')}`)
-      return 'the refusal explained under its button and pressed again, then box ready, the link, a timer, and the code carried'
+      return 'the refusal explained under its button and pressed again, then box ready, the link, a timer, the code carried and each stage drawn'
     })
 
     await step('github made', async () => {

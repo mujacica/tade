@@ -110,6 +110,13 @@ interface SignInCommon {
   hosts: readonly string[]
   /** Where the link a person is handed may point: one of these, or a name under one. */
   linkHosts: readonly string[]
+  /**
+   * What it shows when its vendor refused the code, read in its screen's
+   * words (`screenOf`): its first group, where it has one, is why. A program
+   * that waits on a refusal rather than ending is said at once, not when the
+   * token's wait runs out.
+   */
+  refused?: RegExp
 }
 
 /**
@@ -220,6 +227,8 @@ export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
       ],
       linkHosts: ['claude.ai', 'claude.com', 'anthropic.com'],
       token: /sk-ant-oat\d\d-[A-Za-z0-9_-]{20,}/,
+      // "✘ OAuth error: That code wasn't accepted. …", then "Press Enter to retry" (2.1.337).
+      refused: /OAuth error:?\s*(.+)/,
     },
   },
   pi: {
