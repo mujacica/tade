@@ -1232,35 +1232,39 @@ export class Surfaces {
     // Put to the owner in their own DM, the asker was told where they asked: both say what was decided.
     // Queued, not awaited: a platform that is down retries for minutes (`RETRY_MS`), and neither the
     // desk's answer nor the turn waits on it — the turn's own messages queue behind these, in order.
-    const told = this.posted.get(toldKey(`${PROPOSED}${id}`))
-    if (proposal.receipt) {
-      const receipt = proposal.receipt
-      void this.queue(receipt.at, 'what the owner decided', () =>
-        this.say(
-          receipt.at,
-          `${PROPOSED}${id}:${yes ? 'yes' : 'no'}`,
-          {
-            text: !told
-              ? decided
-              : yes
-                ? `${proposal.name ?? 'Somebody'} asked for something, and you said yes: it is answered where they asked.`
-                : `${proposal.name ?? 'Somebody'} asked for something, and you declined: nothing was started.`,
-            buttons: [],
-            replaces: receipt,
-          },
-          { user },
-        ),
-      )
-    }
-    if (told)
-      void this.queue(told.at, 'what the owner decided, where it was asked', () =>
-        this.say(
-          told.at,
-          `${PROPOSED}${id}:told:${yes ? 'yes' : 'no'}`,
-          { text: decided, replaces: told },
-          { user },
-        ),
-      )
+    // Behind the proposal's own job where it was asked, too: a press can arrive between the platform
+    // taking the proposal and its receipt being kept, and the decision is said once there is one.
+    void this.queue(proposal.at, 'what the owner decided', async () => {
+      const told = this.posted.get(toldKey(`${PROPOSED}${id}`))
+      if (proposal.receipt) {
+        const receipt = proposal.receipt
+        void this.queue(receipt.at, 'what the owner decided', () =>
+          this.say(
+            receipt.at,
+            `${PROPOSED}${id}:${yes ? 'yes' : 'no'}`,
+            {
+              text: !told
+                ? decided
+                : yes
+                  ? `${proposal.name ?? 'Somebody'} asked for something, and you said yes: it is answered where they asked.`
+                  : `${proposal.name ?? 'Somebody'} asked for something, and you declined: nothing was started.`,
+              buttons: [],
+              replaces: receipt,
+            },
+            { user },
+          ),
+        )
+      }
+      if (told)
+        void this.queue(told.at, 'what the owner decided, where it was asked', () =>
+          this.say(
+            told.at,
+            `${PROPOSED}${id}:told:${yes ? 'yes' : 'no'}`,
+            { text: decided, replaces: told },
+            { user },
+          ),
+        )
+    })
     if (!yes || asked === null) return null
     const theirs = asked.about
       ? [asked.text, asked.about].filter((one) => one.trim() !== '').join('\n\n')

@@ -188,11 +188,8 @@ describe('somebody nobody linked, asking the owner’s Tade', () => {
   it('declined, starts nothing and says so to both', async () => {
     const { s, surfaces, platform } = await setUp()
     const { at, receipt, no } = await asked(platform, 'deploy everything')
-    // Pressed once the server has put it to both, as a person can: a press in
-    // the moment between the platform taking the message and the server
-    // keeping its receipt is decided with nowhere to say so.
-    await until('the asker told', () => platform.shown(at).length === 1)
-    await surfaces.settled()
+    // Pressed the moment the platform took it, before the server has kept its
+    // receipt or told the asker: the decision is said once it has.
     platform.press(receipt, no, 'P1')
     await until('declined', () => platform.shown(at)[0]?.edits === 1)
     await surfaces.settled()
@@ -206,8 +203,6 @@ describe('somebody nobody linked, asking the owner’s Tade', () => {
     cannotTell(platform)
     const at = platform.direct('please fix the refund test', 'P2')
     await until('the proposal', () => platform.shown(at).length === 1)
-    // Kept by the server before it is pressed, as by the time a person can.
-    await surfaces.settled()
     const [proposal] = platform.messages(at)
     expect(proposal?.text).toContain('Somebody else asked for something here')
     expect(proposal?.text).toContain('tade server people link scripted P2')

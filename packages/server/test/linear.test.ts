@@ -224,6 +224,8 @@ describe('a task in a Linear session', () => {
     expect(fake.planIn(at)?.[0]?.content).toBe('Start `pay/fix`')
     // The plan message is a thought, the answer a response: nothing is edited, so nothing doubles.
     await surfaces.settled()
+    // The turn's answer comes on its own time, which `settled` does not wait for: wait on it.
+    await until('the answer', () => fake.shownIn(at).some((one) => one.text === 'On it.'))
     const said = fake.shownIn(at).map((one) => one.text)
     expect(said.some((one) => one.startsWith('On it — `pay/fix` in pay.'))).toBe(true)
     expect(said).toContain('On it.')
