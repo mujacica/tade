@@ -303,12 +303,16 @@ export class Queue implements Subject {
       const seen = items.find((one) => one.task === task)
       const worktree = live.worktreeOf(task)
       if (!seen || !worktree) continue
-      // What it waits on, read once more out of its task file at the moment of
-      // starting: the look these items came from may have begun before a wait
-      // was written on it, and a wait read a moment late must still hold.
+      // What it waits on, and whether it is parked, read once more out of its
+      // task file at the moment of starting: the look these items came from may
+      // have begun before a wait or a park was written on it, and one read a
+      // moment late must still hold.
       let onFile: StartCondition | undefined
+      let parked = false
       try {
-        onFile = (await readTaskFile(this.wire.opts.home, task))?.start
+        const file = await readTaskFile(this.wire.opts.home, task)
+        onFile = file?.start
+        parked = file?.parked === true
       } catch (err) {
         // Not started on a look that may be stale, and said once, as a wait
         // is: nobody has to answer it, and the next look reads the file again.
@@ -320,6 +324,7 @@ export class Queue implements Subject {
         }
         continue
       }
+      if (parked) continue
       const item = onFile ? { ...seen, start: onFile } : seen
       if (onFile && queueStateOf(item, facts).kind !== 'ready') continue
       // And what a schedule or a watch made, asked about the plan at the same

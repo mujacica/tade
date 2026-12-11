@@ -443,11 +443,16 @@ async function carryOut(
       ? { links: [{ title: `${candidate.source} ${candidate.externalId}`, url: candidate.url }] }
       : {}),
     start: { after: [], prompt: req.agent.prompt, touches: [] },
+    // Made parked, in the same write that makes it queued: parked a moment
+    // later, a queue pass in between found it ready and asked its source
+    // whether it still stands — and told the orchestrator it was held.
+    ...(req.mode === 'propose' ? { parked: true } : {}),
   })
   // `propose` is the default and means a person approves it: the task is made,
   // parked, and the queue's own rule reads a park ahead of everything but a
   // merge. Approval is picking it up, which is one act, visible, reversible and
   // already in the window, the CLI, the voice grammar and the orchestrator.
+  // Parked again through the one door, for the journal line that says so.
   if (req.mode === 'propose') await tade.parkTask(made.id, true)
   return { tasks: [made.id], template: null, adopted: false }
 }

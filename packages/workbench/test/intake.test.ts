@@ -16,6 +16,7 @@ import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { intakeStands } from '../src/intake.ts'
 import { readTaskFile } from '../src/tasks.ts'
 import { Workbench } from '../src/workbench.ts'
+import { parkedWhenMade } from './parked-when-made.ts'
 
 // Work from outside this machine, against a real repository and a real
 // workbench: who is allowed, what is made, what is parked, what happens when a
@@ -182,6 +183,12 @@ describe('work from outside this machine', () => {
         new Map(),
       ),
     ).toEqual(['app/linear-req-1'])
+  })
+
+  it('is parked from the moment its task file exists, so no queue pass in between finds it ready', async () => {
+    const parked = parkedWhenMade(client, home)
+    await take()
+    expect([...parked]).toEqual([['app/linear-req-1', true]])
   })
 
   it('leaves it to the queue straight away where the owner granted that for the source', async () => {
