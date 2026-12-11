@@ -1,5 +1,5 @@
 import type { Challenge, Proof } from '@tade/protocol/frames'
-import { provedFor, targetOf, verbFor } from '@tade/web'
+import { provedFor, provedOnServer, targetOf, verbFor } from '@tade/web'
 import type { Desk } from './desk.ts'
 
 // The person's passkey for one act on the server (design §8.4): the away
@@ -15,7 +15,8 @@ import type { Desk } from './desk.ts'
 // **Every such verb asks here, `public` ones included.** A server is reached
 // over its public name behind a tunnel (§10.6), and its listener cannot tell
 // the tunnel from this machine, so it asks as the away view does on its public
-// listener: always.
+// listener: always. A `fresh` one asks too (`provedOnServer`): a device's
+// session is its key's, with no passkey use behind it to be minutes old.
 //
 // **A device that holds no passkey** — local Tade, a node: a device key,
 // never a passkey — asks for the challenge, puts the page it names in front of
@@ -82,7 +83,7 @@ export class Proving {
     this.forgetSpent()
     const verb = verbFor(name)
     if (verb === null) return `there is no verb ${name}`
-    if (verb.proof === undefined) return 'that one asks for no passkey: send it as it is'
+    if (!provedOnServer(verb)) return 'that one asks for no passkey: send it as it is'
     const read = verb.read(body)
     if (!read.ok) return 'malformed'
     if (asker.user !== this.opts.owner())

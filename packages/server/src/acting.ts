@@ -15,6 +15,7 @@ import {
   OutOfScope,
   type ParkCall,
   provedFor,
+  provedOnServer,
   Receipts,
   TooMuch,
   taskRev,
@@ -37,8 +38,10 @@ import { NoTaskFile, ParkMovedOn, readTaskFile, setParked } from '@tade/workbenc
 // files, so `park` is real, refused by `was` when the task moved on since the
 // screen showed it, and every other verb answers in a sentence rather than
 // pretending.
-// A verb that wants the passkey for the very press (`proof`) runs only with
-// the person's press for exactly that act (`proving.ts`), asked after
+// A verb that wants the passkey for the very press (`proof`), or one used
+// minutes ago (`fresh`, which a device key's session cannot show here:
+// `provedOnServer`), runs only with the person's press for exactly that act
+// (`proving.ts`), asked after
 // everything else that would refuse it and before the receipt, as the away
 // view asks it (`carryOut`).
 
@@ -228,7 +231,7 @@ export class ServerActs {
     const read = verb.read(body)
     if (!read.ok) return { outcome: null, again: false, refused: 'malformed' }
     const asked = read.asked
-    if (verb.proof !== undefined) {
+    if (provedOnServer(verb)) {
       const refused =
         this.prove === null
           ? NO_PROOFS

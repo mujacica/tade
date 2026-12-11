@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { printable } from '@tade/core'
-import { inTime, verbFor } from '@tade/web'
+import { inTime, provedOnServer, verbFor } from '@tade/web'
 import type { Machines } from '../machines.ts'
 import type { ServerSource, StandingHeld } from '../servers.ts'
 
@@ -55,8 +55,9 @@ export async function actOnServer(
   if (held.link !== 'live') {
     throw new Error(`${server} is not linked right now, so nothing was done there`)
   }
+  const asks = verbFor(verb)
   const press =
-    verbFor(verb)?.proof === undefined
+    asks === null || !provedOnServer(asks)
       ? undefined
       : (at: string) => {
           const page = printable(at)

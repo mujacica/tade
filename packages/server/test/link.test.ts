@@ -744,6 +744,10 @@ describe('the passkey for one act, over tade/1', () => {
       await expect(
         client.prove('park', { task: 'pay/x', was: 'r', key: 'k1234567' }),
       ).rejects.toThrow(/asks for no passkey/)
+      // One the away view wants a passkey used minutes ago for is set a ceremony too.
+      const set = { machine: 'here', was: 'r', key: 'k7654321', rev: 0, setting: 'a.b', value: 'c' }
+      expect((await client.act('set', set)).refused).toMatch(/passkey on the very press/)
+      expect((await client.prove('set', set)).ceremony).toBeTruthy()
 
       // The page shows what the press is for — these very words — and a stranger's passkey is no press.
       const words = 'ship it once the flake is gone'

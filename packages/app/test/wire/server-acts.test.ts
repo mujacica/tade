@@ -108,6 +108,13 @@ describe('a press carried to a linked server', () => {
     await actOnServer(deps, 'next', 'comment', {})
     expect(said.at(-1)).toContain('file:///etc/passwd')
     expect(opened).toHaveLength(1)
+    // One the away view wants a passkey used minutes ago for is pressed for here: a server has no such minutes.
+    await actOnServer(deps, 'next', 'set', {})
+    await actOnServer(deps, 'next', 'update', {})
+    expect(servers.asked.slice(-2).map((one) => [one.verb, one.press !== undefined])).toEqual([
+      ['set', true],
+      ['update', true],
+    ])
   })
 
   it('puts words in a project’s queue with where the server said the project stands, or says why not', async () => {
