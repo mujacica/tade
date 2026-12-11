@@ -17,6 +17,13 @@ import type { WorkerCapabilities } from './port.ts'
 //   orchestrator's, a review comment's or a person's sentence about a route is
 //   never eaten by a command nobody meant.
 //
+// A leading "!" is a shell command to the same harnesses when it reaches their
+// terminal: Claude Code (2.1.332) turns an empty prompt into its bash mode when
+// what is inserted — typed or pasted, which is how its adapter steers a lane —
+// begins with "!", and pi runs a submitted line beginning with "!" through bash
+// (`interactive-mode.js`, 1.8.0), which is how the workbench's fallback types a
+// steer. No harness declares one a steer may send, so it is always words.
+//
 // Words are kept words by putting their first word in backticks: the model
 // reads "`/zatvoreni` never looks up…" exactly as it was meant, and no harness
 // reads a message beginning with a backtick as a command.
@@ -28,9 +35,9 @@ export function commandIn(text: string, commands: readonly string[] | null): str
   return name !== undefined && commands.includes(name) ? name : null
 }
 
-/** The same words with nothing at their start that a harness could read as a command. */
+/** The same words with nothing at their start that a harness could read as a command, or as a shell command. */
 export function asWords(text: string): string {
-  const at = /^(\s*)(\/\S*)([\s\S]*)$/.exec(text)
+  const at = /^(\s*)([/!]\S*)([\s\S]*)$/.exec(text)
   if (!at) return text
   const [, lead = '', word = '', rest = ''] = at
   // A code span's fence is longer than any run of backticks inside it.

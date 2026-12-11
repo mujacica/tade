@@ -47,6 +47,17 @@ describe('words that begin with "/"', () => {
     expect(steeredWords('/zatvoreni is broken', { commands: null })).toBe('/zatvoreni is broken')
   })
 
+  it('keep a leading "!" words too, which Claude Code and pi run as a shell command when typed', () => {
+    expect(asWords('!important: the cache is stale')).toBe('`!important:` the cache is stale')
+    expect(asWords('!!rm -rf build')).toBe('`!!rm` -rf build')
+    expect(asWords('  !ls\nsecond line')).toBe('  `!ls`\nsecond line')
+    expect(asWords('fix it!')).toBe('fix it!')
+    expect(openingWords('!ls is what it ran', claude)).toBe('`!ls` is what it ran')
+    expect(steeredWords('!compact', claude)).toBe('`!compact`')
+    expect(steeredWords('!ls', { commands: [] })).toBe('`!ls`')
+    expect(steeredWords('!ls', { commands: null })).toBe('!ls')
+  })
+
   it('are made words once: saying them again changes nothing', () => {
     const once = steeredWords('/zatvoreni is broken', claude)
     expect(steeredWords(once, claude)).toBe(once)
