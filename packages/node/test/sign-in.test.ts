@@ -7,7 +7,7 @@ import { NODE_ANSWERS } from '@tade/protocol/node'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { BOXED_HARNESSES, type BoxedHarness } from '../src/harnesses.ts'
 import { NodeAgent } from '../src/node.ts'
-import { linkIn, plain, tailOf } from '../src/sign-in.ts'
+import { linkIn, plain, tailOf, within } from '../src/sign-in.ts'
 
 // Signing the owner in to a subscription inside a box (design §10.2 step 5),
 // on a box that contains nothing (`none`), with a fake of `claude setup-token`
@@ -236,5 +236,48 @@ describe('reading what a sign-in program says', () => {
     expect(linkIn('https://auth.claude.com/x', ['claude.com'])).toBe('https://auth.claude.com/x')
     expect(tailOf(`token ${TOKEN} then`)).toBe('token <token> then')
     expect(tailOf('x'.repeat(500), 10)).toBe(`…${'x'.repeat(10)}`)
+  })
+})
+
+describe('a sign-in’s wait for its box', () => {
+  it('says what took longer than its deadline, and lets go of what it made late', async () => {
+    let make: (box: string) => void = () => {}
+    const making = new Promise<string>((resolve) => {
+      make = resolve
+    })
+    const late: Array<string | Error> = []
+    await expect(
+      within(making, 20, 'making the box to sign in to claude-code in (gvisor)', (box) => {
+        late.push(box)
+      }),
+    ).rejects.toThrow('making the box to sign in to claude-code in (gvisor) took longer than 0s')
+    expect(late).toEqual([])
+    make('box-1')
+    await making
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(late).toEqual(['box-1'])
+    // And one that fails after the deadline is handed on too, never dropped.
+    let fail: (cause: Error) => void = () => {}
+    const failing = new Promise<string>((_, reject) => {
+      fail = reject
+    })
+    await expect(within(failing, 20, 'making it', (box) => late.push(box))).rejects.toThrow(
+      'took longer',
+    )
+    fail(new Error('runsc: no such sandbox'))
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(String(late[1])).toContain('runsc: no such sandbox')
+  })
+
+  it('hands on what is made in time, and its refusal, as they are', async () => {
+    const late: Array<string | Error> = []
+    const keep = (box: string | Error) => {
+      late.push(box)
+    }
+    expect(await within(Promise.resolve('box-2'), 1_000, 'making it', keep)).toBe('box-2')
+    await expect(
+      within(Promise.reject(new Error('gVisor could not start it')), 1_000, 'making it', keep),
+    ).rejects.toThrow('gVisor could not start it')
+    expect(late).toEqual([])
   })
 })

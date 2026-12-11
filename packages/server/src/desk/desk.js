@@ -42,17 +42,37 @@ function show(...children) {
   main.replaceChildren(...children)
 }
 
-async function post(path, body, token) {
-  const response = await fetch(path, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(body ?? {}),
-  })
+/**
+ * A POST to the server. With `ms`, one that has not answered by then is
+ * thrown as that, in words, rather than waited on for as long as the browser
+ * likes.
+ */
+async function post(path, body, token, ms) {
+  let response
+  try {
+    response = await fetch(path, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body ?? {}),
+      ...(ms ? { signal: AbortSignal.timeout(ms) } : {}),
+    })
+  } catch (error) {
+    if (error?.name === 'TimeoutError')
+      throw new Error(`The server did not answer within ${Math.round(ms / 1000)} seconds.`)
+    throw new Error(`The server could not be reached: ${error?.message ?? error}`)
+  }
   return { status: response.status, json: await response.json().catch(() => null) }
 }
+
+/**
+ * How long the desk waits for a sign-in's step on the node: longer than the
+ * server waits for the node (`SIGN_IN_ASK_MS`, two minutes), so the server's
+ * words for a node that did not answer arrive first.
+ */
+const SIGN_IN_WAIT_MS = 150_000
 
 // --- this browser's device key, kept in IndexedDB ---
 
@@ -536,17 +556,24 @@ async function deskPage(start = 'talk', task = null) {
   const setupView = h('div', { class: 'card setup' })
   const setupSaid = h('p', { class: 'said' })
 
-  /** A step's write, with the owner's passkey set for exactly that step. */
-  async function setupWrite(step, path, body) {
+  /**
+   * A step's write, with the owner's passkey set for exactly that step;
+   * `proved` is told once it is pressed, and `ms` is how long the write is
+   * waited for after that.
+   */
+  async function setupWrite(step, path, body, { proved: pressed, ms } = {}) {
     const token = await sessionOf(me)
     if (!token) throw new Error('Not signed in.')
     const proved = await proveFor(`/v1/setup/${step}/challenge`, {}, token)
+    pressed?.()
     const done = await post(
       path,
       { ceremony: proved.ceremony, assertion: proved.assertion, ...body },
       token,
+      ms,
     )
-    if (done.status >= 300) throw new Error(done.json?.why ?? 'Not kept.')
+    if (done.status >= 300)
+      throw new Error(done.json?.why ?? `Not kept: the server answered ${done.status}.`)
     return done.json
   }
 
@@ -727,9 +754,14 @@ async function deskPage(start = 'talk', task = null) {
    * only opens the link it printed and carries the code back, or — for a
    * device sign-in — shows the code to enter on that page and says when the
    * owner has.
+   *
+   * Making the box takes the node a while, so the press says so at once, and
+   * every answer — the link, or why not — is said on the line beside the
+   * buttons, never only at the foot of the card, out of sight.
    */
   function signInForm(signIns) {
     const held = h('div', { class: 'held' })
+    const said = h('p', { class: 'said', role: 'status' })
     const choices = (signIns ?? []).map(({ harness, title }) => {
       const begin = h(
         'button',
@@ -745,9 +777,21 @@ async function deskPage(start = 'talk', task = null) {
     }
     async function begun(harness, title, begin) {
       setupSaid.textContent = ''
+      said.textContent = 'Press your passkey to begin.'
       for (const one of choices) one.disabled = true
       try {
-        const begun = await setupWrite('models', '/v1/setup/models/sign-in', { harness })
+        const begun = await setupWrite(
+          'models',
+          '/v1/setup/models/sign-in',
+          { harness },
+          {
+            proved: () => {
+              said.textContent = `Starting a box on this machine’s node, and ${title}’s sign-in in it. This can take a minute or two.`
+            },
+            ms: SIGN_IN_WAIT_MS,
+          },
+        )
+        said.textContent = ''
         const page = h(
           'a',
           { href: begun.link, target: '_blank', rel: 'noopener noreferrer' },
@@ -780,9 +824,11 @@ async function deskPage(start = 'talk', task = null) {
         form.addEventListener('submit', async (event) => {
           event.preventDefault()
           setupSaid.textContent = ''
+          said.textContent = `Finishing: the node is handing your code to ${title}’s sign-in.`
           finish.disabled = true
           try {
             const token = await sessionOf(me)
+            if (!token) throw new Error('Not signed in.')
             const done = await post(
               '/v1/setup/models/sign-in/code',
               {
@@ -790,25 +836,30 @@ async function deskPage(start = 'talk', task = null) {
                 ...(code ? { code: code.input.value.trim() } : {}),
               },
               token,
+              SIGN_IN_WAIT_MS,
             )
-            if (done.status >= 300) throw new Error(done.json?.why ?? 'Not signed in.')
+            if (done.status >= 300)
+              throw new Error(
+                done.json?.why ?? `Not signed in: the server answered ${done.status}.`,
+              )
+            said.textContent = ''
             setupSaid.textContent = `Signed in: the node keeps your ${title} sign-in, and its boxes run on your subscription.`
             await drawSetup()
           } catch (error) {
             // A sign-in that did not finish is over: begin again.
-            setupSaid.textContent = error.message
+            said.textContent = error.message
             again()
           }
         })
         held.replaceChildren(form)
       } catch (error) {
-        setupSaid.textContent = error.message
+        said.textContent = error.message
         again()
         begin.focus()
       }
     }
     again()
-    return held
+    return h('div', {}, held, said)
   }
 
   const STEP_FORMS = {

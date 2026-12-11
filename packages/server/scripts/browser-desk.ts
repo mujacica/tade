@@ -11,6 +11,7 @@ import { askToLink, pollOnce } from '@tade/protocol/linking'
 import { exitFor, type Finding, said, worstOf } from '../../web/test/browser-plan.ts'
 import { setupPath } from '../src/desk.ts'
 import { Server } from '../src/server.ts'
+import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 
 // Tade Server's desk (`src/desk/desk.js`), in a real browser, end to end: the
 // owner's passkey made at `/setup`, this browser signed in with it — its own
@@ -314,6 +315,30 @@ const glanced: Glance = {
   queueMore: 0,
 }
 
+/**
+ * This machine's node, as the desk's sign-in reaches it: a stand-in that
+ * takes a while to make its box, as a real one does, refuses the first
+ * sign-in in a vendor's program's words, and gives a link — never a real
+ * one — the next time. The node's own half is `packages/node/test/sign-in.test.ts`.
+ */
+function nodeStandIn() {
+  const asked: string[] = []
+  let refused = false
+  const ask = (async (verb: string) => {
+    asked.push(verb)
+    await new Promise((resolve) => setTimeout(resolve, 1_500))
+    if (verb === 'sign-in-code') return { kept: 'subscription' }
+    if (!refused) {
+      refused = true
+      throw new Error(
+        'claude setup-token ended (127) before a link to sign in at: sh: claude: not found',
+      )
+    }
+    return { id: 'signin-0123456789ab', link: 'https://claude.ai/oauth/authorize?FAKE=1' }
+  }) as SignInAsk
+  return { signIns: new SignIns({ node: async () => ask }), asked }
+}
+
 /** A port nobody holds, so the server's origin can be said before it listens. */
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -333,6 +358,7 @@ async function main(): Promise<void> {
   const home = await mkdtemp(join(tmpdir(), 'tade-server-desk-'))
   const nodeHome = await mkdtemp(join(tmpdir(), 'tade-server-desk-node-'))
   const github = await githubStandIn()
+  const node = nodeStandIn()
   const port = await freePort()
   // `localhost`, not `127.0.0.1`: a passkey's relying party is a domain, and a browser refuses an address.
   const origin = `http://localhost:${port}`
@@ -344,7 +370,12 @@ async function main(): Promise<void> {
       port,
       host: '127.0.0.1',
       origin,
-      setup: { nodeHome, forge: () => github.forge, fetch: providerStandIn },
+      setup: {
+        nodeHome,
+        forge: () => github.forge,
+        fetch: providerStandIn,
+        signIns: node.signIns,
+      },
     },
   })
   const errors: string[] = []
@@ -671,6 +702,34 @@ async function main(): Promise<void> {
       await stepDone('5. Models')
       if (!(await keys()).includes('FAKEGOOD')) throw new Error('the key is not in keys.env')
       return 'a refused key said and not kept, then a good one tried and kept, each with its own press'
+    })
+
+    await step('sign in, in a box', async () => {
+      const section = 'section:has(.what:has-text("5. Models"))'
+      const press = `${section} >> button:has-text("Sign in to your Claude subscription, in a box")`
+      await page.click(`${section} >> summary`)
+      let before = await presses()
+      await page.click(press)
+      // While the node makes its box, the press says so beside it, at once.
+      await page.waitForSelector(`${section} >> text=Starting a box on this machine’s node`, {
+        timeout: 1_000,
+      })
+      // A refusal is said beside the button, in the program's words, and it can be pressed again.
+      await page.waitForSelector(`${section} >> text=sh: claude: not found`, { timeout: WAIT })
+      if ((await presses()) !== before + 1) throw new Error('the passkey was not pressed once')
+      if (await page.isDisabled(press)) throw new Error('the button stays disabled after a refusal')
+      before = await presses()
+      await page.click(press)
+      await page.waitForSelector(`${section} >> a:has-text("Open the Claude sign-in page")`, {
+        timeout: WAIT,
+      })
+      if ((await presses()) !== before + 1) throw new Error('the passkey was not pressed once')
+      await page.fill(`${section} >> input[name="code"]`, 'FAKE-code#state')
+      await page.click(`${section} >> button:has-text("Finish signing in")`)
+      await shows('Signed in: the node keeps your Claude sign-in')
+      if (node.asked.join(' ') !== 'sign-in sign-in sign-in-code')
+        throw new Error(`the node was asked ${node.asked.join(', ')}`)
+      return 'a refusal said beside the button while it can be pressed again, then the link drawn and the code carried'
     })
 
     await step('github made', async () => {

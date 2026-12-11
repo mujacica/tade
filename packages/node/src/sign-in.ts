@@ -25,6 +25,15 @@ import type { SignInWay } from './harnesses.ts'
 /** The task a sign-in box is filed under: nobody's work. */
 export const SIGN_IN_TASK = 'tade/sign-in'
 
+/**
+ * How long a sign-in's box has to be made and its way out started. With
+ * `SIGN_IN_LINK_MS` after it, the node answers — a link, or why not — well
+ * inside the server's wait for one (`SIGN_IN_ASK_MS`), so the person reads
+ * the node's own words rather than that it did not answer.
+ */
+export const SIGN_IN_BOX_MS = 40_000
+/** How long a sign-in that failed waits for its box to be taken down before it says why. */
+export const SIGN_IN_DOWN_MS = 10_000
 /** How long a sign-in's program has to print its link. */
 export const SIGN_IN_LINK_MS = 60_000
 /** How long it has to print a token once the code is typed. */
@@ -64,6 +73,39 @@ export function codeIn(said: string, link: string, code: RegExp): string | null 
   const at = text.indexOf(link)
   if (at < 0) return null
   return code.exec(text.slice(at + link.length))?.[0] ?? null
+}
+
+/**
+ * `doing` within `ms`, or thrown in words naming `what` took longer — and
+ * whatever it comes to after that, made or failed, handed to `late`, so
+ * nothing it made is lost and no failure goes unsaid.
+ */
+export function within<T>(
+  doing: Promise<T>,
+  ms: number,
+  what: string,
+  late: (outcome: T | Error) => void,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let over = false
+    const timer = setTimeout(() => {
+      over = true
+      reject(new Error(`${what} took longer than ${Math.round(ms / 1000)}s`))
+    }, ms)
+    doing.then(
+      (made) => {
+        clearTimeout(timer)
+        if (over) late(made)
+        else resolve(made)
+      },
+      (cause: unknown) => {
+        clearTimeout(timer)
+        const failed = cause instanceof Error ? cause : new Error(String(cause))
+        if (over) late(failed)
+        else reject(failed)
+      },
+    )
+  })
 }
 
 /** The last of what it said, for a person to read where it failed — any token in it taken out. */

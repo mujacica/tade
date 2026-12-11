@@ -50,12 +50,15 @@ import { BATCH_BYTES } from './push.ts'
 import {
   codeIn,
   linkIn,
+  SIGN_IN_BOX_MS,
   SIGN_IN_CODE,
+  SIGN_IN_DOWN_MS,
   SIGN_IN_HELD_MS,
   SIGN_IN_LINK_MS,
   SIGN_IN_TASK,
   SIGN_IN_TOKEN_MS,
   SigningIn,
+  within,
 } from './sign-in.ts'
 import {
   REFRESHABLE,
@@ -1199,7 +1202,9 @@ export class NodeAgent {
         for (const [path, text] of Object.entries(way.home.files))
           await writeFile(join(home, path), text, { mode: 0o600 })
       }
-      box = await this.provider.create({
+      // A box that is never made, or whose way out never starts, is said in
+      // words before the server stops waiting, and one made late is let go.
+      const making = this.provider.create({
         id,
         task: SIGN_IN_TASK,
         env: {
@@ -1211,16 +1216,38 @@ export class NodeAgent {
         limits: { cpus: 1, memoryBytes: 1024 * 1024 * 1024, pids: 256 },
         ...(home ? { shared: [{ path: home, writable: true }] } : {}),
       })
-      await this.relay(box, port)
+      const made = await within<Sandbox>(
+        making.then(async (fresh) => {
+          await this.relay(fresh, port).catch(async (cause: Error) => {
+            await fresh.destroy().catch((err: Error) => {
+              cause.message += ` (and its box could not be taken down: ${err.message})`
+            })
+            throw cause
+          })
+          return fresh
+        }),
+        SIGN_IN_BOX_MS,
+        `making the box to sign in to ${harness} in (${this.provider.name})`,
+        (late) => {
+          if (late instanceof Error) this.say(`${id}, made too late: ${late.message}`)
+          else
+            late
+              .destroy()
+              .catch((err: Error) =>
+                this.say(`${id}, made too late, could not be taken down: ${err.message}`),
+              )
+        },
+      )
+      box = made
       const one = new SigningIn({
         id,
-        box,
+        box: made,
         socket,
         way,
         harness,
         person,
         // Wide, so a link of hundreds of characters is one line of it.
-        terminal: box.terminal([...way.argv], { cols: 1000, rows: 50 }),
+        terminal: made.terminal([...way.argv], { cols: 1000, rows: 50 }),
       })
       const timer = setTimeout(() => {
         this.endSignIn(id).catch((cause: Error) => this.say(`${id}: ${cause.message}`))
@@ -1240,9 +1267,17 @@ export class NodeAgent {
       )
       return { id, link, code }
     } catch (cause) {
-      await this.endSignIn(id, box).catch((err: Error) => {
-        ;(cause as Error).message += ` (and its box could not be taken down: ${err.message})`
-      })
+      // Why goes back while the server still waits: a teardown slower than
+      // `SIGN_IN_DOWN_MS` goes on, and is said here if it fails.
+      const down = this.endSignIn(id, box).then(
+        () => null,
+        (err: Error) => err.message,
+      )
+      const failed = await within(down, SIGN_IN_DOWN_MS, 'taking its box down', (late) => {
+        if (late !== null) this.say(`${id}: its box could not be taken down: ${late}`)
+      }).catch((err: Error) => err.message)
+      if (failed !== null)
+        (cause as Error).message += ` (and its box could not be taken down: ${failed})`
       throw cause
     }
   }
