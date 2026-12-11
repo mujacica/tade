@@ -61,6 +61,22 @@ const CLONE_MS = 10 * 60_000
 /** How much longer than a line run in a box may take its node is given to say how it ended (`run`). */
 const RUN_SLACK_MS = 30_000
 
+/**
+ * How long a box no task claims is left before it is stopped (`sweep`): long
+ * enough that a task being moved, or a person whose Tade has not opened on
+ * this server since it started, never loses one. Its checkout's uncommitted
+ * work is set aside by its node, never deleted.
+ */
+export const ORPHAN_GRACE_MS = 6 * 60 * 60_000
+
+/**
+ * Whether a box's task (`project/name`) is still somebody's: true, false
+ * where the task is known to be gone, null where this cannot say — a project
+ * it does not have. Each person's Tade on the server answers for its own
+ * (`Nodes.claim`).
+ */
+export type Claimer = (task: string) => boolean | null
+
 /** A task's agent lane, as every surface names it. */
 export const agentLane = (task: string) => `${task}/agent`
 
@@ -145,6 +161,9 @@ export class Nodes implements Lanes {
   private readonly hearing = new Set<(lane: string, now: LaneDoing | null) => void>()
   private answering: AnswerTool | null = null
   private readonly joining = new Set<(device: string) => void>()
+  private readonly claimers = new Set<Claimer>()
+  /** When each box no task claimed was first seen so, by node and box (`sweep`). */
+  private readonly unclaimedSince = new Map<string, number>()
 
   constructor(opts: NodesOptions) {
     this.append = opts.append
@@ -158,6 +177,71 @@ export class Nodes implements Lanes {
   onJoined(listener: (device: string) => void): () => void {
     this.joining.add(listener)
     return () => this.joining.delete(listener)
+  }
+
+  /** A way to say whether a box's task is still somebody's, for `sweep`. Returns the way to stop. */
+  claim(claimer: Claimer): () => void {
+    this.claimers.add(claimer)
+    return () => this.claimers.delete(claimer)
+  }
+
+  /**
+   * Every box no task claims any more stopped, once it has gone unclaimed for
+   * `grace`: a box is unclaimed when somebody's Tade knows its project and
+   * says its task is gone, nobody says it is theirs, and no agent works in it.
+   * Where nobody can say, or a node cannot list its boxes, nothing is
+   * stopped. One that will not stop is said, and tried again next time.
+   * Answers the boxes it stopped.
+   */
+  async sweep(now: number, grace = ORPHAN_GRACE_MS): Promise<string[]> {
+    const stopped: string[] = []
+    const seen = new Set<string>()
+    for (const node of [...this.held.values()]) {
+      // A node that cannot say what it holds has nothing stopped: its boxes' grace starts again.
+      const listed = await node.ask('boxes', {}, WHERE_MS).then(
+        (said) => said,
+        (cause: Error) => ({ boxes: [], unlisted: cause.message }),
+      )
+      for (const box of listed.boxes) {
+        const key = `${node.device} ${box.box}`
+        const said = [...this.claimers].map((claimer) => claimer(box.task))
+        const orphaned =
+          said.includes(false) &&
+          !said.some((one) => one !== false) &&
+          !box.lanes.some((lane) => lane.alive)
+        if (!orphaned) continue
+        seen.add(key)
+        const since = this.unclaimedSince.get(key) ?? now
+        this.unclaimedSince.set(key, since)
+        if (now - since < grace) continue
+        try {
+          await node.ask('stop', { box: box.box })
+        } catch (cause) {
+          await this.append({
+            type: 'warning',
+            actor: 'system',
+            detail: {
+              message: `${box.box} on ${node.device} belongs to no task any more, and could not be stopped: ${(cause as Error).message}`,
+            },
+          })
+          continue
+        }
+        this.unclaimedSince.delete(key)
+        seen.delete(key)
+        stopped.push(box.box)
+        await this.append({
+          type: 'box_stopped',
+          task: box.task,
+          actor: 'system',
+          detail: { node: node.device, box: box.box, why: 'its task is gone' },
+        })
+      }
+    }
+    // A box claimed again, or gone, starts its grace afresh if it is ever unclaimed.
+    for (const key of [...this.unclaimedSince.keys()]) {
+      if (!seen.has(key)) this.unclaimedSince.delete(key)
+    }
+    return stopped
   }
 
   /** A node welcomed: held until its socket ends. */

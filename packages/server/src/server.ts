@@ -422,6 +422,7 @@ export class Server {
         })
       }
       server.compactLater()
+      server.sweepLater()
       return server
     } catch (cause) {
       // What would not let go is said beside why it was being let go of, never instead.
@@ -816,6 +817,32 @@ export class Server {
 
   private compactionFirst: NodeJS.Timeout | null = null
 
+  /**
+   * The nodes' boxes no task claims any more stopped once their grace is
+   * over (`Nodes.sweep`), looked at hourly. What goes wrong is a warning.
+   */
+  private sweepLater(): void {
+    const run = () => {
+      void this.nodes.sweep(Date.now()).catch((cause: unknown) =>
+        this.journal
+          .append({
+            type: 'warning',
+            actor: 'system',
+            detail: { message: `the boxes no task claims could not be looked at: ${words(cause)}` },
+          })
+          .catch((also: unknown) =>
+            this.trouble(
+              `the boxes no task claims could not be looked at (${words(cause)}), and the journal would not take a warning saying so: ${words(also)}`,
+            ),
+          ),
+      )
+    }
+    this.sweeping = setInterval(run, 60 * 60_000)
+    this.sweeping.unref()
+  }
+
+  private sweeping: NodeJS.Timeout | null = null
+
   /** Let go of everything, in the reverse of how it was opened, and the home last. */
   close(): Promise<void> {
     this.closing ??= (async () => {
@@ -823,6 +850,7 @@ export class Server {
       await this.lending.close()
       if (this.compaction) clearInterval(this.compaction)
       if (this.compactionFirst) clearTimeout(this.compactionFirst)
+      if (this.sweeping) clearInterval(this.sweeping)
       await this.link?.close()
       const listener = this.listener
       if (listener) await new Promise<void>((resolve) => listener.close(() => resolve()))

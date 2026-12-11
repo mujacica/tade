@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { type AddressInfo, createServer } from 'node:net'
 import { join } from 'node:path'
 import { ROUTES, withUpstreams } from '@tade/egress'
@@ -235,6 +235,33 @@ describe('a node recovering its boxes', () => {
       expect(existsSync(checkoutFolder(home, spec.id))).toBe(true)
     } finally {
       fake.refuseMaking = false
+      await done(node)
+    }
+  })
+
+  it('sets aside a stopped box’s checkout that holds uncommitted work, and removes a clean one', async () => {
+    const { home, fake, spec, node } = await started('orphan-1')
+    try {
+      await node.stop(spec.id)
+      expect(existsSync(checkoutFolder(home, spec.id))).toBe(false)
+      const [aside] = readdirSync(join(home, 'set-aside'))
+      expect(aside).toMatch(/^orphan-1-/)
+      expect(
+        readFileSync(join(home, 'set-aside', aside as string, 'uncommitted.txt'), 'utf8'),
+      ).toBe('half done\n')
+      await expect
+        .poll(() => warnings(node))
+        .toEqual([
+          `orphan-1 was stopped with work nobody committed in its checkout, so the checkout was kept at ${join(home, 'set-aside', aside as string)}`,
+        ])
+      // A checkout with nothing uncommitted goes with its box.
+      const clean = { ...spec, id: 'orphan-2', task: 'tade/orphan-2' }
+      await node.start(clean)
+      await node.stop(clean.id)
+      expect(existsSync(checkoutFolder(home, clean.id))).toBe(false)
+      expect(readdirSync(join(home, 'set-aside'))).toEqual([aside])
+      expect(fake.made).toEqual([spec.id, clean.id])
+    } finally {
       await done(node)
     }
   })

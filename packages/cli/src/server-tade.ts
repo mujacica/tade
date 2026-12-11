@@ -1,6 +1,8 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Heart, Said } from '@tade/app/heart'
 import { type Config, InLane, loadConfig, type TaskId, type Unclosed } from '@tade/core'
+import { projectDir, taskDir } from '@tade/core/home'
 import { intakeExtension } from '@tade/extension-intake'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import {
@@ -316,6 +318,14 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       )
     })
     closings.unshift({ name: 'its node joining', close: async () => unjoined() })
+    // Whether a box's task is still this person's, for the boxes no task
+    // claims (`Nodes.sweep`): a project they do not have is not theirs to say.
+    const unclaimed = server.nodes.claim((task) => {
+      const [project] = task.split('/')
+      if (!project || !existsSync(projectDir(home, project))) return null
+      return existsSync(taskDir(home, task))
+    })
+    closings.unshift({ name: 'its claim on boxes', close: async () => unclaimed() })
     // What the orchestrator answers, and what Tade itself notices or could
     // not do, said back into the conversation the person spoke in — each as
     // whose it is, as local Tade's line draws them: the orchestrator's reply is

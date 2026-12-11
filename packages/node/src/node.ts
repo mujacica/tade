@@ -46,7 +46,7 @@ import {
 import { ask } from '@tade/server/socket'
 import { type Carried, carriedOf, noReporter, type Reporter, type Span } from '@tade/telemetry'
 import type { ExtensionCall } from '@tade/workbench/workers'
-import { type Checkout, checkOut, checkoutFolder } from './checkout.ts'
+import { type Checkout, checkOut, checkoutFolder, uncommittedIn } from './checkout.ts'
 import { boxCode } from './code.ts'
 import { BOXED_HARNESSES, type BoxedHarness, boxedHarness } from './harnesses.ts'
 import { BoxLane } from './lanes.ts'
@@ -1512,14 +1512,41 @@ export class NodeAgent {
     await rm(supervisionFolder(this.opts.home, id), { recursive: true, force: true })
     await rm(this.lanesFolder(id), { recursive: true, force: true })
     // Its checkout: its branch was brought back to the project's repository by
-    // the master before it asked for this (`Workbench.bringBack`).
-    await rm(checkoutFolder(this.opts.home, id), { recursive: true, force: true })
+    // the master before it asked for this (`Workbench.bringBack`) — and where
+    // somebody's work in it was never committed, it is set aside, not lost.
+    await this.dropCheckout(id)
     await rm(carriedFolder(this.opts.home, id), { recursive: true, force: true })
     await rm(tmuxFolder(this.opts.home, id), { recursive: true, force: true })
     this.boxes.delete(id)
     this.found.delete(id)
     this.traces.delete(id)
     await this.keep(id)
+  }
+
+  /**
+   * A stopped box's checkout removed, or, where it holds work nobody
+   * committed (`uncommittedIn`), moved to `<home>/set-aside/` and said
+   * where: stopping a box — one no task claims any more included
+   * (`Nodes.sweep`) — never throws uncommitted work away.
+   */
+  private async dropCheckout(id: string): Promise<void> {
+    const dir = checkoutFolder(this.opts.home, id)
+    if (!existsSync(dir)) return
+    const holds = await uncommittedIn(dir)
+    if (holds === null) {
+      await rm(dir, { recursive: true, force: true })
+      return
+    }
+    const aside = join(
+      this.opts.home,
+      'set-aside',
+      `${id}-${new Date().toISOString().replace(/[:.]/g, '-')}`,
+    )
+    await mkdir(join(this.opts.home, 'set-aside'), { recursive: true, mode: 0o700 })
+    await rename(dir, aside)
+    this.say(
+      `${id} was stopped with ${holds} in its checkout, so the checkout was kept at ${aside}`,
+    )
   }
 
   /** The vendor whose subscription `harness` runs on, refused in its own words where it runs on none. */

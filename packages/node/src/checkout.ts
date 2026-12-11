@@ -77,6 +77,22 @@ async function git(args: string[], opts: { cwd?: string; ms?: number } = {}): Pr
 }
 
 /**
+ * Why a checkout may not simply be removed: it holds work nobody committed —
+ * a change, or a file git neither tracks nor ignores — or git could not say
+ * whether it does, which is kept as if it did. Null where it holds none.
+ */
+export async function uncommittedIn(dir: string): Promise<string | null> {
+  try {
+    const said = await git(['status', '--porcelain=v2', '-z', '--untracked-files=all'], {
+      cwd: dir,
+    })
+    return said.length > 0 ? 'work nobody committed' : null
+  } catch (cause) {
+    return `work git could not account for (${(cause as Error).message})`
+  }
+}
+
+/**
  * The repository checked out at `dir` on its branch: the branch as the
  * repository has it where it has one, made at `base` where it does not. What
  * was at `dir` is replaced. Thrown, in git's words, where it could not be.
