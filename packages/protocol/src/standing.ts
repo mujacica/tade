@@ -23,6 +23,13 @@ const Rev = z.string().min(1).max(64)
 /** The most of what queued work is told that one look carries. */
 export const TOLD_MOST = 2_000
 
+/**
+ * The most of what a schedule's agent is told, or its orchestrator asked, that
+ * one look carries: enough for a row to say what it is for, and its card to
+ * read the start of it. The schedule itself is read on its own machine.
+ */
+export const SCHEDULE_TOLD_MOST = 500
+
 /** One piece of queued work: what its agent will be told, what it waits for, and its revision. */
 export const QueuedNow = z.strictObject({
   task: z.string().min(3).max(300),
@@ -53,6 +60,12 @@ export const ScheduleNow = z.strictObject({
   clock: Rev,
   /** What running, renaming or removing it must still find true (`timerRev`). */
   timer: Rev,
+  /**
+   * What its agent is told, or its orchestrator asked, each time it runs, cut
+   * to `SCHEDULE_TOLD_MOST`. Absent from a server older than it, which is not
+   * said — never told nothing.
+   */
+  prompt: z.string().max(SCHEDULE_TOLD_MOST).optional(),
 })
 export type ScheduleNow = z.infer<typeof ScheduleNow>
 
@@ -106,7 +119,8 @@ export function fitStanding(standing: ProjectStanding, most: number): ProjectSta
     checks: standing.checks && { ...standing.checks, checks: standing.checks.checks.slice(0, 32) },
   }
   const size = (one: ProjectStanding) => new TextEncoder().encode(JSON.stringify(one)).length
-  // What queued work is told, cut to a tenth, before any row goes.
+  // What queued work is told, cut to a tenth, and what a schedule runs, to a
+  // fifth, before any row goes.
   if (size(out) > most) {
     out = {
       ...out,
@@ -115,6 +129,11 @@ export function fitStanding(standing: ProjectStanding, most: number): ProjectSta
         const told = one.told.slice(0, TOLD_MOST / 10)
         return { ...one, told, cut: one.cut + one.told.length - told.length }
       }),
+      schedules: out.schedules.map((one) =>
+        one.prompt === undefined || one.prompt.length <= SCHEDULE_TOLD_MOST / 5
+          ? one
+          : { ...one, prompt: one.prompt.slice(0, SCHEDULE_TOLD_MOST / 5) },
+      ),
     }
   }
   while (size(out) > most && (out.queued.length > 0 || out.schedules.length > 0)) {

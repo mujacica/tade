@@ -167,6 +167,15 @@ describe('the schedules down the side', () => {
     expect(rows[at('◎ New Sentry') + 2]).toContain('14:00 · 2 new')
   })
 
+  it('says what a rule runs under how often, where it runs anything', () => {
+    const rows = sideOf(window(), { schedules: [rule()] })
+    const at = rows.findIndex((row) => row.includes('↻ deps weekly'))
+    expect(rows[at + 2]).toContain('“update the dependencies”')
+    // Told nothing — another machine too old to say — is two rows, never a blank quote.
+    const bare = sideOf(window(), { schedules: [rule({ prompt: '' })] })
+    expect(bare.some((row) => row.includes('“'))).toBe(false)
+  })
+
   it('says a paused rule is paused, and keeps no look beside it', () => {
     const rows = sideOf(window(), {
       schedules: [watch({ paused: true }, { problem: 'it is down' })],

@@ -169,3 +169,47 @@ export function projectScreenOf(glance, name) {
     ],
   }
 }
+
+/** The first line of somebody's words that says anything, or '' where none does. */
+const firstLine = (words) =>
+  String(words ?? '')
+    .split('\n')
+    .map((one) => one.trim())
+    .find((one) => one !== '') ?? ''
+
+/**
+ * The first line of what queued work's agent will be told, as the project's
+ * own look said it (`look`'s `queued[].told`), with `…` where it carries on —
+ * so a row in the queue says what the work is *for* without opening it. ''
+ * where the look has not answered or said nothing of it: never invented.
+ */
+export function toldOf(standing, task) {
+  const one = (standing?.queued ?? []).find((queued) => queued.task === task)
+  if (one === undefined) return ''
+  const line = firstLine(one.told)
+  if (line === '') return ''
+  const more = one.cut > 0 || one.told.trim() !== line
+  return more ? `${line}…` : line
+}
+
+/** What a schedule does each time, by its kind: what its look says of it. */
+const DOES = {
+  agent: 'starts an agent',
+  ask: 'asks the orchestrator',
+  watch: 'looks',
+}
+
+/**
+ * What a schedule runs and when, in a line: when it runs and its next run (or
+ * that it is paused), what it does each time, and the first line of what it
+ * is told — where a server new enough to send that said it.
+ */
+export function scheduleSays(one, clock) {
+  const when = `${one.when}${one.paused ? ' · paused' : one.next ? ` · next ${clock(one.next)}` : ''}`
+  const does = DOES[one.kind] ?? ''
+  const told = firstLine(one.prompt)
+  return {
+    when: does === '' ? when : `${when} · ${does}`,
+    told: told === '' ? '' : `${told}${String(one.prompt).trim() !== told ? '…' : ''}`,
+  }
+}

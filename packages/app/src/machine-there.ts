@@ -14,6 +14,11 @@ export interface ScheduleThere {
   when: string
   paused: boolean
   next: number | null
+  /**
+   * What its agent is told, or its orchestrator asked, each time it runs.
+   * Absent where the server did not say, which is never drawn as nothing.
+   */
+  prompt?: string
 }
 
 export interface MachineDetail {

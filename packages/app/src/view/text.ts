@@ -1,5 +1,5 @@
 import { truncateToWidth } from '@earendil-works/pi-tui/dist/utils.js'
-import { taskOrigin } from '@tade/core/pure'
+import { printableLines, taskOrigin } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import { widthOf } from '../width.ts'
 
@@ -182,4 +182,16 @@ export function tokens(count: number): string {
 
 export function dollars(usd: number): string {
   return usd >= 100 ? `$${Math.round(usd)}` : `$${usd.toFixed(2)}`
+}
+
+/**
+ * The first line of somebody's words that says anything, as text: what a row
+ * shows of what an agent will be told, or what a schedule runs.
+ */
+export function firstLine(words: string): string {
+  const line = printableLines(words)
+    .split('\n')
+    .map((one) => one.trim())
+    .find((one) => one !== '')
+  return line ?? ''
 }

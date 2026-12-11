@@ -144,7 +144,13 @@ it('says where a project stands on the server, and local Tade acts on each with 
     },
   ])
   const morning = (one: ProjectStanding) => one.schedules.find((each) => each.id === 'morning')
-  expect(morning(first)).toMatchObject({ name: 'morning', kind: 'ask', paused: false })
+  // What it runs crosses too, so a row there says what it is for.
+  expect(morning(first)).toMatchObject({
+    name: 'morning',
+    kind: 'ask',
+    paused: false,
+    prompt: 'How is it going?',
+  })
   await expect(local.look('elsewhere')).rejects.toThrow(/no project called elsewhere/)
 
   // Retold with the `was` it said; the same `was` again is a screen that moved on.

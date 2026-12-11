@@ -5,8 +5,10 @@ import {
   placeFrom,
   projectScreenOf,
   projectsOf,
+  scheduleSays,
   searchOf,
   shownWhole,
+  toldOf,
 } from '../src/desk/for-you.js'
 
 // The server desk's For you and a project's screen, sorted out of a glance:
@@ -148,6 +150,40 @@ describe('Projects and a project', () => {
     expect(projectScreenOf(waits, 'pay')).toMatchObject({
       next: null,
       blocked: { task: 'pay/first' },
+    })
+  })
+})
+
+describe('what queued work and a schedule are for', () => {
+  const look = {
+    queued: [
+      { task: 'pay/first', told: 'Add the refund retry.\nThen its test.', cut: 0 },
+      { task: 'pay/second', told: 'Bump the client.', cut: 0 },
+      { task: 'pay/long', told: 'Rewrite the ledger.', cut: 400 },
+      { task: 'pay/quiet', told: '  \n ', cut: 0 },
+    ],
+  }
+
+  it('says the first line its agent will be told, and that more follows', () => {
+    expect(toldOf(look, 'pay/first')).toBe('Add the refund retry.…')
+    expect(toldOf(look, 'pay/second')).toBe('Bump the client.')
+    expect(toldOf(look, 'pay/long')).toBe('Rewrite the ledger.…')
+    // Nothing said, or not looked: nothing drawn, never invented.
+    expect(toldOf(look, 'pay/quiet')).toBe('')
+    expect(toldOf(look, 'pay/elsewhere')).toBe('')
+    expect(toldOf(null, 'pay/first')).toBe('')
+  })
+
+  it('says what a schedule runs and when, and its words where the server sent them', () => {
+    const clock = (at: string) => `at ${at}`
+    const nightly = { when: 'every day at 03:00', paused: false, next: 'N', kind: 'agent' }
+    expect(scheduleSays({ ...nightly, prompt: 'Sweep the logs.' }, clock)).toEqual({
+      when: 'every day at 03:00 · next at N · starts an agent',
+      told: 'Sweep the logs.',
+    })
+    expect(scheduleSays({ ...nightly, kind: 'ask', paused: true }, clock)).toEqual({
+      when: 'every day at 03:00 · paused · asks the orchestrator',
+      told: '',
     })
   })
 })

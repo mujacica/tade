@@ -37,7 +37,16 @@ import {
   tabList,
   toneOf,
 } from './rows.ts'
-import { askedBy, askedMark, clockOf, dollars, inProject, shortened, wrapWords } from './text.ts'
+import {
+  askedBy,
+  askedMark,
+  clockOf,
+  dollars,
+  firstLine,
+  inProject,
+  shortened,
+  wrapWords,
+} from './text.ts'
 
 // The SMART QUEUE: work that has been made and has not started.
 //
@@ -115,8 +124,14 @@ function queueSaid(pane: AgentPane & { queued: QueuedView }): string {
     case 'held':
       return `${from}${inProject(pane.project, state.because)}`
     case 'waiting': {
-      const [first, ...rest] = state.on.map((task) => inProject(pane.project, task))
-      return `${from}after ${first ?? ''}${rest.length > 0 ? ` +${rest.length}` : ''}`
+      const [first, ...rest] = state.on
+      // Work another machine said waits on nothing it named waits its turn there.
+      if (first === undefined) return `${from}waits its turn`
+      // Why it waits on the first of them, where that was said: what tells two
+      // pieces after the same task apart without opening either.
+      const why = pane.queued.after.find((one) => one.task === first)?.why.trim() ?? ''
+      const more = rest.length > 0 ? ` +${rest.length}` : ''
+      return `${from}after ${inProject(pane.project, first)}${more}${why ? ` — ${why}` : ''}`
     }
     case 'ready':
       return `${from}waiting for room`
@@ -316,7 +331,9 @@ export function queueSpread(
 
 /**
  * Queued work down the side, as a tab like an agent's: its mark, its name, and
- * when it starts; under it, what it waits for and who asked. It sits right of
+ * when it starts; under it, what it waits for, why and who asked; and under
+ * that the first line of what its agent will be told, where anybody said —
+ * so what each one is for is read without opening it, here or on a server. It sits right of
  * what it waits on, hanging from it by a line. Under the pointer, pause (or ▶,
  * which starts it), remove and a menu take the place of when.
  *
@@ -404,8 +421,30 @@ export function queueRow(
     skin,
   )
 
+  // What its agent will be told, its first line, where anybody said: what the
+  // work is *for*, which neither its name nor what it waits on says.
+  const told = firstLine(pane.queued.prompt)
+  const rows = [tabbed(width, skin, band, first, target), tabbed(width, skin, band, said, target)]
+  if (told !== '') {
+    const laidTold = new Row(Math.max(edge, canvas), skin, pointer).space()
+    if (stems.bars) laidTold.text(stems.bars, skin.chrome, target)
+    laidTold.space(Math.max(1, shift + 3 - laidTold.used))
+    laidTold.text(
+      shortened(`“${told}”`, Math.max(1, laidTold.width - laidTold.used - 1)),
+      skin.faded,
+      target,
+    )
+    const toldRow = edged(
+      slid([laidTold.build()], tree.across, edge)[0] ?? blank(edge),
+      edge,
+      laidTold.used > tree.across + edge,
+      skin,
+    )
+    rows.push(tabbed(width, skin, band, toldRow, target))
+  }
+
   return {
-    rows: [tabbed(width, skin, band, first, target), tabbed(width, skin, band, said, target)],
+    rows,
     band,
     // The lines of what is still to come carry on through the room beneath it.
     ...(stems.bars

@@ -139,6 +139,30 @@ describe('an agent there, as a row here', () => {
     expect(items.map((item) => item.id)).toEqual(queueMenuItems(pane.queued).map((item) => item.id))
     expect(items.find((item) => item.id === 'queue-after')?.off).toBe('chosen on vps')
   })
+
+  it('waits on what that machine said it waits on, and is told what it said', () => {
+    const one = machine([
+      row({
+        mark: 'stopped',
+        counts: 'queued',
+        queued: true,
+        told: {
+          words: 'Add the retry.\nThen the test.',
+          cut: 0,
+          after: [{ task: 'tade/base', why: 'it changes the same client' }],
+        },
+      }),
+    ])
+    const pane = queuedThere(one.projects[0]!.agents[0]!, one.projects[0]!, one)
+    expect(pane.queued.state).toEqual({ kind: 'waiting', on: ['tade/base'] })
+    expect(pane.queued.after).toEqual([{ task: 'tade/base', why: 'it changes the same client' }])
+    expect(pane.queued.prompt).toBe('Add the retry.\nThen the test.')
+    // Waiting on nothing it named is waiting on nothing, never on a blank.
+    const bare = machine([row({ mark: 'stopped', counts: 'queued', queued: true })])
+    expect(queuedThere(bare.projects[0]!.agents[0]!, bare.projects[0]!, bare).queued.state).toEqual(
+      { kind: 'waiting', on: [] },
+    )
+  })
 })
 
 describe('a schedule there, as a schedule here', () => {
@@ -159,6 +183,11 @@ describe('a schedule there, as a schedule here', () => {
     expect(view.next).toEqual([NOW + 3_600_000])
     expect(view.runs).toEqual([])
     expect(scheduleThere({ ...nightly, next: null }, 'vps').next).toEqual([])
+    // What it runs, where that machine said; nothing where it did not.
+    expect(view.prompt).toBe('')
+    expect(scheduleThere({ ...nightly, prompt: 'Sweep the logs.' }, 'vps').prompt).toBe(
+      'Sweep the logs.',
+    )
   })
 
   it('offers its menu, and nothing but opening it while its link is down', () => {

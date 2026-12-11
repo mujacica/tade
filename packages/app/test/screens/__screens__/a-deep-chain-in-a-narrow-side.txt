@@ -8,14 +8,14 @@
  ▾ SMART QUEUE  5        █│                                                                     
    all   next            █│                                                                     
                          █│                                                                     
-   ◌ keycaps-… 1 ahead   █│                                                                     
+   ◌ keycaps-… 1 ahead   ▕│                                                                     
    │ ◆ after layout-js…  ▕│                                                                     
+   │ “Do keycaps-and-r…  ▕│                                                                     
    │                     ▕│                                                                     
    ╰─◌ stagger-and-sp…   ▕│                                                                     
      │ ◆ after keycaps…  ▕│                                                                     
+     │ “Do stagger-and…  ▕│                                                                     
      │                   ▕│                                                                     
-     ╰─◌ legends-and-…   ▕│                                                                     
-       │ ◆ after stagg…  ▕│                                                                     
 ██████████████████▕▕▕▕▕▕▕ │                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                 

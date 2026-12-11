@@ -1,7 +1,12 @@
 import type { StandingDoors } from '@tade/app/wire/web'
 import { queuedRev, timerRev } from '@tade/app/wire/web-plain-work'
 import { MAX_FRAME } from '@tade/protocol/frames'
-import { fitStanding, type ProjectStanding, TOLD_MOST } from '@tade/protocol/standing'
+import {
+  fitStanding,
+  type ProjectStanding,
+  SCHEDULE_TOLD_MOST,
+  TOLD_MOST,
+} from '@tade/protocol/standing'
 import { clockRev } from '@tade/web/desk'
 import { type ChecksPage, TREE_WHYS } from '@tade/web/trees'
 
@@ -63,6 +68,8 @@ export async function standingOf(
           next: next === undefined ? null : new Date(next).toISOString(),
           clock: clockRev({ paused: one.paused, times: one.turned?.times ?? 0 }),
           timer: timerRev(one),
+          // What it runs, so a row there says what it is for without opening it.
+          ...(view === undefined ? {} : { prompt: view.prompt.slice(0, SCHEDULE_TOLD_MOST) }),
         }
       }),
     schedulesMore: 0,

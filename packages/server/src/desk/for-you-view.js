@@ -16,8 +16,10 @@ import {
   nameOf,
   projectScreenOf,
   projectsOf,
+  scheduleSays,
   searchOf,
   shownWhole,
+  toldOf,
 } from '/desk/for-you.js'
 import { queueSaid } from '/desk/glyphs.js'
 import { NEXT_SAID } from '/desk/setup-flow.js'
@@ -247,6 +249,7 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
   }
 
   function queuedRow(row, at = null, next = false) {
+    const told = shown === 'project' ? toldOf(standing, row.task) : ''
     return h(
       'section',
       { class: 'row', 'data-task': row.task },
@@ -272,6 +275,8 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
       ...row.waitsOn
         .filter((one) => one.why !== null)
         .map((one) => h('div', { class: 'muted' }, `${nameOf(one.task)}: ${one.why}`)),
+      // What its agent will be told, as the project's look said it: what it is for.
+      told === '' ? null : h('div', { class: 'asked' }, told),
     )
   }
 
@@ -573,18 +578,16 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
       { class: 'group', 'data-group': 'standing' },
       heading('Schedules and watches', standing.schedules.length + standing.schedulesMore),
       standing.schedules.length === 0 ? h('p', { class: 'muted' }, 'None.') : null,
-      ...standing.schedules.map((one) =>
-        h(
+      ...standing.schedules.map((one) => {
+        const says = scheduleSays(one, clock)
+        return h(
           'section',
           { class: 'row' },
           h('div', { class: 'what' }, one.name),
-          h(
-            'div',
-            { class: 'muted' },
-            `${one.when}${one.paused ? ' · paused' : one.next ? ` · next ${clock(one.next)}` : ''}`,
-          ),
-        ),
-      ),
+          h('div', { class: 'muted' }, says.when),
+          says.told === '' ? null : h('div', { class: 'asked' }, says.told),
+        )
+      }),
       h('h3', {}, 'Checks'),
       checks === null
         ? h('p', { class: 'muted' }, standing.checksSaid ?? 'Its checks could not be read.')

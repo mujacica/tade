@@ -13,24 +13,24 @@
                              █│             machine does not                                                            
    ◌ docs-typos       next   █│  FROM       sentry · turned on by you                                                   
      ◆ waiting for room      █│                                                                                         
-                             █│  FOUND                                                                                  
-   ◷ release-notes   18:00   █│  Mon 14 Sep 09:00  could not start · CHECKOUT-3F: Error: card_declined is not handled   
-     ❯ waits for its time    █│                    Sentry answered 502: Bad Gateway                                     
-                             █│  Mon 14 Sep 09:00  fix-checkout-3e · CHECKOUT-3E: TypeError: Cannot read properties o…  
- ▾ SCHEDULES  4              █│  Sun 13 Sep 16:00  fix-checkout-3a · CHECKOUT-3A: RangeError: Invalid currency code     
+     “Fix the typos in do…   █│  FOUND                                                                                  
+                             █│  Mon 14 Sep 09:00  could not start · CHECKOUT-3F: Error: card_declined is not handled   
+   ◷ release-notes   18:00   █│                    Sentry answered 502: Bad Gateway                                     
+     ❯ waits for its time    █│  Mon 14 Sep 09:00  fix-checkout-3e · CHECKOUT-3E: TypeError: Cannot read properties o…  
+     “Draft the release n…   █│  Sun 13 Sep 16:00  fix-checkout-3a · CHECKOUT-3A: RangeError: Invalid currency code     
                              █│                                                                                         
-   ↻ morning brief   08:45   █│  LOOKS                                                                                  
-     every weekday … tells   █│  Mon 14 Sep 09:00  left to vps: vps looks with it on the same repository (checkout th…  
-                             █│  Mon 14 Sep 09:00  found 3, 3 new, 1 waits for the next look                            
-   ↻ deps weekly     09:00   █│  Mon 14 Sep 08:00  found 1, nothing new                                                 
-     every Monday … agents   █│                                                                                         
-                             █│                                                                                         
- ▌ ◎ New Sentry err… 10:00   █│                                                                                         
- ▌   every hour     agents   ▕│                                                                                         
- ▌   09:00 · on vps          ▕│                                                                                         
+ ▾ SCHEDULES  4              █│  LOOKS                                                                                  
+                             █│  Mon 14 Sep 09:00  left to vps: vps looks with it on the same repository (checkout th…  
+   ↻ morning brief   08:45   █│  Mon 14 Sep 09:00  found 3, 3 new, 1 waits for the next look                            
+     every weekday … tells   █│  Mon 14 Sep 08:00  found 1, nothing new                                                 
+     “Say what the agents…   ▕│                                                                                         
                              ▕│                                                                                         
-   ‖ perf nightly   paused   ▕│                                                                                         
-     every day at … agents   ▕│                                                                                         
+   ↻ deps weekly     09:00   ▕│                                                                                         
+     every Monday … agents   ▕│                                                                                         
+     “Update dependencies…   ▕│                                                                                         
+                             ▕│                                                                                         
+ ▌ ◎ New Sentry err… 10:00   ▕│                                                                                         
+ ▌   every hour     agents   ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

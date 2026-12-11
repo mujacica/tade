@@ -132,6 +132,8 @@ export interface StandingHeld {
     clock: string
     /** What `timer` echoes as `was`. */
     timer: string
+    /** What it runs each time: absent from a server too old to say. */
+    prompt?: string
   }[]
   schedulesMore: number
   checks: {
@@ -406,6 +408,9 @@ export function serverMachine(held: ServerHeld): Machine {
 /** Why queued work there is drawn as queued: the server's look said so. */
 const QUEUED_THERE = 'queued, as the server last said'
 
+/** The longest a schedule's words are drawn: what the server sends is its own bound. */
+const SCHEDULE_TOLD_MOST = 500
+
 /** The longest a queued piece's words are drawn: what the server sends is its own bound. */
 const TOLD_MOST = 2_000
 
@@ -444,6 +449,9 @@ function schedulesIn(standing: ReadonlyMap<string, StandingHeld>): ScheduleThere
         when: text(schedule.when, SAID_MOST),
         paused: schedule.paused,
         next: Number.isFinite(next) ? next : null,
+        ...(schedule.prompt === undefined
+          ? {}
+          : { prompt: paragraphs(schedule.prompt, SCHEDULE_TOLD_MOST) }),
       }
     }),
   )

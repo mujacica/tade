@@ -13,18 +13,23 @@
                              █│                                                                                         
    ! add-refunds      held   █│                                                                                         
    │ ◆ fix-charge failed:…   █│                                                                                         
+   │ “Add partial refunds…   █│                                                                                         
    │                         █│                                                                                         
    ╰─◌ refund-emails         █│                                                                                         
        ◆ after add-refund…   █│                                                                                         
+       “Email the custome…   █│                                                                                         
                              █│                                                                                         
    ◌ docs-typos       next   █│                                                                                         
      ◆ waiting for room      █│                                                                                         
+     “Fix the typos in do…   █│                                                                                         
                              █│                                                                                         
    ◷ release-notes   18:00   █│                                                                                         
      ❯ waits for its time    █│                                                                                         
+     “Draft the release n…   █│                                                                                         
                              █│                                                                                         
    ‖ perf-check     paused   █│                                                                                         
      ❯ paused                █│                                                                                         
+     “Run the benchmarks.”   █│                                                                                         
                              █│                                                                                         
  ▾ SCHEDULES  5           !1 █│                                                                                         
                              █│                                                                                         
@@ -36,19 +41,14 @@
      every day at … agents   █│                                                                                         
      could not look 07:00    █│                                                                                         
      the npm registry…  ×    █│                                                                                         
-                             █│                                                                                         
-   ↻ morning brief   08:45   █│                                                                                         
-     every weekday … tells   █│                                                                                         
-                             █│                                                                                         
-   ↻ deps weekly     09:00   █│                                                                                         
-     every Monday … agents   █│                                                                                         
-                             █│                                                                                         
-   ‖ perf nightly   paused   █│                                                                                         
-     every day at … agents   █│                                                                                         
-                             █│                                                                                         
- ▸ CHANGES  3        vs main █│                                                                                         
- ▸ FILES                     ▕│                                                                                         
- ▸ NOTES  4             +    ▕│                                                                                         
+                             ▕│                                                                                         
+   ↻ morning brief   08:45   ▕│                                                                                         
+     every weekday … tells   ▕│                                                                                         
+     “Say what the agents…   ▕│                                                                                         
+                             ▕│                                                                                         
+   ↻ deps weekly     09:00   ▕│                                                                                         
+     every Monday … agents   ▕│                                                                                         
+     “Update dependencies…   ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

@@ -26,6 +26,14 @@ declare module '*/desk/for-you.js' {
     queued?: GlanceQueued
     proposal?: Proposal
   }
+  export function toldOf(
+    standing: { queued: { task: string; told: string; cut: number }[] } | null,
+    task: string,
+  ): string
+  export function scheduleSays(
+    one: { when: string; paused: boolean; next: string | null; kind: string; prompt?: string },
+    clock: (at: string) => string,
+  ): { when: string; told: string }
   export const FOR_YOU: { key: string; word: string }[]
   export const VIEWS: string[]
   export function placeFrom(search: string): Place

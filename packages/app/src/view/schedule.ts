@@ -19,7 +19,15 @@ import {
   tabList,
   toneOf,
 } from './rows.ts'
-import { askedBy, capitalised, clockOf, inProject, shortened, wrapWords } from './text.ts'
+import {
+  askedBy,
+  capitalised,
+  clockOf,
+  firstLine,
+  inProject,
+  shortened,
+  wrapWords,
+} from './text.ts'
 
 // SCHEDULES: the standing rules — every ten minutes, hourly, every Monday —
 // and what each does when it comes due.
@@ -172,6 +180,9 @@ function lookShort(look: WatchLook): string {
  * halves — `◎` is an extension's, `↻` and `◷` are a person's or the
  * orchestrator's — and which the card says in full.
  *
+ * Anything else gets a third row of the first line of what it runs — what its
+ * agent is told or the orchestrator asked — because that is what it is for.
+ *
  * A watch gets a third row, because a watch looks and looking has an outcome:
  * when it last looked and what it came to. One that could not look gets two
  * instead — what happened and when, in Tade's own words, then as much of the
@@ -258,6 +269,17 @@ export function scheduleRow(
       target,
     )
     rows.push(tabbed(width, skin, band, said.build(), target))
+  } else if (firstLine(one.prompt) !== '') {
+    // What it runs, its first line: two schedules on the same clock are told
+    // apart by what they are for, not by when, and nobody should have to open
+    // each to find that out — here or on a server.
+    const told = new Row(edge, skin, pointer).space(3)
+    told.text(
+      shortened(`“${firstLine(one.prompt)}”`, Math.max(1, told.width - told.used - 1)),
+      skin.faded,
+      target,
+    )
+    rows.push(tabbed(width, skin, band, told.build(), target))
   }
   return { rows, band }
 }

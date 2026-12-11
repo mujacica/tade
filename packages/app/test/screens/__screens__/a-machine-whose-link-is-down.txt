@@ -14,7 +14,7 @@
  ▾ SMART QUEUE  1                  █│                                                      said, and done.                                                      
                                    █│                                                                                                                           
    ◌ linear-door                   █│                                          + New agent      Open project     in tade                                        
-     ❯ after                       █│                                                                                                                           
+     ❯ waits its turn              █│                                                                                                                           
                                    █│                                                                                                                           
  ▸ SCHEDULES    nothing on a clock ▕│                                                                                                                           
  ▾ CHANGES                         ▕│                                                                                                                           

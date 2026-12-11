@@ -13,24 +13,24 @@
                              █│  IF MISSED  runs once when Tade opens                                                   
    ◌ docs-typos       next   █│  FROM       you · “every monday morning update our dependencies”                        
      ◆ waiting for room      █│                                                                                         
-                             █│  RUNS                                                                                   
-   ◷ release-notes   18:00   █│  Mon 7 Sep 09:00   deps-weekly-0907                                                     
-     ❯ waits for its time    █│  Mon 31 Aug 09:00  deps-weekly-0831  2 missed before it                                 
+     “Fix the typos in do…   █│  RUNS                                                                                   
+                             █│  Mon 7 Sep 09:00   deps-weekly-0907                                                     
+   ◷ release-notes   18:00   █│  Mon 31 Aug 09:00  deps-weekly-0831  2 missed before it                                 
+     ❯ waits for its time    █│                                                                                         
+     “Draft the release n…   █│                                                                                         
                              █│                                                                                         
  ▾ SCHEDULES  3              █│                                                                                         
                              █│                                                                                         
    ↻ morning brief   08:45   █│                                                                                         
      every weekday … tells   █│                                                                                         
+     “Say what the agents…   █│                                                                                         
                              █│                                                                                         
- ▌ ↻ deps weekly     09:00   █│                                                                                         
- ▌   every Monday … agents   █│                                                                                         
-                             █│                                                                                         
-   ‖ perf nightly   paused   █│                                                                                         
-     every day at … agents   █│                                                                                         
-                             █│                                                                                         
- ▸ CHANGES  3        vs main █│                                                                                         
- ▸ FILES                     ▕│                                                                                         
- ▸ NOTES  4             +    ▕│                                                                                         
+ ▌ ↻ deps weekly     09:00   ▕│                                                                                         
+ ▌   every Monday … agents   ▕│                                                                                         
+ ▌   “Update dependencies…   ▕│                                                                                         
+                             ▕│                                                                                         
+   ‖ perf nightly   paused   ▕│                                                                                         
+     every day at … agents   ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

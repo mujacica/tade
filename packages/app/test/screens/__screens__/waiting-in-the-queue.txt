@@ -13,21 +13,21 @@
                              ▕│  ╰──────────────────────╯      ╰──────────────────────╯ │    ┗━━━━━━━━━━━━━━━━━━━━━━┛  █
  ▌   ◌ refund-emails         ▕│                                                         │                              █
  ▌     ◆ after add-refund…   ▕│  ╭──────────────────────╮                               │                              █
-                             ▕│  │ ⠋ bump-mailer        │───────────────────────────────╯                              █
-   ◌ docs-typos       next   ▕│  │   working            │                                                              █
-     ◆ waiting for room      ▕│  ╰──────────────────────╯                                                              █
-                             ▕│                                                                                        █
-   ◷ release-notes   18:00   ▕│                                                                                        █
-     ❯ waits for its time    ▕│  WHY IT WAITS                                                                          █
-                             ▕│  ✕ fix-charge                                                                          █
- ▸ SCHEDULES            none ▕│  ╰─! add-refunds  after fix-charge                                                     █
- ▸ CHANGES  3        vs main ▕│    │ both change src/charge.ts                                                         █
- ▸ FILES                     ▕│    ╰─◌ refund-emails  after add-refunds                                                █
- ▸ NOTES  4             +    ▕│        it emails what refund() returns                                                 █
- ▸ GIT                       ▕│        also after bump-mailer                                                          █
-                             ▕│        the mailer’s send() changes in v4                                               █
-                             ▕│                                                                                        █
-                             ▕│  WILL BE TOLD                                                                          █
+ ▌     “Email the custome…   ▕│  │ ⠋ bump-mailer        │───────────────────────────────╯                              █
+                             ▕│  │   working            │                                                              █
+   ◌ docs-typos       next   ▕│  ╰──────────────────────╯                                                              █
+     ◆ waiting for room      ▕│                                                                                        █
+     “Fix the typos in do…   ▕│                                                                                        █
+                             ▕│  WHY IT WAITS                                                                          █
+   ◷ release-notes   18:00   ▕│  ✕ fix-charge                                                                          █
+     ❯ waits for its time    ▕│  ╰─! add-refunds  after fix-charge                                                     █
+     “Draft the release n…   ▕│    │ both change src/charge.ts                                                         █
+                             ▕│    ╰─◌ refund-emails  after add-refunds                                                █
+ ▸ SCHEDULES            none ▕│        it emails what refund() returns                                                 █
+ ▸ CHANGES  3        vs main ▕│        also after bump-mailer                                                          █
+ ▸ FILES                     ▕│        the mailer’s send() changes in v4                                               █
+ ▸ NOTES  4             +    ▕│                                                                                        █
+ ▸ GIT                       ▕│  WILL BE TOLD                                                                          █
                              ▕│  │ Email the customer when a refund goes through: use the new mailer, and say how      ▕
                              ▕│  │ much came back and when.                                                            ▕
                              ▕│                                                                                        ▕

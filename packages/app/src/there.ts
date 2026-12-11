@@ -107,19 +107,22 @@ export function queuedOf(
   agent: RemoteAgent,
   project: RemoteProject,
 ): AgentPane & { queued: QueuedView } {
+  // What it waits for is what that machine's look said, each with why; the
+  // row says the first of them as a wait here does (`queueSaid`).
+  const after = agent.told?.after ?? []
   const state: QueueState =
     agent.mark === 'needs-you'
       ? { kind: 'held', on: null, because: agent.reason }
       : agent.parked
         ? { kind: 'paused', all: false, parked: true }
-        : { kind: 'waiting', on: [] }
+        : { kind: 'waiting', on: after.map((one) => one.task) }
   return {
     ...paneOf(agent, project),
     state: 'queued',
     // Its words and waits where that machine said them; never invented where it did not.
     queued: {
       state,
-      after: agent.told?.after ?? [],
+      after,
       prompt: agent.told?.words ?? '',
       touches: [],
       at: null,
@@ -152,7 +155,7 @@ export function scheduleOf(one: ScheduleThere, machine: string): ScheduleView {
     said: '',
     kind: one.kind,
     does: DOES[one.kind],
-    prompt: '',
+    prompt: one.prompt ?? '',
     when: one.when,
     once: false,
     next: one.next === null ? [] : [one.next],

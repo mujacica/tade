@@ -14,7 +14,7 @@
  ▾ SMART QUEUE  1                  █│> wire the GitHub webhook to the doorbell, then prove a delivery wakes the watch                                           
                                    █│                                                                                                                           
    ◌ linear-door                   █│● I will register the hook on acme/checkout and send a test delivery.                                                      
-     ❯ after                       █│                                                                                                                           
+     ❯ waits its turn              █│                                                                                                                           
                                    █│● Bash(gh api repos/acme/checkout/hooks --method POST -f name=web …)                                                       
  ▸ SCHEDULES    nothing on a clock ▕│                                                                                                                           
  ▾ CHANGES                         ▕│  Do you want to proceed?                                                                                                  

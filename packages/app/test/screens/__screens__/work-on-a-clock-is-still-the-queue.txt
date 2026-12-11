@@ -9,14 +9,14 @@
                              █│                                                                                         
    ◷ release-notes   18:00   █│                                                                                         
      ❯ waits for its time    █│                                                                                         
-                             █│                                                                                         
- ▾ SCHEDULES  3              █│                                                                                         
+     “Draft the release n…   █│                                                                                         
+                             ▕│                                                                                         
+ ▾ SCHEDULES  3              ▕│                                                                                         
                              ▕│                                                                                         
    ↻ morning brief   08:45   ▕│                                                                                         
      every weekday … tells   ▕│                                                                                         
+     “Say what the agents…   ▕│                                                                                         
                              ▕│                                                                                         
-   ↻ deps weekly     09:00   ▕│                                                                                         
-     every Monday … agents   ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

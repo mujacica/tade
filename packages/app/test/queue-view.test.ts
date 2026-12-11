@@ -290,6 +290,32 @@ describe('the smart queue down the side', () => {
     expect(at('↻ perf night')).toBeGreaterThan(at('SCHEDULES'))
   })
 
+  it('says what each piece waits on and why, and the first line it will be told', () => {
+    const wide = { sizes: { sidebarWidth: 90 } }
+    const rows = renderApp(queued(wide), frame({ width: 160, height: 60 })).map(plain)
+    const side = (name: string) => rows.findIndex((row) => row.includes(name))
+    const at = side('refund-emails')
+    // Under its name: what it waits on, then why; under that, what it is for.
+    expect(rows[at + 1]).toContain('after add-refunds — it emails what refund() returns')
+    expect(rows[at + 2]).toContain('“email the customer”')
+    expect(rows[side('docs-typos') + 2]).toContain('“fix typos”')
+    // Work nobody said anything to is two rows, as it always was.
+    const silent = plan.map((one) =>
+      one.task === 'checkout/docs-typos' && one.queued
+        ? { ...one, queued: { ...one.queued, prompt: ' \n ' } }
+        : one,
+    )
+    const bare = renderApp(
+      queued({
+        ...wide,
+        panes: withTasks(withProjects(initialState(), ['checkout']), silent).panes,
+      }),
+      frame({ width: 160, height: 60 }),
+    ).map(plain)
+    expect(bare.some((row) => row.includes('“email the customer”'))).toBe(true)
+    expect(bare.some((row) => row.includes('fix typos'))).toBe(false)
+  })
+
   it('shifts each piece right of what it waits on, and joins them with a line', () => {
     const rows = renderApp(queued(), frame({ width: 100, height: 40 })).map(plain)
     const side = (name: string) => rows.findIndex((row) => row.includes(name))

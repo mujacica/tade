@@ -16,21 +16,21 @@
                              █│  Mon 14 Sep 09:00  ⠋ fix-checkout-3e · CHECKOUT-3E: TypeError: Cannot read properties…  
    ◌ docs-typos       next   █│  Sun 13 Sep 16:00  fix-checkout-3a · CHECKOUT-3A: RangeError: Invalid currency code     
      ◆ waiting for room      █│                                                                                         
-                             █│  LOOKS                                                                                  
-   ◷ release-notes   18:00   █│  Mon 14 Sep 09:00  found 3, 3 new, 1 waits for the next look                            
-     ❯ waits for its time    █│  Mon 14 Sep 08:00  found 1, nothing new                                                 
-                             █│  Mon 14 Sep 07:00  could not look: Sentry is rate limiting these requests (429): try …  
- ▾ SCHEDULES  4              █│                                                                                         
-                             █│                                                                                         
-   ↻ morning brief   08:45   █│                                                                                         
-     every weekday … tells   █│                                                                                         
+     “Fix the typos in do…   █│  LOOKS                                                                                  
+                             █│  Mon 14 Sep 09:00  found 3, 3 new, 1 waits for the next look                            
+   ◷ release-notes   18:00   █│  Mon 14 Sep 08:00  found 1, nothing new                                                 
+     ❯ waits for its time    █│  Mon 14 Sep 07:00  could not look: Sentry is rate limiting these requests (429): try …  
+     “Draft the release n…   █│                                                                                         
+                             ▕│                                                                                         
+ ▾ SCHEDULES  4              ▕│                                                                                         
+                             ▕│                                                                                         
+   ↻ morning brief   08:45   ▕│                                                                                         
+     every weekday … tells   ▕│                                                                                         
+     “Say what the agents…   ▕│                                                                                         
                              ▕│                                                                                         
    ↻ deps weekly     09:00   ▕│                                                                                         
      every Monday … agents   ▕│                                                                                         
-                             ▕│                                                                                         
- ▌ ◎ New Sentry err… 10:00   ▕│                                                                                         
- ▌   every hour     agents   ▕│                                                                                         
- ▌   09:00 · 3 new           ▕│                                                                                         
+     “Update dependencies…   ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
