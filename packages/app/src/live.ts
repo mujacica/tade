@@ -447,12 +447,14 @@ export class Live {
 
   /** Everything the queue's rules read, as of now. */
   queueFacts(): QueueFacts {
+    const nowhere = this.opts.client.agentsNowhere()
     return {
       tasks: this.states,
       finished: this.finished,
       events: this.queueEvents,
       now: this.now(),
       reality: this.realities,
+      ...(nowhere ? { nowhere } : {}),
     }
   }
 

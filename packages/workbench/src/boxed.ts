@@ -101,6 +101,12 @@ export interface BoxedAgents {
   start(agent: BoxedStart): Promise<{ node: string; box: string; lane: string }>
   /** A task's agent stopped and its box gone; false where nothing held it. */
   stop(task: string): Promise<boolean>
+  /**
+   * Why no agent can start in a box now — no node linked — in words the
+   * queue holds its work with (`QueueFacts.nowhere`); null where one can.
+   * Asked on every look, so it must answer from what is held, at once.
+   */
+  nowhere?(): string | null
   /** A task's agent brought back to the conversation its box keeps, told nothing. Throws where no box keeps it. */
   reopen?(agent: {
     task: string

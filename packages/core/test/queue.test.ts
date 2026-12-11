@@ -95,6 +95,34 @@ describe('where queued work stands', () => {
     expect(queueStateOf(refunds, done)).toEqual({ kind: 'ready' })
   })
 
+  // ipax, 2026-12-11 (TADE-16): the switch handed a server its queue before any node had
+  // linked, and each start was tried, thrown and written as a failed start.
+  it('is held while no agent can start anywhere, without a word written, and ready once one can', () => {
+    const nowhere = 'waiting for a node to link'
+    const done = facts({ tasks: { 'shop/fix-charge': 'blocked' }, finished: ['shop/fix-charge'] })
+    const unlinked = { ...done, nowhere }
+    expect(queueStateOf(refunds, unlinked)).toEqual({ kind: 'held', on: null, because: nowhere })
+    expect(queueStanding(refunds, unlinked)).toEqual({ kind: 'held', on: null, because: nowhere })
+    expect(readyToStart([refunds], unlinked, new Map())).toEqual([])
+    // Started anyway is no node either.
+    const anyway = {
+      ...unlinked,
+      events: [event('queue_changed', refunds.task, { change: 'start', by: 'you' })],
+    }
+    expect(queueStateOf(refunds, anyway)).toMatchObject({ kind: 'held', because: nowhere })
+    // What waits on other work, is scheduled or paused, still says so.
+    const working = { ...facts({ tasks: { 'shop/fix-charge': 'working' } }), nowhere }
+    expect(queueStateOf(refunds, working)).toEqual({ kind: 'waiting', on: ['shop/fix-charge'] })
+    expect(
+      queueStateOf(queued('shop/later', { at: '2026-09-16T00:00:00Z' }), unlinked),
+    ).toMatchObject({ kind: 'scheduled' })
+    expect(queueStateOf(queued('shop/parked', {}, true), unlinked)).toMatchObject({
+      kind: 'paused',
+    })
+    // A node linked: it starts by rule.
+    expect(readyToStart([refunds], done, new Map())).toEqual([refunds.task])
+  })
+
   it('is held when what it waits on fails, is stopped, or goes — not when it only looks done', () => {
     const failed = facts({ tasks: { 'shop/fix-charge': ['failed', 'agent exited with code 1'] } })
     expect(queueStateOf(refunds, failed)).toEqual({

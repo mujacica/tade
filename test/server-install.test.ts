@@ -206,6 +206,29 @@ describe('the server install', () => {
     expect(unit.err).toContain('a Tade unit at /etc/systemd/system/tade.service')
   })
 
+  it('installs again on a machine that switched, past the Tade the switch stopped and kept for --back', () => {
+    // ipax after its switch: today's Tade is disabled, its unit file kept, its home renamed, and
+    // the record says so. A reinstall that took that unit for a second Tade needed --beside, which
+    // wrote "beside" back into the record and made the server yield to a Tade that is stopped.
+    const here = machine({ files: ['home/tade/.config/systemd/user/tade.service'] })
+    mkdirSync(join(here.root, 'etc/tade-server'), { recursive: true })
+    writeFileSync(
+      join(here.root, 'etc/tade-server/install.env'),
+      'TADE_SERVER_CHANNEL=dev\nTADE_SERVER_BESIDE=no\nTADE_SERVER_ORIGIN=https://next.tade.example\nTADE_SERVER_SWITCHED=20261211T151639Z\n',
+    )
+    const again = run([...ORIGIN, '--channel', 'dev', '--dry-run'], here)
+    expect(again.err).toBe('')
+    expect(again.status).toBe(0)
+    expect(again.out).not.toContain('Beside another Tade')
+    expect(again.out).not.toContain('tade.slice')
+    // Its Tade holding a home again is another Tade, switched or not.
+    mkdirSync(join(here.root, 'home/tade/.tade'), { recursive: true })
+    writeFileSync(join(here.root, 'home/tade/.tade/tade.lock'), '')
+    expect(run([...ORIGIN, '--channel', 'dev', '--dry-run'], here).err).toContain(
+      'Another Tade is on this machine (a Tade home at',
+    )
+  })
+
   it('goes beside another Tade on the dev channel alone, yielding to it', () => {
     const here = machine({ files: ['home/tade/.config/systemd/user/tade.service'] })
     const stable = run([...ORIGIN, '--beside', '--dry-run'], here)

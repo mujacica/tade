@@ -1844,6 +1844,15 @@ export class Workbench {
   }
 
   /**
+   * Why no agent can start here now, where none can: a server's boxes with no
+   * node linked to make them on (`BoxedAgents.nowhere`). Null on a machine
+   * whose agents run in its own lanes.
+   */
+  agentsNowhere(): string | null {
+    return this.boxed?.nowhere?.() ?? null
+  }
+
+  /**
    * Stop an agent that is running but has never been told anything, so a start
    * with an opening instruction can launch it with one — an opening is said
    * at launch (`LaunchSpec.opening`) and not to a running agent. Only if Tade

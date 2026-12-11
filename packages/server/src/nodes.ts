@@ -43,6 +43,14 @@ import type { Lanes } from './link.ts'
 export const NO_NODE =
   'no node is linked to this server yet, so no agent runs here: link one with tade node link'
 
+/**
+ * Why queued work waits on a server with no node linked (`Nodes.nowhere`):
+ * said on the desk and in the briefing as the hold, and gone the moment one
+ * links, when the work starts by itself.
+ */
+export const WAITING_FOR_NODE =
+  'waiting for a node to link — no agent runs on this server until one does: tade node link'
+
 /** How long a look at where a lane is may take, per node. */
 const WHERE_MS = 5_000
 
@@ -221,6 +229,15 @@ export class Nodes implements Lanes {
   /** The devices of the nodes linked now. */
   get linked(): string[] {
     return [...this.held.keys()]
+  }
+
+  /**
+   * Why no agent can start here now: no node linked (`WAITING_FOR_NODE`);
+   * null while one is. What the queue holds its work with, so it never tries
+   * a start that `first` would refuse.
+   */
+  nowhere(): string | null {
+    return this.held.size === 0 ? WAITING_FOR_NODE : null
   }
 
   private first(): NodeSession {

@@ -25,7 +25,8 @@ import { openServerTade } from '../src/server-tade.ts'
 // Agents the server's queue starts run in boxes on a node, never on the
 // server's machine (design §6.2, §7) — end to end, over `tade/1`:
 //
-// a task queued on the server's own Tade is started by its queue, by rule; its
+// a task queued on the server's own Tade before any node has linked waits for
+// one, held and said so, and is started by its queue, by rule, once one has; its
 // agent is launched in a box on the node linked to it, under its harness's own
 // adapter, in a lane held by tmux inside the box; `box_started` is journalled;
 // the lane opens from a linked device over `tade/1`; and stopping the agent
@@ -162,10 +163,10 @@ describe.each(['none', 'gvisor'])('a queued task on the server, in a %s box', (p
       await client.ready()
       return client
     }
-    await link('node')
-    await until('the node held', () => server.nodes.linked.length === 1)
-
-    // Queued on the server's own Tade, and started by its queue's rule.
+    // Queued on the server's own Tade before any node has linked — a switch's
+    // handed-over queue, on a server just started (TADE-16): held, waiting
+    // for a node, and said so where the desk and the briefing read the queue.
+    // Never tried, so never a failed start that only a person could clear.
     const task = `${PROJECT}/boxed`
     await tade.client.createTask({
       project: PROJECT,
@@ -174,6 +175,16 @@ describe.each(['none', 'gvisor'])('a queued task on the server, in a %s box', (p
       harness: 'claude-code',
       start: { after: [], prompt: 'say ok', touches: [] },
     })
+    expect(server.nodes.linked).toEqual([])
+    expect(await tade.heart.queueTools().advance()).toEqual([])
+    expect(await tade.heart.queueTools().describe()).toContain(
+      `- ${task} — held: waiting for a node to link`,
+    )
+    expect(await tade.client.events({ types: ['queue_held', 'run_started'], task })).toEqual([])
+
+    // A node links, and the queue starts it by its own rule.
+    await link('node')
+    await until('the node held', () => server.nodes.linked.length === 1)
     await until('its box on the node', async () => {
       await tade.heart.queueTools().advance()
       return node.held().some((box) => box.task === task)

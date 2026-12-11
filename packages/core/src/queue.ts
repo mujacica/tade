@@ -49,6 +49,14 @@ export interface QueueFacts {
    * list: with no look, the last hold written stands until it is answered.
    */
   reality?: ReadonlyMap<string, Reality>
+  /**
+   * Why no agent can start on this machine now, where none can: a Tade
+   * Server with no node linked (`BoxedAgents.nowhere`). Work that would be
+   * ready is held by it — never written, because nobody answers it but the
+   * node linking — and starts by rule the look after it goes. Absent where
+   * agents can start.
+   */
+  nowhere?: string
 }
 
 /**
@@ -469,6 +477,18 @@ function ownFacts(facts: QueueFacts): QueueFacts {
 }
 
 function stateOf(item: Queued, given: QueueFacts, tree: boolean): QueueState {
+  const state = standing(item, given, tree)
+  // Last, and only ever to hold: work that would start, where nothing can run
+  // it. Started anyway too — no answer of anybody's makes a node — and what
+  // waits on other work keeps saying what it waits on. A start tried here threw
+  // on a server the switch had just handed its queue to (TADE-16), and that
+  // throw was written as a failed start nobody but the person could clear.
+  if (state.kind === 'ready' && given.nowhere)
+    return { kind: 'held', on: null, because: given.nowhere }
+  return state
+}
+
+function standing(item: Queued, given: QueueFacts, tree: boolean): QueueState {
   const facts = ownFacts(given)
   // Parked first, above the journal and above `anyway`. Parking is the only
   // thing read here that a person told Tade rather than Tade deriving it, and

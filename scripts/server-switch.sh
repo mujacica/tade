@@ -184,6 +184,7 @@ paths() {
   import="$R/var/lib/tade-server-import"
   record="$R/etc/tade-server/install.env"
   caddyfile="$R/etc/caddy/Caddyfile"
+  device="$R/var/lib/tade-node/master/device.json"
   tade="$OPT/node/bin/tade"
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 }
@@ -243,6 +244,7 @@ go() {
     run systemctl reload caddy
     run sed -i "s#$(printf '%s' "$was_origin" | sed 's/[.]/\\./g')#$origin#g" "$unit"
     run sed -i "s#^TADE_SERVER_ORIGIN=.*#TADE_SERVER_ORIGIN=$origin#" "$record"
+    resign_node
     run systemctl --user -M "$USER_NAME@" daemon-reload
   fi
   run systemctl --user -M "$USER_NAME@" start tade-server tade-node
@@ -259,6 +261,22 @@ go() {
   say "  - on the laptop: tade server link ${origin:-https://<the server>}, and delete remotes: from its config.yaml (read no more, and said so)"
   say "Nothing was deleted: $before, $backup and $import stay until you remove them."
   say "The way back is one command: sudo sh $0 --back"
+}
+
+# The node beside the server signs its proofs for the origin its server
+# checks them against (`device.json`'s `origin`), which is the name the server
+# moves from: left as it was, every one of its sessions is refused
+# (bad_signature), no node is ever linked again, and no agent starts — ipax
+# after its switch on 2026-12-11 (TADE-16). So one that signs for the old name
+# signs for the new one, as installing again does (`server-install.sh`'s
+# `start`), and its file from before is kept for --back. Signing for anything
+# else, it is left as it is and that is said.
+resign_node() {
+  [ -e "$device" ] || return 0
+  say "   The node signs for $was_origin; it signs for $origin now, the origin its server checks."
+  run cp -p "$device" "$device.before-switch"
+  resign='const fs = require("fs"); const [file, was, now] = process.argv.slice(1); const d = JSON.parse(fs.readFileSync(file, "utf8")); if (d.origin !== was) { console.log("The node signs for " + (d.origin ?? d.url) + " and not " + was + ", so it is left as it is."); process.exit(0) } d.origin = now; fs.writeFileSync(file + ".tmp", JSON.stringify(d, null, 2) + "\n", { mode: 0o600 }); fs.renameSync(file + ".tmp", file); console.log("The node signs for " + now + " now, the origin its server checks.")'
+  run runuser -u "$USER_NAME" -- "$OPT/node/bin/node" -e "$resign" /var/lib/tade-node/master/device.json "$was_origin" "$origin"
 }
 
 # The owner's passkey at the name the server moved to: asked of the running
@@ -283,7 +301,7 @@ owner_link() {
 }
 
 back() {
-  [ -e "$before" ] || [ -e "$backup" ] || [ -e "$record.before-switch" ] || [ -e "$caddyfile.before-switch" ] ||
+  [ -e "$before" ] || [ -e "$backup" ] || [ -e "$record.before-switch" ] || [ -e "$caddyfile.before-switch" ] || [ -e "$device.before-switch" ] ||
     die "there is nothing to go back from: neither $before nor $backup is here."
   as_root
   say "Going back to $old_user's Tade; the server stays installed, beside it."
@@ -315,6 +333,10 @@ back() {
     run mv "$caddyfile.before-switch" "$caddyfile"
     run systemctl reload caddy
     run systemctl --user -M "$USER_NAME@" daemon-reload
+  fi
+  if [ -e "$device.before-switch" ]; then
+    say '4b. The node signs for the name it signed for before the switch again.'
+    run mv "$device.before-switch" "$device"
   fi
   say '5. Today'"'"'s Tade starts, and the server runs beside it again.'
   run systemctl --user -M "$old_user@" enable --now tade.service

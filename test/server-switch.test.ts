@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -276,6 +284,67 @@ describe('moving the server to the old Tade’s name (--origin)', () => {
     expect(plain.out).not.toContain('owner-link')
   })
 
+  it('tells the node beside the server the name it moved to, so it is not refused every session after (TADE-16)', () => {
+    // ipax, 2026-12-11: the switch moved the server to tade.mujacic.com and left its node
+    // signing for next.…, so every session was refused, no node was ever linked again, and the
+    // handed-over queue found none to start anything on.
+    const root = caddied()
+    const device = join(root, 'var/lib/tade-node/master/device.json')
+    mkdirSync(join(device, '..'), { recursive: true })
+    writeFileSync(device, 'x')
+    const ran = run(['--go', '--dry-run', '--origin', 'https://tade.example'], root)
+    expect(ran.err).toBe('')
+    expect(ran.status).toBe(0)
+    const steps = [
+      `+ sed -i s#^TADE_SERVER_ORIGIN=.*#TADE_SERVER_ORIGIN=https://tade.example# ${root}/etc/tade-server/install.env`,
+      `+ cp -p ${device} ${device}.before-switch`,
+      '+ runuser -u tade-server -- /opt/tade-server/node/bin/node -e const fs = ',
+      ' /var/lib/tade-node/master/device.json https://next.tade.example https://tade.example\n',
+      '+ systemctl --user -M tade-server@ start tade-server tade-node',
+    ]
+    let at = -1
+    for (const step of steps) {
+      const here = ran.out.indexOf(step)
+      expect(here, step).toBeGreaterThan(at)
+      at = here
+    }
+    expect(readFileSync(device, 'utf8')).toBe('x')
+    // Without a move, or without a linked node, the node is not touched.
+    expect(run(['--go', '--dry-run'], root).out).not.toContain('device.json')
+    expect(
+      run(['--go', '--dry-run', '--origin', 'https://tade.example'], caddied()).out,
+    ).not.toContain('device.json')
+
+    // What it runs, run here on a device file of each kind.
+    const resign = /^ {2}resign='(.+)'$/m.exec(text)?.[1]
+    expect(resign).toBeDefined()
+    const dir = mkdtempSync(join(scratch, 'device-'))
+    const tell = (linked: object) => {
+      const file = join(dir, 'device.json')
+      writeFileSync(file, JSON.stringify(linked), { mode: 0o600 })
+      const done = spawnSync(
+        process.execPath,
+        ['-e', String(resign), file, 'https://next.tade.example', 'https://tade.example'],
+        { encoding: 'utf8' },
+      )
+      expect(done.stderr).toBe('')
+      return {
+        said: done.stdout,
+        device: JSON.parse(readFileSync(file, 'utf8')),
+        mode: statSync(file).mode & 0o777,
+      }
+    }
+    const linked = { url: 'http://127.0.0.1:7480', device: 'd1', key: { privateKey: 'k' } }
+    const moved = tell({ ...linked, origin: 'https://next.tade.example' })
+    expect(moved.device).toEqual({ ...linked, origin: 'https://tade.example' })
+    expect(moved.said).toContain('signs for https://tade.example now')
+    expect(moved.mode).toBe(0o600)
+    // Signing for anything else: left as it is, and said.
+    const elsewhere = { ...linked, origin: 'https://other.example' }
+    expect(tell(elsewhere)).toMatchObject({ device: elsewhere })
+    expect(tell(elsewhere).said).toContain('left as it is')
+  })
+
   it('refuses before the first change where the move cannot be made', () => {
     const refusals: [string, ReturnType<typeof caddied>, RegExp][] = [
       ['http://tade.example', caddied(), /--origin is https:\/\/<name>/],
@@ -319,6 +388,9 @@ describe('moving the server to the old Tade’s name (--origin)', () => {
     })
     rmSync(join(root, 'home/tade/.tade'), { recursive: true })
     writeFileSync(join(root, 'etc/caddy/Caddyfile.before-switch'), CADDY)
+    const device = join(root, 'var/lib/tade-node/master/device.json')
+    mkdirSync(join(device, '..'), { recursive: true })
+    writeFileSync(`${device}.before-switch`, 'x')
     const ran = run(['--back', '--dry-run'], root)
     expect(ran.err).toBe('')
     expect(ran.status).toBe(0)
@@ -327,6 +399,7 @@ describe('moving the server to the old Tade’s name (--origin)', () => {
       `+ mv ${root}/etc/caddy/Caddyfile.before-switch ${root}/etc/caddy/Caddyfile`,
       '+ systemctl reload caddy',
       '+ systemctl --user -M tade-server@ daemon-reload',
+      `+ mv ${device}.before-switch ${device}`,
       '+ systemctl --user -M tade-server@ start tade-server tade-node',
     ]
     let at = -1

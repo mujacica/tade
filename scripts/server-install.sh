@@ -121,11 +121,20 @@ usage() {
 
 # --- what is already here --------------------------------------------------
 
+# When the machine switched from its personal Tade to this server
+# (`server-switch.sh --go`), as its install record says; nothing where it did not.
+switched_at() {
+  sed -n 's/^TADE_SERVER_SWITCHED=//p' "$R/etc/tade-server/install.env" 2>/dev/null | head -n 1
+}
+
 # A Tade that is not this install: a home somebody's Tade holds, or its unit.
+# Not the one a switch stopped and disabled, whose unit is kept for --back: on
+# a switched machine only a home its Tade holds again is another Tade.
 another_tade() {
   for lock in "$R"/home/*/.tade/tade.lock "$R"/root/.tade/tade.lock; do
     [ -e "$lock" ] && { say "a Tade home at ${lock%/tade.lock}"; return 0; }
   done
+  [ -z "$(switched_at)" ] || return 1
   for unit in "$R"/etc/systemd/system/tade.service "$R"/home/*/.config/systemd/user/tade.service; do
     [ -e "$unit" ] && { say "a Tade unit at ${unit#"$R"}"; return 0; }
   done
@@ -584,10 +593,13 @@ add_caddy() {
 record() {
   say '+ write /etc/tade-server/install.env'
   [ -n "$dry" ] && return 0
+  # Kept across installs: it is what lets the next one past the Tade the switch stopped.
+  was_switched="$(switched_at)"
   mkdir -p /etc/tade-server
   printf 'TADE_SERVER_CHANNEL=%s\nTADE_SERVER_BESIDE=%s\nTADE_SERVER_MODE=%s\nTADE_SERVER_ORIGIN=%s\nTADE_SERVER_TUNNEL=%s\nTADE_SERVER_INSTALLED=%s\nTADE_SERVER_PACKAGE=%s\n' \
     "$channel" "${beside:+yes}" "$mode" "$origin" "$tunnel" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     "$(basename "${from:-tade-sh${version:+@$version}}")" >/etc/tade-server/install.env
+  [ -z "$was_switched" ] || printf 'TADE_SERVER_SWITCHED=%s\n' "$was_switched" >>/etc/tade-server/install.env
 }
 
 # The one-time link that makes the owner's passkey: written by the server
