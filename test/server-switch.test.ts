@@ -157,6 +157,191 @@ describe('the switch', () => {
   })
 })
 
+// Caddy's file on ipax, in its shape: the global block, the old Tade's away
+// view behind a socket (a block inside a block), and the server's own site.
+const CADDY = [
+  '{',
+  '\tadmin unix//var/lib/caddy/admin.sock',
+  '}',
+  '',
+  'tade.example {',
+  '\theader Strict-Transport-Security "max-age=31536000"',
+  '\treverse_proxy unix//run/tade/away.sock {',
+  '\t\ttransport http {',
+  '\t\t\tproxy_protocol v2',
+  '\t\t}',
+  '\t}',
+  '}',
+  '',
+  'next.tade.example {',
+  '\theader Strict-Transport-Security "max-age=31536000"',
+  '\theader -Server',
+  '\treverse_proxy 127.0.0.1:7480',
+  '}',
+  '',
+].join('\n')
+const BESIDE_AT_NEXT =
+  'TADE_SERVER_CHANNEL=dev\nTADE_SERVER_BESIDE=yes\nTADE_SERVER_MODE=personal\nTADE_SERVER_ORIGIN=https://next.tade.example\n'
+
+/** A machine whose server is at next.tade.example behind Caddy, beside a Tade whose away view is tade.example. */
+function caddied(opts: { caddy?: string | null; record?: string; dirs?: string[] } = {}) {
+  const root = machine({ record: opts.record ?? BESIDE_AT_NEXT, dirs: opts.dirs ?? [] })
+  if (opts.caddy !== null) {
+    mkdirSync(join(root, 'etc/caddy'), { recursive: true })
+    writeFileSync(join(root, 'etc/caddy/Caddyfile'), opts.caddy ?? CADDY)
+  }
+  return root
+}
+
+/** One of the script's own functions, run alone in sh. */
+function shFunction(name: string, args: string[]) {
+  const body = new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}$`, 'm').exec(text)?.[0]
+  expect(body, name).toBeDefined()
+  const done = spawnSync('/bin/sh', ['-c', `${body}\n${name} "$@"`, 'sh', ...args], {
+    encoding: 'utf8',
+  })
+  expect(done.stderr).toBe('')
+  return done.stdout
+}
+
+describe('moving the server to the old Tade’s name (--origin)', () => {
+  it('copies the server’s own site over the old Tade’s, keeps every other site, and adds one Caddy has not got', () => {
+    const file = join(caddied(), 'etc/caddy/Caddyfile')
+    const own = shFunction('site_of', ['next.tade.example', file])
+    expect(own).toBe(
+      'next.tade.example {\n\theader Strict-Transport-Security "max-age=31536000"\n\theader -Server\n\treverse_proxy 127.0.0.1:7480\n}\n',
+    )
+    // A block inside a block is read to its own closing brace.
+    expect(shFunction('site_of', ['tade.example', file])).toContain('\t\t}\n\t}\n}\n')
+    expect(shFunction('site_of', ['nowhere.example', file])).toBe('')
+
+    const site = own.replace('next.tade.example {', 'tade.example {').trimEnd()
+    const after = shFunction('with_site', ['tade.example', file, site])
+    expect(after).not.toContain('away.sock')
+    expect(after).not.toContain('proxy_protocol')
+    expect(after.match(/^tade\.example \{$/gm)).toHaveLength(1)
+    expect(after.match(/reverse_proxy 127\.0\.0\.1:7480/g)).toHaveLength(2)
+    expect(after).toContain('{\n\tadmin unix//var/lib/caddy/admin.sock\n}')
+    expect(after).toContain('next.tade.example {')
+    // The file itself is not touched by asking.
+    expect(readFileSync(file, 'utf8')).toBe(CADDY)
+
+    const added = shFunction('with_site', [
+      'new.example',
+      file,
+      'new.example {\n\treverse_proxy 127.0.0.1:1\n}',
+    ])
+    expect(added.startsWith(CADDY)).toBe(true)
+    expect(added).toContain('new.example {\n\treverse_proxy 127.0.0.1:1\n}')
+  })
+
+  it('moves Caddy, the unit and the record after the import, then asks for the owner’s link, and changes nothing on a dry run', () => {
+    const ran = run(
+      ['--go', '--dry-run', '--finishes', 'tade/switch', '--origin', 'https://tade.example'],
+      caddied(),
+    )
+    expect(ran.err).toBe('')
+    expect(ran.status).toBe(0)
+    const caddyfile = `${ran.root}/etc/caddy/Caddyfile`
+    const steps = [
+      ' server migrate ',
+      `+ mv ${ran.root}/home/tade/.tade ${ran.root}/home/tade/.tade.before-server`,
+      `+ cp -p ${caddyfile} ${caddyfile}.before-switch`,
+      `+ write ${caddyfile}: the site for tade.example is now the server's:\ntade.example {\n\theader Strict-Transport-Security "max-age=31536000"\n\theader -Server\n\treverse_proxy 127.0.0.1:7480\n}`,
+      '+ systemctl reload caddy',
+      `+ sed -i s#https://next\\.tade\\.example#https://tade.example#g ${ran.root}/var/lib/tade-server/.config/systemd/user/tade-server.service`,
+      `+ sed -i s#^TADE_SERVER_ORIGIN=.*#TADE_SERVER_ORIGIN=https://tade.example# ${ran.root}/etc/tade-server/install.env`,
+      '+ systemctl --user -M tade-server@ daemon-reload',
+      '+ systemctl --user -M tade-server@ start tade-server tade-node',
+      '+ runuser -u tade-server -- /opt/tade-server/node/bin/tade server owner-link --home /var/lib/tade-server',
+    ]
+    let at = -1
+    for (const step of steps) {
+      const here = ran.out.indexOf(step)
+      expect(here, step).toBeGreaterThan(at)
+      at = here
+    }
+    expect(ran.out).toContain('next.tade.example serves it too')
+    expect(readFileSync(caddyfile, 'utf8')).toBe(CADDY)
+    expect(existsSync(`${caddyfile}.before-switch`)).toBe(false)
+    expect(readFileSync(join(ran.root, 'etc/tade-server/install.env'), 'utf8')).toBe(BESIDE_AT_NEXT)
+    // Without it, Caddy and the unit are not touched.
+    const named = caddied()
+    const itsUnit = join(named, 'var/lib/tade-server/.config/systemd/user/tade-server.service')
+    mkdirSync(join(itsUnit, '..'), { recursive: true })
+    writeFileSync(itsUnit, 'ExecStart=tade server run --origin https://next.tade.example\n')
+    expect(run(['--go', '--dry-run', '--origin', 'https://tade.example'], named).status).toBe(0)
+    const plain = run(['--go', '--dry-run'], caddied())
+    expect(plain.out).not.toContain('Caddyfile')
+    expect(plain.out).not.toContain('owner-link')
+  })
+
+  it('refuses before the first change where the move cannot be made', () => {
+    const refusals: [string, ReturnType<typeof caddied>, RegExp][] = [
+      ['http://tade.example', caddied(), /--origin is https:\/\/<name>/],
+      ['https://tade.example/desk', caddied(), /nothing after the name/],
+      [
+        'https://tade.example',
+        caddied({ record: 'TADE_SERVER_BESIDE=yes\n' }),
+        /names no https origin/,
+      ],
+      ['https://next.tade.example', caddied(), /at https:\/\/next\.tade\.example already/],
+      ['https://tade.example', caddied({ caddy: null }), /no \S+\/etc\/caddy\/Caddyfile/],
+      [
+        'https://tade.example',
+        caddied({ caddy: 'tade.example {\n}\n' }),
+        /Caddy has no site for next\.tade\.example/,
+      ],
+    ]
+    const elsewhere = caddied()
+    const unit = join(elsewhere, 'var/lib/tade-server/.config/systemd/user/tade-server.service')
+    mkdirSync(join(unit, '..'), { recursive: true })
+    writeFileSync(unit, 'ExecStart=tade server run --origin https://other.example\n')
+    refusals.push([
+      'https://tade.example',
+      elsewhere,
+      /does not name https:\/\/next\.tade\.example/,
+    ])
+    const begun = caddied()
+    writeFileSync(join(begun, 'etc/caddy/Caddyfile.before-switch'), CADDY)
+    refusals.push(['https://tade.example', begun, /Caddyfile\.before-switch is there already/])
+    for (const [origin, root, said] of refusals) {
+      const ran = run(['--go', '--dry-run', '--origin', origin], root)
+      expect(ran.status, String(said)).not.toBe(0)
+      expect(ran.err).toMatch(said)
+      expect(ran.out).not.toContain('+ ')
+    }
+  })
+
+  it('--back puts Caddy’s file back and reloads it, and the unit with the server’s home', () => {
+    const root = caddied({
+      dirs: ['home/tade/.tade.before-server', 'var/lib/tade-server.before-migrate'],
+    })
+    rmSync(join(root, 'home/tade/.tade'), { recursive: true })
+    writeFileSync(join(root, 'etc/caddy/Caddyfile.before-switch'), CADDY)
+    const ran = run(['--back', '--dry-run'], root)
+    expect(ran.err).toBe('')
+    expect(ran.status).toBe(0)
+    const steps = [
+      `+ mv ${root}/var/lib/tade-server.before-migrate ${root}/var/lib/tade-server`,
+      `+ mv ${root}/etc/caddy/Caddyfile.before-switch ${root}/etc/caddy/Caddyfile`,
+      '+ systemctl reload caddy',
+      '+ systemctl --user -M tade-server@ daemon-reload',
+      '+ systemctl --user -M tade-server@ start tade-server tade-node',
+    ]
+    let at = -1
+    for (const step of steps) {
+      const here = ran.out.indexOf(step)
+      expect(here, step).toBeGreaterThan(at)
+      at = here
+    }
+    // A Caddy file kept aside is enough to go back from.
+    const only = caddied()
+    writeFileSync(join(only, 'etc/caddy/Caddyfile.before-switch'), CADDY)
+    expect(run(['--back', '--dry-run'], only).status).toBe(0)
+  })
+})
+
 describe('the one command back', () => {
   it('undoes a whole switch, keeping the imported home beside the one it puts back', () => {
     const root = machine({

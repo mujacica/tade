@@ -3,7 +3,7 @@
 # The switch (Tade Server design §10.5): a machine's personal Tade becomes the
 # Tade Server installed beside it — and the one command that takes it back.
 #
-#   sudo sh server-switch.sh --go   [--user tade] [--dry-run]
+#   sudo sh server-switch.sh --go   [--user tade] [--finishes TASK] [--origin URL] [--dry-run]
 #   sudo sh server-switch.sh --back [--user tade] [--dry-run]
 #
 # The rules of `scripts/server-install.sh` hold here too, and
@@ -31,6 +31,17 @@
 #   6. renames the old home `.tade.before-server` — **never deletes it**;
 #   7. starts the server again, and writes in its install record that it is
 #      no longer beside another Tade.
+#
+# **--origin https://NAME moves the server to the old Tade's name** in the
+# same breath, because the switch is the moment that name is free: Caddy's
+# site for NAME — the old Tade's away view — becomes a copy of the server's
+# own site, the server's old name keeps serving it too (the apps' webhooks
+# go there until they are repointed), the unit and the install record take
+# the new origin, and once the server is up it is asked for the owner's
+# one-time link (`tade server owner-link`), because a passkey is held to the
+# name it was made at. Caddy checks the file it will be given before the
+# switch changes anything. A reinstall cannot do this afterwards: the old
+# Tade's unit is still there, and `--caddy` leaves a name Caddy serves alone.
 #
 # What is left is the person's, and it says so: the names and the apps (step
 # 5) and linking the laptop (step 7).
@@ -64,6 +75,7 @@ usage() {
   say '  --back        undo whatever of a switch was done: today'"'"'s Tade back as it was, the server beside it again'
   say '  --user NAME   whose Tade it is (default: tade)'
   say '  --finishes TASK  the switch'"'"'s own task, project/name: the import finishes it, so what waits on it starts on the server'
+  say '  --origin URL  move the server to this https name, the old Tade'"'"'s in Caddy: its site, the unit and the record, then the owner'"'"'s passkey link'
   say '  --dry-run     print the plan and change nothing'
 }
 
@@ -104,6 +116,66 @@ agents_running() {
   printf '%s' "$found"
 }
 
+# A top-level site in Caddy's file, from its `NAME {` line to the brace that
+# closes it; nothing for a name it has no site for.
+site_of() {
+  awk -v name="$1" '
+    !inside && NF == 2 && $1 == name && $2 == "{" { inside = 1; depth = 0 }
+    inside { print; depth += gsub(/[{]/, "{") - gsub(/[}]/, "}"); if (depth == 0) exit }
+  ' "$2"
+}
+
+# Caddy's file with the site for NAME replaced by SITE, or SITE added at the
+# end where it had none; every other site as it was.
+with_site() {
+  SITE="$3" awk -v name="$1" '
+    skip { depth += gsub(/[{]/, "{") - gsub(/[}]/, "}"); if (depth == 0) skip = 0; next }
+    !put && NF == 2 && $1 == name && $2 == "{" { print ENVIRON["SITE"]; put = 1; skip = 1; depth = 1; next }
+    { print }
+    END { if (!put) printf "\n%s\n", ENVIRON["SITE"] }
+  ' "$2"
+}
+
+# The name in an https origin: nothing before it and nothing after it.
+name_of() {
+  case "$1" in https://*) ;; *) return 1 ;; esac
+  n="${1#https://}"
+  case "$n" in '' | */* | *:* | *[!A-Za-z0-9.-]*) return 1 ;; esac
+  printf '%s' "$n"
+}
+
+# Everything a move to --origin needs, read and checked before anything
+# changes: the old origin from the record, the server's own site in Caddy's
+# file, and the file it becomes, which Caddy itself must accept.
+plan_origin() {
+  new_name="$(name_of "$origin")" || die "--origin is https://<name>, with nothing after the name: not $origin"
+  was_origin="$(sed -n 's/^TADE_SERVER_ORIGIN=//p' "$record" | head -n 1)"
+  was_name="$(name_of "$was_origin")" ||
+    die "$record names no https origin for the server (${was_origin:-none}), so there is no site of its own to copy to $new_name."
+  [ "$was_name" != "$new_name" ] || die "the server is at $origin already."
+  [ -f "$caddyfile" ] || die "--origin moves a name Caddy serves, and there is no $caddyfile."
+  [ ! -e "$caddyfile.before-switch" ] || die "$caddyfile.before-switch is there already: a switch began here. --back takes it back first."
+  own="$(site_of "$was_name" "$caddyfile")"
+  [ -n "$own" ] || die "Caddy has no site for $was_name, the server's name now, so there is nothing to copy to $new_name: move it by hand."
+  site="$(printf '%s\n' "$own" | sed "1s/.*/$new_name {/")"
+  caddy_after="$(with_site "$new_name" "$caddyfile" "$site")"
+  if [ -n "$R" ]; then
+    say "(Caddy's check of the file is not asked under TADE_SERVER_ROOT.)"
+  elif ! printf '%s\n' "$caddy_after" | caddy validate --adapter caddyfile --config /dev/stdin >/dev/null 2>&1; then
+    die "Caddy would refuse its file with $new_name moved to the server, so nothing was changed: the site would be $site"
+  fi
+  unit="$server_home/.config/systemd/user/tade-server.service"
+  # The unit is the one place the server reads its origin from: one that does
+  # not name the old origin would be rewritten to nothing, and the server
+  # would start at the old name without a word.
+  if [ -r "$unit" ]; then
+    grep -qF -- "$was_origin" "$unit" || die "$unit does not name $was_origin, so its origin cannot be moved: install again at $origin instead."
+  else
+    [ -n "$dry" ] || die "could not read $unit, so its origin cannot be moved and nothing was changed."
+    say "($unit could not be read here, so whether it names $was_origin was not asked; --go asks before it changes anything.)"
+  fi
+}
+
 paths() {
   old_home="$R$(home_of "$old_user")/.tade"
   before="$old_home.before-server"
@@ -111,6 +183,7 @@ paths() {
   backup="$server_home.before-migrate"
   import="$R/var/lib/tade-server-import"
   record="$R/etc/tade-server/install.env"
+  caddyfile="$R/etc/caddy/Caddyfile"
   tade="$OPT/node/bin/tade"
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 }
@@ -130,6 +203,7 @@ go() {
   if [ -e "$import" ] && [ -n "$(ls -A "$import" 2>/dev/null)" ]; then
     die "$import has something in it already: move it aside, or --back first."
   fi
+  [ -z "$origin" ] || plan_origin
   looked=0
   running="$(agents_running)" || looked=$?
   case "$looked" in
@@ -160,18 +234,56 @@ go() {
   run cp -p "$record" "$record.before-switch"
   run sed -i 's/^TADE_SERVER_BESIDE=yes$/TADE_SERVER_BESIDE=no/' "$record"
   run sh -c "printf 'TADE_SERVER_SWITCHED=%s\\n' $stamp >>'$record'"
+  if [ -n "$origin" ]; then
+    say "7. The server moves to $new_name, the old Tade's name; $was_name serves it too, until the apps are repointed."
+    run cp -p "$caddyfile" "$caddyfile.before-switch"
+    say "+ write $caddyfile: the site for $new_name is now the server's:"
+    say "$site"
+    [ -n "$dry" ] || printf '%s\n' "$caddy_after" >"$caddyfile"
+    run systemctl reload caddy
+    run sed -i "s#$(printf '%s' "$was_origin" | sed 's/[.]/\\./g')#$origin#g" "$unit"
+    run sed -i "s#^TADE_SERVER_ORIGIN=.*#TADE_SERVER_ORIGIN=$origin#" "$record"
+    run systemctl --user -M "$USER_NAME@" daemon-reload
+  fi
   run systemctl --user -M "$USER_NAME@" start tade-server tade-node
+  [ -z "$origin" ] || owner_link
   say ''
   say 'Switched. What is left is yours (design §10.5, steps 5 and 7):'
-  say '  - the names and the apps: point tade.<domain> at the server, or keep next.; make the dev Slack, GitHub and Linear apps the only ones'
-  say '  - a passkey is held to the name it was made at, so moving the name means making the owner'"'"'s passkey again there'
-  say '  - on the laptop: tade server link https://<the server>, and delete remotes: from its config.yaml (read no more, and said so)'
+  if [ -n "$origin" ]; then
+    say "  - your passkey at $new_name, from the link above; the apps' webhook and redirect URLs moved to $origin, then $was_name out of Caddy's file"
+    say '  - make the dev Slack, GitHub and Linear apps the only ones'
+  else
+    say '  - the names and the apps: point tade.<domain> at the server, or keep next.; make the dev Slack, GitHub and Linear apps the only ones'
+    say '  - a passkey is held to the name it was made at, so moving the name means making the owner'"'"'s passkey again there'
+  fi
+  say "  - on the laptop: tade server link ${origin:-https://<the server>}, and delete remotes: from its config.yaml (read no more, and said so)"
   say "Nothing was deleted: $before, $backup and $import stay until you remove them."
   say "The way back is one command: sudo sh $0 --back"
 }
 
+# The owner's passkey at the name the server moved to: asked of the running
+# server over its socket, as its own user, once it is up — as the install
+# asks it when an origin moves.
+owner_link() {
+  say "8. The owner's passkey is held to $was_name: a one-time link makes one at $new_name."
+  say "+ runuser -u $USER_NAME -- $tade server owner-link --home /var/lib/tade-server"
+  [ -z "$dry" ] || return 0
+  tries=0
+  until said="$(runuser -u "$USER_NAME" -- env HOME=/var/lib/tade-server PATH="$OPT/node/bin:/usr/local/bin:/usr/bin:/bin" \
+    "$tade" server owner-link --home /var/lib/tade-server 2>&1)"; do
+    tries=$((tries + 1))
+    if [ "$tries" -ge 30 ]; then
+      say "It gave no owner link within half a minute ($said). Once it is up, on this machine:"
+      say "  sudo -u $USER_NAME $tade server owner-link --home /var/lib/tade-server"
+      return 0
+    fi
+    sleep 1
+  done
+  say "$said"
+}
+
 back() {
-  [ -e "$before" ] || [ -e "$backup" ] || [ -e "$record.before-switch" ] ||
+  [ -e "$before" ] || [ -e "$backup" ] || [ -e "$record.before-switch" ] || [ -e "$caddyfile.before-switch" ] ||
     die "there is nothing to go back from: neither $before nor $backup is here."
   as_root
   say "Going back to $old_user's Tade; the server stays installed, beside it."
@@ -198,12 +310,18 @@ back() {
     say '4. The install record says the server is beside another Tade again.'
     run mv "$record.before-switch" "$record"
   fi
+  if [ -e "$caddyfile.before-switch" ]; then
+    say "4a. Caddy's file goes back to how it was: the old Tade's name is its away view again."
+    run mv "$caddyfile.before-switch" "$caddyfile"
+    run systemctl reload caddy
+    run systemctl --user -M "$USER_NAME@" daemon-reload
+  fi
   say '5. Today'"'"'s Tade starts, and the server runs beside it again.'
   run systemctl --user -M "$old_user@" enable --now tade.service
   run systemctl --user -M "$USER_NAME@" start tade-server tade-node
   say ''
   say "Back. Nothing was deleted: $import and any $server_home.migrated-* stay until you remove them."
-  say 'Names and apps you moved by hand go back by hand: tade.<domain> to today'"'"'s Tade, the old apps where they were.'
+  say 'What you moved by hand goes back by hand: the apps'"'"' URLs, and a name moved outside this script. A name the switch moved is back above.'
 }
 
 main() {
@@ -211,6 +329,7 @@ main() {
   dry=''
   old_user='tade'
   finishes=''
+  origin=''
   while [ $# -gt 0 ]; do
     case "$1" in
       --go) mode=go ;;
@@ -221,6 +340,11 @@ main() {
           */*) finishes="$2" ;;
           *) die "--finishes takes a task as project/name, not $2" ;;
         esac
+        shift
+        ;;
+      --origin)
+        [ $# -ge 2 ] || die '--origin needs https://<name>'
+        origin="$2"
         shift
         ;;
       --user)
