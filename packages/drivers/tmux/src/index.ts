@@ -36,7 +36,7 @@ import { Control } from './control.ts'
 import { exitStatus, lookAgain, serverPid, signalNumber } from './ended.ts'
 import { HangUps } from './hangup.ts'
 import { drawn, PANE_FORMAT, type Pane, pointingOf, readPane, scrollingOf } from './pane.ts'
-import { literal, OutputFolder, piping, quote, shellArg, written } from './pipe.ts'
+import { caughtUp, literal, OutputFolder, piping, quote, shellArg, written } from './pipe.ts'
 import { HERE, type TmuxPlace } from './place.ts'
 
 export { quote } from './pipe.ts'
@@ -128,6 +128,9 @@ const DEFAULTS = {
  * reaps takes this long; the answer normally arrives within a poll or two.
  */
 const STATUS_GRACE_MS = 2_000
+
+/** How far back a dead pane's file is read for the last line it drew: far more than a row is. */
+const CAUGHT_UP_BYTES = 64 * 1024
 
 /** A tmux command answers in milliseconds; one that has not in this long is a server that is stuck. */
 const TMUX_MS = 10_000
@@ -914,6 +917,21 @@ export class TmuxDriver implements WorkspaceDriver {
     return this.hangUps.without(viewers, new Set(live.map((lane) => lane.window)))
   }
 
+  /**
+   * Whether a dead pane whose pipe tmux keeps open has had everything it drew
+   * written down (`caughtUp`). Its rows from twice its height back, since the
+   * line tmux draws on a dead pane scrolls a short one into history. A look
+   * that failed throws out of this poll (`poll`), and the next looks again,
+   * until the grace says the exit is reported regardless.
+   */
+  private async caughtUp(lane: Lane): Promise<boolean> {
+    const rows = await this.look([
+      ['capture-pane', '-p', '-t', lane.window, '-S', `-${lane.handle.rows * 2}`],
+    ])
+    const tail = this.read(lane, Math.max(0, lane.offset - CAUGHT_UP_BYTES))
+    return caughtUp(rows.split('\n'), tail?.toString('utf8') ?? '')
+  }
+
   private drain(lane: Lane): void {
     const chunk = this.read(lane, lane.offset)
     if (!chunk || chunk.length === 0) return
@@ -1029,9 +1047,15 @@ export class TmuxDriver implements WorkspaceDriver {
       // fifth of a second, every lane said it exited before a byte it printed
       // came. A tmux that closes the pipe as the pane dies (3.8) lets `cat` say
       // when it has (`written`); an older one keeps a dead pane's pipe open and
-      // refuses to close it, so there is no word to wait for, and what `cat` is
-      // late with comes after the exit. Bounded like the status.
-      if (!end.piped && !written(lane.pipe) && now - lane.deadAt < STATUS_GRACE_MS) continue
+      // refuses to close it, so `cat` never says, and the file is waited on
+      // until it holds the last line the dead pane drew (`caughtUp`). Bounded
+      // like the status.
+      if (now - lane.deadAt < STATUS_GRACE_MS) {
+        if (!end.piped && !written(lane.pipe)) continue
+        if (end.piped && !(await this.caughtUp(lane))) continue
+      }
+      // Closed while that look was on its way, which told whoever waits (`close`).
+      if (lane.closed || lane.exited) continue
       this.drain(lane)
       lane.exited = true
       lane.handle.alive = false

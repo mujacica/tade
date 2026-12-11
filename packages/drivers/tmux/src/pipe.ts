@@ -37,6 +37,39 @@ export function written(pipe: string): boolean {
 }
 
 /**
+ * Whether what a dead pane's pipe has written holds the last line the pane
+ * drew: `rows` its capture down to its foot, `written` the tail of its file.
+ *
+ * Where tmux keeps a dead pane's pipe open (3.3a–3.7) `cat` never ends, so it
+ * never says it is done (`written`), and a `cat` the machine was slow to run
+ * left a lane that printed and exited at once reported exited with nothing
+ * heard — one lane in eight on CI's 3.6, every time with `cat` held back. tmux
+ * hands the pipe the last of it before it calls the pane dead, so the dead
+ * pane's own rows are what is still to come, and the last of them is enough.
+ * Compared without whitespace or escapes, because a drawn row is laid out and
+ * the bytes are not; one drawn in a way the bytes never spelled — written over
+ * after a `\r` — is waited for as long as a status is, and no longer.
+ */
+export function caughtUp(rows: readonly string[], written: string): boolean {
+  const drawn = rows.map(squash).filter((row) => row !== '')
+  // tmux's own word on a dead pane is drawn on it and never went down the pipe.
+  if (drawn.at(-1)?.startsWith(DEAD)) drawn.pop()
+  const last = drawn.at(-1)
+  return last === undefined || squash(written.replace(SEQUENCES, '')).includes(last)
+}
+
+/** How `remain-on-exit-format` starts, as every tmux the driver runs on says it, squashed. */
+const DEAD = 'Paneisdead('
+
+// biome-ignore lint/suspicious/noControlCharactersInRegex: escape sequences are what it takes out.
+const SEQUENCES = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[ -/]*[0-~])/g
+
+/** A row or a stretch of bytes as the characters that show, with nothing between them. */
+function squash(text: string): string {
+  return text.replace(/[\s\p{Cc}]+/gu, '')
+}
+
+/**
  * The folder a driver's pipe files go in. Made when the first lane needs one,
  * not with the driver: a driver is made just to be asked whether tmux is here
  * (`chooseDriver`, `tade setup --check`), and one that tmux was not here for was
