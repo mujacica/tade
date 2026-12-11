@@ -22,6 +22,8 @@ let repo: ReturnType<typeof mkrepo>
 let box: string
 let home: string
 let client: Workbench
+/** Held by the test, as a server holds it: the workbench leaves a held journal open, so this closes it. */
+let journal: EventLog
 let settle: ((task: string) => void) | null
 let stops: { task: string; branch: string | null }[]
 let started: BoxedStart[]
@@ -94,7 +96,7 @@ beforeEach(async () => {
       return () => {}
     },
   }
-  const journal = await EventLog.open({ path: join(home, 'events.jsonl') })
+  journal = await EventLog.open({ path: join(home, 'events.jsonl') })
   client = await Workbench.open({
     home,
     version: '9.9.9',
@@ -112,6 +114,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await client.close().catch(() => {})
+  await journal.close()
 })
 
 describe('a boxed agent’s work', () => {

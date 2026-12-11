@@ -13,10 +13,14 @@ import { Workbench } from '../src/workbench.ts'
 // about, and what the forge said is written down once. The boxes are scripted.
 
 let client: Workbench | null = null
+/** Held by the test, as a server holds it: the workbench leaves a held journal open, so this closes it. */
+let journal: EventLog | null = null
 
 afterEach(async () => {
   await client?.close().catch(() => {})
   client = null
+  await journal?.close()
+  journal = null
 })
 
 /** A workbench over one project `demo`, its agents in boxes or not. */
@@ -32,7 +36,7 @@ async function open(opts: { boxed: boolean; workspace?: 'checkout' | 'worktree' 
     start: async (agent) => ({ node: 'n', box: 'b', lane: `${agent.task}/agent` }),
     stop: async () => true,
   }
-  const journal = await EventLog.open({ path: join(home, 'events.jsonl') })
+  journal = await EventLog.open({ path: join(home, 'events.jsonl') })
   client = await Workbench.open({
     home,
     version: '9.9.9',
