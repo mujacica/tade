@@ -65,7 +65,7 @@ const RUN_SLACK_MS = 30_000
  * How long a box no task claims is left before it is stopped (`sweep`): long
  * enough that a task being moved, or a person whose Tade has not opened on
  * this server since it started, never loses one. Its checkout's uncommitted
- * work is set aside by its node, never deleted.
+ * work is set aside by its node, and kept a month (`SET_ASIDE_KEPT_MS`).
  */
 export const ORPHAN_GRACE_MS = 6 * 60 * 60_000
 

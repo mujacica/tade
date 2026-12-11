@@ -335,6 +335,27 @@ const startedFile = (home: string, box: string) => join(home, 'started', `${shor
  */
 export const ANSWER_MS = 10_000
 
+/**
+ * How long a stopped box's uncommitted work is kept in `<home>/set-aside/`
+ * (`dropCheckout`) before it is removed, and said: a month — long past the
+ * six hours a box no task claims is left before it is stopped
+ * (`ORPHAN_GRACE_MS`), so whoever's work it was has had time to hear where it
+ * is and take it, while a node stopping boxes for years does not fill its disk.
+ */
+export const SET_ASIDE_KEPT_MS = 30 * 24 * 60 * 60_000
+
+/**
+ * When a set-aside checkout (`<box>-<ISO time with : and . as ->`) was set
+ * aside, as `dropCheckout` named it; null for a name it did not write, which
+ * is never removed.
+ */
+export function setAsideAt(name: string): number | null {
+  const at = /-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/.exec(name)
+  if (!at) return null
+  const when = Date.parse(`${at[1]}T${at[2]}:${at[3]}:${at[4]}.${at[5]}Z`)
+  return Number.isNaN(when) ? null : when
+}
+
 /** A box started here, or started by a node before this one and taken back. */
 interface Held {
   box: Sandbox
@@ -1527,9 +1548,11 @@ export class NodeAgent {
    * A stopped box's checkout removed, or, where it holds work nobody
    * committed (`uncommittedIn`), moved to `<home>/set-aside/` and said
    * where: stopping a box — one no task claims any more included
-   * (`Nodes.sweep`) — never throws uncommitted work away.
+   * (`Nodes.sweep`) — never throws uncommitted work away. What was set aside
+   * longer ago than `SET_ASIDE_KEPT_MS` goes first (`dropSetAside`).
    */
   private async dropCheckout(id: string): Promise<void> {
+    await this.dropSetAside(Date.now())
     const dir = checkoutFolder(this.opts.home, id)
     if (!existsSync(dir)) return
     const holds = await uncommittedIn(dir)
@@ -1547,6 +1570,38 @@ export class NodeAgent {
     this.say(
       `${id} was stopped with ${holds} in its checkout, so the checkout was kept at ${aside}`,
     )
+  }
+
+  /**
+   * Every checkout set aside longer ago than `SET_ASIDE_KEPT_MS` removed, and
+   * said; one whose name does not say when it was set aside is left alone.
+   * One that cannot be read or removed is said and never stops a box stopping.
+   */
+  private async dropSetAside(now: number): Promise<void> {
+    const folder = join(this.opts.home, 'set-aside')
+    if (!existsSync(folder)) return
+    let names: string[]
+    try {
+      names = await readdir(folder)
+    } catch (cause) {
+      this.say(`what was set aside could not be listed: ${(cause as Error).message}`)
+      return
+    }
+    for (const name of names) {
+      const at = setAsideAt(name)
+      if (at === null || now - at < SET_ASIDE_KEPT_MS) continue
+      const days = Math.floor(SET_ASIDE_KEPT_MS / (24 * 60 * 60_000))
+      try {
+        await rm(join(folder, name), { recursive: true, force: true })
+        this.say(
+          `${join(folder, name)} was set aside more than ${days} days ago, so it was removed`,
+        )
+      } catch (cause) {
+        this.say(
+          `${join(folder, name)} was set aside more than ${days} days ago, and could not be removed: ${(cause as Error).message}`,
+        )
+      }
+    }
   }
 
   /** The vendor whose subscription `harness` runs on, refused in its own words where it runs on none. */

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { type AddressInfo, createServer } from 'node:net'
 import { join } from 'node:path'
 import { ROUTES, withUpstreams } from '@tade/egress'
@@ -6,7 +6,7 @@ import { makeScriptedIndex } from '@tade/journal-index-scripted'
 import { afterAll, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { checkoutFolder } from '../src/checkout.ts'
-import { type BoxStart, NodeAgent } from '../src/node.ts'
+import { type BoxStart, NodeAgent, SET_ASIDE_KEPT_MS, setAsideAt } from '../src/node.ts'
 import { supervisionFolder } from '../src/supervised.ts'
 import { HurtBoxes } from './fakes/boxes.ts'
 
@@ -264,5 +264,39 @@ describe('a node recovering its boxes', () => {
     } finally {
       await done(node)
     }
+  })
+
+  it('removes, and says, what was set aside longer ago than it is kept, and nothing else', async () => {
+    const { home, spec, node } = await started('orphan-3')
+    const folder = join(home, 'set-aside')
+    const stamp = (ms: number) => new Date(ms).toISOString().replace(/[:.]/g, '-')
+    const old = `gone-1-${stamp(Date.now() - SET_ASIDE_KEPT_MS - 60_000)}`
+    const recent = `kept-1-${stamp(Date.now() - SET_ASIDE_KEPT_MS + 60 * 60_000)}`
+    const unnamed = 'somebody-put-this-here'
+    for (const name of [old, recent, unnamed]) {
+      mkdirSync(join(folder, name), { recursive: true })
+      writeFileSync(join(folder, name, 'work.txt'), 'x\n')
+    }
+    try {
+      await node.stop(spec.id)
+      const left = readdirSync(folder)
+      expect(left).not.toContain(old)
+      expect(left).toContain(recent)
+      expect(left).toContain(unnamed)
+      expect(left.filter((name) => name.startsWith('orphan-3-'))).toHaveLength(1)
+      await expect
+        .poll(() => warnings(node))
+        .toContain(`${join(folder, old)} was set aside more than 30 days ago, so it was removed`)
+    } finally {
+      await done(node)
+    }
+  })
+
+  it('reads when a checkout was set aside only from a name it wrote', () => {
+    expect(setAsideAt('orphan-1-2026-12-12T00-06-51-123Z')).toBe(
+      Date.parse('2026-12-12T00:06:51.123Z'),
+    )
+    expect(setAsideAt('orphan-1')).toBeNull()
+    expect(setAsideAt('orphan-1-2026-13-45T99-06-51-123Z')).toBeNull()
   })
 })
