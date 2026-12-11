@@ -819,11 +819,17 @@ export class NodeAgent {
       attributes: { 'app.provider': this.provider.name },
       ...(from ? { from } : {}),
     })
+    // The box goes on in this launch's trace before its harness starts, not
+    // once the launch is over: an agent calls out as soon as it runs, and one
+    // that did while the lane was being kept was filed under the box's making
+    // — once on macOS CI. A launch that fails leaves the box the trace it had.
+    const was = this.traces.get(opts.box)
+    this.traced(opts.box, span)
     try {
-      const lane = await this.launchingIn(launch)
-      this.traced(opts.box, span)
-      return lane
+      return await this.launchingIn(launch)
     } catch (cause) {
+      if (was) this.traces.set(opts.box, was)
+      else this.traces.delete(opts.box)
       span.wrong(cause)
       throw cause
     } finally {
