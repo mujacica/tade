@@ -1,4 +1,4 @@
-import type { AgentMark } from '@tade/core'
+import type { AgentMark, QueueState } from '@tade/core'
 import { whereYouWere } from './layout.ts'
 import type { MachineDetail } from './machine-there.ts'
 import { type AppState, selectProject } from './model.ts'
@@ -33,14 +33,16 @@ export interface RemoteAgent {
   /**
    * What queued work there is told when it starts, how many characters of it
    * were not sent, what it waits for, each with why, and the moment it starts
-   * not before where it was given one — where the server's `look` said.
-   * Absent is not said, never told nothing.
+   * not before where it was given one, and how it stands there now by that
+   * machine's own queue rule — where the server's `look` said. Absent is not
+   * said, never told nothing.
    */
   told?: {
     words: string
     cut: number
     after: readonly { task: string; why: string }[]
     at?: number
+    state?: QueueState
   }
   /** Its state as a clause, in this window's words about what the server said. */
   reason: string

@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
-import { type Arming, type Config, nobodyHere, type Queued, type Schedule } from '@tade/core'
+import {
+  type Arming,
+  type Config,
+  nobodyHere,
+  type Queued,
+  type QueueState,
+  queueStateOf,
+  type Schedule,
+} from '@tade/core'
 import type { ToolAnswer } from '@tade/harnesses-core'
 import {
   AGENT,
@@ -146,6 +154,8 @@ export interface StandingDoors {
   /** The projects this Tade has: no other is answered. */
   projects(): readonly string[]
   queued(): readonly Queued[]
+  /** How each piece of queued work stands now, by the queue's own rule, by its task. */
+  queueStates(): ReadonlyMap<string, QueueState>
   schedules(): readonly (Schedule & { paused: boolean; turned?: { times: number } })[]
   /** The same schedules as the away view draws them: their words for when, and their next runs. */
   views(): readonly ScheduleView[]
@@ -376,6 +386,13 @@ export class Away implements Subject {
     return {
       projects: () => Object.keys(this.config().projects),
       queued: () => this.wire.live?.queued ?? [],
+      // One look at the facts for every piece, as the window's own rows read them.
+      queueStates: () => {
+        const live = this.wire.live
+        if (!live) return new Map()
+        const facts = live.queueFacts()
+        return new Map(live.queued.map((item) => [item.task, queueStateOf(item, facts)]))
+      },
       schedules: () => client.schedules(),
       views: () => scheduleViews(client.schedules(), this.wire.live ?? null, this.wire.now()),
       checks: (project) => trees.read('checks', { project, task: '' }),

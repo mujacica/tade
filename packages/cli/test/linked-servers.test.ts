@@ -380,6 +380,7 @@ describe('the linked servers the window reads', () => {
           after: [{ task: 'demo/one', why: 'it builds on it' }],
           parked: false,
           at: '2030-01-02T09:00:00.000Z',
+          state: { kind: 'held', on: null, because: 'there is already a box called two' },
           rev: 'w1',
         },
       ],
@@ -415,6 +416,8 @@ describe('the linked servers the window reads', () => {
         words: 'Look at the refunds.',
         after: [{ task: 'demo/one', why: 'it builds on it' }],
         at: Date.parse('2030-01-02T09:00:00Z'),
+        // How it stands there, by that machine's own rule, crosses whole.
+        state: { kind: 'held', on: null, because: 'there is already a box called two' },
       },
     })
     expect(machine.projects[0]?.agents.find((agent) => agent.id === 'demo/one')?.queued).toBe(false)

@@ -142,6 +142,8 @@ it('says where a project stands on the server, and local Tade acts on each with 
       parked: true,
       // When it starts crosses too, so a row there says it as a row here does.
       at: '2030-01-02T09:00:00.000Z',
+      // How it stands there now, by that Tade's own rule: parked is paused.
+      state: { kind: 'paused', all: false },
       rev: expect.any(String),
     },
   ])

@@ -12,7 +12,7 @@ import {
   shownThere,
   type ThereView,
 } from './machines.ts'
-import type { AgentPane, AppState, ScheduleView } from './model.ts'
+import { type AgentPane, type AppState, pageOf, type ScheduleView } from './model.ts'
 import type { AgentOffers, MenuSubject } from './panels/menu/state.ts'
 import { paneOf, queuedOf, refOf, scheduleOf, there } from './there.ts'
 import type { Drawn } from './ui.ts'
@@ -99,7 +99,7 @@ export function seenThere(
       : null
   const title = found?.project?.title
   const opened = state.schedule === null ? null : refOf(state.schedule)
-  const seen: AppState = {
+  const standing: AppState = {
     ...state,
     ...frontOf(state, place, focused),
     panes,
@@ -111,6 +111,15 @@ export function seenThere(
     hover: hereOf(state.hover, place.machine),
     pressed: hereOf(state.pressed, place.machine),
   }
+  // Where the page in front was scrolled to is kept for the page the window
+  // is on (`pageOf`, which counts where you stand there). Drawn from a state in
+  // which that project is the one here, the page is another by that reckoning,
+  // so it is handed the offset under its own name — or every page there was
+  // drawn at its top, whatever the wheel, the keys or the bar asked for.
+  const seen: AppState =
+    state.page.of === pageOf(state)
+      ? { ...standing, page: { of: pageOf(standing), offset: state.page.offset } }
+      : standing
   // What the agent in front runs on, as that machine's header says it — or,
   // from a Tade there too old to say, as its row in the projection does —
   // never this machine's own route, which is about agents here.

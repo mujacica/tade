@@ -538,6 +538,80 @@ describe('a linked server in the project list', () => {
     })
   })
 
+  it('opens queued work there on the reason its look gave for holding it, and its page scrolls', async () => {
+    // Waiting on work that finished there, and held for another reason now:
+    // the page says the server's reason, never the wait it was queued with.
+    const told = Array.from({ length: 40 }, (_, i) => `step ${String(i + 1).padStart(2, '0')}`)
+    const HELD: ServerHeld = {
+      ...STANDING,
+      lines: [
+        ...STANDING.lines,
+        { seq: 4, ts: at(4), type: 'task_created', task: 'shop/later', detail: {} },
+      ],
+      standing: new Map([
+        [
+          'shop',
+          {
+            queued: [
+              {
+                task: 'shop/later',
+                told: told.join('\n'),
+                cut: 0,
+                after: [{ task: 'shop/switch', why: 'after the switch' }],
+                parked: false,
+                state: { kind: 'held', on: null, because: 'there is already a box called later' },
+                rev: 'w1',
+              },
+            ],
+            queuedMore: 0,
+            schedules: [],
+            schedulesMore: 0,
+            checks: null,
+            checksSaid: null,
+          },
+        ],
+      ]),
+    }
+    await wired.start({ linkedServers: source([HELD]) })
+    await until(said('the server along the top'), () => top().includes('next'), 20_000)
+    wired.click(top().indexOf('next') + 1, 0)
+    await until(said('its projects in the menu'), () =>
+      rows()
+        .slice(1)
+        .some((row) => row.includes('shop')),
+    )
+    const project = wired.find('shop')
+    wired.click(project.col + 1, project.row)
+    await until(said('its queued work'), () => wired.sidebar().includes('later'))
+    pressRow(wired, 'later')
+    await until(said('its page, on the server’s reason'), () =>
+      rows().some((row) => row.includes('Held: there is already a box called later.')),
+    )
+    expect(rows().some((row) => row.includes('Waits on'))).toBe(false)
+    const end = () => rows().some((row) => row.includes('step 40'))
+    const head = () => rows().some((row) => row.includes('Held: there'))
+    expect(end()).toBe(false)
+
+    // The wheel, over the page.
+    const page = wired.find('Held: there')
+    for (let notch = 0; notch < 40; notch++) {
+      terminal.press(`\x1b[<65;${page.col + 1};${page.row + 1}M`)
+    }
+    await until(said('the page wheeled to its end'), end)
+    expect(head()).toBe(false)
+    // The keys, back to its top.
+    for (let key = 0; key < 4; key++) terminal.press('\x1b[5~')
+    await until(said('the page paged back to its top'), head)
+    expect(end()).toBe(false)
+    // The bar down its right, pressed at the foot of its track: the row above
+    // the lower pane's tabs.
+    const bottom = rows().findIndex((row) => row.includes('[ orchestrator ]'))
+    expect(bottom).toBeGreaterThan(0)
+    terminal.press(`\x1b[<0;${terminal.columns};${bottom}M`)
+    terminal.press(`\x1b[<0;${terminal.columns};${bottom}m`)
+    await until(said('the page moved by its bar'), () => !head())
+  })
+
   it('keeps a note about a project there with the + beside NOTES: the note verb over tade/1, never a link', async () => {
     terminal.rows = 60
     const servers = source([STANDING])

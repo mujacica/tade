@@ -1456,6 +1456,7 @@ export function pageOf(state: AppState): string {
   return JSON.stringify([
     state.project,
     state.focused,
+    state.elsewhere,
     state.showingPlan,
     state.plans,
     state.schedule,

@@ -89,11 +89,11 @@ export function paneOf(agent: RemoteAgent, project: RemoteProject): AgentPane {
 }
 
 /**
- * Queued work there, as queued work here. A remote says how it stands in its
- * own words (`reason`) and a mark, never its queue state, so the state is the
- * one its mark is: held where it wants somebody, paused where it is parked,
- * waiting for its time where its look gave one and no task to wait on, and
- * otherwise waiting — and what the row says under its name is that machine's.
+ * Queued work there, as queued work here. Its state is the one that machine's
+ * look said, by its own queue rule (`told.state`); a server too old to say
+ * leaves the one its mark is: held where it wants somebody, paused where it is
+ * parked, waiting for its time where its look gave one and no task to wait on,
+ * and otherwise waiting — and what the row says under its name is that machine's.
  */
 export function queuedThere(
   agent: RemoteAgent,
@@ -114,8 +114,13 @@ export function queuedOf(
   // Not before a time it was given, where it waits on no task: what it waits
   // on comes first there as here (`queueStateOf`).
   const at = agent.told?.at ?? null
-  const state: QueueState =
-    agent.mark === 'needs-you'
+  // How it stands there, where that machine's look said: its reason for a
+  // hold, and only what it still waits on. Older servers say none, and then
+  // it is read off the mark and the waits as before.
+  const said = agent.told?.state
+  const state: QueueState = said
+    ? said
+    : agent.mark === 'needs-you'
       ? { kind: 'held', on: null, because: agent.reason }
       : agent.parked
         ? { kind: 'paused', all: false, parked: true }

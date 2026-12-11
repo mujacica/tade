@@ -164,6 +164,30 @@ describe('an agent there, as a row here', () => {
     )
   })
 
+  it('stands as that machine’s look said it does, over the waits it was queued with', () => {
+    const held = machine([
+      row({
+        mark: 'stopped',
+        counts: 'queued',
+        queued: true,
+        told: {
+          words: 'Run the import.',
+          cut: 0,
+          after: [{ task: 'tade/switch', why: 'after the switch' }],
+          state: { kind: 'held', on: null, because: 'there is already a box called import' },
+        },
+      }),
+    ])
+    const pane = queuedThere(held.projects[0]!.agents[0]!, held.projects[0]!, held)
+    expect(pane.queued.state).toEqual({
+      kind: 'held',
+      on: null,
+      because: 'there is already a box called import',
+    })
+    // What it was given to wait on is still its own, for the chain it is drawn in.
+    expect(pane.queued.after).toEqual([{ task: 'tade/switch', why: 'after the switch' }])
+  })
+
   it('waits for the time that machine said it starts at, after any task it waits on', () => {
     const at = Date.parse('2030-01-02T09:00:00Z')
     const timed = machine([

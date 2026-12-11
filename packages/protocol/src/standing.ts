@@ -30,6 +30,29 @@ export const TOLD_MOST = 2_000
  */
 export const SCHEDULE_TOLD_MOST = 500
 
+/** The longest reason a queued piece's state carries. */
+export const BECAUSE_MOST = 300
+
+/**
+ * How a queued piece stands there now, by that Tade's own queue rule: held
+ * with why, waiting on what has not finished yet, waiting for its time (`at`),
+ * paused, or ready for room. Its `after` is what it was given to wait on; this
+ * is what of it still holds — a wait that finished is not in `on`, and a hold
+ * says the reason that machine has now.
+ */
+export const QueuedState = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('held'),
+    on: z.string().max(300).nullable(),
+    because: z.string().max(BECAUSE_MOST),
+  }),
+  z.strictObject({ kind: z.literal('waiting'), on: z.array(z.string().max(300)).max(16) }),
+  z.strictObject({ kind: z.literal('scheduled') }),
+  z.strictObject({ kind: z.literal('paused'), all: z.boolean() }),
+  z.strictObject({ kind: z.literal('ready') }),
+])
+export type QueuedState = z.infer<typeof QueuedState>
+
 /** One piece of queued work: what its agent will be told, what it waits for, and its revision. */
 export const QueuedNow = z.strictObject({
   task: z.string().min(3).max(300),
@@ -46,6 +69,11 @@ export const QueuedNow = z.strictObject({
    * where it was not, and from a server older than it, which is not said.
    */
   at: z.string().max(40).optional(),
+  /**
+   * How it stands there now (`QueuedState`). Absent from a server older than
+   * it, which is not said: a device then draws what `after` and `at` say.
+   */
+  state: QueuedState.optional(),
   /** What a retell must still find true (`queuedRev`). */
   rev: Rev,
 })

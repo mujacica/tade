@@ -1,9 +1,12 @@
 import type { StandingDoors } from '@tade/app/wire/web'
 import { queuedRev, timerRev } from '@tade/app/wire/web-plain-work'
+import type { QueueState } from '@tade/core'
 import { MAX_FRAME } from '@tade/protocol/frames'
 import {
+  BECAUSE_MOST,
   fitStanding,
   type ProjectStanding,
+  type QueuedState,
   SCHEDULE_TOLD_MOST,
   TOLD_MOST,
 } from '@tade/protocol/standing'
@@ -32,6 +35,7 @@ export async function standingOf(
 ): Promise<ProjectStanding | string> {
   if (!doors.projects().includes(project)) return noProject(project)
   const views = new Map(doors.views().map((one) => [one.id, one]))
+  const states = doors.queueStates()
   const page = await doors.checks(project).catch((err: unknown) => err)
   const checks = page instanceof Error || typeof page !== 'object' ? null : (page as ChecksPage)
   const standing: ProjectStanding = {
@@ -53,6 +57,9 @@ export async function standingOf(
             .map((wait) => ({ task: wait.task, why: wait.why.slice(0, 300) })),
           parked: one.parked,
           ...(Number.isFinite(at) ? { at: new Date(at).toISOString() } : {}),
+          // How it stands now, by this Tade's own rule: a device draws this
+          // machine's reason for a hold, never one guessed from `after`.
+          ...stateOn(states.get(one.task)),
           rev: queuedRev(one.start),
         }
       }),
@@ -103,4 +110,30 @@ function checksSaid(page: unknown): string | null {
   if (why === null) return null
   const words = (TREE_WHYS as Readonly<Record<string, string>>)[why] ?? why
   return words.slice(0, 300) || 'its checks could not be read'
+}
+
+/** A queued piece's state as `look` carries it, bounded: nothing where none was derived. */
+function stateOn(state: QueueState | undefined): { state?: QueuedState } {
+  switch (state?.kind) {
+    case undefined:
+      return {}
+    case 'held':
+      return {
+        state: {
+          kind: 'held',
+          on: state.on === null ? null : state.on.slice(0, 300),
+          because: state.because.slice(0, BECAUSE_MOST),
+        },
+      }
+    case 'waiting':
+      return {
+        state: { kind: 'waiting', on: state.on.slice(0, 16).map((task) => task.slice(0, 300)) },
+      }
+    case 'scheduled':
+      return { state: { kind: 'scheduled' } }
+    case 'paused':
+      return { state: { kind: 'paused', all: state.all } }
+    case 'ready':
+      return { state: { kind: 'ready' } }
+  }
 }

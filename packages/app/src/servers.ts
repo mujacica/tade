@@ -1,4 +1,4 @@
-import type { AgentMark } from '@tade/core'
+import type { AgentMark, QueueState } from '@tade/core'
 import { printable, printableLines } from '@tade/core/pure'
 import type { ScheduleThere } from './machine-there.ts'
 import {
@@ -119,6 +119,16 @@ export interface StandingHeld {
     parked: boolean
     /** Not before this moment, as an ISO date: absent where it has none, or the server is too old to say. */
     at?: string
+    /**
+     * How it stands there now, by that machine's own queue rule: absent where
+     * the server is too old to say, and then drawn from `after` and `at`.
+     */
+    state?:
+      | { kind: 'held'; on: string | null; because: string }
+      | { kind: 'waiting'; on: readonly string[] }
+      | { kind: 'scheduled' }
+      | { kind: 'paused'; all: boolean }
+      | { kind: 'ready' }
     /** What a `retell` echoes as `was`. */
     rev: string
   }[]
@@ -362,6 +372,7 @@ export function serverMachine(held: ServerHeld): Machine {
                 why: text(one.why, SAID_MOST),
               })),
               ...(Number.isFinite(startAt) ? { at: startAt } : {}),
+              ...stateThere(waiting, startAt),
             },
           }
         : {}),
@@ -407,6 +418,40 @@ export function serverMachine(held: ServerHeld): Machine {
   }
   FOLDED.set(held, machine)
   return machine
+}
+
+/**
+ * How queued work stands there, as that machine's look said it, in the queue's
+ * own shape and reduced to text: nothing where it did not say, or said it is
+ * waiting for a time it did not send.
+ */
+function stateThere(
+  waiting: StandingHeld['queued'][number],
+  startAt: number,
+): { state?: QueueState } {
+  const said = waiting.state
+  switch (said?.kind) {
+    case undefined:
+      return {}
+    case 'held':
+      return {
+        state: {
+          kind: 'held',
+          on: said.on === null ? null : text(said.on, SAID_MOST),
+          because: text(said.because, SAID_MOST),
+        },
+      }
+    case 'waiting':
+      return { state: { kind: 'waiting', on: said.on.map((task) => text(task, SAID_MOST)) } }
+    case 'scheduled':
+      return Number.isFinite(startAt) ? { state: { kind: 'scheduled', at: startAt } } : {}
+    case 'paused':
+      return {
+        state: { kind: 'paused', all: said.all, ...(waiting.parked ? { parked: true } : {}) },
+      }
+    case 'ready':
+      return { state: { kind: 'ready' } }
+  }
 }
 
 /** Why queued work there is drawn as queued: the server's look said so. */
