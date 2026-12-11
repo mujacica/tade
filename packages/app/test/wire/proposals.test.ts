@@ -616,10 +616,13 @@ describe('the window, and what a schedule or a watch puts to the orchestrator', 
       'you',
     )
     const tools = window.queueTools()
-    await tools.change({ schedule: 'door-linear', change: 'start' })
+    const look = await tools.change({ schedule: 'door-linear', change: 'start' })
     const found = (await client.events({ types: ['watch_found'] })).at(-1)
     const task = found?.task ?? ''
     expect(task).not.toBe('')
+    // The look says what the grant said, never that it queued work nothing may start.
+    expect(look).toContain('parked for a person to approve')
+    expect(look).not.toContain(`queued ${task}`)
     // The owner's grant decided it is a proposal for the person: parked, and not the orchestrator's.
     expect(found?.detail).not.toHaveProperty('proposed')
     expect((await readTaskFile(home, task))?.parked).toBe(true)
