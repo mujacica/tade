@@ -96,19 +96,30 @@ describe('the one act on a terminal', () => {
   it('is one answer for two asks at once, and not known where the first broke', async () => {
     let go = (_: Outcome): void => {}
     let fail = (_: Error): void => {}
+    let asked = 0
     const ctx = await context({
       unlocked: () => true,
       act: () =>
         new Promise((done, failed) => {
+          asked++
           go = done
           fail = failed
         }),
     })
+    // Answered once the act was asked, never after a fixed sleep: on a loaded
+    // machine the ask came after 20 ms, the answer went nowhere, and it hung.
+    const askedBy = async (n: number) => {
+      const until = Date.now() + 30_000
+      while (asked < n) {
+        if (Date.now() > until) throw new Error(`the act was asked ${asked} times, not ${n}`)
+        await new Promise((done) => setTimeout(done, 5))
+      }
+    }
     const both = [
       carryShell({ key: KEY, act: TYPE }, ctx),
       carryShell({ key: KEY, act: TYPE }, ctx),
     ]
-    await new Promise((done) => setTimeout(done, 20))
+    await askedBy(1)
     go({ did: false, rev: 'r', said: 'it is that size' })
     const [first, second] = await Promise.all(both)
     expect([first?.did.why, second?.did.why].sort()).toEqual(['already going', 'nothing to do'])
@@ -116,7 +127,7 @@ describe('the one act on a terminal', () => {
       carryShell({ key: `${KEY}b`, act: TYPE }, ctx),
       carryShell({ key: `${KEY}b`, act: TYPE }, ctx),
     ]
-    await new Promise((done) => setTimeout(done, 20))
+    await askedBy(2)
     fail(new Error('the disk is full'))
     const errors = (await Promise.all(broken)).map((each) => each.refusal?.error)
     expect(errors.sort()).toEqual(['broke', 'unsure'])
