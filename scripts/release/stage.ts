@@ -6,7 +6,10 @@ import { COMMAND, git, type Manifest, manifests, PUBLISHED, ROOT, rootManifest }
 
 // The publish directory: the whole workspace, as one package called `tade-sh`.
 //
-//   pnpm stage --version 0.1.0
+//   pnpm run stage --version 0.1.0
+//
+// `run`, always: pnpm 12 has a `stage` command of its own (npm's staged
+// publishing), so a bare `pnpm stage` never reaches this script.
 //
 // Thirty-eight packages go out as one because that is what was decided, and
 // one package means the `@tade/*` specifiers between them have to resolve on a

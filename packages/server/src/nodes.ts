@@ -251,8 +251,15 @@ export class Nodes implements Lanes {
    * the lane `<task>/agent`, and `box_started` written. A box whose harness
    * would not launch, or whose start the journal would not take, is stopped
    * again, so nothing is left running that nobody asked for or knows of.
+   *
+   * **No node linked is a refusal, not Tade's trouble**: `NO_NODE` is thrown
+   * before anything is timed, so a person's Start on a server with none is
+   * told why in words and never reaches the reporter as a box that failed —
+   * the way the queue's tries did before it held its work on `nowhere`
+   * (TADE-16).
    */
   async start(agent: AgentStart): Promise<{ node: string; box: string; lane: string }> {
+    const node = this.first()
     // Timed as a box made and a harness launched in it: names from a closed
     // set only — never the task, whose id is made from somebody's title.
     const span = this.report.doing({
@@ -261,7 +268,7 @@ export class Nodes implements Lanes {
       attributes: { 'app.harness': agent.harness, 'app.route.kind': agent.route },
     })
     try {
-      return await this.starting(agent, span)
+      return await this.starting(agent, node, span)
     } catch (cause) {
       span.wrong(cause)
       throw cause
@@ -272,9 +279,9 @@ export class Nodes implements Lanes {
 
   private async starting(
     agent: AgentStart,
+    node: NodeSession,
     span: Span,
   ): Promise<{ node: string; box: string; lane: string }> {
-    const node = this.first()
     const box = boxFor(agent.task)
     const start: BoxStart = {
       box,

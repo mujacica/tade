@@ -10,7 +10,7 @@ import {
 } from '@tade/telemetry'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { boxFor, Nodes } from '../src/nodes.ts'
+import { boxFor, NO_NODE, Nodes } from '../src/nodes.ts'
 import { Server } from '../src/server.ts'
 
 // The server times its own work where it happens (`add-reporter`): a doorbell
@@ -136,6 +136,30 @@ describe('the server’s own work, timed', () => {
     expect(timed[0]?.wrong).toEqual([])
     expect(String(timed[1]?.wrong[0])).toContain('the harness would not launch')
     expect(lines).toHaveLength(1)
+  })
+
+  it('refuses a start with no node linked in words, and reports nothing', async () => {
+    const { reporter, timed } = recording()
+    const troubles: unknown[] = []
+    const lines: unknown[] = []
+    const nodes = new Nodes({
+      append: async (input) => lines.push(input),
+      report: { ...reporter, trouble: (one) => troubles.push(one) },
+    })
+
+    // A person's Start on a server no node has linked to yet: told why, and
+    // never Tade's own trouble — no span that went wrong, nothing sent.
+    await expect(
+      nodes.start({
+        task: 'shop/fix',
+        person: null,
+        harness: 'claude-code',
+        route: 'subscription',
+      }),
+    ).rejects.toThrow(NO_NODE)
+    expect(timed).toEqual([])
+    expect(troubles).toEqual([])
+    expect(lines).toEqual([])
   })
 })
 
