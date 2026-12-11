@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { LaneId } from '@tade/core'
@@ -6,29 +5,19 @@ import { until } from '@tade/drivers-core/conformance'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { TmuxDriver } from '../src/index.ts'
-import { OutputFolder } from '../src/pipe.ts'
+import { caughtUp, OutputFolder } from '../src/pipe.ts'
 
 // A pane tmux calls dead is not one whose output has been written down.
 //
 // tmux says a pane is dead once it has handed the last of what it printed to
 // the pipe, and `cat` writes that to the file the driver reads some time
 // after. Here `cat` is a fifth of a second late, which a loaded machine can
-// make it. Where tmux closed the pipe as the pane died (3.8 on), the bytes
-// have to be in before the exit is reported, because whoever listens stops at
-// the exit. An older tmux keeps a dead pane's pipe open, so `cat` never says it
-// is done and there is nothing to wait for: there the bytes only have to come.
-
-/** What tmux says about the dead pane in a session, asked of tmux itself rather than of its version. */
-function deadPane(socket: string, session: string, env: NodeJS.ProcessEnv, format: string): string {
-  const ran = spawnSync(
-    'tmux',
-    ['-L', socket, 'list-panes', '-s', '-t', session, '-F', `#{pane_dead} ${format}`],
-    { env, encoding: 'utf8' },
-  )
-  const row = ran.stdout.split('\n').find((one) => one.startsWith('1 '))
-  if (row === undefined) throw new Error(`no dead pane in ${session}: ${ran.stderr}`)
-  return row.slice(2)
-}
+// make it. The bytes have to be in before the exit is reported, because
+// whoever listens stops at the exit — on every tmux: where tmux closes the
+// pipe as the pane dies (3.8 on) `cat` says when it is done, and where it
+// keeps a dead pane's pipe open (3.3a–3.7, Ubuntu's and CI's) the dead pane's
+// own last line is what is waited for (`caughtUp`). Under 3.6 this lane said
+// it exited with nothing heard, every time.
 
 describe('a lane whose pipe is slow to write', () => {
   const drivers: TmuxDriver[] = []
@@ -36,7 +25,7 @@ describe('a lane whose pipe is slow to write', () => {
     for (const driver of drivers.splice(0)) await driver.shutdown()
   })
 
-  it('is heard before it is said to have exited, wherever tmux lets the pipe say so', async () => {
+  it('is heard before it is said to have exited, whichever tmux keeps the pipe', async () => {
     const dir = tmp('tade-tmux-cat-')
     writeFileSync(join(dir, 'cat'), '#!/bin/sh\nsleep 0.2\nexec /bin/cat "$@"\n')
     chmodSync(join(dir, 'cat'), 0o755)
@@ -53,12 +42,24 @@ describe('a lane whose pipe is slow to write', () => {
     driver.onOutput(id, (c) => (heard += Buffer.from(c).toString()), { replay: true })
     driver.onExit(id, () => (atExit = heard))
     await until(() => atExit !== null)
+    expect(atExit).toContain('said-late')
+  })
+})
 
-    if (deadPane(socket, 'pipe', env, '#{pane_pipe}') === '0') {
-      expect(atExit).toContain('said-late')
-    } else {
-      await until(() => heard.includes('said-late'))
-    }
+describe('what a dead pane drew, against what its pipe wrote', () => {
+  const dead = 'Pane is dead (status 0, Thu Dec 11 05:40:00 2026)'
+
+  it('is caught up once the last line it drew is written, however it was coloured or laid out', () => {
+    const rows = ['said-early', 'name\tsize', '', dead, '']
+    expect(caughtUp(rows, 'said-early\r\n')).toBe(false)
+    expect(caughtUp(rows, 'said-early\r\n\x1b[1mname\x1b[0m\tsize\r\n')).toBe(true)
+    // A row drawn as tmux lays a tab out is the same row.
+    expect(caughtUp(['said-early', 'name    size', dead], 'name\tsize')).toBe(true)
+  })
+
+  it('has nothing to wait for where nothing was drawn but tmux’s own word', () => {
+    expect(caughtUp(['', '', dead, ''], '')).toBe(true)
+    expect(caughtUp([], '')).toBe(true)
   })
 })
 

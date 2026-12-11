@@ -242,9 +242,15 @@ describe('quitting', () => {
       new Promise<null>((done) => setTimeout(() => done(null), QUIT_MS + ROOM_MS)),
     ])
     if (how === null) terminal.kill('SIGKILL')
-    // Ended by itself rather than by the signal, having let go of everything.
-    expect({ how, said: said() }).toEqual({
-      how: { exitCode: 0, signal: 0 },
+    // Ended by itself rather than by the signal, having let go of everything:
+    // `exit 0` is said only by a process that got to its end, which Node's own
+    // answer to SIGHUP never lets it. Not the signal in its wait status:
+    // node-pty sends its SIGHUP once its side has closed, as a shell passes the
+    // hang-up on to its jobs, and one landing after that end — Node has put the
+    // signal's own answer back by then — is what the status says, 0 and 1, once
+    // on macOS CI and every time it is held until `exit 0` is said.
+    expect({ code: how?.exitCode, said: said() }).toEqual({
+      code: 0,
       said: ['ready', 'closing', 'let go', 'closed', 'exit 0', ''],
     })
     expect(existsSync(folder)).toBe(false)
