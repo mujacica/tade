@@ -48,6 +48,12 @@ export const GlanceProject = z.strictObject({
   limit: z.int().positive().nullable(),
   /** Null where its whole queue goes on; else who paused it and when. */
   paused: z.strictObject({ by: z.string().max(120), at: When, everywhere: z.boolean() }).nullable(),
+  /**
+   * The revision a verb about the whole project echoes as `was` (`@tade/web`'s
+   * `projectRev`) — what the desk's Close sends. Absent from a server older
+   * than it, which then offers no close.
+   */
+  rev: Rev.optional(),
 })
 export type GlanceProject = z.infer<typeof GlanceProject>
 

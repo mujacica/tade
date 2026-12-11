@@ -2,7 +2,7 @@
 // `for-you.js` sorts, in the approved Desk's look (`desk.html`'s classes).
 // The data is the server's own Tade's (`client.glance()`, `client.look()`) and
 // the proposals somebody nobody linked made (`/v1/proposals`); what may be
-// pressed is the away view's own verbs over `tade/1` (`answer`), and a
+// pressed is the away view's own verbs over `tade/1` (`answer`, `close`), and a
 // refusal is drawn in the server's own words.
 //
 // Read again when it is opened, when a line about a task arrives on the
@@ -77,6 +77,8 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
   let wizard = null
   /** What a press on a row came to, by the row: said under it, never at the foot of the page. */
   const rowSaid = new Map()
+  /** The project whose Close was pressed once and now asks to be sure; null for none. */
+  let closing = null
   const said = h('p', { class: 'said', role: 'status' })
   const you = h('div', { class: 'card you' })
   const projects = h('div', { class: 'card you' })
@@ -183,6 +185,24 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
       .catch((error) => ({ outcome: null, refused: error.message }))
     rowSaid.set(
       task.task,
+      acted.refused ?? acted.outcome?.said ?? 'The server did not say whether it was done.',
+    )
+    await read()
+  }
+
+  /**
+   * Take a project off the server's Tade: the away view's own `close`, on the
+   * revision the glance drew, which deletes nothing and stops none of its agents.
+   */
+  async function close(one) {
+    const at = `close:${one.name}`
+    closing = null
+    rowSaid.delete(at)
+    const acted = await client
+      .act('close', { project: one.name, was: one.rev, key: newKey(), rev: 0, confirm: true })
+      .catch((error) => ({ outcome: null, refused: error.message }))
+    rowSaid.set(
+      at,
       acted.refused ?? acted.outcome?.said ?? 'The server did not say whether it was done.',
     )
     await read()
@@ -559,8 +579,64 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
         ),
       )
     parts.push(standingPart())
+    parts.push(closePart(one))
     parts.push(said)
     fill(project, ...parts)
+  }
+
+  /**
+   * Closing the project on the server, in two presses: the window's own close,
+   * which leaves its folder, branches, journal and agents as they are. None
+   * where it is closed already, or where the server did not say its revision.
+   */
+  function closePart(one) {
+    const at = `close:${one.name}`
+    const words = rowSaid.get(at) ?? ''
+    const presses =
+      !one.open || one.rev === undefined
+        ? []
+        : closing === one.name
+          ? [
+              h('button', { class: 'primary', onclick: () => close(one) }, 'Close it'),
+              h(
+                'button',
+                {
+                  class: 'quiet',
+                  onclick: () => {
+                    closing = null
+                    drawProject()
+                  },
+                },
+                'Keep it',
+              ),
+            ]
+          : [
+              h(
+                'button',
+                {
+                  class: 'quiet',
+                  onclick: () => {
+                    closing = one.name
+                    drawProject()
+                  },
+                },
+                'Close on the server…',
+              ),
+            ]
+    if (presses.length === 0 && words === '') return null
+    return h(
+      'div',
+      { class: 'group', 'data-group': 'close' },
+      closing === one.name
+        ? h(
+            'p',
+            { class: 'reason' },
+            `Close ${one.name}? Its folder, branches and history stay, and none of its agents stop.`,
+          )
+        : null,
+      presses.length === 0 ? null : h('div', { class: 'actions' }, ...presses),
+      h('p', { class: 'said', role: 'status' }, words),
+    )
   }
 
   /** Its schedules and its checks, as `look` says them; why not, in words. */

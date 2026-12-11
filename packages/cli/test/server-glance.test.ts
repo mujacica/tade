@@ -129,6 +129,9 @@ it('says what waits on the person and how the queue stands, off the projection t
   expect(glanced.projects).toEqual([
     expect.objectContaining({ name: PROJECT, open: true, paused: null }),
   ])
+  // The project's revision is the one the away view's `close` compares `was` against.
+  expect(glanced.projects[0]?.rev).toBe(tade.heart.away.projectRevOf(PROJECT))
+  expect(glanced.projects[0]?.rev).toMatch(/^o1\.c\d+$/)
   // The queue's own state, never a word of the page's: set aside, so `parked`.
   expect(glanced.queue).toEqual([
     {

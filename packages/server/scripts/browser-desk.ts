@@ -253,6 +253,7 @@ const glanced: Glance = {
       queued: 3,
       limit: 1,
       paused: null,
+      rev: 'o1.c0',
     },
     {
       name: 'web',
@@ -521,10 +522,26 @@ async function main(): Promise<void> {
       await page.waitForSelector('[data-group="held"] [data-task="pay/aside"]', { timeout: WAIT })
       await shows('your Tade on the server is not running, so nothing can be said of a project')
       if (SHOTS) await pictures(page, 'project')
+      // Closing it is two presses, the second sending `close` over `tade/1`;
+      // with no Tade of the owner's holding the server, its answer is in words.
+      await page.click('[data-group="close"] >> text=Close on the server…')
+      await page.waitForSelector(
+        '[data-group="close"] .reason:has-text("none of its agents stop")',
+        {
+          timeout: WAIT,
+        },
+      )
+      await page.click('[data-group="close"] >> text=Close it')
+      await page.waitForSelector(
+        '[data-group="close"] .said:has-text("your Tade on it is not running")',
+        {
+          timeout: WAIT,
+        },
+      )
       await page.goBack()
       await page.waitForSelector('h2:has-text("For you")', { timeout: WAIT })
       if (SHOTS) await pictures(page, 'for-you')
-      return 'pay’s screen: its queue in order with the next marked and why the rest waits, what is set aside, Back to For you'
+      return 'pay’s screen: its queue in order with the next marked and why the rest waits, what is set aside, Close asked twice and answered in the server’s words, Back to For you'
     })
 
     await step('says', async () => {

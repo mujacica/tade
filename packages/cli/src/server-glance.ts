@@ -131,6 +131,8 @@ export function glanceOf(snapshot: Snapshot | null): Glance | string {
               at: one.desk.queue.paused.at,
               everywhere: one.desk.queue.paused.everywhere,
             },
+      // What the desk's Close echoes; one the protocol would refuse is none.
+      ...(one.rev !== '' && one.rev.length <= 64 ? { rev: one.rev } : {}),
     })),
     projectsMore: 0,
     tasks,
