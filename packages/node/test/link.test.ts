@@ -1,4 +1,12 @@
-import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { type AddressInfo, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -633,6 +641,82 @@ describe('a node, asked', () => {
         for (const one of node.held()) await node.stop(one.box)
       }
       await (again ?? first).close()
+    }
+  })
+
+  // A server restarted starts again the work it knew was running, and the
+  // node it reaches found that work's box: the start is that box, adopted with
+  // the work in it, never refused for the name — whether what the node kept
+  // of it let it take the box back whole, or nothing was kept and it was only
+  // found. A box made for another harness is the one start cleared, and said.
+  it('adopts a box it found again when it is started again, keeping the work in it', async () => {
+    const start = {
+      box: 'adopt-1',
+      task: 'tade/adopt',
+      person: null,
+      harness: 'claude-code',
+      route: 'anthropic',
+    } as const
+    const first = await openNode('ipax-adopt')
+    const nodes = [first]
+    try {
+      await nodeHandler(first, secret).ask('start', start)
+      await nodeHandler(first, secret).ask('launch', {
+        box: 'adopt-1',
+        lane: 'tade/adopt/agent',
+        prompt: 'say ok',
+        cols: 100,
+        rows: 30,
+      })
+      const workdir = first.workdirOf('adopt-1') as string
+      writeFileSync(join(workdir, 'uncommitted.txt'), 'work in progress\n')
+      await first.close()
+
+      // Taken back whole: what was kept of it says how it was started.
+      const kept = await openNode('ipax-adopt')
+      nodes.push(kept)
+      const made = await nodeHandler(kept, secret).ask('start', start)
+      expect(made).toMatchObject({ box: 'adopt-1', workdir })
+      expect(readFileSync(join(workdir, 'uncommitted.txt'), 'utf8')).toBe('work in progress\n')
+      expect(kept.held()).toEqual([
+        expect.objectContaining({
+          box: 'adopt-1',
+          lanes: [{ lane: 'tade/adopt/agent', alive: true }],
+        }),
+      ])
+      await kept.close()
+
+      // Found with nothing kept of it: taken back for this start all the same.
+      const started = join(dir, 'ipax-adopt', 'started')
+      for (const one of readdirSync(started)) rmSync(join(started, one))
+      const found = await openNode('ipax-adopt')
+      nodes.push(found)
+      expect(found.workdirOf('adopt-1')).toBeNull()
+      expect(await nodeHandler(found, secret).ask('start', start)).toMatchObject({
+        box: 'adopt-1',
+        workdir,
+      })
+      expect(readFileSync(join(workdir, 'uncommitted.txt'), 'utf8')).toBe('work in progress\n')
+      expect(found.held()).toEqual([
+        expect.objectContaining({ box: 'adopt-1', workdir, lanes: [expect.anything()] }),
+      ])
+      expect(await found.read(['warning'])).toEqual([])
+
+      // Made for another harness: cleared, made again, and said.
+      await nodeHandler(found, secret).ask('start', {
+        ...start,
+        harness: 'pi',
+        route: 'openrouter',
+      })
+      expect(existsSync(join(workdir, 'uncommitted.txt'))).toBe(false)
+      const [said] = await found.read(['warning'])
+      expect(said?.detail.message).toMatch(
+        /adopt-1 was started again, and the box it had was made for claude-code, not pi, so it was cleared and made again/,
+      )
+    } finally {
+      const node = nodes.at(-1) as NodeAgent
+      for (const one of node.held()) await node.stop(one.box)
+      await node.close()
     }
   })
 

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { createRequire, stripTypeScriptTypes } from 'node:module'
 import { join } from 'node:path'
@@ -253,6 +254,23 @@ export function ranOutput(stdout: string, stderr: string): { output: string; cut
  */
 export function tmuxFolder(home: string, box: string): string {
   return join(home, 't', createHash('sha256').update(box).digest('hex').slice(0, 10))
+}
+
+/**
+ * Why a box made for `was` is not one `now` can be started in, or null where
+ * it is: the harness, the route and the person are fixed in what the box was
+ * made with, and a checkout is shown it only when it is made. Never a route's
+ * token, which is refreshed.
+ */
+export function unlike(was: BoxStart, now: BoxStart): string | null {
+  if (was.harness !== now.harness) return `was made for ${was.harness}, not ${now.harness}`
+  const vendor = (route: BoxRoute) =>
+    route.kind === 'subscription' ? `${route.vendor} subscription` : route.kind
+  if (vendor(was.route) !== vendor(now.route))
+    return `was made for the ${vendor(was.route)} route, not ${vendor(now.route)}`
+  if ((was.person ?? null) !== (now.person ?? null)) return 'was made for somebody else'
+  if (now.repo && !was.repo) return 'was made without a checkout of its repository'
+  return null
 }
 
 /** How long a lane's agent's changes wait to be told its server together. */
@@ -716,8 +734,8 @@ export class NodeAgent {
   }
 
   private async making(spec: BoxStart, span: Span): Promise<Sandbox> {
-    if (this.boxes.has(spec.id) || this.found.has(spec.id))
-      throw new Error(`there is already a box called ${spec.id}`)
+    const adopted = await this.adopting(spec)
+    if (adopted) return adopted
     // Before anything is made: a harness that cannot take this route never gets a box.
     const harness = boxedHarness(spec.harness, spec.route.kind, this.opts.harnesses)
     canSupervise(this.opts.home, spec.id)
@@ -802,6 +820,65 @@ export class NodeAgent {
         (cause as Error).message += ` (and could not take down ${left.join('; ')})`
       throw cause
     }
+  }
+
+  /**
+   * A start for a box this node already holds is that box, adopted with
+   * whatever work is in it: a server that restarted starts again the work it
+   * knew was running, and the node it reaches has found that work's box where
+   * it was left (`findAgain`). Refusing the name would refuse that task for
+   * ever. Held — taken back, or started in this node's life — it is used as
+   * it is; found with nothing kept of it, its way out and supervision are
+   * taken back for this start (`adoptFound`). Only a box made for another
+   * harness, route or person, or one that cannot be taken back, is cleared
+   * and made again, and that is said, since its uncommitted work goes with
+   * it. Null where there is no such box, or it was cleared.
+   */
+  private async adopting(spec: BoxStart): Promise<Sandbox | null> {
+    const held = this.boxes.get(spec.id)
+    const found = this.found.get(spec.id)
+    if (!held && !found) return null
+    let why: string | null
+    if (held) {
+      why = unlike(held.start, spec)
+      if (why === null) return held.box
+    } else {
+      why = found ? await this.adoptFound(spec, found) : null
+      if (why === null) return this.boxes.get(spec.id)?.box ?? null
+    }
+    this.say(
+      `${spec.id} was started again, and the box it had ${why}, so it was cleared and made again: whatever was uncommitted in it is gone`,
+    )
+    await this.stop(spec.id)
+    return null
+  }
+
+  /**
+   * A box found again with nothing kept of it, taken back as `spec`'s: its
+   * way out opened again and its supervision reopened on the folder it
+   * already shares, which is why both must still be there, and its relay
+   * started where it no longer listens. Null when it was, or why it could not
+   * be, having let go of whatever it began.
+   */
+  private async adoptFound(
+    spec: BoxStart,
+    found: { box: Sandbox; lanes: SandboxDriver },
+  ): Promise<string | null> {
+    // What a box is shown is fixed when it is made: a folder gone since cannot be shown it again.
+    if (!existsSync(supervisionFolder(this.opts.home, spec.id)))
+      return 'has no supervision folder left'
+    if (spec.repo && !existsSync(checkoutFolder(this.opts.home, spec.id)))
+      return 'was made without a checkout of its repository'
+    const port = this.opts.relayPort ?? RELAY_PORT
+    if (!(await this.takeBack(found.box, found.lanes, { start: spec, port, runs: {} })))
+      return 'could not be taken back'
+    this.found.delete(spec.id)
+    try {
+      await this.relay(found.box, port)
+    } catch (cause) {
+      return `has no relay that listens: ${(cause as Error).message}`
+    }
+    return null
   }
 
   /** The relay put in the box and started, and waited for until it listens. */

@@ -1,4 +1,4 @@
-import { NODE_BODIES, type NodeVerb } from '@tade/protocol/node'
+import { NODE_BODIES, NodeRefused, type NodeVerb } from '@tade/protocol/node'
 import type { NodeSession } from '@tade/protocol/serve'
 import {
   type Attributes,
@@ -105,6 +105,7 @@ describe('the server’s own work, timed', () => {
       device: 'd_node',
       ask: (async (verb: string) => {
         if (verb === 'launch' && ++launches > 1) throw new Error('the harness would not launch')
+        if (verb === 'boxes') return { boxes: [] }
         return verb === 'launch' ? { lane: 'shop/fix/agent' } : {}
       }) as NodeSession['ask'],
       attach: async () => 'not here',
@@ -163,6 +164,78 @@ describe('the server’s own work, timed', () => {
   })
 })
 
+describe('a start for a box a node already holds', () => {
+  /** A node holding shop/fix's box, its agent `alive` or not, keeping every verb it was asked. */
+  function holding(alive: boolean, launch: () => unknown = () => ({ lane: 'shop/fix/agent' })) {
+    const asked: string[] = []
+    const session: NodeSession = {
+      device: 'd_node',
+      ask: (async (verb: string) => {
+        asked.push(verb)
+        if (verb === 'boxes') {
+          const lanes = [{ lane: 'shop/fix/agent', alive }]
+          return { boxes: [{ box: boxFor('shop/fix'), task: 'shop/fix', state: 'running', lanes }] }
+        }
+        if (verb === 'start') return { box: boxFor('shop/fix'), provider: 'none', boundary: 'none' }
+        return verb === 'launch' ? launch() : {}
+      }) as NodeSession['ask'],
+      attach: async () => 'not here',
+    }
+    return { session, asked }
+  }
+  const agent = { task: 'shop/fix', person: null, harness: 'pi', route: 'anthropic' as const }
+
+  it('takes up its agent working still, rather than launching a second', async () => {
+    const lines: { type: string }[] = []
+    const nodes = new Nodes({ append: async (input) => lines.push(input), report: noReporter() })
+    const node = holding(true)
+    nodes.join({} as never, node.session)
+    expect(await nodes.start(agent)).toEqual({
+      node: 'd_node',
+      box: boxFor('shop/fix'),
+      lane: 'shop/fix/agent',
+    })
+    expect(node.asked).toEqual(['boxes'])
+    expect(lines.map((line) => line.type)).toEqual(['box_reopened'])
+    expect(await nodes.holds('shop/fix')).toBe(true)
+  })
+
+  it('leaves the box and its work standing when its harness would not launch', async () => {
+    const nodes = new Nodes({ append: async () => {}, report: noReporter() })
+    const node = holding(false, () => {
+      throw new Error('the harness would not launch')
+    })
+    nodes.join({} as never, node.session)
+    await expect(nodes.start(agent)).rejects.toThrow('the harness would not launch')
+    expect(node.asked).toEqual(['boxes', 'start', 'launch'])
+  })
+})
+
+describe('a start a node refuses', () => {
+  // TADE-17: the node's refusal of a start reached Sentry from the server's
+  // span, six times in a minute after ipax restarted. A node reports its own
+  // trouble; what it refuses is said where the start goes on, in its words.
+  it('is thrown in the node’s words, and reported by nobody here', async () => {
+    const { reporter, timed } = recording()
+    const lines: unknown[] = []
+    const nodes = new Nodes({ append: async (input) => lines.push(input), report: reporter })
+    const node: NodeSession = {
+      device: 'd_node',
+      ask: (async (verb: string) => {
+        if (verb === 'start') throw new NodeRefused('there is no room for another box')
+        return verb === 'boxes' ? { boxes: [] } : {}
+      }) as NodeSession['ask'],
+      attach: async () => 'not here',
+    }
+    nodes.join({} as never, node)
+    await expect(
+      nodes.start({ task: 'shop/fix', person: null, harness: 'pi', route: 'anthropic' }),
+    ).rejects.toThrow('there is no room for another box')
+    expect(timed.map((one) => [one.ended, one.wrong])).toEqual([[true, []]])
+    expect(lines).toEqual([])
+  })
+})
+
 describe('a box’s start and reopen, carrying the server’s trace to its node', () => {
   const CARRIED = { trace: TRACE, baggage: 'sentry-trace_id=aaaa' }
   const LAUNCHED = { trace: `${'a'.repeat(32)}-${'c'.repeat(16)}-1` }
@@ -210,7 +283,9 @@ describe('a box’s start and reopen, carrying the server’s trace to its node'
     const node = nodeReading()
     nodes.join({} as never, node.session)
     await nodes.start(agent)
+    // Where its box is held first, which carries nothing: a start goes to it.
     expect(node.asked.map(({ verb, body }) => [verb, body.trace])).toEqual([
+      ['boxes', undefined],
       ['start', CARRIED],
       ['launch', LAUNCHED],
     ])

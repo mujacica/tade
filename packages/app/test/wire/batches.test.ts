@@ -35,7 +35,7 @@ afterEach(async () => {
   for (const one of opened.splice(0)) await one.close().catch(() => {})
 })
 
-async function world(how: { held?: boolean; run?: (home: string) => string } = {}) {
+async function world(how: { held?: boolean; run?: (home: string) => string; setup?: string } = {}) {
   const repo = mkrepo()
   // Held, the check waits for the test to let it finish: a batch that is going
   // for exactly as long as the test needs it to be.
@@ -47,7 +47,13 @@ async function world(how: { held?: boolean; run?: (home: string) => string } = {
       : 'test ! -e broken'
   repo.commit('the gate', { [CI_WORKFLOW]: ciWorkflow([{ id: 'tests', run }]) })
   const config = ConfigSchema.parse({
-    projects: { shop: { root: repo.root, checks: { full: 'batched' } } },
+    projects: {
+      shop: {
+        root: repo.root,
+        checks: { full: 'batched' },
+        ...(how.setup ? { prepare: { command: how.setup } } : {}),
+      },
+    },
   })
   writeFileSync(
     join(repo.home, 'config.yaml'),
@@ -154,6 +160,35 @@ describe('a batched project, from the window', () => {
     // A batch that starts is going by the time the look that started it returns.
     expect(w.batches.running('shop')).toBeNull()
     expect(await w.runs()).toHaveLength(1)
+  })
+
+  it('skips a batch whose setup needs a program this user lacks, says so once, and tries no more', async () => {
+    const w = await world({ setup: 'tade-no-such-pm install' })
+    const said = () =>
+      w
+        .at()
+        .transcript.entries.filter(
+          (one) => 'text' in one && one.text.startsWith('The full checks of shop are skipped here'),
+        ).length
+    await w.batches.beat()
+    w.later(BATCH_LOOK_MS + SETTLE_MS)
+    await w.batches.beat()
+    await until('the skip said', () => said() === 1)
+    expect(w.at().notice).toBe(
+      "The full checks of shop are skipped here: the batch tree's setup (tade-no-such-pm install) needs tade-no-such-pm, which is not on the PATH of the user Tade runs as. They run again once it is.",
+    )
+    // Commits come and time passes: nothing tried, nothing run, nothing said again.
+    for (const name of ['a', 'b']) {
+      w.repo.commit(`work of ${name}\n\nTade-Task: shop/${name}`, { [`${name}.txt`]: name })
+      await w.batches.beat()
+      w.later(BATCH_LOOK_MS + SETTLE_MS)
+      await w.batches.beat()
+      w.later(BATCH_LOOK_MS)
+      await w.batches.beat()
+    }
+    expect(w.batches.running('shop')).toBeNull()
+    expect(await w.runs()).toEqual([])
+    expect(said()).toBe(1)
   })
 
   it('runs a batch the machine slept through again, and once: a sleep is nobody’s red', async () => {

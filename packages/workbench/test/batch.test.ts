@@ -21,6 +21,7 @@ import {
   BATCH_BY,
   batchDir,
   coveredBy,
+  missingProgram,
   narrowingCommand,
   narrowRed,
   nodeWithoutTypeScript,
@@ -123,6 +124,44 @@ describe('a fresh batch tree', () => {
     if (!('runs' in full)) throw new Error(full.problem)
     expect(full.runs.map((run) => [run.check, run.state])).toEqual([['tests', 'passed']])
     expect(existsSync(join(batchDir(repo.home, 'shop'), '.git', 'hooks', 'pre-commit'))).toBe(false)
+  })
+})
+
+// ipax's server user had no pnpm, and every batch failed its setup with
+// `sh: pnpm: not found`: a program the setup needs and this user lacks is
+// named, and the batch is a skip rather than a failure to run again.
+describe('a batch whose setup needs a program this user does not have', () => {
+  it('is not run, and names the program', async () => {
+    const { repo, config, at } = project()
+    const lacking = ConfigSchema.parse({
+      projects: {
+        shop: { ...config.projects.shop, prepare: { command: 'tade-no-such-pm install' } },
+      },
+    })
+    const batch = await runBatch({
+      ...at,
+      config: lacking,
+      userHome: repo.home,
+      commit: repo.head(),
+    })
+    expect(batch).toEqual({
+      problem:
+        "the batch tree's setup (tade-no-such-pm install) needs tade-no-such-pm, which is not on the PATH of the user Tade runs as",
+      missing: 'tade-no-such-pm',
+    })
+  })
+
+  it('reads only a plain name in front, past assignments, and on the PATH it is given', () => {
+    const bin = tmp('tade-missing-bin-')
+    writeFileSync(join(bin, 'pnpm'), '#!/bin/sh\n', { mode: 0o755 })
+    expect(missingProgram('pnpm install --frozen-lockfile', bin)).toBeNull()
+    expect(missingProgram('CI=1 pnpm install', bin)).toBeNull()
+    expect(missingProgram('pnpm install', `/nowhere${delimiter}`)).toBe('pnpm')
+    expect(missingProgram('CI=1 bun install', bin)).toBe('bun')
+    // What a shell runs itself, a path, or anything expanded is run as before.
+    for (const command of ['cd x && pnpm i', './setup.sh', '"$PM" install', '']) {
+      expect(missingProgram(command, '/nowhere')).toBeNull()
+    }
   })
 })
 

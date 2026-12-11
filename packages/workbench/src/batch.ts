@@ -89,7 +89,7 @@ export function batchDir(home: string, project: string): string {
 }
 
 /** A tree at a commit, prepared, or why it is not. */
-export type BatchTree = { dir: string } | { problem: string }
+export type BatchTree = { dir: string } | { problem: string; missing?: string }
 
 /**
  * The batch tree at `commit`, prepared: cloned the first time, checked out at
@@ -248,11 +248,55 @@ export async function withPathsOf(
   }
 }
 
+/** What a shell runs itself, which no PATH holds: a command that starts with one is not read. */
+const SHELL_OWN = new Set([
+  '.',
+  ':',
+  '[',
+  'cd',
+  'command',
+  'eval',
+  'exec',
+  'export',
+  'set',
+  'source',
+  'test',
+  'true',
+  'false',
+  'umask',
+  'ulimit',
+  'if',
+  'for',
+  'while',
+  'case',
+  'echo',
+  'printf',
+  'unset',
+  'type',
+  'hash',
+])
+
+/**
+ * The program `command` starts with, where no folder on `path` holds it; null
+ * where one does, or the command does not start with a plain name to look for
+ * — a path, a shell word, anything quoted or expanded — which is run as
+ * before rather than guessed at. Assignments in front of it are stepped over.
+ */
+export function missingProgram(command: string, path = process.env.PATH ?? ''): string | null {
+  const words = command.trim().split(/\s+/)
+  let word = words.shift()
+  while (word !== undefined && /^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) word = words.shift()
+  if (word === undefined || !/^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(word) || SHELL_OWN.has(word))
+    return null
+  const dirs = path.split(':').filter((dir) => dir !== '')
+  return dirs.some((dir) => existsSync(join(dir, word))) ? null : word
+}
+
 /** Run the project's setup in the batch tree where its inputs changed. Null when it is ready. */
 export async function prepared(
   opts: { config: Config; project: string; root: string; commit: string },
   dir: string,
-): Promise<{ problem: string } | null> {
+): Promise<{ problem: string; missing?: string } | null> {
   const reading = readingOf(
     await sourcesIn(dir, opts.root),
     opts.config.projects[opts.project]?.prepare,
@@ -282,6 +326,15 @@ export async function prepared(
   // would make the hook a check here only on the batches that ran it. Which
   // hook this tree holds is the run's own to say (`treeOfPaths`), so it is put
   // back as it was.
+  // A program the setup needs and this user does not have is a skip, said
+  // with what it lacks: run, it fails as `sh: pnpm: not found` on every batch.
+  const missing = missingProgram(reading.setup.command)
+  if (missing !== null) {
+    return {
+      problem: `the batch tree's setup (${reading.setup.command}) needs ${missing}, which is not on the PATH of the user Tade runs as`,
+      missing,
+    }
+  }
   const hook = installedHook(dir)
   const hookWas = existsSync(hook) ? await readFile(hook) : null
   const ran = await runProgram('sh', ['-c', reading.setup.command], {
@@ -299,8 +352,13 @@ export async function prepared(
   return null
 }
 
-/** What a batch came to: its runs, or why it could not run. */
-export type Batch = { runs: CheckLog[] } | { problem: string; busy?: boolean }
+/**
+ * What a batch came to: its runs, or why it could not run — `busy` where
+ * somebody's run had the tree, and `missing` naming the program its setup
+ * needs that this machine's PATH does not have, so it is a skip rather than a
+ * failure to try again every batch.
+ */
+export type Batch = { runs: CheckLog[] } | { problem: string; busy?: boolean; missing?: string }
 
 // A Node that cannot run TypeScript, for a project that runs its `.ts` on Node
 // itself. Debian's and Ubuntu's `nodejs` package is built without it (22.22.1

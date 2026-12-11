@@ -195,6 +195,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         // Asked by the queue on every look, so the handed-over queue a switch
         // brings waits for a node rather than throwing at the first (TADE-16).
         nowhere: () => server.nodes.nowhere(),
+        holds: (task) => server.nodes.holds(task),
         reopen: (agent) =>
           server.nodes.reopen({
             task: agent.task,

@@ -20,6 +20,15 @@ import { NODE_OPEN_MS } from './client.ts'
 // Code's `--resume`, pi's session), so there is one verb for a harness put on
 // a lane, and the opening is what says whether it is told anything.
 
+/**
+ * What a node answered when it would not do what it was asked: its own words,
+ * as it said them. A refusal, not the server's trouble — the node reports its
+ * own — so it is said where the asking goes on, and never reported again.
+ */
+export class NodeRefused extends Error {
+  override readonly name = 'NodeRefused'
+}
+
 export const NODE_VERBS = [
   'start',
   'stop',

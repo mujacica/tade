@@ -85,15 +85,20 @@ describe('a node, on boxes that contain nothing', () => {
         for: 'u_amir',
         detail: { provider: 'anthropic', harness: 'claude-code' },
       })
-      await expect(
-        node.start({
-          id: 'box-1',
-          task: 'tade/x',
-          person: null,
-          harness: 'claude-code',
-          route: { kind: 'anthropic' },
-        }),
-      ).rejects.toThrow(/already a box/)
+      // Started again as it was: the same box, adopted, never refused for its name.
+      const again = {
+        id: 'box-1',
+        task: 'tade/node-test',
+        person: 'u_amir',
+        harness: 'claude-code',
+        route: { kind: 'anthropic' },
+      } as const
+      expect(await node.start(again)).toBe(box)
+      expect(await node.read(['warning'])).toEqual([])
+      // For somebody else: not theirs to work in, so cleared, made again, and said.
+      expect(await node.start({ ...again, person: null })).not.toBe(box)
+      const [said] = await node.read(['warning'])
+      expect(said?.detail.message).toMatch(/was made for somebody else, so it was cleared/)
       await node.stop('box-1')
       await node.stop('box-1')
       expect(await node.provider.list()).toEqual([])

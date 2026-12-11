@@ -15,6 +15,7 @@ import {
   type CoveredCommit,
   checksAt,
   coveredBy,
+  missingProgram,
   type Narrowed,
   narrowingCommand,
   narrowRed,
@@ -63,6 +64,8 @@ export class Batches {
   private readonly tried = new Map<string, { head: string; at: number }>()
   /** What was last said about a batch that could not run, so it is said once. */
   private readonly said = new Map<string, string>()
+  /** The program each project's batch setup needs and this user lacks: no batch is tried until it is there. */
+  private readonly missing = new Map<string, string>()
   private looking = false
   private lookedAt = Number.NEGATIVE_INFINITY
 
@@ -95,10 +98,15 @@ export class Batches {
   }
 
   /** Say what is wrong with a project's batches on screen, once for each reason. */
-  private sayOnce(project: string, problem: string): void {
+  private sayOnce(project: string, problem: string, skipped = false): void {
     if (this.said.get(project) === problem) return
     this.said.set(project, problem)
-    notify(this.wire, `The full checks of ${project} could not run as a batch: ${problem}`)
+    notify(
+      this.wire,
+      skipped
+        ? `The full checks of ${project} are skipped here: ${problem}. They run again once it is.`
+        : `The full checks of ${project} could not run as a batch: ${problem}`,
+    )
     this.wire.draw()
   }
 
@@ -112,6 +120,12 @@ export class Batches {
     const configured = config.projects[project]
     if (!configured) return
     if (workspaceFor(config, project) !== 'checkout') return
+    // A setup this user cannot run is skipped, not tried again each batch, until its program is there.
+    const lacking = this.missing.get(project)
+    if (lacking !== undefined) {
+      if (missingProgram(lacking) !== null) return
+      this.missing.delete(project)
+    }
     const root = expandHome(configured.root)
     const now = this.wire.now()
     const said = await git(root, ['rev-parse', 'HEAD'], 10_000)
@@ -159,6 +173,11 @@ export class Batches {
     const batch = await runBatch({ config, home, userHome: homedir(), project, root, commit: head })
     if ('problem' in batch) {
       this.tried.set(project, { head, at: this.wire.now() })
+      if (batch.missing) {
+        this.missing.set(project, batch.missing)
+        this.sayOnce(project, batch.problem, true)
+        return false
+      }
       // Busy is the ordinary case — somebody's run has the machine — and the
       // next look tries again. Anything else is said, once per reason.
       if (!batch.busy) this.sayOnce(project, batch.problem)

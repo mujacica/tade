@@ -2230,6 +2230,8 @@ export class Workbench {
    * is for at least once.
    */
   private async hasConversation(task: string, cwd: string): Promise<boolean> {
+    // An agent in a box keeps its conversation in its box, not on this machine.
+    if (this.boxed) return (await this.boxed.holds?.(task)) ?? false
     const harness = await this.harnessOf(task)
     const account = await this.accountOf(task, harness, cwd)
     return (await this.keptOn(task, cwd, harness, account)) !== null

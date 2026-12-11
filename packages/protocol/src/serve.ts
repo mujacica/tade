@@ -42,6 +42,7 @@ import {
   NODE_ANSWERS,
   NODE_ASK_MS,
   type NodeAnswer,
+  NodeRefused,
   type NodeVerb,
   type ToolCall,
 } from './node.ts'
@@ -965,7 +966,7 @@ class Peer {
     if (!one) return
     this.asking.delete(frame.id)
     if (!frame.ok) {
-      one.reject(new Error(frame.why ?? `the node would not ${one.verb}`))
+      one.reject(new NodeRefused(frame.why ?? `the node would not ${one.verb}`))
       return
     }
     const read = NODE_ANSWERS[one.verb].safeParse(frame.body)

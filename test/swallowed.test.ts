@@ -354,6 +354,7 @@ const ALLOWED: Record<string, number> = {
   'packages/server/src/desk.ts': 1,
   'packages/server/src/desk/desk.js': 2,
   'packages/server/src/link.ts': 1,
+  'packages/server/src/nodes.ts': 1,
   'packages/status/src/adoption.ts': 5,
   'packages/status/src/forges.ts': 2,
   'packages/status/src/forked.ts': 3,

@@ -113,6 +113,12 @@ export interface BoxedAgents {
     model?: string
     told?: BoxedStart['told']
   }): Promise<{ node: string; box: string; lane: string }>
+  /**
+   * Whether something holds a task's box, and so the conversation it keeps:
+   * what decides that work started again — after a server restarted — is
+   * come back to (`reopen`) rather than told its instruction a second time.
+   */
+  holds?(task: string): Promise<boolean>
   /** Words said to a task's agent, into its turn. */
   steer?(task: string, message: string): Promise<void>
   /** What a task's agent has up in its lane, answered by the options picked, as `by`'s. */

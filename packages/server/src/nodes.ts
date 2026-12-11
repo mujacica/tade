@@ -9,6 +9,7 @@ import {
   type LaneDoing,
   type Launch,
   type NodeAnswer,
+  NodeRefused,
   ROUTE_KINDS,
   type RouteKind,
   RUN_MOST_MS,
@@ -131,6 +132,8 @@ export interface NodesOptions {
 
 export class Nodes implements Lanes {
   private readonly held = new Map<string, NodeSession>()
+  /** Each task's start under way, which the next start of it waits for (`start`). */
+  private readonly startsOf = new Map<string, Promise<unknown>>()
   private readonly append: NodesOptions['append']
   private readonly report: Reporter
   /**
@@ -278,22 +281,39 @@ export class Nodes implements Lanes {
       op: 'sandbox.create',
       attributes: { 'app.harness': agent.harness, 'app.route.kind': agent.route },
     })
+    // One start a task at a time: a node adopts the box a start finds, so a
+    // second start while the first is launching would launch its agent twice.
+    // After the first, the second finds its agent working and takes it up.
+    // How the first ended is its own caller's, who was told: here it is only waited for.
+    const before = this.startsOf.get(agent.task) ?? Promise.resolve()
+    const mine = before.catch(() => {}).then(() => this.starting(agent, node, span))
+    this.startsOf.set(agent.task, mine)
     try {
-      return await this.starting(agent, node, span)
+      return await mine
     } catch (cause) {
-      span.wrong(cause)
+      // A node's refusal is said where the start goes on, in its words, and
+      // the node reports its own trouble: reported here too, it was TADE-17.
+      if (!(cause instanceof NodeRefused)) span.wrong(cause)
       throw cause
     } finally {
+      if (this.startsOf.get(agent.task) === mine) this.startsOf.delete(agent.task)
       span.end()
     }
   }
 
   private async starting(
     agent: AgentStart,
-    node: NodeSession,
+    first: NodeSession,
     span: Span,
   ): Promise<{ node: string; box: string; lane: string }> {
     const box = boxFor(agent.task)
+    // Its box where a node holds it already — a server that restarted starts
+    // again what it knew was running, and its node found that box — so it is
+    // started there, where its work is, and never beside it on another node.
+    const there = await this.holdingBox(agent.task)
+    const still = there ? await this.stillWorking(there, agent) : null
+    if (still) return still
+    const node = there?.node ?? first
     const start: BoxStart = {
       box,
       task: agent.task,
@@ -330,6 +350,8 @@ export class Nodes implements Lanes {
       })
       return { node: node.device, box, lane }
     } catch (cause) {
+      // A box that was there before this start holds work of its own, and is left holding it.
+      if (there) throw cause
       await node.ask('stop', { box }).catch((left: Error) => {
         ;(cause as Error).message += ` (and its box could not be stopped: ${left.message})`
       })
@@ -374,7 +396,7 @@ export class Nodes implements Lanes {
     try {
       return await this.reopening(agent, span)
     } catch (cause) {
-      span.wrong(cause)
+      if (!(cause instanceof NodeRefused)) span.wrong(cause)
       throw cause
     } finally {
       span.end()
@@ -390,6 +412,8 @@ export class Nodes implements Lanes {
       throw new Error(
         `no node holds ${agent.task}'s box, and its conversation went with it: start it with what it is to do`,
       )
+    const still = await this.stillWorking(found, agent)
+    if (still) return still
     const { node, held } = found
     const extras = agent.told ? packExtras(await agent.told(held.workdir ?? null)) : null
     const box = held.box
@@ -411,6 +435,35 @@ export class Nodes implements Lanes {
       detail: { node: node.device, box, lane },
     })
     return { node: node.device, box, lane }
+  }
+
+  /**
+   * A task's agent still working in the box a node holds, taken up as it is
+   * rather than launched a second time — which the node refuses, and which a
+   * start would answer by stopping the box and the work in it — and
+   * `box_reopened` written, since it was come back to. Null where it is not
+   * working, for a launch.
+   */
+  private async stillWorking(
+    found: { node: NodeSession; held: BoxHeld },
+    agent: { task: string; person?: string | null },
+  ): Promise<{ node: string; box: string; lane: string } | null> {
+    const lane = agentLane(agent.task)
+    if (!found.held.lanes.some((one) => one.lane === lane && one.alive)) return null
+    const { node, held } = found
+    await this.append({
+      type: 'box_reopened',
+      task: agent.task,
+      actor: 'system',
+      ...(agent.person ? { for: agent.person } : {}),
+      detail: { node: node.device, box: held.box, lane },
+    })
+    return { node: node.device, box: held.box, lane }
+  }
+
+  /** Whether a node holds a task's box, and so its conversation. */
+  async holds(task: string): Promise<boolean> {
+    return (await this.holdingBox(task)) !== null
   }
 
   /**
