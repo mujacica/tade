@@ -360,6 +360,13 @@ export class LinkServer {
   private readonly pendingCodes = new Map<string, Pending>()
   private readonly approved = new Map<string, { device: string; user: string; until: number }>()
   /**
+   * Codes claimed and not yet decided, by the digest their device polls with,
+   * each until it lapses. Claiming takes a code out before the passkey is looked
+   * at, and enrolling writes to disk before `approved` has it: a poll in between
+   * is still waiting, never told its code is gone while the approval goes through.
+   */
+  private readonly deciding = new Map<string, number>()
+  /**
    * Each device's outstanding nonces, by nonce, each good until it is used or lapses. More than
    * one, because one device is often more than one client at once — a local window, and a
    * `tade server say` in a terminal beside it — and with one each, the second to ask took the
@@ -471,20 +478,29 @@ export class LinkServer {
     const one = this.pendingCodes.get(code)
     this.pendingCodes.delete(code)
     if (!one || this.clock() >= one.until) return null
+    this.deciding.set(one.polls, one.until)
     return {
       fingerprint: one.fingerprint,
       finish: async (yes) => {
-        if (!yes) {
-          this.backend.noted?.({
-            type: 'refused',
-            device: null,
-            why: 'a link code was not approved',
-          })
-          return null
+        try {
+          return await this.decide(one, yes)
+        } finally {
+          this.deciding.delete(one.polls)
         }
-        return this.enrol(one.user, one.ask, one.polls)
       },
     }
+  }
+
+  private async decide(one: Pending, yes: boolean): Promise<Device | null> {
+    if (!yes) {
+      this.backend.noted?.({
+        type: 'refused',
+        device: null,
+        why: 'a link code was not approved',
+      })
+      return null
+    }
+    return this.enrol(one.user, one.ask, one.polls)
   }
 
   /** A device enrolled directly: a browser that proved a passkey, or a test. */
@@ -596,6 +612,8 @@ export class LinkServer {
       return send(res, 400, { why: 'a browser signs in with a passkey at the desk' })
     for (const [code, one] of this.pendingCodes)
       if (this.clock() >= one.until) this.pendingCodes.delete(code)
+    for (const [polls, until] of this.deciding)
+      if (this.clock() >= until) this.deciding.delete(polls)
     if (this.pendingCodes.size >= 32) return send(res, 429, { why: 'too many codes waiting' })
     let code = userCode()
     while (this.pendingCodes.has(code)) code = userCode()
@@ -637,6 +655,9 @@ export class LinkServer {
     for (const one of this.pendingCodes.values())
       if (sameDigest(one.polls, polls) && this.clock() < one.until)
         return send(res, 428, { why: 'authorization_pending' })
+    const deciding = this.deciding.get(polls)
+    if (deciding !== undefined && this.clock() < deciding)
+      return send(res, 428, { why: 'authorization_pending' })
     send(res, 410, { why: 'expired_or_refused' })
   }
 

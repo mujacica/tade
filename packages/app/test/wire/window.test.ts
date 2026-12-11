@@ -4,6 +4,7 @@ import { ConfigSchema } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { ON_THIS_MACHINE } from '../../src/faces.ts'
 import { acknowledge, FLASH_MS } from '../../src/flash.ts'
 import { type AppState, initialState, ORCHESTRATOR_TAB, withTranscript } from '../../src/model.ts'
 import { fromThinker, type ThinkerEvent } from '../../src/transcript.ts'
@@ -309,6 +310,8 @@ describe('how the window says a moment', () => {
       opts: { config: ConfigSchema.parse({}), home: '/tmp/tade-home' },
       state: initialState(),
       now: () => now.at,
+      // The machine's own window: a real Wiring always has its face.
+      face: ON_THIS_MACHINE,
     } as unknown as Wiring
     return new Window(wire, { setTitle: () => {}, stop: async () => {}, news: () => {} })
   }
@@ -420,6 +423,7 @@ describe('the frame the window owes', () => {
         return state.now
       },
       now: () => now.at,
+      face: ON_THIS_MACHINE,
     } as unknown as Wiring
     return new Window(wire, { setTitle: () => {}, stop: async () => {}, news: () => {} })
   }

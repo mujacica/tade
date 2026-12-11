@@ -160,9 +160,12 @@ export class Queue implements Subject {
   /** Starts a person asked for that went past `max_parallel`, and the line that says so. */
   private readonly pastSaid = new Map<string, string>()
   /**
-   * Queued work taking over the waits of a task being removed, which passes
-   * leave alone until it has: one in between would hold each on a task that
-   * had gone, and say so, about a wait a moment from being handed on.
+   * Queued work a change is being written about, which passes leave alone
+   * until it has: work taking over the waits of a task being removed — one in
+   * between would hold each on a task that had gone, and say so, about a wait a
+   * moment from being handed on — and parked work being started, whose park is
+   * lifted a moment before its start is written: one in between started it by
+   * its own rule, as nobody's start, before the person's was in the journal.
    */
   private readonly handing = new Set<string>()
   /** Tasks whose rule was met and is being written down, so it is written once. */
@@ -526,20 +529,37 @@ export class Queue implements Subject {
         const pickedUp =
           change === 'start' &&
           (this.wire.live?.queued ?? []).some((one) => one.task === req.task && one.parked)
+        // A start is written as two lines, the park lifted and then the start
+        // (`pickUpToStart`), so the work is left alone across both, as a
+        // removal's waits are while they are handed on (`handOn`). A pass
+        // already under way is not waited for: its look began before the park
+        // was lifted, so it reads the work as parked and starts none of it
+        // (`queueStateOf`), and a person's start is never held behind it.
+        const holding = change === 'start' && req.task ? [req.task] : []
+        for (const one of holding) this.handing.add(one)
         const since = this.starts
-        const written = await this.wire.opts.client.changeQueued({
-          ...(req.task ? { task: req.task } : {}),
-          ...(req.project ? { project: req.project } : {}),
-          ...(change === 'order' ? { order } : {}),
-          ...(change === 'after' ? { after: req.after ?? [], replace: req.replace === true } : {}),
-          ...(change === 'retell' && req.prompt !== undefined ? { prompt: req.prompt } : {}),
-          ...(change === 'retell' && req.touches ? { touches: req.touches } : {}),
-          ...(change === 'start' && req.said ? { said: req.said } : {}),
-          change,
-          by: req.by ?? 'orchestrator',
-          // `you` here is a press in this window: the CLI says itself.
-          ...(req.by === 'you' ? { door: 'window' as const } : {}),
-        })
+        let written: Awaited<ReturnType<typeof this.wire.opts.client.changeQueued>>
+        try {
+          written = await this.wire.opts.client.changeQueued({
+            ...(req.task ? { task: req.task } : {}),
+            ...(req.project ? { project: req.project } : {}),
+            ...(change === 'order' ? { order } : {}),
+            ...(change === 'after'
+              ? { after: req.after ?? [], replace: req.replace === true }
+              : {}),
+            ...(change === 'retell' && req.prompt !== undefined ? { prompt: req.prompt } : {}),
+            ...(change === 'retell' && req.touches ? { touches: req.touches } : {}),
+            ...(change === 'start' && req.said ? { said: req.said } : {}),
+            change,
+            by: req.by ?? 'orchestrator',
+            // `you` here is a press in this window: the CLI says itself.
+            ...(req.by === 'you' ? { door: 'window' as const } : {}),
+          })
+          // Left alone until a look begun after both lines has landed.
+          if (holding.length > 0) await this.wire.live?.refresh()
+        } finally {
+          for (const one of holding) this.handing.delete(one)
+        }
         // Answered with where things stand once the queue has looked again,
         // never with what the change meant to do: the piece it was about, the
         // pieces of an order, or a whole queue let go again. A whole queue

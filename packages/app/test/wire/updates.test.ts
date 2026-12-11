@@ -193,7 +193,10 @@ describe('running an update', () => {
     lookWith({ programs: [program('gh', { title: 'GitHub CLI', behind: true }), program('tmux')] })
 
   it('types the exact command into the updates terminal and says what it updated', async () => {
-    const one = world({ asking: true, looks: [behind(), lookWith({ programs: [program('gh')] })] })
+    // Read three times: the check that found it behind, the machine again as the
+    // run starts (how each is installed, never a kept answer's), and the check after.
+    const after = lookWith({ programs: [program('gh', { title: 'GitHub CLI' }), program('tmux')] })
+    const one = world({ asking: true, looks: [behind(), behind(), after] })
     await one.subject.tools().read(true)
     await one.subject.run([
       { about: 'gh', title: 'GitHub CLI', command: 'brew upgrade gh', from: '1.0.0', to: '1.1.0' },
@@ -205,7 +208,7 @@ describe('running an update', () => {
     // Said in the conversation, told to the orchestrator, and asked again after.
     expect(one.at().notice).toBe('Updated GitHub CLI to 1.1.0.')
     expect(one.told).toEqual(['Updated GitHub CLI to 1.1.0.'])
-    expect(one.reads).toEqual([true, true])
+    expect(one.reads).toEqual([true, false, true])
     expect(one.subject.facts()).toEqual({})
   })
 

@@ -2,6 +2,8 @@ import { expect, it } from 'vitest'
 import { proofOf } from '../src/client.ts'
 import { clientConformance, makeLinkClient, serverConformance } from '../src/conformance.ts'
 import { sessionProof } from '../src/frames.ts'
+import { makeDeviceKey } from '../src/keys.ts'
+import { askToLink, pollOnce } from '../src/linking.ts'
 import { SCRIPTED_LANE, SCRIPTED_PROVED, ScriptedServer, scriptedAnswer } from '../src/scripted.ts'
 
 // The scripted server passes the server suite — which is how the suite is
@@ -135,4 +137,31 @@ it('signs the words the frames say a session proof is', () => {
   expect(proofOf('https://a.example', 'd1', 'n1')).toBe(
     sessionProof('https://a.example', 'd1', 'n1'),
   )
+})
+
+// A code is claimed before the passkey is looked at, and the device is enrolled
+// only after — a write to disk on a real server. A device polling in between was
+// told its code was gone, and `tade server link` gave up on an approval that went
+// through (server.test.ts, red on ubuntu). Whatever is being decided is still
+// waiting; only the decision ends it.
+it('tells a device polling while its code is being decided to keep waiting', async () => {
+  const server = new ScriptedServer()
+  await server.start()
+  try {
+    const ask = () =>
+      askToLink({ url: server.url, key: makeDeviceKey().publicKey, label: 'x', kind: 'local' })
+    const yes = await ask()
+    const approving = server.link.claim(yes.user_code)
+    expect(await pollOnce(server.url, yes.device_code)).toEqual({ waiting: true })
+    await approving?.finish(true)
+    expect(await pollOnce(server.url, yes.device_code)).toMatchObject({ linked: { user: 'u_1' } })
+
+    const no = await ask()
+    const refusing = server.link.claim(no.user_code)
+    expect(await pollOnce(server.url, no.device_code)).toEqual({ waiting: true })
+    await refusing?.finish(false)
+    expect(await pollOnce(server.url, no.device_code)).toEqual({ ended: 'expired_or_refused' })
+  } finally {
+    await server.stop()
+  }
 })
