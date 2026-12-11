@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { createRequire, stripTypeScriptTypes } from 'node:module'
 import { join } from 'node:path'
 import type { EventInput, InLanePicks, LaneId, TadeEvent } from '@tade/core'
@@ -144,6 +144,8 @@ export interface NodeOptions {
   makeIndex?: () => JournalIndex
   /** Where a box's relay listens inside it. */
   relayPort?: number
+  /** How long a box is given to answer before it is started again (`answers`); `ANSWER_MS` unless a test says. */
+  answerMs?: number
   /** Where the node says what went wrong that it could not write down. */
   trouble?: (message: string) => void
   /** How each harness runs in a box, by name; `BOXED_HARNESSES` unless a test hands in its own. */
@@ -326,6 +328,13 @@ interface Started {
 
 const startedFile = (home: string, box: string) => join(home, 'started', `${shortFor(box)}.json`)
 
+/**
+ * How long a box is given to run `true` before it is taken as not answering
+ * (`answers`) and started again. A box that answers does so in well under a
+ * second, gVisor's included; one that has not in ten is wedged.
+ */
+export const ANSWER_MS = 10_000
+
 /** A box started here, or started by a node before this one and taken back. */
 interface Held {
   box: Sandbox
@@ -465,12 +474,29 @@ export class NodeAgent {
       )
       return
     }
+    const unstartable = new Map<string, { box: Sandbox; tried: string }>()
     for (const info of listed) {
       const box = await this.provider.reopen(info.id).catch((cause: Error) => {
         this.say(`${info.id} could not be found again: ${cause.message}`)
         return null
       })
       if (!box) continue
+      const kept = await this.kept(info.id)
+      // Brought back to work before anything is asked of it: a box stopped —
+      // a reboot, a crash — is started, and one that does not answer is
+      // started again. One that cannot be is made again below from what its
+      // task keeps here, where something was kept of what it was started for;
+      // otherwise its task's next start makes it again (`adopting`).
+      const why = await this.answers(box)
+      const tried = why ? await this.restarted(box, why) : null
+      if (tried !== null) {
+        if (kept) {
+          unstartable.set(info.id, { box, tried })
+          continue
+        }
+        this.found.set(info.id, { box, lanes: this.lanesOf(box) })
+        continue
+      }
       const lanes = this.lanesOf(box)
       const adopted = await lanes.adopt({}).catch((cause: Error) => {
         this.say(`${info.id}: its lanes could not be found again: ${cause.message}`)
@@ -486,9 +512,191 @@ export class NodeAgent {
           }),
         )
       }
-      const kept = await this.kept(info.id)
-      if (kept && (await this.takeBack(box, lanes, kept))) continue
+      if (kept && (await this.takeBack(box, lanes, kept))) {
+        // Started again, its relay went with what ran in it.
+        if (why) await this.relay(box, kept.port).catch((cause: Error) => this.say(cause.message))
+        continue
+      }
       this.found.set(info.id, { box, lanes })
+    }
+    // What a node before this one kept of a box the provider no longer has,
+    // or has but cannot start: made again from its task's folders here.
+    for (const kept of await this.allKept()) {
+      const id = kept.start.id
+      if (this.boxes.has(id) || this.found.has(id)) continue
+      const broken = unstartable.get(id)
+      if (!broken && listed.some((info) => info.id === id)) continue
+      const tried = broken?.tried ?? 'was gone'
+      await this.remake(kept.start, kept.port, broken?.box ?? null).catch((cause: Error) =>
+        this.say(
+          `${id} ${tried}, and making it again from what its task keeps here failed: ${cause.message}`,
+        ),
+      )
+    }
+  }
+
+  /** Everything kept of the boxes started here (`keep`); one that cannot be read is said and passed. */
+  private async allKept(): Promise<Started[]> {
+    let names: string[]
+    try {
+      names = await readdir(join(this.opts.home, 'started'))
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return []
+      throw cause
+    }
+    const all: Started[] = []
+    for (const name of names) {
+      if (!name.endsWith('.json')) continue
+      try {
+        all.push(JSON.parse(await readFile(join(this.opts.home, 'started', name), 'utf8')))
+      } catch (cause) {
+        this.say(`what was kept in started/${name} could not be read: ${(cause as Error).message}`)
+      }
+    }
+    return all
+  }
+
+  /**
+   * Null where a box runs a program now; otherwise why not, in words that
+   * follow its id — `was stopped`, `did not answer in 10s`. Asked of a box
+   * before anything is started in it, so a box a reboot stopped, or one that
+   * hangs, is brought back rather than refusing its task's work.
+   */
+  private async answers(box: Sandbox): Promise<string | null> {
+    if (box.info.state !== 'running') return `was ${box.info.state}`
+    const ms = this.opts.answerMs ?? ANSWER_MS
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<string>((resolve) => {
+      timer = setTimeout(() => resolve(`did not answer in ${ms / 1000}s`), ms)
+    })
+    const asked = box.exec(['true'], { cwd: '/', timeoutMs: ms }).then(
+      (ran) =>
+        ran.code === 0
+          ? null
+          : `could not run a program (${ran.timedOut ? 'it ran out of time' : `it ended ${ran.code}`}${ran.stderr.trim() ? `: ${ran.stderr.trim().split('\n').at(-1)}` : ''})`,
+      (cause: Error) => `could not run a program: ${cause.message}`,
+    )
+    try {
+      return await Promise.race([asked, late])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  /**
+   * A box that did not answer (`why`) started again where it is
+   * (`Sandbox.restart`) and asked again: null where it answers now, otherwise
+   * what was tried and why it failed, in words that follow its id.
+   */
+  private async restarted(box: Sandbox, why: string): Promise<string | null> {
+    const { restart, why: whyNot } = this.provider.capabilities
+    if (!restart)
+      return `${why}, and ${this.provider.name} cannot start a box again: ${whyNot.restart ?? 'it declares it cannot'}`
+    try {
+      await box.restart()
+    } catch (cause) {
+      return `${why}, and starting it again failed: ${(cause as Error).message}`
+    }
+    const still = await this.answers(box)
+    return still ? `${why}, and once started again it ${still}` : null
+  }
+
+  /**
+   * A box held here made to work before it is used: started again where it
+   * does not answer, its relay with it, and made again from what its task
+   * keeps where it cannot be started. Its lanes ended with what ran in it.
+   * Throws one sentence naming the box, what was tried and why it failed —
+   * said once, where its task's start reads it.
+   */
+  private async recovered(held: Held): Promise<Sandbox> {
+    const id = held.start.id
+    const why = await this.answers(held.box)
+    if (why === null) return held.box
+    const tried = await this.restarted(held.box, why)
+    if (tried === null) {
+      await this.lanesEnded(id, `its box ${id} ${why}, and was started again`)
+      try {
+        await this.relay(held.box, held.port)
+        return held.box
+      } catch (cause) {
+        return this.remadeOrSaid(
+          held.start,
+          held.port,
+          held.box,
+          `${why}; started again, its relay failed: ${(cause as Error).message}`,
+        )
+      }
+    }
+    return this.remadeOrSaid(held.start, held.port, held.box, tried)
+  }
+
+  /** `remake`, and where that fails too, one sentence said and thrown. */
+  private async remadeOrSaid(
+    spec: BoxStart,
+    port: number,
+    was: Sandbox | null,
+    tried: string,
+  ): Promise<Sandbox> {
+    try {
+      return await this.remake(spec, port, was)
+    } catch (cause) {
+      const said = `${spec.id} ${tried}, and making it again from what its task keeps here failed: ${(cause as Error).message}`
+      this.say(said)
+      throw new Error(said)
+    }
+  }
+
+  /**
+   * A box made again for `spec` from what its task keeps on this node — its
+   * checkout, its agents' supervision and conversations, its lanes' folder —
+   * after the one it had was gone or could not be started. The new box is
+   * shown the same folders, so no committed or uncommitted work and no
+   * conversation is lost; only what was inside the old box itself is (a task
+   * with no repository works in the box's own workdir). `was`, the old box,
+   * is taken down first and nothing else is. Throws where it cannot be,
+   * having taken down only the box it made.
+   */
+  private async remake(spec: BoxStart, port: number, was: Sandbox | null): Promise<Sandbox> {
+    const harness = boxedHarness(spec.harness, spec.route.kind, this.opts.harnesses)
+    if (!existsSync(supervisionFolder(this.opts.home, spec.id)))
+      throw new Error('its agents’ supervision folder is not here any more')
+    const checkout = spec.repo ? checkoutFolder(this.opts.home, spec.id) : null
+    if (checkout && !existsSync(checkout)) throw new Error('its checkout is not here any more')
+    const old = this.boxes.get(spec.id)
+    await this.lanesEnded(spec.id, `its box ${spec.id} was made again`)
+    if (was) await was.destroy()
+    this.found.delete(spec.id)
+    const socket = egressSocket(this.opts.home, spec.id)
+    await mkdir(egressFolder(this.opts.home, spec.id), { recursive: true, mode: 0o700 })
+    const lanesFolder = this.lanesFolder(spec.id)
+    await mkdir(lanesFolder, { recursive: true, mode: 0o700 })
+    const carried = carriedFolder(this.opts.home, spec.id)
+    await mkdir(carried, { recursive: true, mode: 0o700 })
+    if (!old) {
+      await this.proxy.close(socket)
+      await this.proxy.open(this.egressFor(socket, spec))
+    }
+    const supervision =
+      old?.supervision ?? Supervision.reopen(this.supervisionFor(spec, harness, port))
+    return this.boxIn(spec, { socket, port, supervision, lanesFolder, carried, checkout })
+  }
+
+  /** Every lane of a box ended where what ran in it has (`why`): its run's end written, its server told. */
+  private async lanesEnded(id: string, why: string): Promise<void> {
+    const held = this.boxes.get(id)
+    for (const [name, lane] of [...this.lanes]) {
+      if (lane.box !== id) continue
+      const run = this.runs.get(name)
+      if (held && run)
+        await held.supervision
+          .gone(run, null)
+          .catch((cause: Error) =>
+            this.say(`${name}: its end could not be written down: ${cause.message}`),
+          )
+      lane.close(why)
+      this.lanes.delete(name)
+      this.runs.delete(name)
+      this.tell(name)
     }
   }
 
@@ -762,39 +970,11 @@ export class NodeAgent {
         const cloning = span.inside({ name: 'check out the repository', op: 'git.clone' })
         await checkOut(checkout, spec.repo).finally(() => cloning.end())
       }
-      const creating = span.inside({ name: 'create the sandbox', op: 'sandbox.provider' })
-      box = await this.provider
-        .create({
-          id: spec.id,
-          task: spec.task,
-          env: {
-            ...spec.env,
-            ...harness.env(spec.route),
-            ...boxEnv({ route: spec.route, git: spec.git, port }),
-          },
-          egress: { socket },
-          limits: spec.limits,
-          // Its supervision, carried in (`supervised.ts`), and the code its hooks run (`code.ts`).
-          shared: [
-            { path: supervision.folder, writable: true },
-            { path: lanesFolder, writable: true },
-            { path: carried },
-            // And the task's repository, where its agent works.
-            ...(checkout ? [{ path: checkout, writable: true }] : []),
-            ...boxCode(),
-          ],
-        })
-        .finally(() => creating.end())
-      await this.relay(box, port)
-      this.boxes.set(spec.id, {
-        box,
-        socket,
-        start: spec,
-        port,
-        supervision,
-        lanes: this.lanesOf(box),
-      })
-      await this.keep(spec.id)
+      box = await this.boxIn(
+        spec,
+        { socket, port, supervision, lanesFolder, carried, checkout },
+        span,
+      )
       return box
     } catch (cause) {
       // Whatever was begun is taken down; what failed is the error, and a
@@ -823,6 +1003,68 @@ export class NodeAgent {
   }
 
   /**
+   * A box made for `spec` on the folders the node keeps for it, its relay
+   * listening, and held: what making one and making one again share. One
+   * whose relay will not listen is taken down, and nothing else.
+   */
+  private async boxIn(
+    spec: BoxStart,
+    parts: {
+      socket: string
+      port: number
+      supervision: Supervision
+      lanesFolder: string
+      carried: string
+      checkout: string | null
+    },
+    span?: Span,
+  ): Promise<Sandbox> {
+    const { socket, port, supervision, lanesFolder, carried, checkout } = parts
+    const harness = boxedHarness(spec.harness, spec.route.kind, this.opts.harnesses)
+    const creating = span?.inside({ name: 'create the sandbox', op: 'sandbox.provider' })
+    const box = await this.provider
+      .create({
+        id: spec.id,
+        task: spec.task,
+        env: {
+          ...spec.env,
+          ...harness.env(spec.route),
+          ...boxEnv({ route: spec.route, git: spec.git, port }),
+        },
+        egress: { socket },
+        limits: spec.limits,
+        // Its supervision, carried in (`supervised.ts`), and the code its hooks run (`code.ts`).
+        shared: [
+          { path: supervision.folder, writable: true },
+          { path: lanesFolder, writable: true },
+          { path: carried },
+          // And the task's repository, where its agent works.
+          ...(checkout ? [{ path: checkout, writable: true }] : []),
+          ...boxCode(),
+        ],
+      })
+      .finally(() => creating?.end())
+    try {
+      await this.relay(box, port)
+    } catch (cause) {
+      await box.destroy().catch((err: Error) => {
+        ;(cause as Error).message += ` (and the box could not be taken down: ${err.message})`
+      })
+      throw cause
+    }
+    this.boxes.set(spec.id, {
+      box,
+      socket,
+      start: spec,
+      port,
+      supervision,
+      lanes: this.lanesOf(box),
+    })
+    await this.keep(spec.id)
+    return box
+  }
+
+  /**
    * A start for a box this node already holds is that box, adopted with
    * whatever work is in it: a server that restarted starts again the work it
    * knew was running, and the node it reaches has found that work's box where
@@ -837,11 +1079,11 @@ export class NodeAgent {
   private async adopting(spec: BoxStart): Promise<Sandbox | null> {
     const held = this.boxes.get(spec.id)
     const found = this.found.get(spec.id)
-    if (!held && !found) return null
+    if (!held && !found) return this.remadeIfKept(spec)
     let why: string | null
     if (held) {
       why = unlike(held.start, spec)
-      if (why === null) return held.box
+      if (why === null) return this.recovered(held)
     } else {
       why = found ? await this.adoptFound(spec, found) : null
       if (why === null) return this.boxes.get(spec.id)?.box ?? null
@@ -851,6 +1093,20 @@ export class NodeAgent {
     )
     await this.stop(spec.id)
     return null
+  }
+
+  /**
+   * A box the provider no longer has, for a task whose folders this node
+   * still keeps — something removed it, or a node before this one could not
+   * make it again (`findAgain`) — made again from them for `spec`, where it is
+   * the same start: never a fresh checkout over uncommitted work. Null where
+   * nothing is kept of it, or it was kept for another start.
+   */
+  private async remadeIfKept(spec: BoxStart): Promise<Sandbox | null> {
+    const kept = await this.kept(spec.id)
+    if (!kept || unlike(kept.start, spec) !== null) return null
+    if (!existsSync(supervisionFolder(this.opts.home, spec.id))) return null
+    return this.remadeOrSaid(spec, kept.port, null, 'was gone')
   }
 
   /**
@@ -870,6 +1126,14 @@ export class NodeAgent {
     if (spec.repo && !existsSync(checkoutFolder(this.opts.home, spec.id)))
       return 'was made without a checkout of its repository'
     const port = this.opts.relayPort ?? RELAY_PORT
+    // One that does not answer is started again, and made again from its
+    // task's folders where it cannot be: its work is in them, not in the box.
+    const broken = await this.answers(found.box)
+    const tried = broken ? await this.restarted(found.box, broken) : null
+    if (tried !== null) {
+      await this.remadeOrSaid(spec, port, found.box, tried)
+      return null
+    }
     if (!(await this.takeBack(found.box, found.lanes, { start: spec, port, runs: {} })))
       return 'could not be taken back'
     this.found.delete(spec.id)
@@ -950,8 +1214,11 @@ export class NodeAgent {
   }
 
   private async launchingIn(opts: Omit<LaunchOptions, 'trace'>): Promise<BoxLane> {
-    const held = this.boxes.get(opts.box)
-    if (!held) throw new Error(`there is no box called ${opts.box} on this node`)
+    const found = this.boxes.get(opts.box)
+    if (!found) throw new Error(`there is no box called ${opts.box} on this node`)
+    // Its box made to work first: one stopped or wedged since it was started is brought back.
+    await this.recovered(found)
+    const held = this.boxes.get(opts.box) as Held
     const was = this.lanes.get(opts.lane)
     if (was?.alive) throw new Error(`${opts.lane} is already running`)
     const cwd = this.cwdOf(held)

@@ -134,6 +134,8 @@ interface Saved {
   cgroup: string | null
   /** Its scope (`scopeOf`), ended with it. Absent from a box an older node made in its own cgroup. */
   scope?: string | null
+  /** The limits its spec asked for, which it is started again with (`restart`). Absent from an older node's box: the provider's own. */
+  limits?: SandboxLimits
 }
 
 export class GvisorProvider implements SandboxProvider {
@@ -185,6 +187,7 @@ export class GvisorProvider implements SandboxProvider {
       boundary: 'userspace-kernel',
       snapshot: 'none',
       pause: true,
+      restart: true,
       nested: 'none',
       egress: 'node-proxy',
       limits: this.cgroup.ok,
@@ -350,40 +353,7 @@ export class GvisorProvider implements SandboxProvider {
         }),
       ),
     )
-    const log = join(boxDir, 'log')
-    await mkdir(logsOf(boxDir), { recursive: true })
-    const argv = [
-      this.runsc,
-      ...runscFlags({ state: this.state, platform: this.platform }),
-      ...runFlags({ boxDir }),
-      'run',
-      '-detach',
-      '--bundle',
-      boxDir,
-      spec.id,
-    ]
-    // Started in its own scope, so everything runsc forks is charged there.
-    // Its standard streams go to the box's log and never to a pipe of ours: a
-    // detached box holds them open as long as it lives.
-    const scope = this.cgroup.ok ? scopeOf(spec.id) : null
-    const started = await startDetached(
-      scope ? scopedRun(spec.id, { ...this.limits, ...spec.limits }, argv) : argv,
-      log,
-      this.startMs,
-    )
-    if (started === 'late') {
-      throw new Error(
-        `gVisor could not start ${spec.id}: runsc had not started it after ${lasting(this.startMs)}, so it was stopped`,
-      )
-    }
-    if (started !== 0) {
-      // runsc's own last word names the call that found the sandbox gone; its
-      // logs say what took it (`whyFromLogs`).
-      const why = whyFromLogs(await readLogs(boxDir))
-      throw new Error(
-        `gVisor could not start ${spec.id}: ${lastLine(await readFile(log, 'utf8'))}${why.length > 0 ? `. runsc's logs say why: ${why.join('; ')}` : ''}`,
-      )
-    }
+    const scope = await this.boot(spec.id, boxDir, spec.limits)
     const info: SandboxInfo = {
       id: spec.id,
       task: spec.task,
@@ -395,22 +365,96 @@ export class GvisorProvider implements SandboxProvider {
       created: new Date().toISOString(),
     }
     const cgroup = scope ? await this.cgroupOf(scope) : null
-    const saved: Saved = { info, env, cgroup, scope }
+    const saved: Saved = {
+      info,
+      env,
+      cgroup,
+      scope,
+      ...(spec.limits ? { limits: spec.limits } : {}),
+    }
     await writeFile(join(boxDir, 'box.json'), `${JSON.stringify(saved, null, 2)}\n`)
     const box = new GvisorBox(this, saved, boxDir)
-    // The passwd entry and the folders the work needs, in the box's own
-    // overlay: whatever image it came from, the user it runs as has a name.
-    const ready = await box.exec(
-      [
-        '/bin/sh',
-        '-c',
-        `grep -q '^root:' /etc/passwd || echo '${'root:x:0:0:root:/root:/bin/sh'}' >> /etc/passwd; mkdir -p /root ${WORKDIR}`,
-      ],
-      { cwd: '/' },
-    )
-    if (ready.code !== 0)
-      throw new Error(`${spec.id} started but could not be made ready: ${lastLine(ready.stderr)}`)
+    await ready(box)
     return box
+  }
+
+  /**
+   * runsc's `run -detach` on a box's bundle, in its own scope where this
+   * machine gives one — what making a box and starting it again share. The
+   * scope's name, or null where there is none.
+   */
+  private async boot(id: string, boxDir: string, limits: SandboxLimits | undefined) {
+    const log = join(boxDir, 'log')
+    await mkdir(logsOf(boxDir), { recursive: true })
+    const argv = [
+      this.runsc,
+      ...runscFlags({ state: this.state, platform: this.platform }),
+      ...runFlags({ boxDir }),
+      'run',
+      '-detach',
+      '--bundle',
+      boxDir,
+      id,
+    ]
+    // Started in its own scope, so everything runsc forks is charged there.
+    // Its standard streams go to the box's log and never to a pipe of ours: a
+    // detached box holds them open as long as it lives.
+    const scope = this.cgroup.ok ? scopeOf(id) : null
+    const started = await startDetached(
+      scope ? scopedRun(id, { ...this.limits, ...limits }, argv) : argv,
+      log,
+      this.startMs,
+    )
+    if (started === 'late') {
+      throw new Error(
+        `gVisor could not start ${id}: runsc had not started it after ${lasting(this.startMs)}, so it was stopped`,
+      )
+    }
+    if (started !== 0) {
+      // runsc's own last word names the call that found the sandbox gone; its
+      // logs say what took it (`whyFromLogs`).
+      const why = whyFromLogs(await readLogs(boxDir))
+      throw new Error(
+        `gVisor could not start ${id}: ${lastLine(await readFile(log, 'utf8'))}${why.length > 0 ? `. runsc's logs say why: ${why.join('; ')}` : ''}`,
+      )
+    }
+    return scope
+  }
+
+  /**
+   * A box there is a bundle for started again on it, whatever runsc says of
+   * it now — stopped, wedged, or forgotten: what runs in it is killed, runsc's
+   * record of it and its scope ended, its mount points made again where
+   * another box's going took them, and it is run and made ready as when it was
+   * made. Its overlay is runsc's own and goes with the sandbox; the folders it
+   * is shown are the node's, and are as they were.
+   */
+  async restartBox(box: GvisorBox, saved: Saved, boxDir: string): Promise<void> {
+    const id = saved.info.id
+    if (!existsSync(join(boxDir, 'config.json')))
+      throw new Error(`${id} cannot be started again: its bundle ${boxDir} is gone`)
+    // Killing or deleting a box runsc has already let go of fails, and is not a failure.
+    await this.run(['kill', id, 'KILL'])
+    const deleted = await this.run(['delete', '--force', id])
+    if (deleted.code !== 0 && !/does not exist|not found/i.test(deleted.stderr))
+      throw new Error(
+        `${id} cannot be started again: runsc could not let go of it: ${lastLine(deleted.stderr)}`,
+      )
+    if (saved.scope) {
+      // A scope left behind, or failed, holds the name its start needs.
+      await this.systemctl(['stop', saved.scope])
+      await this.systemctl(['reset-failed', saved.scope])
+    }
+    const mounts = (await mountsOf(boxDir)) ?? []
+    await this.exclusive(async () => {
+      for (const one of mounts) makeMountPoint(this.image().root, one)
+    })
+    const scope = await this.boot(id, boxDir, saved.limits)
+    saved.scope = scope
+    saved.cgroup = scope ? await this.cgroupOf(scope) : null
+    saved.info.state = 'running'
+    await writeFile(join(boxDir, 'box.json'), `${JSON.stringify(saved, null, 2)}\n`)
+    await ready(box)
   }
 
   /** Where a scope's cgroup is, as its manager says; null where it does not. */
@@ -481,9 +525,11 @@ export class GvisorProvider implements SandboxProvider {
     const found: SandboxInfo[] = []
     for (const name of names) {
       const saved = await readSaved(join(this.root, 'boxes', name))
+      if (!saved) continue
+      // A bundle runsc no longer knows — its state lost to a reboot — is a
+      // box stopped, which can be started again (`restart`), not one gone.
       const status = live.get(name)
-      if (!saved || status === undefined) continue
-      found.push({ ...saved.info, state: stateOf(status) })
+      found.push({ ...saved.info, state: status === undefined ? 'stopped' : stateOf(status) })
     }
     return found
   }
@@ -493,8 +539,15 @@ export class GvisorProvider implements SandboxProvider {
     const saved = await readSaved(boxDir)
     if (!saved) return null
     const ran = await this.run(['list', '--format=json'])
-    if (!parseList(ran.stdout).some((one) => one.id === id)) return null
-    return new GvisorBox(this, saved, boxDir)
+    const status = parseList(ran.stdout).find((one) => one.id === id)?.status
+    return new GvisorBox(
+      this,
+      {
+        ...saved,
+        info: { ...saved.info, state: status === undefined ? 'stopped' : stateOf(status) },
+      },
+      boxDir,
+    )
   }
 
   /** runsc asked about one box, for that box. */
@@ -693,6 +746,12 @@ class GvisorBox implements Sandbox {
       throw new Error(`${this.info.id} could not be resumed: ${lastLine(ran.stderr)}`)
   }
 
+  async restart(): Promise<void> {
+    for (const term of [...this.terminals]) term.close()
+    await this.provider.restartBox(this, this.saved, this.dir)
+    this.info.state = 'running'
+  }
+
   async destroy(): Promise<void> {
     for (const term of [...this.terminals]) term.close()
     // Killing a box that has already stopped fails, and is not a failure.
@@ -724,6 +783,24 @@ class GvisorBox implements Sandbox {
     await this.provider.unmount(this.dir)
     await rm(this.dir, { recursive: true, force: true })
   }
+}
+
+/**
+ * The passwd entry and the folders the work needs, in the box's own overlay:
+ * whatever image it came from, the user it runs as has a name. Made again on
+ * every start, since the overlay goes with the sandbox.
+ */
+async function ready(box: Sandbox): Promise<void> {
+  const made = await box.exec(
+    [
+      '/bin/sh',
+      '-c',
+      `grep -q '^root:' /etc/passwd || echo '${'root:x:0:0:root:/root:/bin/sh'}' >> /etc/passwd; mkdir -p /root ${WORKDIR}`,
+    ],
+    { cwd: '/' },
+  )
+  if (made.code !== 0)
+    throw new Error(`${box.info.id} started but could not be made ready: ${lastLine(made.stderr)}`)
 }
 
 /** What a box was shown (`mounts.json`), or null where that was not written down. */

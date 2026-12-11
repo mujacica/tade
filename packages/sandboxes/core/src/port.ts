@@ -30,6 +30,13 @@ export interface SandboxCapabilities {
   snapshot: 'none' | 'filesystem' | 'memory'
   /** Whether a box can be stopped where it is and carried on. */
   pause: boolean
+  /**
+   * Whether a box that stopped — a crash, a reboot, a runtime that lost it —
+   * or stopped answering can be started again where it is (`Sandbox.restart`),
+   * keeping the folders it was shown. A node recovers its boxes by this, and
+   * makes one again from those folders where it cannot.
+   */
+  restart: boolean
   /** Whether containers can run inside a box. */
   nested: 'none' | 'restricted' | 'full'
   /**
@@ -191,6 +198,15 @@ export interface Sandbox {
   /** Throws, with the provider's `why`, where `capabilities.pause` is false. */
   pause(): Promise<void>
   resume(): Promise<void>
+  /**
+   * Started again where it is, whatever state it was found in: whatever ran in
+   * it ends, and it runs again from its own spec with the folders it was shown
+   * (`SandboxSpec.shared`) as they are; what was only in its memory is gone.
+   * Its `info.state` is `running` after. Throws, with the provider's `why`,
+   * where `capabilities.restart` is false, and in words where it could not be
+   * started — the node then makes it again (`NodeAgent`'s recovery).
+   */
+  restart(): Promise<void>
   /** Gone, with everything in it. Safe to call twice. */
   destroy(): Promise<void>
 }

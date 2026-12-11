@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import { dirname, isAbsolute, join, relative } from 'node:path'
@@ -65,6 +66,7 @@ export class NoneProvider implements SandboxProvider {
     boundary: 'none',
     snapshot: 'none',
     pause: false,
+    restart: true,
     nested: 'none',
     egress: 'node-proxy',
     limits: false,
@@ -262,6 +264,19 @@ class NoneBox implements Sandbox {
 
   async resume(): Promise<void> {
     throw new Unsupported('none', 'resume a box', WHY.pause)
+  }
+
+  /**
+   * There is nothing to start: a box that contains nothing is its folder. What
+   * it started is ended (`endStartedIn`), as a box stopping ends what runs in
+   * it, and its folder is kept as it is. One whose folder has gone is gone.
+   */
+  async restart(): Promise<void> {
+    if (!existsSync(join(this.dir, 'box.json')))
+      throw new Error(`${this.info.id} cannot be started again: its folder ${this.dir} is gone`)
+    for (const term of [...this.terminals]) term.close()
+    await endStartedIn(this.info.user.home)
+    this.info.state = 'running'
   }
 
   async destroy(): Promise<void> {

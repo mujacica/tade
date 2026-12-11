@@ -1,0 +1,241 @@
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { type AddressInfo, createServer } from 'node:net'
+import { join } from 'node:path'
+import { ROUTES, withUpstreams } from '@tade/egress'
+import { makeScriptedIndex } from '@tade/journal-index-scripted'
+import { afterAll, describe, expect, it } from 'vitest'
+import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
+import { checkoutFolder } from '../src/checkout.ts'
+import { type BoxStart, NodeAgent } from '../src/node.ts'
+import { supervisionFolder } from '../src/supervised.ts'
+import { HurtBoxes } from './fakes/boxes.ts'
+
+// A node owns its boxes' lives: whatever state it finds one in — stopped by a
+// reboot, wedged, gone, or impossible to start — it brings it back before
+// anything is asked of it, and its task's work and conversation with it,
+// which live in the node's folders rather than in the box. A person hears
+// only of a box that could not be brought back, in one sentence. Every box
+// here is a fake's (`HurtBoxes`): nothing is contained, and nothing real is
+// started.
+
+const KEY = 'sk-ant-api03-FAKE-recover'
+const homes: string[] = []
+afterAll(() => {
+  for (const one of homes) rmSync(one, { recursive: true, force: true })
+})
+
+function freePort(): Promise<number> {
+  return new Promise((resolve) => {
+    const s = createServer()
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address() as AddressInfo
+      s.close(() => resolve(port))
+    })
+  })
+}
+
+/** A node on `fake`'s boxes in `home`: opened again on the same home and fake, it is the node restarted. */
+async function nodeOn(home: string, fake: HurtBoxes, relayPort: number): Promise<NodeAgent> {
+  return NodeAgent.open({
+    home,
+    name: 'ipax-test',
+    provider: () => fake,
+    secret: (name) => (name === 'anthropic' ? KEY : undefined),
+    routes: withUpstreams(ROUTES, { anthropic: 'http://127.0.0.1:9' }),
+    makeIndex: makeScriptedIndex,
+    relayPort,
+    answerMs: 500,
+  })
+}
+
+/** A node, a box started on it for a task with a repository, and the task's uncommitted work and conversation. */
+async function started(id: string) {
+  const base = tmp('tade-recover-')
+  homes.push(base)
+  const home = join(base, 'n')
+  const fake = new HurtBoxes(join(home, 'boxes'))
+  const repo = mkrepo()
+  repo.commit('first', { 'README.md': 'hello\n' })
+  const spec: BoxStart = {
+    id,
+    task: `tade/${id}`,
+    person: 'u_amir',
+    harness: 'claude-code',
+    route: { kind: 'anthropic' },
+    repo: { from: repo.root, branch: `tade/${id}`, base: repo.head() },
+  }
+  const port = await freePort()
+  const node = await nodeOn(home, fake, port)
+  const box = await node.start(spec)
+  // What would be lost with the box, were it kept in the box: uncommitted
+  // work in its checkout, and its agent's conversation in its supervision.
+  writeFileSync(join(checkoutFolder(home, id), 'uncommitted.txt'), 'half done\n')
+  writeFileSync(join(supervisionFolder(home, id), 'conversation.jsonl'), '{"said":"hi"}\n')
+  return { home, fake, spec, port, node, box }
+}
+
+/** That the task's work and conversation are where they were. */
+function keptWork(home: string, id: string): void {
+  expect(readFileSync(join(checkoutFolder(home, id), 'uncommitted.txt'), 'utf8')).toBe(
+    'half done\n',
+  )
+  expect(readFileSync(join(supervisionFolder(home, id), 'conversation.jsonl'), 'utf8')).toBe(
+    '{"said":"hi"}\n',
+  )
+}
+
+async function warnings(node: NodeAgent): Promise<string[]> {
+  return (await node.read(['warning'])).map((one) => String(one.detail.message))
+}
+
+async function done(node: NodeAgent): Promise<void> {
+  for (const one of node.held()) await node.stop(one.box).catch(() => {})
+  await node.close()
+}
+
+describe('a node recovering its boxes', () => {
+  it('starts a box a reboot stopped when it is restarted, and the task goes on in it', async () => {
+    const { home, fake, spec, port, node } = await started('stopped-1')
+    await node.close()
+    fake.stopped.add(spec.id)
+    const again = await nodeOn(home, fake, port)
+    try {
+      expect(fake.restarts).toEqual([spec.id])
+      expect(again.held()).toMatchObject([{ box: spec.id, state: 'running' }])
+      const box = await again.start(spec)
+      expect((await box.exec(['echo', 'back'])).stdout).toBe('back\n')
+      keptWork(home, spec.id)
+      expect(fake.made).toEqual([spec.id])
+      expect(await warnings(again)).toEqual([])
+    } finally {
+      await done(again)
+    }
+  })
+
+  it('starts a box that stopped while it was held, before its task is started in it again', async () => {
+    const { home, fake, spec, node, box } = await started('stopped-2')
+    try {
+      fake.stopped.add(spec.id)
+      expect(await node.start(spec)).toBe(box)
+      expect(fake.restarts).toEqual([spec.id])
+      expect((await box.exec(['echo', 'back'])).stdout).toBe('back\n')
+      keptWork(home, spec.id)
+      expect(await warnings(node)).toEqual([])
+    } finally {
+      await done(node)
+    }
+  })
+
+  it('starts a wedged box again: running, but not answering', async () => {
+    const { home, fake, spec, node, box } = await started('wedged-1')
+    try {
+      fake.wedged.add(spec.id)
+      expect(await node.start(spec)).toBe(box)
+      expect(fake.restarts).toEqual([spec.id])
+      expect((await box.exec(['echo', 'back'])).stdout).toBe('back\n')
+      keptWork(home, spec.id)
+      expect(await warnings(node)).toEqual([])
+    } finally {
+      await done(node)
+    }
+  })
+
+  it('makes a box that went missing again from what its task keeps, when the node is restarted', async () => {
+    const { home, fake, spec, port, node } = await started('missing-1')
+    await node.close()
+    await fake.lose(spec.id)
+    const again = await nodeOn(home, fake, port)
+    try {
+      expect(fake.made).toEqual([spec.id, spec.id])
+      expect(again.held()).toMatchObject([{ box: spec.id, state: 'running' }])
+      const box = await again.start(spec)
+      expect((await box.exec(['echo', 'back'])).stdout).toBe('back\n')
+      expect(fake.made).toEqual([spec.id, spec.id])
+      keptWork(home, spec.id)
+      expect(await warnings(again)).toEqual([])
+    } finally {
+      await done(again)
+    }
+  })
+
+  it('makes a box that went missing while it was held again, and never checks out over its work', async () => {
+    const { home, fake, spec, node, box } = await started('missing-2')
+    try {
+      await fake.lose(spec.id)
+      const remade = await node.start(spec)
+      expect(remade).not.toBe(box)
+      expect(fake.made).toEqual([spec.id, spec.id])
+      expect((await remade.exec(['echo', 'back'])).stdout).toBe('back\n')
+      keptWork(home, spec.id)
+      expect(await warnings(node)).toEqual([])
+    } finally {
+      await done(node)
+    }
+  })
+
+  it('makes a box that cannot be started again anew, keeping the work and the conversation', async () => {
+    const { home, fake, spec, port, node } = await started('unstartable-1')
+    await node.close()
+    fake.stopped.add(spec.id)
+    fake.unstartable.add(spec.id)
+    const again = await nodeOn(home, fake, port)
+    try {
+      expect(fake.restarts).toEqual([])
+      expect(fake.made).toEqual([spec.id, spec.id])
+      const box = await again.start(spec)
+      expect((await box.exec(['echo', 'back'])).stdout).toBe('back\n')
+      keptWork(home, spec.id)
+      expect(await warnings(again)).toEqual([])
+    } finally {
+      await done(again)
+    }
+  })
+
+  it('makes a box anew where its provider cannot start one again at all', async () => {
+    const base = tmp('tade-recover-')
+    homes.push(base)
+    const home = join(base, 'n')
+    const fake = new HurtBoxes(join(home, 'boxes'), { restart: false })
+    const node = await nodeOn(home, fake, await freePort())
+    const spec: BoxStart = {
+      id: 'norestart-1',
+      task: 'tade/norestart-1',
+      person: null,
+      harness: 'claude-code',
+      route: { kind: 'anthropic' },
+    }
+    try {
+      const box = await node.start(spec)
+      fake.stopped.add(spec.id)
+      const remade = await node.start(spec)
+      expect(remade).not.toBe(box)
+      expect(fake.made).toEqual([spec.id, spec.id])
+      expect(await warnings(node)).toEqual([])
+    } finally {
+      await done(node)
+    }
+  })
+
+  it('says in one sentence which box could not be brought back, what was tried and why', async () => {
+    const { home, fake, spec, node } = await started('broken-1')
+    try {
+      fake.stopped.add(spec.id)
+      fake.unstartable.add(spec.id)
+      fake.refuseMaking = true
+      const refused = node.start(spec)
+      await expect(refused).rejects.toThrow(
+        'broken-1 was stopped, and starting it again failed: the runtime refused to start broken-1: its bundle is gone, and making it again from what its task keeps here failed: there is no room for broken-1 on this machine',
+      )
+      await expect.poll(() => warnings(node)).toHaveLength(1)
+      expect((await warnings(node))[0]).toMatch(
+        /^broken-1 was stopped, and starting it again failed: .*no room/,
+      )
+      // Nothing of its task's was taken down with it.
+      keptWork(home, spec.id)
+      expect(existsSync(checkoutFolder(home, spec.id))).toBe(true)
+    } finally {
+      fake.refuseMaking = false
+      await done(node)
+    }
+  })
+})

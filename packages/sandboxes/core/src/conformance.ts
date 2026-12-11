@@ -412,6 +412,28 @@ export function testSandboxProvider(
       expect((await b.exec(['echo', 'back'])).stdout).toBe('back\n')
     })
 
+    it('starts a box again where it is, keeping the folders it was shown, or says why it cannot', async (ctx) => {
+      skipUnlessReady(ctx)
+      const shared = join(host, `restart-${++made}`)
+      mkdirSync(shared)
+      const b = await box({ shared: [{ path: shared, writable: true }] })
+      if (!provider.capabilities.restart) {
+        await expect(b.restart()).rejects.toThrow(provider.capabilities.why.restart)
+        return
+      }
+      expect((await b.exec(['sh', '-c', `echo uncommitted > "$0/work.txt"`, shared])).code).toBe(0)
+      // Found again by a provider made afresh, as a node that restarted would, and started again.
+      const again = (await make().reopen(b.info.id)) as Sandbox
+      await again.restart()
+      expect(again.info.state).toBe('running')
+      expect((await again.exec(['echo', 'back'])).stdout).toBe('back\n')
+      expect(readFileSync(join(shared, 'work.txt'), 'utf8')).toBe('uncommitted\n')
+      expect((await provider.list()).find((one) => one.id === b.info.id)?.state).toBe('running')
+      // And again, from running: what is started again need not have stopped first.
+      await again.restart()
+      expect((await again.exec(['echo', 'twice'])).stdout).toBe('twice\n')
+    })
+
     it('ends a program that runs past its time, and says so', async (ctx) => {
       skipUnlessReady(ctx)
       const b = await box()
