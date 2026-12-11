@@ -121,7 +121,7 @@ export const FLOOR: Record<string, number> = {
   // without, its boxes on the provider that contains nothing. What is not
   // reached is a master that answers a push with something unreadable.
   // 86.1 at da7be8b5, with telemetry's tests and the trace through a box: 85.
-  'packages/node': 85,
+  'packages/node': 88,
   // The egress proxy (server phase 1): 95.2 when it came in, driven by the
   // three provider fakes, real git through git http-backend and a real TLS
   // client's hello. What is not reached is upstream sockets failing mid-stream.
