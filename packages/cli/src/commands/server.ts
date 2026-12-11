@@ -241,6 +241,7 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
     )
     .action(async (opts: { home?: string; exec?: string; origin?: string; nodeHome?: string }) => {
       const { serverHome, serverUnit } = await import('@tade/server')
+      const { lastingNode } = await import('@tade/core/lasting-node')
       const home = opts.home ?? serverHome()
       if (opts.origin !== undefined && !/^https?:\/\/[^\s/]+$/.test(opts.origin)) {
         io.err(
@@ -251,7 +252,7 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
       }
       const execStart =
         opts.exec ??
-        `${process.execPath} ${process.argv[1] ?? 'tade'} server run --home ${home}${opts.origin ? ` --origin ${opts.origin}` : ''}`
+        `${lastingNode()} ${process.argv[1] ?? 'tade'} server run --home ${home}${opts.origin ? ` --origin ${opts.origin}` : ''}`
       try {
         io.out(
           serverUnit({

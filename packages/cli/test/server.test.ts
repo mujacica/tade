@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { lastingNode } from '@tade/core/lasting-node'
 import { ask, socketPath } from '@tade/server'
 import { afterEach, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -252,6 +253,8 @@ it('prints the unit it runs under, with its home and its origin, and writes noth
   expect(ran.out()).toMatch(
     /^ExecStart=.* server run --home \/var\/lib\/tade-server --origin https:\/\/next\.tade\.example$/m,
   )
+  // systemd runs it for months: a Node a `brew upgrade` leaves, never the versioned file.
+  expect(ran.out()).toContain(`ExecStart=${lastingNode()} `)
   expect(ran.out()).toContain('Environment=TADE_SERVER_HOME=/var/lib/tade-server')
   // Its node's home where it is said, which is where the desk's setup keeps model keys.
   expect(ran.out()).not.toContain('TADE_NODE_HOME')

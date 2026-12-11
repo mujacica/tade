@@ -9,6 +9,7 @@ import type {
   ServerTerminal,
 } from '@tade/app/servers'
 import { serverDir } from '@tade/core/home'
+import { lastingNode } from '@tade/core/lasting-node'
 import type { LinkClient } from '@tade/protocol/client'
 import { type ConversationId, type Item, turnOf } from '@tade/protocol/frames'
 import {
@@ -61,9 +62,12 @@ export const MOST_TALK = 2_000
 /** How often each project's standing is asked again while nothing about it moved. */
 export const LOOK_EVERY_MS = 30_000
 
-/** This program, run again: how a lane here becomes `tade server attach`. */
+/**
+ * This program, run again: how a lane here becomes `tade server attach`. A
+ * lane's spec is kept and relaunched, so its Node is one an upgrade leaves.
+ */
 const SELF: ServerTerminal = {
-  command: process.execPath,
+  command: lastingNode(),
   args: [...process.execArgv, process.argv[1] ?? 'tade'],
 }
 
