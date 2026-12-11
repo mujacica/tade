@@ -91,6 +91,8 @@ export interface GvisorOptions {
    * the machine unless a test hands the answer.
    */
   cgroup?: 'auto' | 'off' | ScopeAnswer
+  /** How long `runsc run -detach` may take to start a box; `RUNSC_START_MS` unless said. */
+  startMs?: number
 }
 
 /** Two CPUs, 6 GiB and 4,096 processes: four boxes inside the server's 24 GiB slice (design §10.6). */
@@ -102,6 +104,14 @@ export const DEFAULT_LIMITS: Required<SandboxLimits> = {
 
 /** How long runsc may take to answer about a box before it is said to have timed out. */
 const RUNSC_MS = 30_000
+
+/**
+ * How long `runsc run -detach` may take to start a box before it is stopped
+ * and the box said not to have started. A start that has not answered in a
+ * minute is one that never will, and without a deadline it holds whatever
+ * asked for the box for ever.
+ */
+export const RUNSC_START_MS = 60_000
 
 /**
  * How big one of a live box's runsc logs may grow (`--debug-log`), and how
@@ -151,6 +161,7 @@ export class GvisorProvider implements SandboxProvider {
   private readonly runsc: string
   private readonly limits: Required<SandboxLimits>
   private readonly cgroup: ScopeAnswer
+  private readonly startMs: number
   private imageMade: HostImage | null
   /** Mount points made and taken out one at a time (`exclusive`). */
   private mounting: Promise<unknown> = Promise.resolve()
@@ -161,6 +172,7 @@ export class GvisorProvider implements SandboxProvider {
     this.runsc = options.runsc ?? 'runsc'
     this.platform = platformFor(options.platform ?? 'auto', kvmUsable)
     this.limits = { ...DEFAULT_LIMITS, ...options.limits }
+    this.startMs = options.startMs ?? RUNSC_START_MS
     this.imageMade = options.image ?? null
     const said = options.cgroup ?? 'auto'
     this.cgroup =
@@ -357,7 +369,13 @@ export class GvisorProvider implements SandboxProvider {
     const started = await startDetached(
       scope ? scopedRun(spec.id, { ...this.limits, ...spec.limits }, argv) : argv,
       log,
+      this.startMs,
     )
+    if (started === 'late') {
+      throw new Error(
+        `gVisor could not start ${spec.id}: runsc had not started it after ${lasting(this.startMs)}, so it was stopped`,
+      )
+    }
     if (started !== 0) {
       // runsc's own last word names the call that found the sandbox gone; its
       // logs say what took it (`whyFromLogs`).
@@ -797,8 +815,16 @@ function firstLine(text: string): string {
   return text.trim().split('\n')[0]?.trim() ?? ''
 }
 
-/** runsc's `run -detach` started with its streams on a file, in its scope where `argv` says one. */
-function startDetached(argv: readonly string[], log: string): Promise<number | null> {
+/**
+ * runsc's `run -detach` started with its streams on a file, in its scope where
+ * `argv` says one, and killed past `ms` — `late`, and what it began is left
+ * to the cleanup of a box that did not start (`runsc delete --force`).
+ */
+function startDetached(
+  argv: readonly string[],
+  log: string,
+  ms: number,
+): Promise<number | null | 'late'> {
   mkdirSync(dirname(log), { recursive: true })
   const out = openSync(log, 'a')
   return new Promise((resolve, reject) => {
@@ -807,9 +833,24 @@ function startDetached(argv: readonly string[], log: string): Promise<number | n
       env: managerEnv(),
     })
     closeSync(out)
-    child.on('error', reject)
-    child.on('exit', (code) => resolve(code))
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL')
+      resolve('late')
+    }, ms)
+    child.on('error', (cause) => {
+      clearTimeout(timer)
+      reject(cause)
+    })
+    child.on('exit', (code) => {
+      clearTimeout(timer)
+      resolve(code)
+    })
   })
+}
+
+/** A length of time as a person reads it: seconds, or milliseconds below one. */
+function lasting(ms: number): string {
+  return ms < 1000 ? `${ms}ms` : `${Math.round(ms / 1000)}s`
 }
 
 /**

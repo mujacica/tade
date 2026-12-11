@@ -12,12 +12,14 @@ import { NoneProvider } from '@tade/sandboxes-none'
 export interface ProviderOpening {
   /** The node's folder for this provider's boxes. */
   root: string
+  /** How long a box's start may take, where a provider's start can hang; the provider's own unless said. */
+  startMs?: number
 }
 
 export const SANDBOX_PROVIDERS: Readonly<
   Record<string, (opts: ProviderOpening) => SandboxProvider>
 > = {
-  gvisor: (opts) => new GvisorProvider({ root: opts.root }),
+  gvisor: (opts) => new GvisorProvider({ root: opts.root, startMs: opts.startMs }),
   none: (opts) => new NoneProvider({ root: opts.root }),
 }
 

@@ -136,6 +136,10 @@ export interface NodeOptions {
    * from the node's home's config (`reporterIn`). None unless said.
    */
   report?: Reporter
+  /** How long a box's start may take (`ProviderOpening.startMs`); the provider's own unless said. */
+  boxStartMs?: number
+  /** How long a sign-in's box has to be made and its way out started; `SIGN_IN_BOX_MS` unless said. */
+  signInBoxMs?: number
   /** For tests of the egress proxy: how a tunnel's name resolves and what counts as public. */
   tunnels?: Pick<ConstructorParameters<typeof EgressProxy>[0], 'lookup' | 'reachable' | 'connect'>
 }
@@ -397,7 +401,7 @@ export class NodeAgent {
     const root = join(opts.home, 'boxes')
     const provider =
       typeof opts.provider === 'string'
-        ? openProvider(opts.provider, { root })
+        ? openProvider(opts.provider, { root, startMs: opts.boxStartMs })
         : opts.provider(root)
     const node = new NodeAgent(opts, { provider, journal, index, epoch: file.epoch })
     await node.findAgain()
@@ -1226,7 +1230,7 @@ export class NodeAgent {
           })
           return fresh
         }),
-        SIGN_IN_BOX_MS,
+        this.opts.signInBoxMs ?? SIGN_IN_BOX_MS,
         `making the box to sign in to ${harness} in (${this.provider.name})`,
         (late) => {
           if (late instanceof Error) this.say(`${id}, made too late: ${late.message}`)

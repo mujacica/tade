@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { makeScriptedIndex } from '@tade/journal-index-scripted'
 import { NODE_ANSWERS } from '@tade/protocol/node'
+import type { Sandbox, SandboxSpec } from '@tade/sandboxes-core'
+import { NoneProvider } from '@tade/sandboxes-none'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { BOXED_HARNESSES, type BoxedHarness } from '../src/harnesses.ts'
-import { NodeAgent } from '../src/node.ts'
+import { NodeAgent, type NodeOptions } from '../src/node.ts'
 import { linkIn, plain, tailOf, within } from '../src/sign-in.ts'
 
 // Signing the owner in to a subscription inside a box (design §10.2 step 5),
@@ -96,7 +98,14 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-async function opened(name: string, opts: { argv?: readonly string[]; keep?: boolean } = {}) {
+async function opened(
+  name: string,
+  opts: {
+    argv?: readonly string[]
+    keep?: boolean
+    more?: Pick<NodeOptions, 'provider' | 'signInBoxMs'>
+  } = {},
+) {
   const kept = new Map<string, string>()
   const node = await NodeAgent.open({
     home: join(dir, name),
@@ -116,6 +125,7 @@ async function opened(name: string, opts: { argv?: readonly string[]; keep?: boo
           port: (upstream.address() as AddressInfo).port,
         })) as never,
     },
+    ...opts.more,
   })
   return { node, kept, home: join(dir, name) }
 }
@@ -222,6 +232,41 @@ describe('signing in to a subscription in a box', () => {
       // The sign-in still held is ended with its node.
       await node.close()
       expect(await node.provider.list()).toEqual([])
+    }
+  })
+})
+
+/** A provider whose boxes are never made: its `create` never answers. */
+class HungProvider extends NoneProvider {
+  asked = 0
+  override create(_spec: SandboxSpec): Promise<Sandbox> {
+    this.asked += 1
+    return new Promise(() => {})
+  }
+}
+
+describe('a sign-in whose box is never made', () => {
+  // What becomes of a box made after the deadline is `within`'s (below).
+  it('says so at the node’s deadline, and holds nothing for it', async () => {
+    const provider: { made: HungProvider | null } = { made: null }
+    const { node, home } = await opened('hung', {
+      more: {
+        provider: (root) => {
+          provider.made = new HungProvider({ root })
+          return provider.made
+        },
+        signInBoxMs: 200,
+      },
+    })
+    try {
+      await expect(node.signIn('claude-code', null)).rejects.toThrow(
+        'making the box to sign in to claude-code in (none) took longer than',
+      )
+      expect(provider.made?.asked).toBe(1)
+      // Its way out is closed and its folder gone: nothing waits on the box.
+      expect(existsSync(join(home, 'e')) ? readdirSync(join(home, 'e')) : []).toEqual([])
+    } finally {
+      await node.close()
     }
   })
 })
