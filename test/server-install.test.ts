@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
+import { CADDY_ADMIN } from '../packages/core/src/public-listener.ts'
 import { rootManifest } from '../scripts/release/repo.ts'
 
 // What has to be true of `curl -fsSL https://tade.sh/server | sudo sh` (design
@@ -257,11 +258,14 @@ describe('the server install', () => {
 
   it('appends its site to Caddy’s file rather than rewriting it', () => {
     const here = machine({ files: ['etc/caddy/Caddyfile'] })
+    mkdirSync(join(here.root, 'var/lib/caddy'))
     const ran = run([...ORIGIN, '--caddy', '--dry-run'], here)
     expect(ran.err).toBe('')
     expect(ran.out).toContain('+ cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.before-tade-server')
     expect(ran.out).toContain('+ append the site next.tade.example to /etc/caddy/Caddyfile')
-    expect(ran.out).toContain('+ systemctl reload caddy')
+    expect(ran.out).toContain(
+      '+ caddy reload --adapter caddyfile --config /etc/caddy/Caddyfile --address localhost:2019',
+    )
     // It reaches the server at a socket only Caddy can open, with each client's address in front.
     expect(ran.out).toContain(
       "+ write /etc/tmpfiles.d/tade-server.conf: /run/tade-server, tade-server's and caddy's, 2750",
@@ -284,6 +288,7 @@ describe('the server install', () => {
 
   it('moves an older install’s untouched site onto the socket, and nobody else’s', () => {
     const here = machine({ files: ['etc/caddy/Caddyfile'] })
+    mkdirSync(join(here.root, 'var/lib/caddy'))
     const older =
       'next.tade.example {\n\theader Strict-Transport-Security "max-age=31536000"\n\theader -Server\n\treverse_proxy 127.0.0.1:7480\n}\n'
     const theirs = 'other.example {\n\treverse_proxy 127.0.0.1:9000\n}\n'
@@ -295,7 +300,7 @@ describe('the server install', () => {
     expect(ran.out).toContain(
       '+ move the site next.tade.example in /etc/caddy/Caddyfile from 127.0.0.1 to /run/tade-server/caddy.sock',
     )
-    expect(ran.out).toContain('+ systemctl reload caddy')
+    expect(ran.out).toContain('+ caddy reload --adapter caddyfile --config /etc/caddy/Caddyfile')
     expect(ran.out).not.toContain('not through /run/tade-server/caddy.sock')
     // What it would write, asked of the script's own functions: that one site, and every other byte as it was.
     const functions = text.match(
@@ -321,6 +326,76 @@ describe('the server install', () => {
     expect(run([...ORIGIN, '--caddy', '--dry-run'], here).out).toContain(
       'Caddy serves next.tade.example already, and not through /run/tade-server/caddy.sock',
     )
+  })
+
+  it('moves Caddy’s admin API off localhost:2019, and leaves one the file already places', () => {
+    // The address is the one `tade host caddy` writes, and says why.
+    expect(text).toContain(`CADDY_ADMIN='${CADDY_ADMIN}'`)
+    const here = machine({ files: ['etc/caddy/Caddyfile'] })
+    const file = join(here.root, 'etc/caddy/Caddyfile')
+    const site = 'next.tade.example {\n\treverse_proxy unix//run/tade-server/caddy.sock {\n\t}\n}\n'
+    writeFileSync(file, site)
+    // Moved into Caddy's own home, which its package makes: refused, before any change, where there is none.
+    const none = run([...ORIGIN, '--caddy', '--dry-run'], here)
+    expect(none.status).toBe(1)
+    expect(none.err).toContain('moves Caddy’s admin API into /var/lib/caddy'.replace('’', "'"))
+    expect(none.out).not.toContain('+ ')
+    mkdirSync(join(here.root, 'var/lib/caddy'))
+    // With its site there already, the admin API is still moved, and the running Caddy, still on
+    // localhost:2019, is told the new file there: `systemctl reload` would ask the new address.
+    const ran = run([...ORIGIN, '--caddy', '--dry-run'], here)
+    expect(ran.err).toBe('')
+    expect(ran.out).toContain('moves Caddy’s admin API off localhost:2019'.replace('’', "'"))
+    expect(ran.out).toContain('+ cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.before-tade-server')
+    expect(ran.out).toContain(
+      '+ move Caddy’s admin API in /etc/caddy/Caddyfile off localhost:2019, to /var/lib/caddy/admin.sock'.replace(
+        '’',
+        "'",
+      ),
+    )
+    expect(ran.out).toContain(
+      '+ caddy reload --adapter caddyfile --config /etc/caddy/Caddyfile --address localhost:2019',
+    )
+    expect(ran.out).not.toContain('+ systemctl reload caddy')
+    expect(ran.out).not.toContain('+ append the site')
+
+    // What it would write, asked of the script's own functions, on a file of each shape.
+    const functions = text.match(
+      /^caddy_admin\(\) \{[\s\S]*?^move_caddy_admin\(\) \{[\s\S]*?\n\}\n/m,
+    )?.[0]
+    const sh = (call: string) =>
+      spawnSync('/bin/sh', ['-c', `${functions}\n${call} "$1"`, 'sh', file], {
+        encoding: 'utf8',
+        env: { ...process.env, CADDY_ADMIN },
+      })
+    expect(sh('caddy_admin').stdout).toBe('')
+    expect(sh('move_caddy_admin').status).toBe(0)
+    expect(readFileSync(file, 'utf8')).toBe(`{\n\tadmin ${CADDY_ADMIN}\n}\n\n${site}`)
+    expect(sh('caddy_admin').stdout).toBe(`admin ${CADDY_ADMIN}\n`)
+    // A global block of somebody's own: the line goes first in it, and nothing else moves.
+    const theirs = '# mine\n{\n\temail me@example.com\n\tservers {\n\t\tprotocols h1\n\t}\n}\n\n'
+    writeFileSync(file, theirs + site)
+    expect(sh('caddy_admin').stdout).toBe('')
+    sh('move_caddy_admin')
+    expect(readFileSync(file, 'utf8')).toBe(
+      theirs.replace('{\n', `{\n\tadmin ${CADDY_ADMIN}\n`) + site,
+    )
+
+    // Where the file already says, it is somebody's choice: left, and a port said to be open to all.
+    writeFileSync(file, `{\n\tlog {\n\t}\n\tadmin localhost:2020 # mine\n}\n\n${site}`)
+    const placed = run([...ORIGIN, '--caddy', '--dry-run'], here).out
+    expect(placed).toContain(
+      'Caddy’s file says where its admin API is (admin localhost:2020)'.replace('’', "'"),
+    )
+    expect(placed).not.toContain('+ cp /etc/caddy/Caddyfile')
+    expect(placed).not.toContain('+ move Caddy')
+    writeFileSync(file, `{\n\tadmin off\n}\n\nother.example {\n}\n`)
+    rmSync(join(here.root, 'var/lib/caddy'), { recursive: true })
+    const off = run([...ORIGIN, '--caddy', '--dry-run'], here)
+    expect(off.err).toBe('')
+    expect(off.out).not.toContain('says where its admin API is')
+    expect(off.out).toContain('+ append the site next.tade.example to /etc/caddy/Caddyfile')
+    expect(off.out).toContain('+ systemctl reload caddy')
   })
 
   it('says a reinstall at another name moves the server, and ends with an owner link for the new one', () => {

@@ -42,7 +42,9 @@
 #     Caddy's group can open, made at every boot by a `tmpfiles.d` line — with
 #     a PROXY header carrying each client's address: on loopback Caddy is
 #     everybody, and the link routes' ten tries a minute were the internet's
-#     to share;
+#     to share — and Caddy's admin API moved off `localhost:2019`, where any
+#     process here could replace Caddy's live config, to a socket in Caddy's
+#     own home (`CADDY_ADMIN` in packages/core/src/public-listener.ts says why);
 #   - with `--tunnel`, cloudflared and the unit `tade-tunnel`, running the
 #     named Cloudflare tunnel the desk made for `--origin`'s name (Setup, step
 #     3: it holds the owner's Cloudflare token, which never belongs on a
@@ -86,6 +88,8 @@ OPT='/opt/tade-server'
 # Where Caddy reaches the server with `--caddy`: the directory only it and the server can open.
 CADDY_DIR='/run/tade-server'
 CADDY_SOCKET="$CADDY_DIR/caddy.sock"
+# Where Caddy's admin API answers once `--caddy` has moved it: `CADDY_ADMIN`.
+CADDY_ADMIN='unix//var/lib/caddy/admin.sock'
 # What the machine is read from: `/` here, a folder of its own in a test.
 R="${TADE_SERVER_ROOT:-}"
 
@@ -167,6 +171,8 @@ preflight() {
     case "$origin" in https://*) ;; *) die '--caddy serves an https --origin.' ;; esac
     have caddy || die '--caddy needs Caddy here (https://caddyserver.com/docs/install).'
     [ -f "$R/etc/caddy/Caddyfile" ] || die "--caddy needs Caddy's file at /etc/caddy/Caddyfile."
+    [ -n "$(caddy_admin "$R/etc/caddy/Caddyfile")" ] || [ -d "$R/var/lib/caddy" ] ||
+      die "--caddy moves Caddy's admin API into /var/lib/caddy, the home Caddy's package makes, and there is none here."
   fi
   case "$tunnel" in
     named)
@@ -211,7 +217,7 @@ plan() {
   for program in git tmux; do have "$program" || missing="$missing $program"; done
   [ -z "$missing" ] || say "  from this machine's packages:$missing"
   say "It makes the $USER_NAME user, /var/lib/tade-server, /var/lib/tade-node, and their two units."
-  [ -z "$caddy" ] || say "It adds $name to Caddy's file, which then asks for its certificate."
+  [ -z "$caddy" ] || say "It adds $name to Caddy's file, which then asks for its certificate, and moves Caddy's admin API off localhost:2019."
   [ "$tunnel" != named ] || say "It runs the Cloudflare tunnel made on the desk for $name, as the unit tade-tunnel."
   [ "$tunnel" != quick ] || say 'It runs a quick tunnel as the unit tade-tunnel: its name lasts until cloudflared starts again.'
   if moves; then
@@ -469,37 +475,103 @@ caddy_moved() {
     }' - "$1"
 }
 
+# The `admin` line of the global options block in Caddy's file `$1`, or
+# nothing where it has none: the block is the first thing in the file, a `{`
+# on its own line.
+caddy_admin() {
+  awk '
+    !open { if ($0 ~ /^[ \t]*(#.*)?$/) next; if ($0 !~ /^[ \t]*\{[ \t]*$/) exit; open = depth = 1; next }
+    { line = $0; sub(/#.*/, "", line) }
+    depth == 1 && line ~ /^[ \t]*admin([ \t{]|$)/ { gsub(/^[ \t]+|[ \t]+$/, "", line); print line; exit }
+    { depth += gsub(/\{/, "{", line) - gsub(/\}/, "}", line); if (depth <= 0) exit }
+  ' "$1"
+}
+
+# Whether Caddy's file `$1` starts with a global options block.
+caddy_has_globals() {
+  awk 'BEGIN { r = 1 } /^[ \t]*(#.*)?$/ { next } { r = $0 !~ /^[ \t]*\{[ \t]*$/; exit } END { exit r }' "$1"
+}
+
+# `admin $CADDY_ADMIN` put first in the global options block of Caddy's file
+# `$1`, and the block made where there is none. Written over in place, so the
+# file keeps its owner and mode.
+move_caddy_admin() {
+  if caddy_has_globals "$1"; then
+    awk -v admin="$CADDY_ADMIN" '!done && /^[ \t]*\{[ \t]*$/ { print; print "\tadmin " admin; done = 1; next } { print }' "$1" >"$1.tade-server"
+  else
+    { printf '{\n\tadmin %s\n}\n\n' "$CADDY_ADMIN"; cat "$1"; } >"$1.tade-server"
+  fi
+  cat "$1.tade-server" >"$1"
+  rm -f "$1.tade-server"
+}
+
 # Appended, never rewritten: the sites already in Caddy's file are somebody's —
 # all but one an older install appended untouched, which is this install's to
 # move onto the socket. Checked by Caddy before it is reloaded, and put back as
 # it was if refused. `proxy_protocol` is Caddy 2.7's, so an older one refuses the site.
+#
+# Caddy's admin API is moved off `localhost:2019` too, unless the file already
+# says where it goes, which is somebody's choice as well. The Caddy running now
+# still listens there, and `systemctl reload caddy` reads the address out of
+# the file, which no longer says it — so the load that moves it names the old
+# one, and a load Caddy does not take puts the file back, or every reload after
+# would ask a socket nothing listens on.
 add_caddy() {
   [ -n "$caddy" ] || return 0
   file=/etc/caddy/Caddyfile
+  site=append
   if grep -q "^$name {" "$R$file"; then
     if grep -q "unix/$CADDY_SOCKET" "$R$file"; then
       say "Caddy serves $name already."
-      return 0
+      site=''
     elif ! moved="$(caddy_moved "$R$file")"; then
       # Somebody's own, or an older install's edited by hand: it still works, as one address for everybody.
       say "Caddy serves $name already, and not through $CADDY_SOCKET: every client is one address to the server until"
       say "its reverse_proxy in $file is \`reverse_proxy unix/$CADDY_SOCKET { transport http { proxy_protocol v2 } }\`."
-      return 0
+      site=''
+    else
+      site=move
     fi
-    run cp "$file" "$file.before-tade-server"
-    say "+ move the site $name in $file from 127.0.0.1 to $CADDY_SOCKET, where each client is its own address"
-    [ -n "$dry" ] || printf '%s\n' "$moved" >"$file"
-  else
-    run cp "$file" "$file.before-tade-server"
-    say "+ append the site $name to $file"
-    [ -n "$dry" ] || printf '\n%s {\n%s\n' "$name" "$(caddy_site)" >>"$file"
+  fi
+  admin=move
+  had="$(caddy_admin "$R$file")"
+  if [ -n "$had" ]; then
+    admin=''
+    case "$had" in
+      'admin off' | 'admin unix/'*) ;;
+      *) say "Caddy's file says where its admin API is ($had), so it is left there: on an address with a port, any process here can replace Caddy's live config." ;;
+    esac
+  fi
+  [ -n "$site$admin" ] || return 0
+  run cp "$file" "$file.before-tade-server"
+  case "$site" in
+    move)
+      say "+ move the site $name in $file from 127.0.0.1 to $CADDY_SOCKET, where each client is its own address"
+      [ -n "$dry" ] || printf '%s\n' "$moved" >"$file"
+      ;;
+    append)
+      say "+ append the site $name to $file"
+      [ -n "$dry" ] || printf '\n%s {\n%s\n' "$name" "$(caddy_site)" >>"$file"
+      ;;
+  esac
+  if [ -n "$admin" ]; then
+    say "+ move Caddy's admin API in $file off localhost:2019, to ${CADDY_ADMIN#unix/}"
+    [ -n "$dry" ] || move_caddy_admin "$file"
   fi
   if [ -z "$dry" ] && ! caddy validate --adapter caddyfile --config "$file" >/dev/null 2>&1; then
     cp "$file.before-tade-server" "$file"
-    die "Caddy refused the site for $name, so its file is back as it was: \`caddy validate --config $file\` says why (proxy_protocol needs Caddy 2.7)."
+    die "Caddy refused its file as this made it, so it is back as it was: \`caddy validate --config $file\` says why (proxy_protocol needs Caddy 2.7)."
   fi
-  run systemctl reload caddy
-  getent hosts "$name" >/dev/null 2>&1 ||
+  if [ -n "$admin" ]; then
+    say "+ caddy reload --adapter caddyfile --config $file --address localhost:2019"
+    if [ -z "$dry" ] && ! caddy reload --adapter caddyfile --config "$file" --address localhost:2019; then
+      cp "$file.before-tade-server" "$file"
+      die "Caddy did not take its file as this made it, so it is back as it was: is Caddy running, its admin API on localhost:2019?"
+    fi
+  else
+    run systemctl reload caddy
+  fi
+  [ "$site" != append ] || getent hosts "$name" >/dev/null 2>&1 ||
     say "$name resolves to nothing yet: Caddy gets its certificate once its DNS record points here."
 }
 
