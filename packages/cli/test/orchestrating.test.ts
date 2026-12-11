@@ -444,6 +444,36 @@ describe('the orchestrator for whatever holds the home', () => {
     expect(adapter.starts.at(-1)?.env?.ANTHROPIC_BASE_URL).toBe('http://127.0.0.1:9/2')
   })
 
+  it('writes no usage of its own while it runs on a lent way, whose egress proxy writes every call', async () => {
+    let lent = true
+    const { tools, fake, journal } = await opening((home) => harness(home), {
+      env: async () => (lent ? { ANTHROPIC_BASE_URL: 'http://127.0.0.1:9/lent' } : undefined),
+    })
+    const adapter = fake as FakeAdapter
+    const it = holding([])
+    tools.hold(it.held)
+    tools.start()
+    await until('the orchestrator to be attached', () => it.thinkers.length === 1)
+    const turn = (tokens: number) =>
+      adapter.emit(ORCHESTRATOR_RUN, {
+        type: 'usage',
+        model: 'picked',
+        input: tokens,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        tokens,
+        usd: 0,
+      })
+    turn(111)
+    // Nothing lent any more — its node gone — and its harness's own line is the only one there is.
+    lent = false
+    await tools.restart()
+    turn(222)
+    const rows = await written(journal, 'usage')
+    expect(rows.map((row) => (row.detail as { tokens?: unknown }).tokens)).toEqual([222])
+  })
+
   it('starts again for its tools once the turn is over, and only so often', async () => {
     const { tools, fake, journal } = await opening((home) => harness(home))
     const adapter = fake as FakeAdapter

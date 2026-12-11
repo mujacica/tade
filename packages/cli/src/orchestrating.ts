@@ -99,6 +99,9 @@ export interface OrchestratingOptions {
    * The environment its harness starts in, asked at every start with the
    * config it starts on: a server's orchestrator is lent its node's way to a
    * model there (`Lending`). This process's own where it answers nothing.
+   * A way lent is a key route on the node's egress proxy, which writes down
+   * what every call through it spent, so a start on one writes no `usage` of
+   * its own (`SpentBy`).
    */
   env?: (config: Config) => Promise<NodeJS.ProcessEnv | undefined>
 }
@@ -418,8 +421,13 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     const options = await thinkerOptions()
     const config = options.config
     const env = await o.env?.(config)
+    // On a lent way the node's egress proxy writes a `usage` line for every
+    // call, as it does for a box on a key route (`SpentBy`): the harness's own
+    // line beside it would count each turn twice in the one index the server
+    // folds, and file its half as a plan's, its harness's own sign-in being one.
+    const spent = env ? { env, onUsage: () => {} } : {}
     return (
-      Orchestrator.start({ ...options, ...(env ? { env } : {}), ...(after ? { after } : {}) })
+      Orchestrator.start({ ...options, ...spent, ...(after ? { after } : {}) })
         .then(async (started) => {
           orchestrator = started
           holding.attachThinker({
