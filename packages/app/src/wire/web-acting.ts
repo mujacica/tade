@@ -116,6 +116,13 @@ export interface ActingDeps {
    */
   queue: () => { items: readonly Queued[]; events: readonly TadeEvent[] }
   /**
+   * Write a start with the work left out of the window's queue passes across
+   * it (`startAlone`): starting parked work is two lines, and a pass between
+   * them started it by its own rule, as nobody's start. Absent, the start is
+   * written bare, which only a window with no queue passes may do.
+   */
+  startAlone?: <T>(task: string, write: () => Promise<T>) => Promise<T>
+  /**
    * The config as the **window** has it, read at the act.
    *
    * A function and not a value, and the window's rather than the workbench's:
@@ -473,8 +480,11 @@ export function queued(deps: ActingDeps, call: QueueCall, from: From): Promise<O
       })
       return { did: true, rev: after(facts), said: 'goes first among the ready' }
     }
+    const change = call.change
+    const write = () => deps.tade.changeQueued({ task: call.task, change, by })
     try {
-      await deps.tade.changeQueued({ task: call.task, change: call.change, by })
+      if (change === 'start' && deps.startAlone) await deps.startAlone(call.task, write)
+      else await write()
     } catch (err) {
       // Picking up work that came from outside this machine is approving
       // somebody else's request, which only a person at the machine does, as

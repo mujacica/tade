@@ -2,7 +2,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { taskDir } from '@tade/core'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { leftAlone } from '../../src/wire/queue.ts'
 import {
   act,
   closeAll,
@@ -356,6 +357,30 @@ describe('a choice about queued work', () => {
     ])
     // Still no agent from here: what starts is the window's next pass.
     expect(await one.client.events({ types: ['run_started'] })).toEqual([])
+  })
+
+  it('leaves parked work a device starts out of the window’s queue passes until both its lines are written', async () => {
+    // Starting parked work is two lines, the park lifted and then the start
+    // (`pickUpToStart`), and a pass whose look fell between them read it as
+    // ready and nobody's choice and started it by its own rule. The queue's
+    // own tool left it alone across both; a device's start did not.
+    const one = await ready()
+    asQueuedWork(one.home, one.task)
+    one.queued(one.task)
+    await one.client.parkTask(one.task, true, { by: 'schedule:jev-mistakes-app' })
+    await one.refresh()
+    const during: boolean[] = []
+    const write = one.client.changeQueued.bind(one.client)
+    vi.spyOn(one.client, 'changeQueued').mockImplementation((req) => {
+      during.push(leftAlone(one.wire, one.task))
+      return write(req)
+    })
+
+    const answer = await act(one.port, 'queue', { ...every(one), change: 'start' })
+    expect(answer.status).toBe(200)
+    expect(during).toEqual([true])
+    expect(leftAlone(one.wire, one.task)).toBe(false)
+    expect(parkedIn(one.home, one.task)).toBe(false)
   })
 
   it('leaves work from outside the machine parked, which is approved at the machine', async () => {

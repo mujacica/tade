@@ -147,6 +147,65 @@ export interface QueueTools {
   replay: ReplayTools
 }
 
+/**
+ * Queued work a change is being written about, per window: what its passes
+ * leave alone until the change is written and a look begun after it has landed.
+ *
+ * **Per window and not per `Queue`**, because a queue pass is the window's and
+ * the doors that write a change are not all the queue's: a paired device's
+ * start goes to the workbench from the away view (`web-acting.ts`). A set
+ * private to the queue left that start between its two lines, where a pass
+ * started the work by its own rule, as nobody's start. Kept beside the wiring
+ * rather than on it, so no hand-built `Wiring` is missing a member tsc never
+ * sees it needs.
+ */
+const ALONE = new WeakMap<Wiring, Set<string>>()
+
+function aloneIn(wire: Wiring): Set<string> {
+  let alone = ALONE.get(wire)
+  if (!alone) {
+    alone = new Set()
+    ALONE.set(wire, alone)
+  }
+  return alone
+}
+
+/** Whether this window's queue passes are leaving the task alone now. */
+export function leftAlone(wire: Wiring, task: string): boolean {
+  return aloneIn(wire).has(task)
+}
+
+/**
+ * Write a start, with the work left out of this window's passes across it.
+ *
+ * Starting parked work is two lines, the park lifted and then the start
+ * (`pickUpToStart`), and a pass whose look fell between them read the work as
+ * ready and nobody's choice, and started it by its own rule. So it is left
+ * alone until both are written **and a look begun after them has landed** — one
+ * begun in between would land later still and say the same. A pass already
+ * under way is not waited for: its look began before the park was lifted, so it
+ * reads the work as parked and starts none of it (`queueStateOf`), and a
+ * person's start is never held behind it.
+ *
+ * Every door in the window that starts queued work writes through this: the
+ * queue's own tool and a device's start.
+ */
+export async function startAlone<T>(
+  wire: Wiring,
+  task: string,
+  write: () => Promise<T>,
+): Promise<T> {
+  const alone = aloneIn(wire)
+  alone.add(task)
+  try {
+    const written = await write()
+    await wire.live?.refresh()
+    return written
+  } finally {
+    alone.delete(task)
+  }
+}
+
 export class Queue implements Subject {
   private readonly wire: Wiring
   private readonly deps: QueueDeps
@@ -163,11 +222,12 @@ export class Queue implements Subject {
    * Queued work a change is being written about, which passes leave alone
    * until it has: work taking over the waits of a task being removed — one in
    * between would hold each on a task that had gone, and say so, about a wait a
-   * moment from being handed on — and parked work being started, whose park is
-   * lifted a moment before its start is written: one in between started it by
-   * its own rule, as nobody's start, before the person's was in the journal.
+   * moment from being handed on — and parked work being started, from any door
+   * in this window (`startAlone`).
    */
-  private readonly handing = new Set<string>()
+  private get handing(): Set<string> {
+    return aloneIn(this.wire)
+  }
   /** Tasks whose rule was met and is being written down, so it is written once. */
   private readonly marking = new Set<string>()
   /**
@@ -529,18 +589,9 @@ export class Queue implements Subject {
         const pickedUp =
           change === 'start' &&
           (this.wire.live?.queued ?? []).some((one) => one.task === req.task && one.parked)
-        // A start is written as two lines, the park lifted and then the start
-        // (`pickUpToStart`), so the work is left alone across both, as a
-        // removal's waits are while they are handed on (`handOn`). A pass
-        // already under way is not waited for: its look began before the park
-        // was lifted, so it reads the work as parked and starts none of it
-        // (`queueStateOf`), and a person's start is never held behind it.
-        const holding = change === 'start' && req.task ? [req.task] : []
-        for (const one of holding) this.handing.add(one)
         const since = this.starts
-        let written: Awaited<ReturnType<typeof this.wire.opts.client.changeQueued>>
-        try {
-          written = await this.wire.opts.client.changeQueued({
+        const write = () =>
+          this.wire.opts.client.changeQueued({
             ...(req.task ? { task: req.task } : {}),
             ...(req.project ? { project: req.project } : {}),
             ...(change === 'order' ? { order } : {}),
@@ -555,11 +606,13 @@ export class Queue implements Subject {
             // `you` here is a press in this window: the CLI says itself.
             ...(req.by === 'you' ? { door: 'window' as const } : {}),
           })
-          // Left alone until a look begun after both lines has landed.
-          if (holding.length > 0) await this.wire.live?.refresh()
-        } finally {
-          for (const one of holding) this.handing.delete(one)
-        }
+        // A start is written as two lines where the work is parked, so it is
+        // left alone across both (`startAlone`), as a removal's waits are
+        // while they are handed on (`handOn`).
+        const written =
+          change === 'start' && req.task
+            ? await startAlone(this.wire, req.task, write)
+            : await write()
         // Answered with where things stand once the queue has looked again,
         // never with what the change meant to do: the piece it was about, the
         // pieces of an order, or a whole queue let go again. A whole queue

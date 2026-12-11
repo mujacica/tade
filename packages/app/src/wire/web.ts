@@ -65,6 +65,7 @@ import { shortModel } from '../view/text.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
 import { hooksFor } from './doorbell.ts'
 import { evaluationsAnswer } from './evaluations.ts'
+import { startAlone } from './queue.ts'
 import type { RecordDoor } from './record-door.ts'
 import { vocabulary } from './voice.ts'
 import { armingFor, type Paired, seenFrom } from './web-asking.ts'
@@ -347,6 +348,7 @@ export class Away implements Subject {
         items: this.wire.live?.queued ?? [],
         events: this.wire.live?.queueFacts().events ?? [],
       }),
+      startAlone: (task, write) => startAlone(this.wire, task, write),
       talking: () => this.talking(),
       devices: () => this.mustKnow(),
       conversation: () => this.conversation(),
@@ -420,6 +422,7 @@ export class Away implements Subject {
           items: this.wire.live?.queued ?? [],
           events: this.wire.live?.queueFacts().events ?? [],
         }),
+        startAlone: (task, write) => startAlone(this.wire, task, write),
         talking: () => this.talking(),
         devices: () => this.mustKnow(),
         conversation: () => this.conversation(),

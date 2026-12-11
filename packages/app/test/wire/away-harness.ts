@@ -111,6 +111,8 @@ export interface Machine {
   /** The project's checkout, which is where the world says its tasks work. */
   root: string
   client: Workbench
+  /** The window's wiring the away view was built over: what a test asks the window's own state of. */
+  wire: Wiring
   task: string
   port: number
   news: string[]
@@ -534,6 +536,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     home,
     root: repo.root,
     client,
+    wire,
     task: first.id,
     port,
     news,

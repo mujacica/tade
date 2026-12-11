@@ -51,6 +51,8 @@ export interface Halving {
   /** The agents and projects subjects, for the lifecycle verbs. */
   lifecycle: Lifecycle
   queue: () => { items: readonly Queued[]; events: readonly TadeEvent[] }
+  /** A start written with the work left out of the window's queue passes (`startAlone`). */
+  startAlone: <T>(task: string, write: () => Promise<T>) => Promise<T>
   /** What finishing work needs: a tree's checks, the reviews, and the doors to both. */
   finish: FinishDeps
   /** The plain screens' presses: a setting, a note, a new agent and the like. */
@@ -154,6 +156,7 @@ function actingFor(deps: Halving): ServerOptions['acting'] {
     seen: (task) => deps.seen(task),
     steering: (task) => steeringFor(deps.tade, task),
     queue: deps.queue,
+    startAlone: deps.startAlone,
     // The window's own config, read at the act: a grant somebody
     // turned off a second ago has to mean something before the next
     // restart.
