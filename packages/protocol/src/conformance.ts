@@ -14,6 +14,7 @@ import {
   type Cursor,
   type DeviceKind,
   type Item,
+  LEAVE_PATH,
   LINK_PATH,
   PROTOCOL,
   ServerFrame,
@@ -209,6 +210,7 @@ async function post(
   url: string,
   path: string,
   body: unknown,
+  headers: Record<string, string> = {},
   // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field as the test reads it
 ): Promise<{ status: number; json: any }> {
   // A connection of its own each time, never fetch's pool: one pooled from before a restart is
@@ -220,7 +222,11 @@ async function post(
       {
         method: 'POST',
         agent: false,
-        headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) },
+        headers: {
+          'content-type': 'application/json',
+          'content-length': Buffer.byteLength(text),
+          ...headers,
+        },
       },
       (answer) => {
         let said = ''
@@ -1066,6 +1072,35 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(asked.status).toBe(404)
       expect(asked.json.why).toBe(SESSION_REFUSED.device)
     })
+
+    it('lets a device give its own link up with its session, and nothing else', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      const { raw } = await socket(token)
+      // Without a session, or with one that is not, nothing is let go.
+      expect((await post(server.url, LEAVE_PATH, {})).status).toBe(401)
+      const forged = await post(
+        server.url,
+        LEAVE_PATH,
+        {},
+        { authorization: `Bearer ${'x'.repeat(43)}` },
+      )
+      expect(forged.status).toBe(401)
+      expect((await post(server.url, '/v1/sessions/challenge', { device: device.id })).status).toBe(
+        200,
+      )
+      const left = await post(server.url, LEAVE_PATH, {}, { authorization: `Bearer ${token}` })
+      expect(left.status).toBe(200)
+      expect(left.json.left).toBe(device.id)
+      expect((await raw.next('bye')).why).toBe('revoked')
+      const asked = await post(server.url, '/v1/sessions/challenge', { device: device.id })
+      expect(asked.status).toBe(404)
+      expect(asked.json.why).toBe(SESSION_REFUSED.device)
+      // Its session went with it: leaving again is no session.
+      expect(
+        (await post(server.url, LEAVE_PATH, {}, { authorization: `Bearer ${token}` })).status,
+      ).toBe(401)
+    })
   })
 }
 
@@ -1087,6 +1122,7 @@ export type ClientUnderTest = Pick<
   | 'status'
   | 'give'
   | 'call'
+  | 'leave'
 >
 
 export type ClientMaker = (opts: {
@@ -1512,6 +1548,14 @@ export function clientConformance(name: string, make: ClientMaker): void {
       await until(() => client.status === 'revoked', 'revoked')
       await new Promise((resolve) => setTimeout(resolve, 300))
       expect(client.status).toBe('revoked')
+    })
+
+    it('gives its own link up: revoked at the server, and gone when asked again', async () => {
+      const { device } = await linked()
+      expect(await client.leave()).toBe('left')
+      await until(() => client.status === 'revoked', 'revoked')
+      expect(server.link.devicesOf('u_1').find((one) => one.id === device)?.revoked).toBe(true)
+      expect(await client.leave()).toBe('gone')
     })
   })
 }

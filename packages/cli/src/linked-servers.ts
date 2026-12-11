@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import type { MachineLink } from '@tade/app/machines'
 import type {
   ServerActed,
+  ServerForgot,
   ServerHeld,
   ServerLine,
   ServerSource,
@@ -10,7 +11,13 @@ import type {
 import { serverDir } from '@tade/core/home'
 import type { LinkClient } from '@tade/protocol/client'
 import { type ConversationId, type Item, turnOf } from '@tade/protocol/frames'
-import { clientOf, type LinkedServer, listLinked, StreamCopy } from '@tade/protocol/linked'
+import {
+  clientOf,
+  forgetLinked,
+  type LinkedServer,
+  listLinked,
+  StreamCopy,
+} from '@tade/protocol/linked'
 import type { ProjectStanding } from '@tade/protocol/standing'
 import { LOST } from './server-attach.ts'
 
@@ -101,6 +108,8 @@ export function linkedServers(
     now?: () => number
     /** How this program is run again, for a terminal; this process's own unless said. */
     self?: ServerTerminal
+    /** How long forgetting one waits on it (`forgetLinked`); its own unless said. */
+    forgetMs?: number
   } = {},
 ): ServerSource {
   const now = opts.now ?? Date.now
@@ -110,6 +119,10 @@ export function linkedServers(
   let shown: readonly ServerHeld[] = []
   let dirty = false
   let closed = false
+  /** What each server was linked as, by its name: what forgetting it asks with. */
+  const kept = new Map<string, LinkedServer>()
+  /** Servers let go of, so a read still opening one stops there. */
+  const dropped = new Set<One>()
   let changed: () => void = () => {}
   const moved = () => {
     dirty = true
@@ -134,6 +147,7 @@ export function linkedServers(
       close: async () => {},
     }
     all.push(one)
+    kept.set(server.name, server)
     moved()
     const out = new Set<string>()
     const again = new Set<string>()
@@ -197,7 +211,7 @@ export function linkedServers(
     const talkBefore = await readCopy(talkCopy, one)
     for (const item of talkBefore.items) said(item)
     moved()
-    if (closed) return
+    if (closed || dropped.has(one)) return
     const client = clientOf(server, {
       onState: (state, why) => {
         one.link = LINK_OF[state] ?? 'down'
@@ -284,6 +298,16 @@ export function linkedServers(
     client.connect()
   }
 
+  /** One server let go of here: off the list at once, then its link and its copies closed. */
+  const drop = async (one: One): Promise<void> => {
+    dropped.add(one)
+    const at = all.indexOf(one)
+    if (at >= 0) all.splice(at, 1)
+    kept.delete(one.name)
+    moved()
+    await one.close()
+  }
+
   return {
     open(onChange) {
       changed = onChange
@@ -314,6 +338,7 @@ export function linkedServers(
         dirty = false
         shown = all.map((one) => ({
           name: one.name,
+          ...(kept.has(one.name) ? { url: kept.get(one.name)?.url } : {}),
           link: one.link,
           said: one.said,
           asOf: one.asOf,
@@ -361,6 +386,28 @@ export function linkedServers(
         throw new Error(`${name} is not a linked server here`)
       if (one.link !== 'live') throw new Error(`${name} is not linked right now`)
       await one.client.interrupt(one.conversation, turn)
+    },
+    async forget(name): Promise<ServerForgot> {
+      const one = all.find((server) => server.name === name)
+      const linked = kept.get(name)
+      if (one === undefined || linked === undefined)
+        throw new Error(`${name} is not a linked server here`)
+      // Closed first, so nothing it was still writing lands in the folder after it goes.
+      await drop(one)
+      const letGo = await forgetLinked(serverDir(home, name), linked, {
+        ...(opts.forgetMs !== undefined ? { ms: opts.forgetMs } : {}),
+      })
+      return {
+        server: name,
+        url: linked.url,
+        device: linked.device,
+        letGo: letGo.at,
+        ...(letGo.at === 'unsure' ? { why: letGo.why } : {}),
+      }
+    },
+    async forgotten(name) {
+      const one = all.find((server) => server.name === name)
+      if (one !== undefined) await drop(one)
     },
     terminal(name, lane) {
       const one = all.find((server) => server.name === name)

@@ -31,6 +31,13 @@ export const PROTOCOL = 'tade/1'
 /** Where the one WebSocket per device is. */
 export const LINK_PATH = '/v1/link'
 
+/**
+ * `POST`, with the device's own session as `Authorization: Bearer`: the device
+ * gives its link up, and is revoked there as the desk would revoke it
+ * (`tade server unlink`). No passkey, because it only ever takes access away.
+ */
+export const LEAVE_PATH = '/v1/devices/leave'
+
 /** How long a socket may stay open without saying `hello`. */
 export const HELLO_MS = 5_000
 

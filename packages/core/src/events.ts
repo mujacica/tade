@@ -669,6 +669,15 @@ export const EventType = z.enum([
    */
   'remote_unlinked',
   /**
+   * This machine forgot a Tade Server it was linked to (`tade server unlink`,
+   * or Forget on its name in the window): which (`server`, what this machine
+   * called it, and its `url`), this machine's `device` there, who (`by`:
+   * `window`, `cli`), and what the server said (`letGo`: `left`, it let the
+   * device go; `gone`, it knew no such device already; `unsure`, it could not
+   * be asked, `why`). Nothing on the server was deleted: only the link here.
+   */
+  'server_unlinked',
+  /**
    * This machine's setup was carried to a remote (`carry.ts`): which remote,
    * who (`by`: `window`, `cli`), and what came of it there — how many settings
    * and files were written, already so, left because that machine changed
@@ -1046,6 +1055,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // signed this machine out — is said in the strip as it happens.
   remote_linked: 'routine',
   remote_unlinked: 'routine',
+  server_unlinked: 'notable',
   machine_seen: 'routine',
   inventory_changed: 'routine',
   machine_finding: 'notable',

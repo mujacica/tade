@@ -749,6 +749,73 @@ function registerLinked(server: Command, io: Io, setExit: (code: number) => void
     })
 
   server
+    .command('unlink <name>')
+    .description(
+      'Forget a linked server on this machine: it is asked to let this machine go, then its key and copies here are removed. Nothing on the server is deleted',
+    )
+    .option('--json', 'the outcome as JSON')
+    .action(async (name: string, opts: { json?: boolean }) => {
+      const { join } = await import('node:path')
+      const { serverDir, tadeHome } = await import('@tade/core/home')
+      const { forgetLinked, listLinked, readLinked } = await import('@tade/protocol/linked')
+      const { recordForgotten } = await import('@tade/workbench/servers-forgotten')
+      const home = tadeHome()
+      let dir: string
+      try {
+        dir = serverDir(home, name)
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.invalidInput)
+        return
+      }
+      let server: Awaited<ReturnType<typeof readLinked>>
+      let all: Awaited<ReturnType<typeof listLinked>> = []
+      try {
+        server = await readLinked(dir)
+        if (server === null) all = await listLinked(join(home, 'servers'))
+      } catch (err) {
+        // A key file that does not read is said, not passed off as no server.
+        io.err(`${dir}: ${why(err)}`)
+        setExit(Exit.error)
+        return
+      }
+      if (server === null) {
+        io.err(
+          all.length === 0
+            ? 'This machine is linked to no server (`tade server link <url>`).'
+            : `This machine is linked to no server called ${name}: ${all.map((one) => one.name).join(', ')}.`,
+        )
+        setExit(Exit.invalidInput)
+        return
+      }
+      try {
+        const letGo = await forgetLinked(dir, server)
+        const written = await recordForgotten(home, {
+          server: name,
+          url: server.url,
+          device: server.device,
+          by: 'cli',
+          letGo: letGo.at,
+          ...(letGo.at === 'unsure' ? { why: letGo.why } : {}),
+          at: Date.now(),
+        })
+        if (opts.json) {
+          io.out(JSON.stringify({ name, url: server.url, device: server.device, letGo }))
+        } else {
+          io.out(`Forgot ${name} (${server.url}) on this machine: ${letGoSays(letGo)}`)
+          io.err('Nothing on the server was deleted: its projects and tasks are where they were.')
+          if (written === 'spool')
+            io.err(
+              'Tade is open here: it writes this down and drops the server’s tabs in a few seconds.',
+            )
+        }
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+      }
+    })
+
+  server
     .command('read <stream>')
     .description(
       'Read a stream of a linked server — conversations, conversation/orchestrator:u_1, conversation/agent:<task>, thread/<task>, tasks, task/<task> — from where this machine last read it',
@@ -941,6 +1008,13 @@ function registerLinked(server: Command, io: Io, setExit: (code: number) => void
         await client.close()
       }
     })
+}
+
+/** What a server said when this machine forgot it, as a clause. */
+export function letGoSays(letGo: import('@tade/protocol/linked').LetGo): string {
+  if (letGo.at === 'left') return 'it let this machine go.'
+  if (letGo.at === 'gone') return 'it had let this machine go already.'
+  return `it could not be asked to let this machine go (${letGo.why}), so it may know this machine still — revoke it at its desk if it comes back.`
 }
 
 /** The one linked server asked for, or the only one; null where it is said why not. */

@@ -215,6 +215,26 @@ it('links a local Tade to it with a code the owner approves, and carries a conve
   ])
   expect(linked.out()).not.toContain('privateKey')
 
+  // Forgetting it asks the server to let this machine go, then takes the link away here alone.
+  const unknown = tade(['server', 'unlink', 'elsewhere'], home, local)
+  expect(await unknown.exited).not.toBe(0)
+  expect(unknown.err()).toContain('linked to no server called elsewhere: dev')
+  const unlink = tade(['server', 'unlink', 'dev'], home, local)
+  expect(await unlink.exited).toBe(0)
+  expect(unlink.out()).toContain(`Forgot dev (${url}) on this machine: it let this machine go.`)
+  expect(unlink.err()).toContain('Nothing on the server was deleted')
+  expect(existsSync(join(local, 'servers', 'dev'))).toBe(false)
+  const journal = readFileSync(join(local, 'events.jsonl'), 'utf8')
+  expect(journal).toMatch(/"type":"server_unlinked".*"server":"dev".*"by":"cli","letGo":"left"/)
+  // Its device is revoked there, so the session it held is refused.
+  const devices = await post('/v1/sessions/challenge', {
+    device: JSON.parse(linked.out())[0].device,
+  })
+  expect(devices.status).toBe(404)
+  const none = tade(['server', 'linked'], home, local)
+  expect(await none.exited).toBe(0)
+  expect(none.out()).toContain('Linked to no server')
+
   run.child.kill('SIGTERM')
   expect(await run.exited).toBe(0)
 })

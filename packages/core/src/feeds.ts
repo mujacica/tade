@@ -143,6 +143,8 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
     'this machine’s link to another, which that machine says of itself in `machine_seen`',
   remote_unlinked:
     'this machine’s link to another, which that machine says of itself in `machine_seen`',
+  server_unlinked:
+    'this machine forgetting a server it was linked to, which that server says of itself as `web_revoked`',
   notes_shared: 'an exchange between two machines, which would be news about being copied',
   remote_synced: 'an exchange between two machines, which would be news about being copied',
   scratch_saved: 'patches kept in this machine’s home, at a path on its disk',

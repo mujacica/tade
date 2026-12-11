@@ -1,11 +1,20 @@
 import { generateKeyPairSync } from 'node:crypto'
-import { statSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import type { LinkGiven } from '../src/frames.ts'
+import { LEAVE_AT } from '../src/client.ts'
+import { LEAVE_PATH, type LinkGiven } from '../src/frames.ts'
 import { fingerprintOf, makeDeviceKey, publicKeyOf, signedBy, signWith } from '../src/keys.ts'
-import { clientOf, keepLinked, listLinked, readLinked, StreamCopy } from '../src/linked.ts'
+import {
+  clientOf,
+  forgetLinked,
+  keepLinked,
+  type LinkedServer,
+  listLinked,
+  readLinked,
+  StreamCopy,
+} from '../src/linked.ts'
 import { askToLink, pollOnce, QUIET_MS, retryAfterMs, waitToBeLinked } from '../src/linking.ts'
 import { ScriptedServer } from '../src/scripted.ts'
 
@@ -246,5 +255,74 @@ describe('what local Tade keeps of a linked server', () => {
     expect(await copy.read()).toEqual({ items: [item], cursor: { epoch: 'e1', seq: 9 } })
     await copy.forget()
     expect(await copy.read()).toEqual({ items: [], cursor: null })
+  })
+
+  /** A device linked to the scripted server, kept under a fresh home as `tade server link` keeps one. */
+  async function linkedTo(server: ScriptedServer): Promise<{ dir: string; kept: LinkedServer }> {
+    const key = makeDeviceKey()
+    const given = await askToLink({
+      url: server.url,
+      key: key.publicKey,
+      label: 'laptop',
+      kind: 'local',
+    })
+    await server.link.claim(given.user_code)!.finish(true)
+    const polled = await pollOnce(server.url, given.device_code)
+    if (!('linked' in polled)) throw new Error('not linked')
+    const dir = join(tmp('tade-linked-'), 'servers', 'dev')
+    const kept = {
+      name: 'dev',
+      url: server.url,
+      ...polled.linked,
+      key,
+      linked: '2026-12-11T12:00:00.000Z',
+    }
+    await keepLinked(dir, kept)
+    await new StreamCopy(dir, 'tasks').at({ epoch: 'e1', seq: 1 })
+    return { dir, kept }
+  }
+
+  it('asks to leave where the server listens for it', () => {
+    expect(LEAVE_AT).toBe(LEAVE_PATH)
+  })
+
+  it('forgets a server: let go there first, then everything of it here removed', async () => {
+    const server = await scripted()
+    const { dir, kept } = await linkedTo(server)
+    expect(await forgetLinked(dir, kept)).toEqual({ at: 'left' })
+    expect(existsSync(dir)).toBe(false)
+    expect(server.link.devicesOf(kept.user).find((one) => one.id === kept.device)?.revoked).toBe(
+      true,
+    )
+  })
+
+  it('forgets a server that already let this machine go, and one that cannot be reached, saying which', async () => {
+    const server = await scripted()
+    const { dir, kept } = await linkedTo(server)
+    await server.link.revoke(kept.device)
+    expect(await forgetLinked(dir, kept)).toEqual({ at: 'gone' })
+    expect(existsSync(dir)).toBe(false)
+
+    const again = await linkedTo(server)
+    await server.stop()
+    const down = await forgetLinked(again.dir, again.kept)
+    expect(down.at).toBe('unsure')
+    expect(existsSync(again.dir)).toBe(false)
+  })
+
+  it('waits on a server that never answers no longer than it said, and forgets it here all the same', async () => {
+    const server = await scripted()
+    const { dir, kept } = await linkedTo(server)
+    const hangs: typeof fetch = (_input, init) =>
+      new Promise((_resolve, reject) =>
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+      )
+    const got = await forgetLinked(dir, kept, { ms: 50, fetch: hangs })
+    expect(got).toEqual({ at: 'unsure', why: 'it did not answer in 50 ms' })
+    expect(existsSync(dir)).toBe(false)
+    // The server never heard of it, so it knows this machine still.
+    expect(server.link.devicesOf(kept.user).find((one) => one.id === kept.device)?.revoked).toBe(
+      false,
+    )
   })
 })

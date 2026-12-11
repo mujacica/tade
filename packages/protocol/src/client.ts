@@ -14,6 +14,13 @@ import type { Glance } from './glance.ts'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, NodeVerb, ToolCall } from './node.ts'
 import type { ProjectStanding } from './standing.ts'
 
+/**
+ * `frames.ts`'s `LEAVE_PATH`, said again: a value from there would load
+ * `frames.ts` → `node.ts` → this file in a cycle, and `ATTACH_MS` came out NaN.
+ * `test/linked.test.ts` holds the two equal.
+ */
+export const LEAVE_AT = '/v1/devices/leave'
+
 // A `tade/1` client: what local Tade, the desk and a node hold to talk to a
 // server. It imports nothing but types, and needs only the platform's own
 // `WebSocket` and `fetch`, so the very same file runs in Node and — with its
@@ -551,6 +558,41 @@ export class LinkClient {
     if (session === null) throw new LinkEnded('the server no longer knows this device')
     this.forRequests = session
     return session.token
+  }
+
+  /**
+   * Give this device's link up at the server (`LEAVE_PATH`): it is revoked
+   * there now, as the desk would revoke it, and every socket of it ends.
+   * `left` once the server said so; `gone` where it already knows no such
+   * device — revoked before, or never linked there — which is the same end.
+   * Throws where the server could not be asked or would not let it go: an
+   * older one has no such route, and is said to be.
+   */
+  async leave(): Promise<'left' | 'gone'> {
+    let token: string
+    try {
+      token = await this.bearer(true)
+    } catch (cause) {
+      if (cause instanceof LinkEnded) return 'gone'
+      throw cause
+    }
+    const fetcher = this.opts.fetch ?? globalThis.fetch
+    const response = await fetcher(new URL(LEAVE_AT, this.opts.url), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: '{}',
+    })
+    // Read as text, whatever it is: only the server's own `why` is said from it.
+    const said = await response.text()
+    if (response.status === 200) return 'left'
+    if (response.status === 404)
+      throw new Error(
+        'it is older than letting a machine go from the machine; revoke it at the desk',
+      )
+    const why = /"why":"([^"\\]{1,200})"/.exec(said)?.[1]
+    throw new Error(
+      `it would not let this machine go (${response.status}${why !== undefined ? `: ${why}` : ''})`,
+    )
   }
 
   private origin(): string {

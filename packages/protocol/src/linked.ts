@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { LinkClient, type LinkState } from './client.ts'
 import type { Cursor, Item } from './frames.ts'
@@ -77,16 +77,75 @@ export async function listLinked(serversDir: string): Promise<LinkedServer[]> {
 /** A client for a linked server, signing with this machine's key. */
 export function clientOf(
   server: LinkedServer,
-  opts: { onState?: (state: LinkState, why: string | null) => void } = {},
+  opts: {
+    onState?: (state: LinkState, why: string | null) => void
+    /** How it asks over HTTPS: `fetch`'s own unless said, as a deadline wraps it. */
+    fetch?: typeof fetch
+  } = {},
 ): LinkClient {
   return new LinkClient({
     url: server.url,
+    ...(opts.fetch ? { fetch: opts.fetch } : {}),
     device: server.device,
     ...(server.origin ? { origin: server.origin } : {}),
     sign: (text) => signWith(server.key.privateKey, text),
     caps: { streams: true, says: true, acts: true, terminal: true },
     ...(opts.onState ? { onState: opts.onState } : {}),
   })
+}
+
+/**
+ * What forgetting a linked server came to at the server: it let this device
+ * go (`left`), it already knew no such device (`gone`), or it could not be
+ * asked or would not answer, and may know this machine still (`unsure`, why).
+ */
+export type LetGo = { at: 'left' } | { at: 'gone' } | { at: 'unsure'; why: string }
+
+/** How long forgetting a server waits on it before forgetting it here all the same. */
+export const FORGET_MS = 8_000
+
+/**
+ * Forget a linked server on this machine (`tade server unlink`, and the
+ * window's Forget on its name): first ask it to let this device go, where it
+ * answers within `ms` (`LinkClient.leave`), then remove everything kept of it
+ * here — `dir`, its key and its streams' copies. **Nothing on the server is
+ * deleted**: its journal, its tasks and its projects stay where they are.
+ * Removed here whatever the server said, because the person asked for it
+ * gone; what it said is handed back, to be said.
+ */
+export async function forgetLinked(
+  dir: string,
+  server: LinkedServer,
+  opts: { ms?: number; fetch?: typeof fetch } = {},
+): Promise<LetGo> {
+  const ms = opts.ms ?? FORGET_MS
+  const asks = opts.fetch ?? globalThis.fetch
+  const deadline = AbortSignal.timeout(ms)
+  const client = clientOf(server, {
+    fetch: (input, init) => asks(input, { ...init, signal: deadline }),
+  })
+  let letGo: LetGo
+  try {
+    letGo = { at: await client.leave() }
+  } catch (cause) {
+    letGo = {
+      at: 'unsure',
+      why: deadline.aborted
+        ? `it did not answer in ${ms >= 1000 ? `${Math.round(ms / 1000)} s` : `${ms} ms`}`
+        : wordsOf(cause),
+    }
+  } finally {
+    await client.close()
+  }
+  await rm(dir, { recursive: true, force: true })
+  return letGo
+}
+
+/** An error as a sentence, with the reason a network one carries underneath. */
+function wordsOf(cause: unknown): string {
+  if (!(cause instanceof Error)) return String(cause)
+  const under = (cause.cause as { code?: unknown } | undefined)?.code
+  return typeof under === 'string' ? `${cause.message} (${under})` : cause.message
 }
 
 const fileOf = (stream: string) => `${stream.replace(/[^A-Za-z0-9._-]/g, '_')}.jsonl`

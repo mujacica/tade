@@ -1,8 +1,9 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { serverMachine } from '@tade/app/servers'
 import { actOnServer, addOnServer, noteOnServer } from '@tade/app/wire/server-acts'
 import { makeDeviceKey } from '@tade/protocol/keys'
-import { keepLinked } from '@tade/protocol/linked'
+import { keepLinked, readLinked } from '@tade/protocol/linked'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
 import { SCRIPTED_PAGE, ScriptedServer } from '@tade/protocol/scripted'
 import { Server } from '@tade/server'
@@ -448,5 +449,30 @@ describe('the linked servers the window reads', () => {
     await vi.waitFor(() =>
       expect(source.held()[0]?.said).toContain('device.json does not say which server'),
     )
+  })
+
+  it('forgets one: off the list at once, let go there, and nothing of it kept here', async () => {
+    const server = new ScriptedServer()
+    await server.start()
+    stops.push(() => server.stop())
+    const home = tmp('tade-linked-servers-')
+    await linkedTo(server, home, 'next')
+    await linkedTo(server, home, 'other')
+    const source = linkedServers(home)
+    stops.push(() => source.close())
+    source.open(() => {})
+    await vi.waitFor(() => expect(source.held().map((one) => one.link)).toEqual(['live', 'live']))
+    const was = (await readLinked(join(home, 'servers', 'next')))!.device
+
+    const forgot = await source.forget('next')
+    expect(forgot).toEqual({ server: 'next', url: server.url, device: was, letGo: 'left' })
+    expect(source.held().map((one) => one.name)).toEqual(['other'])
+    expect(existsSync(join(home, 'servers', 'next'))).toBe(false)
+    expect(server.link.devicesOf('u_1').find((one) => one.id === was)?.revoked).toBe(true)
+    await expect(source.forget('next')).rejects.toThrow('next is not a linked server here')
+
+    // One a terminal forgot is let go of here, its folder already gone.
+    await source.forgotten('other')
+    expect(source.held()).toEqual([])
   })
 })

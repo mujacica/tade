@@ -201,6 +201,16 @@ export function configChangesSpool(home: string): string {
 }
 
 /**
+ * The linked servers a terminal forgot while a window held the journal
+ * (`tade server unlink`), waiting for that window to write each down and drop
+ * its tabs (`@tade/workbench/servers-forgotten`): one file per server, gone
+ * once it is in the journal.
+ */
+export function serversForgottenSpool(home: string): string {
+  return join(home, 'servers-forgotten')
+}
+
+/**
  * The tasks a terminal asked for while a window held the journal, waiting for
  * that window to make them (`@tade/workbench/task-requests`): one file per
  * request, then its answer, each gone once read.

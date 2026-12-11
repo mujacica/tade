@@ -61,7 +61,10 @@ function source(
   said: { server: string; text: string; key: string }[]
   stopped: { server: string; turn: number }[]
   lanes: string[]
+  forgot: string[]
 } {
+  // What is held, less what was forgotten: a new array only when that changes, as the CLI's is.
+  let shown = held
   return {
     opened: 0,
     closed: 0,
@@ -69,12 +72,21 @@ function source(
     said: [],
     stopped: [],
     lanes: [],
+    forgot: [],
     // As the CLI's does once it has read its copy: what is held moved.
     open(changed) {
       this.opened++
       changed()
     },
-    held: () => held,
+    held: () => shown,
+    async forget(server) {
+      this.forgot.push(server)
+      shown = shown.filter((one) => one.name !== server)
+      return { server, url: `https://${server}.example`, device: 'd_1', letGo: 'left' }
+    },
+    async forgotten(server) {
+      shown = shown.filter((one) => one.name !== server)
+    },
     async act(_server, verb, body, press): Promise<ServerActed> {
       this.asked.push({ verb, body, pressed: press !== undefined })
       return { outcome: { did: true, rev: 'r2', said: `${verb} done there` }, refused: null }

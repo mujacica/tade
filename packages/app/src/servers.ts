@@ -72,6 +72,8 @@ export interface ServerLine {
 export interface ServerHeld {
   /** What this machine calls it: the folder under `servers/`. */
   name: string
+  /** Where it is, as it was linked: its desk's address. Absent where that is not known. */
+  url?: string
   link: MachineLink
   /** Why it is down, revoked or refused, as its client said it. Null while it is up. */
   said: string | null
@@ -153,6 +155,17 @@ export interface ServerActed {
  * one and calls `changed` whenever anything held moved; `held` hands back the
  * same array until then, so a frame keeps what it drew.
  */
+/** What forgetting a linked server here came to: which, and what the server said. */
+export interface ServerForgot {
+  server: string
+  url: string
+  /** This machine's device there. */
+  device: string
+  /** It let the device go, knew none already, or could not be asked (`why`). */
+  letGo: 'left' | 'gone' | 'unsure'
+  why?: string
+}
+
 export interface ServerSource {
   open(changed: () => void): void
   held(): readonly ServerHeld[]
@@ -181,6 +194,16 @@ export interface ServerSource {
    * with why where it did not — it ended, another began — or nothing could be asked.
    */
   interrupt(server: string, turn: number): Promise<void>
+  /**
+   * Forget the server named on this machine (`tade server unlink`'s act): let
+   * go of it here at once, ask it to let this device go, and remove what is
+   * kept of it here. Nothing on the server is deleted. Resolves with what it
+   * said, for the journal and the person; rejects only where it is not a
+   * linked server here.
+   */
+  forget(server: string): Promise<ServerForgot>
+  /** A server a terminal forgot (`tade server unlink`), let go of here: its tabs go. */
+  forgotten(server: string): Promise<void>
   /**
    * How a terminal here takes the keyboard of a lane on the server named:
    * the command to run in a lane of this window's, or why there is none.

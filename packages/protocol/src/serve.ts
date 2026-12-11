@@ -14,6 +14,7 @@ import {
   type DeviceKind,
   HELLO_MS,
   type Item,
+  LEAVE_PATH,
   LINK_MS,
   LINK_PATH,
   LinkAsk,
@@ -581,6 +582,7 @@ export class LinkServer {
     if (post && path === '/v1/devices/link/poll') return this.linkPoll(req, res)
     if (post && path === '/v1/sessions/challenge') return this.challenge(req, res)
     if (post && path === '/v1/sessions') return this.session(req, res)
+    if (post && path === LEAVE_PATH) return this.leave(req, res)
     if (this.opts.route && (await this.opts.route(req, res, url))) return
     send(res, 404, { why: 'no such route' })
   }
@@ -673,6 +675,21 @@ export class LinkServer {
     }
     this.refused.delete(id)
     send(res, 201, this.mintSession(device))
+  }
+
+  /**
+   * A device giving its own link up: revoked now, exactly as the desk revokes
+   * one — told, every session and socket of it ended, and said in the
+   * journal. Its session is the whole proof, since leaving only takes access
+   * away; one that is not a session is refused and nothing changes.
+   */
+  private async leave(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    await bodyOf(req)
+    const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1]
+    const held = token === undefined ? null : this.sessionOf(token)
+    if (held === null) return send(res, 401, { why: 'no_session' })
+    await this.revoke(held.device.id)
+    send(res, 200, { left: held.device.id })
   }
 
   // --- the socket ---
