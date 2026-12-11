@@ -41,6 +41,9 @@ export async function standingOf(
       .filter((one) => one.project === project)
       .map((one) => {
         const told = one.start.prompt.slice(0, TOLD_MOST)
+        // When it may start, where it was given a time: what a row there says
+        // in place of a wait, as it does here.
+        const at = one.start.at ? Date.parse(one.start.at) : Number.NaN
         return {
           task: one.task,
           told,
@@ -49,6 +52,7 @@ export async function standingOf(
             .slice(0, 16)
             .map((wait) => ({ task: wait.task, why: wait.why.slice(0, 300) })),
           parked: one.parked,
+          ...(Number.isFinite(at) ? { at: new Date(at).toISOString() } : {}),
           rev: queuedRev(one.start),
         }
       }),

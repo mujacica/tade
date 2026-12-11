@@ -117,6 +117,8 @@ export interface StandingHeld {
     cut: number
     after: readonly { task: string; why: string }[]
     parked: boolean
+    /** Not before this moment, as an ISO date: absent where it has none, or the server is too old to say. */
+    at?: string
     /** What a `retell` echoes as `was`. */
     rev: string
   }[]
@@ -342,6 +344,7 @@ export function serverMachine(held: ServerHeld): Machine {
       task.mark === 'stopped'
         ? standing.get(project)?.queued.find((one) => one.task === task.id)
         : undefined
+    const startAt = waiting?.at === undefined ? Number.NaN : Date.parse(waiting.at)
     agents.push({
       id: task.id,
       name: text(name, NAME_MOST),
@@ -358,6 +361,7 @@ export function serverMachine(held: ServerHeld): Machine {
                 task: text(one.task, SAID_MOST),
                 why: text(one.why, SAID_MOST),
               })),
+              ...(Number.isFinite(startAt) ? { at: startAt } : {}),
             },
           }
         : {}),

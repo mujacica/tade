@@ -100,12 +100,12 @@ it('says where a project stands on the server, and local Tade acts on each with 
 
   const tade: ServerTade = await openServerTade({ server, agents: boxes, trouble: () => {} })
   closing.push(() => tade.close())
-  // Queued work that waits, set aside so nothing starts it, and a schedule.
+  // Queued work that waits for its time, set aside so nothing starts it, and a schedule.
   await tade.client.createTask({
     project: PROJECT,
     slug: 'later',
     intent: 'later',
-    start: { after: [], prompt: 'Look at the refunds.', touches: [] },
+    start: { after: [], prompt: 'Look at the refunds.', touches: [], at: '2030-01-02T09:00:00Z' },
     parked: true,
   })
   await tade.client.setSchedule(
@@ -140,6 +140,8 @@ it('says where a project stands on the server, and local Tade acts on each with 
       cut: 0,
       after: [],
       parked: true,
+      // When it starts crosses too, so a row there says it as a row here does.
+      at: '2030-01-02T09:00:00.000Z',
       rev: expect.any(String),
     },
   ])

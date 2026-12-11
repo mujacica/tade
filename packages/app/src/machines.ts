@@ -32,10 +32,16 @@ export interface RemoteAgent {
   queued: boolean
   /**
    * What queued work there is told when it starts, how many characters of it
-   * were not sent, and what it waits for, each with why — where the server's
-   * `look` said. Absent is not said, never told nothing.
+   * were not sent, what it waits for, each with why, and the moment it starts
+   * not before where it was given one — where the server's `look` said.
+   * Absent is not said, never told nothing.
    */
-  told?: { words: string; cut: number; after: readonly { task: string; why: string }[] }
+  told?: {
+    words: string
+    cut: number
+    after: readonly { task: string; why: string }[]
+    at?: number
+  }
   /** Its state as a clause, in this window's words about what the server said. */
   reason: string
   /** When it last moved, in **this** machine's clock. Null where the server did not say. */

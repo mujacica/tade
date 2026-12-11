@@ -163,6 +163,46 @@ describe('an agent there, as a row here', () => {
       { kind: 'waiting', on: [] },
     )
   })
+
+  it('waits for the time that machine said it starts at, after any task it waits on', () => {
+    const at = Date.parse('2030-01-02T09:00:00Z')
+    const timed = machine([
+      row({
+        mark: 'stopped',
+        counts: 'queued',
+        queued: true,
+        told: { words: 'Run the import.', cut: 0, after: [], at },
+      }),
+    ])
+    const pane = queuedThere(timed.projects[0]!.agents[0]!, timed.projects[0]!, timed)
+    expect(pane.queued.state).toEqual({ kind: 'scheduled', at })
+    expect(pane.queued.at).toBe(at)
+    // A task it waits on is said first, as it is on that machine; its time is still kept.
+    const both = machine([
+      row({
+        mark: 'stopped',
+        counts: 'queued',
+        queued: true,
+        told: { words: 'Run the import.', cut: 0, after: [{ task: 'tade/base', why: '' }], at },
+      }),
+    ])
+    const after = queuedThere(both.projects[0]!.agents[0]!, both.projects[0]!, both)
+    expect(after.queued.state).toEqual({ kind: 'waiting', on: ['tade/base'] })
+    expect(after.queued.at).toBe(at)
+    // Parked there is parked, whatever time it was given.
+    const parked = machine([
+      row({
+        mark: 'stopped',
+        counts: 'queued',
+        queued: true,
+        parked: true,
+        told: { words: 'Run the import.', cut: 0, after: [], at },
+      }),
+    ])
+    expect(
+      queuedThere(parked.projects[0]!.agents[0]!, parked.projects[0]!, parked).queued.state,
+    ).toEqual({ kind: 'paused', all: false, parked: true })
+  })
 })
 
 describe('a schedule there, as a schedule here', () => {

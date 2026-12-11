@@ -379,6 +379,7 @@ describe('the linked servers the window reads', () => {
           cut: 0,
           after: [{ task: 'demo/one', why: 'it builds on it' }],
           parked: false,
+          at: '2030-01-02T09:00:00.000Z',
           rev: 'w1',
         },
       ],
@@ -413,6 +414,7 @@ describe('the linked servers the window reads', () => {
       told: {
         words: 'Look at the refunds.',
         after: [{ task: 'demo/one', why: 'it builds on it' }],
+        at: Date.parse('2030-01-02T09:00:00Z'),
       },
     })
     expect(machine.projects[0]?.agents.find((agent) => agent.id === 'demo/one')?.queued).toBe(false)

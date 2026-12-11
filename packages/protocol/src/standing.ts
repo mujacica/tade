@@ -41,6 +41,11 @@ export const QueuedNow = z.strictObject({
   after: z.array(z.strictObject({ task: z.string().max(300), why: z.string().max(300) })).max(16),
   /** Set aside there: it does not start until somebody picks it back up. */
   parked: z.boolean(),
+  /**
+   * Not before this moment, as an ISO date, where it was given one. Absent
+   * where it was not, and from a server older than it, which is not said.
+   */
+  at: z.string().max(40).optional(),
   /** What a retell must still find true (`queuedRev`). */
   rev: Rev,
 })

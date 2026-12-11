@@ -91,7 +91,8 @@ export function paneOf(agent: RemoteAgent, project: RemoteProject): AgentPane {
 /**
  * Queued work there, as queued work here. A remote says how it stands in its
  * own words (`reason`) and a mark, never its queue state, so the state is the
- * one its mark is: held where it wants somebody, paused where it is parked, and
+ * one its mark is: held where it wants somebody, paused where it is parked,
+ * waiting for its time where its look gave one and no task to wait on, and
  * otherwise waiting — and what the row says under its name is that machine's.
  */
 export function queuedThere(
@@ -110,12 +111,17 @@ export function queuedOf(
   // What it waits for is what that machine's look said, each with why; the
   // row says the first of them as a wait here does (`queueSaid`).
   const after = agent.told?.after ?? []
+  // Not before a time it was given, where it waits on no task: what it waits
+  // on comes first there as here (`queueStateOf`).
+  const at = agent.told?.at ?? null
   const state: QueueState =
     agent.mark === 'needs-you'
       ? { kind: 'held', on: null, because: agent.reason }
       : agent.parked
         ? { kind: 'paused', all: false, parked: true }
-        : { kind: 'waiting', on: after.map((one) => one.task) }
+        : after.length === 0 && at !== null
+          ? { kind: 'scheduled', at }
+          : { kind: 'waiting', on: after.map((one) => one.task) }
   return {
     ...paneOf(agent, project),
     state: 'queued',
@@ -125,7 +131,7 @@ export function queuedOf(
       after,
       prompt: agent.told?.words ?? '',
       touches: [],
-      at: null,
+      at,
     },
   }
 }
