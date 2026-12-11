@@ -441,9 +441,10 @@ export function testSandboxProvider(
       expect(stopped.stopped).toBe(true)
       expect(stopped.timedOut).toBe(false)
       // Asked by its pid, which needs no /proc: a box without one is stopped too.
-      // A zombie answers `kill -0` as well, and is not running: a box whose pid 1
-      // reaps nothing (gVisor's `sleep infinity`) keeps the killed sleep as one,
-      // so a `Z` in what ps says of it is gone too. Where ps cannot say, it is not.
+      // A zombie answers `kill -0` as well, and is not running: until whatever
+      // it was handed to reaps it (at once, or never where that reaps nothing)
+      // the killed sleep is one, so a `Z` in what ps says of it is gone too.
+      // Where ps cannot say, it is not.
       const background = await b.exec([
         'sh',
         '-c',
