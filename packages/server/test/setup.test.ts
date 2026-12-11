@@ -372,6 +372,11 @@ describe('the wizard on the desk', () => {
     })
     expect(sentry.status).toBe(200)
     expect(sentry.json.applies).toBe('the next time the server starts')
+    // How to start it again, read off this process: a test runs under no `tade-server` unit.
+    expect(sentry.json.restart).toEqual({
+      says: 'To use it now, stop the server where it runs (`tade server run`) and start it again the same way.',
+      run: null,
+    })
     const jev = await person.prove('/v1/setup/jev', '/v1/setup/jev/challenge', {
       values: { 'jev.key': 'FAKE-typesafe-key-123' },
     })

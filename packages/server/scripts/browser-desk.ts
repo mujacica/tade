@@ -642,8 +642,13 @@ async function main(): Promise<void> {
         'Kept. It applies the next time the server starts.',
       )
       await stepDone('7. Jev')
+      // Said in Jev's own section, with how to start the server again, never at the foot of the card.
+      await page.waitForSelector(
+        'section:has(.what:has-text("7. Jev")) >> .told:has-text("stop the server where it runs")',
+        { timeout: 1_000 },
+      )
       if (!(await config()).includes(key)) throw new Error('the key is not in config.yaml')
-      return 'the Jev key kept with one press of the passkey, and the step done'
+      return 'the Jev key kept with one press of the passkey, said in its step with how to restart, and the step done'
     })
 
     await step('webhooks', async () => {
@@ -691,6 +696,10 @@ async function main(): Promise<void> {
         'Try it and keep it',
         'openrouter.ai did not take that key (401)',
       )
+      // The refusal is said beside the form's button, never only at the foot of the card.
+      await page.waitForSelector(`${section} >> text=openrouter.ai did not take that key (401)`, {
+        timeout: 1_000,
+      })
       const keys = () => readFile(join(nodeHome, 'keys.env'), 'utf8').catch(() => '')
       if ((await keys()) !== '') throw new Error('a key the provider refused was kept')
       // The form is the one still open after a refusal: nothing was drawn again.
@@ -701,7 +710,7 @@ async function main(): Promise<void> {
       if ((await presses()) !== before + 1) throw new Error('the passkey was not pressed once')
       await stepDone('5. Models')
       if (!(await keys()).includes('FAKEGOOD')) throw new Error('the key is not in keys.env')
-      return 'a refused key said and not kept, then a good one tried and kept, each with its own press'
+      return 'a refused key said beside its button and not kept, then a good one tried and kept, each with its own press'
     })
 
     await step('sign in, in a box', async () => {

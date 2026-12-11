@@ -554,7 +554,27 @@ async function deskPage(start = 'talk', task = null) {
   // --- the wizard: what is left to set up, each step done from here ---
 
   const setupView = h('div', { class: 'card setup' })
-  const setupSaid = h('p', { class: 'said' })
+
+  /**
+   * What the last write kept, said in its own step's section once the steps
+   * are drawn again — beside what was saved, never at the foot of the card
+   * under whatever step is opened next. Any press forgets it.
+   */
+  let told = null
+  const forget = () => {
+    told = null
+    setupView.querySelector('.told')?.remove()
+  }
+
+  /** "Kept", and how to start the server again so it is read, as the server says it. */
+  function keptSaid(kept) {
+    const restart = kept.restart
+    return [
+      `Kept. It applies ${kept.applies}.`,
+      ...(restart ? [' ', restart.says] : []),
+      ...(restart?.run ? [' ', h('code', {}, restart.run)] : []),
+    ]
+  }
 
   /**
    * A step's write, with the owner's passkey set for exactly that step;
@@ -587,16 +607,24 @@ async function deskPage(start = 'talk', task = null) {
     return { input, row: h('label', {}, h('span', { class: 'muted' }, label), input) }
   }
 
+  /**
+   * A form's own line, beside its button: a refusal is said there, where the
+   * button was pressed, never only at the foot of the card, out of sight.
+   */
+  const besideSaid = () => h('p', { class: 'said', role: 'status' })
+
   function keysForm(step, fields) {
     const made = fields.map(([name, label, placeholder, secret]) => ({
       name,
       ...field(name, label, placeholder, secret),
     }))
     const button = h('button', { class: 'primary', type: 'submit' }, 'Keep, with your passkey')
-    const form = h('form', {}, ...made.map((one) => one.row), button)
+    const said = besideSaid()
+    const form = h('form', {}, ...made.map((one) => one.row), button, said)
     form.addEventListener('submit', async (event) => {
       event.preventDefault()
-      setupSaid.textContent = ''
+      forget()
+      said.textContent = ''
       button.disabled = true
       try {
         const values = Object.fromEntries(
@@ -605,10 +633,10 @@ async function deskPage(start = 'talk', task = null) {
             .map((one) => [one.name, one.input.value.trim()]),
         )
         const kept = await setupWrite(step, `/v1/setup/${step}`, { values })
-        setupSaid.textContent = `Kept. It applies ${kept.applies}.`
+        told = { step, said: keptSaid(kept) }
         await drawSetup()
       } catch (error) {
-        setupSaid.textContent = error.message
+        said.textContent = error.message
       } finally {
         button.disabled = false
       }
@@ -624,10 +652,12 @@ async function deskPage(start = 'talk', task = null) {
     )
     const key = field('value', 'Key or token', 'sk-…', true)
     const button = h('button', { class: 'primary', type: 'submit' }, 'Try it and keep it')
-    const form = h('form', {}, choose, key.row, button)
+    const said = besideSaid()
+    const form = h('form', {}, choose, key.row, button, said)
     form.addEventListener('submit', async (event) => {
       event.preventDefault()
-      setupSaid.textContent = ''
+      forget()
+      said.textContent = ''
       button.disabled = true
       try {
         const kept = await setupWrite('models', '/v1/setup/models', {
@@ -635,12 +665,17 @@ async function deskPage(start = 'talk', task = null) {
           value: key.input.value.trim(),
         })
         key.input.value = ''
-        setupSaid.textContent = kept.tried
-          ? 'Tried and kept: the node uses it on its next call.'
-          : 'Kept: proved the first time a box runs on it.'
+        told = {
+          step: 'models',
+          said: [
+            kept.tried
+              ? 'Tried and kept: the node uses it on its next call.'
+              : 'Kept: proved the first time a box runs on it.',
+          ],
+        }
         await drawSetup()
       } catch (error) {
-        setupSaid.textContent = error.message
+        said.textContent = error.message
       } finally {
         button.disabled = false
       }
@@ -650,8 +685,10 @@ async function deskPage(start = 'talk', task = null) {
 
   function githubForm() {
     const button = h('button', { class: 'primary', type: 'button' }, 'Make a private GitHub App')
+    const said = besideSaid()
     button.addEventListener('click', async () => {
-      setupSaid.textContent = ''
+      forget()
+      said.textContent = ''
       button.disabled = true
       try {
         const form = await setupWrite('github', '/v1/setup/github/form', {})
@@ -662,11 +699,11 @@ async function deskPage(start = 'talk', task = null) {
         document.body.append(out)
         out.submit()
       } catch (error) {
-        setupSaid.textContent = error.message
+        said.textContent = error.message
         button.disabled = false
       }
     })
-    return button
+    return h('div', {}, button, said)
   }
 
   /**
@@ -722,10 +759,12 @@ async function deskPage(start = 'talk', task = null) {
       { class: 'primary', type: 'submit' },
       'Make the tunnel, with your passkey',
     )
-    const form = h('form', {}, name.row, token.row, button)
+    const said = besideSaid()
+    const form = h('form', {}, name.row, token.row, button, said)
     form.addEventListener('submit', async (event) => {
       event.preventDefault()
-      setupSaid.textContent = ''
+      forget()
+      said.textContent = ''
       button.disabled = true
       try {
         const made = await setupWrite('address', '/v1/setup/address/tunnel', {
@@ -733,13 +772,16 @@ async function deskPage(start = 'talk', task = null) {
           token: token.input.value.trim(),
         })
         token.input.value = ''
-        setupSaid.replaceChildren(
-          `The tunnel for ${made.name} is made. Move the server to it as root, which puts cloudflared in place: `,
-          h('code', {}, made.run),
-        )
+        told = {
+          step: 'address',
+          said: [
+            `The tunnel for ${made.name} is made. Move the server to it as root, which puts cloudflared in place: `,
+            h('code', {}, made.run),
+          ],
+        }
         await drawSetup()
       } catch (error) {
-        setupSaid.textContent = error.message
+        said.textContent = error.message
       } finally {
         button.disabled = false
       }
@@ -776,7 +818,7 @@ async function deskPage(start = 'talk', task = null) {
       for (const one of choices) one.disabled = false
     }
     async function begun(harness, title, begin) {
-      setupSaid.textContent = ''
+      forget()
       said.textContent = 'Press your passkey to begin.'
       for (const one of choices) one.disabled = true
       try {
@@ -823,7 +865,7 @@ async function deskPage(start = 'talk', task = null) {
             )
         form.addEventListener('submit', async (event) => {
           event.preventDefault()
-          setupSaid.textContent = ''
+          forget()
           said.textContent = `Finishing: the node is handing your code to ${title}’s sign-in.`
           finish.disabled = true
           try {
@@ -843,7 +885,12 @@ async function deskPage(start = 'talk', task = null) {
                 done.json?.why ?? `Not signed in: the server answered ${done.status}.`,
               )
             said.textContent = ''
-            setupSaid.textContent = `Signed in: the node keeps your ${title} sign-in, and its boxes run on your subscription.`
+            told = {
+              step: 'models',
+              said: [
+                `Signed in: the node keeps your ${title} sign-in, and its boxes run on your subscription.`,
+              ],
+            }
             await drawSetup()
           } catch (error) {
             // A sign-in that did not finish is over: begin again.
@@ -896,6 +943,7 @@ async function deskPage(start = 'talk', task = null) {
           {},
           h('div', { class: 'what' }, `${step.done ? '✓' : '○'} ${step.title}`),
           h('div', { class: 'muted' }, step.says),
+          told?.step === step.id ? h('p', { class: 'said told', role: 'status' }, told.said) : '',
           STEP_FORMS[step.id]
             ? h(
                 'details',
@@ -906,8 +954,8 @@ async function deskPage(start = 'talk', task = null) {
             : '',
         ),
       ),
-      setupSaid,
     )
+    setupView.querySelector('.told')?.scrollIntoView({ block: 'nearest' })
   }
 
   const deviceTable = h('tbody')

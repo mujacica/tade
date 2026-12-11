@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { userInfo } from 'node:os'
 import { join } from 'node:path'
 import {
   findSecret,
@@ -23,6 +24,7 @@ import { type AppMade, GithubMakings } from './github-making.ts'
 import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
 import type { SignIns } from './sign-in.ts'
 import { isQuickTunnel, keepTunnel, makeTunnel, readTunnel, TunnelRefused } from './tunnel.ts'
+import { type Restart, restartHow, SERVER_UNIT_NAME, unitHere } from './unit.ts'
 
 // The wizard (design §10.2, steps 1–7, and the webhooks of §8.6 as step 8):
 // what is left to set up on a server once it is installed, said as steps on
@@ -510,6 +512,15 @@ export interface SetupOptions {
   signIns?: SignIns | null
   /** Where a tunnel delivers to: the server's own listener, `http://127.0.0.1:7480`. */
   serves?: string
+  /** How the owner starts the server again for a kept key to be read; read off this process unless given. */
+  restart?: Restart
+}
+
+/** How this process is started again: the unit it runs in, as the user it runs as. */
+function restartHere(): Restart {
+  const unit = unitHere(() => readFileSync('/proc/self/cgroup', 'utf8'))
+  // Asked only under the install's unit, whose user the install made, so it has a name to read.
+  return restartHow(unit, unit === SERVER_UNIT_NAME ? userInfo().username : '')
 }
 
 export class Setup {
@@ -518,9 +529,11 @@ export class Setup {
   private readonly doFetch: typeof fetch
   /** The GitHub Apps being made, kept in the home so a reload, a repeat or a restart loses none. */
   private readonly makings: GithubMakings
+  private readonly restart: Restart
 
   constructor(opts: SetupOptions) {
     this.opts = opts
+    this.restart = opts.restart ?? restartHere()
     this.clock = opts.clock ?? Date.now
     this.doFetch = opts.fetch ?? globalThis.fetch.bind(globalThis)
     this.makings = new GithubMakings(opts.home, this.clock)
@@ -809,10 +822,11 @@ export class Setup {
         await this.keep(write.config, trimmed === '' ? undefined : trimmed, write.secret, user)
       }
       // The extensions read their keys as the server's Tade opens, so a key
-      // kept here is used from the next start.
+      // kept here is used from the next start, and the answer says how to get one.
       send(res, 200, {
         kept: writes.map(([name]) => name),
         applies: 'the next time the server starts',
+        restart: this.restart,
       })
       return true
     }
