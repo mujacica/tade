@@ -149,6 +149,10 @@ describe('the other machines, as the orchestrator is told them', () => {
       of(machine('tade', [project('tade', [...history, agent('fix-door'), queued, parked])])),
       clock,
     )
+    // Said with every message, so its history is not counted in it.
+    expect(told?.split('\n')[0]).toBe(
+      'Other machines, as each last said: tade: 1 working, 1 queued.',
+    )
     const lines = linesOf(told, 'tade')
     expect(lines[0]).toBe('  tade: fix-door (working); nightly-bump (queued); later (stopped)')
     expect(lines.at(-1)).toBe(

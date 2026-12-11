@@ -516,7 +516,12 @@ function cutTo(text: string, most: number): string {
   return points.length <= most ? text : `${points.slice(0, most - 1).join('')}…`
 }
 
-/** A machine's agents by what they are doing, as its own marks say. */
+/**
+ * A machine's agents by what they are doing, as its own marks say. Its
+ * finished work is not counted: this is said with every message, and a server
+ * that took over another's journal has hundreds — its history, which
+ * `machinesTold` says once, beside what is live.
+ */
 function countsOf(machine: Machine): string {
   const agents = machine.projects.flatMap((project) => project.agents)
   const count = (n: number, said: string) => (n > 0 ? [`${n} ${said}`] : [])
@@ -524,7 +529,6 @@ function countsOf(machine: Machine): string {
     ...count(agents.filter((one) => !one.queued && one.mark === 'working').length, 'working'),
     ...count(agents.filter((one) => one.mark === 'needs-you').length, 'wants you'),
     ...count(agents.filter((one) => one.mark === 'failed').length, 'failed'),
-    ...count(agents.filter((one) => !one.queued && one.mark === 'done').length, 'done'),
     ...count(agents.filter((one) => one.queued && one.mark !== 'needs-you').length, 'queued'),
   ]
   return parts.length > 0 ? parts.join(', ') : 'nothing running'
