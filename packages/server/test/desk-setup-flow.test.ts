@@ -147,6 +147,13 @@ describe('a sign-in being finished', () => {
         { harness: 'claude-code' },
       ).said,
     ).toBe('Claude refused the code.')
+    // Not a refusal at all where the program could not reach its vendor to ask.
+    expect(
+      explain(
+        "claude setup-token says the code was refused: Couldn't get an answer from the sign-in service (EAI_AGAIN). Check your internet connection, then try again. Its screen:\n…",
+        { harness: 'claude-code' },
+      ).said,
+    ).toBe('Claude Code couldn’t reach Claude from its box to check the code.')
     expect(
       explain(`claude setup-token did not give a token within 60 seconds. ${screen}`, {
         harness: 'claude-code',

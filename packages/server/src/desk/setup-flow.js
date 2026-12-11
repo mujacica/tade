@@ -120,6 +120,16 @@ export function explain(why, about = {}) {
       `${program} didn’t take the code.`,
       'Start again, and paste the whole code from the sign-in page in one go.',
     )
+  if (
+    /says the code was refused/.test(raw) &&
+    /EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|couldn.t get an answer|internet connection/i.test(
+      raw,
+    )
+  )
+    return shaped(
+      `${program} couldn’t reach ${vendor} from its box to check the code.`,
+      `Check the server’s internet connection, then start again. If it says this again, the box’s way out isn’t letting it reach ${vendor}: Details has its words.`,
+    )
   if (/says the code was refused/.test(raw))
     return shaped(
       `${vendor} refused the code.`,
