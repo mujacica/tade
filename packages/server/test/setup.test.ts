@@ -82,6 +82,29 @@ describe('the steps', () => {
     ).toBe('keys for anthropic; subscriptions: Claude, ChatGPT (Codex)')
     expect(models({ models: ['subscription'] })?.says).toBe('subscriptions: Claude')
   })
+
+  it('says what the server’s orchestrator runs on, and plainly when it has nothing', () => {
+    const models = (facts: Partial<SetupFacts>) =>
+      setupSteps({ ...FACTS, ...facts }).find((one) => one.id === 'models')
+    // A Claude subscription is agents' alone: the orchestrator is lent keys only.
+    expect(
+      models({
+        models: ['subscription'],
+        orchestrator:
+          'your orchestrator (claude-code) has no way to a model: this node holds no Anthropic API key or OpenRouter key for its owner',
+      })?.says,
+    ).toBe(
+      'subscriptions: Claude; your orchestrator (claude-code) has no way to a model: this node holds no Anthropic API key or OpenRouter key for its owner',
+    )
+    expect(
+      models({
+        models: ['openrouter'],
+        orchestrator: 'your orchestrator runs on your OpenRouter key',
+      })?.says,
+    ).toBe('keys for openrouter; your orchestrator runs on your OpenRouter key')
+    // Never started, nothing is said of it.
+    expect(models({ models: ['openrouter'], orchestrator: null })?.says).toBe('keys for openrouter')
+  })
 })
 
 describe('the webhooks step', () => {

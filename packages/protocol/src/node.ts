@@ -33,6 +33,7 @@ export const NODE_VERBS = [
   'sign-in-state',
   'run',
   'run-stop',
+  'lend',
 ] as const
 export type NodeVerb = (typeof NODE_VERBS)[number]
 
@@ -371,6 +372,34 @@ export type SignInState = z.infer<typeof SignInState>
  */
 export const SIGN_IN_STAGES = ['waiting', 'typed', 'checking', 'token', 'kept'] as const
 
+/**
+ * A harness that runs outside any box — a server's orchestrator — lent this
+ * node's way to a model: the node picks the route the harness can be lent
+ * (`BoxedHarness.lent`) that it holds a credential for, opens a way out for it
+ * on its egress proxy, and answers where that is and which route it is. **No
+ * credential crosses**, and a subscription whose vendor's binary takes the
+ * token itself is never lent: it is used only inside a box.
+ */
+export const Lend = z.strictObject({
+  harness: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
+  /** Whose credentials: null for the owner. */
+  person: z
+    .string()
+    .regex(/^u_[a-z0-9]{1,32}$/)
+    .nullable(),
+  /** Where the harness reaches the lent way out: the server's own carrier, on its loopback. */
+  base: z
+    .string()
+    .max(200)
+    .regex(/^http:\/\/127\.0\.0\.1:\d{1,5}$/),
+  /**
+   * The key the harness is handed wherever it insists on one: the server's
+   * own, which its carrier checks and the node's proxy strips — never a credential.
+   */
+  key: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
+})
+export type Lend = z.infer<typeof Lend>
+
 /** How long a server waits for a sign-in's box to be made and its program to print a link. */
 export const SIGN_IN_ASK_MS = 120_000
 
@@ -388,6 +417,7 @@ export const NODE_BODIES = {
   'sign-in-state': SignInState,
   run: BoxRun,
   'run-stop': BoxRunStop,
+  lend: Lend,
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 /** Each verb's answer, read by the server before it believes one. */
@@ -448,6 +478,14 @@ export const NODE_ANSWERS = {
     id: LineId,
     /** Whether a line by that name was running here to stop. */
     running: z.boolean(),
+  }),
+  lend: z.strictObject({
+    /** The egress socket lent, on the node's machine: reached only from that machine. */
+    socket: z.string().min(1).max(4_096),
+    /** The route it was lent, of those the harness can be. */
+    route: z.enum(ROUTE_KINDS),
+    /** What the harness is started with to take it (`routeEnv`): a base URL and the server's key, nothing else. */
+    env: z.record(z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/), z.string().max(400)),
   }),
 } as const satisfies Record<NodeVerb, z.ZodType>
 

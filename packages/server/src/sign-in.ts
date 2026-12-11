@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { readLinked } from '@tade/protocol/linked'
 import { type NodeAnswer, SIGN_IN_ASK_MS } from '@tade/protocol/node'
 import type { NodeSession } from '@tade/protocol/serve'
+import type { NodeAsk } from './lending.ts'
 
 // The owner's subscription, signed in to inside a box on this machine's node
 // (design §10.2 step 5): the desk's half. The node runs the vendor's own
@@ -51,7 +52,7 @@ export async function localNode(
   of: (device: string) => NodeSession | null,
   refusedAt: (device: string) => number | null = () => null,
   now: () => number = Date.now,
-): Promise<SignInAsk | string> {
+): Promise<NodeAsk | string> {
   if (nodeHome === null)
     return 'this server was not told where the node on this machine lives (TADE_NODE_HOME), so there is no box to sign in from'
   const linked = await readLinked(join(nodeHome, 'master'))

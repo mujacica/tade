@@ -163,6 +163,11 @@ export interface SetupFacts {
   linear?: Readonly<LinearHeld>
   /** The name a named Cloudflare tunnel was made for on the desk; none where none was. */
   tunnel?: string | null
+  /**
+   * What the server's orchestrator runs on, or why it has nothing to run on,
+   * in words (`Lending.said`); none before it was ever started.
+   */
+  orchestrator?: string | null
 }
 
 /** What the server holds of its Linear agent app. */
@@ -302,6 +307,11 @@ function ownerSays(facts: SetupFacts): string {
   return `your passkeys are held to ${at.join(', ')}, not ${new URL(facts.origin).hostname}: make one here with tade server owner-link, on the server`
 }
 
+/** The models step's words, and after them what the server's orchestrator runs on where that is known. */
+function withOrchestrator(says: string, orchestrator: string | null): string {
+  return orchestrator ? `${says}; ${orchestrator}` : says
+}
+
 /** The eight steps, from what is there. Pure. */
 export function setupSteps(facts: SetupFacts): SetupStep[] {
   const models = facts.models
@@ -347,7 +357,7 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
       id: 'models',
       title: '5. Models',
       done: models !== null && models.length + subscribed.length > 0,
-      says:
+      says: withOrchestrator(
         models === null
           ? 'no node on this machine is known to the server (TADE_NODE_HOME): put keys in its keys.env'
           : models.length + subscribed.length === 0
@@ -360,6 +370,8 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
               ]
                 .filter((part) => part !== null)
                 .join('; '),
+        facts.orchestrator ?? null,
+      ),
     },
     {
       id: 'sentry',
@@ -507,6 +519,8 @@ export interface SetupOptions {
   mode: () => 'personal' | 'team'
   /** What signs the owner in to a subscription inside a box on this machine's node; none and the step says so. */
   signIns?: SignIns | null
+  /** What the server's orchestrator runs on, or why nothing (`Lending.said`); unsaid unless given. */
+  orchestrator?: () => string | null
   /** Where a tunnel delivers to: the server's own listener, `http://127.0.0.1:7480`. */
   serves?: string
   /** How the owner starts the server again for a kept key to be read; read off this process unless given. */
@@ -631,6 +645,7 @@ export class Setup {
         token: linear(LINEAR_AGENT.token) !== null,
       },
       tunnel: readTunnel(this.opts.home)?.name ?? null,
+      orchestrator: this.opts.orchestrator?.() ?? null,
     }
   }
 

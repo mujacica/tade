@@ -4,6 +4,7 @@ import { createRequire, stripTypeScriptTypes } from 'node:module'
 import { join } from 'node:path'
 import type { EventInput, InLanePicks, LaneId, TadeEvent } from '@tade/core'
 import { CHAIN_START, type Epoch, isEpoch } from '@tade/core/feeds'
+import { FIRST_CONVERSATION } from '@tade/core/fresh'
 import { SandboxDriver } from '@tade/drivers-sandbox'
 import {
   allowFor,
@@ -13,7 +14,9 @@ import {
   EgressProxy,
   proxyEnv,
   RELAY_PORT,
+  ROUTES,
   type Route,
+  routeEnv,
   routesFor,
   subscriptionSecret,
 } from '@tade/egress'
@@ -27,6 +30,7 @@ import {
   type BoxRun,
   type BoxRunStop,
   type LaneDoing,
+  type Lend,
   type NodeAnswer,
   RUN_OUTPUT_BYTES,
   RUN_OUTPUT_MOST,
@@ -99,6 +103,16 @@ import {
 //
 // What a node is told to do — start this box, launch that agent, stop it —
 // comes from the master over `tade/1` (`link.ts`, `@tade/protocol/node`).
+
+/** What a call through a lent way out is filed under: the orchestrator's conversation, as its own usage is. */
+export const LENT_TASK = FIRST_CONVERSATION
+
+/** Each route a node may lend, as the key the owner keeps for it is called in Setup › Models. */
+const LENT_TITLES: Readonly<Record<'anthropic' | 'openrouter' | 'openai', string>> = {
+  anthropic: 'Anthropic API key',
+  openrouter: 'OpenRouter key',
+  openai: 'OpenAI API key',
+}
 
 export interface NodeOptions {
   /** The node's own folder: its journal, its boxes, its egress sockets. */
@@ -1167,6 +1181,51 @@ export class NodeAgent {
   /** The vendor whose subscription `harness` runs on, refused in its own words where it runs on none. */
   subscriptionOf(harness: string): string {
     return boxedHarness(harness, 'subscription', this.opts.harnesses).subscription as string
+  }
+
+  /**
+   * A way to a model lent to a harness that runs outside any box — a server's
+   * orchestrator, whose tools and conversation are the server's (`Lend` on
+   * the wire): the first route the harness can be lent (`BoxedHarness.lent`)
+   * that this node holds a key for, opened on its egress proxy as a box's way
+   * out is, so the key is attached here and what it spends is written here;
+   * and what the harness is started with to take it, at the server's carrier
+   * (`base`) with the server's own key.
+   * One per harness and person, opened again on every lend, since which keys
+   * the node holds may have changed. Refused in words where there is none:
+   * a subscription is never lent, its token being its vendor's binary's alone.
+   */
+  async lend(ask: Lend): Promise<NodeAnswer<'lend'>> {
+    const { harness, person } = ask
+    const boxed = (this.opts.harnesses ?? BOXED_HARNESSES)[harness]
+    const can = boxed?.lent ?? []
+    if (can.length === 0)
+      throw new Error(
+        `this node lends no way to a model to ${harness} running outside a box: on a server, run the orchestrator on Claude Code (orchestrator.harness: claude-code)`,
+      )
+    const routes = this.opts.routes ?? ROUTES
+    const route = can.find((kind) => {
+      const credential = routes[kind]?.credential
+      return typeof credential === 'string' && this.opts.secret(credential) !== undefined
+    })
+    if (!route)
+      throw new Error(
+        `this node holds no ${can.map((kind) => LENT_TITLES[kind]).join(' or ')} for ${person ?? 'its owner'}${boxed?.subscription ? `, and a ${harness} subscription is used only inside a box, never lent` : ''}`,
+      )
+    const id = `lent-${harness}-${person ?? 'owner'}`
+    const socket = egressSocket(this.opts.home, id)
+    await mkdir(egressFolder(this.opts.home, id), { recursive: true, mode: 0o700 })
+    await this.proxy.close(socket)
+    await this.proxy.open({
+      socket,
+      task: LENT_TASK,
+      person,
+      harness,
+      routes: [route],
+      allow: [],
+      trace: () => null,
+    })
+    return { socket, route, env: routeEnv({ kind: route }, ask.base, ask.key) }
   }
 
   /**

@@ -16,7 +16,12 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { call } from '../../orchestrator/test/host-harness.ts'
 import { FakeAdapter } from '../../workbench/test/workers-harness.ts'
-import { type Holding, type Orchestrating, orchestrating } from '../src/orchestrating.ts'
+import {
+  type Holding,
+  type Orchestrating,
+  type OrchestratingOptions,
+  orchestrating,
+} from '../src/orchestrating.ts'
 import { TOOLS_AGAIN } from '../src/tools-again.ts'
 
 // The orchestrator and the way back for its tools, as `tade app` and
@@ -189,7 +194,10 @@ function holding(asked: Asked, whole = true) {
 }
 
 /** A home with a workbench open on it, and the orchestrator's tools listening there. */
-async function opening(adapter?: (home: string) => FakeAdapter) {
+async function opening(
+  adapter?: (home: string) => FakeAdapter,
+  more: Pick<OrchestratingOptions, 'env'> = {},
+) {
   const home = tmp('tade-orchestrating-')
   const configPath = join(home, 'config.yaml')
   writeFileSync(configPath, `projects:\n  app:\n    root: ${home}\n`)
@@ -208,6 +216,7 @@ async function opening(adapter?: (home: string) => FakeAdapter) {
     without: WITHOUT,
     ownTools: false,
     ...(fake ? { adapter: fake } : {}),
+    ...more,
   })
   opened.push(async () => {
     for (const one of tools.closes()) await one.close()
@@ -411,6 +420,28 @@ describe('the orchestrator for whatever holds the home', () => {
       expect.objectContaining({ session: start?.session, why: 'size', bytes: 4_096 }),
     ])
     expect(adapter.starts.at(-1)?.task).toBe(start?.session)
+  })
+
+  it('starts its harness in the environment it is lent, asked again at every start', async () => {
+    const lends: string[] = []
+    const { tools, fake } = await opening((home) => harness(home, () => SUMMARY, true), {
+      // What a server's node lends: a base URL and the server's own key, by the harness it is for.
+      env: async (config) => {
+        lends.push(config.orchestrator.harness)
+        return { PATH: process.env.PATH, ANTHROPIC_BASE_URL: `http://127.0.0.1:9/${lends.length}` }
+      },
+    })
+    const adapter = fake as FakeAdapter
+    const it = holding([])
+    tools.hold(it.held)
+    tools.start()
+    await until('the orchestrator to be attached', () => it.thinkers.length === 1)
+    expect(lends).toEqual(['pi'])
+    expect(adapter.starts.at(-1)?.env?.ANTHROPIC_BASE_URL).toBe('http://127.0.0.1:9/1')
+    // Started again — a key kept since, a node linked since — it is asked again.
+    await tools.restart()
+    expect(lends).toEqual(['pi', 'pi'])
+    expect(adapter.starts.at(-1)?.env?.ANTHROPIC_BASE_URL).toBe('http://127.0.0.1:9/2')
   })
 
   it('starts again for its tools once the turn is over, and only so often', async () => {

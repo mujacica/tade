@@ -95,6 +95,12 @@ export interface OrchestratingOptions {
    * config's (`orchestrator.harness`): what `orchestrating.test.ts` scripts.
    */
   adapter?: WorkerAdapter
+  /**
+   * The environment its harness starts in, asked at every start with the
+   * config it starts on: a server's orchestrator is lent its node's way to a
+   * model there (`Lending`). This process's own where it answers nothing.
+   */
+  env?: (config: Config) => Promise<NodeJS.ProcessEnv | undefined>
 }
 
 export interface Orchestrating {
@@ -411,8 +417,9 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     })
     const options = await thinkerOptions()
     const config = options.config
+    const env = await o.env?.(config)
     return (
-      Orchestrator.start({ ...options, ...(after ? { after } : {}) })
+      Orchestrator.start({ ...options, ...(env ? { env } : {}), ...(after ? { after } : {}) })
         .then(async (started) => {
           orchestrator = started
           holding.attachThinker({

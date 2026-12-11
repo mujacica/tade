@@ -48,6 +48,7 @@ import {
   socketPath,
   USER_ID,
 } from './home.ts'
+import { Lending, type NodeAsk } from './lending.ts'
 import { type Lanes, ServerBackend } from './link.ts'
 import { Looks } from './looks.ts'
 import { Nodes } from './nodes.ts'
@@ -152,6 +153,15 @@ export class Server {
   readonly conversations: Conversations
   /** The nodes linked in over tade/1, which run agents in boxes and keep their lanes. */
   readonly nodes: Nodes
+  /**
+   * This machine's node's way to a model, lent to the owner's orchestrator
+   * (`lending.ts`): what Setup › Models kept is the node's, for its boxes,
+   * and the orchestrator runs here.
+   */
+  readonly lending: Lending
+  /** This machine's node, once the server listens for devices (`localNode`); why not before. */
+  private localNodeAsk: () => Promise<NodeAsk | string> = async () =>
+    'this server takes no devices (--no-listen), so no node is linked to it'
   /** Each user's orchestrator's turns, said on their conversation and stopped from a device. */
   readonly turns: Turns
   /**
@@ -217,6 +227,7 @@ export class Server {
     this.trouble = parts.trouble
     this.report = parts.report
     this.nodes = new Nodes({ append: (input) => this.append(input), report: parts.report })
+    this.lending = new Lending({ node: () => this.localNodeAsk() })
     this.notes = new ServerNotes(parts.home, () => this.people)
     this.conversations = new Conversations(parts.home, (input) => this.append(input))
     this.turns = new Turns((input) => this.append(input), parts.trouble)
@@ -627,6 +638,13 @@ export class Server {
         throw new Error(up)
       }
     }
+    this.localNodeAsk = () =>
+      localNode(
+        opts.setup?.nodeHome ?? null,
+        (device) => this.nodes.of(device),
+        (device) => link.refusedAt(device),
+        clock,
+      )
     desk = await Desk.open({
       home: this.home,
       origin: link.originNow,
@@ -636,18 +654,9 @@ export class Server {
       setup: {
         nodeHome: opts.setup?.nodeHome ?? null,
         // Signing in to a subscription, in a box on this machine's node while it is linked.
-        signIns:
-          opts.setup?.signIns ??
-          new SignIns({
-            node: () =>
-              localNode(
-                opts.setup?.nodeHome ?? null,
-                (device) => this.nodes.of(device),
-                (device) => link.refusedAt(device),
-                clock,
-              ),
-            clock,
-          }),
+        signIns: opts.setup?.signIns ?? new SignIns({ node: () => this.localNodeAsk(), clock }),
+        // What the owner's orchestrator runs on, or why nothing: said in the models step.
+        orchestrator: () => this.lending.said(),
         // Where a Cloudflare tunnel delivers to: this listener, on loopback.
         serves: `http://${host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host}:${this.port}`,
         ...(opts.setup?.forge ? { forge: opts.setup.forge } : {}),
@@ -811,6 +820,7 @@ export class Server {
   close(): Promise<void> {
     this.closing ??= (async () => {
       await this.surfaces.close()
+      await this.lending.close()
       if (this.compaction) clearInterval(this.compaction)
       if (this.compactionFirst) clearTimeout(this.compactionFirst)
       await this.link?.close()

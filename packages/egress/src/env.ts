@@ -54,32 +54,36 @@ export function proxyEnv(port: number = RELAY_PORT): Record<string, string> {
   }
 }
 
+/**
+ * The variables that point a harness at a route and nothing else: its base
+ * URL at `base` — where the proxy, or something carrying calls to it, is —
+ * and `key` wherever a harness insists on one, which the proxy strips. A box's
+ * is `PLACEHOLDER`; a harness lent its node's route outside any box is handed
+ * a key of the lender's own, which is not a credential anywhere else.
+ */
+export function routeEnv(route: BoxRoute, base: string, key = PLACEHOLDER): Record<string, string> {
+  if (route.kind === 'anthropic')
+    return { ANTHROPIC_BASE_URL: `${base}/anthropic`, ANTHROPIC_API_KEY: key }
+  // OpenRouter's own instructions for Claude Code: the token as a bearer and the key empty.
+  if (route.kind === 'openrouter')
+    return {
+      ANTHROPIC_BASE_URL: `${base}/openrouter/api`,
+      ANTHROPIC_AUTH_TOKEN: key,
+      ANTHROPIC_API_KEY: '',
+    }
+  if (route.kind === 'openai') return { OPENAI_BASE_URL: `${base}/openai/v1`, OPENAI_API_KEY: key }
+  const held = subscriptionOf(route.vendor)
+  if (held.held === 'token') {
+    if (!route.token) throw new Error(`a subscription to ${route.vendor} is used with its token`)
+    return { [held.variable]: route.token }
+  }
+  // The token stays on the node: the harness has the vendor's route and a key that is not one.
+  return { [held.variables.base]: `${base}/${held.route}`, [held.variables.key]: key }
+}
+
 export function boxEnv(opts: BoxEnvOptions): Record<string, string> {
   const base = `http://127.0.0.1:${opts.port ?? RELAY_PORT}`
-  const env = proxyEnv(opts.port)
-  const route = opts.route
-  if (route.kind === 'anthropic') {
-    env.ANTHROPIC_BASE_URL = `${base}/anthropic`
-    env.ANTHROPIC_API_KEY = PLACEHOLDER
-  } else if (route.kind === 'openrouter') {
-    // OpenRouter's own instructions for Claude Code: the token as a bearer and the key empty.
-    env.ANTHROPIC_BASE_URL = `${base}/openrouter/api`
-    env.ANTHROPIC_AUTH_TOKEN = PLACEHOLDER
-    env.ANTHROPIC_API_KEY = ''
-  } else if (route.kind === 'openai') {
-    env.OPENAI_BASE_URL = `${base}/openai/v1`
-    env.OPENAI_API_KEY = PLACEHOLDER
-  } else {
-    const held = subscriptionOf(route.vendor)
-    if (held.held === 'token') {
-      if (!route.token) throw new Error(`a subscription to ${route.vendor} is used with its token`)
-      env[held.variable] = route.token
-    } else {
-      // The token stays on the node: the box has the vendor's route and a placeholder.
-      env[held.variables.base] = `${base}/${held.route}`
-      env[held.variables.key] = PLACEHOLDER
-    }
-  }
+  const env = { ...proxyEnv(opts.port), ...routeEnv(opts.route, base) }
   // git's own `url.<base>.insteadOf`, given in the environment so no file in
   // the box has to say it: `git push https://github.com/…` goes to the route.
   const rewrites = Object.entries(opts.git ?? {})

@@ -280,8 +280,41 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       forExtensions: () => forExtensions,
       without: WITHOUT,
       ownTools: false,
+      // Its way to a model, lent at every start by this machine's node: what
+      // the owner kept in Setup › Models (`Lending`). Where there is none, its
+      // harness's own sign-in, and why there was none is in the checklist.
+      env: async (now) => {
+        const lent = await server.lending.lend(now.orchestrator.harness)
+        return typeof lent === 'string' ? undefined : { ...process.env, ...lent.env }
+      },
     })
     closings.push(...tools.closes())
+    // Started with nothing lent — its node not linked yet, which is every boot,
+    // or no key kept yet — it starts again once something can be: tried when
+    // a node joins and when a turn fails for want of a sign-in, never while
+    // it runs on something already.
+    let lendingAgain: Promise<boolean> | null = null
+    const lendAgain = (): Promise<boolean> => {
+      if (server.lending.lent) return Promise.resolve(false)
+      lendingAgain ??= (async () => {
+        const now = await loadConfig(configPath)
+        const harness = (now.ok ? now.config : config).orchestrator.harness
+        if (typeof (await server.lending.lend(harness)) === 'string') return false
+        await tools.restart()
+        return true
+      })().finally(() => {
+        lendingAgain = null
+      })
+      return lendingAgain
+    }
+    const unjoined = server.nodes.onJoined(() => {
+      void lendAgain().catch((cause: unknown) =>
+        trouble(
+          `your orchestrator could not be started again on what its node lends: ${cause instanceof Error ? cause.message : String(cause)}`,
+        ),
+      )
+    })
+    closings.unshift({ name: 'its node joining', close: async () => unjoined() })
     // What the orchestrator answers, and what Tade itself notices or could
     // not do, said back into the conversation the person spoke in — each as
     // whose it is, as local Tade's line draws them: the orchestrator's reply is
@@ -290,8 +323,33 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       if (line.kind === 'tool' || line.kind === 'you') return
       if (line.kind === 'said' && line.by !== 'orchestrator') return
       const author = line.kind === 'said' ? `orchestrator:${user}` : 'system'
+      // Claude Code's "Not logged in · Please run /login" is said as what to
+      // do about it, by the server; and its node asked again, since a key kept
+      // since is something to run on.
+      const plain = server.lending.plainly(line.text)
+      if (plain !== line.text) {
+        void lendAgain()
+          .then((again) =>
+            again
+              ? server.conversations.reply(
+                  conversation,
+                  `Your orchestrator now runs on ${server.lending.runsOn() ?? 'what Setup › Models keeps'}: say that again.`,
+                  { author: 'system', for: user, surface },
+                )
+              : undefined,
+          )
+          .catch((cause: unknown) =>
+            trouble(
+              `your orchestrator could not be started again on what its node lends: ${cause instanceof Error ? cause.message : String(cause)}`,
+            ),
+          )
+      }
       void server.conversations
-        .reply(conversation, line.text, { author, for: user, surface })
+        .reply(conversation, plain, {
+          author: plain === line.text ? author : 'system',
+          for: user,
+          surface,
+        })
         .catch((cause: unknown) =>
           trouble(
             `your orchestrator's reply was not written down: ${cause instanceof Error ? cause.message : String(cause)}`,

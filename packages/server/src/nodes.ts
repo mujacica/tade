@@ -141,15 +141,26 @@ export class Nodes implements Lanes {
   private readonly lanesTold = new Map<string, Told>()
   private readonly hearing = new Set<(lane: string, now: LaneDoing | null) => void>()
   private answering: AnswerTool | null = null
+  private readonly joining = new Set<(device: string) => void>()
 
   constructor(opts: NodesOptions) {
     this.append = opts.append
     this.report = opts.report ?? noReporter()
   }
 
+  /**
+   * Told of every node welcomed, by its device: what was waiting for one — an
+   * orchestrator with no way to a model, say — tries again. Returns the way to stop.
+   */
+  onJoined(listener: (device: string) => void): () => void {
+    this.joining.add(listener)
+    return () => this.joining.delete(listener)
+  }
+
   /** A node welcomed: held until its socket ends. */
   join(_asker: Asker, session: NodeSession): () => void {
     this.held.set(session.device, session)
+    for (const listener of this.joining) listener(session.device)
     return () => {
       if (this.held.get(session.device) === session) this.held.delete(session.device)
     }

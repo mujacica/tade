@@ -56,6 +56,15 @@ export interface BoxedHarness {
   /** Its own adapter, everything it writes under `at.folder`. */
   adapter(at: BoxedAt): WorkerAdapter
   /**
+   * The key routes this harness may be lent when it runs outside any box — a
+   * server's orchestrator (`NodeAgent.lend`) — in the order a node picks among
+   * those it holds a key for: only routes the harness is pointed at by its
+   * environment alone (`routeEnv`), since nothing of the node's is written
+   * where it runs. Never a subscription, whose token its vendor's binary would
+   * have to be handed. None, and the node lends it nothing.
+   */
+  readonly lent?: readonly ('anthropic' | 'openrouter' | 'openai')[]
+  /**
    * How its owner signs in to a subscription inside a box (design §10.2 step
    * 5), where the harness's vendor has a program of its own for that; none
    * for a harness that runs on keys only.
@@ -168,6 +177,8 @@ export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
     routes: ['anthropic', 'openrouter', 'subscription'],
     why: 'Claude Code reaches Claude models only: Anthropic, OpenRouter’s Anthropic API, or its owner’s subscription',
     subscription: 'anthropic',
+    // `ANTHROPIC_BASE_URL` and a key or bearer: all Claude Code needs to be pointed at a route.
+    lent: ['anthropic', 'openrouter'],
     env: () => ({
       // A box's user is root inside, which is the node's own unprivileged
       // user outside (rootless runsc cannot map another uid), and Claude Code
