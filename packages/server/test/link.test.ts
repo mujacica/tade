@@ -320,6 +320,46 @@ describe('Tade Server’s link', () => {
     return { url: `http://127.0.0.1:${server.port}`, clock }
   }
 
+  it('refuses a proof signed for the loopback address where its origin is public, and remembers it until one is good', async () => {
+    // ipax: a node dialling http://127.0.0.1:7480 signed for that, and a server behind
+    // https://next… checks against its own origin. What it remembers is what lets the desk say
+    // the node is running and refused rather than "start tade-node".
+    const clock = { now: Date.parse('2026-12-11T12:00:00Z') }
+    const server = await Server.open({
+      home: tmp('tade-server-origin-'),
+      socket: false,
+      journal: { batch: { events: 64, ms: 1 } },
+      link: { port: 0, origin: 'https://next.tade.example' },
+      clock: () => clock.now,
+    })
+    running.push(server)
+    const url = `http://127.0.0.1:${server.port}`
+    const key = makeDeviceKey()
+    const device = await server.linked!.enrol(server.owner, {
+      key: key.publicKey,
+      label: 'ipax',
+      kind: 'node',
+    })
+    const person = new Person(url)
+    const mint = async (origin: string) => {
+      const asked = await person.post('/v1/sessions/challenge', { device: device.id })
+      expect(asked.status).toBe(200)
+      const nonce = asked.json.nonce as string
+      const signature = signWith(
+        key.privateKey,
+        `tade/1 session\n${origin}\n${device.id}\n${nonce}`,
+      )
+      return person.post('/v1/sessions', { device: device.id, nonce, signature })
+    }
+    expect(server.linked!.refusedAt(device.id)).toBeNull()
+    const loopback = await mint(url)
+    expect(loopback).toMatchObject({ status: 401, json: { why: 'bad_signature' } })
+    expect(server.linked!.refusedAt(device.id)).toBe(clock.now)
+    clock.now += 1_000
+    expect((await mint('https://next.tade.example')).status).toBe(201)
+    expect(server.linked!.refusedAt(device.id)).toBeNull()
+  })
+
   it('lets a device poll as told for three minutes and still links it, its person’s approve let through', async () => {
     const home = tmp('tade-server-link-')
     const { url, clock } = await onClock(home)

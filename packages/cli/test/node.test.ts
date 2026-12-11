@@ -162,6 +162,34 @@ it('links a node to a server on this machine through its socket, with no code to
   expect(server.linked!.devicesOf(server.owner)).toHaveLength(devices.length)
 }, 60_000)
 
+it('runs a node linked through the socket of a server with a public origin', async () => {
+  // ipax: the server is reached at https://next… behind Caddy and checks every
+  // proof against that origin, while its node dials it on loopback. A node that
+  // signed for the address it dialled was refused every session (401).
+  const serverHome = tmp('tade-node-public-server-')
+  const server = await Server.open({
+    home: serverHome,
+    journal: { batch: { events: 64, ms: 1 } },
+    link: { port: 0, origin: 'https://next.tade.example' },
+  })
+  servers.push(server)
+  const home = tmp('tade-node-public-home-')
+  const linked = tade(['node', 'link', '--local', serverHome, '--home', home, '--json'])
+  expect(await linked.exited).toBe(0)
+  const { device } = JSON.parse(linked.out()) as { device: string }
+  const ran = tade(['node', 'run', '--home', home, '--provider', 'none'])
+  await until('the node linked', () => server.nodes.linked.includes(device), ran)
+  expect(ran.err()).not.toContain('would not mint a session')
+  // It dials loopback and signs for the origin the server checks.
+  const { readLinked } = await import('@tade/protocol/linked')
+  expect(await readLinked(join(home, 'master'))).toMatchObject({
+    url: `http://127.0.0.1:${server.port}`,
+    origin: 'https://next.tade.example',
+  })
+  ran.child.kill('SIGTERM')
+  expect(await ran.exited).toBe(0)
+}, 60_000)
+
 it('says why a node cannot link through the socket of a server that takes no devices', async () => {
   const serverHome = tmp('tade-node-local-nolisten-')
   servers.push(await Server.open({ home: serverHome, journal: { batch: { events: 64, ms: 1 } } }))

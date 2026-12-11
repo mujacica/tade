@@ -30,25 +30,49 @@ export type SignInAsk = <V extends 'sign-in' | 'sign-in-code'>(
 ) => Promise<NodeAnswer<V>>
 
 /**
+ * How recent a refused session must be to say the node is running and refused: it dials again
+ * at least every 30 s (`LinkClient`'s backoff), so four of those.
+ */
+const REFUSED_LATELY_MS = 2 * 60_000
+
+/**
  * This machine's node, while it is linked: the one whose home the server was
  * told (`TADE_NODE_HOME`), found among the linked by the device it linked as.
+ * Where there is none, why, in words the owner can act on: not told where it
+ * is, not linked, running and refused its sessions, or not running —
+ * "start tade-node" said to a node that was running and refused sent the owner
+ * to restart something that was never down.
  */
 export async function localNode(
   nodeHome: string | null,
   of: (device: string) => NodeSession | null,
-): Promise<SignInAsk | null> {
-  if (nodeHome === null) return null
+  refusedAt: (device: string) => number | null = () => null,
+  now: () => number = Date.now,
+): Promise<SignInAsk | string> {
+  if (nodeHome === null)
+    return 'this server was not told where the node on this machine lives (TADE_NODE_HOME), so there is no box to sign in from'
   const linked = await readLinked(join(nodeHome, 'master'))
-  const session = linked ? of(linked.device) : null
-  return session ? (verb, body, ms) => session.ask(verb, body, ms) : null
+  if (linked === null)
+    return `the node on this machine is not linked to this server, so there is no box to sign in from: link it with tade node link --local <server-home> --home ${nodeHome}, start tade-node, then try again`
+  const session = of(linked.device)
+  if (session) return (verb, body, ms) => session.ask(verb, body, ms)
+  const refused = refusedAt(linked.device)
+  if (refused !== null && now() - refused < REFUSED_LATELY_MS)
+    return `the node on this machine is running, but this server refuses its sessions (bad_signature: the key or the origin it signs with is not this server's), so there is no box to sign in from: link it again — move ${join(nodeHome, 'master', 'device.json')} aside, run tade node link --local <server-home> --home ${nodeHome}, restart tade-node — then try again`
+  return 'the node on this machine is linked but not connected to this server now, so there is no box to sign in from: start tade-node (its log says why it is not connecting: journalctl --user -u tade-node), then try again'
 }
 
+/** Why there is no node to ask, where whoever found none did not say. */
+const NO_NODE =
+  'the node on this machine is not connected to this server now, so there is no box to sign in from'
+
 export class SignIns {
-  private readonly node: () => Promise<SignInAsk | null>
+  private readonly node: () => Promise<SignInAsk | string | null>
   private readonly clock: () => number
   private readonly held = new Map<string, { box: string; user: string; until: number }>()
 
-  constructor(opts: { node: () => Promise<SignInAsk | null>; clock?: () => number }) {
+  /** `node`: this machine's node, or why there is none (`localNode`). */
+  constructor(opts: { node: () => Promise<SignInAsk | string | null>; clock?: () => number }) {
     this.node = opts.node
     this.clock = opts.clock ?? Date.now
   }
@@ -63,10 +87,7 @@ export class SignIns {
     harness: string,
   ): Promise<{ handle: string; link: string; code?: string }> {
     const node = await this.node()
-    if (node === null)
-      throw new Error(
-        'the node on this machine is not linked to this server now, so there is no box to sign in from: start tade-node, then try again',
-      )
+    if (typeof node !== 'function') throw new Error(node ?? NO_NODE)
     const begun = await node('sign-in', { harness, person: null }, SIGN_IN_ASK_MS)
     this.forget()
     const handle = randomBytes(18).toString('base64url')
@@ -86,8 +107,8 @@ export class SignIns {
     if (!held || held.user !== user || this.clock() >= held.until)
       throw new Error('nothing is signing in by that: begin again')
     const node = await this.node()
-    if (node === null)
-      throw new Error('the node on this machine is not linked now, and its sign-in went with it')
+    if (typeof node !== 'function')
+      throw new Error(`${node ?? NO_NODE}; the sign-in begun on it went with it`)
     // As long as a begin: a device sign-in's program is waited for to finish.
     return node('sign-in-code', { id: held.box, ...(code ? { code } : {}) }, SIGN_IN_ASK_MS)
   }

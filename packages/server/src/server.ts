@@ -398,7 +398,15 @@ export class Server {
                 'this server takes no devices (--no-listen), so no node can link to it',
               )
             const device = await link.enrol(server.owner, ask)
-            return { device: device.id, user: device.user, port: server.port }
+            // The origin its proofs are checked against, which behind Caddy is the public name and
+            // not the loopback address the node dials: a node that signed for the address it
+            // dialled was refused every session (`bad_signature`).
+            return {
+              device: device.id,
+              user: device.user,
+              port: server.port,
+              origin: link.originNow,
+            }
           },
         })
       }
@@ -631,7 +639,13 @@ export class Server {
         signIns:
           opts.setup?.signIns ??
           new SignIns({
-            node: () => localNode(opts.setup?.nodeHome ?? null, (device) => this.nodes.of(device)),
+            node: () =>
+              localNode(
+                opts.setup?.nodeHome ?? null,
+                (device) => this.nodes.of(device),
+                (device) => link.refusedAt(device),
+                clock,
+              ),
             clock,
           }),
         // Where a Cloudflare tunnel delivers to: this listener, on loopback.

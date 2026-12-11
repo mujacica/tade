@@ -81,10 +81,14 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
               ask: { key: key.publicKey, label: name, kind: 'node' },
             })
             // The server on this machine, on loopback: the port it listens on, never a public name.
+            // Its proofs name the origin the server checks them against, which is not the address
+            // it is dialled at where the server has a public one.
             const local = `http://127.0.0.1:${String(given.port)}`
+            const origin = typeof given.origin === 'string' ? given.origin : null
             await keepLinked(dir, {
               name,
               url: local,
+              ...(origin !== null && origin !== new URL(local).origin ? { origin } : {}),
               device: String(given.device),
               user: String(given.user),
               key,
