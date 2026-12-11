@@ -6,6 +6,7 @@ import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { foldSchedules, readEverMade, readSchedules, Schedules } from '../src/schedules.ts'
 import { beginFrom, readTaskFile } from '../src/tasks.ts'
 import { Workbench } from '../src/workbench.ts'
+import { parkedWhenMade } from './parked-when-made.ts'
 
 const deps = (over: Partial<Schedule> = {}): Schedule => ({
   id: 'deps-weekly',
@@ -152,6 +153,8 @@ describe('schedules', () => {
   })
 
   it('makes the work parked and says it is proposed, where the orchestrator decides whether it starts', async () => {
+    // Parked from the moment each task file exists, never a moment later.
+    const parked = parkedWhenMade(client, home)
     await client.setSchedule(deps(), 'orchestrator')
     const now = Date.parse('2026-09-21T09:00:30Z')
     const run = await client.fireSchedule(
@@ -222,6 +225,11 @@ describe('schedules', () => {
       task: check.task,
       detail: { key: 'github.com/acme/app@bbb', proposed: true },
     })
+    expect([...parked]).toEqual([
+      ['app/deps-weekly-0921', true],
+      [made.task, true],
+      [check.task, true],
+    ])
   })
 
   it('writes down what a watch finds, once each, and makes queued work named for what it is about', async () => {

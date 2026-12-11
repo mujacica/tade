@@ -72,16 +72,16 @@ export async function makeFoundWork(
           // where it says (`from`) or on the base like any queued work.
           ...(agent.alone ? { workspace: 'worktree' as const } : {}),
           start: { after: [], prompt: agent.prompt, touches: [], from: agent.from },
+          ...(agent.parked || proposed ? { parked: true } : {}),
         })
       } catch (err) {
         if (/already exists|used before/.test(err instanceof Error ? err.message : '')) continue
         throw err
       }
-      // Parked straight after it is made, through the one door that writes a
-      // park, as intake under `propose` and a stamped-out template are. A
-      // queue that read the tasks in between still finds it parked, because
-      // starting reads the task file again (`startQueued`); and a park that
-      // failed is thrown rather than swallowed, so the look says so.
+      // Made parked, so no queue pass ever finds it ready, and parked again
+      // through the one door that writes a park, for its journal line, as
+      // intake under `propose` is. A park that failed is thrown rather than
+      // swallowed, so the look says so.
       if (agent.parked || proposed) {
         await tade.parkTask(task.id, true, { by: `schedule:${schedule.id}` })
       }
@@ -139,13 +139,15 @@ export async function fireAgentSchedule(
           ...(does.model ? { model: does.model } : {}),
           ...(does.thinking ? { thinking: does.thinking } : {}),
         },
+        ...(proposed ? { parked: true } : {}),
       })
     } catch (err) {
       if (/already exists|used before/.test(err instanceof Error ? err.message : '')) continue
       throw err
     }
-    // Parked before the line that says it ran, so a queue that reads the line
-    // never finds the work it names ready to start.
+    // Made parked, so no queue pass finds it ready in between, and parked
+    // again through the one door for its journal line — before the line that
+    // says it ran.
     if (proposed) await tade.parkTask(task.id, true, { by: `schedule:${id}` })
     await tade.log.append({
       type: 'schedule_fired',
