@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import {
   documentsIn,
   givesWay,
+  lastingNode,
   producedClause,
   producesPath,
   taskDir,
@@ -583,11 +584,13 @@ describe('task and run RPC', () => {
     const { wrap } = givesWay('agent', 3)
     expect(wrap.slice(0, 3)).toEqual(['nice', '-n', '3'])
     const line = launched ? [launched.spec.command, ...launched.spec.args] : []
-    expect(line.slice(0, wrap.length + 1)).toEqual([...wrap, process.execPath])
+    // The agent's own line names the Node that outlives a keg upgrade
+    // (`lastingNode`), which is `process.execPath` only where none does.
+    expect(line.slice(0, wrap.length + 1)).toEqual([...wrap, lastingNode()])
     // And what is written down: the line that says what is running. A stored
     // `nice` would be read as the harness's name by anything that has none
     // (`laneSignal`), and would survive the setting being turned off.
-    expect(lane.spec.command).toBe(process.execPath)
+    expect(lane.spec.command).toBe(lastingNode())
     expect(readFileSync(join(home, 'lanes.json'), 'utf8')).not.toContain('"command":"nice"')
   }, 60_000)
 
