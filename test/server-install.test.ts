@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -106,6 +114,61 @@ describe('the server install', () => {
     expect(ran.out.trimEnd().split('\n').at(-1)).toBe('Dry run: nothing was changed.')
     // Alone on its machine it yields to nothing in particular.
     expect(ran.out).not.toContain('tade.slice')
+  })
+
+  it('tells a node an older install linked the origin its server checks, and leaves one linked elsewhere', () => {
+    // ipax: the node signed for http://127.0.0.1:7480, the server checked https://next…, and every
+    // session was refused. Installing again is what moves a server, so it is what repairs its node.
+    const here = machine({ files: ['var/lib/tade-node/master/device.json'] })
+    const ran = run([...ORIGIN, '--dry-run'], here)
+    expect(ran.status).toBe(0)
+    expect(ran.out).toContain('The node is linked to its server already.')
+    expect(ran.out).toMatch(
+      /\+ runuser -u tade-server -- .* -e const fs = .* \/var\/lib\/tade-node\/master\/device\.json https:\/\/next\.tade\.example http:\/\/127\.0\.0\.1:7480\n/,
+    )
+    expect(ran.out).not.toContain('node link --local')
+    // What it runs, run here on a device file of each kind.
+    const kept = /^ {4}kept='(.+)'$/m.exec(text)?.[1]
+    expect(kept).toBeDefined()
+    const dir = mkdtempSync(join(scratch, 'device-'))
+    const tell = (device: object, origin: string) => {
+      const file = join(dir, 'device.json')
+      writeFileSync(file, JSON.stringify(device), { mode: 0o600 })
+      const done = spawnSync(
+        process.execPath,
+        ['-e', String(kept), file, origin, 'http://127.0.0.1:7480'],
+        { encoding: 'utf8' },
+      )
+      expect(done.stderr).toBe('')
+      return {
+        said: done.stdout,
+        device: JSON.parse(readFileSync(file, 'utf8')),
+        mode: statSync(file).mode & 0o777,
+      }
+    }
+    const linked = { url: 'http://127.0.0.1:7480', device: 'd1', key: { privateKey: 'k' } }
+    const told = tell(linked, 'https://next.tade.example')
+    expect(told.device).toEqual({ ...linked, origin: 'https://next.tade.example' })
+    expect(told.said).toContain('signs for https://next.tade.example now')
+    expect(told.mode).toBe(0o600)
+    // Told already: nothing written, nothing said.
+    expect(
+      tell({ ...linked, origin: 'https://next.tade.example' }, 'https://next.tade.example').said,
+    ).toBe('')
+    // Its server moved: told the new one.
+    expect(
+      tell({ ...linked, origin: 'https://old.example' }, 'https://tade.example').device.origin,
+    ).toBe('https://tade.example')
+    // A server on loopback alone checks the address it is dialled at.
+    expect(
+      tell({ ...linked, origin: 'https://old.example' }, 'http://127.0.0.1:7480').device,
+    ).toEqual(linked)
+    // Linked to another server: left as it is.
+    const elsewhere = { ...linked, url: 'https://ipax.example' }
+    expect(tell(elsewhere, 'https://next.tade.example')).toMatchObject({
+      said: '',
+      device: elsewhere,
+    })
   })
 
   it('checks everything it downloads against a digest written in it', () => {

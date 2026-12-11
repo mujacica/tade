@@ -67,9 +67,13 @@ describe('a sign-in from the desk', () => {
     expect(node.asked.filter((one) => one.verb === 'sign-in-code')).toHaveLength(1)
   })
 
-  it('says so where this machine’s node is not linked', async () => {
-    const signIns = new SignIns({ node: async () => null })
-    await expect(signIns.begin('u_owner', 'claude-code')).rejects.toThrow('start tade-node')
+  it('says why there is no node to sign in from, in the words it was given', async () => {
+    const signIns = new SignIns({ node: async () => 'the node is running, but refused' })
+    await expect(signIns.begin('u_owner', 'claude-code')).rejects.toThrow(
+      'the node is running, but refused',
+    )
+    const unsaid = new SignIns({ node: async () => null })
+    await expect(unsaid.begin('u_owner', 'claude-code')).rejects.toThrow('not connected')
   })
 
   it('says so where the node went between the link and the code, and its handle is spent', async () => {
@@ -79,7 +83,7 @@ describe('a sign-in from the desk', () => {
     const begun = await signIns.begin('u_owner', 'claude-code')
     linked = false
     await expect(signIns.code('u_owner', begun.handle, 'good#s')).rejects.toThrow(
-      'its sign-in went with it',
+      'the sign-in begun on it went with it',
     )
     linked = true
     await expect(signIns.code('u_owner', begun.handle, 'good#s')).rejects.toThrow('begin again')
@@ -105,15 +109,15 @@ describe('a sign-in from the desk', () => {
 })
 
 describe('this machine’s node', () => {
-  it('is the linked one whose device the node’s home says, and none where it is not linked', async () => {
+  it('is the linked one whose device the node’s home says, and says why where there is none', async () => {
     const nodeHome = join(dir, 'node')
     const session = {
       device: 'd_local',
       ask: async () => ({ id: 'x', link: 'y' }),
     } as unknown as NodeSession
     const of = (device: string) => (device === 'd_local' ? session : null)
-    expect(await localNode(null, of)).toBeNull()
-    expect(await localNode(nodeHome, of)).toBeNull()
+    expect(await localNode(null, of)).toContain('TADE_NODE_HOME')
+    expect(await localNode(nodeHome, of)).toContain('is not linked to this server')
     await keepLinked(join(nodeHome, 'master'), {
       name: 'ipax',
       url: 'http://127.0.0.1:7480',
@@ -123,7 +127,32 @@ describe('this machine’s node', () => {
       linked: '2026-12-09T00:00:00Z',
     })
     const ask = await localNode(nodeHome, of)
-    expect(await ask?.('sign-in', {})).toEqual({ id: 'x', link: 'y' })
-    expect(await localNode(nodeHome, () => null)).toBeNull()
+    if (typeof ask !== 'function') throw new Error(`no node: ${ask}`)
+    expect(await ask('sign-in', {})).toEqual({ id: 'x', link: 'y' })
+    // Linked and not connected: nothing it asked was refused, so it is not running.
+    const none = await localNode(nodeHome, () => null)
+    expect(none).toContain('start tade-node')
+    expect(none).not.toContain('is running')
+    // Running and refused — ipax: "start tade-node" was the wrong thing to say to a node that was.
+    const now = 1_000_000
+    const refused = (device: string) => (device === 'd_local' ? now - 30_000 : null)
+    const said = await localNode(
+      nodeHome,
+      () => null,
+      refused,
+      () => now,
+    )
+    expect(said).toContain('is running, but this server refuses its sessions')
+    expect(said).toContain(join(nodeHome, 'master', 'device.json'))
+    expect(said).not.toContain(': start tade-node')
+    // A refusal long past is no evidence it is running now.
+    expect(
+      await localNode(
+        nodeHome,
+        () => null,
+        refused,
+        () => now + 10 * 60_000,
+      ),
+    ).toContain('start tade-node')
   })
 })

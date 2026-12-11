@@ -366,6 +366,12 @@ export class LinkServer {
    */
   private readonly nonces = new Map<string, Map<string, number>>()
   private readonly sessions = new Map<string, { device: string; user: string; until: number }>()
+  /**
+   * When each device's last session was refused for its signature, until it is given one: what
+   * tells a node that is running and refused from one that is not running at all. Only devices
+   * this server knows, so it holds no more than they are.
+   */
+  private readonly refused = new Map<string, number>()
   private readonly peers = new Set<Peer>()
   private origin: string
 
@@ -430,6 +436,15 @@ export class LinkServer {
   /** The origin devices name in their proofs: the one said, or the loopback address it listens on. */
   get originNow(): string {
     return this.origin
+  }
+
+  /**
+   * When this device last asked for a session and was refused it for its signature — its key, or
+   * the origin it signed for, is not this server's — while it has been given none since; null
+   * for none.
+   */
+  refusedAt(device: string): number | null {
+    return this.refused.get(device) ?? null
   }
 
   /** Every device a user has, revoked ones included. */
@@ -652,8 +667,11 @@ export class LinkServer {
     if (!device || device.revoked) return send(res, 404, { why: SESSION_REFUSED.device })
     if (until === undefined || this.clock() >= until)
       return send(res, 401, { why: SESSION_REFUSED.nonce })
-    if (!signedBy(device.key, sessionProof(this.origin, id, nonce), signature))
+    if (!signedBy(device.key, sessionProof(this.origin, id, nonce), signature)) {
+      this.refused.set(id, this.clock())
       return send(res, 401, { why: SESSION_REFUSED.signature })
+    }
+    this.refused.delete(id)
     send(res, 201, this.mintSession(device))
   }
 

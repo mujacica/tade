@@ -1142,6 +1142,18 @@ export function provedFor(device: string, asked: Asked): string {
   return [boundTo(device, asked), asked.was, asked.key].join('\n')
 }
 
+/**
+ * Whether a Tade Server asks for the passkey on the very press of this verb:
+ * every `proof` one, and every `fresh` one too. A server is reached over its
+ * public name, so `fresh` holds there as it does on the away view's public
+ * listener; but a `tade/1` session is a device key's bearer token, with no
+ * passkey use behind it to be minutes old, so the one way a server can hold
+ * `fresh` is the press itself.
+ */
+export function provedOnServer(verb: Pick<Verb, 'proof' | 'fresh'>): boolean {
+  return verb.proof !== undefined || verb.fresh === true
+}
+
 /** What an act is about: its task, or its project where it is about a whole one. */
 export function targetOf(asked: Pick<Asked, 'task' | 'project'>): string {
   return asked.task === '' ? asked.project : asked.task

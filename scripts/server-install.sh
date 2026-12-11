@@ -445,6 +445,12 @@ start() {
   start_unit tade-server.service
   if [ -e "$R/var/lib/tade-node/master/device.json" ]; then
     say 'The node is linked to its server already.'
+    # Its proofs name the origin the server checks them against, $origin, and not the loopback
+    # address it dials: one an older install linked signed for that and was refused every session
+    # (bad_signature), as is one whose server was given another --origin since. Linked anywhere
+    # else, it is left as it is.
+    kept='const fs = require("fs"); const [file, origin, url] = process.argv.slice(1); const d = JSON.parse(fs.readFileSync(file, "utf8")); const want = new URL(url).origin === origin ? undefined : origin; if (d.url !== url || d.origin === want) process.exit(0); if (want === undefined) delete d.origin; else d.origin = want; fs.writeFileSync(file + ".tmp", JSON.stringify(d, null, 2) + "\n", { mode: 0o600 }); fs.renameSync(file + ".tmp", file); console.log("The node signs for " + origin + " now, the origin its server checks.")'
+    as_server "$node" -e "$kept" /var/lib/tade-node/master/device.json "$origin" "http://127.0.0.1:$port"
   else
     as_server "$tade" node link --local /var/lib/tade-server --home /var/lib/tade-node \
       --name "$(hostname -s | tr 'A-Z' 'a-z')"
