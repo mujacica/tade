@@ -134,7 +134,7 @@ export const FLOOR: Record<string, number> = {
   'packages/sandboxes/gvisor': 31,
   // none: 89.7 when it came in (91 was mismeasured), 97.6 with its own tests,
   // where ending what a box left running is read from a /proc it is handed.
-  'packages/sandboxes/none': 95,
+  'packages/sandboxes/none': 98,
   // The Integration port (server phase 2, design §6.2), measured when it came
   // in: the port and its suite at 97.6, the scripted platform wholly, Slack at
   // 95.8 against the fake Slack — whose gap is a socket that errors rather than
