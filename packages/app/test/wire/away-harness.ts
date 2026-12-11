@@ -819,10 +819,13 @@ export async function paired(home: string, port: number): Promise<void> {
  * A reporter that blocked a response would mean a phone waiting on a disk, and
  * the rule everywhere else in Tade is that a reporter never throws or blocks.
  * So the line lands a tick later, and a test that read the journal the
- * microsecond the answer arrived would be a test about scheduling.
+ * microsecond the answer arrived would be a test about scheduling. So would
+ * one that gave up after a count of ticks: half a second was not enough on a
+ * loaded ubuntu runner, so it waits on the line until a deadline.
  */
 export async function waitFor(client: Workbench, type: string): Promise<Record<string, unknown>[]> {
-  for (let tries = 0; tries < 50; tries++) {
+  const until = Date.now() + 5000
+  while (Date.now() < until) {
     const found = await client.events({ types: [type as 'web_did'] })
     if (found.length > 0) return found as unknown as Record<string, unknown>[]
     await new Promise((done) => setTimeout(done, 10))
