@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import type { TaskId } from '@tade/core'
+import { lastingNode, type TaskId } from '@tade/core'
 import {
   PermissionNotPendingError,
   type RunId,
@@ -168,7 +168,7 @@ describe('what the lane is handed', () => {
     expect(launch.model).toBe('anthropic/claude-sonnet-5')
     expect(launch.instructions).toContain('You work inside Tade.')
     expect(launch.instructions).toContain('ship-it (read /skills/ship-it/SKILL.md)')
-    expect(launch.mcpServers[0]).toMatchObject({ name: 'tade', command: process.execPath })
+    expect(launch.mcpServers[0]).toMatchObject({ name: 'tade', command: lastingNode() })
     expect(launch.record).toContain(join('acp', 'acp-'))
   })
 
@@ -251,7 +251,7 @@ describe('what the lane is handed', () => {
     // Tade's own is Tade's: an extension's server of the same name never replaces it.
     const launch = readLaunch(adapter().launchSpec(spec({ extras: { mcp: [file] } })).args[1] ?? '')
     expect(launch.mcpServers.map((one) => one.name)).toEqual(['tade', 'local', 'remote'])
-    expect(launch.mcpServers[0]).toMatchObject({ command: process.execPath })
+    expect(launch.mcpServers[0]).toMatchObject({ command: lastingNode() })
   })
 
   it('says nothing about skills where it has none', () => {

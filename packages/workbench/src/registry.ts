@@ -8,7 +8,9 @@ import {
   givesWay,
   type LaneId,
   LaneKind,
+  lastingNode,
   lowered,
+  revivedCommand,
   type Setup,
   setupLine,
   taskDir,
@@ -339,7 +341,7 @@ export class LaneRegistry {
     // that is already up. So the wrapper is re-decided at every launch and
     // the kind is what decides, not the caller.
     const line = { command: req.command, args: [...(req.args ?? []), ...(req.opening ?? [])] }
-    const prepared = req.before ? setupLine({ ...req.before, node: process.execPath, line }) : line
+    const prepared = req.before ? setupLine({ ...req.before, node: lastingNode(), line }) : line
     const launched = lowered(prepared, this.lowerBy(req))
     const spec: LaneSpec = {
       id: req.id,
@@ -446,7 +448,8 @@ export class LaneRegistry {
       task: record.task,
       kind: record.kind,
       cwd: record.spec.cwd,
-      command: record.spec.command,
+      // A Node in a keg upgraded since is the keg's link now (`revivedCommand`).
+      command: revivedCommand(record.spec.command),
       args: record.spec.args,
       ...(record.spec.env ? { env: record.spec.env } : {}),
       ...(record.spec.cols ? { cols: record.spec.cols } : {}),

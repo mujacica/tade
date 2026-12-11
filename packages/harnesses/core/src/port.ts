@@ -4,6 +4,7 @@ import {
   type InLanePicks,
   type LaneId,
   type LimitsSupport,
+  lastingNode,
   type RequiredProgram,
   type TaskId,
   type ThinkingLevel,
@@ -416,7 +417,7 @@ export function reaped(
 ) {
   return {
     ...launch,
-    command: process.execPath,
+    command: lastingNode(),
     args: [REAPER_PATH, String(watching), launch.command, ...launch.args],
   }
 }

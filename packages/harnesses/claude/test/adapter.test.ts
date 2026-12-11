@@ -13,6 +13,7 @@ import {
 import { open, writeFile } from 'node:fs/promises'
 import { connect, createServer, type Socket } from 'node:net'
 import { dirname, join } from 'node:path'
+import { lastingNode } from '@tade/core'
 import { type HarnessAccount, WorkerRefusedError, type WorkerSignal } from '@tade/harnesses-core'
 import { TOOL_WAIT_MS } from '@tade/harnesses-core/agent-tools'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -234,6 +235,13 @@ describe('ClaudeAdapter', () => {
       expect(settings.skipDangerousModePermissionPrompt).toBe(true)
       expect(settings.statusLine.command).toMatch(/^exec .*statusline\.mjs'?$/)
       const mcp = JSON.parse(readFileSync(given('--mcp-config'), 'utf8'))
+      // Every hook and the tool server name the Node that outlives an upgrade
+      // (`lastingNode`), never the versioned file a `brew upgrade` deletes.
+      const node = lastingNode()
+      for (const hook of Object.values(settings.hooks) as { hooks: { command: string }[] }[][]) {
+        expect(hook[0]?.hooks[0]?.command.split(' ')[1]?.replace(/'/g, '')).toBe(node)
+      }
+      expect(mcp.mcpServers.tade.command).toBe(node)
       expect(mcp.mcpServers.tade.args).toEqual([MCP_PATH])
       expect(mcp.mcpServers.tade.env.TADE_EXTENSION_TOOLS).toBe('/tools.json')
       // Its tool server given time to come up on a loaded machine: missed, it

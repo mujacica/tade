@@ -1,3 +1,4 @@
+import { lastingNode } from '@tade/core/lasting-node'
 import type { Command } from 'commander'
 import { Exit, type Io } from '../io.ts'
 import { notifier, takeNotifySocket } from '../notify.ts'
@@ -282,7 +283,7 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
       const { nodeHome, nodeUnit } = await import('@tade/node')
       const home = opts.home ?? nodeHome()
       const execStart =
-        opts.exec ?? `${process.execPath} ${process.argv[1] ?? 'tade'} node run --home ${home}`
+        opts.exec ?? `${lastingNode()} ${process.argv[1] ?? 'tade'} node run --home ${home}`
       try {
         io.out(nodeUnit({ execStart, home }).trimEnd())
       } catch (err) {

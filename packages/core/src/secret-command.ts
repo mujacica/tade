@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { lastingNode } from './lasting-node.ts'
 
 // The one thing about keys that needs to know where Tade is on the disk: the
 // command that prints one. Apart from `secrets.ts`, whose sentences about keys
@@ -13,5 +14,5 @@ import { fileURLToPath } from 'node:url'
 export function secretCommand(home: string, path: string): string {
   const script = fileURLToPath(new URL('./print-secret.ts', import.meta.url))
   const word = (text: string) => `'${text.replace(/'/g, `'\\''`)}'`
-  return [process.execPath, script, home, path].map(word).join(' ')
+  return [lastingNode(), script, home, path].map(word).join(' ')
 }

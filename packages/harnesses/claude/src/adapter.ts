@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import {
   type InLane,
   type InLanePicks,
+  lastingNode,
   picksProblem,
   type RequiredProgram,
   runProgram,
@@ -2314,7 +2315,7 @@ export class ClaudeAdapter implements WorkerAdapter {
   } {
     const dir = this.filesDir(spec.run)
     mkdirSync(dir, { recursive: true, mode: 0o700 })
-    const node = shellWord(process.execPath)
+    const node = shellWord(lastingNode())
     // `exec`, so the shell Claude Code runs a hook in becomes Node rather than
     // waiting beside it: one process a hook, not two (dash forks otherwise).
     const hook = (timeout: number) => [
@@ -2356,7 +2357,7 @@ export class ClaudeAdapter implements WorkerAdapter {
       mcpServers: {
         tade: {
           type: 'stdio',
-          command: process.execPath,
+          command: lastingNode(),
           args: [MCP_PATH],
           env: {
             [WORKER_ENV.socket]: runSocket(this.opts.socketDir, spec.run),

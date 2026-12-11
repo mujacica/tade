@@ -6,6 +6,7 @@ import { homedir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  lastingNode,
   type RequiredProgram,
   runProgram,
   type TaskId,
@@ -1574,7 +1575,7 @@ export class CodexAdapter implements WorkerAdapter {
   private hooks(gate: boolean): Record<string, unknown> {
     // `exec`, so the shell Codex runs a hook in becomes Node rather than
     // waiting beside it: one process a hook, not two.
-    const command = `exec ${shellWord(process.execPath)} ${shellWord(HOOK_PATH)}`
+    const command = `exec ${shellWord(lastingNode())} ${shellWord(HOOK_PATH)}`
     const hook = (timeout: number) => [{ hooks: [{ type: 'command', command, timeout }] }]
     return {
       SessionStart: hook(30),
@@ -1603,7 +1604,7 @@ export class CodexAdapter implements WorkerAdapter {
   private mcpServers(spec: WorkerSpec): Record<string, unknown> {
     const servers: Record<string, unknown> = {
       tade: {
-        command: process.execPath,
+        command: lastingNode(),
         args: [MCP_PATH],
         env: {
           [WORKER_ENV.socket]: runSocket(this.opts.socketDir, spec.run),

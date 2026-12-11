@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   effectByName,
+  lastingNode,
   type RequiredProgram,
   runProgram,
   type TaskId,
@@ -494,7 +495,7 @@ export class PiAdapter implements WorkerAdapter {
       ? 'Type /login, choose a provider, and follow pi.'
       : 'Type /login and choose a provider: pi prints a link to open on any device, and asks for what that page gives you back.'
     return {
-      launch: { command: process.execPath, args: [this.opts.bin], env: {} },
+      launch: { command: lastingNode(), args: [this.opts.bin], env: {} },
       how: `${choose} A Claude subscription belongs in Claude Code: through pi, Anthropic bills it as extra usage. Esc once pi is waiting, or Back to Tade, comes back here.`,
     }
   }
@@ -633,7 +634,7 @@ export class PiAdapter implements WorkerAdapter {
    */
   launchSpec(spec: WorkerSpec): LaunchSpec {
     const launch = {
-      command: process.execPath,
+      command: lastingNode(),
       args: [
         this.opts.bin,
         ...this.modelArgs(spec.model),
@@ -719,7 +720,7 @@ export class PiAdapter implements WorkerAdapter {
       : null
 
     const launch = {
-      command: process.execPath,
+      command: lastingNode(),
       args: [
         this.opts.bin,
         '--mode',

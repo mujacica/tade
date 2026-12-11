@@ -4,6 +4,7 @@ import { connect, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { lastingNode } from '@tade/core'
 import { until } from '@tade/drivers-core/conformance'
 import { TOOLS_PATH } from '@tade/harnesses-acp'
 import type { WorkerSignal } from '@tade/harnesses-core'
@@ -306,7 +307,7 @@ describe('the OpenCode adapter', () => {
       expect(existsSync(join(PLUGIN_DIR, 'index.ts'))).toBe(true)
       expect(config.mcp).toEqual({
         servers: {
-          tade: { type: 'local', command: [process.execPath, TOOLS_PATH], codemode: false },
+          tade: { type: 'local', command: [lastingNode(), TOOLS_PATH], codemode: false },
         },
       })
       expect(config.permissions).toEqual([{ action: '*', resource: '*', effect: 'ask' }])

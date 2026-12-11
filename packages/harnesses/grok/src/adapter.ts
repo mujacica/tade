@@ -6,6 +6,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  lastingNode,
   type RequiredProgram,
   runProgram,
   type TaskId,
@@ -1382,7 +1383,7 @@ export class GrokAdapter implements WorkerAdapter {
    */
   private ready(share?: boolean): void {
     const parts: HomeParts = {
-      node: process.execPath,
+      node: lastingNode(),
       hook: HOOK_PATH,
       statusline: STATUSLINE_PATH,
       mcp: MCP_PATH,

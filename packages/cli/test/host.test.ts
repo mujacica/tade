@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { LOG, SERVICE, type ServiceState, START } from '@tade/core'
+import { LOG, lastingNode, SERVICE, type ServiceState, START } from '@tade/core'
 import { systemdHere } from '@tade/workbench/machine'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -203,15 +203,17 @@ describe('whether the agents would outlive the service', () => {
 
 describe('the unit for this machine', () => {
   it('runs `tade serve` with this Node and this Tade, on the PATH it carries', () => {
-    const node = dirname(process.execPath)
+    // The Node that outlives an upgrade (`lastingNode`): Homebrew's opt link here, this file on CI.
+    const node = lastingNode()
+    const PATH = `${dirname(node)}:/home/you/.local/bin:/opt/bin:/usr/bin`
     const unit = unitHere({
-      PATH: `${node}:/home/you/.local/bin:/opt/bin:/usr/bin`,
+      PATH,
       HOME: '/home/you',
       LANG: 'en_US.UTF-8',
     })
-    expect(unit.text).toContain(`ExecStart=${process.execPath} `)
+    expect(unit.text).toContain(`ExecStart=${node} `)
     expect(unit.text).toMatch(/bin\.[tj]s serve\n/)
-    expect(unit.text).toContain(`Environment=PATH=${node}:/home/you/.local/bin:/opt/bin:/usr/bin`)
+    expect(unit.text).toContain(`Environment=PATH=${PATH}`)
     expect(unit.text).toContain('Environment=LANG=en_US.UTF-8')
     expect(unit.path).toBe('/home/you/.config/systemd/user/tade.service')
   })
@@ -219,7 +221,8 @@ describe('the unit for this machine', () => {
   it('finds Node and ~/.local/bin where it was written over a bare ssh, which reads no profile', () => {
     // A system PATH that is nowhere this Node could be, wherever the test runs.
     const unit = unitHere({ PATH: '/system/bin', HOME: '/home/you', LANG: 'C.UTF-8' })
-    const path = `${dirname(process.execPath)}:/home/you/.local/bin:/system/bin`
+    const node = lastingNode(process.execPath, { PATH: '/system/bin' })
+    const path = `${dirname(node)}:/home/you/.local/bin:/system/bin`
     expect(unit.text).toContain(`Environment=PATH=${path}`)
   })
 

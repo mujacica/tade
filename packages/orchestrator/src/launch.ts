@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { extensionsRoot } from '@tade/core'
+import { extensionsRoot, lastingNode } from '@tade/core'
 import { WORKER_ENV } from '@tade/harnesses-core'
 import type { OrchestratorOptions } from './orchestrator.ts'
 
@@ -49,7 +49,7 @@ export function toolsTold(opts: OrchestratorOptions): Record<string, string> {
     // config may have moved.
     TADE_EXTENSIONS: extensionsRoot(opts.home, opts.config?.orchestrator.extensions),
     TADE_SKILLS: skillsRoot(opts),
-    TADE_CLI: process.execPath,
+    TADE_CLI: lastingNode(),
     TADE_CLI_ARGS: CLI_BIN,
     // The extension tools listed for this run, said here rather than left to
     // whatever a harness happens to pass down to a server it spawns: pi's
@@ -111,7 +111,7 @@ export function writeToolServer(opts: OrchestratorOptions): string {
         mcpServers: {
           [TOOLS_SERVER]: {
             type: 'stdio',
-            command: process.execPath,
+            command: lastingNode(),
             args: [TOOLS_MCP],
             env: toolsTold(opts),
           },

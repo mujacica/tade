@@ -15,6 +15,7 @@ import {
   type Config,
   compareVersions,
   KEEP_THE_PASSWORD,
+  lastingNode,
   passwordFor,
   type RunResult,
   servicePath,
@@ -360,9 +361,10 @@ export function timerHere(
   bin: string,
 ): { service: { path: string; text: string }; timer: { path: string; text: string } } {
   const lang = env.LANG && /utf-?8/i.test(env.LANG) ? env.LANG : 'C.UTF-8'
+  const node = lastingNode(process.execPath, env)
   const units = backupUnits({
-    tade: [process.execPath, bin],
-    path: servicePath(env.PATH ?? '', process.execPath, env.HOME || homedir()),
+    tade: [node, bin],
+    path: servicePath(env.PATH ?? '', node, env.HOME || homedir()),
     home: env.TADE_HOME ?? null,
     lang,
   })

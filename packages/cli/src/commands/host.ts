@@ -11,6 +11,7 @@ import {
   copiedHosts,
   defaultConfigPath,
   domainSays,
+  lastingNode,
   lingerCommand,
   loadConfig,
   PUBLIC_DIR,
@@ -338,9 +339,7 @@ export function registerHost(program: Command, io: Io, setExit: (code: number) =
         service: async () => (written ? lookAtService() : null),
         opened: (pid) => openedAs(home, pid),
         starts: () =>
-          startsAs(
-            unitStarts(written ? readFileSync(unit, 'utf8') : null) ?? [process.execPath, bin],
-          ),
+          startsAs(unitStarts(written ? readFileSync(unit, 'utf8') : null) ?? [lastingNode(), bin]),
         backup: async () => {
           if (!loaded.ok || loaded.config.backup.repository.trim() === '') return null
           const taken = await backUp({ config: loaded.config, home, restic: resticHere() })

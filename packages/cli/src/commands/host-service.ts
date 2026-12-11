@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import {
   defaultConfigPath,
   LOG,
+  lastingNode,
   lingerCommand,
   loadConfig,
   SERVICE,
@@ -56,10 +57,12 @@ export interface UnitHere {
  */
 export function unitHere(env: NodeJS.ProcessEnv = process.env): UnitHere {
   const lang = env.LANG && /utf-?8/i.test(env.LANG) ? env.LANG : 'C.UTF-8'
+  // A path that outlives an upgrade of Node, as every unit should (`lastingNode`).
+  const node = lastingNode(process.execPath, env)
   return {
     text: serviceUnit({
-      tade: [process.execPath, fileURLToPath(new URL('../bin.ts', import.meta.url))],
-      path: servicePath(env.PATH ?? '', process.execPath, env.HOME || homedir()),
+      tade: [node, fileURLToPath(new URL('../bin.ts', import.meta.url))],
+      path: servicePath(env.PATH ?? '', node, env.HOME || homedir()),
       home: env.TADE_HOME ?? null,
       lang,
     }),

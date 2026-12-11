@@ -2,6 +2,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { lastingNode } from '@tade/core'
 import type { WorkerSignal } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -86,7 +87,7 @@ describe('PiAdapter', () => {
   it('starts pi itself, wrapped in nothing', () => {
     adapter = new PiAdapter({ runDir: tmp('tade-pi-') })
     const launch = adapter.launchSpec({ run: 'r1', task: 'app/t', cwd: '/wt/t', prompt: '' })
-    expect(launch.command).toBe(process.execPath)
+    expect(launch.command).toBe(lastingNode())
   })
 
   it('keeps the opening instruction out of the line that comes back to a session', () => {

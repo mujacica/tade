@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { lastingNode } from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { REAPER_PATH, reaped } from '../src/port.ts'
 
@@ -64,7 +65,7 @@ describe('what Tade starts for itself', () => {
 
   it('wraps a launch in the watcher, leaving what it runs alone', () => {
     const launch = reaped({ command: '/bin/echo', args: ['hello'] }, 4_242)
-    expect(launch.command).toBe(process.execPath)
+    expect(launch.command).toBe(lastingNode())
     expect(launch.args).toEqual([REAPER_PATH, '4242', '/bin/echo', 'hello'])
   })
 

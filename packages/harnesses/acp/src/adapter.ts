@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  lastingNode,
   type RequiredProgram,
   runProgram,
   type TaskId,
@@ -420,7 +421,7 @@ export class AcpAdapter implements WorkerAdapter {
     mkdirSync(join(this.opts.runDir, 'acp'), { recursive: true, mode: 0o700 })
     writeFileSync(launch, `${JSON.stringify(said, null, 2)}\n`, { mode: 0o600 })
     return {
-      command: process.execPath,
+      command: lastingNode(),
       args: [LANE_PATH, launch],
       env: this.runEnv(spec),
       ...(spec.prompt
@@ -656,7 +657,7 @@ export class AcpAdapter implements WorkerAdapter {
     const servers: McpServer[] = [
       {
         name: 'tade',
-        command: process.execPath,
+        command: lastingNode(),
         args: [TOOLS_PATH],
         env: env({
           [WORKER_ENV.socket]: runSocket(this.opts.socketDir, spec.run),

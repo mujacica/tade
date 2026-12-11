@@ -5,7 +5,13 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { type RequiredProgram, runProgram, type ThinkingLevel, type ToolEffect } from '@tade/core'
+import {
+  lastingNode,
+  type RequiredProgram,
+  runProgram,
+  type ThinkingLevel,
+  type ToolEffect,
+} from '@tade/core'
 import { TOOLS_PATH } from '@tade/harnesses-acp'
 import {
   type AccountStatus,
@@ -1372,7 +1378,7 @@ export class OpenCodeAdapter implements WorkerAdapter {
         configFor({
           plugin: PLUGIN_DIR,
           // Headless, Tade's own tool server is among those it was handed.
-          tools: headless ? null : { command: process.execPath, args: [TOOLS_PATH] },
+          tools: headless ? null : { command: lastingNode(), args: [TOOLS_PATH] },
           servers: spec.extras?.mcp ?? [],
           instructions: files.instructions,
           skills: spec.extras?.skills ?? [],
