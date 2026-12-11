@@ -18,6 +18,7 @@ import { LinkClient, newKey } from '/desk/client.js'
 import { placeFrom } from '/desk/for-you.js'
 import { forYouScreens, searchOf } from '/desk/for-you-view.js'
 import { answerOf, creationIn, refusedBy, requestIn, textOf } from '/desk/passkey.js'
+import { setupScreens } from '/desk/setup-view.js'
 
 const main = document.getElementById('main')
 const stateChip = document.getElementById('state')
@@ -66,13 +67,6 @@ async function post(path, body, token, ms) {
   }
   return { status: response.status, json: await response.json().catch(() => null) }
 }
-
-/**
- * How long the desk waits for a sign-in's step on the node: longer than the
- * server waits for the node (`SIGN_IN_ASK_MS`, two minutes), so the server's
- * words for a node that did not answer arrive first.
- */
-const SIGN_IN_WAIT_MS = 150_000
 
 // --- this browser's device key, kept in IndexedDB ---
 
@@ -149,8 +143,8 @@ async function proveFor(challengePath, body = {}, token) {
 async function setupPage() {
   const secret = new URLSearchParams(location.hash.slice(1)).get('k')
   history.replaceState(null, '', '/setup')
-  const said = h('p', { class: 'said' })
-  const button = h('button', { class: 'primary' }, 'Make the owner’s passkey')
+  const said = h('p', { class: 'said', role: 'alert' })
+  const button = h('button', { class: 'primary' }, 'Make my passkey')
   button.addEventListener('click', async () => {
     button.disabled = true
     said.textContent = ''
@@ -158,6 +152,9 @@ async function setupPage() {
       const asked = await post('/v1/owner/passkey/options', { setup: secret })
       if (asked.status !== 200)
         throw new Error('This setup link was used already, or is not this server’s.')
+      // This browser's own key, made first: the passkey made next signs it in
+      // there and then (`desk.ts`), so the desk asks for no second press.
+      const key = await makeKey()
       let made
       try {
         made = await navigator.credentials.create({ publicKey: creationIn(asked.json.options) })
@@ -168,21 +165,24 @@ async function setupPage() {
         setup: secret,
         ceremony: asked.json.ceremony,
         credential: answerOf(made, 'create'),
+        key: key.publicKey,
+        label: browserLabel(),
       })
       if (done.status !== 201) throw new Error(done.json?.why ?? 'The passkey was not taken.')
-      show(
-        h(
-          'div',
-          { class: 'card center' },
-          h('h2', {}, 'Your passkey is made'),
-          h('p', {}, 'It is what signs you in here and approves every device you link.'),
-          h('a', { href: '/' }, 'Open the desk'),
-          h(
-            'p',
-            { class: 'muted' },
-            'Sign in there, then Setup has the rest: GitHub, models, Sentry and Jev.',
-          ),
-        ),
+      if (done.json?.device) {
+        await held('put', {
+          device: done.json.device,
+          user: done.json.user,
+          algorithm: key.algorithm,
+          privateKey: key.privateKey,
+        })
+        history.replaceState(null, '', '/?v=setup')
+        return deskPage('setup')
+      }
+      // An older server made the passkey but signed nothing in: sign in the usual way, onto Setup.
+      history.replaceState(null, '', '/?v=setup')
+      return signInPage('Your passkey is made. Sign in with it to set up the rest.', () =>
+        deskPage('setup'),
       )
     } catch (error) {
       said.textContent = error.message
@@ -193,8 +193,13 @@ async function setupPage() {
     h(
       'div',
       { class: 'card center' },
-      h('h2', {}, 'Set up this server'),
-      h('p', {}, 'Make the passkey that is yours as this server’s owner. This link works once.'),
+      h('p', { class: 'step-n' }, 'Your server'),
+      h('h2', {}, 'Make your passkey'),
+      h(
+        'p',
+        { class: 'why' },
+        'It signs you in here and approves every device you link. This link works once.',
+      ),
       secret
         ? button
         : h(
@@ -444,7 +449,7 @@ function taskOfPage(path) {
   }
 }
 
-async function deskPage(start = 'talk', task = null) {
+async function deskPage(start = 'talk', task = null, returned = null) {
   const me = await held('get')
   if (!me) return signInPage()
   nav.hidden = false
@@ -500,7 +505,13 @@ async function deskPage(start = 'talk', task = null) {
     } catch (error) {
       words.value = text
       said.textContent = error.message
+      return
     }
+    // Said, and kept — but nothing answers while the server's own Tade is not running: say so, once.
+    if (open === `orchestrator:${user}`)
+      await client.glance().catch((error) => {
+        said.textContent = `Sent and kept, but nothing will answer yet: ${error.message}`
+      })
   })
   words.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.shiftKey) {
@@ -515,16 +526,20 @@ async function deskPage(start = 'talk', task = null) {
     h('div', { class: 'card' }, title, messages, form, said),
   )
   const taskTable = h('tbody')
-  const taskView = h(
-    'div',
-    { class: 'card' },
-    h(
-      'table',
-      {},
-      h('thead', {}, h('tr', {}, h('th', {}, 'Task'), h('th', {}, 'Last'), h('th', {}, 'When'))),
-      taskTable,
-    ),
+  const taskTableAt = h(
+    'table',
+    {},
+    h('thead', {}, h('tr', {}, h('th', {}, 'Task'), h('th', {}, 'Last'), h('th', {}, 'When'))),
+    taskTable,
   )
+  const noTasks = h(
+    'div',
+    { class: 'empty' },
+    h('p', { class: 'what' }, 'No tasks yet'),
+    h('p', { class: 'muted' }, 'Each piece of work your Tade starts shows here, newest first.'),
+    h('button', { class: 'quiet', onclick: () => go('talk') }, 'Ask Tade for something'),
+  )
+  const taskView = h('div', { class: 'card' }, h('h2', {}, 'Tasks'), taskTableAt, noTasks)
   // --- For you, Projects and one project's screen (`for-you-view.js`), over `glance` ---
 
   const screens = forYouScreens({
@@ -551,30 +566,7 @@ async function deskPage(start = 'talk', task = null) {
     },
   })
 
-  // --- the wizard: what is left to set up, each step done from here ---
-
-  const setupView = h('div', { class: 'card setup' })
-
-  /**
-   * What the last write kept, said in its own step's section once the steps
-   * are drawn again — beside what was saved, never at the foot of the card
-   * under whatever step is opened next. Any press forgets it.
-   */
-  let told = null
-  const forget = () => {
-    told = null
-    setupView.querySelector('.told')?.remove()
-  }
-
-  /** "Kept", and how to start the server again so it is read, as the server says it. */
-  function keptSaid(kept) {
-    const restart = kept.restart
-    return [
-      `Kept. It applies ${kept.applies}.`,
-      ...(restart ? [' ', restart.says] : []),
-      ...(restart?.run ? [' ', h('code', {}, restart.run)] : []),
-    ]
-  }
+  // --- Setup, guided (`setup-view.js`): each write the passkey pressed for exactly that step ---
 
   /**
    * A step's write, with the owner's passkey set for exactly that step;
@@ -583,7 +575,7 @@ async function deskPage(start = 'talk', task = null) {
    */
   async function setupWrite(step, path, body, { proved: pressed, ms } = {}) {
     const token = await sessionOf(me)
-    if (!token) throw new Error('Not signed in.')
+    if (!token) throw new Error('not signed in')
     const proved = await proveFor(`/v1/setup/${step}/challenge`, {}, token)
     pressed?.()
     const done = await post(
@@ -592,377 +584,51 @@ async function deskPage(start = 'talk', task = null) {
       token,
       ms,
     )
-    if (done.status >= 300)
-      throw new Error(done.json?.why ?? `Not kept: the server answered ${done.status}.`)
+    if (done.status >= 300) throw new Error(done.json?.why ?? `the server answered ${done.status}`)
     return done.json
   }
 
-  function field(name, label, placeholder, secret) {
-    const input = h('input', {
-      name,
-      placeholder,
-      autocomplete: 'off',
-      type: secret ? 'password' : 'text',
-    })
-    return { input, row: h('label', {}, h('span', { class: 'muted' }, label), input) }
-  }
-
-  /**
-   * A form's own line, beside its button: a refusal is said there, where the
-   * button was pressed, never only at the foot of the card, out of sight.
-   */
-  const besideSaid = () => h('p', { class: 'said', role: 'status' })
-
-  function keysForm(step, fields) {
-    const made = fields.map(([name, label, placeholder, secret]) => ({
-      name,
-      ...field(name, label, placeholder, secret),
-    }))
-    const button = h('button', { class: 'primary', type: 'submit' }, 'Keep, with your passkey')
-    const said = besideSaid()
-    const form = h('form', {}, ...made.map((one) => one.row), button, said)
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault()
-      forget()
-      said.textContent = ''
-      button.disabled = true
-      try {
-        const values = Object.fromEntries(
-          made
-            .filter((one) => one.input.value.trim() !== '')
-            .map((one) => [one.name, one.input.value.trim()]),
-        )
-        const kept = await setupWrite(step, `/v1/setup/${step}`, { values })
-        told = { step, said: keptSaid(kept) }
-        await drawSetup()
-      } catch (error) {
-        said.textContent = error.message
-      } finally {
-        button.disabled = false
-      }
-    })
-    return form
-  }
-
-  function modelsForm(routes) {
-    const choose = h(
-      'select',
-      {},
-      ...routes.map((one) => h('option', { value: one.route }, one.title)),
-    )
-    const key = field('value', 'Key or token', 'sk-…', true)
-    const button = h('button', { class: 'primary', type: 'submit' }, 'Try it and keep it')
-    const said = besideSaid()
-    const form = h('form', {}, choose, key.row, button, said)
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault()
-      forget()
-      said.textContent = ''
-      button.disabled = true
-      try {
-        const kept = await setupWrite('models', '/v1/setup/models', {
-          route: choose.value,
-          value: key.input.value.trim(),
-        })
-        key.input.value = ''
-        told = {
-          step: 'models',
-          said: [
-            kept.tried
-              ? 'Tried and kept: the node uses it on its next call.'
-              : 'Kept: proved the first time a box runs on it.',
-          ],
-        }
-        await drawSetup()
-      } catch (error) {
-        said.textContent = error.message
-      } finally {
-        button.disabled = false
-      }
-    })
-    return form
-  }
-
-  function githubForm() {
-    const button = h('button', { class: 'primary', type: 'button' }, 'Make a private GitHub App')
-    const said = besideSaid()
-    button.addEventListener('click', async () => {
-      forget()
-      said.textContent = ''
-      button.disabled = true
-      try {
-        const form = await setupWrite('github', '/v1/setup/github/form', {})
-        // A form the person posts on GitHub, signed in there: GitHub sends the browser back to /setup/github/made.
-        const out = h('form', { method: 'post', action: form.url })
-        for (const [name, value] of Object.entries(form.fields))
-          out.append(h('input', { type: 'hidden', name, value }))
-        document.body.append(out)
-        out.submit()
-      } catch (error) {
-        said.textContent = error.message
-        button.disabled = false
-      }
-    })
-    return h('div', {}, button, said)
-  }
-
-  /**
-   * Step 8: each webhook as the person makes it in that service — the URL, what
-   * to tick — and every secret it asks for kept in one write. A source whose
-   * secret is kept another way (GitHub's, with the App) is said, not asked.
-   */
-  function hooksForm(hooks) {
-    const asked = hooks.filter((one) => one.write)
-    const kept = (set) => (set ? ' (kept: leave empty to keep it)' : '')
-    const form = keysForm(
-      'hooks',
-      asked.flatMap((one) => [
-        [one.write, `${one.title}’s secret${kept(one.set)}`, '', true],
-        ...(one.tokens ?? []).map((token) => [
-          token.write,
-          `${token.title}${kept(token.set)}`,
-          '',
-          true,
-        ]),
-      ]),
-    )
-    return h(
-      'div',
-      {},
-      ...hooks.map((one) =>
-        h(
-          'div',
-          { class: 'hook' },
-          h('div', { class: 'what' }, `${one.set ? '✓' : '○'} ${one.title}`),
-          one.url ? h('div', {}, h('code', {}, one.url)) : '',
-          ...one.how.map((line) => h('div', { class: 'muted' }, line)),
-        ),
-      ),
-      form,
-    )
-  }
-
-  /**
-   * Step 3: a named Cloudflare tunnel, made with the owner's token here, and
-   * the install's line that moves the server to it, which needs root.
-   */
-  function tunnelForm() {
-    const name = field('name', 'The name to serve it at', 'tade.example.com', false)
-    const token = field(
-      'token',
-      'A Cloudflare API token: Zone › DNS › Edit on its zone, Account › Cloudflare Tunnel › Edit',
-      '',
-      true,
-    )
-    const button = h(
-      'button',
-      { class: 'primary', type: 'submit' },
-      'Make the tunnel, with your passkey',
-    )
-    const said = besideSaid()
-    const form = h('form', {}, name.row, token.row, button, said)
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault()
-      forget()
-      said.textContent = ''
-      button.disabled = true
-      try {
-        const made = await setupWrite('address', '/v1/setup/address/tunnel', {
-          name: name.input.value.trim(),
-          token: token.input.value.trim(),
-        })
-        token.input.value = ''
-        told = {
-          step: 'address',
-          said: [
-            `The tunnel for ${made.name} is made. Move the server to it as root, which puts cloudflared in place: `,
-            h('code', {}, made.run),
-          ],
-        }
-        await drawSetup()
-      } catch (error) {
-        said.textContent = error.message
-      } finally {
-        button.disabled = false
-      }
-    })
-    return form
-  }
-
-  /**
-   * Step 5, personal: the owner's subscription — Claude's, or ChatGPT's for
-   * Codex — signed in to inside a box on this machine's node. The node runs
-   * the vendor's own program there and keeps what it signs in to; this page
-   * only opens the link it printed and carries the code back, or — for a
-   * device sign-in — shows the code to enter on that page and says when the
-   * owner has.
-   *
-   * Making the box takes the node a while, so the press says so at once, and
-   * every answer — the link, or why not — is said on the line beside the
-   * buttons, never only at the foot of the card, out of sight.
-   */
-  function signInForm(signIns) {
-    const held = h('div', { class: 'held' })
-    const said = h('p', { class: 'said', role: 'status' })
-    const choices = (signIns ?? []).map(({ harness, title }) => {
-      const begin = h(
-        'button',
-        { class: 'primary', type: 'button' },
-        `Sign in to your ${title} subscription, in a box`,
-      )
-      begin.addEventListener('click', () => begun(harness, title, begin))
-      return begin
-    })
-    const again = () => {
-      held.replaceChildren(...choices)
-      for (const one of choices) one.disabled = false
-    }
-    async function begun(harness, title, begin) {
-      forget()
-      said.textContent = 'Press your passkey to begin.'
-      for (const one of choices) one.disabled = true
-      try {
-        const begun = await setupWrite(
-          'models',
-          '/v1/setup/models/sign-in',
-          { harness },
-          {
-            proved: () => {
-              said.textContent = `Starting a box on this machine’s node, and ${title}’s sign-in in it. This can take a minute or two.`
+  const setup = setupScreens({
+    h,
+    read: async () => {
+      const token = await sessionOf(me)
+      const got = token
+        ? await fetch('/v1/setup', { headers: { authorization: `Bearer ${token}` } }).catch(
+            (error) => {
+              // Said in the words `post` says it in, which Setup's restart waits through.
+              throw new Error(`The server could not be reached: ${error?.message ?? error}`)
             },
-            ms: SIGN_IN_WAIT_MS,
-          },
-        )
-        said.textContent = ''
-        const page = h(
-          'a',
-          { href: begun.link, target: '_blank', rel: 'noopener noreferrer' },
-          `Open the ${title} sign-in page`,
-        )
-        const finish = h('button', { class: 'primary', type: 'submit' }, 'Finish signing in')
-        // A device sign-in shows its code to enter there; any other gives one back to paste here.
-        const code = begun.code ? null : field('code', 'The code the page gives you', '', false)
-        const form = begun.code
-          ? h(
-              'form',
-              {},
-              h('p', {}, page, ', sign in, and enter this code there:'),
-              h('p', { class: 'code' }, h('code', {}, begun.code)),
-              h('p', { class: 'muted' }, 'Then finish here. It waits ten minutes.'),
-              finish,
-            )
-          : h(
-              'form',
-              {},
-              h(
-                'p',
-                {},
-                page,
-                ', sign in, and paste the code it shows here. It waits ten minutes.',
-              ),
-              code.row,
-              finish,
-            )
-        form.addEventListener('submit', async (event) => {
-          event.preventDefault()
-          forget()
-          said.textContent = `Finishing: the node is handing your code to ${title}’s sign-in.`
-          finish.disabled = true
-          try {
-            const token = await sessionOf(me)
-            if (!token) throw new Error('Not signed in.')
-            const done = await post(
-              '/v1/setup/models/sign-in/code',
-              {
-                handle: begun.handle,
-                ...(code ? { code: code.input.value.trim() } : {}),
-              },
-              token,
-              SIGN_IN_WAIT_MS,
-            )
-            if (done.status >= 300)
-              throw new Error(
-                done.json?.why ?? `Not signed in: the server answered ${done.status}.`,
-              )
-            said.textContent = ''
-            told = {
-              step: 'models',
-              said: [
-                `Signed in: the node keeps your ${title} sign-in, and its boxes run on your subscription.`,
-              ],
-            }
-            await drawSetup()
-          } catch (error) {
-            // A sign-in that did not finish is over: begin again.
-            said.textContent = error.message
-            again()
-          }
-        })
-        held.replaceChildren(form)
-      } catch (error) {
-        said.textContent = error.message
-        again()
-        begin.focus()
-      }
-    }
-    again()
-    return h('div', {}, held, said)
-  }
-
-  const STEP_FORMS = {
-    address: () => tunnelForm(),
-    github: () => githubForm(),
-    models: ({ routes, signIns }) => h('div', {}, modelsForm(routes), signInForm(signIns)),
-    hooks: ({ hooks }) => hooksForm(hooks),
-    sentry: () =>
-      keysForm('sentry', [
-        ['sentry.dsn', 'The server’s own DSN', 'https://…@….ingest.sentry.io/…', false],
-        ['sentry.token', 'An auth token, for the Sentry tools', 'sntrys_…', true],
-        ['sentry.org', 'Your organization’s slug', 'acme', false],
-      ]),
-    jev: () => keysForm('jev', [['jev.key', 'The TypeSafe API key', '', true]]),
-  }
-
-  async function drawSetup() {
-    const token = await sessionOf(me)
-    const got = token
-      ? await fetch('/v1/setup', { headers: { authorization: `Bearer ${token}` } })
-      : null
-    if (!got?.ok) {
-      setupView.replaceChildren(h('p', { class: 'said' }, 'The setup steps could not be read.'))
-      return
-    }
-    const said = await got.json()
-    const { steps } = said
-    setupView.replaceChildren(
-      h('h2', {}, 'Set up this server'),
-      h('p', { class: 'muted' }, 'Every step can be left for later.'),
-      ...steps.map((step) =>
-        h(
-          'section',
-          {},
-          h('div', { class: 'what' }, `${step.done ? '✓' : '○'} ${step.title}`),
-          h('div', { class: 'muted' }, step.says),
-          told?.step === step.id ? h('p', { class: 'said told', role: 'status' }, told.said) : '',
-          STEP_FORMS[step.id]
-            ? h(
-                'details',
-                {},
-                h('summary', {}, step.done ? 'Change' : 'Do it now'),
-                STEP_FORMS[step.id](said),
-              )
-            : '',
-        ),
-      ),
-    )
-    setupView.querySelector('.told')?.scrollIntoView({ block: 'nearest' })
-  }
+          )
+        : null
+      return got?.ok ? got.json() : null
+    },
+    write: setupWrite,
+    post: async (path, body, ms) => post(path, body, await sessionOf(me), ms),
+    place: () => place,
+    go: (next) => {
+      place = next
+      go(next.view)
+    },
+    leave: (next) => {
+      place = { ...place, step: null }
+      go(next)
+    },
+  })
+  if (returned !== null) setup.returned(returned)
 
   const deviceTable = h('tbody')
   const deviceSaid = h('p', { class: 'said' })
   const deviceView = h(
     'div',
     { class: 'card' },
+    h('h2', {}, 'Devices'),
+    h(
+      'p',
+      { class: 'muted' },
+      'Every browser and computer that can reach your server. To link another, run ',
+      h('code', {}, `tade server link ${location.origin}`),
+      ' on it, then approve the code it shows here.',
+    ),
     h(
       'table',
       {},
@@ -1019,7 +685,17 @@ async function deskPage(start = 'talk', task = null) {
           h(
             'div',
             { class: `message ${m.role}` },
-            h('div', { class: 'who' }, `${m.author} · ${m.surface} · ${item.ts.slice(11, 16)}`),
+            h(
+              'div',
+              { class: 'who' },
+              [
+                m.author === user ? 'You' : m.author,
+                m.surface === 'desk' ? null : `on ${m.surface}`,
+                item.ts.slice(11, 16),
+              ]
+                .filter(Boolean)
+                .join(' · '),
+            ),
             m.text ?? '(no longer kept)',
           ),
         )
@@ -1031,6 +707,8 @@ async function deskPage(start = 'talk', task = null) {
   }
 
   function drawTasks() {
+    taskTableAt.hidden = tasks.size === 0
+    noTasks.hidden = tasks.size > 0
     taskTable.replaceChildren(
       ...[...tasks.entries()]
         .sort(([, a], [, b]) => b.seq - a.seq)
@@ -1126,6 +804,10 @@ async function deskPage(start = 'talk', task = null) {
     const address = `${path}${searchOf(place)}`
     if (remember && address !== `${location.pathname}${location.search}`)
       history.pushState(null, '', address)
+    if (view !== 'setup') {
+      place = { ...place, step: null }
+      setup.close()
+    }
     const lit = view === 'project' ? 'projects' : view
     for (const button of nav.querySelectorAll('button'))
       button.setAttribute('aria-current', button.dataset.view === lit ? 'page' : 'false')
@@ -1136,15 +818,18 @@ async function deskPage(start = 'talk', task = null) {
           : view === 'tasks'
             ? taskView
             : view === 'setup'
-              ? setupView
+              ? setup.open()
               : deviceView),
     )
     if (view === 'devices') void drawDevices()
-    if (view === 'setup') void drawSetup()
+    if (view === 'tasks') drawTasks()
   }
   nav.onclick = (event) => {
     const view = event.target?.dataset?.view
-    if (view) go(view)
+    if (!view) return
+    // A tab opens its view as it is first met: Setup on its first screen, not the one left open.
+    place = { ...place, step: null }
+    go(view)
   }
   window.addEventListener('popstate', () => {
     place = placeFrom(location.search)
@@ -1184,23 +869,13 @@ async function deskPage(start = 'talk', task = null) {
  */
 async function githubBack() {
   const query = new URLSearchParams(location.search)
-  if (location.pathname === '/setup/github/installed') {
-    history.replaceState(null, '', '/')
-    return deskPage('setup')
+  const onGithub = (returned) => {
+    history.replaceState(null, '', '/?v=setup&s=github')
+    return deskPage('setup', null, returned)
   }
+  if (location.pathname === '/setup/github/installed') return onGithub({ installed: true })
   const me = await held('get')
   if (!me) return signInPage('Sign in to finish making the GitHub App.', githubBack)
-  const notKept = (why, again) =>
-    show(
-      h(
-        'div',
-        { class: 'card center' },
-        h('h2', {}, 'The GitHub App was not kept'),
-        h('p', { class: 'said' }, why),
-        again ? h('a', { href: location.href }, 'Try again') : null,
-        h('a', { href: '/' }, 'Back to the desk'),
-      ),
-    )
   let made
   try {
     const token = await sessionOf(me)
@@ -1213,24 +888,31 @@ async function githubBack() {
       token,
     )
   } catch (error) {
-    return notKept(`The server could not be reached: ${error.message}`, true)
-  }
-  if (made.status !== 201) {
-    return notKept(
-      made.json?.why ?? `The server answered ${made.status} and said nothing more.`,
-      made.status === 502,
+    // The address keeps GitHub's code, so a reload asks again with it.
+    return show(
+      h(
+        'div',
+        { class: 'card center' },
+        h('h2', {}, 'The GitHub App is not kept yet'),
+        h('p', { class: 'said' }, `The server could not be reached: ${error.message}`),
+        h('a', { href: location.href }, 'Try again'),
+      ),
     )
   }
-  history.replaceState(null, '', '/')
-  show(
-    h(
-      'div',
-      { class: 'card center' },
-      h('h2', {}, `${made.json.name} is made`),
-      h('p', {}, 'Install it on the repositories this server may read.'),
-      h('a', { href: made.json.install }, 'Install it on GitHub'),
-    ),
-  )
+  // GitHub could not be reached: its code is still good, so the same return is asked again.
+  if (made.status === 502)
+    return show(
+      h(
+        'div',
+        { class: 'card center' },
+        h('h2', {}, 'The GitHub App is not kept yet'),
+        h('p', { class: 'said' }, made.json?.why ?? 'GitHub could not be reached.'),
+        h('a', { href: location.href }, 'Try again'),
+      ),
+    )
+  if (made.status !== 201)
+    return onGithub({ failed: made.json?.why ?? `the server answered ${made.status}` })
+  return onGithub({ made: made.json })
 }
 
 const page = location.pathname

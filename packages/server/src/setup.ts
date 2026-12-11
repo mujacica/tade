@@ -22,9 +22,13 @@ import { bodyOf, send } from '@tade/protocol/serve'
 import { changeOf, heldIn } from '@tade/workbench/config-changes'
 import { type AppMade, GithubMakings } from './github-making.ts'
 import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
+import { restartSelf } from './restart.ts'
 import type { SignIns } from './sign-in.ts'
 import { isQuickTunnel, keepTunnel, makeTunnel, readTunnel, TunnelRefused } from './tunnel.ts'
 import { type Restart, restartHow, SERVER_UNIT_NAME, unitHere } from './unit.ts'
+import { isLoopback, moveToTunnel, restartPending, wizardOf } from './wizard.ts'
+
+export { moveToTunnel }
 
 // The wizard (design §10.2, steps 1–7, and the webhooks of §8.6 as step 8):
 // what is left to set up on a server once it is installed, said as steps on
@@ -277,13 +281,6 @@ export function hookGuides(
   ]
 }
 
-const isLoopback = (origin: string) =>
-  /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin)
-
-/** The install's line that moves the server to a tunnel made on the desk: it needs root. */
-export const moveToTunnel = (name: string) =>
-  `sudo sh server-install.sh --origin https://${name} --tunnel`
-
 /** Step 3 in words: where the server is reached, and what is left to give it a name that stays. */
 function addressSays(origin: string, tunnel: string | null): string {
   if (tunnel !== null && origin !== `https://${tunnel}`)
@@ -514,6 +511,11 @@ export interface SetupOptions {
   serves?: string
   /** How the owner starts the server again for a kept key to be read; read off this process unless given. */
   restart?: Restart
+  /**
+   * What starts this server again from the desk (`restart.ts`), or null where
+   * nothing here would; asked of this process's own unit unless given.
+   */
+  restartSelf?: () => Promise<(() => Promise<void>) | null>
 }
 
 /** How this process is started again: the unit it runs in, as the user it runs as. */
@@ -530,10 +532,14 @@ export class Setup {
   /** The GitHub Apps being made, kept in the home so a reload, a repeat or a restart loses none. */
   private readonly makings: GithubMakings
   private readonly restart: Restart
+  /** The config as the server started with it: what differs now waits on a restart (`restartPending`). */
+  private readonly atStart: unknown
+  private selfRestart: Promise<(() => Promise<void>) | null> | null = null
 
   constructor(opts: SetupOptions) {
     this.opts = opts
     this.restart = opts.restart ?? restartHere()
+    this.atStart = heldIn(join(opts.home, 'config.yaml'))
     this.clock = opts.clock ?? Date.now
     this.doFetch = opts.fetch ?? globalThis.fetch.bind(globalThis)
     this.makings = new GithubMakings(opts.home, this.clock)
@@ -541,6 +547,17 @@ export class Setup {
 
   private get configPath(): string {
     return join(this.opts.home, 'config.yaml')
+  }
+
+  /** What starts this server again from the desk, asked once: null where nothing here would. */
+  private restarter(): Promise<(() => Promise<void>) | null> {
+    this.selfRestart ??=
+      this.opts.restartSelf?.() ??
+      restartSelf(
+        unitHere(() => readFileSync('/proc/self/cgroup', 'utf8')),
+        SERVER_UNIT_NAME,
+      )
+    return this.selfRestart
   }
 
   /** What is there now. */
@@ -626,7 +643,20 @@ export class Setup {
     const method = req.method ?? 'GET'
     if (method === 'GET' && path === '/v1/setup') {
       const facts = await this.facts()
+      const forge = this.opts.forge?.() ?? null
       send(res, 200, {
+        // The guided Setup the desk walks (`wizard.ts`), and what waits on a restart.
+        wizard: wizardOf(facts),
+        mode: facts.mode,
+        restart: {
+          pending: restartPending(this.atStart, heldIn(this.configPath)),
+          can: (await this.restarter()) !== null,
+          ...this.restart,
+        },
+        githubInstall:
+          facts.github?.slug && forge !== null
+            ? forge.appInstallUrl(facts.github.slug, randomBytes(12).toString('base64url'))
+            : null,
         steps: setupSteps(facts),
         routes: routesSaid(),
         signIns: (Object.keys(SIGN_INS) as SignInHarness[]).map((harness) => ({
@@ -640,19 +670,39 @@ export class Setup {
     if (method !== 'POST') return false
     const body = await bodyOf(req)
 
-    const challenge = /^\/v1\/setup\/(address|github|models|sentry|jev|hooks)\/challenge$/.exec(
-      path,
-    )
+    const challenge =
+      /^\/v1\/setup\/(address|github|models|sentry|jev|hooks|restart)\/challenge$/.exec(path)
     if (challenge) {
       const asked = this.opts.challengeFor(`setup ${challenge[1]}`)
       if (asked === null) return deny(res, 409, 'the owner has no passkey yet')
       send(res, 200, asked)
       return true
     }
-    const proved = async (step: SetupStepId): Promise<boolean> => {
+    const proved = async (step: SetupStepId | 'restart'): Promise<boolean> => {
       const ceremony = body?.ceremony
       if (typeof ceremony !== 'string') return false
       return (await this.opts.proveFor(ceremony, body?.assertion, `setup ${step}`)) === null
+    }
+
+    if (path === '/v1/setup/restart') {
+      // The owner's own act, with their passkey for exactly it: the server
+      // asks the unit it runs in to start it again (`restart.ts`), and says
+      // the command instead where nothing here would.
+      if (!(await proved('restart'))) return deny(res, 403, 'not approved')
+      const restart = await this.restarter()
+      if (restart === null)
+        return deny(
+          res,
+          409,
+          [this.restart.says, this.restart.run].filter((one) => one !== null).join(' '),
+        )
+      try {
+        await restart()
+      } catch (err) {
+        return deny(res, 502, err instanceof Error ? err.message : String(err))
+      }
+      send(res, 202, { restarting: true })
+      return true
     }
 
     if (path === '/v1/setup/github/form') {

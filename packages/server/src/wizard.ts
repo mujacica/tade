@@ -1,0 +1,343 @@
+import { HOOK_SECRETS } from '@tade/core'
+import { LINEAR_AGENT } from '@tade/core/linear-agent'
+import { SLACK_TOKENS } from '@tade/core/slack-tokens'
+import { linearAgentInstallUrl, linearAgentMakeUrl } from '@tade/integrations-linear'
+import type { SetupFacts } from './setup.ts'
+import { isQuickTunnel } from './tunnel.ts'
+
+// The guided Setup the desk walks a new owner through (the plan Amir approved
+// on 11 Dec 2026, `server-desk-rework.md` §3): five steps, in this order —
+// Models, GitHub, Address, Apps, Extras — one screen each, and only Models
+// needed. The owner's passkey is made before any of it, and the mode is a line
+// on the welcome screen, never a step.
+//
+// **The same folds as `setupSteps`, in a person's words**: each step is read
+// off the home (`SetupFacts`) and nothing is remembered — a key put in a file
+// by hand is a step done here too. What a screen needs beyond done-or-not is
+// said with it (what is kept, the URLs to paste, what is locked and why), so
+// the page decides nothing about the server and only draws.
+//
+// **What applies after a restart is a difference, never a tally**
+// (`restartPending`): the config the server started with against the config
+// now, so a key kept and then taken back again is nothing to restart for, and
+// a restart clears the list by itself.
+//
+// Pure: no I/O, no clock (`test/wizard.test.ts`).
+
+export const WIZARD = ['models', 'github', 'address', 'apps', 'extras'] as const
+export type WizardId = (typeof WIZARD)[number]
+
+export interface WizardStep {
+  id: WizardId
+  title: string
+  /** What it is for, in a few words. */
+  blurb: string
+  need: 'needed' | 'recommended' | 'optional'
+  done: boolean
+  /** One line for the checklist: what is there, or that nothing is yet. */
+  summary: string
+  /** Why it cannot be done from the desk yet, or null where it can. */
+  locked: string | null
+}
+
+/** An app the Apps step connects, as its tile and its numbered steps need it. */
+export interface WizardApp {
+  id: 'slack' | 'linear' | 'github' | 'sentry'
+  title: string
+  blurb: string
+  done: boolean
+  /** Why it cannot be set up yet, or null where it can. */
+  locked: string | null
+  /** Where its deliveries go; null where the server has no public name. */
+  url: string | null
+  /** Which of its secrets the server holds, by the desk's write (`WRITES` in `setup.ts`). */
+  held: Record<string, boolean>
+  /** Links the person opens in that service, by what they are for. */
+  links: Record<string, string>
+}
+
+export interface Wizard {
+  steps: WizardStep[]
+  /** The first step left to do that can be done now; null once there is none. */
+  next: WizardId | null
+  /** How many of the five are done. */
+  done: number
+  of: number
+  /** Whether the needed step is done: from then on Setup is a checklist, not a walk. */
+  ready: boolean
+  models: {
+    /** Whether the server knows of a node on this machine to keep keys and sign-ins on. */
+    node: boolean
+    kept: Array<{ id: string; title: string }>
+  }
+  github: { id: string; slug: string | null } | null
+  address: {
+    origin: string
+    host: string
+    /** A name that stays: neither this machine only nor a quick tunnel's. */
+    named: boolean
+    quick: boolean
+    /** A tunnel made on the desk that the server has not moved to yet, and the line that moves it. */
+    tunnel: string | null
+    run: string | null
+  }
+  apps: WizardApp[]
+  extras: { dsn: boolean; token: boolean; jev: boolean }
+}
+
+export const isLoopback = (origin: string) =>
+  /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin)
+
+/** The install's line that moves the server to a tunnel made on the desk: it needs root. */
+export const moveToTunnel = (name: string) =>
+  `sudo sh server-install.sh --origin https://${name} --tunnel`
+
+/** A kept model, in the words the cards use. */
+const KEPT_TITLES: Record<string, string> = {
+  subscription: 'Claude subscription',
+  codex: 'ChatGPT subscription',
+  anthropic: 'Anthropic key',
+  openrouter: 'OpenRouter key',
+  openai: 'OpenAI key',
+}
+
+const NEEDS_NAME = 'Needs a name first (step 3)'
+
+/** The five steps and what each screen needs, from what is there. Pure. */
+export function wizardOf(facts: SetupFacts): Wizard {
+  const named = !isLoopback(facts.origin) && !isQuickTunnel(facts.origin)
+  const reachable = !isLoopback(facts.origin)
+  const host = hostOf(facts.origin)
+
+  // Claude's subscription is the `subscription` key, signed in to or pasted.
+  const models = facts.models ?? []
+  const kept = [
+    ...(models.includes('subscription') || facts.subscriptions?.includes('claude-code')
+      ? ['subscription']
+      : []),
+    ...(facts.subscriptions?.includes('codex') ? ['codex'] : []),
+    ...models.filter((one) => one !== 'subscription'),
+  ].map((id) => ({ id, title: KEPT_TITLES[id] ?? id }))
+
+  const tunnel =
+    facts.tunnel && facts.origin !== `https://${facts.tunnel}` ? (facts.tunnel ?? null) : null
+
+  const apps = appsOf(facts, reachable)
+  const extras = { dsn: facts.sentry.dsn, token: facts.sentry.token, jev: facts.jev }
+
+  const steps: WizardStep[] = [
+    {
+      id: 'models',
+      title: 'Models',
+      blurb: 'how your agents think',
+      need: 'needed',
+      done: kept.length > 0,
+      summary: kept.length > 0 ? kept.map((one) => one.title).join(' · ') : 'Not set up yet',
+      locked:
+        facts.models === null
+          ? 'This server has no node to run agents on. Install one with the server install, then come back.'
+          : null,
+    },
+    {
+      id: 'github',
+      title: 'GitHub',
+      blurb: 'read and push your code',
+      need: 'recommended',
+      done: facts.github !== null,
+      summary:
+        facts.github === null
+          ? 'Not set up yet'
+          : `GitHub App ${facts.github.slug ?? facts.github.id}`,
+      locked: null,
+    },
+    {
+      id: 'address',
+      title: 'Address',
+      blurb: 'a name your phone can reach',
+      need: 'optional',
+      done: named,
+      summary: tunnel
+        ? `Tunnel for ${tunnel} made · one command left`
+        : named
+          ? host
+          : isQuickTunnel(facts.origin)
+            ? `${host} · changes when the tunnel restarts`
+            : 'This machine only',
+      locked: null,
+    },
+    {
+      id: 'apps',
+      title: 'Apps',
+      blurb: 'Slack, Linear, webhooks',
+      need: 'optional',
+      done: apps.some((one) => one.done),
+      summary: apps.some((one) => one.done)
+        ? apps
+            .filter((one) => one.done)
+            .map((one) => one.title)
+            .join(', ')
+        : 'None yet',
+      locked: null,
+    },
+    {
+      id: 'extras',
+      title: 'Extras',
+      blurb: 'error reports, second opinions',
+      need: 'optional',
+      done: extras.dsn || extras.token || extras.jev,
+      summary:
+        [
+          extras.dsn ? 'Error reports' : null,
+          extras.token ? 'Sentry for agents' : null,
+          extras.jev ? 'Second opinions' : null,
+        ]
+          .filter((one) => one !== null)
+          .join(', ') || 'None yet',
+      locked: null,
+    },
+  ]
+  const done = steps.filter((one) => one.done).length
+  return {
+    steps,
+    next: steps.find((one) => !one.done && one.locked === null)?.id ?? null,
+    done,
+    of: steps.length,
+    ready: steps[0]?.done ?? false,
+    models: { node: facts.models !== null, kept },
+    github: facts.github,
+    address: {
+      origin: facts.origin,
+      host,
+      named,
+      quick: isQuickTunnel(facts.origin),
+      tunnel,
+      run: tunnel ? moveToTunnel(tunnel) : null,
+    },
+    apps,
+    extras,
+  }
+}
+
+function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {
+  const at = (source: string) => (reachable ? `${facts.origin}/hooks/${source}` : null)
+  const slack = facts.slack ?? { bot: false, app: false }
+  const linear = facts.linear ?? { clientId: null, clientSecret: false, token: false }
+  return [
+    {
+      id: 'slack',
+      title: 'Slack',
+      blurb: 'mention Tade in a channel',
+      // Heard by its webhook or by Socket Mode, and answered with the bot's token.
+      done: slack.bot && (facts.hooks.slack || slack.app),
+      // Socket Mode needs no public name, so Slack is never locked.
+      locked: null,
+      url: at('slack'),
+      held: { 'hooks.slack': facts.hooks.slack, 'slack.bot': slack.bot, 'slack.app': slack.app },
+      links: { apps: 'https://api.slack.com/apps' },
+    },
+    {
+      id: 'linear',
+      title: 'Linear',
+      blurb: 'hand an issue to Tade',
+      done:
+        facts.hooks.linear && ((linear.clientId !== null && linear.clientSecret) || linear.token),
+      locked: reachable ? null : NEEDS_NAME,
+      url: at('linear'),
+      held: {
+        'hooks.linear': facts.hooks.linear,
+        'linear.client_id': linear.clientId !== null,
+        'linear.client_secret': linear.clientSecret,
+        'linear.token': linear.token,
+      },
+      links: reachable
+        ? {
+            make: linearAgentMakeUrl({ name: 'Tade', home: facts.origin }),
+            ...(linear.clientId !== null
+              ? {
+                  install: linearAgentInstallUrl({ clientId: linear.clientId, home: facts.origin }),
+                }
+              : {}),
+          }
+        : {},
+    },
+    {
+      id: 'github',
+      title: 'GitHub webhooks',
+      blurb: 'react at once, not every few minutes',
+      // A secret with no public name for GitHub to deliver to hears nothing.
+      done: reachable && facts.hooks.github,
+      // Made with the App, so its lock is the App's: a name first, then the App made after it.
+      locked: !reachable
+        ? NEEDS_NAME
+        : facts.hooks.github
+          ? null
+          : facts.github === null
+            ? 'Comes with the GitHub App (step 2)'
+            : 'Make the GitHub App again (step 2): one made before the name has no webhook',
+      url: at('github'),
+      held: { 'hooks.github': reachable && facts.hooks.github },
+      links: {},
+    },
+    {
+      id: 'sentry',
+      title: 'Sentry',
+      blurb: 'issues become tasks',
+      done: facts.hooks.sentry,
+      locked: reachable ? null : NEEDS_NAME,
+      url: at('sentry'),
+      held: { 'hooks.sentry': facts.hooks.sentry },
+      links: {
+        integrations: 'https://sentry.io/settings/developer-settings/new-internal/',
+      },
+    },
+  ]
+}
+
+/** The name an origin is served at: the server's origin is a URL by the time it serves. */
+const hostOf = (origin: string): string => new URL(origin).host
+
+/**
+ * The config paths the server reads only as it starts, by what a person calls
+ * them: what the desk keeps for Sentry, Jev and the apps. A GitHub App, a model
+ * key and a tunnel are used without one.
+ */
+export const APPLIES_ON_RESTART: ReadonlyArray<{ title: string; paths: readonly string[] }> = [
+  { title: 'Error reports', paths: ['telemetry.dsn'] },
+  { title: 'Sentry for agents', paths: ['extensions.sentry.token', 'extensions.sentry.org'] },
+  { title: 'Second opinions', paths: ['extensions.jev.key'] },
+  { title: 'Sentry webhook', paths: [`extensions.sentry.${HOOK_SECRETS.sentry.key}`] },
+  {
+    title: 'Slack',
+    paths: [
+      `extensions.intake.${HOOK_SECRETS.slack.key}`,
+      `extensions.intake.${SLACK_TOKENS.bot.key}`,
+      `extensions.intake.${SLACK_TOKENS.app.key}`,
+    ],
+  },
+  {
+    title: 'Linear',
+    paths: [
+      `extensions.intake.${HOOK_SECRETS.linear.key}`,
+      `extensions.intake.${LINEAR_AGENT.clientId.key}`,
+      `extensions.intake.${LINEAR_AGENT.clientSecret.key}`,
+      `extensions.intake.${LINEAR_AGENT.token.key}`,
+    ],
+  },
+]
+
+/** What changed between the config the server started with and the config now, that only a restart applies. Pure. */
+export function restartPending(atStart: unknown, now: unknown): string[] {
+  return APPLIES_ON_RESTART.filter((one) =>
+    one.paths.some((path) => textAt(atStart, path) !== textAt(now, path)),
+  ).map((one) => one.title)
+}
+
+/** The value at a dotted path of a parsed config, as text; empty where there is none. */
+function textAt(config: unknown, path: string): string {
+  let at: unknown = config
+  for (const part of path.split('.')) {
+    if (at === null || typeof at !== 'object') return ''
+    at = (at as Record<string, unknown>)[part]
+  }
+  return at === undefined || at === null ? '' : String(at).trim()
+}

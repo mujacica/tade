@@ -155,10 +155,11 @@ describe('Projects and a project', () => {
 describe('the address', () => {
   it('comes back the same from where the page is', () => {
     for (const place of [
-      { view: 'you', only: [], project: null },
-      { view: 'you', only: ['pay', 'web'], project: null },
-      { view: 'project', only: ['pay'], project: 'pay' },
-      { view: 'talk', only: [], project: null },
+      { view: 'you', only: [], project: null, step: null },
+      { view: 'you', only: ['pay', 'web'], project: null, step: null },
+      { view: 'project', only: ['pay'], project: 'pay', step: null },
+      { view: 'talk', only: [], project: null, step: null },
+      { view: 'setup', only: [], project: null, step: 'models' },
     ])
       expect(placeFrom(searchOf(place))).toEqual(place)
   })
@@ -167,5 +168,8 @@ describe('the address', () => {
     expect(placeFrom('?v=proposals').view).toBe('you')
     expect(placeFrom('?v=project').view).toBe('projects')
     expect(placeFrom('?p=a,,a,b').only).toEqual(['a', 'b'])
+    // Setup's screen is a word, and only Setup's.
+    expect(placeFrom('?v=setup&s=../x').step).toBeNull()
+    expect(placeFrom('?v=you&s=models').step).toBeNull()
   })
 })

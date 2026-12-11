@@ -482,6 +482,36 @@ describe('Tade Server’s link', () => {
     expect(lines.length).toBeGreaterThan(0)
   })
 
+  it('signs the browser that made the owner’s passkey in with it, so the desk asks for no second press', async () => {
+    const home = tmp('tade-server-link-')
+    const server = await openServer(home)
+    const url = `http://127.0.0.1:${server.port}`
+    const owner = new Person(url)
+    const setup = /#k=(.+)$/.exec(readFileSync(join(home, 'setup-url'), 'utf8').trim())![1]
+    const asked = await owner.post('/v1/owner/passkey/options', { setup })
+    const key = makeDeviceKey()
+    const made = await owner.post('/v1/owner/passkey', {
+      setup,
+      ceremony: asked.json.ceremony,
+      credential: owner.passkey.make({
+        challenge: asked.json.options.challenge,
+        origin: new URL(url).origin,
+        rpId: asked.json.options.rp.id,
+      }),
+      key: key.publicKey,
+      label: 'Chrome on macOS',
+    })
+    expect(made.status).toBe(201)
+    expect(made.json).toMatchObject({ ok: true, user: 'u_1' })
+    // A browser of the owner's, with a session the desk's own routes take.
+    const devices = await fetch(`${url}/v1/devices`, {
+      headers: { authorization: `Bearer ${made.json.token}` },
+    })
+    expect(await devices.json()).toEqual([
+      expect.objectContaining({ id: made.json.device, label: 'Chrome on macOS', kind: 'browser' }),
+    ])
+  })
+
   it('keeps every conversation, and a client carries one on and reads it back after a restart', async () => {
     const home = tmp('tade-server-link-')
     writeTask(home, 'pay/fix-refund')

@@ -36,7 +36,10 @@ export function placeFrom(search) {
     .map((one) => one.trim())
     .filter((one, at, all) => one !== '' && all.indexOf(one) === at)
   const project = query.get('name') || null
-  return { view: view === 'project' && project === null ? 'projects' : view, only, project }
+  // Which of Setup's screens is open (`setup-flow.js`'s `SCREENS`): a word, checked where it is drawn.
+  const step =
+    view === 'setup' && /^[a-z]{1,16}$/.test(query.get('s') ?? '') ? query.get('s') : null
+  return { view: view === 'project' && project === null ? 'projects' : view, only, project, step }
 }
 
 /** The address a place is at: the same place comes back from it (`placeFrom`). */
@@ -44,6 +47,7 @@ export function searchOf(place) {
   const query = new URLSearchParams()
   if (place.view !== 'you') query.set('v', place.view)
   if (place.view === 'project' && place.project) query.set('name', place.project)
+  if (place.view === 'setup' && place.step) query.set('s', place.step)
   if (place.only.length > 0) query.set('p', place.only.join(','))
   const said = query.toString().replaceAll('%2C', ',')
   return said === '' ? '' : `?${said}`

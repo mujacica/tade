@@ -20,6 +20,7 @@ import {
   shownWhole,
 } from '/desk/for-you.js'
 import { queueSaid } from '/desk/glyphs.js'
+import { NEXT_SAID } from '/desk/setup-flow.js'
 
 /** How long the page waits for task lines to stop arriving before it asks again. */
 const SETTLE_MS = 400
@@ -34,6 +35,12 @@ const MARK_WORDS = {
   stopped: 'not running',
   parked: 'set aside',
 }
+
+/** "1 task", "3 tasks". */
+const counted = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** Where this browser keeps that For you's "Finish setup" card was put away, and at how many steps done. */
+const SETUP_HIDDEN = 'tade-desk-setup-hidden'
 
 /** Put children in an element, leaving out what is not there (`replaceChildren` would write "null"). */
 const fill = (element, ...children) =>
@@ -64,6 +71,10 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
   let standingSaid = null
   let shown = null
   let settle = null
+  /** The guided Setup's own answer (`wizard.ts`), for the "Finish setup" card; null where it could not be read. */
+  let wizard = null
+  /** What a press on a row came to, by the row: said under it, never at the foot of the page. */
+  const rowSaid = new Map()
   const said = h('p', { class: 'said', role: 'status' })
   const you = h('div', { class: 'card you' })
   const projects = h('div', { class: 'card you' })
@@ -77,6 +88,7 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
       glance = null
       glanceSaid = error.message
     }
+    wizard = (await authed.get('/v1/setup'))?.wizard ?? null
     const asked = await authed.get('/v1/proposals')
     proposals = asked ?? []
     proposalsSaid = asked === null ? 'What others asked of you could not be read.' : null
@@ -141,19 +153,22 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
       'div',
       { class: 'where' },
       h('span', { class: 'what' }, nameOf(task)),
-      h(
-        'button',
-        {
-          class: 'link',
-          onclick: () => go({ ...place(), view: 'project', project: projectName }),
-        },
-        projectName,
-      ),
+      // On its own project's screen the project is the heading, never said again on every row.
+      shown === 'project'
+        ? null
+        : h(
+            'button',
+            {
+              class: 'link',
+              onclick: () => go({ ...place(), view: 'project', project: projectName }),
+            },
+            projectName,
+          ),
     )
   }
 
   async function answer(task, allow) {
-    said.textContent = ''
+    rowSaid.delete(task.task)
     const acted = await client
       .act('answer', {
         task: task.task,
@@ -164,20 +179,24 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
         allow,
       })
       .catch((error) => ({ outcome: null, refused: error.message }))
-    said.textContent =
-      acted.refused ?? acted.outcome?.said ?? 'The server did not say whether it was done.'
+    rowSaid.set(
+      task.task,
+      acted.refused ?? acted.outcome?.said ?? 'The server did not say whether it was done.',
+    )
     await read()
   }
 
   async function answerProposal(id, yes) {
-    said.textContent = ''
+    rowSaid.delete(id)
     const done = await authed.post('/v1/proposals/answer', { id, yes })
-    said.textContent =
+    rowSaid.set(
+      id,
       done.status === 200
         ? yes
           ? 'Taken on.'
           : 'Declined.'
-        : (done.json?.why ?? 'It was not answered.')
+        : (done.json?.why ?? 'It was not answered.'),
+    )
     await read()
   }
 
@@ -223,6 +242,7 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
       ),
       ...asks,
       h('div', { class: 'actions' }, ...presses),
+      h('p', { class: 'said', role: 'status' }, rowSaid.get(task.task) ?? ''),
     )
   }
 
@@ -281,6 +301,7 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
         ),
         h('button', { class: 'quiet', onclick: () => answerProposal(one.id, false) }, 'Decline'),
       ),
+      h('p', { class: 'said', role: 'status' }, rowSaid.get(one.id) ?? ''),
     )
   }
 
@@ -298,6 +319,7 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
     fill(
       you,
       h('h2', {}, 'For you'),
+      finishSetup(),
       filterLine(filtered ? `${folded.count} here` : null),
       glanceSaid ? h('p', { class: 'said' }, glanceSaid) : null,
       proposalsSaid ? h('p', { class: 'said' }, proposalsSaid) : null,
@@ -366,7 +388,16 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
           h(
             'div',
             { class: 'muted' },
-            `${one.wantsYou} need you · ${one.working} working · ${one.queued} queued · ${one.tasks} tasks`,
+            [
+              one.wantsYou > 0
+                ? `${one.wantsYou} ${one.wantsYou === 1 ? 'needs' : 'need'} you`
+                : null,
+              one.working > 0 ? `${one.working} working` : null,
+              one.queued > 0 ? `${one.queued} queued` : null,
+              counted(one.tasks, 'task'),
+            ]
+              .filter((part) => part !== null)
+              .join(' · '),
           ),
           one.paused
             ? h(
@@ -376,6 +407,59 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
               )
             : null,
         ),
+      ),
+    )
+  }
+
+  /**
+   * Until Setup is done, a card on For you says what is next and opens it.
+   * Put away, it stays away until another step is done; with no model kept
+   * it cannot be put away, since nothing runs without one.
+   */
+  function finishSetup() {
+    if (wizard === null || wizard.done === wizard.of) return null
+    const hidden = Number(localStorage.getItem(SETUP_HIDDEN) ?? '-1')
+    if (wizard.ready && hidden === wizard.done) return null
+    const next = wizard.next
+    return h(
+      'div',
+      { class: 'finish', 'data-finish': '' },
+      h(
+        'b',
+        {},
+        wizard.ready ? `Finish setup · ${wizard.done} of ${wizard.of}` : 'Set up your server',
+      ),
+      h(
+        'span',
+        { class: 'muted' },
+        wizard.ready
+          ? `Next: ${NEXT_SAID[next] ?? 'look over what is set up.'}`
+          : 'Your agents need a model before they can start. It takes a few minutes.',
+      ),
+      h(
+        'div',
+        { class: 'acts' },
+        h(
+          'button',
+          {
+            class: 'primary',
+            onclick: () => go({ ...place(), view: 'setup', step: wizard.ready ? next : null }),
+          },
+          wizard.ready ? 'Continue' : 'Start setup',
+        ),
+        wizard.ready
+          ? h(
+              'button',
+              {
+                class: 'bare',
+                onclick: () => {
+                  localStorage.setItem(SETUP_HIDDEN, String(wizard.done))
+                  draw()
+                },
+              },
+              'Not now',
+            )
+          : null,
       ),
     )
   }

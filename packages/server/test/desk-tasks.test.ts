@@ -61,7 +61,7 @@ describe('a task’s page on the desk', () => {
     ])
       expect(taskOfPage(path), path).toBe(taskOfDeskPath(path))
     expect(page).toContain("void deskPage('talk', taskOfPage(page))")
-    expect(page).toContain("async function deskPage(start = 'talk', task = null)")
+    expect(page).toContain("async function deskPage(start = 'talk', task = null, returned = null)")
   })
 
   it('is served as the desk’s page at that address, and nothing else under it is', async () => {

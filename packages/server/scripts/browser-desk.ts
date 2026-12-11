@@ -10,22 +10,27 @@ import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
 import { exitFor, type Finding, said, worstOf } from '../../web/test/browser-plan.ts'
 import { setupPath } from '../src/desk.ts'
+import { keysPath, writeNodeKey } from '../src/node-keys.ts'
 import { Server } from '../src/server.ts'
 import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 
 // Tade Server's desk (`src/desk/desk.js`), in a real browser, end to end: the
-// owner's passkey made at `/setup`, this browser signed in with it — its own
-// device key made by WebCrypto and kept in IndexedDB — the desk again after a
-// reload with nothing asked, something said and read back over `tade/1`, a
-// device's code approved at `/link`, one act pressed at `/prove`, that
-// device revoked under Devices, For you — what asks the person, what failed
-// and what is set aside, filtered by project in the address, a Deny pressed
-// and a project's queue in order — and the Setup tab: its steps read, Jev,
-// Sentry and a model key each kept with the passkey pressed once for that
-// write, a key the provider refused said and not kept, and a GitHub App made
-// through GitHub's two return pages (`/setup/github/made`, then
-// `/setup/github/installed`), a return that comes twice answered as made with
-// GitHub asked once.
+// owner's passkey made at `/setup`, which signs this browser in by the same
+// press — its own device key made by WebCrypto and kept in IndexedDB — onto
+// Setup's welcome; the desk again after a reload with nothing asked; For you —
+// the "Set up your server" card, what asks the person, what failed and what is
+// set aside, filtered by project in the address, a Deny pressed and answered
+// under its row, and a project's queue in order; something said and read back
+// over `tade/1`; a device's code approved at `/link`, one act pressed at
+// `/prove`, that device revoked under Devices; and the guided Setup walked
+// (`setup-view.js`) — Models (a key refused and explained, then kept, then a
+// subscription signed in to in a box after a refusal), GitHub (an App made
+// through GitHub's two return pages, each landing back on step 2, and a return
+// that comes twice answered as made with GitHub asked once), Address (the
+// tunnel form and Cloudflare's refusal), Apps (Slack over Socket Mode, the
+// apps that need a name locked), Extras, the restart bar, the checklist, and
+// For you's "Finish setup" opening the next step. Every write is checked to
+// have pressed the passkey exactly once.
 //
 // GitHub and the model provider are stand-ins answering as their documented
 // shapes do — a local server that sends the browser back as the manifest flow
@@ -43,11 +48,12 @@ import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 //   TADE_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs \
 //   TADE_BROWSER=/path/to/chrome node packages/server/scripts/browser-desk.ts
 //
-// With `TADE_SHOTS=<folder>` it also puts pictures of For you and a project's
-// screen there, at a desk's size and a phone's, to be looked at.
+// With `TADE_SHOTS=<folder>` it also puts pictures of every Setup screen, For
+// you, a project, Tasks and Devices there, at a desk's size and a phone's, to
+// be looked at.
 
 const PLAYWRIGHT = process.env.TADE_PLAYWRIGHT ?? 'playwright'
-/** A folder to put pictures of For you and a project's screen in, at a desk and a phone's size. */
+/** A folder to put pictures of every screen in, at a desk and a phone's size. */
 const SHOTS = process.env.TADE_SHOTS
 const WAIT = 10_000
 
@@ -66,6 +72,7 @@ interface Page {
   waitForSelector(selector: string, opts?: object): Promise<unknown>
   textContent(selector: string): Promise<string | null>
   isDisabled(selector: string): Promise<boolean>
+  evaluate<T>(expression: string): Promise<T>
   route(
     url: string,
     answer: (route: { fulfill(opts: object): Promise<void> }) => unknown,
@@ -103,9 +110,20 @@ async function step(check: string, does: () => Promise<string>): Promise<boolean
     return true
   } catch (problem) {
     note(check, false, said(problem))
+    // What the page showed when it failed, beside the other pictures.
+    if (SHOTS && failedOn !== null)
+      await failedOn
+        .screenshot({
+          path: join(SHOTS, `failed-${check.replace(/\W+/g, '-')}.png`),
+          fullPage: true,
+        })
+        .catch(() => {})
     return false
   }
 }
+
+/** The page a failed step is pictured on. */
+let failedOn: Page | null = null
 
 async function engine(): Promise<Engine | null> {
   try {
@@ -215,6 +233,9 @@ async function pictures(page: Page, name: string): Promise<void> {
     ['phone', 390, 844],
   ] as const) {
     await page.setViewportSize({ width, height })
+    // The page never scrolls, its main does: as tall as what main holds, so nothing is cut.
+    const tall = await page.evaluate<number>("document.querySelector('main')?.scrollHeight ?? 0")
+    if (tall > height) await page.setViewportSize({ width, height: tall + 80 })
     await page.screenshot({ path: join(SHOTS ?? '.', `${name}-${size}.png`), fullPage: true })
   }
   await page.setViewportSize({ width: 1280, height: 720 })
@@ -321,13 +342,17 @@ const glanced: Glance = {
  * sign-in in a vendor's program's words, and gives a link — never a real
  * one — the next time. The node's own half is `packages/node/test/sign-in.test.ts`.
  */
-function nodeStandIn() {
+function nodeStandIn(nodeHome: string) {
   const asked: string[] = []
   let refused = false
   const ask = (async (verb: string) => {
     asked.push(verb)
     await new Promise((resolve) => setTimeout(resolve, 1_500))
-    if (verb === 'sign-in-code') return { kept: 'subscription' }
+    if (verb === 'sign-in-code') {
+      // Kept where the node keeps it, as the real one does: never a real token.
+      writeNodeKey(keysPath(nodeHome), 'subscription', 'sk-ant-oat01-FAKEFAKEFAKEFAKEFAKEFAKE')
+      return { kept: 'subscription' }
+    }
     if (!refused) {
       refused = true
       throw new Error(
@@ -358,7 +383,7 @@ async function main(): Promise<void> {
   const home = await mkdtemp(join(tmpdir(), 'tade-server-desk-'))
   const nodeHome = await mkdtemp(join(tmpdir(), 'tade-server-desk-node-'))
   const github = await githubStandIn()
-  const node = nodeStandIn()
+  const node = nodeStandIn(nodeHome)
   const port = await freePort()
   // `localhost`, not `127.0.0.1`: a passkey's relying party is a domain, and a browser refuses an address.
   const origin = `http://localhost:${port}`
@@ -382,6 +407,7 @@ async function main(): Promise<void> {
   try {
     const context = await made.newContext({})
     const page = await context.newPage()
+    failedOn = page
     page.on('pageerror', (error) => errors.push(error.message))
     const devtools = await context.newCDPSession(page)
     await devtools.send('WebAuthn.enable')
@@ -404,21 +430,19 @@ async function main(): Promise<void> {
     }
     const shows = (text: string) => page.waitForSelector(`text=${text}`, { timeout: WAIT })
     const linked = () =>
-      page.waitForSelector('#state.is-open', { timeout: WAIT }).then(() => 'linked')
+      // Attached, not shown: a Setup step has the page to itself, the sidebar's chip with it.
+      page
+        .waitForSelector('#state.is-open', { state: 'attached', timeout: WAIT })
+        .then(() => 'linked')
 
     await step('setup', async () => {
       await page.goto((await readFile(setupPath(home), 'utf8')).trim())
-      await page.click('button.primary')
-      await shows('Your passkey is made')
-      return 'the owner’s passkey made with the setup link'
-    })
-
-    await step('sign in', async () => {
-      await page.goto(`${origin}/`)
-      await page.click('text=Sign in with my passkey')
+      await page.click('text=Make my passkey')
+      // Signed in by the same press, and straight onto Setup's welcome: no second sign-in.
       await linked()
-      await page.waitForSelector('h2:has-text("For you")', { timeout: WAIT })
-      return 'signed in with the passkey onto For you; this browser’s key kept and its stream open'
+      await shows('Let’s set it up')
+      if (SHOTS) await pictures(page, 'setup-welcome')
+      return 'the owner’s passkey made with the setup link, this browser signed in by it, and Setup’s welcome open'
     })
 
     await step('comes back', async () => {
@@ -430,6 +454,10 @@ async function main(): Promise<void> {
     })
 
     await step('for you', async () => {
+      await page.goto(`${origin}/`)
+      await linked()
+      // Before a model is kept, For you says what to do first, and opens it.
+      await page.waitForSelector('[data-finish]:has-text("Set up your server")', { timeout: WAIT })
       // Before the server's own Tade runs, nothing is said of what waits: in words, never "nothing".
       await shows('your Tade on the server is not running')
       // The person's Tade, as `glance` reads it: a command waiting in pay, a
@@ -465,8 +493,11 @@ async function main(): Promise<void> {
 
     await step('denies', async () => {
       await page.click('[data-task="pay/refunds"] >> text=Deny')
-      await page.waitForSelector('.you .said:has-text("server")', { timeout: WAIT })
-      return 'Deny pressed, and the server’s own words for what came of it drawn'
+      // Said under the row that was pressed, never at the foot of the page.
+      await page.waitForSelector('[data-task="pay/refunds"] .said:has-text("server")', {
+        timeout: WAIT,
+      })
+      return 'Deny pressed, and the server’s own words for what came of it drawn under its row'
     })
 
     await step('project', async () => {
@@ -477,9 +508,7 @@ async function main(): Promise<void> {
       })
       await page.waitForSelector(
         '[data-group="queue"] [data-task="pay/after"]:has-text("after later")',
-        {
-          timeout: WAIT,
-        },
+        { timeout: WAIT },
       )
       await page.waitForSelector('[data-group="held"] [data-task="pay/aside"]', { timeout: WAIT })
       await shows('your Tade on the server is not running, so nothing can be said of a project')
@@ -497,7 +526,16 @@ async function main(): Promise<void> {
       await page.fill('textarea', words)
       await page.keyboard.press('Enter')
       await page.waitForSelector(`.message:has-text("${words}")`, { timeout: WAIT })
-      return 'said and read back in the open conversation'
+      // The person's own words are said as theirs, not as a user id.
+      await page.waitForSelector('.message .who:has-text("You")', { timeout: WAIT })
+      return 'said and read back in the open conversation, as yours'
+    })
+
+    await step('tasks', async () => {
+      await page.click('button[data-view="tasks"]')
+      await page.waitForSelector('h2:has-text("Tasks")', { timeout: WAIT })
+      if (SHOTS) await pictures(page, 'tasks')
+      return 'Tasks has a heading, and says what an empty list means'
     })
 
     const key = makeDeviceKey()
@@ -599,167 +637,142 @@ async function main(): Promise<void> {
       await page.waitForSelector('tr:has-text("laptop") >> td:has-text("revoked")', {
         timeout: WAIT,
       })
+      if (SHOTS) await pictures(page, 'devices')
       return 'the device revoked under Devices with the passkey'
     })
 
-    // --- the Setup tab ---
+    // --- Setup, guided: one screen a step, the answer under the button pressed ---
 
     const config = () => readFile(join(home, 'config.yaml'), 'utf8').catch(() => '')
-    const stepDone = (title: string) =>
-      page.waitForSelector(`.what:has-text("✓ ${title}")`, { timeout: WAIT })
-    /** A step's form opened, filled and kept, and the passkey pressed exactly once for it. */
-    async function kept(title: string, fill: () => Promise<void>, press: string, says: string) {
+    const keys = () => readFile(join(nodeHome, 'keys.env'), 'utf8').catch(() => '')
+    /** The press made, and the passkey pressed exactly once for it. */
+    async function once(press: () => Promise<void>, then: () => Promise<unknown>) {
       const before = await presses()
-      const section = `section:has(.what:has-text("${title}"))`
-      await page.click(`${section} >> summary`)
-      await fill()
-      await page.click(`${section} >> button:has-text("${press}")`)
-      await shows(says)
+      await press()
+      await then()
       const after = await presses()
       if (after !== before + 1)
         throw new Error(`the passkey was pressed ${after - before} times for one write`)
     }
+    const screen = (name: string) =>
+      page.waitForSelector(`[data-screen="${name}"]`, { timeout: WAIT })
 
-    await step('setup steps', async () => {
+    await step('setup opens', async () => {
       await page.goto(`${origin}/`)
       await linked()
       await page.click('button[data-view="setup"]')
-      await stepDone('1. Owner')
-      await stepDone('2. Mode')
+      await screen('welcome')
       const drawn = (await page.textContent('main')) ?? ''
-      const titles = ['3. Address', '4. GitHub', '5. Models', '6. Sentry', '7. Jev', '8. Webhooks']
-      for (const title of titles)
-        if (!drawn.includes(`○ ${title}`)) throw new Error(`${title} is not drawn as left to do`)
-      return 'the steps read off the home: the owner’s passkey made, the rest left to do'
+      for (const title of ['Models', 'GitHub', 'Address', 'Apps', 'Extras'])
+        if (!drawn.includes(title)) throw new Error(`${title} is not on the welcome`)
+      if (!drawn.includes('Only the first one is needed'))
+        throw new Error('the welcome does not say which step is needed')
+      await page.click('button:has-text("Start")')
+      await page.waitForSelector('h2:has-text("How should your agents think?")', { timeout: WAIT })
+      await page.waitForSelector('.rail .now:has-text("Models")', { timeout: WAIT })
+      if (!page.url().includes('s=models')) throw new Error(`the address says ${page.url()}`)
+      if (SHOTS) await pictures(page, 'setup-models')
+      return 'the welcome lists five steps and which is needed; Start opens Models, its place in the address'
     })
 
-    await step('jev', async () => {
-      const key = 'FAKE-jev-key-0123456789'
-      await kept(
-        '7. Jev',
-        () => page.fill('input[name="jev.key"]', key),
-        'Keep, with your passkey',
-        'Kept. It applies the next time the server starts.',
+    await step('a key refused', async () => {
+      await page.click('[data-card="key"]')
+      await page.click('button:has-text("Continue with a key")')
+      await page.click('[data-route="openrouter"]')
+      await page.fill('input[name="value"]', 'sk-or-v1-FAKEFAKEFAKEFAKEFAKEBAD0')
+      await once(
+        () => page.click('button:has-text("Try it and keep it")'),
+        () =>
+          page.waitForSelector('.told.is-bad:has-text("That key was refused.")', { timeout: WAIT }),
       )
-      await stepDone('7. Jev')
-      // Said in Jev's own section, with how to start the server again, never at the foot of the card.
+      // The provider's own words are kept, under Details, never the first thing read.
       await page.waitForSelector(
-        'section:has(.what:has-text("7. Jev")) >> .told:has-text("stop the server where it runs")',
-        { timeout: 1_000 },
-      )
-      if (!(await config()).includes(key)) throw new Error('the key is not in config.yaml')
-      return 'the Jev key kept with one press of the passkey, said in its step with how to restart, and the step done'
-    })
-
-    await step('webhooks', async () => {
-      const secret = 'f'.repeat(64)
-      await kept(
-        '8. Webhooks',
-        () => page.fill('input[name="hooks.sentry"]', secret),
-        'Keep, with your passkey',
-        'Kept. It applies the next time the server starts.',
-      )
-      const drawn = (await page.textContent('main')) ?? ''
-      // No public name here: the step says so rather than giving a URL nothing can reach.
-      if (!drawn.includes('https://<name>/hooks/sentry'))
-        throw new Error('the Sentry webhook’s instructions are not drawn')
-      if (!(await config()).includes(secret)) throw new Error('the secret is not in config.yaml')
-      return 'every webhook said, and Sentry’s secret kept with one press of the passkey'
-    })
-
-    await step('sentry', async () => {
-      const dsn = 'https://FAKE@sentry.example/1'
-      await kept(
-        '6. Sentry',
-        async () => {
-          await page.fill('input[name="sentry.dsn"]', dsn)
-          await page.fill('input[name="sentry.org"]', 'acme')
+        '.told.is-bad details:has-text("openrouter.ai did not take that key (401)")',
+        {
+          state: 'attached',
+          timeout: 1_000,
         },
-        'Keep, with your passkey',
-        'Kept. It applies the next time the server starts.',
       )
-      await stepDone('6. Sentry')
-      const written = await config()
-      if (!written.includes(dsn) || !written.includes('acme'))
-        throw new Error('the DSN and the org are not in config.yaml')
-      return 'the DSN and the org kept with one press of the passkey, and the step done'
-    })
-
-    await step('models', async () => {
-      const section = 'section:has(.what:has-text("5. Models"))'
-      await kept(
-        '5. Models',
-        async () => {
-          await page.selectOption(`${section} >> select`, 'openrouter')
-          await page.fill(`${section} >> input[name="value"]`, 'sk-or-v1-FAKEFAKEFAKEFAKEFAKEBAD0')
-        },
-        'Try it and keep it',
-        'openrouter.ai did not take that key (401)',
-      )
-      // The refusal is said beside the form's button, never only at the foot of the card.
-      await page.waitForSelector(`${section} >> text=openrouter.ai did not take that key (401)`, {
-        timeout: 1_000,
-      })
-      const keys = () => readFile(join(nodeHome, 'keys.env'), 'utf8').catch(() => '')
       if ((await keys()) !== '') throw new Error('a key the provider refused was kept')
-      // The form is the one still open after a refusal: nothing was drawn again.
-      const before = await presses()
-      await page.fill(`${section} >> input[name="value"]`, 'sk-or-v1-FAKEFAKEFAKEFAKEFAKEGOOD')
-      await page.click(`${section} >> button:has-text("Try it and keep it")`)
-      await shows('Tried and kept: the node uses it on its next call.')
-      if ((await presses()) !== before + 1) throw new Error('the passkey was not pressed once')
-      await stepDone('5. Models')
+      if (SHOTS) await pictures(page, 'setup-key-refused')
+      return 'a refused key said under its button as what happened and what to do, the provider’s words under Details, nothing kept'
+    })
+
+    await step('a key kept', async () => {
+      // What was typed is still there after a refusal: only the key is changed.
+      await page.fill('input[name="value"]', 'sk-or-v1-FAKEFAKEFAKEFAKEFAKEGOOD')
+      await once(
+        () => page.click('button:has-text("Try it and keep it")'),
+        () => shows('OpenRouter took it, and it’s kept.'),
+      )
       if (!(await keys()).includes('FAKEGOOD')) throw new Error('the key is not in keys.env')
-      return 'a refused key said beside its button and not kept, then a good one tried and kept, each with its own press'
+      await page.waitForSelector('.rail .done:has-text("Models")', { timeout: WAIT })
+      return 'a good key tried and kept with one press, and Models ticked on the rail'
     })
 
     await step('sign in, in a box', async () => {
-      const section = 'section:has(.what:has-text("5. Models"))'
-      const press = `${section} >> button:has-text("Sign in to your Claude subscription, in a box")`
-      await page.click(`${section} >> summary`)
+      await page.click('button:has-text("← Pick another way")')
+      await page.click('[data-card="claude-code"]')
+      await page.click('button:has-text("Continue with Claude")')
+      await page.waitForSelector('h2:has-text("Sign in to Claude")', { timeout: WAIT })
       let before = await presses()
-      await page.click(press)
-      // While the node makes its box, the press says so beside it, at once.
-      await page.waitForSelector(`${section} >> text=Starting a box on this machine’s node`, {
+      await page.click('ol.steps >> button:has-text("Start")')
+      // While the node makes its box, the screen says so at once.
+      await page.waitForSelector('text=Starting a box', { timeout: 2_000 })
+      await page.waitForSelector(
+        '.told.is-bad:has-text("Claude Code isn’t installed on this server.")',
+        {
+          timeout: WAIT,
+        },
+      )
+      await page.waitForSelector('.told.is-bad details:has-text("sh: claude: not found")', {
+        state: 'attached',
         timeout: 1_000,
       })
-      // A refusal is said beside the button, in the program's words, and it can be pressed again.
-      await page.waitForSelector(`${section} >> text=sh: claude: not found`, { timeout: WAIT })
       if ((await presses()) !== before + 1) throw new Error('the passkey was not pressed once')
-      if (await page.isDisabled(press)) throw new Error('the button stays disabled after a refusal')
+      if (SHOTS) await pictures(page, 'setup-signin-refused')
       before = await presses()
-      await page.click(press)
-      await page.waitForSelector(`${section} >> a:has-text("Open the Claude sign-in page")`, {
-        timeout: WAIT,
-      })
+      await page.click('ol.steps >> button:has-text("Try again")')
+      await page.waitForSelector('a:has-text("Open Claude ↗")', { timeout: WAIT })
+      await page.waitForSelector('text=Box ready', { timeout: WAIT })
+      await page.waitForSelector('.timer:has-text("more")', { timeout: WAIT })
       if ((await presses()) !== before + 1) throw new Error('the passkey was not pressed once')
-      await page.fill(`${section} >> input[name="code"]`, 'FAKE-code#state')
-      await page.click(`${section} >> button:has-text("Finish signing in")`)
-      await shows('Signed in: the node keeps your Claude sign-in')
+      if (SHOTS) await pictures(page, 'setup-signin')
+      await page.fill('input[name="code"]', 'FAKE-code#state')
+      await page.click('button:has-text("Finish")')
+      await shows('Signed in to Claude.')
       if (node.asked.join(' ') !== 'sign-in sign-in sign-in-code')
         throw new Error(`the node was asked ${node.asked.join(', ')}`)
-      return 'a refusal said beside the button while it can be pressed again, then the link drawn and the code carried'
+      return 'the refusal explained under its button and pressed again, then box ready, the link, a timer, and the code carried'
     })
 
     await step('github made', async () => {
+      await page.click('button:has-text("Continue")')
+      await page.waitForSelector('h2:has-text("Let Tade read and push your code")', {
+        timeout: WAIT,
+      })
+      if (SHOTS) await pictures(page, 'setup-github')
       const before = await presses()
-      const section = 'section:has(.what:has-text("4. GitHub"))'
-      await page.click(`${section} >> summary`)
-      await page.click(`${section} >> button:has-text("Make a private GitHub App")`)
-      await page.waitForSelector('h2:has-text("Tade (next) is made")', { timeout: WAIT })
+      await page.click('button:has-text("Make the GitHub App")')
+      // Back from GitHub onto Setup's GitHub step, never a bare page.
+      await page.waitForSelector('[data-screen="github"] >> text=✓ Tade (next) is made', {
+        timeout: WAIT,
+      })
       if ((await presses()) !== before + 1) throw new Error('the passkey was not pressed once')
       const written = await config()
       if (!written.includes('4242') || !written.includes('tade-next'))
         throw new Error('the App is not in config.yaml')
-      return 'GitHub sent the browser back to /setup/github/made, and the App was kept'
+      if (SHOTS) await pictures(page, 'setup-github-made')
+      return 'GitHub sent the browser back to /setup/github/made, the App was kept, and step 2 says what is next'
     })
 
     await step('github installed', async () => {
-      await page.click('a:has-text("Install it on GitHub")')
-      await stepDone('4. GitHub')
-      if (!(await page.textContent('main'))?.includes('GitHub App tade-next'))
-        throw new Error('the step does not name the App')
-      return 'installing sent the browser to /setup/github/installed, and the step is done'
+      await page.click('a:has-text("Install on repositories")')
+      await page.waitForSelector('[data-screen="github"] >> text=✓ Installed on GitHub', {
+        timeout: WAIT,
+      })
+      await page.waitForSelector('.rail .done:has-text("GitHub")', { timeout: WAIT })
+      return 'installing sent the browser to /setup/github/installed, back on step 2, done'
     })
 
     await step('github again', async () => {
@@ -767,9 +780,111 @@ async function main(): Promise<void> {
       if (back === '') throw new Error('GitHub never sent the browser back')
       // The stand-in exchanges its one code once: a second exchange would be refused.
       await page.goto(back)
-      await page.waitForSelector('h2:has-text("Tade (next) is made")', { timeout: WAIT })
+      await page.waitForSelector('[data-screen="github"] >> text=✓ Tade (next) is made', {
+        timeout: WAIT,
+      })
       if (new URL(page.url()).pathname !== '/') throw new Error('the code is left in the address')
       return 'the same return a second time is answered as made, and GitHub is not asked again'
+    })
+
+    await step('address', async () => {
+      await page.goto(`${origin}/?v=setup&s=address`)
+      await linked()
+      await page.waitForSelector('h2:has-text("Give your server a name")', { timeout: WAIT })
+      await page.click('[data-card="name"]')
+      await page.waitForSelector('text=Zone · DNS · Edit', { timeout: WAIT })
+      await page.fill('input[name="name"]', 'tade.example.com')
+      await page.fill('input[name="token"]', 'cf-FAKE-token-0123456789abcdefghij')
+      await once(
+        () => page.click('button:has-text("Make the tunnel")'),
+        () => page.waitForSelector('[data-screen="address"] .told.is-bad', { timeout: WAIT }),
+      )
+      if (SHOTS) await pictures(page, 'setup-address')
+      await page.click('[data-card="here"]')
+      await page.click('[data-screen="address"] >> button:has-text("Continue")')
+      await screen('apps')
+      return 'a name asked for with the token’s two permissions listed, Cloudflare’s refusal said under its button, then kept on this machine'
+    })
+
+    await step('apps', async () => {
+      // No public name: only Slack, which Socket Mode hears without one, can be set up.
+      await page.waitForSelector('[data-app="linear"]:has-text("Needs a name first")', {
+        timeout: WAIT,
+      })
+      await page.click('[data-app="slack"]')
+      await page.waitForSelector('text=turn on Socket Mode', { timeout: WAIT })
+      await page.fill('input[name="slack.app"]', 'xapp-1-FAKE-0123456789')
+      await page.fill('input[name="slack.bot"]', 'xoxb-FAKE-0123456789')
+      await once(
+        () => page.click('[data-screen="apps"] >> button:has-text("Keep")'),
+        () => page.waitForSelector('[data-screen="apps"] .told.is-good', { timeout: WAIT }),
+      )
+      await page.waitForSelector('.restart:has-text("Slack")', { timeout: WAIT })
+      if (!(await config()).includes('xapp-1-FAKE'))
+        throw new Error('the token is not in config.yaml')
+      if (SHOTS) await pictures(page, 'setup-apps')
+      return 'the apps that need a name locked and said why, Slack kept over Socket Mode, and the restart bar says it waits on one'
+    })
+
+    await step('extras', async () => {
+      await page.click('[data-screen="apps"] >> button:has-text("Continue")')
+      await screen('extras')
+      await page.click('[data-extra="jev"] >> .extra-head')
+      await page.fill('input[name="jev.key"]', 'FAKE-jev-key-0123456789')
+      await once(
+        () => page.click('[data-extra="jev"] >> button:has-text("Keep")'),
+        () => page.waitForSelector('[data-extra="jev"] .told.is-good', { timeout: WAIT }),
+      )
+      await page.click('[data-extra="errors"] >> .extra-head')
+      await page.fill('input[name="sentry.dsn"]', 'https://FAKE@sentry.example/1')
+      await once(
+        () => page.click('[data-extra="errors"] >> button:has-text("Keep")'),
+        () => page.waitForSelector('[data-extra="errors"] .told.is-good', { timeout: WAIT }),
+      )
+      // One bar for everything a restart applies, with how to do it here.
+      await page.waitForSelector(
+        '.restart:has-text("3 changes apply after a restart: Error reports, Second opinions, Slack.")',
+        { timeout: WAIT },
+      )
+      const written = await config()
+      if (!written.includes('FAKE-jev-key') || !written.includes('FAKE@sentry.example'))
+        throw new Error('the Jev key and the DSN are not in config.yaml')
+      if (SHOTS) await pictures(page, 'setup-extras')
+      return 'Jev and the DSN each kept with one press, and one bar names all three that wait on a restart'
+    })
+
+    await step('done', async () => {
+      await page.click('[data-screen="extras"] >> button:has-text("Finish")')
+      await screen('done')
+      await page.waitForSelector('h2:has-text("Your server is ready")', { timeout: WAIT })
+      await page.waitForSelector(
+        '[data-step="models"]:has-text("Claude subscription · OpenRouter key")',
+        { timeout: WAIT },
+      )
+      await page.waitForSelector('[data-step="address"]:has-text("This machine only")', {
+        timeout: WAIT,
+      })
+      if (SHOTS) await pictures(page, 'setup-done')
+      await page.click('[data-step="address"] >> button:has-text("Set up")')
+      await screen('address')
+      // Setup's tab opens on the checklist once a model is kept.
+      await page.click('button:has-text("Exit setup")')
+      await page.click('button[data-view="setup"]')
+      await screen('done')
+      return 'the checklist says what each step holds with a Change or Set up on each, and Setup opens on it from now on'
+    })
+
+    await step('finish setup', async () => {
+      await page.click('button[data-view="you"]')
+      await page.waitForSelector('[data-finish]:has-text("Finish setup · 4 of 5")', {
+        timeout: WAIT,
+      })
+      await page.waitForSelector('[data-finish]:has-text("Give your server a name")', {
+        timeout: WAIT,
+      })
+      await page.click('[data-finish] >> button:has-text("Continue")')
+      await screen('address')
+      return 'For you says what is left of Setup and opens the next step'
     })
 
     note(

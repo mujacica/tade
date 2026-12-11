@@ -8,6 +8,7 @@ declare module '*/desk/for-you.js' {
     view: string
     only: string[]
     project: string | null
+    step: string | null
   }
   export interface Proposal {
     id: string

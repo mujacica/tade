@@ -50,8 +50,8 @@ const DESK_DIR = join(dirname(fileURLToPath(import.meta.url)), 'desk')
 
 const require = createRequire(import.meta.url)
 
-/** The desk's modules beside `desk.js`: For you, Projects and a project's screen. */
-const DESK_MODULES = new Set(['for-you.js', 'for-you-view.js'])
+/** The desk's modules beside `desk.js`: For you, Projects and a project's screen, and the guided Setup. */
+const DESK_MODULES = new Set(['for-you.js', 'for-you-view.js', 'setup-flow.js', 'setup-view.js'])
 
 /** The fonts `desk.html` names, and the only files under `/desk/fonts/`. */
 const DESK_FONTS = new Set([
@@ -319,7 +319,23 @@ export class Desk {
             : `the owner made another passkey, at ${this.rpId()}, with an owner link`,
         },
       })
-      send(res, 201, { ok: true })
+      // The browser that made it is signed in with it there and then, as one
+      // that proved it would be: making the owner's passkey is the stronger
+      // act, so a second press straight after it asks nothing new. A device
+      // key that is not one is no refusal — the passkey is made, and the page
+      // signs in the usual way.
+      const ask = LinkAsk.safeParse({ key: body?.key, label: body?.label, kind: 'browser' })
+      if (!ask.success) {
+        send(res, 201, { ok: true })
+        return true
+      }
+      const device = await link.enrol(OWNER, ask.data)
+      send(res, 201, {
+        ok: true,
+        device: device.id,
+        user: device.user,
+        ...link.sessionFor(device.id),
+      })
       return true
     }
 

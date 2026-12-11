@@ -1,0 +1,192 @@
+// The guided Setup's words and order, for the page (`setup-view.js`): which
+// screen follows which, what a refusal means in a person's words and what to
+// do about it, and how long a sign-in still waits.
+//
+// **An error is said where it happened, as what happened and what to do**
+// (`explain`): the server's or a program's own words are never thrown away —
+// they go under Details, collapsed — but they are never the first thing a
+// person reads either. A refusal nothing here recognises is said as itself:
+// a guess at a cause would be worse than the true words.
+//
+// Pure: no DOM, no clock, no import (`test/desk-setup-flow.test.ts`).
+
+/** The five steps, in the order they are walked (`wizard.ts`'s `WIZARD`). */
+export const STEPS = ['models', 'github', 'address', 'apps', 'extras']
+
+/** The screens of Setup: the welcome, a step each, and the checklist at the end. */
+export const SCREENS = ['welcome', ...STEPS, 'done']
+
+/** The screen after this one, as Continue and Skip move. */
+export function screenAfter(screen) {
+  const at = SCREENS.indexOf(screen)
+  return at < 0 || at >= SCREENS.length - 1 ? 'done' : SCREENS[at + 1]
+}
+
+/** The screen Setup opens on: the one asked for, else the welcome until a model is kept, else the checklist. */
+export function screenOf(asked, wizard) {
+  if (SCREENS.includes(asked)) return asked
+  return wizard?.ready ? 'done' : 'welcome'
+}
+
+/** "Step 2 of 5 · recommended", for a step's screen. */
+export function stepLine(wizard, id, also = null) {
+  const at = STEPS.indexOf(id)
+  const step = wizard.steps.find((one) => one.id === id)
+  return [`Step ${at + 1} of ${STEPS.length}`, also ?? step?.need].filter(Boolean).join(' · ')
+}
+
+/** What a step is for, as the next thing to do: For you's "Finish setup" card says it. */
+export const NEXT_SAID = {
+  models: 'Pick how your agents think.',
+  github: 'Let Tade read and push your code.',
+  address: 'Give your server a name, so your phone can reach it.',
+  apps: 'Talk to Tade from Slack or Linear.',
+  extras: 'Turn on error reports and second opinions.',
+}
+
+/** How long a sign-in still waits, as the page says it: "waits 9:12 more". */
+export function waitsSaid(msLeft) {
+  if (msLeft <= 0) return 'The sign-in ran out. Start again.'
+  const seconds = Math.ceil(msLeft / 1000)
+  return `waits ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} more`
+}
+
+/** What each subscription's vendor program is called, for the words about it. */
+const PROGRAMS = { 'claude-code': 'Claude Code', codex: 'Codex' }
+
+/**
+ * A refusal in words a person acts on: `said`, what happened; `fix`, what to
+ * do; `details`, the words it came in, where they say more than `said` does.
+ * `about` names what was being done (`harness` for a sign-in).
+ */
+export function explain(why, about = {}) {
+  const raw = String(why ?? '').trim()
+  const program = PROGRAMS[about.harness] ?? 'The sign-in program'
+  const shaped = (said, fix) => ({ said, fix, details: raw === '' || raw === said ? null : raw })
+
+  if (raw === '')
+    return shaped('That did not work, and the server said nothing more.', 'Try again.')
+  if (/\(127\)|not found|ENOENT|command not found/i.test(raw) && about.harness)
+    return shaped(
+      `${program} isn’t installed on this server.`,
+      `Install ${program} on the server, then press Try again.`,
+    )
+  if (/did not take that key/.test(raw))
+    return shaped(
+      'That key was refused.',
+      'Check you copied all of it, or make a new key, then try again.',
+    )
+  if (/could not be reached to try the key/.test(raw))
+    return shaped(
+      'The server couldn’t reach the provider to try that key.',
+      'Check the server’s internet connection, then try again.',
+    )
+  if (/answered \d+, so the key was not kept/.test(raw))
+    return shaped('The provider had trouble trying that key.', 'Wait a minute, then try again.')
+  if (/not the shape of/.test(raw))
+    return shaped(
+      'That doesn’t look right for this field.',
+      'Check you copied all of it, with nothing before or after.',
+    )
+  if (/^not approved$|not signed in/i.test(raw))
+    return shaped('Your passkey didn’t approve it.', 'Press the button again and use your passkey.')
+  if (/passkey|NotAllowedError|cancel/i.test(raw))
+    return shaped('Your passkey wasn’t used.', 'Press the button again and use your passkey.')
+  if (/did not answer within|could not be reached|timed out|no answer/i.test(raw))
+    return shaped(
+      'The server didn’t answer in time.',
+      'Check the server is running, then try again.',
+    )
+  if (/knows of no node/.test(raw))
+    return shaped(
+      'This server has no node to run agents on.',
+      'Install one with the server install, then come back.',
+    )
+  if (/no forge here can make a GitHub App/.test(raw))
+    return shaped('This server can’t make a GitHub App.', 'Update the server, then try again.')
+  if (/ran out|expired|no such sign-in|start again/i.test(raw))
+    return shaped('The sign-in ran out.', 'Start it again: it waits ten minutes.')
+  if (/cloudflare|tunnel|zone/i.test(raw))
+    return shaped(
+      'Cloudflare refused the tunnel.',
+      'Check the token has both permissions below, and that the name is on its zone.',
+    )
+  return { said: raw.endsWith('.') ? raw : `${raw}.`, fix: null, details: null }
+}
+
+/** The numbered steps of an app in the Apps step, from what the server said of it (`WizardApp`). */
+export function appSteps(app) {
+  if (app.id === 'slack')
+    return app.url
+      ? [
+          {
+            say: 'In your Slack app, turn on Event Subscriptions and paste this as the Request URL. Subscribe to the bot events app_mention and message.channels.',
+            copy: app.url,
+            open: app.links.apps,
+          },
+          {
+            say: 'Under Basic Information, copy the Signing Secret and paste it here.',
+            field: { name: 'hooks.slack', label: 'Signing secret' },
+          },
+          {
+            say: 'Under OAuth & Permissions, copy the Bot User OAuth Token and paste it here.',
+            field: { name: 'slack.bot', label: 'Bot token', placeholder: 'xoxb-…' },
+          },
+        ]
+      : [
+          {
+            say: 'In your Slack app, turn on Socket Mode and make an app-level token with connections:write. Paste it here.',
+            open: app.links.apps,
+            field: { name: 'slack.app', label: 'App-level token', placeholder: 'xapp-…' },
+          },
+          {
+            say: 'Under Event Subscriptions, subscribe to the bot events app_mention and message.channels.',
+          },
+          {
+            say: 'Under OAuth & Permissions, copy the Bot User OAuth Token and paste it here.',
+            field: { name: 'slack.bot', label: 'Bot token', placeholder: 'xoxb-…' },
+          },
+        ]
+  if (app.id === 'linear')
+    return [
+      {
+        say: 'Make Tade’s app in Linear. Its webhook comes with it.',
+        open: app.links.make,
+        openSays: 'Make the app in Linear ↗',
+      },
+      {
+        say: 'Copy the app’s webhook signing secret and paste it here.',
+        field: { name: 'hooks.linear', label: 'Webhook signing secret' },
+      },
+      {
+        say: 'Copy its client ID and client secret and paste them here.',
+        field: { name: 'linear.client_id', label: 'Client ID', plain: true },
+        also: { name: 'linear.client_secret', label: 'Client secret' },
+      },
+      ...(app.links.install
+        ? [
+            {
+              say: 'Install it in your workspace, once, as an admin.',
+              open: app.links.install,
+              openSays: 'Install in Linear ↗',
+            },
+          ]
+        : []),
+    ]
+  if (app.id === 'sentry')
+    return [
+      {
+        say: 'In Sentry, make an Internal Integration, and paste this as its Webhook URL.',
+        copy: app.url,
+        open: app.links.integrations,
+      },
+      {
+        say: 'Give it Issue & Event: Read, and under Webhooks tick issue and seer. Save.',
+      },
+      {
+        say: 'Copy its Client Secret and paste it here.',
+        field: { name: 'hooks.sentry', label: 'Client secret' },
+      },
+    ]
+  return []
+}
