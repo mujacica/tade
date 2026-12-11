@@ -466,6 +466,12 @@ describe('a wait written while the window is looking', () => {
     // And the pass that started it over, which looks again on its way out.
     const from = seen.landed()
     await until('two more looks', () => seen.landed() >= from + 2)
+    // And that pass itself, which two looks landing does not prove over: under
+    // load it was still on its way to the look it asks for on its way out once
+    // a test held the next one, so it waited on that held look, and a change's
+    // answer, which waits for the pass under way before it asks for a look of
+    // its own, waited on the pass — and the look was let go only by that ask.
+    await window.queueTools().advance()
     return window.queueTools()
   }
 
