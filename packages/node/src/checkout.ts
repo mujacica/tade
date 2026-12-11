@@ -31,6 +31,12 @@ const CLONE_MS = 10 * 60_000
 /** How long anything else asked of git here may take. */
 const GIT_MS = 60_000
 
+/** Who a checkout's commits are by where it was given nobody and git finds nobody either. */
+const NOBODY = [
+  ['user.name', 'Tade'],
+  ['user.email', 'tade@localhost'],
+] as const
+
 export interface Checkout {
   /** Where it is cloned from: a path on this machine, or an `https://` address. */
   from: string
@@ -93,6 +99,15 @@ export async function checkOut(dir: string, repo: Checkout): Promise<void> {
   if (repo.author) {
     await git(['config', 'user.name', repo.author.name], { cwd: dir })
     await git(['config', 'user.email', repo.author.email], { cwd: dir })
+  } else {
+    // Given nobody (`repoForBox` found no identity in the project), a fresh
+    // server user's commits would fail with `empty ident name` on Linux, so
+    // what git cannot find here is Tade's own, as Tade's other commits are.
+    // `--default ''` answers an unset key with nothing, so any other failure throws.
+    for (const [key, value] of NOBODY) {
+      const set = (await git(['config', '--default', '', key], { cwd: dir })).trim() !== ''
+      if (!set) await git(['config', key, value], { cwd: dir })
+    }
   }
   if (repo.trailers?.length) {
     const hooks = join(dir, '.git', 'hooks')
