@@ -58,6 +58,7 @@ export class FakeAdapter implements WorkerAdapter {
     mcp: false,
     headless: true,
     withoutOwnTools: true,
+    commands: null,
     compact: 'idle',
     pins: false,
     scratch: false,

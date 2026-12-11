@@ -30,6 +30,7 @@ import {
   type ModelFound,
   NO_WORK,
   noHarnessSpend,
+  openingWords,
   type PermissionDecision,
   PermissionNotPendingError,
   type PlanLimits,
@@ -40,6 +41,7 @@ import {
   type SignIn,
   type SignInHere,
   signInHere,
+  steeredWords,
   type ToolAnswer,
   WORKER_ENV,
   type WorkAsk,
@@ -575,7 +577,17 @@ export class GrokAdapter implements WorkerAdapter {
       ],
       env: this.runEnv(spec),
       // Its first message, said at the first launch only.
-      ...(spec.prompt ? { opening: [promptWithImages(spec.prompt, spec.images, files.dir)] } : {}),
+      ...(spec.prompt
+        ? {
+            opening: [
+              promptWithImages(
+                openingWords(spec.prompt, this.capabilities),
+                spec.images,
+                files.dir,
+              ),
+            ],
+          }
+        : {}),
     }
   }
 
@@ -674,7 +686,8 @@ export class GrokAdapter implements WorkerAdapter {
       thinking: spec.thinking ? effortOf(spec.thinking) : null,
     })
     run.turn = 'idle'
-    if (spec.prompt.trim()) await this.prompt(spec.run, spec.prompt, spec.images ?? [])
+    if (spec.prompt.trim())
+      await this.prompt(spec.run, openingWords(spec.prompt, this.capabilities), spec.images ?? [])
     else this.say(run, { type: 'idle' })
     return { ...run.handle }
   }
@@ -881,16 +894,22 @@ export class GrokAdapter implements WorkerAdapter {
     opts: { whenBusy?: 'steer' | 'queue' } = {},
   ): Promise<void> {
     const entry = this.require(run)
-    const text = promptWithImages(message, images, this.filesDir(run))
+    const text = promptWithImages(
+      steeredWords(message, this.capabilities),
+      images,
+      this.filesDir(run),
+    )
     if (opts.whenBusy === 'queue') await this.queueOn(entry, text)
     else await this.steerOn(entry, text)
   }
 
   async steer(run: RunId, message: string): Promise<void> {
+    message = steeredWords(message, this.capabilities)
     await this.steerOn(this.require(run), message)
   }
 
   async queue(run: RunId, message: string): Promise<void> {
+    message = steeredWords(message, this.capabilities)
     await this.queueOn(this.require(run), message)
   }
 

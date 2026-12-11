@@ -48,6 +48,12 @@ closes, which is the thing this design exists to avoid.
 - Accept `WorkerCommand`s back: `decision`, `steer`, `queue`, `abort`, `shutdown`, `name`, `model`,
   `extension_result`. `name` and `model` change only this agent's session: never the harness's default
   for new sessions, which is how one agent's model once leaked into every other.
+- **What Tade says to an agent is words unless it is meant as a command.** Declare `commands`: null
+  where a message is always words, else the commands a steer may run on purpose (`/compact`). Say
+  every opening through `openingWords` and every `prompt`, `steer` and `queue` through
+  `steeredWords` (`core/src/words.ts`): a queued prompt beginning "/zatvoreni (apps/web/…)", naming a
+  route, was run by Claude Code as a command, and the agent never got its task. The conformance
+  suite holds the opening; the orchestrator's steer says when one ran as a command (`ranAsCommand`).
 - Where words typed into its lane could answer a form by mistake, refuse with `WorkerRefusedError` when
   you cannot tell whether one is up, and answer `whyNotTyped` the same: Tade's fallback of typing at the
   lane asks it first. Claude Code's is `form.ts`, read out of its own transcript after a restart.

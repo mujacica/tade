@@ -23,6 +23,7 @@ import {
   type LaunchSpec,
   type ModelFound,
   NO_WORK,
+  openingWords,
   type PermissionDecision,
   PermissionNotPendingError,
   type PlanLimits,
@@ -30,6 +31,7 @@ import {
   type RunId,
   SignalChannel,
   type SignIn,
+  steeredWords,
   type ToolAnswer,
   WORKER_ENV,
   type WorkAsk,
@@ -134,6 +136,8 @@ export class AcpAdapter implements WorkerAdapter {
     mcp: true,
     headless: false,
     withoutOwnTools: false,
+    // An agent may advertise commands of its own and read "/name" as one.
+    commands: [],
     spend: { usd: 'estimate', tokens: false, limits: 'none' },
     accounts: false,
     compact: 'none',
@@ -425,7 +429,15 @@ export class AcpAdapter implements WorkerAdapter {
       args: [LANE_PATH, launch],
       env: this.runEnv(spec),
       ...(spec.prompt
-        ? { opening: [promptWithImages(spec.prompt, spec.images, this.filesDir(spec.run))] }
+        ? {
+            opening: [
+              promptWithImages(
+                openingWords(spec.prompt, this.capabilities),
+                spec.images,
+                this.filesDir(spec.run),
+              ),
+            ],
+          }
         : {}),
     }
   }
@@ -470,15 +482,21 @@ export class AcpAdapter implements WorkerAdapter {
     // Held by the lane until the turn ends either way: ACP has no steering.
     this.send(this.require(run), {
       type: 'queue',
-      message: promptWithImages(message, images, this.filesDir(run)),
+      message: promptWithImages(
+        steeredWords(message, this.capabilities),
+        images,
+        this.filesDir(run),
+      ),
     })
   }
 
   async steer(run: RunId, message: string): Promise<void> {
+    message = steeredWords(message, this.capabilities)
     this.send(this.require(run), { type: 'steer', message })
   }
 
   async queue(run: RunId, message: string): Promise<void> {
+    message = steeredWords(message, this.capabilities)
     this.send(this.require(run), { type: 'queue', message })
   }
 

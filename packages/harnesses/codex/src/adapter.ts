@@ -29,6 +29,7 @@ import {
   type LaunchSpec,
   type ModelFound,
   NO_WORK,
+  openingWords,
   type PermissionDecision,
   PermissionNotPendingError,
   type PlanLimits,
@@ -39,6 +40,7 @@ import {
   type SignIn,
   type SignInHere,
   signInHere,
+  steeredWords,
   type ToolAnswer,
   WORKER_ENV,
   type WorkAsk,
@@ -272,6 +274,8 @@ export class CodexAdapter implements WorkerAdapter {
     // stream, which is how Tade draws the thing you talk to.
     headless: true,
     withoutOwnTools: false,
+    // Its terminal runs "/name" as one of its own commands.
+    commands: ['compact'],
     // Told as each turn ends, and askable outright between them (`askLimits`).
     spend: { usd: 'none', tokens: true, limits: 'anytime' },
     accounts: true,
@@ -711,7 +715,15 @@ export class CodexAdapter implements WorkerAdapter {
       env: this.runEnv(spec),
       // Its first message, said at the first launch only.
       ...(spec.prompt
-        ? { opening: [promptWithImages(spec.prompt, spec.images, this.filesDir(spec.run))] }
+        ? {
+            opening: [
+              promptWithImages(
+                openingWords(spec.prompt, this.capabilities),
+                spec.images,
+                this.filesDir(spec.run),
+              ),
+            ],
+          }
         : {}),
     }
   }
@@ -787,7 +799,8 @@ export class CodexAdapter implements WorkerAdapter {
     const run = await this.newRun(spec, { channel, headless: true })
     this.runs.set(spec.run, run)
     this.say(run, { type: 'started', sessionId: run.thread, model: run.model, thinking: null })
-    if (spec.prompt.trim()) await this.prompt(spec.run, spec.prompt, spec.images ?? [])
+    if (spec.prompt.trim())
+      await this.prompt(spec.run, openingWords(spec.prompt, this.capabilities), spec.images ?? [])
     return { ...run.handle }
   }
 
@@ -847,16 +860,18 @@ export class CodexAdapter implements WorkerAdapter {
     opts: { whenBusy?: 'steer' | 'queue' } = {},
   ): Promise<void> {
     const entry = this.require(run)
-    const text = promptWithImages(message, images, entry.dir)
+    const text = promptWithImages(steeredWords(message, this.capabilities), images, entry.dir)
     if (opts.whenBusy === 'queue') await this.queueOn(entry, text)
     else await this.steerOn(entry, text)
   }
 
   async steer(run: RunId, message: string): Promise<void> {
+    message = steeredWords(message, this.capabilities)
     await this.steerOn(this.require(run), message)
   }
 
   async queue(run: RunId, message: string): Promise<void> {
+    message = steeredWords(message, this.capabilities)
     await this.queueOn(this.require(run), message)
   }
 

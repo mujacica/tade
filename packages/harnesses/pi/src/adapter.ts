@@ -30,6 +30,7 @@ import {
   type LaunchSpec,
   type ModelFound,
   NO_WORK,
+  openingWords,
   type PermissionDecision,
   type PlanLimits,
   type RunId,
@@ -38,6 +39,7 @@ import {
   type SignIn,
   type SignInHere,
   signInHere,
+  steeredWords,
   type ToolAnswer,
   WORKER_ENV,
   type WorkAsk,
@@ -306,6 +308,9 @@ export class PiAdapter implements WorkerAdapter {
     // `--mode rpc`: what the orchestrator runs under, drawn by Tade itself.
     headless: true,
     withoutOwnTools: true,
+    // A prompt beginning "/name" runs an extension's command or a prompt
+    // template by that name; its own `/compact` is its terminal's, not a prompt's.
+    commands: [],
     // pi prices every message against its own catalog; a plan's limits are
     // the provider's to know.
     spend: { usd: 'exact', tokens: true, limits: 'none' },
@@ -662,7 +667,7 @@ export class PiAdapter implements WorkerAdapter {
       env: this.runEnv(spec),
       // Appended last by whoever launches, so the opening instruction is not
       // mistaken for a flag — and left out of every launch after the first.
-      ...(spec.prompt ? { opening: [spec.prompt] } : {}),
+      ...(spec.prompt ? { opening: [openingWords(spec.prompt, this.capabilities)] } : {}),
     }
   }
 
@@ -802,7 +807,8 @@ export class PiAdapter implements WorkerAdapter {
     const sessionId = state?.data?.sessionId
     if (typeof sessionId === 'string') run.handle.sessionId = sessionId
 
-    if (spec.prompt.trim().length > 0) await this.prompt(spec.run, spec.prompt, spec.images ?? [])
+    if (spec.prompt.trim().length > 0)
+      await this.prompt(spec.run, openingWords(spec.prompt, this.capabilities), spec.images ?? [])
     return { ...run.handle }
   }
 
@@ -821,7 +827,7 @@ export class PiAdapter implements WorkerAdapter {
     // one answer, or a moment after sending, it looked idle and was not.
     const asked = this.rpc(entry, {
       type: 'prompt',
-      message,
+      message: steeredWords(message, this.capabilities),
       ...attached,
       streamingBehavior: opts.whenBusy === 'queue' ? 'followUp' : 'steer',
     })
@@ -845,6 +851,7 @@ export class PiAdapter implements WorkerAdapter {
   }
 
   async steer(run: RunId, message: string): Promise<void> {
+    message = steeredWords(message, this.capabilities)
     const entry = this.require(run)
     if (entry.channel?.connected) {
       entry.channel.send({ type: 'steer', message })
@@ -854,6 +861,7 @@ export class PiAdapter implements WorkerAdapter {
   }
 
   async queue(run: RunId, message: string): Promise<void> {
+    message = steeredWords(message, this.capabilities)
     const entry = this.require(run)
     if (entry.channel?.connected) {
       entry.channel.send({ type: 'queue', message })

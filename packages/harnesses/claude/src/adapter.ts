@@ -33,6 +33,7 @@ import {
   type LaunchSpec,
   type ModelFound,
   noHarnessSpend,
+  openingWords,
   type PermissionDecision,
   PermissionNotPendingError,
   type PlanLimits,
@@ -43,6 +44,7 @@ import {
   type SignIn,
   type SignInHere,
   signInHere,
+  steeredWords,
   type ToolAnswer,
   WORKER_ENV,
   type WorkAsk,
@@ -854,7 +856,17 @@ export class ClaudeAdapter implements WorkerAdapter {
       ...launch,
       env: this.runEnv(spec),
       // Its first message, said at the first launch only.
-      ...(spec.prompt ? { opening: [promptWithImages(spec.prompt, spec.images, files.dir)] } : {}),
+      ...(spec.prompt
+        ? {
+            opening: [
+              promptWithImages(
+                openingWords(spec.prompt, this.capabilities),
+                spec.images,
+                files.dir,
+              ),
+            ],
+          }
+        : {}),
     }
   }
 
@@ -1102,7 +1114,8 @@ export class ClaudeAdapter implements WorkerAdapter {
       run.compacting?.done('Claude Code stopped before it had compacted')
       this.runs.delete(spec.run)
     })
-    if (spec.prompt.trim()) await this.prompt(spec.run, spec.prompt, spec.images ?? [])
+    if (spec.prompt.trim())
+      await this.prompt(spec.run, openingWords(spec.prompt, this.capabilities), spec.images ?? [])
     return { ...run.handle }
   }
 
@@ -1350,16 +1363,22 @@ export class ClaudeAdapter implements WorkerAdapter {
     opts: { whenBusy?: 'steer' | 'queue' } = {},
   ): Promise<void> {
     const entry = this.require(run)
-    const text = promptWithImages(message, images, this.filesDir(run))
+    const text = promptWithImages(
+      steeredWords(message, this.capabilities),
+      images,
+      this.filesDir(run),
+    )
     if (opts.whenBusy === 'queue') await this.queueOn(entry, text)
     else await this.steerOn(entry, text)
   }
 
   async steer(run: RunId, message: string): Promise<void> {
+    message = steeredWords(message, this.capabilities)
     await this.steerOn(this.require(run), message)
   }
 
   async queue(run: RunId, message: string): Promise<void> {
+    message = steeredWords(message, this.capabilities)
     await this.queueOn(this.require(run), message)
   }
 
@@ -2140,8 +2159,10 @@ export class ClaudeAdapter implements WorkerAdapter {
       const idle = form === null && entry.turn === 'idle'
       await this.keys(entry, '\r')
       if (as.begins) await this.turnBegan(entry, before, this.opts.turnBeginsMs, 'queued to it')
-      // A steer is not kept waiting for it: it may be a slash command, which
-      // begins none, so only what is typed after it waits (`steerBegan`).
+      // A steer is not kept waiting for it: it may be one of the commands a
+      // steer may run (`capabilities.commands`), which begins none — anything
+      // else beginning with "/" was made words (`steeredWords`) — so only what
+      // is typed after it waits (`steerBegan`).
       else if (as.answers && idle) {
         entry.expects = { before, by: Date.now() + this.opts.turnBeginsMs }
       }

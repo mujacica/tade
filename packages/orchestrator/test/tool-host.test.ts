@@ -838,3 +838,58 @@ describe('changing how Tade is set up', () => {
     }
   })
 })
+
+// Words steered that ran as one of the harness's commands reached the agent as
+// no words at all, and a bare ok read as "it was told".
+describe('a steer that runs as one of its harness’s commands', () => {
+  let host: ToolHost | null = null
+
+  afterEach(async () => {
+    await host?.close()
+    host = null
+  })
+
+  it('says it ran as that command, and says nothing more of words', async () => {
+    const told: string[] = []
+    const tade = {
+      async steerAgent(_task: string, message: string) {
+        told.push(message)
+      },
+      async agentHarness() {
+        return { harness: 'claude-code', account: null, capabilities: { commands: ['compact'] } }
+      },
+    } as unknown as Workbench
+    const path = join(tmp('tade-tools-'), 'tools.sock')
+    host = await ToolHost.listen({ tade, path })
+
+    const ran = await call(path, 'worker/steer', { task: 'app/refunds', message: '/compact' })
+    expect(ran.result).toEqual({
+      ok: true,
+      said: "/compact is one of claude-code's own commands, so it ran as that command and was not said to the agent: it begins no turn, and the agent read none of it as words. To tell it something, steer words that do not begin with /compact.",
+    })
+    const words = await call(path, 'worker/steer', {
+      task: 'app/refunds',
+      message: '/zatvoreni never looks up numbers',
+    })
+    expect(words.result).toEqual({ ok: true })
+    expect(told).toEqual(['/compact', '/zatvoreni never looks up numbers'])
+  })
+
+  it('answers ok where the harness cannot be asked, since the words were delivered, and says what was not', async () => {
+    const tade = {
+      async steerAgent() {},
+      async agentHarness() {
+        throw new Error('no route for app')
+      },
+    } as unknown as Workbench
+    const path = join(tmp('tade-tools-'), 'tools.sock')
+    host = await ToolHost.listen({ tade, path })
+    const ran = await call(path, 'worker/steer', { task: 'app/refunds', message: '/compact' })
+    expect(ran.result).toEqual({
+      ok: true,
+      unasked: "whether it ran as one of its harness's own commands: no route for app",
+    })
+    const words = await call(path, 'worker/steer', { task: 'app/refunds', message: 'hello' })
+    expect(words.result).toEqual({ ok: true })
+  })
+})

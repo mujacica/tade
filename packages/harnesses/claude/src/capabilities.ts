@@ -58,6 +58,9 @@ export function claudeCapabilities(
     // which is how Tade draws the thing you talk to.
     headless: true,
     withoutOwnTools: true,
+    // "/name" typed or sent is its command, a skill's included, and an unknown
+    // one begins no turn: these are the ones a person steers on purpose.
+    commands: ['compact', 'clear', 'context'],
     // A plan has no price per turn, so on a subscription there is no money
     // to report at all and the plan's windows are what is used up. Against an
     // API key the same estimate is a bill somebody gets, and is worth saying.

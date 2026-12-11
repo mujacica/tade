@@ -16,7 +16,7 @@ import {
   planReport,
   type When,
 } from '@tade/core'
-import type { WorkerImage } from '@tade/harnesses-core'
+import { commandIn, type WorkerImage } from '@tade/harnesses-core'
 import {
   chatSessions,
   chatsFrom,
@@ -551,10 +551,11 @@ export class ToolHost {
       'worker/pending': (p) => waiting(tade.pendingApprovals(p.task ? String(p.task) : undefined)),
       'worker/steer': async (p) => {
         const task = String(p.task)
-        await tade.steerAgent(task, String(p.message)).catch(async (err: unknown) => {
+        const message = String(p.message)
+        await tade.steerAgent(task, message).catch(async (err: unknown) => {
           throw (await notStartedYet(tade, task)) ?? err
         })
-        return { ok: true }
+        return { ok: true, ...(await ranAsCommand(tade, task, message)) }
       },
       'worker/stop': async (p) => {
         await tade.stopAgent(String(p.task))
@@ -857,6 +858,33 @@ async function askedOf(tade: Workbench, task: string, prompt: string): Promise<{
   const file = await readTaskFile(tade.home, task)
   const asked = file?.intent_spoken.trim() ?? ''
   return asked && asked !== prompt.trim() ? { asked } : {}
+}
+
+/**
+ * Words steered that ran as one of the harness's own commands (`/compact`)
+ * begin no turn and reach the agent as no words, so a bare ok would read as
+ * "it was told": what happened is said instead. Anything else beginning with
+ * "/" was said as words by the harness (`steeredWords`), and needs nothing.
+ */
+async function ranAsCommand(
+  tade: Workbench,
+  task: string,
+  message: string,
+): Promise<{ said?: string; unasked?: string }> {
+  let known: Awaited<ReturnType<Workbench['agentHarness']>>
+  try {
+    known = await tade.agentHarness(task)
+  } catch (err) {
+    // Delivered already, so the ok stands, and what could not be asked is said beside it.
+    if (!message.trimStart().startsWith('/')) return {}
+    const why = err instanceof Error ? err.message : String(err)
+    return { unasked: `whether it ran as one of its harness's own commands: ${why}` }
+  }
+  const name = commandIn(message, known.capabilities.commands)
+  if (name === null) return {}
+  return {
+    said: `/${name} is one of ${known.harness}'s own commands, so it ran as that command and was not said to the agent: it begins no turn, and the agent read none of it as words. To tell it something, steer words that do not begin with /${name}.`,
+  }
 }
 
 async function notStartedYet(tade: Workbench, task: string): Promise<Error | null> {

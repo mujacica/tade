@@ -65,6 +65,8 @@ export function grokCapabilities(account: HarnessAccount | undefined): WorkerCap
     // same session, which is how Tade draws the thing you talk to.
     headless: true,
     withoutOwnTools: false,
+    // Its terminal runs "/name" as one of its own commands.
+    commands: ['compact'],
     spend: {
       usd: keyed ? 'exact' : 'none',
       tokens: true,

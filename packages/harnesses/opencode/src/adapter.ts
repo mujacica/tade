@@ -29,6 +29,7 @@ import {
   NO_HISTORY,
   NO_WORK,
   noHarnessSpend,
+  openingWords,
   type PermissionDecision,
   type PlanLimits,
   promptWithImages,
@@ -40,6 +41,7 @@ import {
   type SignIn,
   type SignInHere,
   signInHere,
+  steeredWords,
   type ToolAnswer,
   WORKER_ENV,
   type WorkAsk,
@@ -718,7 +720,16 @@ export class OpenCodeAdapter implements WorkerAdapter {
       // Its first message, said at the first launch only, by the plugin into
       // the session the line made for it.
       ...(spec.prompt
-        ? { opening: ['--tade-opening', promptWithImages(spec.prompt, spec.images, files.dir)] }
+        ? {
+            opening: [
+              '--tade-opening',
+              promptWithImages(
+                openingWords(spec.prompt, this.capabilities),
+                spec.images,
+                files.dir,
+              ),
+            ],
+          }
         : {}),
     }
   }
@@ -788,7 +799,11 @@ export class OpenCodeAdapter implements WorkerAdapter {
       thinking: null,
     })
     const opening = spec.prompt.trim()
-      ? promptWithImages(spec.prompt, spec.images, this.filesDir(spec.run))
+      ? promptWithImages(
+          openingWords(spec.prompt, this.capabilities),
+          spec.images,
+          this.filesDir(spec.run),
+        )
       : ''
     if (opening) this.turnOf(entry, opening)
     else this.tadeSays(entry, { type: 'idle' })
@@ -802,15 +817,21 @@ export class OpenCodeAdapter implements WorkerAdapter {
     opts: { whenBusy?: 'steer' | 'queue' } = {},
   ): Promise<void> {
     const entry = this.require(run)
-    const text = promptWithImages(message, images, this.filesDir(run))
+    const text = promptWithImages(
+      steeredWords(message, this.capabilities),
+      images,
+      this.filesDir(run),
+    )
     this.say(entry, opts.whenBusy === 'queue' ? 'queue' : 'steer', text)
   }
 
   async steer(run: RunId, message: string): Promise<void> {
+    message = steeredWords(message, this.capabilities)
     this.say(this.require(run), 'steer', message)
   }
 
   async queue(run: RunId, message: string): Promise<void> {
+    message = steeredWords(message, this.capabilities)
     this.say(this.require(run), 'queue', message)
   }
 

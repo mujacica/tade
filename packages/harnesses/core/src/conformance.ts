@@ -352,6 +352,25 @@ export function testHarness(name: string, options: HarnessConformanceOptions): v
         expect(launch.opening?.join('\n') ?? '').toContain(told.prompt)
       })
 
+      it('says an opening that begins with "/" as words, never as one of its commands', async () => {
+        // A queued task's prompt once began "/zatvoreni (apps/web/…) never…",
+        // naming a route; Claude Code ran it as a command and the agent never
+        // got its task. An opening is always words (`openingWords`).
+        const one = await adapter()
+        const told = await spec({ prompt: '/zatvoreni never looks up procedure numbers' })
+        const opening = one.launchSpec(told).opening ?? []
+        const said = opening.join('\n')
+        expect(said).toContain('/zatvoreni')
+        expect(said).toContain(' never looks up procedure numbers')
+        if (one.capabilities.commands === null) return
+        for (const part of opening) expect(part.trimStart().startsWith('/')).toBe(false)
+      })
+
+      it('names the commands a steer may run as bare names, never words', async () => {
+        const { commands } = (await adapter()).capabilities
+        for (const name of commands ?? []) expect(name).toMatch(/^[^\s/]+$/)
+      })
+
       it('is the same line whether or not there is something to say first', async () => {
         const one = await adapter()
         const told = await spec({ prompt: 'start here' })

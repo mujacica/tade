@@ -1222,6 +1222,22 @@ describe('ClaudeAdapter', () => {
       expect(typed).toEqual(['\x1b', ...pasted('A')])
     })
 
+    it('types a steer beginning with "/" as words, and one of its declared commands as itself', async () => {
+      // "/zatvoreni …" named a route, and Claude Code ran it as a command nobody
+      // meant; "/compact" is one a person steers on purpose.
+      const was = await setUp()
+      await was.adapter.detach()
+      transcribed(was, [asked, replied])
+      const { back, kinds, typed } = await comeBack(was)
+      await until(() => kinds().length > 0)
+      await back.steer(was.spec.run, '/zatvoreni never looks up numbers')
+      await back.steer(was.spec.run, '/compact')
+      expect(typed).toEqual([
+        ...pasted('`/zatvoreni` never looks up numbers'),
+        ...pasted('/compact'),
+      ])
+    })
+
     it('keeps what a form refused as it came back, in order, until the form is answered', async () => {
       const was = await setUp()
       await was.hook({ hook_event_name: 'UserPromptSubmit', prompt: 'go' })

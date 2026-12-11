@@ -89,6 +89,7 @@ import {
   type SignIn,
   type SignInHere,
   type Support,
+  steeredWords,
   type WorkerAdapter,
   type WorkerCapabilities,
   type WorkerExtras,
@@ -2874,8 +2875,12 @@ export class Workbench {
       if (err instanceof WorkerRefusedError) throw err
       const why = await this.whyNotTyped(task, lane)
       if (why !== null) throw new WorkerRefusedError(`nothing was typed: ${why}`)
+      // Past the adapter, which says which of its commands a steer may run, so
+      // as words whatever they begin with (`steeredWords`): a command nobody
+      // can vouch for is never run by typing it.
+      const words = steeredWords(message, { commands: [] })
       // The newline is the send: without it the words sit in pi's input box.
-      await this.registry.write(lane, Buffer.from(`${message}\n`, 'utf8'))
+      await this.registry.write(lane, Buffer.from(`${words}\n`, 'utf8'))
     }
   }
 

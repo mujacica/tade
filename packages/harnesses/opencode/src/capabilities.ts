@@ -46,6 +46,9 @@ export const OPENCODE_CAPABILITIES: WorkerCapabilities = {
   // same plugin in each: the thing you talk to.
   headless: true,
   withoutOwnTools: false,
+  // Said through its plugin's `session.prompt`, which takes text and runs no
+  // command: a command is a separate call nothing of Tade's makes.
+  commands: null,
   spend: { usd: 'estimate', tokens: true, limits: 'anytime' },
   accounts: true,
   // Headless, between turns: `session.compact` asked of a server of its own

@@ -41,7 +41,10 @@ export interface WorkerSpec {
   task: TaskId
   /** Where the agent works. Always a task worktree, never the main checkout. */
   cwd: string
-  /** The opening instruction, verbatim from the human. */
+  /**
+   * The opening instruction as somebody wrote it. The adapter says it as words
+   * (`openingWords`), never as one of its own commands, whatever it begins with.
+   */
   prompt: string
   model?: WorkerModel
   /** How hard it thinks, from its first turn: the harness's default when absent. */
@@ -548,6 +551,14 @@ export interface WorkerCapabilities {
    * a page that draws no list says why there is none.
    */
   work: WorkSupport
+  /**
+   * Whether it reads a message beginning with "/" as one of its own commands,
+   * and which of those a steer may run on purpose (`/compact`): null where a
+   * message is always words. An opening is always said as words, and a steer
+   * naming anything else is too (`steeredWords`, `words.ts`) — so the list is
+   * what a person would send on purpose, never everything the harness has.
+   */
+  commands: readonly string[] | null
   /**
    * The sentence a person sees beside something this harness does only partly
    * or not at all, in its own words. Every feature that is not `live` (or
