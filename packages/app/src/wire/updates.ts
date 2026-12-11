@@ -34,6 +34,7 @@ import {
   typedFor,
 } from '../updates.ts'
 import { type Actions, notify, type Subject, saidLately, type Wiring, why } from './context.ts'
+import { type GoneNode, nodeGoneSays } from './own-node.ts'
 import type { UpdatesShown } from './web-plain-updates.ts'
 import { NO_WINDOW } from './web-restart.ts'
 
@@ -92,6 +93,11 @@ export interface UpdatesDeps {
    * one an update made. Nothing, for an installed Tade.
    */
   ownCode?: () => { changed: readonly string[]; startedOn: string | null }
+  /**
+   * The Node this Tade started on, once it is gone from disk (`own-node.ts`):
+   * an upgrade under the running window, which owes a reload too.
+   */
+  ownNode?: () => GoneNode | null
   /**
    * The reload once nothing is left to ask, every linked machine and then
    * this window (`Window.reloadNow`): what a reload asked from the person's
@@ -189,17 +195,25 @@ export class Updates implements Subject {
 
   /**
    * Why this window is owed a reload, or null: what an update moved Tade to,
-   * or which of its own files changed in its checkout since it started.
+   * the Node it runs on gone from disk, or which of its own files changed in
+   * its checkout since it started.
    */
   private reloadOwed(): string | null {
     if (this.moved !== null) return this.moved
+    const owed: string[] = []
+    const node = this.deps.ownNode?.()
+    if (node) owed.push(nodeGoneSays(node))
     const own = this.deps.ownCode?.()
-    if (!own || own.changed.length === 0) return null
-    const [first, ...rest] = own.changed
-    const more =
-      rest.length === 0 ? '' : ` and ${rest.length} more file${rest.length === 1 ? '' : 's'}`
-    const since = own.startedOn ? ` since it started on ${own.startedOn.slice(0, 8)}` : ''
-    return `Tade's own code changed in its checkout${since}: ${first}${more}. This window runs the code it opened on until it reloads.`
+    if (own && own.changed.length > 0) {
+      const [first, ...rest] = own.changed
+      const more =
+        rest.length === 0 ? '' : ` and ${rest.length} more file${rest.length === 1 ? '' : 's'}`
+      const since = own.startedOn ? ` since it started on ${own.startedOn.slice(0, 8)}` : ''
+      owed.push(
+        `Tade's own code changed in its checkout${since}: ${first}${more}. This window runs the code it opened on until it reloads.`,
+      )
+    }
+    return owed.length === 0 ? null : owed.join(' ')
   }
 
   actions(): Actions {

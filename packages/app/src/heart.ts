@@ -50,6 +50,7 @@ import { Intake } from './wire/intake.ts'
 import { Inventories, type InventoryTools } from './wire/inventory.ts'
 import { Orchestrator, type OrchestratorDeps } from './wire/orchestrator.ts'
 import { OwnCode } from './wire/own-code.ts'
+import { nodeGoneSays, OwnNode } from './wire/own-node.ts'
 import { type ProjectSync, projectSyncFor } from './wire/project-sync.ts'
 import { Projects, type ProjectsDeps, type ProjectTools } from './wire/projects.ts'
 import { Queue, type QueueTools } from './wire/queue.ts'
@@ -447,6 +448,8 @@ export class Heart {
   readonly away: Away
   /** Whether Tade's own checkout moved under it since it started, where it runs from one (`own-code.ts`). */
   readonly ownCode: OwnCode
+  /** Whether the Node Tade runs on is still on disk, or was upgraded under it (`own-node.ts`). */
+  readonly ownNode = new OwnNode()
   /** This machine's own figures, for the away view's projection (`host-figures.ts`). */
   readonly hereFigures: HereFigures
   /**
@@ -815,6 +818,12 @@ export class Heart {
           this.away.restart()
           this.draw()
         })
+        // Every 30 s at most, and never again once gone: the chip and
+        // `tade_updates` read it from here, and the orchestrator is told once.
+        this.ownNode.beat(this.now(), (gone) => {
+          this.orchestrator.note(nodeGoneSays(gone))
+          this.draw()
+        })
         void this.foldConfig()
         void this.taskRequests.beat()
         this.accounts.beat()
@@ -997,6 +1006,7 @@ export class Heart {
       terminal: async () => null,
       news: (said) => this.orchestrator.note(said),
       ownCode: () => ({ changed: this.ownCode.owed(), startedOn: this.ownCode.startedOn() }),
+      ownNode: () => this.ownNode.replaced(),
     })
     return this.updates.tools()
   }

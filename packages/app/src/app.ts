@@ -322,6 +322,7 @@ export class App {
         changed: this.heart.ownCode.owed(),
         startedOn: this.heart.ownCode.startedOn(),
       }),
+      ownNode: () => this.heart.ownNode.replaced(),
     })
     this.awake = new Awake(
       this.wire,
