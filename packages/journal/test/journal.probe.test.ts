@@ -38,11 +38,16 @@ it('writes, reads, rebuilds, compacts and fans out as the design measured, withi
 
   // Reads are a range on one column and a read of each line it names: never
   // proportional to the journal. ipax: 0.41, 0.47, 0.30, 0.41 and 2.4 ms at p99.
-  expect(r.timelineLatest.p99).toBeLessThan(25)
-  expect(r.timelineDeep.p99).toBeLessThan(25)
-  expect(r.taskAll.p99).toBeLessThan(25)
-  expect(r.projectLatest.p99).toBeLessThan(25)
-  expect(r.cursorTail1000.p99).toBeLessThan(150)
+  // Held at the median: a read that scans the journal is slow every time, so
+  // its median shows it, while the p99 of 300 reads is three of them, which a
+  // loaded laptop stalls — the same five reads alone at load ~22 had medians
+  // of 0.3–0.7 and 4.6–5.8 ms and p99s anywhere from 2.7 to 170 and 107 to
+  // 350 ms, red in six of 22 runs with no change to the journal.
+  expect(r.timelineLatest.p50).toBeLessThan(5)
+  expect(r.timelineDeep.p50).toBeLessThan(5)
+  expect(r.taskAll.p50).toBeLessThan(5)
+  expect(r.projectLatest.p50).toBeLessThan(5)
+  expect(r.cursorTail1000.p50).toBeLessThan(50)
 
   // The index holds positions, not lines: ipax 190 bytes a line against 742
   // with the line in the row. Not timed, so held close.
