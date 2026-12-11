@@ -10,6 +10,7 @@ import {
   updateNamedBy,
 } from '@tade/core'
 import {
+  installedNow,
   lastUpdates,
   lookAtUpdates,
   rememberUpdates,
@@ -134,8 +135,16 @@ export class Updates implements Subject {
   private busy = false
   /** When a check on the clock last started, so one that failed waits before the next. */
   private triedAt = 0
+  /**
+   * This window has read the machine itself, rather than only holding what the
+   * last one kept: how each program is installed is never taken from a kept
+   * answer (`installedNow`).
+   */
+  private readHere = false
   /** The run going now: its steps, and how many have ended. */
   private going: { steps: readonly Step[]; done: number } | null = null
+  /** Why the last run typed nothing, in words, or null where it typed something. */
+  private ranNothing: string | null = null
   /** The last run, as it was said: what `tade_updates` answers with. */
   private ran: { at: number; said: string } | null = null
   /**
@@ -240,11 +249,13 @@ export class Updates implements Subject {
    * already asked what is current.
    */
   async lookAtWhatIsInstalled(): Promise<void> {
-    if (this.look || this.busy) return
+    if (this.readHere || this.busy) return
     this.busy = true
     this.wire.draw()
     try {
-      this.look = await this.read(false)
+      // Over a kept answer, what was asked stays and how each is installed is read again.
+      const here = await this.read(false)
+      this.look = this.look ? installedNow(this.look, here) : here
     } catch (err) {
       this.wire.note(err)
     } finally {
@@ -335,11 +346,42 @@ export class Updates implements Subject {
   }
 
   /** The one reading there is: the window's own where it was handed one, the workbench's otherwise. */
-  private read(ask: boolean): Promise<UpdateLook> {
+  private async read(ask: boolean): Promise<UpdateLook> {
     const { config, home } = this.wire.opts
-    return this.wire.opts.updates
+    const look = await (this.wire.opts.updates
       ? this.wire.opts.updates(config, home, ask)
-      : lookAtUpdates(config, home, { ask })
+      : lookAtUpdates(config, home, { ask }))
+    this.readHere = true
+    return look
+  }
+
+  /**
+   * The steps asked for, each with its command derived again from how the
+   * program is installed at this moment — never the one a kept answer carries,
+   * which an older window or older code may have got wrong. One that has no
+   * command now is left out and said; whether any is behind stays the last
+   * check's answer.
+   */
+  private async commandsNow(asked: readonly Step[]): Promise<readonly Step[]> {
+    const here = await this.read(false)
+    const look = this.look ? installedNow(this.look, here) : here
+    this.look = look
+    const steps = stepsNamed(
+      look,
+      asked.map((one) => one.about),
+    )
+    const gone = asked.filter((one) => !steps.some((step) => step.about === one.about))
+    if (gone.length > 0) {
+      const why = (about: string) => {
+        const update = look.programs.find((one) => one.need.command === about)?.update
+        return update && 'cannot' in update ? update.cannot : 'there is no command for it now'
+      }
+      this.ranNothing = gone
+        .map((one) => `${one.title} was not updated: ${why(one.about)}.`)
+        .join(' ')
+      notify(this.wire, this.ranNothing)
+    }
+    return steps
   }
 
   /**
@@ -354,16 +396,22 @@ export class Updates implements Subject {
    * offered — on a panel where nothing else is open, and on the chip until it
    * is taken. Null where nothing ran.
    */
-  async run(steps: readonly Step[]): Promise<Outcome[] | null> {
-    if (this.going || steps.length === 0) return null
-    this.going = { steps, done: 0 }
+  async run(asked: readonly Step[]): Promise<Outcome[] | null> {
+    if (this.going || asked.length === 0) return null
+    this.going = { steps: asked, done: 0 }
     this.wire.draw()
     const before = this.look?.tade ?? null
     const outcomes: Outcome[] = []
+    this.ranNothing = null
     try {
+      const steps = await this.commandsNow(asked)
+      if (steps.length === 0) return null
+      this.going = { steps, done: 0 }
+      this.wire.draw()
       const id = await this.deps.terminal(UPDATES_TERMINAL)
       if (!id) {
         // No project, no folder to open a shell in. The commands are the answer.
+        this.ranNothing = 'Nothing ran: there is no project to open a terminal in.'
         notify(this.wire, `Run it yourself: ${steps.map((step) => step.command).join(' && ')}`)
         return null
       }
@@ -499,7 +547,7 @@ export class Updates implements Subject {
           TOOL_WAIT_MS,
         )
         if (done?.outcomes === null) {
-          throw new Error('Nothing ran: there is no project to open a terminal in.')
+          throw new Error(this.ranNothing ?? 'Nothing ran.')
         }
         if (done === null) {
           return `Updating ${steps.map((step) => step.title).join(', ')} in the ${UPDATES_TERMINAL} terminal, in front of them. It is still going: what it comes to is said in the conversation when it ends, and reaches you with the next thing they say — or ask tade_updates.${held && ` ${held}`}`

@@ -783,6 +783,51 @@ export async function lastUpdates(home: string): Promise<UpdateLook | null> {
 }
 
 /**
+ * A kept answer with how each program is installed read again: `here` is a
+ * look at this machine now (`lookAtUpdates` without asking), and what came of
+ * asking the world — `latest`, `cannotTell`, a caution — is kept from `kept`.
+ *
+ * How a program got here, and so the command that moves it, is never taken out
+ * of a kept answer: the answer may have been written before the code that
+ * reads an install learned better, or before somebody moved the program from
+ * one manager to another — and a run that typed it typed
+ * `brew upgrade opencode` for an npm global under Homebrew's prefix. A
+ * program kept but no longer looked at has no command to run.
+ */
+export function installedNow(kept: UpdateLook, here: UpdateLook): UpdateLook {
+  const now = new Map(here.programs.map((one) => [one.need.command, one]))
+  const programs = kept.programs.map((one): ProgramLook => {
+    const fresh = now.get(one.need.command)
+    if (!fresh) {
+      return {
+        ...one,
+        update: { cannot: `Tade no longer looks at \`${one.need.command}\`` },
+        behind: false,
+      }
+    }
+    const have = fresh.version ?? fresh.install?.version ?? null
+    const behind = fresh.install !== null && one.latest !== null && isBehind(have, one.latest)
+    const { caution, lacks: _lacks, tooOld: _tooOld, ...rest } = one
+    return {
+      ...rest,
+      need: fresh.need,
+      install: fresh.install,
+      version: fresh.version,
+      update: fresh.update,
+      behind,
+      ...(fresh.tooOld === undefined ? {} : { tooOld: fresh.tooOld }),
+      ...(fresh.lacks ? { lacks: fresh.lacks } : {}),
+      ...(behind && caution ? { caution } : {}),
+    }
+  })
+  return {
+    ...kept,
+    tade: { ...kept.tade, install: here.tade.install, update: here.tade.update },
+    programs,
+  }
+}
+
+/**
  * The kept answer, only where it was about the Tade running now: the commit it
  * started on for a checkout, its version for an install — or null, the same as
  * nobody having asked. A box moved by `git pull` and restarted still holds the

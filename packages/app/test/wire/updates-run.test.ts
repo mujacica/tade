@@ -69,6 +69,51 @@ describe('updating from the strip', () => {
     expect(screen()).not.toContain('failed')
   })
 
+  // The kept answer said Homebrew for what is an npm global under Homebrew's
+  // prefix — written before install detection learned better — and the run
+  // typed `brew upgrade opencode`. The command is derived again as it runs.
+  it('types the command for how a program is installed now, never the kept one', async () => {
+    const kept = program('demo', { behind: true, run: 'echo upgrading with brew' })
+    const now = program('demo', { run: 'echo installing with npm' })
+    const { app, reads } = await opened(
+      lookWith({ programs: [kept] }),
+      lookWith({
+        programs: [{ ...now, install: now.install && { ...now.install, manager: 'npm' } }],
+      }),
+    )
+    await until('the chip', () => screen().includes('updates 1'))
+    const chip = find('updates 1')
+    click(chip.col + 1, chip.row)
+    await until('the command run in the updates terminal', () =>
+      screenOf(terminal.written).some(
+        (row) => row.includes('installing with npm') && !row.includes('echo'),
+      ),
+    )
+    expect(reads[0]).toBe(false)
+    expect(screen()).not.toContain('upgrading with brew')
+    await until('said what it updated', async () =>
+      (await app.updateTools().read(false)).includes('echo installing with npm'),
+    )
+  })
+
+  it('runs nothing where a program has no command now, and says why', async () => {
+    await opened(
+      lookWith({ programs: [program('demo', { behind: true, run: 'echo upgrading with brew' })] }),
+      lookWith({ programs: [] }),
+    )
+    await until('the chip', () => screen().includes('updates 1'))
+    const chip = find('updates 1')
+    click(chip.col + 1, chip.row)
+    // Nothing is behind that could be run now, so the chip has nothing to say.
+    await until('the chip gone', () => !screenOf(terminal.written).at(-1)?.includes('updates 1'))
+    const tab = find('orchestrator')
+    click(tab.col + 1, tab.row)
+    await until('said why in the conversation', () =>
+      screen().includes('demo was not updated: Tade no longer looks at `demo`.'),
+    )
+    expect(screen()).not.toContain('upgrading with brew')
+  })
+
   it('says a failure in the conversation, with the command and where the rest is', async () => {
     const { app } = await opened(
       lookWith({ programs: [program('demo', { behind: true, run: 'false' })] }),
