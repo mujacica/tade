@@ -44,9 +44,9 @@ type Looked = Awaited<ReturnType<ExtensionHost['look']>>
 
 /** What one look's findings came to. */
 export interface FoundCame {
-  /** Queued, by the watch's own rule (`decides: itself`). */
+  /** Queued, by the watch's own rule (`decides: itself`) or a request's grant that leaves it unparked. */
   started: string[]
-  /** Not started, deliberately: a rule that said no, a retry waiting. */
+  /** Not started, deliberately: a rule that said no, a retry waiting, a request parked for a person. */
   decided: string[]
   /** What could not be started on, with why. */
   failed: string[]
@@ -109,11 +109,22 @@ export async function actOnFound(
       }
       const proposed = !finding.intake && (!how.itself || agent.parked === true)
       const links = agent.links ?? finding.links ?? []
-      const { task, said } = await client.watchFound(one.id, finding, {
+      const { task, said, outcome } = await client.watchFound(one.id, finding, {
         agent: { ...agent, links },
         ...(proposed ? { proposed: true } : {}),
       })
-      if (task && proposed) {
+      // A request from outside comes back with a task whatever its grant
+      // decided: made parked for a person (`mode: propose`), or held or left as
+      // it was by a later revision. Only one just made and left unparked is
+      // queued; anything else is told in the grant's own sentence, never as
+      // "queued" with a queue pass for work no rule may start.
+      const intakeQueued =
+        task !== null &&
+        (outcome === 'accepted' || outcome === 'adopted') &&
+        (await readTaskFile(wire.opts.home, task))?.parked !== true
+      if (task && finding.intake && !intakeQueued) {
+        if (said) came.decided.push(said)
+      } else if (task && proposed) {
         came.proposed.push({
           task,
           schedule: one.id,
