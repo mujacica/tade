@@ -30,6 +30,7 @@ export const NODE_VERBS = [
   'answer',
   'sign-in',
   'sign-in-code',
+  'sign-in-state',
   'run',
   'run-stop',
 ] as const
@@ -359,6 +360,17 @@ export const SignInCode = z.strictObject({
 })
 export type SignInCode = z.infer<typeof SignInCode>
 
+/** Where the sign-in `id` is, asked while its code is being finished. */
+export const SignInState = z.strictObject({ id: BoxId })
+export type SignInState = z.infer<typeof SignInState>
+
+/**
+ * The stages a sign-in is seen to reach (`@tade/node`'s `SignInStage`):
+ * waiting for its person, the code typed, its program checking it, a token
+ * printed or a sign-in written, and that kept.
+ */
+export const SIGN_IN_STAGES = ['waiting', 'typed', 'checking', 'token', 'kept'] as const
+
 /** How long a server waits for a sign-in's box to be made and its program to print a link. */
 export const SIGN_IN_ASK_MS = 120_000
 
@@ -373,6 +385,7 @@ export const NODE_BODIES = {
   answer: AnswerInLane,
   'sign-in': SignIn,
   'sign-in-code': SignInCode,
+  'sign-in-state': SignInState,
   run: BoxRun,
   'run-stop': BoxRunStop,
 } as const satisfies Record<NodeVerb, z.ZodType>
@@ -413,6 +426,12 @@ export const NODE_ANSWERS = {
    */
   'sign-in-code': z.strictObject({
     kept: z.string().regex(/^subscription(\.[a-z][a-z0-9-]{0,31})?(:u_[a-z0-9]{1,32})?$/),
+  }),
+  /** Its stage, how long it has been there, and how long that stage may last where it has a deadline. */
+  'sign-in-state': z.strictObject({
+    stage: z.enum(SIGN_IN_STAGES),
+    ms: z.int().min(0),
+    within: z.int().min(0).nullable(),
   }),
   run: z.strictObject({
     box: BoxId,

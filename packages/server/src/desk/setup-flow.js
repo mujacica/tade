@@ -54,6 +54,54 @@ export function waitsSaid(msLeft) {
 /** What each subscription's vendor program is called, for the words about it. */
 const PROGRAMS = { 'claude-code': 'Claude Code', codex: 'Codex' }
 
+/** Whose sign-in page each subscription's program sends the person to. */
+const VENDORS = { 'claude-code': 'Claude', codex: 'ChatGPT' }
+
+/** The stages a sign-in's node reports (`SIGN_IN_STAGES`), then the server's own last one. */
+const STAGE_ORDER = ['typed', 'checking', 'token', 'kept', 'done']
+
+/**
+ * A sign-in being finished, a line per stage as it happens: each `done`,
+ * `now`, `later` or — where it stopped — `failed`. `at` is the stage its node
+ * last said (`waiting` is the code not yet typed, so the first stage is under
+ * way), or `done`; `ms` is how long it has been there and `within` that
+ * stage's own deadline. `device` is a sign-in whose code the person entered
+ * on the vendor's page, so nothing is pasted.
+ */
+export function signInStages({
+  harness,
+  device = false,
+  at,
+  ms = 0,
+  within = null,
+  failed = false,
+}) {
+  const vendor = VENDORS[harness] ?? 'The vendor'
+  const labels = device
+    ? [
+        'Told the box you entered the code',
+        `${vendor} finishing the sign-in`,
+        'Sign-in received',
+        'Sign-in saved',
+        'Signed in',
+      ]
+    : [
+        'Code sent to the box',
+        `${vendor} checking the code`,
+        'Token received',
+        'Token saved',
+        'Signed in',
+      ]
+  const now = Math.max(0, STAGE_ORDER.indexOf(at === 'waiting' ? 'typed' : at))
+  return labels.map((label, i) => {
+    if (at === 'done' || i < now) return { label, state: 'done', note: null }
+    if (i > now) return { label, state: 'later', note: null }
+    const seconds = Math.floor(ms / 1000)
+    const note = within === null ? `${seconds} s` : `${seconds} s of ${Math.round(within / 1000)} s`
+    return { label, state: failed ? 'failed' : 'now', note: failed ? null : note }
+  })
+}
+
 /**
  * A refusal in words a person acts on: `said`, what happened; `fix`, what to
  * do; `details`, the words it came in, where they say more than `said` does.
@@ -66,6 +114,22 @@ export function explain(why, about = {}) {
 
   if (raw === '')
     return shaped('That did not work, and the server said nothing more.', 'Try again.')
+  const vendor = VENDORS[about.harness] ?? 'The vendor'
+  if (/did not take the code/.test(raw))
+    return shaped(
+      `${program} didn’t take the code.`,
+      'Start again, and paste the whole code from the sign-in page in one go.',
+    )
+  if (/says the code was refused/.test(raw))
+    return shaped(
+      `${vendor} refused the code.`,
+      'A code works once, only for the sign-in it came from: start again and paste the new one.',
+    )
+  if (/did not give a token within|did not give it was signed in within/.test(raw))
+    return shaped(
+      `${program} took the code but didn’t finish signing in.`,
+      `It may not reach ${vendor} from its box. Start again; if it stops here again, check the server’s internet connection.`,
+    )
   if (/\(127\)|not found|ENOENT|command not found/i.test(raw) && about.harness)
     return shaped(
       `${program} isn’t installed on this server.`,
@@ -111,6 +175,8 @@ export function explain(why, about = {}) {
       'Cloudflare refused the tunnel.',
       'Check the token has both permissions below, and that the name is on its zone.',
     )
+  if (/ended \(\S+\) before a token|ended \(\S+\) before it was signed in/.test(raw))
+    return shaped(`${program} stopped before it signed in.`, 'Start again.')
   return { said: raw.endsWith('.') ? raw : `${raw}.`, fix: null, details: null }
 }
 

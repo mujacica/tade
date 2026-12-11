@@ -25,5 +25,18 @@ declare module '*/desk/setup-flow.js' {
   export function stepLine(wizard: Wizard, id: WizardId, also?: string | null): string
   export function waitsSaid(msLeft: number): string
   export function explain(why: unknown, about?: { harness?: string }): Explained
+  export interface SignInStage {
+    label: string
+    state: 'done' | 'now' | 'later' | 'failed'
+    note: string | null
+  }
+  export function signInStages(at: {
+    harness: string
+    device?: boolean
+    at: string
+    ms?: number
+    within?: number | null
+    failed?: boolean
+  }): SignInStage[]
   export function appSteps(app: WizardApp): AppStep[]
 }

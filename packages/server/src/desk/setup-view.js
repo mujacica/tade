@@ -22,6 +22,7 @@ import {
   STEPS,
   screenAfter,
   screenOf,
+  signInStages,
   stepLine,
   waitsSaid,
 } from '/desk/setup-flow.js'
@@ -35,6 +36,9 @@ const SIGN_IN_WAITS_MS = 10 * 60_000
  * words for a node that did not answer arrive first.
  */
 const SIGN_IN_WAIT_MS = 150_000
+
+/** How often the desk asks where a sign-in being finished is. */
+const STAGE_EVERY_MS = 1_000
 
 /** How long the page waits for the server to come back after a restart, asking every two seconds. */
 const RESTART_WAIT_MS = 90_000
@@ -617,15 +621,35 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
       'quiet',
       { disabled: phase === 'finishing' },
     )
-    const paste = open
-      ? n(
-          '',
-          device ? 'Then press Finish' : 'Paste the code it shows you',
-          device ? acts(finish) : h('div', { class: 'copy' }, code.field, finish),
-          timer,
-        )
-      : n('later', device ? 'Then press Finish' : 'Paste the code it shows you')
-    if (open) tick(timer)
+    const pasteSays = device ? 'Then press Finish' : 'Paste the code it shows you'
+    // Finishing, or stopped while finishing: each stage as the node saw it, never a countdown.
+    const stopped = phase === 'failed' ? (signIn?.stopped ?? null) : null
+    const paste =
+      phase === 'finishing'
+        ? n(
+            '',
+            pasteSays,
+            stagesOf({ ...signIn.stage, harness, device }),
+            // Its progress could not be read: said, while the sign-in itself goes on.
+            signIn.unread
+              ? h(
+                  'p',
+                  { class: 'muted' },
+                  `Its progress can’t be read just now (${signIn.unread}); the sign-in goes on.`,
+                )
+              : null,
+          )
+        : stopped
+          ? n('', pasteSays, stagesOf({ ...stopped, harness, failed: true }))
+          : open
+            ? n(
+                '',
+                pasteSays,
+                device ? acts(finish) : h('div', { class: 'copy' }, code.field, finish),
+                timer,
+              )
+            : n('later', pasteSays)
+    if (phase === 'open') tick(timer)
     return frame(
       'models',
       ...headOf('models', `Sign in to ${vendor}`, null, title),
@@ -633,6 +657,56 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
       failedAt && !failedAt.busy ? answerOf('sign-in') : null,
       acts(back('← Pick another way', pickAnother)),
     )
+  }
+
+  /** The stages of a sign-in being finished (`signInStages`), a line each. */
+  function stagesOf(at) {
+    const mark = { done: '✓', now: '…', later: '·', failed: '✗' }
+    const tone = { done: 'ok', now: 'work', later: 'muted', failed: 'bad' }
+    return h(
+      'ul',
+      { class: 'stages', role: 'status', 'aria-live': 'polite' },
+      ...signInStages(at).map((one) =>
+        h(
+          'li',
+          { class: `is-${one.state}` },
+          h('span', { class: tone[one.state], 'aria-hidden': 'true' }, mark[one.state]),
+          h(
+            'span',
+            {},
+            h('span', { class: one.state === 'later' ? 'muted' : tone[one.state] }, one.label),
+            one.note ? h('span', { class: 'muted' }, ` · ${one.note}`) : null,
+          ),
+        ),
+      ),
+    )
+  }
+
+  /**
+   * Where the sign-in being finished is, asked of the server each second
+   * until it is over; a question it could not answer is said beside the
+   * stage rather than left looking like a stall.
+   */
+  async function followStages(began) {
+    while (signIn?.phase === 'finishing' && signIn.began === began) {
+      try {
+        const got = await post(
+          '/v1/setup/models/sign-in/state',
+          { handle: began.handle },
+          STAGE_EVERY_MS * 5,
+        )
+        if (signIn?.phase !== 'finishing' || signIn.began !== began) return
+        if (got.status < 300 && got.json?.stage) {
+          signIn.stage = { at: got.json.stage, ms: got.json.ms, within: got.json.within }
+          signIn.unread = null
+        } else signIn.unread = got.json?.why ?? `the server answered ${got.status}`
+      } catch (error) {
+        if (signIn?.phase !== 'finishing' || signIn.began !== began) return
+        signIn.unread = String(error?.message ?? error)
+      }
+      draw()
+      await new Promise((resolve) => setTimeout(resolve, STAGE_EVERY_MS))
+    }
   }
 
   function tick(timer) {
@@ -681,8 +755,11 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
 
   async function finishSignIn(code) {
     const pasted = code.field.value.trim()
+    clearInterval(ticker)
     signIn.phase = 'finishing'
+    signIn.stage = { at: 'waiting', ms: 0, within: null }
     draw()
+    followStages(signIn.began)
     try {
       const done = await post(
         '/v1/setup/models/sign-in/code',
@@ -691,17 +768,19 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
       )
       if (done.status >= 300)
         throw new Error(done.json?.why ?? `the server answered ${done.status}`)
-      clearInterval(ticker)
       signIn.phase = 'done'
       answers.set('sign-in', {
         ok: `Signed in to ${VENDOR[signIn.harness]}.`,
         more: 'Your agents use your plan. The sign-in stays on this server’s node.',
       })
     } catch (error) {
-      // A sign-in that did not finish is over: begin again.
-      clearInterval(ticker)
+      // A sign-in that did not finish is over: begin again. Where it stopped stays drawn.
       const harness = signIn.harness
-      signIn = { harness, phase: 'failed' }
+      signIn = {
+        harness,
+        phase: 'failed',
+        stopped: { ...signIn.stage, device: Boolean(signIn.began.code) },
+      }
       answers.set('sign-in', explain(error?.message ?? error, { harness }))
     }
     await refresh()

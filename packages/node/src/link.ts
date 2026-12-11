@@ -125,6 +125,8 @@ export function nodeHandler(
           const { id, code } = NODE_BODIES['sign-in-code'].parse(body)
           return node.signInCode(id, code)
         }
+        case 'sign-in-state':
+          return node.signInState(NODE_BODIES['sign-in-state'].parse(body).id)
         case 'run':
           return node.run(NODE_BODIES.run.parse(body))
         case 'run-stop':

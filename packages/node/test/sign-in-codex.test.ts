@@ -200,7 +200,7 @@ describe('signing in to Codex’s subscription in a box', () => {
       const begun = await node.signIn('codex', null)
       writeFileSync(`${fake}.expired`, '')
       await expect(node.signInCode(begun.id)).rejects.toThrow(
-        /ended \(1\) before it was signed in: .*device code expired/,
+        /ended \(1\) before it was signed in\. Its screen:\n.*device code expired/s,
       )
       expect(kept.size).toBe(0)
       expect(await node.provider.list()).toEqual([])

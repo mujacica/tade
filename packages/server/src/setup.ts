@@ -784,7 +784,11 @@ export class Setup {
       return true
     }
 
-    if (path === '/v1/setup/models/sign-in' || path === '/v1/setup/models/sign-in/code') {
+    if (
+      path === '/v1/setup/models/sign-in' ||
+      path === '/v1/setup/models/sign-in/code' ||
+      path === '/v1/setup/models/sign-in/state'
+    ) {
       const signIns = this.opts.signIns ?? null
       const nodeHome = this.opts.nodeHome
       if (signIns === null || nodeHome === null)
@@ -806,6 +810,11 @@ export class Setup {
           return true
         }
         const handle = typeof body?.handle === 'string' ? body.handle : ''
+        if (path === '/v1/setup/models/sign-in/state') {
+          // Where the sign-in this owner is finishing is, read by the desk each second.
+          send(res, 200, await signIns.state(user, handle))
+          return true
+        }
         // None for a device sign-in, whose code the owner entered on the vendor's page.
         const code = typeof body?.code === 'string' ? body.code.trim() : ''
         const before = readNodeKeys(keysPath(nodeHome))

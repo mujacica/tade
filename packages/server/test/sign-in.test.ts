@@ -51,6 +51,36 @@ describe('a sign-in from the desk', () => {
     await expect(signIns.code('u_owner', begun.handle, 'good#s')).rejects.toThrow('begin again')
   })
 
+  it('says where a sign-in being finished is, only while it is, and only to whoever began it', async () => {
+    const asked: Array<{ verb: string; body: unknown }> = []
+    let finish: (kept: { kept: string }) => void = () => {}
+    const ask = (async (verb: string, body: unknown) => {
+      asked.push({ verb, body })
+      if (verb === 'sign-in')
+        return { id: 'signin-0123456789ab', link: 'https://claude.ai/oauth/authorize?x=1' }
+      if (verb === 'sign-in-state') return { stage: 'checking', ms: 2_000, within: 60_000 }
+      return new Promise<{ kept: string }>((resolve) => {
+        finish = resolve
+      })
+    }) as SignInAsk
+    const signIns = new SignIns({ node: async () => ask })
+    const begun = await signIns.begin('u_owner', 'claude-code')
+    // Nothing is finishing yet: the code has not come back.
+    await expect(signIns.state('u_owner', begun.handle)).rejects.toThrow('nothing is finishing')
+    const finishing = signIns.code('u_owner', begun.handle, 'good#s')
+    expect(await signIns.state('u_owner', begun.handle)).toEqual({
+      stage: 'checking',
+      ms: 2_000,
+      within: 60_000,
+    })
+    expect(asked.at(-1)).toEqual({ verb: 'sign-in-state', body: { id: 'signin-0123456789ab' } })
+    await expect(signIns.state('u_other', begun.handle)).rejects.toThrow('nothing is finishing')
+    finish({ kept: 'subscription' })
+    expect(await finishing).toEqual({ kept: 'subscription' })
+    // Over: its stage is nobody's to ask any more.
+    await expect(signIns.state('u_owner', begun.handle)).rejects.toThrow('nothing is finishing')
+  })
+
   it('carries the node’s words back, and nobody else’s handle and no late one is carried at all', async () => {
     const node = fakeNode()
     let now = 1_000

@@ -9,7 +9,7 @@ import { NoneProvider } from '@tade/sandboxes-none'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { BOXED_HARNESSES, type BoxedHarness } from '../src/harnesses.ts'
 import { NodeAgent, type NodeOptions } from '../src/node.ts'
-import { linkIn, plain, tailOf, within } from '../src/sign-in.ts'
+import { linkIn, plain, screenOf, tailOf, within } from '../src/sign-in.ts'
 
 // Signing the owner in to a subscription inside a box (design §10.2 step 5),
 // on a box that contains nothing (`none`), with a fake of `claude setup-token`
@@ -20,18 +20,30 @@ import { linkIn, plain, tailOf, within } from '../src/sign-in.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'tade-sign-in-'))
 const TOKEN = 'sk-ant-oat01-FAKEfakeFAKE_token-0123456789abcdef'
-const CODE = 'good-code#s1'
+/** As long as the real page's code, whose length is what made a paste of it swallow its Enter. */
+const CODE = `good-code-${'x'.repeat(80)}#state-s1`
 let upstream: Server
 
 /**
- * The fake: two tunnels asked of the box's proxy (Anthropic's console, which
- * the sign-in may reach, and somewhere it may not), a link that is not the
- * vendor's, then the vendor's, drawn as a terminal app draws them; then the
- * code read and a token printed for the right one, an error for any other.
+ * The fake, a full-screen terminal app as the real one is (2.1.337, measured
+ * in a gVisor box on ipax): its terminal in raw mode, bracketed paste asked
+ * for, words placed by cursor moves rather than spaces. It asks the box's
+ * proxy for two tunnels (Anthropic's console, which the sign-in may reach,
+ * and somewhere it may not), draws a link that is not the vendor's, then the
+ * vendor's, then its prompt.
+ *
+ * What it reads, it reads as the real one does: one character is a key, and
+ * anything longer in one read is a paste — an Enter in it is part of the
+ * paste and submits nothing. Only an Enter of its own submits. Then, by its
+ * first argument: `answer` prints a token for the right code after a moment
+ * (and refuses any other), `refuse` says the code was not accepted and waits
+ * for Enter, as the real one does, `hang` spins forever (a box that cannot
+ * reach Anthropic), and `deaf` never reads at all. A second argument `plain`
+ * asks for no bracketed paste.
  */
 const FAKE = `
 import net from 'node:net'
-import readline from 'node:readline'
+const [mode = 'answer', paste = 'bracketed'] = process.argv.slice(2)
 const proxy = new URL(process.env.HTTPS_PROXY)
 const tunnel = (target) => new Promise((done) => {
   const s = net.connect(Number(proxy.port), proxy.hostname, () =>
@@ -44,18 +56,52 @@ const tunnel = (target) => new Promise((done) => {
 await tunnel('console.anthropic.com:443')
 await tunnel('evil.example.net:443')
 const out = (text) => process.stdout.write(text)
-out('\\x1b[1mWelcome.\\x1b[0m Help is at https://docs.example.org/sign-in\\r\\n')
-out("Browser didn't open? Use the url below to sign in:\\r\\n\\r\\n")
-out('\\x1b[2K\\x1b[1G\\x1b[36mhttps://claude.ai/oauth/authorize?code=true&client_id=fake&state=s1\\x1b[39m\\r\\n\\r\\n')
-out('Paste code here if prompted > ')
-readline.createInterface({ input: process.stdin }).once('line', (code) => {
-  if (code.trim() === '${CODE}') {
-    out('\\r\\n\\x1b[32m✓\\x1b[39m Long-lived authentication token created successfully!\\r\\n\\r\\n')
-    out('Your OAuth token (valid for 1 year):\\r\\n\\r\\n${TOKEN}\\r\\n')
-    setTimeout(() => process.exit(0), 50)
-  } else {
-    out('\\r\\nOAuth error: Request failed with status code 400\\r\\n')
-    setTimeout(() => process.exit(1), 50)
+process.stdin.setRawMode(true)
+if (paste === 'bracketed') out('\\x1b[?2004h')
+out('\\x1b[?25l\\x1b[2J\\x1b[H')
+out('\\x1b[1m█▓░ ░░▓█\\x1b[0m\\r\\n')
+out('\\x1b[2GThis\\x1b[7Gwill\\x1b[12Gguide\\x1b[18Gyou\\x1b[22Gthrough\\x1b[30Gtoken\\x1b[36Gsetup.\\r\\n')
+out(' Help is at https://docs.example.org/sign-in\\r\\n')
+out(" Browser didn't open? Use the url below to sign in:\\r\\n")
+out('\\x1b[2K\\x1b[1G\\x1b[36mhttps://claude.ai/oauth/authorize?code=true&client_id=fake&state=s1\\x1b[39m\\r\\n')
+out(' Paste code here if prompted > ')
+let field = ''
+let submitted = false
+const submit = () => {
+  submitted = true
+  const code = field
+  out('\\r\\n\\x1b[2K · Finishing sign-in…')
+  const refuse = () => out("\\r\\n ✘ OAuth error: That code wasn't accepted. Sign in again to get a new code.\\r\\n Press Enter to retry")
+  if (mode === 'hang') {
+    const frames = ['·', '✢', '✳', '✶']
+    let at = 0
+    setInterval(() => out('\\r\\x1b[2K ' + frames[at++ % 4] + ' Finishing sign-in…'), 100)
+  } else if (mode === 'answer' && code === '${CODE}') {
+    setTimeout(() => {
+      out('\\r\\n\\x1b[32m✓\\x1b[39m Long-lived authentication token created successfully!\\r\\n')
+      out('Your OAuth token (valid for 1 year):\\r\\n${TOKEN}\\r\\n')
+      setTimeout(() => process.exit(0), 50)
+    }, 600)
+  } else refuse()
+}
+const pasted = (text) => { field += text; out('*'.repeat(text.length)) }
+process.stdin.on('data', (chunk) => {
+  if (mode === 'deaf' || submitted) return
+  let text = chunk.toString()
+  while (text.length > 0) {
+    const open = text.indexOf('\\x1b[200~')
+    if (open === 0) {
+      const close = text.indexOf('\\x1b[201~')
+      pasted(text.slice(6, close < 0 ? text.length : close))
+      text = close < 0 ? '' : text.slice(close + 6)
+    } else if (text.length > 1) {
+      pasted(open < 0 ? text : text.slice(0, open))
+      text = open < 0 ? '' : text.slice(open)
+    } else {
+      if (text === '\\r') submit()
+      else pasted(text)
+      text = ''
+    }
   }
 })
 `
@@ -103,7 +149,9 @@ async function opened(
   opts: {
     argv?: readonly string[]
     keep?: boolean
-    more?: Pick<NodeOptions, 'provider' | 'signInBoxMs'>
+    more?: Partial<
+      Pick<NodeOptions, 'provider' | 'signInBoxMs' | 'signInTakenMs' | 'signInTokenMs'>
+    >
   } = {},
 ) {
   const kept = new Map<string, string>()
@@ -146,7 +194,14 @@ describe('signing in to a subscription in a box', () => {
         'console.anthropic.com',
       )
 
-      const done = await node.signInCode(begun.id, CODE)
+      // Waiting for its person, until the code comes back.
+      expect(node.signInState(begun.id)).toMatchObject({ stage: 'waiting', within: null })
+      const finishing = node.signInCode(begun.id, CODE)
+      // Each stage as it is seen: the program took the code, and has the token's wait to answer in.
+      await expect
+        .poll(() => node.signInState(begun.id), { interval: 20 })
+        .toMatchObject({ stage: 'checking', within: 60_000 })
+      const done = await finishing
       // The answer names where it is kept, never the token; the node holds the token.
       expect(done).toEqual({ kept: 'subscription' })
       expect(JSON.stringify(done)).not.toContain('sk-ant')
@@ -178,14 +233,70 @@ describe('signing in to a subscription in a box', () => {
     }
   })
 
-  it('says what the program said when the code was not taken, and keeps nothing', async () => {
-    const { node, kept } = await opened('wrong')
+  it('pastes the code and presses Enter on its own, where the program asks for no bracketed paste', async () => {
+    const { node, kept } = await opened('plain', {
+      argv: [process.execPath, fake, 'answer', 'plain'],
+    })
+    try {
+      const begun = await node.signIn('claude-code', null)
+      expect(await node.signInCode(begun.id, CODE)).toEqual({ kept: 'subscription' })
+      expect(kept.get('subscription')).toBe(TOKEN)
+    } finally {
+      await node.close()
+    }
+  })
+
+  it('says at once that the vendor refused the code, in its words and its screen read with spaces', async () => {
+    const { node, kept } = await opened('refused-code', {
+      argv: [process.execPath, fake, 'refuse'],
+    })
     try {
       const begun = await node.signIn('claude-code', 'u_amir')
-      const failed = node.signInCode(begun.id, 'stale-code#s1')
-      await expect(failed).rejects.toThrow(/ended \(1\) before a token: .*OAuth error/)
+      const started = Date.now()
+      const failed = await node.signInCode(begun.id, CODE).catch((cause: Error) => cause)
+      // Not the token's minute: the program waits on a refusal, and the node does not.
+      expect(Date.now() - started).toBeLessThan(10_000)
+      expect(String(failed)).toMatch(/says the code was refused: That code wasn't accepted/)
+      // Its screen as a person reads it: words placed by cursor moves keep their spaces, art left out.
+      expect(String(failed)).toContain('Its screen:\nThis will guide you through token setup.')
+      expect(String(failed)).not.toContain('█')
+      expect(String(failed)).not.toContain(CODE)
       expect(kept.size).toBe(0)
       expect(await node.provider.list()).toEqual([])
+    } finally {
+      await node.close()
+    }
+  })
+
+  it('says it took the code and then stalled, at the token’s own deadline, and keeps nothing', async () => {
+    const { node, kept } = await opened('stalled', {
+      argv: [process.execPath, fake, 'hang'],
+      more: { signInTokenMs: 1_500 },
+    })
+    try {
+      const begun = await node.signIn('claude-code', null)
+      await expect(node.signInCode(begun.id, CODE)).rejects.toThrow(
+        /did not give a token within 2 seconds\. Its screen:\n.*Finishing sign-in…/s,
+      )
+      expect(kept.size).toBe(0)
+      expect(await node.provider.list()).toEqual([])
+    } finally {
+      await node.close()
+    }
+  })
+
+  it('says in seconds that the program did not take the code, rather than at the token’s deadline', async () => {
+    const { node, kept } = await opened('deaf', {
+      argv: [process.execPath, fake, 'deaf'],
+      more: { signInTakenMs: 1_000 },
+    })
+    try {
+      const begun = await node.signIn('claude-code', null)
+      await expect(node.signInCode(begun.id, CODE)).rejects.toThrow(
+        /did not take the code: nothing on its screen changed within 1 seconds of Enter\. Its screen:\n.*Paste code here if prompted >/s,
+      )
+      expect(kept.size).toBe(0)
+      expect(() => node.signInState(begun.id)).toThrow('begin again')
     } finally {
       await node.close()
     }
@@ -212,7 +323,7 @@ describe('signing in to a subscription in a box', () => {
     })
     try {
       await expect(node.signIn('claude-code', null)).rejects.toThrow(
-        /ended \(0\) before a link to sign in at: not signed in/,
+        /ended \(0\) before a link to sign in at\. Its screen:\nnot signed in/,
       )
       expect(await node.provider.list()).toEqual([])
       expect(existsSync(join(home, 'e')) ? readdirSync(join(home, 'e')) : []).toEqual([])
@@ -281,6 +392,29 @@ describe('reading what a sign-in program says', () => {
     expect(linkIn('https://auth.claude.com/x', ['claude.com'])).toBe('https://auth.claude.com/x')
     expect(tailOf(`token ${TOKEN} then`)).toBe('token <token> then')
     expect(tailOf('x'.repeat(500), 10)).toBe(`…${'x'.repeat(10)}`)
+  })
+
+  it('reads a full-screen program’s screen as a person would: spaces kept, a line redrawn read once', () => {
+    const drawn = [
+      '\x1b[?2004h\x1b[2J\x1b[H',
+      '\x1b[38;5;174m░▓█ ███\x1b[39m\r\n',
+      '╭────────╮\r\n',
+      "\x1b[2GBrowser\x1b[10Gdidn't\x1b[17Gopen?\r\n",
+      '\x1b]8;;https://claude.ai/x\x07https://claude.ai/x\x1b]8;;\x07\r\n',
+      ' · Finishing sign-in…',
+      '\r\x1b[2K ✢ Finishing sign-in…',
+      '\r\n\x1b[1A\x1b[1Bdone',
+    ].join('')
+    expect(screenOf(drawn)).toEqual([
+      "Browser didn't open?",
+      'https://claude.ai/x',
+      '✢ Finishing sign-in…',
+      'done',
+    ])
+    // A clear starts the screen again: what was drawn before it is not on it.
+    expect(screenOf('old words\r\n\x1b[2J\x1b[Hnew words')).toEqual(['new words'])
+    // Wide gaps between columns read as two spaces, not a line of them.
+    expect(screenOf('a\x1b[40Gb')).toEqual(['a  b'])
   })
 })
 
