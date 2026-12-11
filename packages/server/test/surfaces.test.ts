@@ -445,7 +445,11 @@ describe('a task’s thread', () => {
     expect(waits).toEqual([...RETRY_MS])
     const plan = h.platform.messages(h.at).find((one) => one.text.startsWith('On it — '))
     expect(plan?.text).not.toContain('✅ done')
-    const warned = (await lines(h.s, 'warning')).map((one) => String(one.detail.message))
+    // The warnings are written beside what is shown, not before it: wait on the last.
+    const warned = await until('the last warning written', async () => {
+      const said = (await lines(h.s, 'warning')).map((one) => String(one.detail.message))
+      return said.some((one) => one.includes('given up after')) && said
+    })
     expect(warned).toHaveLength(RETRY_MS.length + 1)
     expect(warned.at(-1)).toBe(
       `scripted did not take pay/fix's plan: scripted refused edit: internal_error (given up after ${RETRY_MS.length + 1} tries)`,

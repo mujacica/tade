@@ -66,6 +66,11 @@ beforeAll(async () => {
   }
   const said = await provider.probe()
   boxed = here || (said.ok ? '' : `runsc cannot make a box here: ${said.reason}`)
+  // Linux's case is Linux's: on macOS the shell's exit itself waits, about 30 s,
+  // on a terminal whose master another process holds and nobody reads, so
+  // `HELD` outlives its 20 s and says nothing about the client at all.
+  if (!here && process.platform !== 'linux')
+    here = `the hang-up as the shell ends is Linux's, and ${process.platform} waits on the held master instead`
 })
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 

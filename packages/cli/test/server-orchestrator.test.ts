@@ -127,7 +127,8 @@ it('starts its orchestrator in the binary, and answers what a linked device says
     assertion: passkey.prove({ ...ceremony(asked.json.options), counter: passkey.counter }),
   })
   expect(approved.status).toBe(201)
-  expect(await link.exited).toBe(0)
+  // With what it printed, so a link that gave up says why.
+  expect({ code: await link.exited, err: link.err() }).toMatchObject({ code: 0 })
 
   // Read as it is written, so the answer is waited on by its arriving, never by a sleep.
   const read = tade(['server', 'read', 'conversation/orchestrator:u_1', '--follow'], env)
