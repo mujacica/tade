@@ -166,6 +166,17 @@ export interface ServerForgot {
   why?: string
 }
 
+/** What forgetting a server here came to, as the person is told it. */
+export function forgotSays(forgot: ServerForgot): string {
+  const there =
+    forgot.letGo === 'left'
+      ? 'it let this machine go'
+      : forgot.letGo === 'gone'
+        ? 'it had let this machine go already'
+        : `it could not be asked to let this machine go (${forgot.why ?? 'no answer'}) — revoke it at its desk if it comes back`
+  return `Forgot ${forgot.server} on this machine: ${there}. Nothing on ${forgot.server} was deleted.`
+}
+
 export interface ServerSource {
   open(changed: () => void): void
   held(): readonly ServerHeld[]

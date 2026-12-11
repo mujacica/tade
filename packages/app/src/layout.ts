@@ -377,9 +377,13 @@ function thereViews(value: unknown): Record<string, ThereView> {
     const hidden = Array.isArray(raw.hidden)
       ? raw.hidden.filter((task): task is string => typeof task === 'string')
       : []
+    const projects = Array.isArray(raw.projects)
+      ? raw.projects.filter((project): project is string => typeof project === 'string')
+      : []
     const view: ThereView = {
       ...(raw.closed === true ? { closed: true } : {}),
       ...(hidden.length > 0 ? { hidden } : {}),
+      ...(projects.length > 0 ? { projects } : {}),
     }
     if (Object.keys(view).length > 0) out[machine] = view
   }

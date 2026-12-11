@@ -16,6 +16,7 @@ import {
   withTerminals,
 } from '../../../src/model.ts'
 import { menuPanel, projectsMenuItems } from '../../../src/panels/menu/state.ts'
+import { forgetServerPanel } from '../../../src/panels/small/state.ts'
 import { showTalk, talkSays, talkTab, talkTabsOf, talkTranscript } from '../../../src/talk-tab.ts'
 import { frame, NOW, type Scenario, tasks } from './fixtures.ts'
 
@@ -328,5 +329,13 @@ export const MACHINE_SCREENS: Scenario[] = [
         ]),
       },
     }),
+  },
+  {
+    name: 'forgetting-a-server',
+    about:
+      'Forget on a server’s name, asked first: what goes is the link here, and nothing on the ' +
+      'server — Keep it is where the keyboard starts.',
+    state: { ...onThisMac(), panel: forgetServerPanel('vps') },
+    frame: wide({ machines: machines(vps(), lab) }),
   },
 ]

@@ -253,6 +253,8 @@ export function remoteProjectMenuItems(opts: {
   live: boolean
   /** Its orchestrator may be talked to from here (`Machine.talk`). */
   talks: boolean
+  /** Where this project is on the server's desk, where its address is known here. */
+  desk?: string | null
 }): MenuItem[] {
   const there = `on ${opts.machine}`
   const down = opts.live ? undefined : `${opts.machine} is not linked right now`
@@ -280,12 +282,18 @@ export function remoteProjectMenuItems(opts: {
       divider: true,
       off: `its settings are ${opts.machine}’s`,
     },
+    // A view of this window's and nothing more: the server keeps the project, and its agents.
+    { id: 'hide', label: 'Hide here', note: `${opts.machine} keeps it`, divider: true },
+    {
+      id: 'desk',
+      label: `Open on ${opts.machine}’s desk`,
+      ...(opts.desk ? {} : { off: `${opts.machine}’s address is not known here` }),
+    },
     {
       id: 'close',
       label: `Close on ${opts.machine}`,
       danger: true,
-      divider: true,
-      off: `closed ${there}`,
+      off: `closing it is ${opts.machine}’s: ask it, or open its desk`,
     },
   ]
 }

@@ -1,17 +1,27 @@
+import type { EventInput } from '@tade/core/events'
+import { foldForgotten } from '@tade/workbench/servers-forgotten'
+import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
 import {
+  forgetThere,
   goElsewhere,
+  hiddenProjectsThere,
   hiddenThere,
+  hideProjectThere,
   hideThere,
   type Machines,
   type Place,
   type RemoteScreen,
   toggleClosedThere,
+  unhideProjectsThere,
   unhideThere,
+  withoutHidden,
 } from '../machines.ts'
 import { type AppState, notice } from '../model.ts'
 import { type MenuItem, projectsMenuItems, remoteProjectMenuItems } from '../panels/menu/state.ts'
+import { forgetServerPanel } from '../panels/small/state.ts'
 import {
+  forgotSays,
   type ServerHeld,
   type ServerSource,
   type ServerTerminal,
@@ -22,7 +32,7 @@ import { showTalk, talkTab } from '../talk-tab.ts'
 import { refOf } from '../there.ts'
 import { remoteStanding } from '../view/standing.ts'
 import { projectSays } from '../view/top.ts'
-import type { Actions, Menus, Prompts, Subject, Wiring } from './context.ts'
+import type { Actions, Menus, Prompts, Subject, Submits, Wiring } from './context.ts'
 import {
   actOnServer,
   addOnServer,
@@ -60,6 +70,21 @@ import { MACHINE } from './web-panel.ts'
 const VIEW_ITEMS: Readonly<Record<string, (state: AppState, machine: string) => AppState>> = {
   '\u0000close': toggleClosedThere,
   '\u0000hidden': unhideThere,
+  '\u0000projects': unhideProjectsThere,
+  // Asked first: linking it again takes its desk and the person's passkey.
+  '\u0000forget': (state, machine) => ({ ...state, panel: forgetServerPanel(machine) }),
+}
+
+/** How often the window looks for servers a terminal forgot (`tade server unlink`). */
+export const FORGOTTEN_EVERY_MS = 5_000
+
+/** A project's page on a server's desk (`desk/for-you.js`'s `searchOf`). */
+export function deskOf(url: string, project: string): string {
+  const at = new URL(url)
+  at.pathname = '/'
+  at.search = `?v=project&name=${encodeURIComponent(project)}`
+  at.hash = ''
+  return at.toString()
 }
 
 /**
@@ -67,11 +92,34 @@ const VIEW_ITEMS: Readonly<Record<string, (state: AppState, machine: string) => 
  * now: its tabs closed or shown again, and the rows hidden here listed again
  * where there are any.
  */
-export function thereViewItems(view: { closed: boolean; hidden: number }): MenuItem[] {
+export function thereViewItems(view: {
+  closed: boolean
+  hidden: number
+  /** Its projects hidden here (Hide here on a project's tab). */
+  projects?: number
+}): MenuItem[] {
+  const projects = view.projects ?? 0
   return [
     { id: '\u0000close', label: view.closed ? 'Show its tabs' : 'Close its tabs' },
     ...(view.hidden > 0 ? [{ id: '\u0000hidden', label: `Show ${view.hidden} hidden here` }] : []),
+    ...(projects > 0
+      ? [
+          {
+            id: '\u0000projects',
+            label: `Show ${projects} hidden project${projects === 1 ? '' : 's'}`,
+          },
+        ]
+      : []),
   ]
+}
+
+/** The last item of a server's menu: forgetting the link here, which the server outlives. */
+export const FORGET_ITEM: MenuItem = {
+  id: '\u0000forget',
+  label: 'Forget this server…',
+  note: 'its link here, nothing there',
+  danger: true,
+  divider: true,
 }
 
 /** No linked servers: one array, so a fold over none is kept. */
@@ -94,7 +142,24 @@ export interface ServersDeps {
    */
   view?: (change: (state: AppState) => AppState) => void
   /** How a server is seen here now, for its menu's words. */
-  viewOf?: (machine: string) => { closed: boolean; hidden: number }
+  viewOf?: (machine: string) => { closed: boolean; hidden: number; projects?: number }
+  /** How every server is seen here, by its name: what the frame leaves out (`withoutHidden`). */
+  there?: () => AppState['there']
+  /**
+   * A line into the journal this window holds: a server forgotten here, as
+   * `server_unlinked` (`@tade/workbench/servers-forgotten`). Absent, nothing
+   * is forgotten from here.
+   */
+  record?: (line: EventInput) => Promise<unknown>
+  /**
+   * Fold what a terminal forgot while this window held the journal (`tade
+   * server unlink`): each written down by `record`, and handed back to drop.
+   */
+  foldForgotten?: (
+    record: (line: EventInput) => Promise<unknown>,
+  ) => Promise<{ taken: { server: string }[]; trouble: string | null }>
+  /** Say that a press did what it said, where somebody is looking. */
+  flash?: (said: string) => void
   /**
    * The Tade Servers this machine is linked to (`tade server link`), read by
    * whatever speaks `tade/1` (`servers.ts`). Absent, there are none.
@@ -110,6 +175,11 @@ export class Servers implements Subject {
   private folded: { servers: readonly ServerHeld[]; machines: Machines } | null = null
   /** Whether the linked servers have been opened: once, on the first beat. */
   private serversOpened = false
+  /** When the window last looked for servers a terminal forgot, and whether it is looking now. */
+  private forgottenAt = Number.NEGATIVE_INFINITY
+  private folding = false
+  /** What stopped the last fold, said once until it changes. */
+  private foldTrouble: string | null = null
   private stopped = false
   /** An agent there, looked at, typed into and acted on (`server-agent.ts`), where the window has one. */
   private agents: ServerAgents | null = null
@@ -126,7 +196,12 @@ export class Servers implements Subject {
     // Asked with none too: the tab of a server just unlinked hands its line back.
     const talks = this.talks?.facts() ?? {}
     if (machines.remotes.length === 0) return {}
-    return { machines, ...this.agents?.facts(), ...talks }
+    const there = this.deps.there?.()
+    return {
+      machines: there === undefined ? machines : withoutHidden(machines, there),
+      ...this.agents?.facts(),
+      ...talks,
+    }
   }
 
   /** An agent on a linked server, opened on its conversation as its tasks were read: null where there is none. */
@@ -254,11 +329,26 @@ export class Servers implements Subject {
       machine: {
         title: (subject) => subject.machine,
         items: (subject) => {
-          const machine = this.machines().remotes.find((one) => one.name === subject.machine)
-          if (machine === undefined) return []
+          const all = this.machines().remotes.find((one) => one.name === subject.machine)
+          if (all === undefined) return []
+          const there = this.deps.there?.()
+          const machine =
+            there === undefined
+              ? all
+              : (withoutHidden(this.machines(), there).remotes.find(
+                  (one) => one.name === subject.machine,
+                ) ?? all)
+          const viewItems =
+            this.deps.view && this.deps.viewOf ? thereViewItems(this.deps.viewOf(machine.name)) : []
+          const forget = this.deps.record ? [FORGET_ITEM] : []
           if (machine.projects.length === 0) {
-            const why = machine.heard ? 'no project is open there' : 'nothing heard from it yet'
-            return [{ id: '', label: machine.said ?? why, off: why }]
+            const why =
+              all.projects.length > 0
+                ? 'every project there is hidden here'
+                : machine.heard
+                  ? 'no project is open there'
+                  : 'nothing heard from it yet'
+            return [{ id: '', label: machine.said ?? why, off: why }, ...viewItems, ...forget]
           }
           const now = this.deps.now()
           return [
@@ -269,9 +359,8 @@ export class Servers implements Subject {
                 says: projectSays(remoteStanding(project), now),
               })),
             ),
-            ...(this.deps.view && this.deps.viewOf
-              ? thereViewItems(this.deps.viewOf(machine.name))
-              : []),
+            ...viewItems,
+            ...forget,
           ]
         },
         choose: (subject, project) => {
@@ -290,17 +379,96 @@ export class Servers implements Subject {
             const why = `it is not open on ${subject.machine} any more`
             return [{ id: '', label: subject.project, off: why }]
           }
+          const url = this.deps.linkedServers?.held().find((one) => one.name === machine.name)?.url
           return remoteProjectMenuItems({
             machine: machine.name,
             live: machine.link === 'live',
             talks: machine.talk !== null,
+            desk: url === undefined || !this.deps.openLink ? null : deskOf(url, project.name),
           })
         },
-        choose: (subject, id) => {
+        choose: async (subject, id) => {
           if (id === 'ask') this.deps.talk?.(subject.machine)
+          if (id === 'hide') {
+            this.deps.view?.((state) => hideProjectThere(state, subject.machine, subject.project))
+            this.deps.flash?.(`${subject.project} hidden here · ${subject.machine} keeps it`)
+          }
+          if (id === 'desk') {
+            const url = this.deps.linkedServers
+              ?.held()
+              .find((one) => one.name === subject.machine)?.url
+            if (url !== undefined) await this.deps.openLink?.(deskOf(url, subject.project))
+          }
         },
       },
     }
+  }
+
+  /** The question before a server is forgotten here, answered. */
+  submits(): Submits {
+    return { 'forget-server': (panel) => this.forget(panel.server) }
+  }
+
+  /**
+   * Forget a linked server here (the chip's Forget, asked first): let go of
+   * at once, asked to let this machine go, its folder removed, the journal
+   * told, and how it was seen here gone with it. What could not be done is
+   * put back into the question rather than behind it.
+   */
+  async forget(server: string): Promise<void> {
+    const source = this.deps.linkedServers
+    const record = this.deps.record
+    const failed = (err: unknown) =>
+      this.deps.view?.((state) =>
+        state.panel?.kind === 'forget-server'
+          ? { ...state, panel: { ...state.panel, busy: false, error: words(err) } }
+          : state,
+      )
+    if (!source || !record) return void failed(new Error('this window cannot forget a server'))
+    let forgot: Awaited<ReturnType<ServerSource['forget']>>
+    try {
+      forgot = await source.forget(server)
+    } catch (err) {
+      return void failed(err)
+    }
+    this.deps.view?.((state) =>
+      forgetThere(
+        state.panel?.kind === 'forget-server' ? { ...state, panel: null } : state,
+        server,
+      ),
+    )
+    this.deps.say(forgotSays(forgot))
+    await record({
+      type: 'server_unlinked',
+      detail: {
+        server: forgot.server,
+        url: forgot.url,
+        device: forgot.device,
+        by: 'window',
+        letGo: forgot.letGo,
+        ...(forgot.why !== undefined ? { why: forgot.why } : {}),
+        at: this.deps.now(),
+      },
+    }).catch((err: unknown) =>
+      this.deps.say(`Forgetting ${server} is not in the journal: ${words(err)}`),
+    )
+  }
+
+  /** Servers a terminal forgot while this window held the journal: written down, then dropped. */
+  private async takeForgotten(): Promise<void> {
+    const fold = this.deps.foldForgotten
+    const record = this.deps.record
+    const source = this.deps.linkedServers
+    if (!fold || !record) return
+    const { taken, trouble } = await fold(record)
+    for (const one of taken) {
+      await source?.forgotten(one.server)
+      this.deps.view?.((state) => forgetThere(state, one.server))
+      this.deps.say(`${one.server} was forgotten on this machine from a terminal.`)
+    }
+    if (trouble !== null && trouble !== this.foldTrouble)
+      this.deps.say(`A server forgotten from a terminal is not in the journal yet: ${trouble}`)
+    this.foldTrouble = trouble
   }
 
   /** Every linked server, folded, in the order the source holds them. */
@@ -334,6 +502,16 @@ export class Servers implements Subject {
       })
     }
     this.serversMoved()
+    const now = this.deps.now()
+    if (!this.folding && now - this.forgottenAt >= FORGOTTEN_EVERY_MS) {
+      this.forgottenAt = now
+      this.folding = true
+      void this.takeForgotten()
+        .catch((err: unknown) => this.deps.say(`Servers forgotten from a terminal: ${words(err)}`))
+        .finally(() => {
+          this.folding = false
+        })
+    }
   }
 
   /** Every server let go of. Safe twice. */
@@ -341,6 +519,11 @@ export class Servers implements Subject {
     this.stopped = true
     await this.deps.linkedServers?.close()
   }
+}
+
+/** An error as words. */
+function words(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
 }
 
 /** The window's linked servers, read off its wiring. */
@@ -368,7 +551,15 @@ export function serversFor(
     viewOf: (machine) => ({
       closed: wire.state.there[machine]?.closed === true,
       hidden: hiddenThere(wire.state, machine),
+      projects: hiddenProjectsThere(wire.state, machine),
     }),
+    there: () => wire.state.there,
+    record: (line) => wire.opts.client.log.append(line),
+    foldForgotten: (record) => foldForgotten(wire.opts.home, record),
+    flash: (said) => {
+      wire.put(acknowledge(wire.state, said, wire.now()))
+      wire.draw()
+    },
     // Where nothing draws there is no browser: none is offered.
     ...(subjects.files && {
       openLink: async (url: string) => await subjects.files?.().openLink(url),

@@ -1,7 +1,7 @@
 import type { AgentMark } from '@tade/core'
 import { whereYouWere } from './layout.ts'
 import type { MachineDetail } from './machine-there.ts'
-import type { AppState } from './model.ts'
+import { type AppState, selectProject } from './model.ts'
 
 // The linked Tade Servers' projects, as the window draws them.
 //
@@ -283,6 +283,12 @@ export interface ThereView {
   closed?: boolean
   /** Agents there put out of this window's list (a row's `×`), by their ids there. */
   hidden?: readonly string[]
+  /**
+   * Projects there put out of this window (Hide here, on a project's tab), by
+   * their names there: no tab, no row, nothing in its name's menu but the way
+   * back. The server keeps the project, its agents and its queue.
+   */
+  projects?: readonly string[]
 }
 
 const SHOWN = new WeakMap<
@@ -314,6 +320,73 @@ export function shownThere(
 /** How many agents of a machine are hidden here: what its menu offers to show again. */
 export function hiddenThere(state: AppState, machine: string): number {
   return state.there[machine]?.hidden?.length ?? 0
+}
+
+/** How many projects of a machine are hidden here: what its menu offers to show again. */
+export function hiddenProjectsThere(state: AppState, machine: string): number {
+  return state.there[machine]?.projects?.length ?? 0
+}
+
+const LEFT = new WeakMap<Machines, { there: AppState['there']; machines: Machines }>()
+
+/**
+ * The machines less the projects hidden here (`ThereView.projects`): what the
+ * top row, the side and a server's menu draw. The same object for the same
+ * machines and views, and the machines themselves where nothing is hidden,
+ * because the drawing is kept from frame to frame by identity.
+ */
+export function withoutHidden(machines: Machines, there: AppState['there']): Machines {
+  const was = LEFT.get(machines)
+  if (was !== undefined && was.there === there) return was.machines
+  const hides = machines.remotes.some((one) => (there[one.name]?.projects?.length ?? 0) > 0)
+  const left: Machines = !hides
+    ? machines
+    : {
+        ...machines,
+        remotes: machines.remotes.map((machine) => {
+          const hidden = new Set(there[machine.name]?.projects ?? [])
+          return hidden.size === 0
+            ? machine
+            : { ...machine, projects: machine.projects.filter((one) => !hidden.has(one.name)) }
+        }),
+      }
+  LEFT.set(machines, { there, machines: left })
+  return left
+}
+
+/**
+ * A project there put out of this window; the server is asked nothing. Where
+ * you were standing in it, you are back in the project here you came from.
+ */
+export function hideProjectThere(state: AppState, machine: string, project: string): AppState {
+  const hidden = viewing(state, machine, (view) =>
+    (view.projects ?? []).includes(project)
+      ? view
+      : { ...view, projects: [...(view.projects ?? []), project] },
+  )
+  const there = state.elsewhere
+  return there?.machine === machine && there.project === project ? backHere(hidden) : hidden
+}
+
+/** Back in the project here you came from, standing where you were in it. */
+function backHere(state: AppState): AppState {
+  return state.project === null
+    ? { ...state, elsewhere: null, chose: true }
+    : selectProject(state, state.project)
+}
+
+/** Every project of a machine hidden here, drawn again. */
+export function unhideProjectsThere(state: AppState, machine: string): AppState {
+  return viewing(state, machine, ({ projects: _projects, ...view }) => view)
+}
+
+/**
+ * A machine forgotten here (`tade server unlink`): how it was seen goes with
+ * it, and where you were standing on it, you are back here.
+ */
+export function forgetThere(state: AppState, machine: string): AppState {
+  const gone = viewing(state, machine, () => ({}))
+  return state.elsewhere?.machine === machine ? backHere(gone) : gone
 }
 
 /** One machine's view with a change made, the rest of the machines' views as they were. */

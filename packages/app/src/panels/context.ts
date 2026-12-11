@@ -44,6 +44,7 @@ import {
   confirm,
   confirmRemove,
   find,
+  forgetServer,
   keysSheet,
   prompt,
   quit,
@@ -296,6 +297,8 @@ export function drawPanel(panel: Panel, ctx: PanelContext): PanelDrawing {
       return { panel: branches(panel, ctx), popups: [] }
     case 'confirm':
       return { panel: confirm(panel, ctx), popups: [] }
+    case 'forget-server':
+      return { panel: forgetServer(panel, ctx), popups: [] }
     case 'find':
       return { panel: find(panel, ctx), popups: [] }
     case 'keys':

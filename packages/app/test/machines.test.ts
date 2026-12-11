@@ -3,8 +3,11 @@ import { whereYouAre } from '../src/inbox.ts'
 import {
   ageThere,
   elsewhereOf,
+  forgetThere,
   goElsewhere,
+  hiddenProjectsThere,
   hiddenThere,
+  hideProjectThere,
   hideThere,
   listedThere,
   type Machine,
@@ -13,7 +16,9 @@ import {
   type RemoteProject,
   shownThere,
   toggleClosedThere,
+  unhideProjectsThere,
   unhideThere,
+  withoutHidden,
 } from '../src/machines.ts'
 import { focusTask, initialState, selectProject, withProjects, withTasks } from '../src/model.ts'
 import { remoteStanding } from '../src/view/standing.ts'
@@ -184,5 +189,55 @@ describe('what of a server this window lists', () => {
     expect(closed.there).toEqual({ tade: { hidden: ['t1'] }, lab: { closed: true } })
     expect(toggleClosedThere(closed, 'lab').there).toEqual({ tade: { hidden: ['t1'] } })
     expect(unhideThere(closed, 'tade').there).toEqual({ lab: { closed: true } })
+  })
+})
+
+describe('a server’s project hidden here, and a server forgotten here', () => {
+  const project = (name: string): RemoteProject => ({
+    name,
+    title: null,
+    agents: [],
+    more: 0,
+    rev: null,
+    can: [],
+    cannot: [],
+  })
+  const machines = {
+    here: 'this Mac',
+    remotes: [
+      server({ name: 'tade', projects: [project('tade'), project('hello')] }),
+      server({ name: 'lab', projects: [project('hello')] }),
+    ],
+  }
+
+  it('leaves a hidden project out of what is drawn, and only on its own server', () => {
+    const state = hideProjectThere(withProjects(initialState(), ['checkout']), 'tade', 'hello')
+    expect(state.there).toEqual({ tade: { projects: ['hello'] } })
+    expect(hiddenProjectsThere(state, 'tade')).toBe(1)
+    const left = withoutHidden(machines, state.there)
+    expect(left.remotes.map((one) => one.projects.map((p) => p.name))).toEqual([
+      ['tade'],
+      ['hello'],
+    ])
+    // The same object for the same inputs, and the machines themselves where nothing is hidden.
+    expect(withoutHidden(machines, state.there)).toBe(left)
+    expect(withoutHidden(machines, {})).toBe(machines)
+    expect(unhideProjectsThere(state, 'tade').there).toEqual({})
+  })
+
+  it('takes you back here when the project you stand in is hidden, or its server forgotten', () => {
+    const standing = goElsewhere(withProjects(initialState(), ['checkout']), {
+      machine: 'tade',
+      project: 'hello',
+    })
+    const hidden = hideProjectThere(standing, 'tade', 'hello')
+    expect(hidden.elsewhere).toBeNull()
+    expect(hidden.project).toBe('checkout')
+    const viewed = toggleClosedThere(standing, 'tade')
+    const forgotten = forgetThere(viewed, 'tade')
+    expect(forgotten.elsewhere).toBeNull()
+    expect(forgotten.there).toEqual({})
+    // Another server's project is left where it was.
+    expect(forgetThere(standing, 'lab').elsewhere).toEqual(standing.elsewhere)
   })
 })

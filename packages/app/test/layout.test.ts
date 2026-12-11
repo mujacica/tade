@@ -84,12 +84,15 @@ describe('asRemembered', () => {
       asRemembered({
         focused: null,
         there: {
-          tade: { closed: true, hidden: ['tade/old', 4] },
+          tade: { closed: true, hidden: ['tade/old', 4], projects: ['hello', 7] },
           lab: { closed: 'yes', hidden: 'tade/x' },
           mini: [],
         },
       }),
-    ).toEqual({ focused: null, there: { tade: { closed: true, hidden: ['tade/old'] } } })
+    ).toEqual({
+      focused: null,
+      there: { tade: { closed: true, hidden: ['tade/old'], projects: ['hello'] } },
+    })
     expect(asRemembered({ focused: null, there: 'all' })).toEqual({ focused: null })
   })
 

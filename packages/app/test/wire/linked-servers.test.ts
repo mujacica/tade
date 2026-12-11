@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { recordForgotten } from '@tade/workbench/servers-forgotten'
 import { describe, expect, it } from 'vitest'
 import type { ServerActed, ServerHeld, ServerSource, ServerTerminal } from '../../src/servers.ts'
 import { type FakeTerminal, pressRow, screenOf, until, windowUnderTest } from './harness.ts'
@@ -191,6 +192,97 @@ describe('a linked server in the project list', () => {
     const show = wired.find('Show 1 hidden here')
     wired.click(show.col + 1, show.row)
     await until(said('the row back'), () => /refund(?!s)/.test(wired.sidebar()))
+  })
+
+  it('hides a project there from this window only, remembers it, and its server’s menu shows it again', async () => {
+    const servers = source([NEXT])
+    await wired.start({ linkedServers: servers })
+    // Wide enough that the server's projects are tabs of their own.
+    terminal.resize(200, 40)
+    await until(said('its project as a tab'), () => /next.*shop/.test(top()), 20_000)
+    const tab = top().lastIndexOf('shop')
+    terminal.press(`\x1b[<2;${tab + 2};1M`)
+    terminal.press(`\x1b[<2;${tab + 2};1m`)
+    await until(said('its tab’s menu'), () => rows().some((row) => row.includes('Hide here')))
+    expect(rows().some((row) => row.includes('next keeps it'))).toBe(true)
+    // The desk is linked to; closing it is the server's to do.
+    expect(rows().some((row) => row.includes('Open on next’s desk'))).toBe(true)
+    const hide = wired.find('Hide here')
+    wired.click(hide.col + 1, hide.row)
+    await until(said('the tab gone'), () => !top().includes('shop'))
+    expect(servers.asked).toEqual([])
+    await until(said('the view written down'), async () => {
+      const file = await readFile(join(wired.home, 'window.json'), 'utf8').catch(() => '{}')
+      return JSON.stringify(JSON.parse(file).there ?? {}) === '{"next":{"projects":["shop"]}}'
+    })
+
+    wired.click(top().indexOf('next') + 1, 0)
+    await until(said('the way back'), () =>
+      rows().some((row) => row.includes('Show 1 hidden project')),
+    )
+    const show = wired.find('Show 1 hidden project')
+    wired.click(show.col + 1, show.row)
+    await until(said('the tab back'), () => /next.*shop/.test(top()))
+  })
+
+  it('forgets a server from its name’s menu, asked first, and writes it down', async () => {
+    const servers = source([NEXT])
+    await wired.start({ linkedServers: servers })
+    await until(said('the server along the top'), () => top().includes('next'), 20_000)
+    wired.click(top().indexOf('next') + 1, 0)
+    await until(said('its menu'), () => rows().some((row) => row.includes('Forget this server')))
+    const item = wired.find('Forget this server')
+    wired.click(item.col + 1, item.row)
+    await until(said('the question'), () => rows().some((row) => row.includes('Forget next?')))
+    expect(rows().some((row) => row.includes('Nothing on next is deleted'))).toBe(true)
+    // Keep is where the keyboard starts: enter loses nothing.
+    terminal.press('\r')
+    await until(
+      said('the question gone'),
+      () => !rows().some((row) => row.includes('Forget next?')),
+    )
+    expect(servers.forgot).toEqual([])
+
+    wired.click(top().indexOf('next') + 1, 0)
+    await until(said('its menu'), () => rows().some((row) => row.includes('Forget this server')))
+    const again = wired.find('Forget this server')
+    wired.click(again.col + 1, again.row)
+    await until(said('the question'), () => rows().some((row) => row.includes('Forget next?')))
+    const forget = wired.find('Forget')
+    const button = rows()[forget.row]!.lastIndexOf('Forget')
+    wired.click(button + 1, forget.row)
+    await until(said('it forgotten'), () => servers.forgot.length === 1)
+    expect(servers.forgot).toEqual(['next'])
+    await until(said('its name gone from the top'), () => !top().includes('next'))
+    await until(said('what came of it'), () =>
+      rows().some((row) => row.includes('Forgot next on this machine: it let this machine go')),
+    )
+    await until(said('the journal told'), async () => {
+      const journal = await readFile(join(wired.home, 'events.jsonl'), 'utf8').catch(() => '')
+      return /"type":"server_unlinked".*"server":"next".*"by":"window","letGo":"left"/.test(journal)
+    })
+  })
+
+  it('drops a server a terminal forgot while it held the journal, and writes that down', async () => {
+    const servers = source([NEXT])
+    await wired.start({ linkedServers: servers })
+    await until(said('the server along the top'), () => top().includes('next'), 20_000)
+    const written = await recordForgotten(wired.home, {
+      server: 'next',
+      url: 'https://next.example',
+      device: 'd_1',
+      by: 'cli',
+      letGo: 'unsure',
+      why: 'it did not answer in 8 s',
+      at: Date.UTC(2026, 11, 11, 17),
+    })
+    expect(written).toBe('spool')
+    await until(said('its name gone from the top'), () => !top().includes('next'), 20_000)
+    await until(said('the journal told'), async () => {
+      const journal = await readFile(join(wired.home, 'events.jsonl'), 'utf8').catch(() => '')
+      return /"type":"server_unlinked".*"server":"next".*"by":"cli"/.test(journal)
+    })
+    expect(servers.forgot).toEqual([])
   })
 
   /** Right-click a row down the side: its menu, as a right-click on an agent here opens it. */

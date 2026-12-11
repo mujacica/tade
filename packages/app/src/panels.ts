@@ -60,6 +60,7 @@ import {
   confirmClick,
   confirmKey,
   type FindPanel,
+  type ForgetServerPanel,
   findClick,
   findKey,
   type KeysPanel,
@@ -113,6 +114,7 @@ export type Panel =
   | PromptPanel
   | BranchPanel
   | ConfirmPanel
+  | ForgetServerPanel
   | FindPanel
   | KeysPanel
   | QuitPanel
@@ -267,6 +269,7 @@ export function panelKey(
   if (panel.kind === 'confirm') return confirmKey(panel, key)
   if (panel.kind === 'confirm-remove') return confirmKey(panel, key)
   if (panel.kind === 'close-done') return confirmKey(panel, key)
+  if (panel.kind === 'forget-server') return confirmKey(panel, key)
   return diffKey(panel, key, data, inputs)
 }
 
@@ -323,7 +326,12 @@ export function panelClick(panel: Panel, control: string, inputs: PanelInputs = 
   if (panel.kind === 'find') return findClick(panel, control, inputs.found ?? 0)
   if (panel.kind === 'prompt') return promptClick(panel, control)
   if (panel.kind === 'branch') return branchClick(panel, control, inputs.branches ?? [])
-  if (panel.kind === 'confirm-remove' || panel.kind === 'confirm' || panel.kind === 'close-done')
+  if (
+    panel.kind === 'confirm-remove' ||
+    panel.kind === 'confirm' ||
+    panel.kind === 'close-done' ||
+    panel.kind === 'forget-server'
+  )
     return confirmClick(panel, control)
   return diffClick(panel, control, inputs)
 }

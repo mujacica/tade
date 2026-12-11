@@ -13,6 +13,7 @@ import {
   type ConfirmPanel,
   type ConfirmRemovePanel,
   type FindPanel,
+  type ForgetServerPanel,
   type KeysPanel,
   noteFacts,
   type PromptPanel,
@@ -469,6 +470,43 @@ export function confirm(panel: ConfirmPanel, ctx: PanelContext): Drawn {
       .build(),
   ]
   return box('Discard changes?', rows, width, skin, { corner: 'esc' })
+}
+
+/** Forgetting a linked server here, asked first: what goes, and what stays on the server. */
+export function forgetServer(panel: ForgetServerPanel, ctx: PanelContext): Drawn {
+  const { skin } = ctx
+  const { width } = panelSize(ctx, { max: 66 })
+  const inner = width - 2
+  const pointer = ctx.pointer.hover
+    ? ctx.pointer
+    : { ...ctx.pointer, hover: { kind: 'control' as const, id: panel.field } }
+  const row = () => new Row(inner, skin, pointer)
+  const name = printable(panel.server)
+  const said = (words: string, tone?: (text: string) => string) =>
+    wrapTo(words, inner - 2, 3).map((line) => row().space().text(line, tone).build())
+  const rows: { text: string; hits: Hit[] }[] = [
+    blank(inner),
+    ...said(`This machine stops reading ${name} and asks it to let this machine go.`),
+    ...said(
+      `Nothing on ${name} is deleted. Linking again takes its desk and your passkey.`,
+      skin.hint,
+    ),
+    ...saidRows(panel.error, inner, row, skin),
+    row()
+      .right((r) =>
+        r
+          .button('Keep it', { kind: 'control', id: 'keep' })
+          .space()
+          .button(
+            panel.busy ? 'Forgetting…' : 'Forget',
+            { kind: 'control', id: 'remove' },
+            panel.busy ? 'off' : 'danger',
+          )
+          .space(),
+      )
+      .build(),
+  ]
+  return box(`Forget ${name}?`, rows, width, skin, { corner: 'esc' })
 }
 
 export function confirmRemove(panel: ConfirmRemovePanel, ctx: PanelContext): Drawn {

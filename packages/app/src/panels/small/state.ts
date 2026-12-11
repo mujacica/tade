@@ -175,6 +175,26 @@ export interface ConfirmPanel {
 }
 
 /**
+ * Forgetting a linked Tade Server on this machine, asked first: linking it
+ * again takes a code and the person's passkey at its desk, so a stray press
+ * must not be what does it. Nothing on the server is deleted either way.
+ */
+export interface ForgetServerPanel {
+  kind: 'forget-server'
+  /** What this machine calls it. */
+  server: string
+  /** Keep is where the keyboard starts; the other button forgets it. */
+  field: 'keep' | 'remove'
+  busy: boolean
+  error: string | null
+}
+
+/** The question before a linked server is forgotten here. */
+export function forgetServerPanel(server: string): ForgetServerPanel {
+  return { kind: 'forget-server', server, field: 'keep', busy: false, error: null }
+}
+
+/**
  * What is known about a note besides its words: the headline it was given,
  * what it is about, who said it and when. When it was said and what it said
  * are together what names a note; nothing else about it is unique.
@@ -441,12 +461,14 @@ export function branchKey(
 }
 
 /** Whether what was asked for is being checked on another machine (`ConfirmRemovePanel.checking`). */
-function checking(panel: ConfirmRemovePanel | ConfirmPanel | CloseDonePanel): boolean {
+function checking(
+  panel: ConfirmRemovePanel | ConfirmPanel | CloseDonePanel | ForgetServerPanel,
+): boolean {
   return panel.kind === 'confirm-remove' && panel.checking != null
 }
 
 export function confirmKey(
-  panel: ConfirmRemovePanel | ConfirmPanel | CloseDonePanel,
+  panel: ConfirmRemovePanel | ConfirmPanel | CloseDonePanel | ForgetServerPanel,
   key: string | undefined,
 ): PanelOutcome {
   // Being checked on another machine may take a minute, which nobody is held to.
@@ -548,7 +570,7 @@ export function branchClick(
 
 /** The three panels that ask before doing something: keep it, or go ahead. */
 export function confirmClick(
-  panel: ConfirmPanel | ConfirmRemovePanel | CloseDonePanel,
+  panel: ConfirmPanel | ConfirmRemovePanel | CloseDonePanel | ForgetServerPanel,
   control: string,
 ): PanelOutcome {
   if (control === 'keep') return close
