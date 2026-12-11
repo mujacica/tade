@@ -15,6 +15,6 @@
   },
   "devDependencies": {
     "@tade/web": "workspace:*",
-    "@types/ws": "^8.18.1"
+    "@types/ws": "^8.18.2"
   }
 }
