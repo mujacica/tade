@@ -19,7 +19,9 @@ import {
 // as the window's page groups them, and changed only through the held Tade's
 // one write with the owner's passkey pressed for exactly that path and value.
 // Against a real server's desk routes and a software authenticator; the held
-// Tade's Settings is stood in for by the same core calls its write makes.
+// Tade's Settings is stood in for by the same core calls its write makes. The
+// real one, `heart.settings` behind `holdSettings`, is held to it in
+// `packages/cli/test/server-settings.test.ts`.
 
 const open: Array<{ close(): Promise<unknown> }> = []
 afterEach(async () => {
