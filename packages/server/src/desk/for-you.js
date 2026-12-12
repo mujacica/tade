@@ -25,7 +25,7 @@ export const FOR_YOU = [
 ]
 
 /** The views the address may name; anything else is For you. */
-export const VIEWS = ['you', 'projects', 'project', 'talk', 'tasks', 'devices', 'setup']
+export const VIEWS = ['you', 'projects', 'project', 'talk', 'tasks', 'devices', 'settings', 'setup']
 
 /** Where the page is, out of its address: the view, the projects it is filtered to, the project open. */
 export function placeFrom(search) {

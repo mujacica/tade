@@ -55,6 +55,7 @@ import { Looks } from './looks.ts'
 import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
 import { Proving } from './proving.ts'
+import type { HeldSettings } from './settings.ts'
 import { localNode, SignIns } from './sign-in.ts'
 import { listen, type Queued } from './socket.ts'
 import { type Review, SURFACE_TYPES, Surfaces, TURN_SURFACE_TYPES } from './surfaces.ts'
@@ -203,6 +204,7 @@ export class Server {
    * How each user's own Tade changes their queued work (`holdQueue`), for the
    * owner's `tade queue` on this machine, asked over the socket.
    */
+  private readonly settingsHeld = new Map<string, HeldSettings>()
   private readonly queuesHeld = new Map<string, (ask: Queued) => Promise<Record<string, unknown>>>()
   /** The port devices reach it on, once it listens. */
   port: number | null = null
@@ -672,6 +674,8 @@ export class Server {
         mode: () => this.identity.mode,
         append: (input) => this.append(input),
       },
+      // The server's own settings, where its user's Tade runs: the window's rows and one write.
+      settings: (user) => this.settingsHeld.get(user) ?? null,
       // What somebody nobody linked asked, put to the owner here as well as in their DM.
       proposals: {
         waiting: (user) => this.surfaces.waiting(user),
@@ -718,6 +722,17 @@ export class Server {
     return () => {
       if (this.tasksHeld.get(user) === tasks) this.tasksHeld.delete(user)
       unheld()
+    }
+  }
+
+  /**
+   * A user's own Tade answers the desk's Settings (`settings.ts`): its own
+   * page's rows, and the one write they go through. Answers the way to let go.
+   */
+  holdSettings(user: string, settings: HeldSettings): () => void {
+    this.settingsHeld.set(user, settings)
+    return () => {
+      if (this.settingsHeld.get(user) === settings) this.settingsHeld.delete(user)
     }
   }
 

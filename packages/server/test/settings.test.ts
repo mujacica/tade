@@ -1,0 +1,246 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { loadConfig, parseSetting, settingsOf, writeSetting } from '@tade/core'
+import { makeDeviceKey } from '@tade/protocol/keys'
+import { afterEach, describe, expect, it } from 'vitest'
+import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { SoftAuthenticator } from '../../web/test/authenticator.ts'
+import { choiceSaid, choicesOf, nowSaid, settingsFound } from '../src/desk/settings-view.js'
+import { Server } from '../src/server.ts'
+import {
+  type DeskGroup,
+  type DeskSetting,
+  deskGroups,
+  NOT_HELD,
+  settingAct,
+} from '../src/settings.ts'
+
+// A Tade Server's own settings on its desk: read by a signed-in desk, grouped
+// as the window's page groups them, and changed only through the held Tade's
+// one write with the owner's passkey pressed for exactly that path and value.
+// Against a real server's desk routes and a software authenticator; the held
+// Tade's Settings is stood in for by the same core calls its write makes.
+
+const open: Array<{ close(): Promise<unknown> }> = []
+afterEach(async () => {
+  for (const one of open.splice(0).reverse()) await one.close()
+})
+
+// biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field as the test reads it
+type Answer = { status: number; json: any }
+
+async function deskOf() {
+  const home = tmp('tade-desk-settings-')
+  const configPath = join(home, 'config.yaml')
+  writeFileSync(configPath, 'boxes:\n  allow:\n    - github.com:443\n')
+  const s = await Server.open({
+    home,
+    socket: false,
+    journal: { batch: { events: 64, ms: 1 } },
+    link: { port: 0 },
+  })
+  open.push(s)
+  const url = `http://127.0.0.1:${s.port}`
+  const passkey = new SoftAuthenticator(-7)
+  const post = async (path: string, body: unknown, token?: string): Promise<Answer> => {
+    const response = await fetch(new URL(path, url), {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+    })
+    return { status: response.status, json: await response.json().catch(() => null) }
+  }
+  // biome-ignore lint/suspicious/noExplicitAny: the options a challenge came with
+  const ceremony = (options: any) => ({
+    challenge: options.challenge as string,
+    origin: url,
+    rpId: (options.rp?.id ?? options.rpId) as string,
+  })
+  // biome-ignore lint/suspicious/noExplicitAny: the options a challenge came with
+  const press = (options: any) => {
+    passkey.counter++
+    return passkey.prove({ ...ceremony(options), counter: passkey.counter })
+  }
+  const setup = /#k=(.+)$/.exec(readFileSync(join(home, 'setup-url'), 'utf8').trim())![1]
+  const create = await post('/v1/owner/passkey/options', { setup })
+  await post('/v1/owner/passkey', {
+    setup,
+    ceremony: create.json.ceremony,
+    credential: passkey.make(ceremony(create.json.options)),
+  })
+  const asked = await post('/v1/desk/passkey/options', {})
+  const signed = await post('/v1/desk/passkey', {
+    ceremony: asked.json.ceremony,
+    assertion: press(asked.json.options),
+    key: makeDeviceKey().publicKey,
+    label: 'a browser',
+  })
+  expect(signed.status).toBe(201)
+  const token = signed.json.token as string
+  const read = async (as: string | null = token): Promise<Answer> => {
+    const response = await fetch(`${url}/v1/settings`, {
+      headers: as ? { authorization: `Bearer ${as}` } : {},
+    })
+    return { status: response.status, json: await response.json() }
+  }
+  /** One change: the challenge for `value`, pressed, then the write carrying `sent`. */
+  const change = async (path: string, value: string, sent = value) => {
+    const challenge = await post('/v1/settings/challenge', { path, value }, token)
+    if (challenge.status !== 200) return challenge
+    return post(
+      '/v1/settings',
+      {
+        path,
+        value: sent,
+        ceremony: challenge.json.ceremony,
+        assertion: press(challenge.json.options),
+      },
+      token,
+    )
+  }
+  // The held Tade's Settings, stood in for by the calls its `write` makes.
+  const written: Array<{ path: string; value: string; by: string }> = []
+  const first = await loadConfig(configPath)
+  if (!first.ok) throw new Error('the test’s config would not load')
+  let rows = settingsOf(first.config)
+  const hold = () =>
+    s.holdSettings('u_1', {
+      rows: () => rows,
+      write: async (path, value, by) => {
+        const row = rows.flatMap((group) => group.settings).find((one) => one.path === path)!
+        const typed = parseSetting(row, value)
+        if (value !== '' && typed === undefined) throw new Error(`${path} needs a usable value.`)
+        writeSetting(configPath, path, typed)
+        const loaded = await loadConfig(configPath)
+        if (!loaded.ok) throw new Error(loaded.issues[0]!.message)
+        rows = settingsOf(loaded.config)
+        written.push({ path, value, by })
+        return 'Saved. It applies now.'
+      },
+    })
+  const allow = (answer: Answer) =>
+    (answer.json.groups as DeskGroup[])
+      .flatMap((group) => group.settings)
+      .find((one) => one.path === 'boxes.allow')
+  return { configPath, read, change, hold, written, allow, post, token }
+}
+
+describe('a Tade Server’s settings on its desk', () => {
+  it('reads the file while its own Tade is not running, and changes nothing', async () => {
+    const { read, change, allow } = await deskOf()
+    expect((await read(null)).status).toBe(401)
+    const now = await read()
+    expect(now.status).toBe(200)
+    expect(now.json.held).toBe(false)
+    expect(now.json.problem).toBe(NOT_HELD)
+    // What was set by hand on the server is what the page shows, with its note.
+    expect(allow(now)).toMatchObject({ value: 'github.com:443', live: true, secret: false })
+    expect(allow(now)!.means).toContain('one already running keeps its own until it is restarted')
+    expect(await change('boxes.allow', 'github.com:443 registry.npmjs.org:443')).toMatchObject({
+      status: 409,
+      json: { why: NOT_HELD },
+    })
+  })
+
+  it('writes through the held Tade with the passkey pressed for exactly that path and value', async () => {
+    const { configPath, read, change, hold, written, allow, post, token } = await deskOf()
+    hold()
+    expect((await read()).json).toMatchObject({ held: true, problem: null })
+    // No row of the page is no setting the desk writes, and no passkey is asked for it.
+    expect(
+      await post('/v1/settings/challenge', { path: 'mcp.servers.x.command', value: 'sh' }, token),
+    ).toMatchObject({ status: 404 })
+    // A press for one value writes no other.
+    expect(
+      await change('boxes.allow', 'github.com:443', 'github.com:443 evil.example.com:443'),
+    ).toMatchObject({ status: 403 })
+    expect(written).toEqual([])
+
+    const done = await change('boxes.allow', 'github.com:443 registry.npmjs.org:443')
+    expect(done).toEqual({
+      status: 200,
+      json: { path: 'boxes.allow', told: 'Saved. It applies now.' },
+    })
+    expect(written).toEqual([
+      { path: 'boxes.allow', value: 'github.com:443 registry.npmjs.org:443', by: 'desk' },
+    ])
+    const after = await loadConfig(configPath)
+    expect(after.ok && after.config.boxes.allow).toEqual([
+      'github.com:443',
+      'registry.npmjs.org:443',
+    ])
+    expect(allow(await read())!.value).toBe('github.com:443 registry.npmjs.org:443')
+    // What the one write refuses is said in its words.
+    const refused = await change('boxes.allow', 'https://github.com')
+    expect(refused.status).toBe(422)
+  })
+
+  it('sends whether a credential is set, never its value', () => {
+    const row = {
+      path: 'extensions.sentry.token',
+      title: 'Sentry token',
+      means: 'reads issues',
+      value: 'sntrys_secret',
+      fallback: 'in use — $SENTRY_TOKEN',
+      type: { kind: 'text' as const, placeholder: '' },
+      live: true,
+    }
+    const [group] = deskGroups([{ id: 'credentials', title: 'Keys', about: '', settings: [row] }])
+    expect(group!.settings[0]).toMatchObject({ value: '', fallback: '', secret: true, set: true })
+    expect(JSON.stringify(group)).not.toContain('sntrys_secret')
+    expect(settingAct('boxes.allow', 'a')).not.toBe(settingAct('boxes.allow', 'b'))
+  })
+})
+
+describe('the desk’s Settings page, sorted', () => {
+  const row = (over: Partial<DeskSetting>): DeskSetting => ({
+    path: 'boxes.allow',
+    title: 'What a server’s boxes may reach',
+    means: 'host:port tunnels',
+    value: '',
+    fallback: 'none',
+    type: { kind: 'text', placeholder: 'github.com:443' },
+    live: true,
+    keywords: ['egress'],
+    scope: null,
+    secret: false,
+    set: false,
+    ...over,
+  })
+  const groups: DeskGroup[] = [
+    { id: 'agents', title: 'Agents', about: '', keywords: [], settings: [row({})] },
+    {
+      id: 'look',
+      title: 'Look',
+      about: '',
+      keywords: [],
+      settings: [row({ path: 'theme', title: 'Theme', means: 'colours', keywords: [] })],
+    },
+  ]
+
+  it('finds a row by every word asked, across its title, meaning, path and keywords', () => {
+    expect(settingsFound(groups, '')).toBe(groups)
+    expect(settingsFound(groups, 'egress').map((one) => one.id)).toEqual(['agents'])
+    expect(settingsFound(groups, 'boxes tunnels')[0]!.settings).toHaveLength(1)
+    expect(settingsFound(groups, 'boxes colours')).toEqual([])
+  })
+
+  it('says what a row is now, and offers unset first among its choices', () => {
+    expect(nowSaid(row({}))).toBe('not set — none')
+    expect(nowSaid(row({ value: 'github.com:443' }))).toBe('github.com:443')
+    expect(nowSaid(row({ secret: true, set: true }))).toBe('set')
+    const flag = row({ type: { kind: 'flag' }, fallback: 'false' })
+    expect(choicesOf(flag)).toEqual(['', 'true', 'false'])
+    expect(choiceSaid(flag, '')).toBe('unset (false)')
+    expect(choiceSaid(flag, 'true')).toBe('on')
+    expect(choicesOf(row({ type: { kind: 'choice', options: ['a', 'b'] } }))).toEqual([
+      '',
+      'a',
+      'b',
+    ])
+    expect(choicesOf(row({}))).toBeNull()
+  })
+})

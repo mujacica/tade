@@ -18,6 +18,7 @@ import { LinkClient, newKey } from '/desk/client.js'
 import { placeFrom } from '/desk/for-you.js'
 import { forYouScreens, searchOf } from '/desk/for-you-view.js'
 import { answerOf, creationIn, refusedBy, requestIn, textOf } from '/desk/passkey.js'
+import { settingsScreen } from '/desk/settings-view.js'
 import { setupScreens } from '/desk/setup-view.js'
 
 const main = document.getElementById('main')
@@ -616,6 +617,34 @@ async function deskPage(start = 'talk', task = null, returned = null) {
   })
   if (returned !== null) setup.returned(returned)
 
+  // --- Settings (`settings-view.js`): the server's own config, each change with the passkey ---
+
+  const settings = settingsScreen({
+    h,
+    read: async () => {
+      const token = await sessionOf(me)
+      if (!token) throw new Error('not signed in')
+      const got = await fetch('/v1/settings', { headers: { authorization: `Bearer ${token}` } })
+      // An answer that is not JSON throws, and the screen says it.
+      const json = await got.json()
+      if (!got.ok) throw new Error(json?.why ?? `the server answered ${got.status}`)
+      return json
+    },
+    write: async (path, value) => {
+      const token = await sessionOf(me)
+      if (!token) throw new Error('not signed in')
+      const proved = await proveFor('/v1/settings/challenge', { path, value }, token)
+      const done = await post(
+        '/v1/settings',
+        { path, value, ceremony: proved.ceremony, assertion: proved.assertion },
+        token,
+      )
+      if (done.status !== 200)
+        throw new Error(done.json?.why ?? `the server answered ${done.status}`)
+      return done.json.told
+    },
+  })
+
   const deviceTable = h('tbody')
   const deviceSaid = h('p', { class: 'said' })
   const deviceView = h(
@@ -819,7 +848,9 @@ async function deskPage(start = 'talk', task = null, returned = null) {
             ? taskView
             : view === 'setup'
               ? setup.open()
-              : deviceView),
+              : view === 'settings'
+                ? settings.open()
+                : deviceView),
     )
     if (view === 'devices') void drawDevices()
     if (view === 'tasks') drawTasks()

@@ -1,0 +1,128 @@
+import { createHash } from 'node:crypto'
+import { join } from 'node:path'
+import { type Setting, type SettingGroup, settingsOf } from '@tade/core'
+import { loadConfig } from '@tade/core/config-file'
+import { isCredential } from '@tade/web/configuring'
+
+// A Tade Server's own settings, on its desk (asked for on 12 Dec, when a
+// server's `boxes.allow` could be changed only by editing `config.yaml` over
+// SSH): the person's own page, behind their passkey, and **the window's one
+// write path** — the rows are the held Tade's own Settings page's
+// (`Settings.rows`, over `settingsOf`) and a change is its `Settings.write`
+// (`parseSetting`, `writeSetting`, read back, used, and `config_changed`), so a
+// setting changed here is changed exactly as one changed at a window is.
+//
+// - **It is the person's UI, not the orchestrator's arm**: `settingReach` is not
+//   asked, as the window's own page does not ask it. What stands instead is the
+//   desk's session and a passkey pressed for exactly that path and value
+//   (`settingAct`), so a session copied off a browser reads and cannot write.
+// - **A credential is never sent**: its row says whether one is set
+//   (`isCredential`, as the away view and the orchestrator's tools ask), and a
+//   new one may be written; what is there is never read back.
+// - **Nothing is written while the server's own Tade is not running**: the page
+//   is read off the file (`settingsOf`) and says so, since the one write path
+//   is that Tade's, and a second one here would be two.
+
+/** The held Tade's Settings, as the desk reads and writes it (`server.holdSettings`). */
+export interface HeldSettings {
+  /** The rows its own Settings page draws, grouped as it groups them. */
+  rows(): SettingGroup[]
+  /** The one write: what applying it means, in words, or a throw saying why not. */
+  write(path: string, value: string, by: string): Promise<string>
+}
+
+/** One row as the desk is sent it: a credential's value never, only whether there is one. */
+export interface DeskSetting {
+  path: string
+  title: string
+  means: string
+  value: string
+  fallback: string
+  type: Setting['type']
+  live: boolean
+  keywords: readonly string[]
+  scope: string | null
+  /** A credential: its value is not sent, and `set` says whether there is one. */
+  secret: boolean
+  set: boolean
+}
+
+export interface DeskGroup {
+  id: string
+  title: string
+  about: string
+  keywords: readonly string[]
+  settings: DeskSetting[]
+}
+
+export interface DeskSettings {
+  /** Whether the server's own Tade is running, which is where a change is written. */
+  held: boolean
+  groups: DeskGroup[]
+  /** Why there are no rows: a config that would not load. */
+  problem: string | null
+}
+
+/** What is said where nothing can be written, because the one write path is not running. */
+export const NOT_HELD =
+  'your Tade on the server is not running, so its settings are read off config.yaml and nothing can be changed until it is'
+
+/**
+ * The act a setting's passkey is pressed for: the path, and a digest of the
+ * value, so a press for one value writes no other.
+ */
+export function settingAct(path: string, value: string): string {
+  return `setting ${path} ${createHash('sha256').update(value).digest('hex').slice(0, 32)}`
+}
+
+/** The groups as the desk is sent them. */
+export function deskGroups(groups: readonly SettingGroup[]): DeskGroup[] {
+  return groups.map((group) => ({
+    id: group.id,
+    title: group.title,
+    about: group.about,
+    keywords: group.keywords ?? [],
+    settings: group.settings.map((one) => {
+      const secret = isCredential(group, one)
+      return {
+        path: one.path,
+        title: one.title,
+        means: one.means,
+        value: secret ? '' : one.value,
+        fallback: secret ? '' : one.fallback,
+        type: one.type,
+        live: one.live,
+        keywords: one.keywords ?? [],
+        scope: one.scope ?? null,
+        secret,
+        set: secret && one.value !== '',
+      }
+    }),
+  }))
+}
+
+/** The rows a server's settings are read from: its held Tade's, or the file's where none runs. */
+export async function settingsHere(
+  home: string,
+  held: HeldSettings | null,
+): Promise<{ held: HeldSettings | null; groups: SettingGroup[]; problem: string | null }> {
+  if (held) return { held, groups: held.rows(), problem: null }
+  const loaded = await loadConfig(join(home, 'config.yaml'))
+  if (!loaded.ok)
+    return {
+      held: null,
+      groups: [],
+      problem: `config.yaml would not load: ${loaded.issues[0]?.message ?? 'it is not a config'}`,
+    }
+  return { held: null, groups: settingsOf(loaded.config), problem: null }
+}
+
+/** The row at `path` among `groups`, or null: nothing else is written from the desk. */
+export function rowAt(groups: readonly SettingGroup[], path: unknown): Setting | null {
+  if (typeof path !== 'string') return null
+  for (const group of groups) {
+    const found = group.settings.find((one) => one.path === path)
+    if (found) return found
+  }
+  return null
+}

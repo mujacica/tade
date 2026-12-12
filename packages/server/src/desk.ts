@@ -13,6 +13,15 @@ import { userDir } from './home.ts'
 import { OwnerLinks } from './owner-link.ts'
 import type { Proving } from './proving.ts'
 import { retired } from './retired.ts'
+import {
+  type DeskSettings,
+  deskGroups,
+  type HeldSettings,
+  NOT_HELD,
+  rowAt,
+  settingAct,
+  settingsHere,
+} from './settings.ts'
 import { Setup, type SetupOptions } from './setup.ts'
 import type { Waiting } from './surfaces.ts'
 
@@ -51,8 +60,14 @@ const DESK_DIR = join(dirname(fileURLToPath(import.meta.url)), 'desk')
 
 const require = createRequire(import.meta.url)
 
-/** The desk's modules beside `desk.js`: For you, Projects and a project's screen, and the guided Setup. */
-const DESK_MODULES = new Set(['for-you.js', 'for-you-view.js', 'setup-flow.js', 'setup-view.js'])
+/** The desk's modules beside `desk.js`: For you, Projects and a project's screen, Settings, and the guided Setup. */
+const DESK_MODULES = new Set([
+  'for-you.js',
+  'for-you-view.js',
+  'settings-view.js',
+  'setup-flow.js',
+  'setup-view.js',
+])
 
 /** The fonts `desk.html` names, and the only files under `/desk/fonts/`. */
 const DESK_FONTS = new Set([
@@ -95,6 +110,12 @@ export interface DeskOptions {
     'nodeHome' | 'forge' | 'fetch' | 'mode' | 'append' | 'signIns' | 'serves' | 'orchestrator'
   >
   /** The proposals waiting on the owner, and their answer from here (`Surfaces.waiting`, `answer`). */
+  /**
+   * A user's own Tade's Settings (`settings.ts`), where it is running: the
+   * window's rows and its one write. Read off the file, and written nowhere,
+   * where it is not.
+   */
+  settings?: (user: string) => HeldSettings | null
   proposals?: {
     waiting(user: string): Waiting[]
     answer(user: string, id: string, yes: boolean): Promise<string | null>
@@ -256,6 +277,7 @@ export class Desk {
     if (this.setup !== null && path.startsWith('/v1/setup')) return this.setup.route(req, res, url)
     if (method === 'GET') {
       if (path === '/v1/devices') return this.devices(req, res)
+      if (path === '/v1/settings') return this.settingsRead(req, res)
       return path === '/v1/proposals' ? this.waiting(req, res) : this.page(path, res)
     }
     if (method !== 'POST') return false
@@ -408,6 +430,9 @@ export class Desk {
       return true
     }
 
+    if (path === '/v1/settings/challenge' || path === '/v1/settings')
+      return this.settingsWrite(req, res, path === '/v1/settings/challenge')
+
     const revoke = /^\/v1\/devices\/([0-9a-f]{16})\/revoke(\/challenge)?$/.exec(path)
     if (revoke) {
       const signedIn = this.signedIn(req)
@@ -516,6 +541,59 @@ export class Desk {
       return true
     }
     return false
+  }
+
+  /** A signed-in desk's server settings, grouped as the window's page groups them. */
+  private async settingsRead(req: IncomingMessage, res: ServerResponse): Promise<true> {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    const here = await settingsHere(this.opts.home, this.opts.settings?.(user) ?? null)
+    send(res, 200, {
+      held: here.held !== null,
+      groups: deskGroups(here.groups),
+      problem: here.problem ?? (here.held === null ? NOT_HELD : null),
+    } satisfies DeskSettings)
+    return true
+  }
+
+  /**
+   * A setting changed from the desk: the passkey set for exactly that path and
+   * value (`challenge`), then the held Tade's one write with the press. A path
+   * that is no row of its page is refused before any passkey is asked for.
+   */
+  private async settingsWrite(
+    req: IncomingMessage,
+    res: ServerResponse,
+    challenge: boolean,
+  ): Promise<true> {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    const body = await bodyOf(req)
+    if (typeof body?.path !== 'string' || typeof body.value !== 'string')
+      return deny(res, 400, 'a setting is changed by its path and the value it is to have')
+    const held = this.opts.settings?.(user) ?? null
+    if (held === null) return deny(res, 409, NOT_HELD)
+    if (rowAt(held.rows(), body.path) === null)
+      return deny(res, 404, `${body.path} is no setting this server's page has`)
+    const act = settingAct(body.path, body.value)
+    if (challenge) {
+      const asked = this.challengeFor(act)
+      if (asked === null) return deny(res, 409, 'the owner has no passkey yet')
+      send(res, 200, asked)
+      return true
+    }
+    const why = await this.proved(body.ceremony, body.assertion, act)
+    if (why !== null) {
+      this.opts.noted?.({ type: 'web_denied', detail: { why: 'passkey', code: 'setting' } })
+      return deny(res, 403, 'not approved')
+    }
+    try {
+      const told = await held.write(body.path, body.value, 'desk')
+      send(res, 200, { path: body.path, told })
+    } catch (cause) {
+      deny(res, 422, cause instanceof Error ? cause.message : String(cause))
+    }
+    return true
   }
 
   /** The proposals waiting on a signed-in desk's user: none but the owner's. */

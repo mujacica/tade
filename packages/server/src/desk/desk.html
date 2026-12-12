@@ -323,6 +323,17 @@ ol.check .v { color: var(--dim); font-size: 13px; text-align: right; }
 .empty { margin-top: var(--s4); padding: var(--s5) 0; display: grid; gap: var(--s2); justify-items: start; }
 .empty .what { font-size: 16px; }
 .row .said:empty { display: none; }
+/* Settings: a group a line you open, each row its words, what it is now and one field. */
+.settings > input[type="search"] { width: 100%; margin: var(--s2) 0; }
+.settings details.group { margin-top: 0; border-top: 1px solid var(--line); padding: var(--s3) 0; }
+.settings details.group > summary { font-size: 15px; color: var(--ink); }
+.settings details.group > summary .n { color: var(--faint); font-size: 13px; }
+.settings details.group > p.muted { font-size: 14px; }
+.setting { border-top: 1px solid var(--line); }
+.setting .now { font-size: 14px; overflow-wrap: anywhere; }
+form.set { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s2); }
+form.set > input, form.set > select { flex: 1 1 260px; min-width: 0; }
+form.set > button { margin: 0; }
 
 /* A phone: the sidebar is a bar across the top, and the open conversation is under the list. */
 @media (max-width: 720px) {
@@ -373,6 +384,7 @@ ol.check .v { color: var(--dim); font-size: 13px; text-align: right; }
     <button type="button" data-view="talk">Conversations</button>
     <button type="button" data-view="tasks">Tasks</button>
     <button type="button" data-view="devices">Devices</button>
+    <button type="button" data-view="settings">Settings</button>
     <button type="button" data-view="setup">Setup</button>
   </nav>
   <span id="state" class="state"></span>

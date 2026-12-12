@@ -498,6 +498,13 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         return { state: row.state, reason: row.reason, finished: facts.finished.has(task) }
       },
     })
+    // Its Settings, for the desk's: the rows its own page draws and the one
+    // write they go through (`config_changed` included), so a setting changed
+    // there is changed as one changed at a window is.
+    const unsettled = server.holdSettings(user, {
+      rows: () => heart.settings.rows(),
+      write: (path, value, by) => heart.settings.write(path, value, by),
+    })
     // The tools its boxed agents call, run here as a host agent's are. A test
     // that scripts the boxes has no node to call them over.
     const unanswered = opts.agents
@@ -526,6 +533,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unrung()
         unreviewed()
         untasked()
+        unsettled()
         unqueued()
         unanswered()
       },
