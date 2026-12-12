@@ -1,5 +1,6 @@
 import type { EventInput } from '@tade/core'
 import { LEFTOVERS, reportLeftovers } from './leftovers.ts'
+import { READ_FOR_BOX, readForBox } from './read-for-box.ts'
 import { producedDetail } from './tasks.ts'
 import type { Workbench } from './workbench.ts'
 import type { ExtensionCall } from './workers.ts'
@@ -8,9 +9,11 @@ import type { ExtensionCall } from './workers.ts'
 // whichever extension's the name is. Tade's own are answered here and never
 // handed on, so no extension can be the one that answers `tade_document_ready`.
 //
-// Two so far: an agent handing over the document its task produces before it
-// has finished, and an agent reporting what it found and did not fix
-// (`tade_leftovers`, `leftovers.ts`), which `tade_done` sends here too.
+// Three so far: an agent handing over the document its task produces before it
+// has finished, an agent reporting what it found and did not fix
+// (`tade_leftovers`, `leftovers.ts`), which `tade_done` sends here too, and an
+// agent in a box reading the files of Tade's its box cannot see (`tade_read`,
+// `read-for-box.ts`).
 //
 // What the person asked for, in their words: an agent that writes a plan or an
 // analysis "informs the orchestrator and requests the user's intervention on
@@ -47,6 +50,8 @@ export async function answerAgentTool(
   call: ExtensionCall,
 ): Promise<string> {
   if (call.tool === DOCUMENT_READY) return documentReady(deps, call)
+  // Lent only to an agent in a box, which cannot see Tade's home (`read-for-box.ts`).
+  if (call.tool === READ_FOR_BOX) return readForBox(deps.home, call)
   if (call.tool === LEFTOVERS) {
     if (!deps.tasks) throw new Error('Tade cannot make work here, so it cannot take a report')
     return reportLeftovers(deps.tasks(), call)

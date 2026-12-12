@@ -149,6 +149,7 @@ import { makePlan, type PlanMade } from './plans.ts'
 import { preparedDetail, setupBefore, setupTold } from './prepare.ts'
 import { runningCheckout, runningVersion } from './programs.ts'
 import { changeQueued, type HeldHow, holdQueued, type QueueChangeRequest } from './queue-changes.ts'
+import { READ_FOR_BOX, READ_FOR_BOX_TOOL } from './read-for-box.ts'
 import { type LaneRecord, LaneRegistry, type SpawnRequest } from './registry.ts'
 import { settleRuns } from './run-files.ts'
 import { type KeptSchedule, type ScheduleScope, Schedules } from './schedules.ts'
@@ -2077,7 +2078,8 @@ export class Workbench {
         branch: `${TASK_BRANCH_PREFIX}${name}`,
       }),
     )
-    const tools = extras.tools ? await readFile(extras.tools, 'utf8') : null
+    // And the one tool that reads what its prompt names of this home, which its box cannot see.
+    const tools = withReadForBox(extras.tools ? await readFile(extras.tools, 'utf8') : null)
     const skills = await Promise.all((extras.skills ?? []).map((path) => carryPiece(path)))
     const extensions = await Promise.all((extras.extensions ?? []).map((path) => carryPiece(path)))
     const mcp: string[] = []
@@ -2353,6 +2355,8 @@ export class Workbench {
       notes: this.memory.recall(task),
       context: existsSync(context) ? context : null,
       documents: documentsFolder(this.home, project),
+      // Neither is in its box, which reads them through Tade (`read-for-box.ts`).
+      ...(inBox ? { readThrough: READ_FOR_BOX } : {}),
       workspace,
       commit: this.config.agents.commit,
       instructions: this.config.agents.instructions,
@@ -3460,6 +3464,16 @@ async function checkedOutAt(repo: string, branch: string): Promise<string | 'mai
     first = false
   }
   return null
+}
+
+/**
+ * A boxed agent's tool list (`ToolSpec[]` as JSON) with `tade_read` in it:
+ * the extensions' tools, and the one of Tade's own its harness does not ship.
+ */
+function withReadForBox(tools: string | null): string {
+  const listed: unknown = tools ? JSON.parse(tools) : []
+  if (!Array.isArray(listed)) throw new Error('the extensions’ tool list is not a list')
+  return JSON.stringify([...listed.filter((one) => one?.name !== READ_FOR_BOX), READ_FOR_BOX_TOOL])
 }
 
 function withTade(extras: WorkerExtras | undefined, told: string): WorkerExtras {

@@ -400,6 +400,28 @@ describe('composeAgentPrompt', () => {
       )
     }
   })
+
+  it('tells an agent in a box what it reads its context and documents with, and nobody else', () => {
+    // Its box sees nothing of Tade's home, so a path alone sent it to a file it
+    // could not open, and it stopped there.
+    const where = {
+      ...base,
+      context: '/srv/tade/projects/shop/tasks/refunds/context.md',
+      documents: '/srv/tade/projects/shop/documents',
+    }
+    const boxed = composeAgentPrompt({ ...where, readThrough: 'tade_read' })
+    expect(boxed).toContain('in /srv/tade/projects/shop/tasks/refunds/context.md')
+    expect(boxed).toContain("Your box cannot see Tade's home")
+    expect(boxed).toContain('with tade_read.')
+    expect(composeAgentPrompt({ ...where, documents: null, readThrough: 'tade_read' })).toContain(
+      'with tade_read.',
+    )
+    expect(composeAgentPrompt(where)).not.toContain('tade_read')
+    // With neither, there is nothing it would read with it.
+    expect(
+      composeAgentPrompt({ ...base, context: null, documents: null, readThrough: 'tade_read' }),
+    ).not.toContain('tade_read')
+  })
 })
 
 describe('what an agent is told to do with finished work', () => {

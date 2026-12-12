@@ -1,10 +1,12 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { documentsDir, taskDir } from '@tade/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
 import type { BoxedAgents, BoxedLine, BoxedStart, BoxedTold } from '../src/boxed.ts'
 import { EventLog } from '../src/events.ts'
+import { READ_FOR_BOX } from '../src/read-for-box.ts'
 import { Workbench } from '../src/workbench.ts'
 
 // A boxed agent's work comes out of its box (design §6.2): its task's branch
@@ -213,6 +215,30 @@ describe('what a boxed agent is given', () => {
     expect(told.instructions).toContain("This project's checks are `pre-commit`.")
     expect(told.instructions).toContain('Run them with checks_run')
     expect(told.instructions).not.toContain('Run them yourself')
+  })
+
+  it('is lent tade_read for its context and documents, which its box cannot see, and told so', async () => {
+    const context = join(taskDir(home, TASK), 'context.md')
+    mkdirSync(taskDir(home, TASK), { recursive: true })
+    writeFileSync(context, 'The plan is in the documents.\n')
+    mkdirSync(documentsDir(home, 'demo'), { recursive: true })
+    await client.startAgent({ task: TASK as never, cwd: repo.root, prompt: 'go', pastLimit: true })
+    const told = (await started[0]?.told?.(box)) as BoxedTold
+    expect(told.instructions).toContain(`left what you need to know in ${context}`)
+    expect(told.instructions).toContain('with tade_read.')
+    const tools = JSON.parse(told.tools ?? '[]') as { name: string }[]
+    expect(tools.map((one) => one.name)).toContain(READ_FOR_BOX)
+    // And it is answered here, reading this home.
+    expect(
+      await client.answerAgentTool({
+        run: 'r1',
+        task: TASK as never,
+        cwd: box,
+        tool: READ_FOR_BOX,
+        input: { path: context },
+        callId: 'c1',
+      }),
+    ).toBe('The plan is in the documents.\n')
   })
 
   it('is asked of the extensions as an agent in a box, whose checkout their tools refuse', async () => {
