@@ -193,7 +193,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             ...(made ? { repo: made.repo } : {}),
           })
         },
-        stop: (task) => server.nodes.stop(task),
+        stop: (task) => server.nodes.stop(task, person),
         // Asked by the queue on every look, so the handed-over queue a switch
         // brings waits for a node rather than throwing at the first (TADE-16).
         nowhere: () => server.nodes.nowhere(),
@@ -324,7 +324,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       const [project] = task.split('/')
       if (!project || !existsSync(projectDir(home, project))) return null
       return existsSync(taskDir(home, task))
-    })
+    }, person)
     closings.unshift({ name: 'its claim on boxes', close: async () => unclaimed() })
     // What the orchestrator answers, and what Tade itself notices or could
     // not do, said back into the conversation the person spoke in — each as

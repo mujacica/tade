@@ -72,6 +72,30 @@ describe('boxes no task claims', () => {
     ])
   })
 
+  it("are said as stopped to whoever's Tade said their task is gone, and only to them", async () => {
+    const { all, lines } = nodes()
+    const held = node([{ task: 'shop/gone' }])
+    all.join({} as never, held.session)
+    // A person's box_started names them (`for`), and they read only lines that do.
+    all.claim(() => false, 'u_ana')
+    await all.sweep(0)
+    expect(await all.sweep(ORPHAN_GRACE_MS)).toEqual([boxFor('shop/gone')])
+    expect(lines).toEqual([expect.objectContaining({ type: 'box_stopped', for: 'u_ana' })])
+  })
+
+  it("are said as stopped once for each person whose Tade said so, the owner's naming nobody", async () => {
+    const { all, lines } = nodes()
+    const held = node([{ task: 'shop/gone' }])
+    all.join({} as never, held.session)
+    all.claim(() => false)
+    all.claim(() => false, 'u_ana')
+    all.claim(() => false, 'u_ana')
+    await all.sweep(0)
+    await all.sweep(ORPHAN_GRACE_MS)
+    expect(lines.map((line) => line.for ?? null)).toEqual([null, 'u_ana'])
+    expect(held.stopped).toEqual([boxFor('shop/gone')])
+  })
+
   it('are left alone where anybody says theirs, nobody can say, or an agent works in them', async () => {
     const { all } = nodes()
     const held = node([
@@ -129,5 +153,28 @@ describe('boxes no task claims', () => {
         },
       },
     ])
+  })
+})
+
+describe('a box stopped', () => {
+  it("is said as its person's, as its start was, so they read it as stopped", async () => {
+    const { all, lines } = nodes()
+    const held = node([{ task: 'shop/theirs' }, { task: 'shop/owners' }])
+    all.join({} as never, held.session)
+    expect(await all.stop('shop/theirs', 'u_ana')).toBe(true)
+    expect(await all.stop('shop/owners')).toBe(true)
+    expect(lines).toEqual([
+      expect.objectContaining({ type: 'box_stopped', task: 'shop/theirs', for: 'u_ana' }),
+      expect.not.objectContaining({ for: expect.anything() }),
+    ])
+    expect(lines[1]).toMatchObject({ type: 'box_stopped', task: 'shop/owners' })
+    expect(held.stopped).toEqual([boxFor('shop/theirs'), boxFor('shop/owners')])
+  })
+
+  it('writes nothing where no node holds it', async () => {
+    const { all, lines } = nodes()
+    all.join({} as never, node([]).session)
+    expect(await all.stop('shop/nowhere', 'u_ana')).toBe(false)
+    expect(lines).toEqual([])
   })
 })

@@ -170,7 +170,8 @@ export class Nodes implements Lanes {
   private readonly hearing = new Set<(lane: string, now: LaneDoing | null) => void>()
   private answering: AnswerTool | null = null
   private readonly joining = new Set<(device: string) => void>()
-  private readonly claimers = new Set<Claimer>()
+  /** Each claimer, and whose Tade it answers for: null for the owner's (`claim`). */
+  private readonly claimers = new Map<Claimer, string | null>()
   /** When each box no task claimed was first seen so, by node and box (`sweep`). */
   private readonly unclaimedSince = new Map<string, number>()
 
@@ -188,9 +189,13 @@ export class Nodes implements Lanes {
     return () => this.joining.delete(listener)
   }
 
-  /** A way to say whether a box's task is still somebody's, for `sweep`. Returns the way to stop. */
-  claim(claimer: Claimer): () => void {
-    this.claimers.add(claimer)
+  /**
+   * A way to say whether a box's task is still somebody's, for `sweep`, from
+   * `person`'s Tade — null for the owner's — whose the stop it leads to is
+   * said as. Returns the way to stop.
+   */
+  claim(claimer: Claimer, person: string | null = null): () => void {
+    this.claimers.set(claimer, person)
     return () => this.claimers.delete(claimer)
   }
 
@@ -213,7 +218,7 @@ export class Nodes implements Lanes {
       )
       for (const box of listed.boxes) {
         const key = `${node.device} ${box.box}`
-        const said = [...this.claimers].map((claimer) => claimer(box.task))
+        const said = [...this.claimers.keys()].map((claimer) => claimer(box.task))
         const orphaned =
           said.includes(false) &&
           !said.some((one) => one !== false) &&
@@ -238,12 +243,19 @@ export class Nodes implements Lanes {
         this.unclaimedSince.delete(key)
         seen.delete(key)
         stopped.push(box.box)
-        await this.append({
-          type: 'box_stopped',
-          task: box.task,
-          actor: 'system',
-          detail: { node: node.device, box: box.box, why: 'its task is gone' },
-        })
+        // Said as each person's whose Tade said its task is gone — every
+        // claimer here, since none said otherwise — so whoever's it was reads
+        // it as stopped: a person sees only their own lines (`for`), the owner
+        // only the lines that name nobody.
+        for (const person of new Set(this.claimers.values())) {
+          await this.append({
+            type: 'box_stopped',
+            task: box.task,
+            actor: 'system',
+            ...(person ? { for: person } : {}),
+            detail: { node: node.device, box: box.box, why: 'its task is gone' },
+          })
+        }
       }
     }
     // A box claimed again, or gone, starts its grace afresh if it is ever unclaimed.
@@ -622,9 +634,11 @@ export class Nodes implements Lanes {
 
   /**
    * A task's agent stopped and its box gone, on whichever node holds it, and
-   * `box_stopped` written. False where no node holds it, which writes nothing.
+   * `box_stopped` written as `person`'s — null for the owner — as its
+   * `box_started` was, so they read it as stopped. False where no node holds
+   * it, which writes nothing.
    */
-  async stop(task: string): Promise<boolean> {
+  async stop(task: string, person: string | null = null): Promise<boolean> {
     const node = await this.holding(task)
     if (!node) return false
     const box = boxFor(task)
@@ -633,6 +647,7 @@ export class Nodes implements Lanes {
       type: 'box_stopped',
       task,
       actor: 'system',
+      ...(person ? { for: person } : {}),
       detail: { node: node.device, box },
     })
     return true
