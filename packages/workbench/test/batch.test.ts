@@ -367,11 +367,22 @@ describe('a place kept for the machine, while its run waits for the batch tree',
   async function keptPastItsTurn(home: string, as: string) {
     const shell = await takeMachineSlot(home, 1, { what: 'vitest, 424 files', where: '/work/b' })
     if ('held' in shell) throw new Error('the slot should have been free')
+    let skew = 0
     await waitForMachineSlot(
       home,
       1,
       { what: 'tests', where: batchDir(home, 'shop') },
-      { waitMs: 40, everyMs: 10, as },
+      // A place is taken only once the first look misses, so the deadline
+      // passes after that and never in it: 40 ms of real time could, loaded.
+      {
+        waitMs: 60_000,
+        everyMs: 10,
+        as,
+        now: () => Date.now() + skew,
+        onWait: () => {
+          skew = 60_000
+        },
+      },
     )
     // The two minutes it held its turn for, gone by.
     const kept = keptFile(home)
@@ -468,7 +479,13 @@ describe('a place kept for the machine, while its run waits for the batch tree',
       ],
       commit: repo.head(),
       by: 'shop/three',
-      waitMs: 5_000,
+      // What it waits for is the shell letting go, which comes once both batch
+      // runs are seen waiting, however long their trees take to set up: this is
+      // only a ceiling against a hang. A 5 s budget ran out during setup on a
+      // loaded machine, and its kept place then held the machine's turn so the
+      // other two gave up behind it. Held up again by the tree's run, it waits
+      // in a cycle that shop/two's own wait ends, and the order says so.
+      waitMs: 150_000,
       machine: { home: repo.home, most: 1 },
     }).then(
       () => ran.push('shop/three'),
@@ -485,7 +502,7 @@ describe('a place kept for the machine, while its run waits for the batch tree',
     const two = batch('shop/two', 30_000)
     await vi.waitFor(
       () => expect(waitsIn(runQueueDir(recordsDir(repo.home, 'shop', null)))).toBe(true),
-      { timeout: 10_000 },
+      { timeout: 30_000 },
     )
     const one = batch('shop/one', 60_000)
     await vi.waitFor(() => expect(waitsIn(runQueueDir(treeTurn(repo.home)))).toBe(true), {

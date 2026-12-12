@@ -131,7 +131,18 @@ describe('one run at a time, per worktree', () => {
     const worktree = tmp('tade-lock-')
     const first = await takeRunLock(worktree, 'the suite')
     if ('held' in first) throw new Error('the lock should have been free')
-    await waitForRunLock(worktree, 'tests', { waitMs: 40, everyMs: 10, as: 'task-a' })
+    // A place is taken only once the first look misses, so the deadline passes
+    // after that and never in it: 40 ms of real time did, on a loaded machine.
+    let skew = 0
+    await waitForRunLock(worktree, 'tests', {
+      waitMs: 60_000,
+      everyMs: 10,
+      as: 'task-a',
+      now: () => Date.now() + skew,
+      meanwhile: async () => {
+        skew = 60_000
+      },
+    })
     expect(tickets(worktree)).toEqual([expect.stringMatching(/\.kept$/)])
     const order: string[] = []
     const waiting = (as: string) =>
