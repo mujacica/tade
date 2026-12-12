@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { LaneId } from '@tade/core'
 import { terminal, until } from '@tade/drivers-core/conformance'
@@ -74,6 +74,28 @@ describe('opening lanes on tmux', () => {
     driver.onOutput(id, (c) => (heard += Buffer.from(c).toString()), { replay: true })
     await driver.paste(id, 'a;b;')
     await until(() => heard.includes('a;b;'))
+  })
+
+  // A write was one `send-keys -H` with an argument per byte, and tmux takes
+  // at most 1,000 arguments: a steer of 997 bytes or more was `command too
+  // long`, and none of it arrived. Multi-byte, so a part ending inside a
+  // character must still come out whole.
+  it('writes 6 KB in one write, every byte in order', async () => {
+    const { driver } = fresh('long')
+    const dir = tmp('tade-tmux-long-')
+    const out = join(dir, 'got')
+    const sent = Buffer.from('steer ✓ — '.repeat(450))
+    expect(sent.length).toBeGreaterThan(6000)
+    const id = 'long/w' as LaneId
+    // Raw, so the terminal's line discipline neither echoes nor caps a line.
+    const take = `stty raw -echo; echo ready; head -c ${sent.length} > got; echo took`
+    await driver.open({ id, cwd: dir, command: '/bin/sh', args: ['-c', `${take}; exec cat`] })
+    let heard = ''
+    driver.onOutput(id, (c) => (heard += Buffer.from(c).toString()), { replay: true })
+    await until(() => heard.includes('ready'))
+    await driver.write(id, sent)
+    await until(() => heard.includes('took'))
+    expect(readFileSync(out).equals(sent)).toBe(true)
   })
 
   // A server that died took every lane with it, and the driver went on as if

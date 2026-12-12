@@ -43,6 +43,7 @@ export { quote } from './pipe.ts'
 export { HERE, type Started, type TmuxPlace } from './place.ts'
 
 import { Screens, type Size, sameSize, VIEWER_FORMAT, type Viewer, viewerFrom } from './screens.ts'
+import { partsOf } from './send.ts'
 import { makeSession, sessionExists, sessionGone } from './session.ts'
 
 // tmux is invoked with an argument array and no shell. The one place a shell
@@ -800,8 +801,11 @@ export class TmuxDriver implements WorkspaceDriver {
 
   private async send(lane: Lane, data: Uint8Array): Promise<void> {
     // Hex, so every byte survives exactly: control characters, UTF-8 and all.
-    const hex = [...Buffer.from(data)].map((b) => b.toString(16).padStart(2, '0'))
-    await this.tmux(['send-keys', '-t', lane.window, '-H', ...hex])
+    // In parts, one tmux call each and in order (`send.ts`).
+    for (const part of partsOf(data)) {
+      const hex = [...part].map((b) => b.toString(16).padStart(2, '0'))
+      await this.tmux(['send-keys', '-t', lane.window, '-H', ...hex])
+    }
   }
 
   /** Made once, and every lane opened while it is being made waits for it (`session.ts`). */
