@@ -1036,7 +1036,11 @@ export class LinkClient {
     for (const wake of waiters) wake()
   }
 
-  /** A new session on the open socket, before this one lapses: the socket is the same, and so are its streams. */
+  /**
+   * A new session before this one lapses, by closing the socket so it is redialled: the server ends
+   * a socket with its session (`bye expired`) and tade/1 has no way to renew one on an open socket.
+   * The link drops for that redial, and streams resume by cursor, so nothing is lost.
+   */
   private renewLater(until: number): void {
     if (this.renewal) clearTimeout(this.renewal)
     const wait = Math.max(1_000, until - this.clock() - (this.opts.renewBeforeMs ?? 5 * 60_000))
