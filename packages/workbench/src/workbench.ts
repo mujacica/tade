@@ -193,6 +193,7 @@ import {
   type UpInLane,
   WorkerSupervisor,
 } from './workers.ts'
+import { WRITE_FOR_BOX, WRITE_FOR_BOX_TOOL } from './write-for-box.ts'
 
 // The workbench: everything Tade is holding while it is open — the lanes, the
 // journal, the agents under supervision, the notes.
@@ -2078,8 +2079,13 @@ export class Workbench {
         branch: `${TASK_BRANCH_PREFIX}${name}`,
       }),
     )
-    // And the one tool that reads what its prompt names of this home, which its box cannot see.
-    const tools = withReadForBox(extras.tools ? await readFile(extras.tools, 'utf8') : null)
+    // And the one tool that reads what its prompt names of this home, which its box cannot see,
+    // and, where its task produces a document, the one that writes it there.
+    const { produces } = await taskSaid(this.home, req.task)
+    const tools = withReadForBox(
+      extras.tools ? await readFile(extras.tools, 'utf8') : null,
+      !!produces && !producesProblem(produces),
+    )
     const skills = await Promise.all((extras.skills ?? []).map((path) => carryPiece(path)))
     const extensions = await Promise.all((extras.extensions ?? []).map((path) => carryPiece(path)))
     const mcp: string[] = []
@@ -2356,7 +2362,7 @@ export class Workbench {
       context: existsSync(context) ? context : null,
       documents: documentsFolder(this.home, project),
       // Neither is in its box, which reads them through Tade (`read-for-box.ts`).
-      ...(inBox ? { readThrough: READ_FOR_BOX } : {}),
+      ...(inBox ? { readThrough: READ_FOR_BOX, writeThrough: WRITE_FOR_BOX } : {}),
       workspace,
       // Its push is Tade's to make: its box cannot reach the forge (`pushTold`).
       boxed: !!inBox,
@@ -3469,13 +3475,19 @@ async function checkedOutAt(repo: string, branch: string): Promise<string | 'mai
 }
 
 /**
- * A boxed agent's tool list (`ToolSpec[]` as JSON) with `tade_read` in it:
- * the extensions' tools, and the one of Tade's own its harness does not ship.
+ * A boxed agent's tool list (`ToolSpec[]` as JSON) with `tade_read` in it,
+ * and `tade_write` where its task produces a document: the extensions' tools,
+ * and the ones of Tade's own its harness does not ship.
  */
-function withReadForBox(tools: string | null): string {
+function withReadForBox(tools: string | null, writes: boolean): string {
   const listed: unknown = tools ? JSON.parse(tools) : []
   if (!Array.isArray(listed)) throw new Error('the extensions’ tool list is not a list')
-  return JSON.stringify([...listed.filter((one) => one?.name !== READ_FOR_BOX), READ_FOR_BOX_TOOL])
+  const own = new Set<string>([READ_FOR_BOX, WRITE_FOR_BOX])
+  return JSON.stringify([
+    ...listed.filter((one) => !own.has(one?.name)),
+    READ_FOR_BOX_TOOL,
+    ...(writes ? [WRITE_FOR_BOX_TOOL] : []),
+  ])
 }
 
 function withTade(extras: WorkerExtras | undefined, told: string): WorkerExtras {

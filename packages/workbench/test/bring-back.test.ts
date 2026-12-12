@@ -1,13 +1,15 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { documentsDir, taskDir } from '@tade/core'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { documentsDir, producesPath, taskDir } from '@tade/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
 import type { BoxedAgents, BoxedLine, BoxedStart, BoxedTold } from '../src/boxed.ts'
 import { EventLog } from '../src/events.ts'
 import { READ_FOR_BOX } from '../src/read-for-box.ts'
+import { taskFilePath } from '../src/tasks.ts'
 import { Workbench } from '../src/workbench.ts'
+import { WRITE_FOR_BOX } from '../src/write-for-box.ts'
 
 // A boxed agent's work comes out of its box (design §6.2): its task's branch
 // fetched out of its box's checkout into the project's repository — after a
@@ -239,6 +241,39 @@ describe('what a boxed agent is given', () => {
         callId: 'c1',
       }),
     ).toBe('The plan is in the documents.\n')
+  })
+
+  it('is lent tade_write for the document its task produces, which its box cannot write, and told so', async () => {
+    const toldNow = async (): Promise<BoxedTold> => (await started[0]?.told?.(box)) as BoxedTold
+    const tools = (told: BoxedTold): string[] =>
+      (JSON.parse(told.tools ?? '[]') as { name: string }[]).map((one) => one.name)
+    // A task that produces nothing has nothing to write with it.
+    await client.startAgent({ task: TASK as never, cwd: repo.root, prompt: 'go', pastLimit: true })
+    const plain = await toldNow()
+    expect(tools(plain)).not.toContain(WRITE_FOR_BOX)
+    expect(plain.instructions).not.toContain('tade_write')
+    // What it is told is read from its task file each time it is asked for.
+    const file = taskFilePath(home, TASK)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(
+      file,
+      'project: demo\nintent_spoken: audit it\ncreated: 2026-12-12T09:00:00.000Z\nproduces: AUDIT.md\n',
+    )
+    const where = producesPath(home, TASK, 'AUDIT.md')
+    const told = await toldNow()
+    expect(told.instructions).toContain(`a document at ${where}`)
+    expect(told.instructions).toContain('write the document with tade_write')
+    expect(tools(told)).toContain(WRITE_FOR_BOX)
+    // And it is answered here, writing into this home where the handover looks.
+    await client.answerAgentTool({
+      run: 'r1',
+      task: TASK as never,
+      cwd: box,
+      tool: WRITE_FOR_BOX,
+      input: { path: where, content: '# Audit\n' },
+      callId: 'c1',
+    })
+    expect(readFileSync(where, 'utf8')).toBe('# Audit\n')
   })
 
   it('is asked of the extensions as an agent in a box, whose checkout their tools refuse', async () => {

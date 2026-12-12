@@ -422,6 +422,18 @@ describe('composeAgentPrompt', () => {
       composeAgentPrompt({ ...base, context: null, documents: null, readThrough: 'tade_read' }),
     ).not.toContain('tade_read')
   })
+
+  it('tells an agent in a box to write its document with tade_write, and nobody else', () => {
+    // A file its own tools write at that path stays in its box, where nothing
+    // brings it back: only its branch comes out.
+    const produces = '/srv/tade/projects/shop/documents/refunds/AUDIT.md'
+    const boxed = composeAgentPrompt({ ...base, produces, writeThrough: 'tade_write' })
+    expect(boxed).toContain(`a document at ${produces}`)
+    expect(boxed).toContain('write the document with tade_write')
+    expect(composeAgentPrompt({ ...base, produces })).not.toContain('tade_write')
+    // With no document, there is nothing it would write with it.
+    expect(composeAgentPrompt({ ...base, writeThrough: 'tade_write' })).not.toContain('tade_write')
+  })
 })
 
 describe('what an agent is told to do with finished work', () => {

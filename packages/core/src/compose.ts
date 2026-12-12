@@ -598,6 +598,11 @@ export interface AgentPromptInput {
    * them itself: an agent in a box, which sees nothing of Tade's home.
    */
   readThrough?: string
+  /**
+   * The tool it writes `produces` with, where it cannot write it itself: an
+   * agent in a box, whose own files never leave it but on its branch.
+   */
+  writeThrough?: string
   /** Whether it works in a box, which pushes only through Tade (`pushTold`). */
   boxed?: boolean
 }
@@ -676,6 +681,11 @@ export function composeAgentPrompt(input: AgentPromptInput): string {
     // do not go in the repo" would stop one being written at all.
     input.produces
       ? `What this task produces is a document at ${input.produces}: write it there, at that exact path. That folder is Tade's own, and the document is kept there after this task is closed — it is not part of the repository, so do not write it into the checkout and do not commit it. It is what somebody reads to decide what happens next, so say what you found and what you think should follow. Write it as you go rather than all at the end: if you are stopped before you finish, what is in the file is all anybody gets. Changing the project's own files — a README, a changelog, the code — is an ordinary change beside it, committed as usual.`
+      : null,
+    // A box cannot see that folder, and what its own tools write at that path
+    // stays in the box, where nothing brings it back: only its branch comes out.
+    input.produces && input.writeThrough
+      ? `Your box cannot see that folder, and a file your own tools write at that path stays in your box, where nobody reads it: write the document with ${input.writeThrough}, which puts it there — the whole of it each time, or a long one in pieces with append.`
       : null,
     // Only where there is a document and a way to hand it over: a planner with
     // a question used to have nowhere to put it but its last message, which
