@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Target } from '../src/hits.ts'
-import { goElsewhere, hideThere, unhideThere } from '../src/machines.ts'
+import { goElsewhere, hideThere, type RemoteScreen, unhideThere } from '../src/machines.ts'
 import { initialState, withProjects } from '../src/model.ts'
 import { type ServerHeld, type StandingHeld, serverMachine } from '../src/servers.ts'
 import { hereTarget, seenThere, thereTarget } from '../src/side.ts'
@@ -146,6 +146,42 @@ describe('a project on a linked server, stood in', () => {
   it('carries a row’s × there as hiding it here, and asks the server nothing', () => {
     const out = thereTarget({ kind: 'action', name: `close-task:${TASK}` }, 'vps')
     expect(out).toEqual({ kind: 'action', name: `there-hide:${there('vps', TASK)}` })
+  })
+
+  it('draws an agent’s screen read over the link with what it leaves out, and an empty one as why', () => {
+    const held: ServerHeld = {
+      name: 'vps',
+      link: 'live',
+      said: null,
+      asOf: NOW,
+      lines: [
+        { seq: 1, ts: new Date(NOW).toISOString(), type: 'task_created', task: TASK, detail: {} },
+      ],
+    }
+    const state = goElsewhere(withProjects(initialState(), ['checkout']), {
+      machine: 'vps',
+      project: 'tade',
+      agent: TASK,
+    })
+    const machines = { here: 'this Mac', remotes: [serverMachine(held)] }
+    const screen = (remoteScreen: RemoteScreen) =>
+      seenThere(state, frame({ machines, remoteScreen }))?.frame.screen
+    const read = { task: TASK, at: null }
+    expect(screen({ ...read, lines: ['said', 'more'], above: 0, why: null })).toBe('said\nmore')
+    expect(screen({ ...read, lines: ['said'], above: 41, why: null })).toBe(
+      '… 41 earlier rows are not drawn\nsaid',
+    )
+    expect(screen({ ...read, lines: ['said'], above: 1, why: null })).toBe(
+      '… 1 earlier row is not drawn\nsaid',
+    )
+    expect(
+      screen({
+        ...read,
+        lines: [],
+        above: 0,
+        why: 'nothing has been said in its conversation yet',
+      }),
+    ).toBe('Nothing has been said in its conversation yet.')
   })
 
   it('is nothing to stand in where you stand here', () => {

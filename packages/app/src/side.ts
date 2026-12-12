@@ -9,6 +9,7 @@ import {
   type ProjectChecks,
   placeIn,
   type RemoteProject,
+  type RemoteScreen,
   shownThere,
   type ThereView,
 } from './machines.ts'
@@ -145,7 +146,7 @@ export function seenThere(
       : null
   const seenFrame: Frame = {
     ...frame,
-    ...(read === null ? {} : { screen: read.lines.join('\n'), paneScreen: undefined }),
+    ...(read === null ? {} : { screen: screenText(read), paneScreen: undefined }),
     looking: side === null ? true : side.looking,
     spend: frame.spend
       ? { ...frame.spend, byTask: side?.spent ?? {} }
@@ -174,6 +175,20 @@ export function seenThere(
     offers: agent?.offers ?? null,
   }
   return { state: seen, frame: seenFrame, place }
+}
+
+/**
+ * A screen read over the link, as the text its lane is drawn from: its rows
+ * under how many older ones are not drawn, or — where it has none — why, so an
+ * empty screen says its reason rather than being a blank pane.
+ */
+function screenText(read: RemoteScreen): string {
+  if (read.lines.length === 0) {
+    return read.why === null ? '' : `${read.why.charAt(0).toUpperCase()}${read.why.slice(1)}.`
+  }
+  if (read.above <= 0) return read.lines.join('\n')
+  const rows = read.above === 1 ? '1 earlier row is' : `${read.above} earlier rows are`
+  return [`… ${rows} not drawn`, ...read.lines].join('\n')
 }
 
 // What is derived here is drawn every frame, and a region is kept from the
