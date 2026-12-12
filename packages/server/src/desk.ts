@@ -12,6 +12,7 @@ import { taskOfDeskPath } from './desk-tasks.ts'
 import { userDir } from './home.ts'
 import { OwnerLinks } from './owner-link.ts'
 import type { Proving } from './proving.ts'
+import { retired } from './retired.ts'
 import { Setup, type SetupOptions } from './setup.ts'
 import type { Waiting } from './surfaces.ts'
 
@@ -444,6 +445,8 @@ export class Desk {
 
   /** The desk's pages and scripts, and the devices a signed-in desk lists. */
   private async page(path: string, res: ServerResponse): Promise<boolean> {
+    // An away view this address served before: its worker removed, its pages led here.
+    if (retired(path, res)) return true
     if (
       path === '/' ||
       path === '/link' ||
