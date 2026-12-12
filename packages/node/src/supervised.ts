@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { EventInput, InLane, InLanePicks, TadeEvent, TaskId } from '@tade/core'
-import { type BoxRoute, spentByOf } from '@tade/egress'
+import { type BoxRoute, refusedToken, spentByOf, subscriptionOf } from '@tade/egress'
 import type {
   LaunchSpec,
   PermissionDecision,
@@ -40,6 +40,14 @@ import type { BoxedHarness } from './harnesses.ts'
 // **The gate is the person's, on the master.** A call held under `policy` is
 // a `permission_request` line in the node's journal, which the master holds as
 // a feed; the answer comes back over `tade/1` (`decide`).
+//
+// **A refused token is said as the proxy says a refused key.** On a
+// subscription whose binary holds a token of its own the proxy only tunnels,
+// so a token expired or revoked is a 401 it never sees: the agent's turns end
+// in error and its task reads as working. Its harness says so (`signedOut`),
+// and that is written as the proxy writes a credential wanted —
+// `egress_refused` once, `again` after, and `egress_mended` once a turn goes
+// through — which its server copies and tells (`refusedFrom`).
 
 /** The node's folder for a box's supervision: `<home>/s/<hash>`, short enough for a socket in it. */
 export function supervisionFolder(home: string, box: string): string {
@@ -92,6 +100,8 @@ export interface SupervisionOptions {
   home: string
   box: string
   task: string
+  /** Whose subscription a box on one runs on: its task's person, or null for the node's owner. */
+  person?: string | null
   route: BoxRoute
   harness: BoxedHarness
   approvals: 'bypass' | 'policy'
@@ -139,12 +149,28 @@ export class Supervision {
   private readonly spentBy: SpentBy
   /** Each run's lane, once the node has placed it: what words are typed into. */
   private readonly placed = new Map<RunId, Placed>()
+  /** The vendor whose long-lived token the box was handed, or null on any other route. */
+  private readonly tokenOf: string | null
+  private readonly person: string | null
+  private readonly journal: SupervisionOptions['journal']
+  private readonly onWarning: (message: string) => void
+  /** Each run's own ear on its harness, for a token refused (`signedOut`). */
+  private readonly heard = new Map<RunId, () => void>()
+  /** A refused token said for this task, until a turn goes through: news once, then `again`. */
+  private refused = false
 
   private constructor(opts: SupervisionOptions, folder: string) {
     this.folder = folder
     this.carried = carriedFolder(opts.home, opts.box)
     this.task = opts.task
     this.spentBy = spentByOf(opts.route)
+    this.tokenOf =
+      opts.route.kind === 'subscription' && subscriptionOf(opts.route.vendor).held === 'token'
+        ? opts.route.vendor
+        : null
+    this.person = opts.person ?? null
+    this.journal = opts.journal
+    this.onWarning = opts.onWarning
     this.adapter = opts.harness.adapter({
       folder,
       route: opts.route,
@@ -240,6 +266,7 @@ export class Supervision {
       ...(extras ? { extras } : {}),
     }
     await this.supervisor.start({ ...spec, spentBy: this.spentBy })
+    this.hear(run)
     try {
       return { run, launch: this.adapter.launchSpec(spec) }
     } catch (cause) {
@@ -265,7 +292,72 @@ export class Supervision {
       prompt: '',
       spentBy: this.spentBy,
     })
+    if (handle !== null) this.hear(run)
     return handle !== null
+  }
+
+  /**
+   * A run's turns heard for a token refused, on a route whose token the box
+   * holds — the one way out the proxy cannot see a 401 on — and for the turn
+   * that goes through after it.
+   */
+  private hear(run: RunId): void {
+    const vendor = this.tokenOf
+    if (vendor === null) return
+    this.heard.get(run)?.()
+    const stop = this.adapter.onSignal(run, (signal) => {
+      if (signal.type !== 'turn_done') return
+      if (signal.status === 'error' && signal.signedOut === true) this.tokenRefused(vendor)
+      else if (signal.status === 'ok') this.tokenMended(vendor)
+    })
+    this.heard.set(run, stop)
+  }
+
+  private unhear(run: RunId): void {
+    this.heard.get(run)?.()
+    this.heard.delete(run)
+  }
+
+  /** A token refused, written as the proxy writes a credential wanted: as itself once, `again` until mended. */
+  private tokenRefused(vendor: string): void {
+    const again = this.refused
+    this.refused = true
+    const wanting = refusedToken(vendor, this.person)
+    this.write({
+      type: 'egress_refused',
+      task: this.task,
+      actor: `agent:${this.task}`,
+      for: this.person,
+      detail: {
+        why: 'subscription unusable',
+        what: `the ${vendor} subscription's token`,
+        route: 'subscription',
+        says: wanting.says.slice(0, 300),
+        fix: wanting.fix.slice(0, 300),
+        ...(again ? { again: true } : {}),
+      },
+    })
+  }
+
+  /** A turn that went through after a refused token: mended, said, and the next refusal news again. */
+  private tokenMended(vendor: string): void {
+    if (!this.refused) return
+    this.refused = false
+    this.write({
+      type: 'egress_mended',
+      task: this.task,
+      actor: `agent:${this.task}`,
+      for: this.person,
+      detail: { route: 'subscription', vendor, was: 'subscription unusable' },
+    })
+  }
+
+  private write(input: EventInput): void {
+    void this.journal
+      .append(input)
+      .catch((cause: Error) =>
+        this.onWarning(`its ${input.type} could not be written down: ${cause.message}`),
+      )
   }
 
   /**
@@ -335,6 +427,7 @@ export class Supervision {
   /** A run's harness ended on its own: said, as a lane's end is on the host. */
   async gone(run: RunId, code: number | null): Promise<void> {
     this.placed.delete(run)
+    this.unhear(run)
     await this.supervisor.gone(run, code)
   }
 
@@ -355,6 +448,7 @@ export class Supervision {
    */
   async close(): Promise<void> {
     const left: string[] = []
+    for (const run of [...this.heard.keys()]) this.unhear(run)
     for (const run of [...this.placed.keys()]) {
       this.placed.delete(run)
       await this.supervisor.stop(run).catch((err: Error) => left.push(`${run}: ${err.message}`))
@@ -368,6 +462,7 @@ export class Supervision {
 
   /** The node is closing and its boxes stay: every run let go of, none ended. */
   async detach(): Promise<void> {
+    for (const run of [...this.heard.keys()]) this.unhear(run)
     await this.supervisor.detach()
     await this.adapter.shutdown()
   }

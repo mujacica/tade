@@ -250,6 +250,12 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     status: z.enum(['ok', 'error', 'aborted']),
     /** Why a turn ended in error, as the provider said it. */
     reason: z.string().optional(),
+    /**
+     * It ended in error because the account it runs on was refused — signed
+     * out, expired or revoked — so every turn will until somebody signs it in
+     * again. Declared by the harness that can tell; absent is "not said".
+     */
+    signedOut: z.boolean().optional(),
   }),
   z.object({ type: z.literal('failed'), run: RunId, at: z.number(), error: z.string() }),
   /**

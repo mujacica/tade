@@ -883,6 +883,7 @@ export class NodeAgent {
       home: this.opts.home,
       box: spec.id,
       task: spec.task,
+      person: spec.person,
       route: spec.route,
       harness,
       approvals: spec.approvals ?? 'bypass',

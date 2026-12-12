@@ -1714,7 +1714,7 @@ export class ClaudeAdapter implements WorkerAdapter {
         return null
       }
       case 'StopFailure': {
-        this.settle(entry, 'error', failureIn(event))
+        this.settle(entry, 'error', failureIn(event), signedOutIn(event))
         return null
       }
       case 'PermissionRequest': {
@@ -1919,7 +1919,12 @@ export class ClaudeAdapter implements WorkerAdapter {
       const reason = failed ? failureIn(missed.event) : undefined
       this.say(
         entry,
-        { type: 'turn_done', status: failed ? 'error' : 'ok', ...(reason ? { reason } : {}) },
+        {
+          type: 'turn_done',
+          status: failed ? 'error' : 'ok',
+          ...(reason ? { reason } : {}),
+          ...(failed && signedOutIn(missed.event) ? { signedOut: true } : {}),
+        },
         missed.at,
       )
     }
@@ -1955,9 +1960,19 @@ export class ClaudeAdapter implements WorkerAdapter {
   }
 
   /** A turn is over: say how, then say whatever was waiting for it to be. */
-  private settle(entry: Run, status: 'ok' | 'error' | 'aborted', reason?: string): void {
+  private settle(
+    entry: Run,
+    status: 'ok' | 'error' | 'aborted',
+    reason?: string,
+    signedOut = false,
+  ): void {
     entry.turn = 'idle'
-    this.say(entry, { type: 'turn_done', status, ...(reason ? { reason } : {}) })
+    this.say(entry, {
+      type: 'turn_done',
+      status,
+      ...(reason ? { reason } : {}),
+      ...(signedOut ? { signedOut: true } : {}),
+    })
     this.say(entry, { type: 'idle' })
     // After Claude Code has drawn its prompt again: typed into a turn that is
     // still closing, it would be taken as a steer into it.
@@ -2431,6 +2446,15 @@ function shellWord(text: string): string {
 /** Where a run's supervision socket lives: hashed, because a long path fails to bind. */
 export function runSocket(dir: string, run: string): string {
   return join(dir, `c-${createHash('sha1').update(run).digest('hex').slice(0, 12)}.sock`)
+}
+
+/**
+ * Whether a turn failed because its account was refused: Claude Code's
+ * StopFailure says `authentication_failed` for a 401 — a token expired or
+ * revoked, or nobody signed in — which no retry of its own mends.
+ */
+function signedOutIn(event: Record<string, unknown>): boolean {
+  return event.error === 'authentication_failed'
 }
 
 /** Why a turn failed, as its StopFailure hook said. */

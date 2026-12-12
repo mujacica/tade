@@ -360,7 +360,17 @@ describe('ClaudeAdapter', () => {
       expect(signals.find((s) => s.type === 'turn_done')).toMatchObject({
         status: 'error',
         reason: 'authentication_failed: 401 API key is invalid.',
+        // Its account refused, declared: what a box's supervision writes as a refused token.
+        signedOut: true,
       })
+    })
+
+    it('says a turn that failed for anything else was not its account refused', async () => {
+      const { hook, signals } = await setUp()
+      await hook({ hook_event_name: 'StopFailure', error: 'overloaded' })
+      const done = signals.find((s) => s.type === 'turn_done')
+      expect(done).toMatchObject({ status: 'error', reason: 'overloaded' })
+      expect(done).not.toHaveProperty('signedOut')
     })
 
     it('reports Tade’s own tools by their own names', async () => {
@@ -918,6 +928,27 @@ describe('ClaudeAdapter', () => {
         content: [{ type: 'text', text: 'Pushed.' }],
       },
     }
+
+    it('says a turn that failed for its account while Tade was away as its account refused', async () => {
+      const was = await setUp()
+      await was.hook({ hook_event_name: 'SessionStart', session_id: 's' })
+      await was.hook({ hook_event_name: 'UserPromptSubmit', prompt: 'carry on' })
+      await was.adapter.detach()
+      await was.hook({
+        hook_event_name: 'StopFailure',
+        error: 'authentication_failed',
+        last_assistant_message: 'OAuth token has expired.',
+      })
+      const { back, signals, kinds } = await comeBack(was)
+      await until(() => kinds().includes('idle'))
+      expect(signals[0]).toMatchObject({
+        type: 'turn_done',
+        status: 'error',
+        reason: 'authentication_failed: OAuth token has expired.',
+        signedOut: true,
+      })
+      await back.detach()
+    })
 
     it('says a turn that ended while Tade was away once it is back, when it ended, and once', async () => {
       const was = await setUp()
