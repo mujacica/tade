@@ -215,8 +215,13 @@ describe('what the orchestrator may do with work from outside', () => {
 })
 
 describe('the tools the model is actually given', () => {
-  const tools = orchestratorTools()
+  const tools = orchestratorTools({ intake: true })
   const names = tools.map((one) => one.name)
+
+  it('offers none to a local Tade, which has no requests', () => {
+    const local = orchestratorTools({ intake: false }).map((one) => one.name)
+    expect(local.filter((name) => name.startsWith('tade_intake'))).toEqual([])
+  })
 
   it('offers exactly two about work from outside, and both only read', () => {
     expect(names.filter((name) => name.startsWith('tade_intake'))).toEqual([

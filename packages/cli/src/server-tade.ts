@@ -280,6 +280,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       forExtensions: () => forExtensions,
       without: WITHOUT,
       ownTools: false,
+      intake: true,
       // Its way to a model, lent at every start by this machine's node: what
       // the owner kept in Setup › Models (`Lending`). Where there is none, its
       // harness's own sign-in, and why there was none is in the checklist.

@@ -90,6 +90,8 @@ export interface OrchestratingOptions {
    * files — and only Tade's: a server's orchestrator (design §4.2).
    */
   ownTools?: false
+  /** A server's: the one orchestrator offered the tools that read what came in from outside. */
+  intake?: true
   /**
    * The harness it talks through, handed over rather than made from the
    * config's (`orchestrator.harness`): what `orchestrating.test.ts` scripts.
@@ -370,6 +372,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       ),
       safe: o.safe,
       ...(o.ownTools === false ? { ownTools: false as const } : {}),
+      ...(o.intake ? { intake: true as const } : {}),
       ...(o.adapter ? { adapter: o.adapter } : {}),
       signal: quitting.signal,
       // What starting it had to say — its conversation not carried to the
