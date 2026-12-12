@@ -6,7 +6,8 @@
 // under the row in its own words. A credential's value is never sent here: its
 // row says whether one is set, and a new one may be typed over it.
 //
-// Read when it is opened and after every change, never on a clock of its own.
+// Read when it is opened and after every change, never on a clock of its own,
+// and not again for its tab pressed while it is already open.
 
 /** The words a row is found by: its title, meaning, path, scope and keywords, and its group's. */
 export function wordsOf(group, row) {
@@ -220,7 +221,9 @@ export function settingsScreen({ h, read, write }) {
 
   return {
     open() {
-      void load()
+      // Its tab pressed while it is already on the page reads nothing: a redraw
+      // would put back every row, and with it whatever somebody had typed.
+      if (!view.isConnected) void load()
       return view
     },
   }

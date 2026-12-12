@@ -76,6 +76,7 @@ interface Page {
   waitForSelector(selector: string, opts?: object): Promise<unknown>
   textContent(selector: string): Promise<string | null>
   isDisabled(selector: string): Promise<boolean>
+  inputValue(selector: string): Promise<string>
   evaluate<T>(expression: string): Promise<T>
   route(
     url: string,
@@ -84,6 +85,7 @@ interface Page {
   unroute(url: string): Promise<void>
   keyboard: { press(key: string): Promise<void> }
   on(event: 'pageerror', hear: (error: Error) => void): void
+  on(event: 'request', hear: (request: { method(): string; url(): string }) => void): void
 }
 interface Context {
   newPage(): Promise<Page>
@@ -980,8 +982,6 @@ async function main(): Promise<void> {
         },
       })
       try {
-        // Opened once, by its address: pressing its tab as well would read it
-        // twice, and the second read redraws over what is typed.
         await page.goto(`${origin}/?v=settings`)
         await linked()
         await page.fill('input[aria-label="Find a setting"]', 'egress')
@@ -989,6 +989,16 @@ async function main(): Promise<void> {
         if (((await page.textContent('main')) ?? '').includes('read off config.yaml'))
           throw new Error('the page still says nothing can be changed')
         await page.fill(boxesAllow, 'github.com:443 registry.npmjs.org:443')
+        // Its tab pressed while it is open reads nothing again, so what is typed
+        // stays: counted by the reads the page asks for, not by a wait.
+        let reads = 0
+        page.on('request', (request) => {
+          if (request.method() === 'GET' && new URL(request.url()).pathname === '/v1/settings')
+            reads += 1
+        })
+        await page.click('button[data-view="settings"]')
+        if ((await page.inputValue(boxesAllow)) !== 'github.com:443 registry.npmjs.org:443')
+          throw new Error('pressing the Settings tab while it was open wiped what was typed')
         await once(
           () => page.click(settingsSave),
           () =>
@@ -1003,6 +1013,8 @@ async function main(): Promise<void> {
           throw new Error('boxes.allow is not in config.yaml')
         if (written.join(' · ') !== 'boxes.allow by desk')
           throw new Error(`the held Tade was asked: ${written.join(' · ') || 'nothing'}`)
+        // One read, after the change; none for the tab pressed while it was open.
+        if (reads !== 1) throw new Error(`Settings was read ${reads} times for one change`)
         if (SHOTS) await pictures(page, 'settings-changed')
         return 'boxes.allow changed with one press, written through the held Tade’s write as the desk’s, its answer under the row and read back'
       } finally {
