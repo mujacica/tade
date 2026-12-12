@@ -18,6 +18,7 @@ import {
   ROUTES,
   type Route,
   routeEnv,
+  routeSecrets,
   routesFor,
   SUBSCRIPTIONS,
   subscriptionSecret,
@@ -522,12 +523,16 @@ export class NodeAgent {
     }
     const unstartable = new Map<string, { box: Sandbox; tried: string }>()
     for (const info of listed) {
-      const box = await this.provider.reopen(info.id).catch((cause: Error) => {
-        this.say(`${info.id} could not be found again: ${cause.message}`)
-        return null
-      })
-      if (!box) continue
+      // What it was started for is read first: its secrets — a subscription's
+      // token — are written nowhere of the box's, and it is handed them again.
       const kept = await this.kept(info.id)
+      const box = await this.provider
+        .reopen(info.id, kept ? this.secretsOf(kept.start) : {})
+        .catch((cause: Error) => {
+          this.say(`${info.id} could not be found again: ${cause.message}`)
+          return null
+        })
+      if (!box) continue
       // Brought back to work before anything is asked of it: a box stopped —
       // a reboot, a crash — is started, and one that does not answer is
       // started again. One that cannot be is made again below from what its
@@ -818,6 +823,20 @@ export class NodeAgent {
     } catch (cause) {
       this.say(`${id}: what was kept of it is not one: ${(cause as Error).message}`)
       return null
+    }
+  }
+
+  /**
+   * What a box taken back is handed beside its environment (`routeSecrets`):
+   * the token this node holds now for its subscription. None where it holds
+   * none, which is said — the box's harness is then refused, and says so too.
+   */
+  private secretsOf(start: BoxStart): Record<string, string> {
+    try {
+      return routeSecrets(start.route)
+    } catch (cause) {
+      this.say(`${start.id} was taken back without its token: ${(cause as Error).message}`)
+      return {}
     }
   }
 
@@ -1150,6 +1169,8 @@ export class NodeAgent {
           ...harness.env(spec.route),
           ...boxEnv({ route: spec.route, git: spec.git, port }),
         },
+        // Its subscription's token, which the provider writes down nowhere.
+        secrets: routeSecrets(spec.route),
         egress: { socket },
         limits: spec.limits,
         // Its supervision, carried in (`supervised.ts`), and the code its hooks run (`code.ts`).

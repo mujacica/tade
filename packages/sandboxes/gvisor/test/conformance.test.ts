@@ -11,4 +11,4 @@ import { GvisorProvider } from '../src/index.ts'
 const root = mkdtempSync(join(tmpdir(), 'tade-gv-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
-testSandboxProvider('gvisor', () => new GvisorProvider({ root }))
+testSandboxProvider('gvisor', () => new GvisorProvider({ root }), { kept: [root] })

@@ -2,10 +2,12 @@ import { RELAY_PORT } from './relay.ts'
 import { subscriptionOf } from './subscriptions.ts'
 
 // What a box's environment says about its way out. Every value here is safe
-// to be in a box: a base URL, a placeholder where a harness insists on a key,
-// and — for a subscription whose vendor's binary takes a long-lived token of
-// its own (`SUBSCRIPTIONS`) — that token, which is the account's and not
-// Tade's (egress spike, correction 5). A refreshable credential is never here.
+// to be in a box and to be written down: a base URL, and a placeholder where a
+// harness insists on a key. A subscription whose vendor's binary takes a
+// long-lived token of its own (`SUBSCRIPTIONS`) is handed that token — the
+// account's and not Tade's (egress spike, correction 5) — as one of the box's
+// secrets (`routeSecrets`, `SandboxSpec.secrets`), which no file on the node
+// holds. A refreshable credential is never in a box at all.
 
 /** What a harness that insists on a key is given instead: the proxy strips it and attaches the real one. */
 export const PLACEHOLDER = 'tade-egress-placeholder'
@@ -73,12 +75,23 @@ export function routeEnv(route: BoxRoute, base: string, key = PLACEHOLDER): Reco
     }
   if (route.kind === 'openai') return { OPENAI_BASE_URL: `${base}/openai/v1`, OPENAI_API_KEY: key }
   const held = subscriptionOf(route.vendor)
-  if (held.held === 'token') {
-    if (!route.token) throw new Error(`a subscription to ${route.vendor} is used with its token`)
-    return { [held.variable]: route.token }
-  }
+  // Its token is a secret (`routeSecrets`), and it needs nothing else.
+  if (held.held === 'token') return {}
   // The token stays on the node: the harness has the vendor's route and a key that is not one.
   return { [held.variables.base]: `${base}/${held.route}`, [held.variables.key]: key }
+}
+
+/**
+ * What a box on this route is handed beside its environment and never in it
+ * (`SandboxSpec.secrets`): a token subscription's token, under the variable
+ * its vendor's binary reads. None on any other route.
+ */
+export function routeSecrets(route: BoxRoute): Record<string, string> {
+  if (route.kind !== 'subscription') return {}
+  const held = subscriptionOf(route.vendor)
+  if (held.held !== 'token') return {}
+  if (!route.token) throw new Error(`a subscription to ${route.vendor} is used with its token`)
+  return { [held.variable]: route.token }
 }
 
 export function boxEnv(opts: BoxEnvOptions): Record<string, string> {

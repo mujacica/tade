@@ -134,9 +134,12 @@ export async function startServer(
  * `systemd-run`'s arguments for a server started where `opts.place` says, and
  * what it runs with. Here, tmux is run as it always was, in this process's
  * environment. Where it is not, the line that starts it there runs in the
- * scope with only its own environment (`env -i`): `systemd-run` needs this
- * machine's to reach the user's manager, and none of this machine's may reach
- * a box.
+ * scope with only its own environment: `systemd-run` needs this machine's to
+ * reach the user's manager, and none of this machine's may reach a box. That
+ * environment may hold the box's secrets (`BoxProgram.env`), and a line is
+ * anybody's to read in `ps`, so it is handed over as an environment and never
+ * written on the line: `env -u` takes away, by name alone, whatever of this
+ * machine's the program was not given.
  */
 function scoped(
   opts: { socket: string; env: NodeJS.ProcessEnv; server?: readonly string[]; place?: TmuxPlace },
@@ -151,16 +154,16 @@ function scoped(
     }
   }
   const started = opts.place.start(['tmux', ...server, ...args], stringEnv(opts.env))
-  const env = Object.entries(started.env).map(([key, value]) => `${key}=${value}`)
+  const mine = stringEnv(process.env)
+  const unset = Object.keys(mine).filter((name) => !(name in started.env))
   return {
     args: scopedStart(opts.socket, [], unique, [
       'env',
-      '-i',
-      ...env,
+      ...unset.flatMap((name) => ['-u', name]),
       started.command,
       ...started.args,
     ]),
-    env: stringEnv(process.env),
+    env: { ...mine, ...started.env },
     ...(started.cwd ? { cwd: started.cwd } : {}),
   }
 }

@@ -443,12 +443,15 @@ describe('a node, asked', () => {
         // Where its agent works: the box's own folder, with no repository asked for.
         workdir: expect.any(String),
       })
-      const box = await node.provider.reopen('sub-1')
-      const env = (await box!.exec(['sh', '-c', 'env'])).stdout
+      // In the box the node holds, which hands it to each of its processes.
+      const env = (await node.run({ box: 'sub-1', line: 'env', ms: 10_000 })).output
       expect(env).toContain(`CLAUDE_CODE_OAUTH_TOKEN=${OAUTH}`)
       expect(env).toContain('IS_SANDBOX=1')
       expect(env).not.toContain('ANTHROPIC_BASE_URL')
       expect(env).not.toContain(KEY)
+      // And in nothing kept of it: the same box taken back without its secrets has no token.
+      const bare = await node.provider.reopen('sub-1')
+      expect((await bare!.exec(['sh', '-c', 'env'])).stdout).not.toContain(OAUTH)
       await node.stop('sub-1')
     } finally {
       // A failed assertion above must not leave a box, or its relay, behind.

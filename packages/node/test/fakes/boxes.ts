@@ -71,8 +71,8 @@ export class HurtBoxes implements SandboxProvider {
     return (await this.inner.list()).map((info) => ({ ...info, state: this.stateOf(info.id) }))
   }
 
-  async reopen(id: string): Promise<Sandbox | null> {
-    const box = await this.inner.reopen(id)
+  async reopen(id: string, secrets?: Readonly<Record<string, string>>): Promise<Sandbox | null> {
+    const box = await this.inner.reopen(id, secrets)
     return box ? new HurtBox(this, box) : null
   }
 

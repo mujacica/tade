@@ -9,7 +9,6 @@ import {
   openSync,
   readdirSync,
   readSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
@@ -36,6 +35,7 @@ import {
   type SandboxSpec,
   type SandboxTerminal,
   type TerminalOptions,
+  withoutSecrets,
   writeKept,
 } from '@tade/sandboxes-core'
 import { dropMountPoint, type HostImage, hostImage, makeMountPoint } from './image.ts'
@@ -124,6 +124,38 @@ export const RUNSC_START_MS = 60_000
 const LOG_MOST = 1024 ** 2
 const LOG_KEPT = 256 * 1024
 
+/**
+ * How a process is handed what it starts with — its program, folder and whole
+ * environment, the box's secrets with it — by neither a command line nor a
+ * file: runsc reads its process spec from a pipe on descriptor 3 (`--process
+ * /dev/fd/3`), and bash fills that pipe from its own environment, which only
+ * this user and root can read, and takes it out of the environment runsc is
+ * left with. Anything in the bundle's spec runsc writes into its own state
+ * file (`<root>/state/<id>_sandbox:<id>.state`), and a `runsc exec` line is
+ * anybody's to read in `ps`; this is neither (measured, release 20261130.0:
+ * a process's environment, standard input, exit code and terminal all carry,
+ * and nothing under the state or the box's folder holds what it was handed).
+ * `exec "$@"` leaves runsc as the process that was started, so ending it ends
+ * what it ran in the box, as before.
+ */
+const FEED = 'exec 3< <(printf %s "$TADE_BOX_PROCESS"); unset TADE_BOX_PROCESS; exec "$@"'
+
+/** One process's spec, as `runsc exec --process` reads it. */
+function processSpec(one: {
+  terminal: boolean
+  args: readonly string[]
+  env: Readonly<Record<string, string>>
+  cwd: string
+}): string {
+  return JSON.stringify({
+    terminal: one.terminal,
+    user: { uid: 0, gid: 0 },
+    args: one.args,
+    env: Object.entries(one.env).map(([k, v]) => `${k}=${v}`),
+    cwd: one.cwd,
+  })
+}
+
 const WHY_SNAPSHOT =
   'boxes are made fresh from the image each time; snapshots come with built environments in phase 4'
 const WHY_NESTED =
@@ -131,6 +163,7 @@ const WHY_NESTED =
 
 interface Saved {
   info: SandboxInfo
+  /** Its spec's environment, which is written down; never its secrets (`SandboxSpec.secrets`). */
   env: Record<string, string>
   /** Its cgroup, where its limits can be read. */
   cgroup: string | null
@@ -343,7 +376,8 @@ export class GvisorProvider implements SandboxProvider {
         ...(one.writable ? { writable: true } : {}),
       })),
     ]
-    // The bundle names the box's environment, so it is kept as a key is (`writeKept`).
+    // The bundle names the box's environment, never its secrets, and is kept
+    // as a key is (`writeKept`): an older node's named a token.
     await writeKept(
       join(boxDir, 'config.json'),
       JSON.stringify(
@@ -376,7 +410,7 @@ export class GvisorProvider implements SandboxProvider {
       ...(spec.limits ? { limits: spec.limits } : {}),
     }
     await writeKept(join(boxDir, 'box.json'), `${JSON.stringify(saved, null, 2)}\n`)
-    const box = new GvisorBox(this, saved, boxDir)
+    const box = new GvisorBox(this, saved, boxDir, spec.secrets ?? {})
     await ready(box)
     return box
   }
@@ -540,13 +574,17 @@ export class GvisorProvider implements SandboxProvider {
     return found
   }
 
-  async reopen(id: string): Promise<Sandbox | null> {
+  async reopen(
+    id: string,
+    secrets: Readonly<Record<string, string>> = {},
+  ): Promise<Sandbox | null> {
     const boxDir = join(this.root, 'boxes', id)
     const saved = await readSaved(boxDir)
     if (!saved) return null
     // A box made before its files were kept as a key is narrowed as it is taken back.
     await narrowKept(join(boxDir, 'box.json'))
     await narrowKept(join(boxDir, 'config.json'))
+    await this.forget(boxDir, saved, secrets)
     const ran = await this.run(['list', '--format=json'])
     const status = parseList(ran.stdout).find((one) => one.id === id)?.status
     return new GvisorBox(
@@ -556,7 +594,51 @@ export class GvisorProvider implements SandboxProvider {
         info: { ...saved.info, state: status === undefined ? 'stopped' : stateOf(status) },
       },
       boxDir,
+      secrets,
     )
+  }
+
+  /**
+   * What a box an older node made kept of what is now its secrets, taken out:
+   * its `box.json`, and its bundle, which it is started again from. runsc's
+   * own state for a box running now keeps it until the box is started again
+   * or gone, which nothing here may rewrite.
+   */
+  private async forget(
+    boxDir: string,
+    saved: Saved,
+    secrets: Readonly<Record<string, string>>,
+  ): Promise<void> {
+    const env = withoutSecrets(saved.env, secrets)
+    if (!env) return
+    saved.env = env
+    await writeKept(join(boxDir, 'box.json'), `${JSON.stringify(saved, null, 2)}\n`)
+    const bundle = join(boxDir, 'config.json')
+    let spec: { process?: { env?: string[] } }
+    try {
+      spec = JSON.parse(await readFile(bundle, 'utf8'))
+    } catch (cause) {
+      if (isMissing(cause)) return
+      throw cause
+    }
+    if (spec.process?.env)
+      spec.process.env = spec.process.env.filter(
+        (one) => !((one.split('=')[0] as string) in secrets),
+      )
+    await writeKept(bundle, JSON.stringify(spec))
+  }
+
+  /**
+   * The line that runs one process in a box, handed its spec on a pipe
+   * (`FEED`): bash, given nothing of the node's but where programs are, and
+   * the spec in its environment.
+   */
+  fed(id: string, spec: string): Omit<BoxProgram, 'cwd'> {
+    return {
+      command: 'bash',
+      args: ['-c', FEED, 'tade-box', ...this.runscArgv(['exec', '--process', '/dev/fd/3', id])],
+      env: { PATH: process.env.PATH ?? '/usr/bin:/bin', TADE_BOX_PROCESS: spec },
+    }
   }
 
   /** runsc asked about one box, for that box. */
@@ -573,28 +655,40 @@ class GvisorBox implements Sandbox {
   readonly info: SandboxInfo
   private readonly provider: GvisorProvider
   private readonly saved: Saved
+  /** Its spec's secrets (`SandboxSpec.secrets`), held here and handed to each process by `FEED`. */
+  private readonly secrets: Readonly<Record<string, string>>
   private readonly dir: string
   private readonly terminals = new Set<SandboxTerminal>()
-  private made = 0
 
-  constructor(provider: GvisorProvider, saved: Saved, dir: string) {
+  constructor(
+    provider: GvisorProvider,
+    saved: Saved,
+    dir: string,
+    secrets: Readonly<Record<string, string>>,
+  ) {
     this.provider = provider
     this.saved = saved
     this.info = saved.info
     this.dir = dir
+    this.secrets = secrets
   }
 
   /**
-   * What one process adds to the box's environment, as `runsc exec` flags —
-   * and only that. The box's own (`saved.env`) is its spec's, which `runsc
-   * exec` starts every process with already (`--env` adds and overrides;
-   * measured, release 20261130.0), and a line's arguments are anybody's to
-   * read on this machine in `ps`: a subscription's token there was. A process
-   * file (`--process`) inherits nothing, so `terminal` and `program` still
-   * say the whole of it there, in a file kept as a key is.
+   * The whole environment one process starts with: a process spec inherits
+   * nothing, so it says the box's own (`saved.env`), its secrets — but for a
+   * terminal of this machine's, whose line is anybody's (`ProgramOptions`) —
+   * and what the call adds.
    */
-  private envFlags(env: Readonly<Record<string, string>> | undefined): string[] {
-    return Object.entries(env ?? {}).flatMap(([k, v]) => ['--env', `${k}=${v}`])
+  private envOf(
+    added: Readonly<Record<string, string>> | undefined,
+    opts: { secrets: boolean; terminal: boolean },
+  ): Record<string, string> {
+    return {
+      ...this.saved.env,
+      ...(opts.secrets ? this.secrets : {}),
+      ...(opts.terminal ? { TERM: 'xterm-256color' } : {}),
+      ...added,
+    }
   }
 
   async exec(argv: readonly string[], options: ExecOptions = {}): Promise<Executed> {
@@ -609,22 +703,20 @@ class GvisorBox implements Sandbox {
         ? [...argv]
         : ['timeout', '-s', 'KILL', `${Math.max(deadline, 1) / 1000}`, ...argv]
     const started = Date.now()
-    const ran = await this.provider.call(
-      [
-        'exec',
-        '--user',
-        '0:0',
-        '--cwd',
-        options.cwd ?? this.info.workdir,
-        ...this.envFlags(options.env),
-        this.info.id,
-        ...inner,
-      ],
-      {
-        ...(options.stdin === undefined ? {} : { stdin: options.stdin }),
-        timeoutMs: (deadline ?? 24 * 3600_000) + RUNSC_MS,
-      },
+    const fed = this.provider.fed(
+      this.info.id,
+      processSpec({
+        terminal: false,
+        args: inner,
+        env: this.envOf(options.env, { secrets: true, terminal: false }),
+        cwd: options.cwd ?? this.info.workdir,
+      }),
     )
+    const ran = await collect([fed.command, ...fed.args], {
+      env: fed.env,
+      ...(options.stdin === undefined ? {} : { stdin: options.stdin }),
+      timeoutMs: (deadline ?? 24 * 3600_000) + RUNSC_MS,
+    })
     const timedOut =
       ran.timedOut ||
       (deadline !== undefined && ran.code === 124 && Date.now() - started >= deadline)
@@ -634,27 +726,23 @@ class GvisorBox implements Sandbox {
   terminal(argv: readonly string[], options: TerminalOptions): SandboxTerminal {
     if (argv.length === 0) throw new Error('there is no program to run')
     keepLogsSmall(this.dir)
-    const file = join(this.dir, `terminal-${process.pid}-${++this.made}.json`)
-    const env = { ...this.saved.env, TERM: 'xterm-256color', ...options.env }
-    writeFileSync(
-      file,
-      JSON.stringify({
+    // The node draws this one itself, so it is handed the box's secrets as
+    // every other process is: on a pipe (`FEED`), never in a file.
+    const fed = this.provider.fed(
+      this.info.id,
+      processSpec({
         terminal: true,
-        user: { uid: 0, gid: 0 },
         args: argv,
-        env: Object.entries(env).map(([k, v]) => `${k}=${v}`),
+        env: this.envOf(options.env, { secrets: true, terminal: true }),
         cwd: options.cwd ?? this.info.workdir,
       }),
-      // It names the box's environment, as `program`'s does.
-      { mode: 0o600 },
     )
-    const [runsc, ...args] = this.provider.runscArgv(['exec', '--process', file, this.info.id])
-    const pty = openPty(runsc as string, args, {
+    const pty = openPty(fed.command, fed.args, {
       name: 'xterm-256color',
       cols: options.cols,
       rows: options.rows,
       cwd: this.dir,
-      env: { PATH: process.env.PATH ?? '/usr/bin:/bin' },
+      env: fed.env,
     })
     let closed = false
     const term: SandboxTerminal = {
@@ -674,10 +762,8 @@ class GvisorBox implements Sandbox {
         closed = true
         this.terminals.delete(term)
         ;(pty as typeof pty & { destroy(): void }).destroy()
-        rmSync(file, { force: true })
       },
     }
-    pty.onExit(() => rmSync(file, { force: true }))
     this.terminals.add(term)
     return term
   }
@@ -686,40 +772,34 @@ class GvisorBox implements Sandbox {
     if (argv.length === 0) throw new Error('there is no program to run')
     keepLogsSmall(this.dir)
     const cwd = options.cwd ?? this.info.workdir
-    const env = {
-      ...this.saved.env,
-      ...(options.terminal ? { TERM: 'xterm-256color' } : {}),
-      ...options.env,
-    }
-    let exec: string[]
-    if (options.terminal) {
-      // A terminal inside is said only in a process file, as `terminal` says
-      // it. Named by what it holds, so asking again for the same line is the
-      // same file rather than one more, and gone with the box's folder.
-      const spec = JSON.stringify({
-        terminal: true,
-        user: { uid: 0, gid: 0 },
-        args: argv,
-        env: Object.entries(env).map(([k, v]) => `${k}=${v}`),
-        cwd,
-      })
-      const name = createHash('sha256').update(spec).digest('hex').slice(0, 16)
-      const file = join(this.dir, `program-${name}.json`)
-      if (!existsSync(file)) writeFileSync(file, spec, { mode: 0o600 })
-      exec = ['exec', '--process', file, this.info.id]
-    } else {
-      exec = [
-        'exec',
-        '--user',
-        '0:0',
-        '--cwd',
-        cwd,
-        ...this.envFlags(options.env),
+    if (!options.terminal) {
+      // Its spec, secrets and all, on a pipe (`FEED`): whoever starts it hands
+      // its environment over as one, never on a line (`BoxProgram.env`).
+      const fed = this.provider.fed(
         this.info.id,
-        ...argv,
-      ]
+        processSpec({
+          terminal: false,
+          args: argv,
+          env: this.envOf(options.env, { secrets: true, terminal: false }),
+          cwd,
+        }),
+      )
+      return { command: fed.command, args: fed.args, env: fed.env, cwd: this.dir }
     }
-    const [command, ...args] = this.provider.runscArgv(exec)
+    // A person's terminal is started by a shell line, environment and all, so
+    // it is given no secret, and its spec is a file: named by what it holds,
+    // so asking again for the same line is the same file rather than one
+    // more, and gone with the box's folder.
+    const spec = processSpec({
+      terminal: true,
+      args: argv,
+      env: this.envOf(options.env, { secrets: false, terminal: true }),
+      cwd,
+    })
+    const name = createHash('sha256').update(spec).digest('hex').slice(0, 16)
+    const file = join(this.dir, `program-${name}.json`)
+    if (!existsSync(file)) writeFileSync(file, spec, { mode: 0o600 })
+    const [command, ...args] = this.provider.runscArgv(['exec', '--process', file, this.info.id])
     // runsc is all that runs here, and it is given nothing of the node's but where programs are.
     return {
       command: command as string,

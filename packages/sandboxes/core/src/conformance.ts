@@ -1,5 +1,13 @@
 import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,6 +33,12 @@ export interface SandboxConformanceOptions {
    * default (`node -e`), which every image Tade runs agents in has.
    */
   node?: string
+  /**
+   * Every folder of this machine's the provider keeps anything in — its root,
+   * a runtime's own state — searched for a box's secrets after they are used
+   * (`SandboxSpec.secrets`), which none of it may hold.
+   */
+  kept?: readonly string[]
 }
 
 const NODE_ASK_SOCKET =
@@ -37,6 +51,22 @@ const NODE_HOLD_SOCKET =
   "require('net').connect(process.argv[1]).on('error',()=>process.exit(3));setInterval(()=>{},1e6)"
 
 let made = 0
+
+/** Every regular file under `at` whose bytes hold `text`; one gone while it is looked at is not. */
+function holding(at: string, text: string): string[] {
+  const found: string[] = []
+  const wanted = Buffer.from(text)
+  for (const name of readdirSync(at, { recursive: true }) as string[]) {
+    const path = join(at, name)
+    try {
+      if (!lstatSync(path).isFile()) continue
+      if (readFileSync(path).includes(wanted)) found.push(path)
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') throw cause
+    }
+  }
+  return found
+}
 
 export function testSandboxProvider(
   name: string,
@@ -177,6 +207,68 @@ export function testSandboxProvider(
       ]) {
         expect(names).not.toContain(leak)
       }
+    })
+
+    it('hands every process its secrets, and writes them down nowhere it keeps anything', async (ctx) => {
+      skipUnlessReady(ctx)
+      if (!options.kept) ctx.skip('the suite was not told where this provider keeps things (kept)')
+      const secret = `tade-suite-secret-${process.pid}-${++made}`
+      const secrets = { TADE_SUITE_SECRET: secret }
+      const b = await box({ secrets })
+      const echo = ['sh', '-c', 'echo "[$TADE_SUITE_SECRET]"']
+      expect((await b.exec(echo)).stdout).toBe(`[${secret}]\n`)
+      // On pipes, from a line that does not say it.
+      const piped = b.program(echo)
+      expect([piped.command, ...piped.args].join(' ')).not.toContain(secret)
+      const child = spawn(piped.command, piped.args, { cwd: piped.cwd, env: piped.env })
+      let out = ''
+      child.stdout.on('data', (chunk) => {
+        out += chunk
+      })
+      await new Promise((resolve) => child.on('exit', resolve))
+      expect(out).toBe(`[${secret}]\n`)
+      // On a terminal the provider draws, as on pipes; on a person's, whose line anybody reads, not at all.
+      const shownOn = async (term: {
+        onData: (l: (c: string) => void) => void
+        onExit: (l: () => void) => void
+      }) => {
+        let shown = ''
+        term.onData((chunk) => {
+          shown += chunk
+        })
+        await new Promise<void>((resolve) => term.onExit(() => resolve()))
+        return shown
+      }
+      expect(await shownOn(b.terminal(echo, { cols: 80, rows: 24 }))).toContain(`[${secret}]`)
+      const line = b.program(echo, { terminal: true })
+      expect(JSON.stringify(line)).not.toContain(secret)
+      const person = openPty(line.command, line.args, {
+        name: 'xterm-256color',
+        cols: 80,
+        rows: 24,
+        cwd: line.cwd,
+        env: line.env,
+      })
+      expect(await shownOn(person)).toContain('[]')
+      // Found again by a provider made afresh, as a node that restarted would, which hands them again.
+      const again = (await make().reopen(b.info.id, secrets)) as Sandbox
+      expect((await again.exec(echo)).stdout).toBe(`[${secret}]\n`)
+      if (provider.capabilities.restart) {
+        await again.restart()
+        expect((await again.exec(echo)).stdout).toBe(`[${secret}]\n`)
+      }
+      const bare = (await make().reopen(b.info.id)) as Sandbox
+      expect((await bare.exec(echo)).stdout).toBe('[]\n')
+      for (const at of options.kept ?? []) expect(holding(at, secret), at).toEqual([])
+    })
+
+    it('refuses a secret said in the open too, or one that looks like a real key', async () => {
+      await expect(
+        provider.create(spec({ env: { SAID: 'a' }, secrets: { SAID: 'a' } })),
+      ).rejects.toThrow(/secret and in the open/)
+      await expect(
+        provider.create(spec({ secrets: { ANTHROPIC_API_KEY: 'sk-ant-api03-abcdefghijklmnop' } })),
+      ).rejects.toThrow(/placeholder/)
     })
 
     it('refuses a spec that would carry a real key in', async () => {

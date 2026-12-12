@@ -231,7 +231,10 @@ and in gVisor where runsc can make one here (`test/conformance.test.ts`).
 - **A place, not a second driver** (`TmuxPlace`, `drivers/tmux/src/place.ts`). Everything the tmux
   driver starts — each tmux, the kept client, the server in its scope — goes through
   `place.start`, which for a box is the line the box hands over (`Sandbox.program`, the sandbox
-  port's; gVisor's terminal form is a process file named by its contents). A lane's program is
+  port's). That line's environment may hold the box's secrets, so it is handed over as an
+  environment and never written on a line — the scope's `systemd-run` names, with `env -u`, only
+  what to take away; a person's terminal (`line`, gVisor's process file named by its contents) is
+  given no secret at all. A lane's program is
   found there (`find`), and its output is written by `cat` there into a folder the box shares with
   the node at the same path (`folder`). Whatever a box can write, the driver reads with
   `O_NOFOLLOW`, so a link in place of a pipe file reads nothing of the node's.

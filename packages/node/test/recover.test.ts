@@ -221,6 +221,46 @@ describe('a node recovering its boxes', () => {
     }
   })
 
+  it('hands a box it finds again its subscription token, which nothing kept of the box holds', async () => {
+    const base = tmp('tade-recover-')
+    homes.push(base)
+    const home = join(base, 'n')
+    const fake = new HurtBoxes(join(home, 'boxes'))
+    const port = await freePort()
+    const token = 'sk-ant-oat01-FAKE-held'
+    const spec: BoxStart = {
+      id: 'token-2',
+      task: 'tade/token-2',
+      person: 'u_amir',
+      harness: 'claude-code',
+      route: { kind: 'subscription', vendor: 'anthropic', token },
+    }
+    const node = await nodeOn(home, fake, port, { 'subscription:u_amir': token })
+    await node.start(spec)
+    await node.close()
+    const kept = join(home, 'boxes', spec.id, 'box.json')
+    expect(readFileSync(kept, 'utf8')).not.toContain('FAKE')
+    // As a node before its token was held apart kept it: in the open.
+    const saved = JSON.parse(readFileSync(kept, 'utf8'))
+    saved.env.CLAUDE_CODE_OAUTH_TOKEN = token
+    writeFileSync(kept, JSON.stringify(saved))
+    const again = await nodeOn(home, fake, port, { 'subscription:u_amir': token })
+    try {
+      expect(await warnings(again)).toEqual([])
+      // Found where it was, not made again, and handed the token the node holds.
+      expect(fake.made).toEqual([spec.id])
+      const ran = await again.run({
+        box: spec.id,
+        line: 'printenv CLAUDE_CODE_OAUTH_TOKEN',
+        ms: 10_000,
+      })
+      expect(ran.output).toBe(`${token}\n`)
+      expect(readFileSync(kept, 'utf8')).not.toContain('FAKE')
+    } finally {
+      await done(again)
+    }
+  })
+
   it('keeps no subscription token with a box, and makes it again on the one the node holds now', async () => {
     const base = tmp('tade-recover-')
     homes.push(base)

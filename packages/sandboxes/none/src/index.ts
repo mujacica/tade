@@ -22,6 +22,7 @@ import {
   type SandboxTerminal,
   type TerminalOptions,
   Unsupported,
+  withoutSecrets,
   writeKept,
 } from '@tade/sandboxes-core'
 
@@ -111,9 +112,9 @@ export class NoneProvider implements SandboxProvider {
       created: new Date().toISOString(),
     }
     const saved: Saved = { info, env: { ...spec.env } }
-    // Its environment may hold a key, so it is kept as one is (`writeKept`).
+    // Its secrets are held by the box in memory, and never here.
     await writeKept(join(dir, 'box.json'), `${JSON.stringify(saved, null, 2)}\n`)
-    return new NoneBox(saved, dir)
+    return new NoneBox(saved, dir, spec.secrets ?? {})
   }
 
   async list(): Promise<SandboxInfo[]> {
@@ -132,13 +133,22 @@ export class NoneProvider implements SandboxProvider {
     return found
   }
 
-  async reopen(id: string): Promise<Sandbox | null> {
+  async reopen(
+    id: string,
+    secrets: Readonly<Record<string, string>> = {},
+  ): Promise<Sandbox | null> {
     const dir = join(this.root, id)
     const saved = await readSaved(dir)
     if (!saved) return null
     // A box made before its file was kept as a key is narrowed as it is taken back.
     await narrowKept(join(dir, 'box.json'))
-    return new NoneBox(saved, dir)
+    // And one made before its secrets were held apart has them taken out of it.
+    const env = withoutSecrets(saved.env, secrets)
+    if (env) {
+      saved.env = env
+      await writeKept(join(dir, 'box.json'), `${JSON.stringify(saved, null, 2)}\n`)
+    }
+    return new NoneBox(saved, dir, secrets)
   }
 }
 
@@ -156,12 +166,15 @@ async function readSaved(dir: string): Promise<Saved | null> {
 class NoneBox implements Sandbox {
   readonly info: SandboxInfo
   private readonly env: Record<string, string>
+  /** Its spec's secrets (`SandboxSpec.secrets`), in every process's environment and nowhere on disk. */
+  private readonly secrets: Readonly<Record<string, string>>
   private readonly dir: string
   private readonly terminals = new Set<SandboxTerminal>()
 
-  constructor(saved: Saved, dir: string) {
+  constructor(saved: Saved, dir: string, secrets: Readonly<Record<string, string>>) {
     this.info = saved.info
     this.dir = dir
+    this.secrets = secrets
     this.env = {
       ...baseEnv({
         home: saved.info.user.home,
@@ -192,7 +205,7 @@ class NoneBox implements Sandbox {
     const start = this.startIn(options.cwd)
     return collect(argv, {
       cwd: start.cwd,
-      env: { ...this.env, ...start.env, ...options.env },
+      env: { ...this.env, ...this.secrets, ...start.env, ...options.env },
       ...(options.stdin === undefined ? {} : { stdin: options.stdin }),
       ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
     })
@@ -207,7 +220,7 @@ class NoneBox implements Sandbox {
       cols: options.cols,
       rows: options.rows,
       cwd: start.cwd,
-      env: { ...this.env, ...start.env, TERM: 'xterm-256color', ...options.env },
+      env: { ...this.env, ...this.secrets, ...start.env, TERM: 'xterm-256color', ...options.env },
     })
     let closed = false
     const term: SandboxTerminal = {
@@ -235,13 +248,15 @@ class NoneBox implements Sandbox {
     const [command, ...args] = argv
     if (!command) throw new Error('there is no program to run')
     // Nothing between this machine and the box: the program itself, with the
-    // box's environment in place of the node's, in the box's folder.
+    // box's environment in place of the node's, in the box's folder — and its
+    // secrets, but for a terminal's, whose line is anybody's to read.
     const start = this.startIn(options.cwd)
     return {
       command,
       args,
       env: {
         ...this.env,
+        ...(options.terminal ? {} : this.secrets),
         ...start.env,
         ...(options.terminal ? { TERM: 'xterm-256color' } : {}),
         ...options.env,

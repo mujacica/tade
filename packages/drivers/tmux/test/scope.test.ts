@@ -4,7 +4,7 @@ import type { LaneId } from '@tade/core'
 import { until } from '@tade/drivers-core/conformance'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { TmuxDriver } from '../src/index.ts'
+import { HERE, TmuxDriver, type TmuxPlace } from '../src/index.ts'
 import { scopedStart, userServiceOf } from '../src/scope.ts'
 
 // Restarting `tade.service` must never end an agent.
@@ -85,7 +85,7 @@ describe('starting the lanes’ server under a user service', () => {
    * its PATH that writes down what it was asked and then does it — or fails
    * the way one does with no user manager to talk to.
    */
-  function underService(fails: boolean) {
+  function underService(fails: boolean, place?: TmuxPlace) {
     const dir = tmp('tade-scope-')
     const cgroup = join(dir, 'cgroup')
     writeFileSync(
@@ -113,6 +113,7 @@ describe('starting the lanes’ server under a user service', () => {
       cgroup,
       env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ''}` },
       trouble: (problem) => troubles.push(problem.message),
+      ...(place ? { place } : {}),
     })
     drivers.push(driver)
     return { driver, asked: () => readFileSync(asked, 'utf8'), troubles, cwd: dir }
@@ -134,6 +135,26 @@ describe('starting the lanes’ server under a user service', () => {
     expect(asked).toContain(' new-session -d -s scope ')
     // Asked once: the session is there after that, and nothing else starts a server.
     expect(asked.trim().split('\n')).toHaveLength(1)
+    expect(box.troubles).toEqual([])
+  })
+
+  it('hands a place’s environment to the server it starts there, and never on the line', async () => {
+    // As a box's place does: its secret is in the environment its line is started with.
+    const secret = 'sk-ant-oat01-FAKE-not-on-systemd-run'
+    const box = underService(false, {
+      ...HERE,
+      start: (argv, env) => ({ ...HERE.start(argv, env), env: { ...env, TADE_SECRET: secret } }),
+    })
+    const id = 'scope/secret' as LaneId
+    await box.driver.open({
+      id,
+      cwd: box.cwd,
+      command: 'sh',
+      args: ['-c', 'echo "got:$TADE_SECRET"; sleep 30'],
+    })
+    await until(async () => (await box.driver.capture(id, { lines: 50 })).includes(`got:${secret}`))
+    expect(box.asked()).toContain('--scope')
+    expect(box.asked()).not.toContain(secret)
     expect(box.troubles).toEqual([])
   })
 

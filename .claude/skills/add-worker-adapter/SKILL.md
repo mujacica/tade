@@ -270,7 +270,9 @@ master runs no agent code. What makes that work, and what an adapter must keep t
 - **Its hooks run Tade's own code**, which is shared read-only (`TADE_CODE`).
 - **A subscription is its vendor's, per person** (`BoxedHarness.subscription`, `SUBSCRIPTIONS` in
   `@tade/egress`, kept as `subscriptionSecret(person, vendor)`). A vendor whose binary takes a
-  long-lived token (`claude setup-token`) hands the box that token. A vendor whose credential is
+  long-lived token (`claude setup-token`) hands the box that token as a secret (`routeSecrets`,
+  `SandboxSpec.secrets`): held in memory, handed to each process on a pipe and again on `reopen`,
+  never in the box's `env`, which is written down. A vendor whose credential is
   refreshable (Codex's `auth.json`) leaves it on the node. Only the node refreshes it
   (`packages/node/src/subscriptions.ts`, `REFRESHABLE`), and the proxy's route attaches a current
   access token. A box never holds a refresh token, because a box refreshing one signs every other

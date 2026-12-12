@@ -8,4 +8,4 @@ import { NoneProvider } from '../src/index.ts'
 const root = mkdtempSync(join(tmpdir(), 'tade-sandboxes-none-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
-testSandboxProvider('none', () => new NoneProvider({ root }))
+testSandboxProvider('none', () => new NoneProvider({ root }), { kept: [root] })

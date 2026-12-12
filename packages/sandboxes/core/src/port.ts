@@ -8,10 +8,15 @@
 // way for every implementation, and an implementation that cannot keep part of
 // it says which part and why (`capabilities.why`), never by being silent.
 //
-// **No key ever enters a box through this port.** A spec carries no secret: the
-// box's one way out is a Unix socket the node's egress proxy listens on
-// (`egress`), and the proxy attaches credentials after a request has left the
-// box (§7.3). The environment a spec names is placeholders and base URLs.
+// **No key ever enters a box through this port.** The box's one way out is a
+// Unix socket the node's egress proxy listens on (`egress`), and the proxy
+// attaches credentials after a request has left the box (§7.3). The
+// environment a spec names is placeholders and base URLs. The one credential a
+// box is handed is the account's own, never Tade's: a subscription whose
+// vendor's binary takes a long-lived token of its own (`SUBSCRIPTIONS`). That
+// goes in `secrets`, which a provider holds in memory and hands to each process
+// by a route that is neither a command line nor a file — never in `env`, which
+// it writes down, and which a runtime may write down again (runsc's state).
 //
 // R2: nothing here is a runtime's word. It is `exec`, `terminal`, `pause` —
 // never `runsc exec`, a bundle or a gofer.
@@ -78,6 +83,15 @@ export interface SandboxSpec {
    * at all.
    */
   egress: { socket: string } | null
+  /**
+   * Environment every process in the box is started with beside `env`, and
+   * never written down: not in anything the provider keeps on this machine,
+   * not in a runtime's own state, not on a command line any process here
+   * runs. Held in memory by whoever holds the box, and handed to it again
+   * when it is taken back (`SandboxProvider.reopen`). A program given a
+   * terminal of this machine's (`ProgramOptions.terminal`) is not given it.
+   */
+  secrets?: Readonly<Record<string, string>>
   limits?: SandboxLimits
   /**
    * Folders of the node's the box sees at the same path, and nothing beside
@@ -158,7 +172,9 @@ export interface ProgramOptions {
   /**
    * It will be started on a terminal of this machine's — a person's, or one
    * the node opens — and is to be given that terminal inside, so a program
-   * that draws a screen can draw one there.
+   * that draws a screen can draw one there. Such a line is typed, printed and
+   * run as a shell line, its environment on it, so it is given the box's
+   * environment and never its secrets (`SandboxSpec.secrets`).
    */
   terminal?: boolean
 }
@@ -173,7 +189,12 @@ export interface ProgramOptions {
 export interface BoxProgram {
   command: string
   args: string[]
-  /** The whole environment it is started with here. Never this machine's own: nothing of it may reach the box. */
+  /**
+   * The whole environment it is started with here. Never this machine's own:
+   * nothing of it may reach the box. It may carry the box's secrets
+   * (`SandboxSpec.secrets`), so whoever starts it hands it over as an
+   * environment and never writes it on a command line.
+   */
   env: Record<string, string>
   /** Where it is started here. */
   cwd: string
@@ -225,8 +246,13 @@ export interface SandboxProvider {
   create(spec: SandboxSpec): Promise<Sandbox>
   /** Every box this provider holds, whoever made it: a node started again finds its boxes. */
   list(): Promise<SandboxInfo[]>
-  /** A box by its id, from any instance of this provider on this machine; null where there is none. */
-  reopen(id: string): Promise<Sandbox | null>
+  /**
+   * A box by its id, from any instance of this provider on this machine; null
+   * where there is none. `secrets` are its spec's (`SandboxSpec.secrets`),
+   * which nothing kept of it holds: a box taken back without them runs its
+   * programs without them.
+   */
+  reopen(id: string, secrets?: Readonly<Record<string, string>>): Promise<Sandbox | null>
 }
 
 /** What a box may be called. */
@@ -250,7 +276,11 @@ export function checkSpec(spec: SandboxSpec): void {
   if (!SANDBOX_ID.test(spec.id)) {
     throw new Error(`a box may be called lower case letters, digits and dashes, not "${spec.id}"`)
   }
-  for (const [key, value] of Object.entries(spec.env)) {
+  // A secret is held apart, never in the open, and is no way in for a key either.
+  for (const key of Object.keys(spec.secrets ?? {})) {
+    if (key in spec.env) throw new Error(`${key} is given a box both as a secret and in the open`)
+  }
+  for (const [key, value] of [...Object.entries(spec.env), ...Object.entries(spec.secrets ?? {})]) {
     if (LOOKS_LIKE_A_KEY.test(value)) {
       throw new Error(
         `${key} looks like a real credential; a box is given a placeholder and the egress proxy attaches the key outside it`,
