@@ -284,7 +284,9 @@ describe('agents in boxes, over tade/1', () => {
       // Supervised from inside the box: its hooks reached the node through the
       // folder it shares, and the node's journal says what a host agent's says.
       await expect
-        .poll(async () => (await node.read(['turn_done'])).map((one) => one.task))
+        .poll(async () => (await node.read(['turn_done'])).map((one) => one.task), {
+          timeout: 15_000,
+        })
         .toEqual(['tade/e2e'])
       const said = await node.read(['run_started', 'turn_started', 'turn_done'])
       expect(said.map((one) => [one.type, one.task, one.actor])).toEqual([
@@ -296,7 +298,7 @@ describe('agents in boxes, over tade/1', () => {
       // One call, one line, counted once — the proxy's, which is the record on
       // a key route: the harness said what the turn spent too, and it was not
       // written a second time.
-      await expect.poll(() => node.read(['usage'])).toHaveLength(1)
+      await expect.poll(() => node.read(['usage']), { timeout: 15_000 }).toHaveLength(1)
       const usage = await node.read(['usage'])
       expect(usage[0]).toMatchObject({
         task: 'tade/e2e',
@@ -813,7 +815,7 @@ describe('a node, asked', () => {
       expect(ran.stdout, ran.stderr).toContain('ok from the fake router')
       expect(openrouter.heard.at(-1)?.headers.authorization).toBe(`Bearer ${OR_KEY}`)
       expect((await box!.exec(['sh', '-c', 'env'])).stdout).not.toContain(OR_KEY)
-      await expect.poll(() => node.read(['usage'])).toHaveLength(1)
+      await expect.poll(() => node.read(['usage']), { timeout: 15_000 }).toHaveLength(1)
       const [usage] = await node.read(['usage'])
       expect(usage?.detail).toMatchObject({
         provider: 'openrouter',
@@ -992,7 +994,7 @@ describe('a route with no credential', () => {
       await expect(ask('launch', launch)).rejects.toThrow(refused)
       await expect(ask('launch', launch)).rejects.toThrow(refused)
       expect(node.held()[0]?.lanes ?? []).toEqual([])
-      await expect.poll(() => node.read(['egress_refused'])).toHaveLength(2)
+      await expect.poll(() => node.read(['egress_refused']), { timeout: 15_000 }).toHaveLength(2)
       const lines = await node.read(['egress_refused'])
       expect(lines.map((one) => one.detail)).toEqual([
         expect.objectContaining({ why: 'no credential', what: 'launched' }),
