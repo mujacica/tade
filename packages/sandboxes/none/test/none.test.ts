@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Unsupported } from '@tade/sandboxes-core'
+import { narrowKept, Unsupported } from '@tade/sandboxes-core'
 import { afterAll, describe, expect, it } from 'vitest'
 import { endStartedIn, NoneProvider } from '../src/index.ts'
 
@@ -49,6 +49,20 @@ describe('boxes that contain nothing', () => {
     writeFileSync(join(root, 'broken', 'box.json'), '{not json')
     await expect(provider.reopen('broken')).rejects.toThrow(SyntaxError)
     await box.destroy()
+  })
+
+  // Its environment may hold a subscription's token, so its file is kept as a key is.
+  it('keep a box’s environment for the node’s user alone, and narrow one written wider when it is taken back', async () => {
+    const root = join(base, 'kept')
+    const provider = new NoneProvider({ root })
+    const box = await provider.create({ id: 'kept', task: 'suite/none', env: {}, egress: null })
+    const file = join(root, 'kept', 'box.json')
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+    chmodSync(file, 0o664)
+    expect(await provider.reopen('kept')).not.toBeNull()
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+    await box.destroy()
+    await expect(narrowKept(file)).resolves.toBeUndefined()
   })
 
   it('write only inside the box’s own folder', async () => {

@@ -12,6 +12,7 @@ import {
   type ExecOptions,
   type Executed,
   isMissing,
+  narrowKept,
   type ProgramOptions,
   type Sandbox,
   type SandboxCapabilities,
@@ -21,6 +22,7 @@ import {
   type SandboxTerminal,
   type TerminalOptions,
   Unsupported,
+  writeKept,
 } from '@tade/sandboxes-core'
 
 // No sandbox at all: the work runs on this machine, as the node's own user,
@@ -109,7 +111,8 @@ export class NoneProvider implements SandboxProvider {
       created: new Date().toISOString(),
     }
     const saved: Saved = { info, env: { ...spec.env } }
-    await writeFile(join(dir, 'box.json'), `${JSON.stringify(saved, null, 2)}\n`)
+    // Its environment may hold a key, so it is kept as one is (`writeKept`).
+    await writeKept(join(dir, 'box.json'), `${JSON.stringify(saved, null, 2)}\n`)
     return new NoneBox(saved, dir)
   }
 
@@ -132,7 +135,10 @@ export class NoneProvider implements SandboxProvider {
   async reopen(id: string): Promise<Sandbox | null> {
     const dir = join(this.root, id)
     const saved = await readSaved(dir)
-    return saved ? new NoneBox(saved, dir) : null
+    if (!saved) return null
+    // A box made before its file was kept as a key is narrowed as it is taken back.
+    await narrowKept(join(dir, 'box.json'))
+    return new NoneBox(saved, dir)
   }
 }
 

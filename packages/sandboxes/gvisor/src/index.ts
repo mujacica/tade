@@ -26,6 +26,7 @@ import {
   type ExecOptions,
   type Executed,
   isMissing,
+  narrowKept,
   type ProgramOptions,
   type Sandbox,
   type SandboxCapabilities,
@@ -35,6 +36,7 @@ import {
   type SandboxSpec,
   type SandboxTerminal,
   type TerminalOptions,
+  writeKept,
 } from '@tade/sandboxes-core'
 import { dropMountPoint, type HostImage, hostImage, makeMountPoint } from './image.ts'
 import {
@@ -341,7 +343,8 @@ export class GvisorProvider implements SandboxProvider {
         ...(one.writable ? { writable: true } : {}),
       })),
     ]
-    await writeFile(
+    // The bundle names the box's environment, so it is kept as a key is (`writeKept`).
+    await writeKept(
       join(boxDir, 'config.json'),
       JSON.stringify(
         ociSpec({
@@ -372,7 +375,7 @@ export class GvisorProvider implements SandboxProvider {
       scope,
       ...(spec.limits ? { limits: spec.limits } : {}),
     }
-    await writeFile(join(boxDir, 'box.json'), `${JSON.stringify(saved, null, 2)}\n`)
+    await writeKept(join(boxDir, 'box.json'), `${JSON.stringify(saved, null, 2)}\n`)
     const box = new GvisorBox(this, saved, boxDir)
     await ready(box)
     return box
@@ -453,7 +456,7 @@ export class GvisorProvider implements SandboxProvider {
     saved.scope = scope
     saved.cgroup = scope ? await this.cgroupOf(scope) : null
     saved.info.state = 'running'
-    await writeFile(join(boxDir, 'box.json'), `${JSON.stringify(saved, null, 2)}\n`)
+    await writeKept(join(boxDir, 'box.json'), `${JSON.stringify(saved, null, 2)}\n`)
     await ready(box)
   }
 
@@ -538,6 +541,9 @@ export class GvisorProvider implements SandboxProvider {
     const boxDir = join(this.root, 'boxes', id)
     const saved = await readSaved(boxDir)
     if (!saved) return null
+    // A box made before its files were kept as a key is narrowed as it is taken back.
+    await narrowKept(join(boxDir, 'box.json'))
+    await narrowKept(join(boxDir, 'config.json'))
     const ran = await this.run(['list', '--format=json'])
     const status = parseList(ran.stdout).find((one) => one.id === id)?.status
     return new GvisorBox(
