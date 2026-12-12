@@ -1,5 +1,5 @@
-import type { AgentMark, QueueState } from '@tade/core'
-import { printable, printableLines } from '@tade/core/pure'
+import type { AgentMark, QueueState, TadeEvent } from '@tade/core'
+import { printable, printableLines, refusalOf, refusedReason } from '@tade/core/pure'
 import type { ScheduleThere } from './machine-there.ts'
 import {
   type Machine,
@@ -274,9 +274,21 @@ const TASK_VERBS = ['start', 'stop', 'done', 'rename', 'park', 'remove', 'queue'
 const NAME_MOST = 80
 const SAID_MOST = 240
 
-/** What a task's newest line of each kind says about its agent. Other lines say nothing new. */
+/**
+ * What a task's newest line of each kind says about its agent. Other lines say nothing new.
+ *
+ * **A server's agents run in boxes on its nodes**, and its journal carries no
+ * turn of theirs: that a box was made or come back to (`box_started`,
+ * `box_reopened`) and taken down (`box_stopped`) is all it says of whether one
+ * runs — what its own status reads too (`surfaces.ts`'s `statusOf`). Without
+ * them every agent there was drawn as not running, and its queued work as
+ * still queued, while five ran on ipax (12 Dec 2026).
+ */
 const MARK_OF: Readonly<Record<string, AgentMark>> = {
   task_created: 'stopped',
+  box_started: 'working',
+  box_reopened: 'working',
+  box_stopped: 'stopped',
   run_started: 'working',
   turn_started: 'working',
   permission_granted: 'working',
@@ -301,9 +313,19 @@ const REASON_OF: Readonly<Record<AgentMark, string>> = {
   parked: 'parked, as the server says',
 }
 
+/** Why a boxed agent is drawn working: its box is up, which is not the same as being on a turn. */
+const BOXED_THERE = 'running in a box there, as the server last said'
+
+/** What ends a credential refusal without saying anything else of its agent: a call that went through. */
+const WENT_THROUGH: ReadonlySet<string> = new Set(['usage', 'egress_mended'])
+
 interface TaskSeen {
   id: string
   mark: AgentMark
+  /** Why it is drawn so, where its mark alone does not say it (`REASON_OF`): null where it does. */
+  why: string | null
+  /** Its model calls were refused for want of a credential, and nothing has gone through since. */
+  refused: boolean
   title: string | null
   movedAt: number | null
   rev: string | null
@@ -327,15 +349,16 @@ export function serverMachine(held: ServerHeld): Machine {
     const seen = tasks.get(line.task) ?? {
       id: line.task,
       mark: 'stopped' as AgentMark,
+      why: null,
+      refused: false,
       title: null,
       movedAt: null,
       rev: null,
     }
-    const mark = MARK_OF[line.type]
     const title = typeof line.detail.title === 'string' ? text(line.detail.title, SAID_MOST) : ''
     tasks.set(line.task, {
       ...seen,
-      mark: mark ?? seen.mark,
+      ...markFrom(line, seen),
       title: title === '' ? seen.title : title,
       movedAt: Number.isFinite(at) ? at : seen.movedAt,
       rev: line.now === undefined ? seen.rev : revOf(line.now.task),
@@ -376,7 +399,7 @@ export function serverMachine(held: ServerHeld): Machine {
             },
           }
         : {}),
-      reason: waiting ? QUEUED_THERE : REASON_OF[task.mark],
+      reason: waiting ? QUEUED_THERE : (task.why ?? REASON_OF[task.mark]),
       movedAt: task.movedAt,
       rev,
       parked: waiting?.parked ?? false,
@@ -418,6 +441,28 @@ export function serverMachine(held: ServerHeld): Machine {
   }
   FOLDED.set(held, machine)
   return machine
+}
+
+/**
+ * What one line says of its task's agent, given what was said before it: its
+ * mark and why. A credential refusal (`refusalOf`) is the one a local agent's
+ * would be — waiting on you, in the refusal's own words — until a call goes
+ * through, its box is made or come back to or taken down, or it finishes, as
+ * `@tade/core`'s `refused.ts` ends one. A line that says nothing of it changes
+ * nothing.
+ */
+function markFrom(line: ServerLine, seen: TaskSeen): Pick<TaskSeen, 'mark' | 'why' | 'refused'> {
+  const refusal = refusalOf(line as unknown as TadeEvent)
+  if (refusal !== null) {
+    return { mark: 'needs-you', why: text(refusedReason(refusal), SAID_MOST), refused: true }
+  }
+  if (seen.refused && WENT_THROUGH.has(line.type)) {
+    return { mark: 'working', why: BOXED_THERE, refused: false }
+  }
+  const mark = MARK_OF[line.type]
+  if (mark === undefined) return { mark: seen.mark, why: seen.why, refused: seen.refused }
+  const boxed = line.type === 'box_started' || line.type === 'box_reopened'
+  return { mark, why: boxed ? BOXED_THERE : null, refused: false }
 }
 
 /**

@@ -844,7 +844,9 @@ function registerLinked(server: Command, io: Io, setExit: (code: number) => void
         const before = await copy.read()
         const print = (item: import('@tade/protocol/frames').Item) =>
           io.out(opts.json ? JSON.stringify(item) : lineOf(item))
-        if (opts.fromStart) for (const item of before.items) print(item)
+        // From its start is the server's to send, every line of it, and the copy
+        // keeps only what it lacks (`StreamCopy`): printing the copy first too
+        // printed every line twice.
         const client = clientOf(linked, {
           onState: (state, said) => {
             if (state === 'revoked') io.err(`${linked.name} revoked this machine: ${said ?? ''}`)

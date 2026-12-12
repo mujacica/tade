@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -239,7 +239,7 @@ describe('what local Tade keeps of a linked server', () => {
   it('keeps a copy of a stream to show offline, resumes it by cursor, and throws it away on a resync', async () => {
     const dir = tmp('tade-linked-')
     const copy = new StreamCopy(dir, 'conversation/orchestrator:u_1')
-    expect(await copy.read()).toEqual({ items: [], cursor: null })
+    expect(await copy.read()).toEqual({ items: [], cursor: null, repeated: 0 })
     const item = {
       seq: 4,
       ts: '2026-12-09T12:00:00.000Z',
@@ -252,9 +252,75 @@ describe('what local Tade keeps of a linked server', () => {
     }
     await copy.add(item, { epoch: 'e1', seq: 4 })
     await copy.at({ epoch: 'e1', seq: 9 })
-    expect(await copy.read()).toEqual({ items: [item], cursor: { epoch: 'e1', seq: 9 } })
+    expect(await copy.read()).toEqual({
+      items: [item],
+      cursor: { epoch: 'e1', seq: 9 },
+      repeated: 0,
+    })
     await copy.forget()
-    expect(await copy.read()).toEqual({ items: [], cursor: null })
+    expect(await copy.read()).toEqual({ items: [], cursor: null, repeated: 0 })
+  })
+
+  it('keeps each line once, whoever else here reads the stream from its start', async () => {
+    const dir = tmp('tade-linked-')
+    const copy = new StreamCopy(dir, 'tasks')
+    const item = (seq: number) => ({
+      seq,
+      ts: '2026-12-12T08:01:45.614Z',
+      type: 'box_reopened',
+      urgency: 'routine' as const,
+      actor: 'system',
+      for: null,
+      task: 'tade/server-p3-knowledge',
+      detail: {},
+    })
+    for (const seq of [1, 2, 3]) await copy.add(item(seq), { epoch: 'e1', seq })
+    // `tade server read tasks --from-start` beside the window: handed every line again.
+    const another = new StreamCopy(dir, 'tasks')
+    for (const seq of [1, 2, 3, 4]) await another.add(item(seq), { epoch: 'e1', seq })
+    // And a caught-up older than where the copy is never moves it back.
+    await copy.at({ epoch: 'e1', seq: 2 })
+    expect(await copy.read()).toEqual({
+      items: [1, 2, 3, 4].map(item),
+      cursor: { epoch: 'e1', seq: 4 },
+      repeated: 0,
+    })
+    // Another epoch is another history: the copy follows the server's word.
+    await copy.at({ epoch: 'e2', seq: 1 })
+    expect((await copy.read()).cursor).toEqual({ epoch: 'e2', seq: 1 })
+  })
+
+  it('reads a copy that kept the stream more than once as each line once, and writes the repeats away', async () => {
+    const dir = tmp('tade-linked-')
+    const copy = new StreamCopy(dir, 'tasks')
+    const line = (seq: number) =>
+      JSON.stringify({
+        seq,
+        ts: '',
+        type: 'usage',
+        urgency: 'trace',
+        actor: null,
+        for: null,
+        task: null,
+        detail: {},
+      })
+    // What ipax's copy was: the whole stream appended again by each read from its start.
+    const runs = [
+      [1, 2, 3],
+      [1, 2, 3],
+      [1, 2, 3, 4, 5],
+      [1, 2, 3, 4, 5],
+    ]
+    const path = join(dir, 'streams', 'tasks.jsonl')
+    mkdirSync(join(dir, 'streams'), { recursive: true })
+    writeFileSync(path, `${runs.flat().map(line).join('\n')}\n`)
+    await copy.at({ epoch: 'e1', seq: 5 })
+    const read = await copy.read()
+    expect(read.items.map((one) => one.seq)).toEqual([1, 2, 3, 4, 5])
+    expect(read.repeated).toBe(11)
+    await copy.compact(read.items)
+    expect(readFileSync(path, 'utf8').trim().split('\n')).toHaveLength(5)
+    expect(await copy.read()).toEqual({ ...read, repeated: 0 })
   })
 
   /** A device linked to the scripted server, kept under a fresh home as `tade server link` keeps one. */

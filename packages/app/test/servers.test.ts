@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { linkWords, listedThere } from '../src/machines.ts'
 import {
   NOT_LISTED_THERE,
   NOT_SAID_THERE,
@@ -166,6 +167,121 @@ describe('a linked server, as a machine', () => {
     const never = serverMachine(held([], { link: 'linking', asOf: null }))
     expect(never.heard).toBe(false)
     expect(never.projects).toEqual([])
+  })
+
+  // Lines as ipax's `tasks` stream carried them on 12 Dec 2026, trimmed: its
+  // agents run in boxes, and nothing of their turns is in its journal.
+  const ipax = (seq: number, ts: string, type: string, task: string, detail = {}): ServerLine => ({
+    seq,
+    ts,
+    type,
+    task,
+    detail,
+    now: { task: 'p0.a0.q0.g0.f0.kheld.lnone.r0', project: 'o1.c1' },
+  })
+  const refused = {
+    why: 'no credential',
+    what: 'launched',
+    says: 'the anthropic route has no key on this node',
+    fix: 'start its task again',
+    node: 'k007986a',
+  }
+  const box = { node: 'ef6de2827240dd98', box: 'tade-server-p3-knowledge-e3770774', lane: 'x' }
+  const knowledge = 'tade/server-p3-knowledge'
+  const lookSaidQueued: ServerHeld['standing'] = new Map([
+    [
+      'tade',
+      {
+        queued: [
+          {
+            task: knowledge,
+            told: 'Phase 3, knowledge',
+            cut: 0,
+            after: [{ task: 'tade/server-switch-ipax', why: 'after it' }],
+            parked: false,
+            rev: 'r1',
+          },
+        ],
+        queuedMore: 0,
+        schedules: [],
+        schedulesMore: 0,
+        checks: null,
+        checksSaid: null,
+      },
+    ],
+  ])
+
+  it('draws an agent whose box the server made or came back to as running, never as queued', () => {
+    const lines = [
+      ipax(27248, '2026-12-09T08:37:56.058Z', 'task_created', knowledge),
+      ipax(55700, '2026-12-12T07:11:45.173Z', 'queue_changed', knowledge, { change: 'wait' }),
+      ipax(55701, '2026-12-12T07:11:45.259Z', 'queue_held', knowledge, { start: 'failed' }),
+      ipax(55703, '2026-12-12T07:11:45.283Z', 'egress_refused', knowledge, refused),
+      ipax(55820, '2026-12-12T08:01:45.060Z', 'queue_changed', knowledge, { change: 'start' }),
+      ipax(55821, '2026-12-12T08:01:45.614Z', 'box_reopened', knowledge, box),
+      ipax(55822, '2026-12-12T08:01:45.621Z', 'queue_started', knowledge, { reopened: true }),
+    ]
+    // Even where its newest look, older than the start, still lists it as queued.
+    const machine = serverMachine(held(lines, { standing: lookSaidQueued }))
+    const agent = machine.projects[0]?.agents[0]
+    expect(agent?.mark).toBe('working')
+    expect(agent?.queued).toBe(false)
+    expect(agent?.counts).toBe('working')
+    expect(agent?.reason).toBe('running in a box there, as the server last said')
+    expect(listedThere(agent!)).toBe(true)
+
+    // Before the box came back, its refusal was its state, in its own words, as a local one's is.
+    const before = serverMachine(held(lines.slice(0, 4))).projects[0]?.agents[0]
+    expect(before?.mark).toBe('needs-you')
+    expect(before?.reason).toBe('model calls refused: the anthropic route has no key on this node')
+
+    // Its box taken down is not running, and drawn as queued only where the server says it is.
+    const stopped = [...lines, ipax(55900, '2026-12-12T09:00:00.000Z', 'box_stopped', knowledge)]
+    const down = serverMachine(held(stopped)).projects[0]?.agents[0]
+    expect(down?.mark).toBe('stopped')
+    expect(listedThere(down!)).toBe(false)
+    expect(
+      serverMachine(held(stopped, { standing: lookSaidQueued })).projects[0]?.agents[0]?.queued,
+    ).toBe(true)
+  })
+
+  it('ends a refusal by a model call that went through, drawing its agent running again', () => {
+    const lines = [
+      ipax(1, '2026-12-12T07:00:00.000Z', 'box_started', knowledge, box),
+      ipax(2, '2026-12-12T07:11:45.283Z', 'egress_refused', knowledge, refused),
+      ipax(3, '2026-12-12T07:12:00.000Z', 'queue_changed', knowledge, { change: 'wait' }),
+    ]
+    expect(serverMachine(held(lines)).projects[0]?.agents[0]?.mark).toBe('needs-you')
+    const through = serverMachine(
+      held([...lines, ipax(4, '2026-12-12T07:20:00.000Z', 'usage', knowledge)]),
+    ).projects[0]?.agents[0]
+    expect(through?.mark).toBe('working')
+    expect(through?.reason).toBe('running in a box there, as the server last said')
+    // A refusal that is not a credential wanted — a refused tunnel — says nothing of its agent.
+    const tunnel = { ...refused, why: 'not allowed' }
+    expect(
+      serverMachine(
+        held([lines[0]!, ipax(2, '2026-12-12T07:11:45.283Z', 'egress_refused', knowledge, tunnel)]),
+      ).projects[0]?.agents[0]?.mark,
+    ).toBe('working')
+  })
+
+  it('says how old its copy is while it links again, never drawing it as current', () => {
+    const clock = (at: number) => new Date(at).toISOString().slice(11, 16)
+    const asOf = Date.UTC(2026, 11, 12, 7, 10)
+    const again = serverMachine(
+      held([line('task_created', 'shop/refund')], { link: 'linking', asOf }),
+    )
+    expect(linkWords(again, clock)).toEqual({
+      note: 'next · linking… as of 07:10',
+      brief: 'linking… as of 07:10',
+    })
+    expect(linkWords(serverMachine(held([], { link: 'linking', asOf: null })), clock).brief).toBe(
+      'linking…',
+    )
+    expect(linkWords(serverMachine(held([], { link: 'down', asOf })), clock).brief).toBe(
+      '○ as of 07:10',
+    )
   })
 
   it('is the same object for the same held value, so a frame keeps what it drew', () => {

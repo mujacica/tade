@@ -440,10 +440,20 @@ async function readCopy(
   copy: StreamCopy,
   one: { said: string | null },
 ): Promise<Awaited<ReturnType<StreamCopy['read']>>> {
+  let read: Awaited<ReturnType<StreamCopy['read']>>
   try {
-    return await copy.read()
+    read = await copy.read()
   } catch (err) {
     one.said = `its copy here could not be read: ${(err as Error).message}`
-    return { items: [], cursor: null }
+    return { items: [], cursor: null, repeated: 0 }
   }
+  // Lines kept more than once (`StreamCopy`) are written away before anything
+  // is added, so the next open reads each once. A copy that cannot be written
+  // is still read right, and says why.
+  if (read.repeated > 0) {
+    await copy.compact(read.items).catch((err: Error) => {
+      one.said = `its copy here could not be written: ${err.message}`
+    })
+  }
+  return read
 }

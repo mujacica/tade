@@ -231,6 +231,11 @@ export function linkWords(
     return { note: `○ ${machine.name} · as of ${at}`, brief: `○ as of ${at}` }
   }
   if (machine.link === 'down') return { note: `○ ${machine.name} · down`, brief: '○ down' }
+  // Linking again after it was heard: what is drawn is the copy, as old as that.
+  if (machine.asOf !== null) {
+    const at = clock(machine.asOf)
+    return { note: `${machine.name} · linking… as of ${at}`, brief: `linking… as of ${at}` }
+  }
   return { note: `${machine.name} · linking…`, brief: 'linking…' }
 }
 

@@ -148,11 +148,26 @@ function wordsOf(cause: unknown): string {
   return typeof under === 'string' ? `${cause.message} (${under})` : cause.message
 }
 
+/** Whether a copy at `kept` already holds the line at `at`: the same epoch, and as far or further. */
+function past(kept: Cursor | null, at: Cursor): boolean {
+  return kept !== null && kept.epoch === at.epoch && kept.seq >= at.seq
+}
+
 const fileOf = (stream: string) => `${stream.replace(/[^A-Za-z0-9._-]/g, '_')}.jsonl`
 
 /**
  * The copy of one stream kept on this machine: every line it has read, and
  * where to resume. Appended as lines arrive; thrown away on a resync.
+ *
+ * **Each line once.** More than one reader here may follow the same stream —
+ * the window, and `tade server read` beside it — and one read from the start
+ * is handed every line again: so a line the copy's cursor is already past is
+ * not appended, the cursor never moves back, and `read` keeps only lines
+ * newer than the one before them. A copy of ipax's `tasks` once held each of
+ * its 21,434 lines eight times, 71 MB read whole every time the window
+ * opened, because each `tade server read tasks --from-start` appended the
+ * stream again; `repeated` counts what `read` dropped, which `compact` writes
+ * away.
  */
 export class StreamCopy {
   private readonly path: string
@@ -163,39 +178,74 @@ export class StreamCopy {
     this.cursorPath = `${this.path}.cursor`
   }
 
-  /** What was read before, oldest first, and where to resume; nothing where this machine never read it. */
-  async read(): Promise<{ items: Item[]; cursor: Cursor | null }> {
+  /**
+   * What was read before, oldest first, each line once, and where to resume;
+   * nothing where this machine never read it. `repeated` is how many lines
+   * were dropped as ones already read.
+   */
+  async read(): Promise<{ items: Item[]; cursor: Cursor | null; repeated: number }> {
     const text = await readFile(this.path, 'utf8').catch((cause: NodeJS.ErrnoException) => {
       if (cause.code === 'ENOENT') return ''
       throw cause
     })
     const items: Item[] = []
+    let repeated = 0
     for (const one of text.split('\n')) {
       if (one.trim() === '') continue
+      let item: Item
       try {
-        items.push(JSON.parse(one) as Item)
+        item = JSON.parse(one) as Item
       } catch {
         // A torn last line: read again from the server next time, by the cursor before it.
+        continue
       }
+      // A stream's lines come in order of seq, so one no newer than the last kept was kept already.
+      const last = items.at(-1)
+      if (last !== undefined && item.seq <= last.seq) {
+        repeated++
+        continue
+      }
+      items.push(item)
     }
-    const raw = await readFile(this.cursorPath, 'utf8').catch((cause: NodeJS.ErrnoException) => {
-      if (cause.code === 'ENOENT') return 'null'
-      throw cause
-    })
-    // A cursor torn by a crash is read again from the start, which the server answers by seq.
-    const cursor = /^\{.*\}$/s.test(raw.trim()) ? (JSON.parse(raw) as Cursor) : null
-    return { items, cursor }
+    return { items, cursor: await this.cursor(), repeated }
   }
 
   async add(item: Item, at: Cursor): Promise<void> {
+    if (past(await this.cursor(), at)) return
     await mkdir(join(this.path, '..'), { recursive: true, mode: 0o700 })
     await appendFile(this.path, `${JSON.stringify(item)}\n`, { mode: 0o600 })
     await this.at(at)
   }
 
   async at(cursor: Cursor): Promise<void> {
+    const kept = await this.cursor()
+    // Never back: another reader here may have taken the copy further already.
+    if (kept !== null && kept.epoch === cursor.epoch && kept.seq > cursor.seq) return
     await mkdir(join(this.path, '..'), { recursive: true, mode: 0o700 })
     await writeFile(this.cursorPath, JSON.stringify(cursor), { mode: 0o600 })
+  }
+
+  /**
+   * The copy written again as exactly these lines — what `read` handed back,
+   * where it dropped repeats — whole or not at all, so a crash leaves the old one.
+   */
+  async compact(items: readonly Item[]): Promise<void> {
+    await mkdir(join(this.path, '..'), { recursive: true, mode: 0o700 })
+    const next = `${this.path}.compacting`
+    await writeFile(next, items.map((item) => `${JSON.stringify(item)}\n`).join(''), {
+      mode: 0o600,
+    })
+    await rename(next, this.path)
+  }
+
+  /** Where the copy resumes from, as its cursor file says; null where it says nothing readable. */
+  private async cursor(): Promise<Cursor | null> {
+    const raw = await readFile(this.cursorPath, 'utf8').catch((cause: NodeJS.ErrnoException) => {
+      if (cause.code === 'ENOENT') return 'null'
+      throw cause
+    })
+    // A cursor torn by a crash is read again from the start, which the server answers by seq.
+    return /^\{.*\}$/s.test(raw.trim()) ? (JSON.parse(raw) as Cursor) : null
   }
 
   /** The server lost what this was a copy of. */
