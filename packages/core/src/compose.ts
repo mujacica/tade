@@ -452,9 +452,22 @@ export const COMMIT_TELLS: Record<'when-done' | 'own-files' | 'as-you-go' | 'nev
  * to read is work that finished and then sat there. A draft is still a thing
  * to ask for — `review_open` takes one, and `extensions.review.draft` turns it
  * back on for every review — it is just no longer what happens by itself.
+ *
+ * **A boxed agent is told who pushes, and it is not git.** Its box holds no
+ * key for the forge and nothing routes its `git push` there, so "push your own
+ * branch" sent it to a push that could only fail before it found the tools
+ * that do it: `review_open` and `review_push` bring its branch out of the box
+ * and push it as the forge's app (`extensions/review/src/push.ts`).
  */
-export function pushTold(push: PushMode, workspace: AgentWorkspace): string | null {
+export function pushTold(push: PushMode, workspace: AgentWorkspace, boxed = false): string | null {
   if (push === 'never') return null
+  if (boxed) {
+    const what =
+      push === 'branch-and-review'
+        ? 'open a review for it with review_open, which pushes your branch and opens it — published and ready for somebody to read, not a draft — and push what you commit after that with review_push. Never merge it yourself: merging is the person’s'
+        : 'push your branch with review_push. Nothing opens a review for it, so say in your last message that it is pushed'
+    return `When you have committed your work and its checks are green, ${what}. Do not run git push: your box holds no key for the forge and cannot reach it, so Tade pushes your branch for you, and only ever your own, never forced. If those tools say Tade does not push here, say in your last message that your work is committed and not pushed.`
+  }
   const what =
     push === 'branch-and-review'
       ? 'push your own branch and open a review for it — published and ready for somebody to read, not a draft. Never merge it yourself: merging is the person’s'
@@ -585,6 +598,8 @@ export interface AgentPromptInput {
    * them itself: an agent in a box, which sees nothing of Tade's home.
    */
   readThrough?: string
+  /** Whether it works in a box, which pushes only through Tade (`pushTold`). */
+  boxed?: boolean
 }
 
 /**
@@ -642,7 +657,7 @@ export function composeAgentPrompt(input: AgentPromptInput): string {
       : trailerTell(input.task),
     // After the commit rule and before the checks, which is the order it
     // happens in: commit, check, push, and then CI has something to say.
-    pushTold(input.push ?? 'never', input.workspace ?? 'worktree'),
+    pushTold(input.push ?? 'never', input.workspace ?? 'worktree', input.boxed),
     (input.push ?? 'never') === 'never' ? null : CI_AFTER_PUSH,
     checksTold(
       input.checks?.rule ?? null,

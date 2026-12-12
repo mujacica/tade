@@ -512,6 +512,25 @@ describe('what an agent is told to do with finished work', () => {
       expect(told).toContain('fix the cause and push again')
     }
   })
+
+  it('tells an agent in a box that Tade pushes for it, and never to run git push', () => {
+    // Its box holds no key for the forge and nothing routes a push there, so
+    // "push your own branch" sent it to a git push that could only fail.
+    const boxed = { ...base, workspace: 'worktree' as const, branch: 'tade/refunds', boxed: true }
+    const reviewed = composeAgentPrompt({ ...boxed, push: 'branch-and-review' })
+    expect(reviewed).toContain('open a review for it with review_open, which pushes your branch')
+    expect(reviewed).toContain('with review_push')
+    expect(reviewed).toContain('Do not run git push')
+    expect(reviewed).toContain('Never merge it yourself')
+    expect(reviewed).toContain('not a draft')
+    expect(reviewed).not.toContain('push your own branch and open a review')
+    const pushed = composeAgentPrompt({ ...boxed, push: 'branch' })
+    expect(pushed).toContain('push your branch with review_push')
+    expect(pushed).toContain('Do not run git push')
+    expect(composeAgentPrompt({ ...boxed, push: 'never' })).not.toMatch(/push/i)
+    // Outside a box nothing changes.
+    expect(pushTold('branch-and-review', 'worktree')).not.toContain('review_open')
+  })
 })
 
 // Said in the orchestrator's conversation rather than its instructions, which

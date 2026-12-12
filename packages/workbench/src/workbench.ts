@@ -2358,6 +2358,8 @@ export class Workbench {
       // Neither is in its box, which reads them through Tade (`read-for-box.ts`).
       ...(inBox ? { readThrough: READ_FOR_BOX } : {}),
       workspace,
+      // Its push is Tade's to make: its box cannot reach the forge (`pushTold`).
+      boxed: !!inBox,
       commit: this.config.agents.commit,
       instructions: this.config.agents.instructions,
       // A replay's entrant is a measurement of a candidate: it is never pushed.
