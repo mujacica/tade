@@ -317,6 +317,13 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
         ? queuedRow(row.queued)
         : proposalRow(row.proposal)
 
+  /** Before the first answer: said as waiting, so a blank page is never mistaken for "nothing". */
+  function loadingLine() {
+    return glance === null && !glanceSaid
+      ? h('p', { class: 'loading', role: 'status' }, 'Reading your server…')
+      : null
+  }
+
   function drawYou() {
     const at = place()
     const folded = forYouOf(glance, proposals, at.only)
@@ -326,8 +333,9 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
       h('h2', {}, 'For you'),
       finishSetup(),
       filterLine(filtered ? `${folded.count} here` : null),
-      glanceSaid ? h('p', { class: 'said' }, glanceSaid) : null,
-      proposalsSaid ? h('p', { class: 'said' }, proposalsSaid) : null,
+      glanceSaid ? h('p', { class: 'said is-error', role: 'alert' }, glanceSaid) : null,
+      loadingLine(),
+      proposalsSaid ? h('p', { class: 'said is-error', role: 'alert' }, proposalsSaid) : null,
       folded.outside > 0
         ? h('p', { class: 'muted' }, `${folded.outside} more need you outside this filter.`)
         : null,
@@ -369,7 +377,8 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
       projects,
       h('h2', {}, 'Projects'),
       filterLine(null),
-      glanceSaid ? h('p', { class: 'said' }, glanceSaid) : null,
+      glanceSaid ? h('p', { class: 'said is-error', role: 'alert' }, glanceSaid) : null,
+      loadingLine(),
       listed.outside > 0
         ? h('p', { class: 'muted' }, `${listed.outside} more outside this filter.`)
         : null,
@@ -479,11 +488,12 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
     const parts = [h('h2', {}, at.project ?? 'Project')]
     if (!inFilter(at.only, at.project))
       parts.push(h('p', { class: 'muted' }, 'This project is outside the filter.'))
-    if (glanceSaid) parts.push(h('p', { class: 'said' }, glanceSaid))
+    if (glanceSaid) parts.push(h('p', { class: 'said is-error', role: 'alert' }, glanceSaid))
+    if (glance === null && !glanceSaid) parts.push(loadingLine())
     if (screen === null) {
       if (glance !== null)
         parts.push(
-          h('p', { class: 'said' }, `Your Tade on the server has no project called ${at.project}.`),
+          h('p', { class: 'said is-error' }, `Your Tade on the server has no project called ${at.project}.`),
         )
       fill(project, ...parts)
       return
