@@ -203,7 +203,10 @@ and that record.
   on its beat, paced to `BATCH_LOOK_MS`) asks the pure rule (`batchDue`): HEAD settled (`SETTLE_MS`), not green,
   no batch answered it yet, nothing running, a run that could not start tried again only after
   `RETRY_MS`. Never a second batch beside one, never again at a HEAD a batch answered — red
-  included, because the same tree asks the same question.
+  included, because the same tree asks the same question. **`checks.before: off` stops the batch
+  too** (`batchRunsFor`): `before` is what Tade runs unasked and a batch is exactly that, so CI is
+  the full run, the window says so once (`fullChecksOff`), and the agent is told the related run is
+  all it runs — no batch, and no full run before a push.
 - **A batch runs in a tree of its own, never in the shared checkout** (`treeAt`): a `git clone
   --shared` under `<home>/projects/<name>/batch`, checked out at exactly the commit, cleaned of what
   a run left, and prepared the way a new worktree is (`readingOf`), the setup only again when a

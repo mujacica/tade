@@ -162,6 +162,21 @@ export function batchedFor(
   )
 }
 
+/**
+ * Whether the window runs the batched full checks on HEAD. `before` is what
+ * Tade runs *unasked*, and a batch is exactly that, so `off` stops it too: CI
+ * is then the full run, and agents still run the hook and `related` when they
+ * choose. Said once in the window (`fullChecksOff`), never silently.
+ */
+export function batchRunsFor(checks: ChecksConfig): boolean {
+  return checks.before !== 'off'
+}
+
+/** What the window says, once, about a batched project whose checks Tade runs none of unasked. */
+export function fullChecksOff(project: string): string {
+  return `The full checks are off for ${project}: CI runs them. Tade runs no batch on HEAD while checks.before is off.`
+}
+
 /** Whether the rule says Tade runs the checks itself before this. */
 export function runsBefore(checks: ChecksConfig, what: 'commit' | 'push'): boolean {
   if (checks.before === 'off') return false
@@ -199,7 +214,7 @@ export function checksTold(
 ): string | null {
   if (!checks) return null
   if (ids.length === 0) return CHECK_IT_YOURSELF
-  if (batch) return batchedTold(ids, batch.related, hold)
+  if (batch) return batchedTold(ids, batch.related, hold, batchRunsFor(checks))
   const when =
     checks.before === 'off'
       ? 'before you push'
@@ -227,11 +242,26 @@ export function checksTold(
  * commit hook is the whole of the look before a commit, and the batch is
  * where everything else is caught.
  */
-function batchedTold(ids: readonly string[], related: string | null, hold: boolean): string {
+function batchedTold(
+  ids: readonly string[],
+  related: string | null,
+  hold: boolean,
+  runs: boolean,
+): string {
   const full = ids.filter((id) => id !== related)
   const quick = related
     ? `run checks_run with related: true — the commit hook and \`${related}\`, the tests your change touches — and pass paths: the files you changed, so somebody else's half-done work is not in it`
     : 'run checks_run with related: true — the commit hook'
+  if (!runs) {
+    // `checks.before: off` (`batchRunsFor`): no batch on HEAD, and nothing
+    // here claims one. CI is the full run.
+    return [
+      `This project's checks are ${full.map((id) => `\`${id}\``).join(', ')}, and the full run of them is CI's: Tade runs no full checks on this machine.`,
+      `Before you commit and call your work done, ${quick}. That is what passing its checks means here: do not run the full suite yourself, before a push either — CI runs it.`,
+      'A red check is something to fix, not something to mention.',
+      'If you push with something red, call checks_override first with the reason: it is written down, and the person is told what you said.',
+    ].join(' ')
+  }
   return [
     `This project's checks are ${full.map((id) => `\`${id}\``).join(', ')}, and the full run of them is batched.`,
     `Before you commit and call your work done, ${quick}. That is what passing its checks means here: do not run the full suite yourself.`,

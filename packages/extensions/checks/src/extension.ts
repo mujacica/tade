@@ -16,6 +16,7 @@ import {
   stoodAside,
 } from '@tade/checks-core'
 import {
+  batchRunsFor,
   type ChecksConfig,
   type Config,
   ConfigSchema,
@@ -172,7 +173,9 @@ export const checksExtension: TadeExtension = {
           `The rule here: checks run before ${stood.rule.before}, and a red one ${meansRed(stood.rule)}.`,
           ...(stood.batched
             ? [
-                'The full run is batched: an agent runs checks_run with related: true before it commits, and the window runs the full checks once for every batch of commits, on HEAD. A push needs them green on the exact tree.',
+                batchRunsFor(stood.rule)
+                  ? 'The full run is batched: an agent runs checks_run with related: true before it commits, and the window runs the full checks once for every batch of commits, on HEAD. A push needs them green on the exact tree.'
+                  : "The full run is CI's: checks.before is off, so the window runs no batch on HEAD, and an agent runs checks_run with related: true before it commits.",
               ]
             : []),
         )

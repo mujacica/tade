@@ -127,7 +127,10 @@ export type CommitRule = (typeof COMMIT_RULES)[number]
  * A person typing `git push` in a terminal is nobody's to hold.
  */
 export const ChecksConfigSchema = z.strictObject({
-  /** When Tade runs them unasked. `push` is the cheapest rule that catches what others would see. */
+  /**
+   * When Tade runs them unasked. `push` is the cheapest rule that catches what others would see;
+   * `off` also stops the window's batched full run on HEAD (`batchRunsFor`), leaving it to CI.
+   */
   before: z.enum(['off', 'commit', 'push', 'commit and push']).default('push'),
   /** What a failed required check does: hold it and hand back the tail, say so, or only write it down. */
   on_red: z.enum(['hold', 'tell', 'note']).default('hold'),
