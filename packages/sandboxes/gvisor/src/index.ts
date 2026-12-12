@@ -13,7 +13,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { mkdir, readdir, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { spawn as openPty } from '@lydell/node-pty'
 import type { RequiredProgram } from '@tade/core/programs'
@@ -388,7 +388,10 @@ export class GvisorProvider implements SandboxProvider {
    */
   private async boot(id: string, boxDir: string, limits: SandboxLimits | undefined) {
     const log = join(boxDir, 'log')
-    await mkdir(logsOf(boxDir), { recursive: true })
+    // runsc writes its logs 0644, whatever it is told; the folder they are in
+    // is the node's alone, and one an older node made wider is narrowed.
+    await mkdir(logsOf(boxDir), { recursive: true, mode: 0o700 })
+    await chmod(logsOf(boxDir), 0o700)
     const argv = [
       this.runsc,
       ...runscFlags({ state: this.state, platform: this.platform }),
@@ -581,8 +584,17 @@ class GvisorBox implements Sandbox {
     this.dir = dir
   }
 
+  /**
+   * What one process adds to the box's environment, as `runsc exec` flags —
+   * and only that. The box's own (`saved.env`) is its spec's, which `runsc
+   * exec` starts every process with already (`--env` adds and overrides;
+   * measured, release 20261130.0), and a line's arguments are anybody's to
+   * read on this machine in `ps`: a subscription's token there was. A process
+   * file (`--process`) inherits nothing, so `terminal` and `program` still
+   * say the whole of it there, in a file kept as a key is.
+   */
   private envFlags(env: Readonly<Record<string, string>> | undefined): string[] {
-    return Object.entries({ ...this.saved.env, ...env }).flatMap(([k, v]) => ['--env', `${k}=${v}`])
+    return Object.entries(env ?? {}).flatMap(([k, v]) => ['--env', `${k}=${v}`])
   }
 
   async exec(argv: readonly string[], options: ExecOptions = {}): Promise<Executed> {
@@ -633,6 +645,8 @@ class GvisorBox implements Sandbox {
         env: Object.entries(env).map(([k, v]) => `${k}=${v}`),
         cwd: options.cwd ?? this.info.workdir,
       }),
+      // It names the box's environment, as `program`'s does.
+      { mode: 0o600 },
     )
     const [runsc, ...args] = this.provider.runscArgv(['exec', '--process', file, this.info.id])
     const pty = openPty(runsc as string, args, {
