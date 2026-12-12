@@ -914,10 +914,11 @@ describe('a route with no credential', () => {
     })
   })
 
-  it('starts on the subscription that is here, and launches nothing a missing key would refuse, once said', async () => {
+  it('starts on the subscription that is here, and moves a box whose key went onto it where it is', async () => {
     const held: Record<string, string> = { anthropic: KEY, [subscriptionSecret(null)]: OAUTH }
+    const home = join(dir, 'ipax-wanting')
     const node = await NodeAgent.open({
-      home: join(dir, 'ipax-wanting'),
+      home,
       name: 'ipax-wanting',
       provider: 'none',
       secret: (name) => held[name],
@@ -941,44 +942,65 @@ describe('a route with no credential', () => {
       cols: 100,
       rows: 30,
     }
+    const keptRoute = () => {
+      const [one] = readdirSync(join(home, 'started'))
+      return JSON.parse(readFileSync(join(home, 'started', one as string), 'utf8')).start.route.kind
+    }
     try {
       await ask('start', start)
-      // The key goes, as it went on ipax: the box was made for the key route, and keeps it.
+      expect(keptRoute()).toBe('anthropic')
+      // What its agents keep, standing for their conversations: it must outlive the move.
+      const kept = join(supervisionFolder(home, 'wanting-1'), 'kept-by-its-agent')
+      writeFileSync(kept, 'still here\n')
+      // The key goes, as it went on ipax: the box was made for the key route.
       delete held.anthropic
-      const refused =
-        /tade\/wanting's agent was not launched, since every model call it made would be refused: the anthropic route has no key on this node\. To mend it, start its task again: .*its owner's anthropic subscription, which this node holds/
-      await expect(ask('launch', launch)).rejects.toThrow(refused)
-      await expect(ask('launch', launch)).rejects.toThrow(refused)
-      expect(node.held()[0]?.lanes ?? []).toEqual([])
-      // Said once as itself, and again as `again`, for its server to tell once.
-      await expect.poll(() => node.read(['egress_refused'])).toHaveLength(2)
-      const lines = await node.read(['egress_refused'])
-      expect(lines.map((one) => one.detail)).toEqual([
-        expect.objectContaining({
-          why: 'no credential',
-          what: 'launched',
-          says: 'the anthropic route has no key on this node',
-        }),
-        expect.objectContaining({ again: true }),
-      ])
-      expect(lines[0]?.detail.again).toBeUndefined()
-      await node.stop('wanting-1')
-
-      // Started again with no key, it runs on the subscription this node holds, and says so.
-      await ask('start', start)
       await ask('launch', launch)
-      const said = (await node.read(['warning'])).map((one) => String(one.detail.message))
-      expect(said).toContain(
-        "tade/wanting: the anthropic route has no key on this node, so it runs on its owner's anthropic subscription, which this node holds",
+      const said = async () =>
+        (await node.read(['warning'])).map((one) => String(one.detail.message))
+      expect(await said()).toContain(
+        "tade/wanting: the anthropic route has no key on this node, so it runs on its owner's anthropic subscription, which this node holds, and its box was moved onto it",
       )
       await until(
         () => node.held()[0]?.lanes.some((one) => one.lane === 'tade/wanting/agent') ?? false,
         'its agent launched',
       )
+      // Moved where it is: the same box, kept on its new route, nothing of its agents' lost, nothing refused.
+      expect(node.held().map((one) => one.box)).toEqual(['wanting-1'])
+      expect(keptRoute()).toBe('subscription')
+      expect(readFileSync(kept, 'utf8')).toBe('still here\n')
+      expect(await node.read(['egress_refused'])).toEqual([])
+
+      // Started again on another route, a held box is moved too, never cleared.
+      held.anthropic = KEY
+      await ask('start', start)
+      expect(keptRoute()).toBe('anthropic')
+      expect(readFileSync(kept, 'utf8')).toBe('still here\n')
+      const now = await said()
+      expect(
+        now.some((one) => one.includes('so it was made again on it over the same checkout')),
+      ).toBe(true)
+      expect(now.some((one) => one.includes('it was cleared and made again'))).toBe(false)
+      await node.stop('wanting-1')
+
+      // With no subscription to move onto, a launch a missing key would refuse is not made: said once, then `again`.
+      delete held[subscriptionSecret(null)]
+      await ask('start', start)
+      delete held.anthropic
+      const refused =
+        /tade\/wanting's agent was not launched, since every model call it made would be refused: the anthropic route has no key on this node, and it holds no anthropic subscription for its owner\. To mend it, give this node a key for the anthropic route/
+      await expect(ask('launch', launch)).rejects.toThrow(refused)
+      await expect(ask('launch', launch)).rejects.toThrow(refused)
+      expect(node.held()[0]?.lanes ?? []).toEqual([])
+      await expect.poll(() => node.read(['egress_refused'])).toHaveLength(2)
+      const lines = await node.read(['egress_refused'])
+      expect(lines.map((one) => one.detail)).toEqual([
+        expect.objectContaining({ why: 'no credential', what: 'launched' }),
+        expect.objectContaining({ again: true }),
+      ])
+      expect(lines[0]?.detail.again).toBeUndefined()
       await node.stop('wanting-1')
 
       // With neither, nothing is made at all.
-      delete held[subscriptionSecret(null)]
       await expect(ask('start', start)).rejects.toThrow(
         /was not started, since every model call it made would be refused: the anthropic route has no key on this node, and it holds no anthropic subscription for its owner/,
       )

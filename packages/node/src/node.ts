@@ -684,6 +684,12 @@ export class NodeAgent {
    * with no repository works in the box's own workdir). `was`, the old box,
    * is taken down first and nothing else is. Throws where it cannot be,
    * having taken down only the box it made.
+   *
+   * A held box made again on another route (`rerouted`) is the same, except
+   * that what it is handed to reach its models — its environment, its
+   * harness's files and its way out — is made again for the new one, and
+   * held and kept as the box's before the new box is made, so a box that
+   * fails to come up is brought back on the route it was moving to.
    */
   private async remake(spec: BoxStart, port: number, was: Sandbox | null): Promise<Sandbox> {
     const harness = boxedHarness(spec.harness, spec.route.kind, this.opts.harnesses)
@@ -692,6 +698,7 @@ export class NodeAgent {
     const checkout = spec.repo ? checkoutFolder(this.opts.home, spec.id) : null
     if (checkout && !existsSync(checkout)) throw new Error('its checkout is not here any more')
     const old = this.boxes.get(spec.id)
+    const rerouting = old !== undefined && unlike(old.start, spec) !== null
     await this.lanesEnded(spec.id, `its box ${spec.id} was made again`)
     if (was) await was.destroy()
     this.found.delete(spec.id)
@@ -701,13 +708,59 @@ export class NodeAgent {
     await mkdir(lanesFolder, { recursive: true, mode: 0o700 })
     const carried = carriedFolder(this.opts.home, spec.id)
     await mkdir(carried, { recursive: true, mode: 0o700 })
-    if (!old) {
+    if (!old || rerouting) {
       await this.proxy.close(socket)
       await this.proxy.open(this.egressFor(socket, spec))
     }
-    const supervision =
-      old?.supervision ?? Supervision.reopen(this.supervisionFor(spec, harness, port))
+    let supervision: Supervision
+    if (old && rerouting) {
+      // Its runs ended with its lanes above; what is let go of here is its channel.
+      await old.supervision
+        .detach()
+        .catch((cause: Error) =>
+          this.say(
+            `${spec.id}: its supervision on its old route was not let go of: ${cause.message}`,
+          ),
+        )
+      supervision = await Supervision.rerouted(this.supervisionFor(spec, harness, port))
+      this.boxes.set(spec.id, { ...old, start: spec, supervision })
+      await this.keep(spec.id)
+    } else
+      supervision = old?.supervision ?? Supervision.reopen(this.supervisionFor(spec, harness, port))
     return this.boxIn(spec, { socket, port, supervision, lanesFolder, carried, checkout })
+  }
+
+  /**
+   * A held box moved to `route` where it is, rather than cleared: made again
+   * (`remake`) over the same checkout, supervision and conversations, since
+   * what a box is handed to reach its models is fixed when it is made. Only
+   * the route changes; the rest of what it was started with is kept. Throws
+   * one sentence, said, where it cannot be.
+   */
+  private rerouted(held: Held, route: BoxRoute, why: string): Promise<Sandbox> {
+    return this.remadeOrSaid({ ...held.start, route }, held.port, held.box, why)
+  }
+
+  /**
+   * The person's subscription a box on a key route with no key here should
+   * run on instead (`workingRoute`), with the sentence that says so; null
+   * where its route works, or nothing here stands in for it.
+   */
+  private insteadOf(spec: BoxStart): { route: BoxRoute; instead: string } | null {
+    if (spec.route.kind === 'subscription') return null
+    if (!wantingFor(spec.route, spec.person, this.opts.secret, this.opts.routes)) return null
+    const other = this.workingOf(spec)
+    return other && !('wanting' in other) && other.instead
+      ? { route: other.route, instead: other.instead }
+      : null
+  }
+
+  /** What `workingRoute` makes of the route `spec` asked for, or null for a harness this node does not have. */
+  private workingOf(spec: BoxStart): ReturnType<typeof workingRoute> | null {
+    const harness = (this.opts.harnesses ?? BOXED_HARNESSES)[spec.harness]
+    return harness
+      ? workingRoute(spec.route.kind, harness, spec.person, this.opts.secret, this.opts.routes)
+      : null
   }
 
   /** Every lane of a box ended where what ran in it has (`why`): its run's end written, its server told. */
@@ -1103,10 +1156,11 @@ export class NodeAgent {
    * it was left (`findAgain`). Refusing the name would refuse that task for
    * ever. Held — taken back, or started in this node's life — it is used as
    * it is; found with nothing kept of it, its way out and supervision are
-   * taken back for this start (`adoptFound`). Only a box made for another
-   * harness, route or person, or one that cannot be taken back, is cleared
-   * and made again, and that is said, since its uncommitted work goes with
-   * it. Null where there is no such box, or it was cleared.
+   * taken back for this start (`adoptFound`). A held box that differs only in
+   * its route is moved onto the new one where it is (`rerouted`). Only a box
+   * made for another harness or person, or one that cannot be taken back, is
+   * cleared and made again, and that is said, since its uncommitted work goes
+   * with it. Null where there is no such box, or it was cleared.
    */
   private async adopting(spec: BoxStart): Promise<Sandbox | null> {
     const held = this.boxes.get(spec.id)
@@ -1116,6 +1170,13 @@ export class NodeAgent {
     if (held) {
       why = unlike(held.start, spec)
       if (why === null) return this.recovered(held)
+      // Another route and nothing else: moved onto it where it is, its work and conversations kept.
+      if (unlike(held.start, { ...spec, route: held.start.route }) === null) {
+        this.say(
+          `${spec.id} was started again, and the box it had ${why}, so it was made again on it over the same checkout and conversations`,
+        )
+        return this.rerouted(held, spec.route, why)
+      }
     } else {
       why = found ? await this.adoptFound(spec, found) : null
       if (why === null) return this.boxes.get(spec.id)?.box ?? null
@@ -1250,9 +1311,20 @@ export class NodeAgent {
     if (!found) throw new Error(`there is no box called ${opts.box} on this node`)
     // Its box made to work first: one stopped or wedged since it was started is brought back.
     await this.recovered(found)
-    const held = this.boxes.get(opts.box) as Held
+    let held = this.boxes.get(opts.box) as Held
     const was = this.lanes.get(opts.lane)
     if (was?.alive) throw new Error(`${opts.lane} is already running`)
+    // A key route whose key went, where the person's subscription is here: the box moved onto it where it is.
+    const instead = this.insteadOf(held.start)
+    if (instead) {
+      this.say(`${held.start.task}: ${instead.instead}, and its box was moved onto it`)
+      await this.rerouted(
+        held,
+        instead.route,
+        `was moved to another route, since ${instead.instead}`,
+      )
+      held = this.boxes.get(opts.box) as Held
+    }
     // An agent that could only fail is never launched: its server is told why, and what would mend it.
     const wanting = this.wantingOf(held.start)
     if (wanting) this.wanted(held.start, wanting, 'launched')
@@ -1685,22 +1757,15 @@ export class NodeAgent {
 
   /**
    * What a box's route wants before its agent can call a model, or null for
-   * nothing; and, for a key route with no key where the person's subscription
-   * to the same vendor is here, why the box cannot simply take it: what a box
-   * is handed to reach its models is fixed when it is made.
+   * nothing — for a key route with no key, said with the person's
+   * subscription it could have run on instead (`workingRoute`). One that has
+   * that subscription here is moved onto it first (`insteadOf`), never refused.
    */
   private wantingOf(spec: BoxStart): Wanting | null {
     const wanting = wantingFor(spec.route, spec.person, this.opts.secret, this.opts.routes)
     if (!wanting || spec.route.kind === 'subscription') return wanting
-    const harness = (this.opts.harnesses ?? BOXED_HARNESSES)[spec.harness]
-    const other = harness
-      ? workingRoute(spec.route.kind, harness, spec.person, this.opts.secret, this.opts.routes)
-      : null
-    if (!other || 'wanting' in other) return other ? other.wanting : wanting
-    return {
-      says: wanting.says,
-      fix: `start its task again: ${other.instead}, and its box is made again on that, since what a box is handed to reach its models is fixed when it is made`,
-    }
+    const other = this.workingOf(spec)
+    return other && 'wanting' in other ? other.wanting : wanting
   }
 
   /**

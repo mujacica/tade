@@ -189,11 +189,19 @@ export class Supervision {
     const folder = canSupervise(opts.home, opts.box)
     await rm(folder, { recursive: true, force: true })
     await mkdir(folder, { recursive: true, mode: 0o700 })
-    for (const [path, text] of Object.entries(opts.harness.files(opts.route, opts.base))) {
-      const at = join(folder, path)
-      await mkdir(dirname(at), { recursive: true, mode: 0o700 })
-      await writeFile(at, text, { mode: 0o600 })
-    }
+    await writeHarnessFiles(folder, opts)
+    return new Supervision(opts, folder)
+  }
+
+  /**
+   * A box's supervision on another route, over the folder its agents have
+   * been using: the harness's files written again for `opts.route` — one path
+   * each, whichever the route, so none is left from the one before — and
+   * everything else in it, its record and its agents' conversations, kept.
+   */
+  static async rerouted(opts: SupervisionOptions): Promise<Supervision> {
+    const folder = canSupervise(opts.home, opts.box)
+    await writeHarnessFiles(folder, opts)
     return new Supervision(opts, folder)
   }
 
@@ -362,6 +370,15 @@ export class Supervision {
   async detach(): Promise<void> {
     await this.supervisor.detach()
     await this.adapter.shutdown()
+  }
+}
+
+/** The files a box's harness reads for its route (`BoxedHarness.files`), written into its supervision folder. */
+async function writeHarnessFiles(folder: string, opts: SupervisionOptions): Promise<void> {
+  for (const [path, text] of Object.entries(opts.harness.files(opts.route, opts.base))) {
+    const at = join(folder, path)
+    await mkdir(dirname(at), { recursive: true, mode: 0o700 })
+    await writeFile(at, text, { mode: 0o600 })
   }
 }
 
