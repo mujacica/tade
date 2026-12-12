@@ -39,8 +39,8 @@ async function nodeWith(name: string, secrets: Record<string, string>): Promise<
 }
 
 /** The node as the server asks it over `tade/1`: every body read as its verb's first. */
-function asking(node: NodeAgent, secrets: Record<string, string>): NodeAsk {
-  const handler = nodeHandler(node, (one) => secrets[one])
+function asking(node: NodeAgent): NodeAsk {
+  const handler = nodeHandler(node)
   return ((verb, body) => handler.ask(verb, body)) as NodeAsk
 }
 
@@ -59,7 +59,7 @@ describe('a way to a model lent to the server’s orchestrator', () => {
   it('carries its calls to the node, which attaches the key and writes down what they spent', async () => {
     const secrets = { anthropic: KEY }
     const node = await nodeWith('lends', secrets)
-    const lending = new Lending({ node: async () => asking(node, secrets) })
+    const lending = new Lending({ node: async () => asking(node) })
     try {
       expect(lending.said()).toBeNull()
       const lent = await lending.lend('claude-code')
@@ -87,7 +87,7 @@ describe('a way to a model lent to the server’s orchestrator', () => {
   it('refuses a call that does not carry the key it lent, before the node sees it', async () => {
     const secrets = { anthropic: KEY }
     const node = await nodeWith('refuses', secrets)
-    const lending = new Lending({ node: async () => asking(node, secrets) })
+    const lending = new Lending({ node: async () => asking(node) })
     try {
       const lent = await lending.lend('claude-code')
       if (typeof lent === 'string') throw new Error(lent)
@@ -107,7 +107,7 @@ describe('a way to a model lent to the server’s orchestrator', () => {
     // The owner's Claude subscription, and no key: what agents run on, and not the orchestrator.
     const secrets = { subscription: 'sk-ant-oat01-FAKE-subscription-token' }
     const node = await nodeWith('only-subscription', secrets)
-    const lending = new Lending({ node: async () => asking(node, secrets) })
+    const lending = new Lending({ node: async () => asking(node) })
     try {
       const lent = await lending.lend('claude-code')
       expect(lent).toBe(
@@ -129,7 +129,7 @@ describe('a way to a model lent to the server’s orchestrator', () => {
   it('lends OpenRouter where that is the key the node holds, as a bearer', async () => {
     const secrets = { openrouter: 'sk-or-v1-FAKE' }
     const node = await nodeWith('openrouter', secrets)
-    const lending = new Lending({ node: async () => asking(node, secrets) })
+    const lending = new Lending({ node: async () => asking(node) })
     try {
       const lent = await lending.lend('claude-code')
       if (typeof lent === 'string') throw new Error(lent)

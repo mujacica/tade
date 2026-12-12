@@ -1,0 +1,79 @@
+import type { BoxRoute } from './env.ts'
+import { ROUTES, type Route } from './routes.ts'
+import { subscriptionOf, subscriptionSecret } from './subscriptions.ts'
+
+// Whether a box's model calls have a credential to leave with, asked the way
+// the proxy asks at the moment of a call — so a node can ask it before it
+// launches an agent that could only fail, and say so in the proxy's words.
+//
+// On ipax, 12 Dec 2026, five agents were reopened in boxes made for the
+// Anthropic key route on a node with no Anthropic key: every call was a 503
+// for two hours, and their server saw lanes running and steers accepted.
+
+/** Why a box's model calls are refused for want of a credential, and what would mend it. */
+export interface Wanting {
+  /** The refusal, as the proxy says it after `tade egress: `. */
+  says: string
+  /** What would mend it, as an instruction to whoever holds the node. */
+  fix: string
+}
+
+const whose = (person: string | null) => person ?? 'its owner'
+
+/** A key route with no key on the node. */
+export function noKey(route: string): Wanting {
+  return {
+    says: `the ${route} route has no key on this node`,
+    fix: `give this node a key for the ${route} route`,
+  }
+}
+
+/** A subscription's route with no subscription held for the person. */
+export function noSubscription(route: string, vendor: string, person: string | null): Wanting {
+  return {
+    says: `the ${route} route has no subscription for ${whose(person)} on this node`,
+    fix: `sign ${whose(person)} in to their ${vendor} subscription on the server's setup`,
+  }
+}
+
+/** A subscription held, which could not be made current. */
+export function unusableSubscription(route: string, vendor: string, why: string): Wanting {
+  return {
+    says: `the ${route} route's subscription could not be used: ${why}`,
+    fix: `sign in to the ${vendor} subscription again on the server's setup`,
+  }
+}
+
+/**
+ * What a box on `route`, for `person`, wants before a model call can leave,
+ * or null where nothing: a key route's key, read by its name; a subscription
+ * the proxy attaches, kept on the node for the person; or the long-lived token
+ * a subscription's binary is handed, which a route carries. Whether a held
+ * subscription can be made current is the call's to find out, not this.
+ */
+export function wantingFor(
+  route: BoxRoute,
+  person: string | null,
+  secret: (name: string) => string | undefined,
+  routes: Readonly<Record<string, Route>> = ROUTES,
+): Wanting | null {
+  if (route.kind === 'subscription') {
+    const held = subscriptionOf(route.vendor)
+    if (held.held === 'token')
+      return route.token ? null : noSubscription(route.vendor, route.vendor, person)
+    return secret(subscriptionSecret(person, route.vendor))
+      ? null
+      : noSubscription(held.route, route.vendor, person)
+  }
+  const one = routes[route.kind]
+  if (one?.kind !== 'model' || typeof one.credential !== 'string') return null
+  return secret(one.credential) ? null : noKey(route.kind)
+}
+
+/** The vendor a key route's calls go to, which is the subscription that can stand in for it. */
+export function providerOf(
+  route: string,
+  routes: Readonly<Record<string, Route>> = ROUTES,
+): string | null {
+  return routes[route]?.provider ?? null
+}

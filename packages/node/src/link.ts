@@ -1,4 +1,13 @@
-import { type BoxRoute, subscriptionOf, subscriptionSecret } from '@tade/egress'
+import {
+  type BoxRoute,
+  noSubscription,
+  providerOf,
+  type Route,
+  subscriptionOf,
+  subscriptionSecret,
+  type Wanting,
+  wantingFor,
+} from '@tade/egress'
 import type { NodeHandler } from '@tade/protocol/client'
 import { NODE_BODIES, type NodeVerb } from '@tade/protocol/node'
 import { unpackExtras } from '@tade/protocol/packed'
@@ -44,10 +53,72 @@ export function subscriptionRoute(
     : { kind: 'subscription', vendor }
 }
 
-export function nodeHandler(
-  node: NodeAgent,
+/** The routes a server may ask a box to leave by (`BoxStart.route` on the wire). */
+export type AskedRoute = 'anthropic' | 'openrouter' | 'openai' | 'subscription'
+
+/**
+ * The route a box for `harness` and `person` leaves by when `asked` is the
+ * route it was asked for: that one, where this node holds its credential; the
+ * person's subscription to the same vendor in place of a key route with no
+ * key, which is the same models on a plan rather than money; or what is
+ * wanting, and what would mend it, where neither is held. **Never a key in
+ * place of a subscription**: that spends money on work somebody chose to run
+ * on a plan, so it is refused, saying the key is there and why it is not used.
+ */
+export function workingRoute(
+  asked: AskedRoute,
+  harness: { routes: readonly BoxRoute['kind'][]; subscription?: string },
+  person: string | null,
   secret: (name: string) => string | undefined,
-): NodeHandler {
+  routes?: Readonly<Record<string, Route>>,
+): { route: BoxRoute; instead: string | null } | { wanting: Wanting } {
+  const who = person ?? 'its owner'
+  const vendor = harness.routes.includes('subscription') ? harness.subscription : undefined
+  if (asked === 'subscription') {
+    // Asked of a harness that has none, `boxedHarness` refuses it first, in the harness's words.
+    if (!vendor)
+      throw new Error('a harness with no subscription cannot run on the subscription route')
+    const held = subscriptionOf(vendor)
+    const name = subscriptionSecret(person, vendor)
+    if (secret(name)) return { route: subscriptionRoute(vendor, person, secret), instead: null }
+    const keyed = harness.routes.find(
+      (kind): kind is 'anthropic' | 'openrouter' | 'openai' =>
+        kind !== 'subscription' &&
+        providerOf(kind, routes) === vendor &&
+        wantingFor({ kind }, person, secret, routes) === null,
+    )
+    const wanting = noSubscription(held.held === 'proxy' ? held.route : vendor, vendor, person)
+    return {
+      wanting: {
+        says: wanting.says,
+        fix: `${held.held === 'token' ? held.given.replace('%s', name) : wanting.fix}${keyed ? `; this node's ${keyed} key is not used in its place, since a key spends money where ${who}'s ${vendor} plan was asked for` : ''}`,
+      },
+    }
+  }
+  const route: BoxRoute = { kind: asked }
+  const wanting = wantingFor(route, person, secret, routes)
+  if (!wanting) return { route, instead: null }
+  const same = vendor !== undefined && providerOf(asked, routes) === vendor
+  if (same && secret(subscriptionSecret(person, vendor))) {
+    return {
+      route: subscriptionRoute(vendor, person, secret),
+      instead: `${wanting.says}, so it runs on ${who}'s ${vendor} subscription, which this node holds`,
+    }
+  }
+  return {
+    wanting: {
+      says: `${wanting.says}${same ? `, and it holds no ${vendor} subscription for ${who}` : ''}`,
+      fix: `${wanting.fix}${same ? `, or ${noSubscription(vendor, vendor, person).fix}` : ''}`,
+    },
+  }
+}
+
+/**
+ * A node's answers to its master. What it holds — a key, a subscription — is
+ * the node's own (`NodeOptions.secret`), read where a call needs it, so the
+ * route a start takes is chosen by the same reader the proxy attaches with.
+ */
+export function nodeHandler(node: NodeAgent): NodeHandler {
   return {
     ask: async (verb: NodeVerb, body: unknown) => {
       const read = NODE_BODIES[verb].safeParse(body)
@@ -58,11 +129,8 @@ export function nodeHandler(
       switch (verb) {
         case 'start': {
           const start = NODE_BODIES.start.parse(body)
-          // A subscription is the harness's vendor's: its binary is the only thing that uses one.
-          const route: BoxRoute =
-            start.route === 'subscription'
-              ? subscriptionRoute(node.subscriptionOf(start.harness), start.person, secret)
-              : { kind: start.route }
+          // The route that has a credential, or refused in words before any box is made.
+          const route = node.routeFor(start)
           await node.start({
             id: start.box,
             task: start.task,

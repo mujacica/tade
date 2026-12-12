@@ -89,7 +89,7 @@ export async function runNode(opts: {
       streams: 'a node is asked, and reads nothing',
       terminal: 'a node carries its own lanes, and opens nobody else’s',
     },
-    node: nodeHandler(agent, secret),
+    node: nodeHandler(agent),
     onState: (state, why) => {
       opts.onState?.(state, why)
       if (state === 'open') void push?.kick()

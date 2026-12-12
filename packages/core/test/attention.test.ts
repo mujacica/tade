@@ -311,5 +311,17 @@ describe('a refusal on an agent’s way out', () => {
     expect(describeEvent(event('egress_refused', { detail: { why: 'push' } }))).toBe(
       'was refused on its way out (push)',
     )
+    expect(
+      describeEvent(
+        event('egress_refused', {
+          detail: { why: 'no credential', says: 'the anthropic route has no key on this node' },
+        }),
+      ),
+    ).toBe(
+      'cannot work: its model calls are refused, since the anthropic route has no key on this node',
+    )
+    expect(describeEvent(event('egress_mended', { detail: { route: 'anthropic' } }))).toBe(
+      'has its model calls going through again',
+    )
   })
 })

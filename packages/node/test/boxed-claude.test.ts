@@ -75,7 +75,7 @@ describe.skipIf(!installed).each(['none', 'gvisor'])('Claude Code in a %s box la
     })
     let shown = ''
     try {
-      const ask = nodeHandler(node, () => undefined).ask
+      const ask = nodeHandler(node).ask
       await ask('start', {
         box: `real-${process.pid}`,
         task: 'tade/real',

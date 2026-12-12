@@ -40,8 +40,12 @@ import {
   producesProblem,
   providerInDoubt,
   pushFor,
+  REFUSAL_ENDS,
   type RouteRole,
   recordsDir,
+  refusalOf,
+  refusedFrom,
+  refusedReason,
   resolveRoute,
   routeIn,
   runtimeDir,
@@ -3131,6 +3135,28 @@ export class Workbench {
     if (!this.boxed) return null
     const task = [...this.inBoxes.values()].find((one) => one.run === run)?.task
     return task ? (this.boxed.doingOf?.(task) ?? null) : null
+  }
+
+  /**
+   * Every task whose agent's model calls are refused for want of a credential
+   * (`refusedFrom`), and its state's reason: the refusals written, then only
+   * those tasks' later lines — never every `usage` line there is. None where
+   * nothing here runs agents in boxes, whose way out is the only one that refuses.
+   */
+  async refusals(): Promise<ReadonlyMap<string, string>> {
+    if (!this.boxed) return new Map()
+    const refused = (await this.log.read({ types: ['egress_refused'] })).filter(
+      (event) => event.task && refusalOf(event),
+    )
+    const tasks = [...new Set(refused.map((event) => event.task as string))]
+    // The latest end of each is all the fold needs.
+    const ends = await Promise.all(
+      tasks.map((task) => this.log.read({ types: REFUSAL_ENDS, task, limit: 1 })),
+    )
+    const out = new Map<string, string>()
+    for (const [task, refusal] of refusedFrom([...refused, ...ends.flat()]))
+      out.set(task, refusedReason(refusal))
+    return out
   }
 
   /** Every agent in a box this workbench started, as its node last told it: what a host agent's doings are. */

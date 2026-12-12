@@ -67,7 +67,7 @@ async function device(server: Server, kind: 'local' | 'node', node?: NodeAgent) 
     device: enrolled.id,
     sign: (text) => signWith(key.privateKey, text),
     backoff: () => 50,
-    ...(node ? { node: nodeHandler(node, secret) } : {}),
+    ...(node ? { node: nodeHandler(node) } : {}),
   })
   client.connect()
   await client.ready()

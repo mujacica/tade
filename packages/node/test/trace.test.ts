@@ -130,7 +130,7 @@ it('is one trace from the server’s start through the node’s box and launch t
     report: reporter,
   })
   // The server's side of the link, as `tade/1` carries it: every frame as JSON, read by the node's schemas.
-  const link = nodeHandler(node, () => undefined)
+  const link = nodeHandler(node)
   const nodes = new Nodes({ append: async () => {}, report: reporter })
   const session: NodeSession = {
     device: 'd_node',

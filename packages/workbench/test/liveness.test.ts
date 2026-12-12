@@ -262,6 +262,25 @@ describe('livenessTableFrom', () => {
     expect(table['app/queued']).not.toHaveProperty('wrote')
   })
 
+  it('carries why a task’s model calls are refused, one with no lane included, and a reader that threw as a failed look', async () => {
+    const why = 'model calls refused: the anthropic route has no key on this node'
+    const refusals = async () => new Map([['app/held', why]])
+    const table = await livenessTableFrom({ ...work, refusals } as never)
+    expect(table['app/held']).toEqual({ lanes: [], records: [], refused: why })
+    expect(table['app/refunds']).not.toHaveProperty('refused')
+    const read = livenessOf(JSON.parse(JSON.stringify(table)))
+    expect(await read.refused?.('app/held')).toBe(why)
+    expect(await read.refused?.('app/refunds')).toBeNull()
+    expect(await livenessFrom({ ...work, refusals } as never).refused?.('app/held')).toBe(why)
+    const broken = async () => {
+      throw new Error('closed')
+    }
+    // A journal that could not be read is a failed look, never "nothing refused".
+    await expect(
+      livenessFrom({ ...work, refusals: broken } as never).refused?.('app/held'),
+    ).rejects.toThrow('closed')
+  })
+
   it('is an empty table, never a throw, when the workbench cannot answer', async () => {
     const broken = {
       lanes: () => {

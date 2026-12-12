@@ -1,5 +1,6 @@
 import { CHATS, isChatTask } from './chat.ts'
 import type { TadeEvent } from './events.ts'
+import { refusalOf } from './refused.ts'
 
 // What is worth interrupting you for.
 //
@@ -274,10 +275,15 @@ export function describeEvent(event: TadeEvent): string {
         : event.detail.stands === 'unsure'
           ? 'may not have got a message'
           : 'did not get a message'
-    case 'egress_refused':
+    case 'egress_refused': {
+      const wanted = refusalOf(event)
+      if (wanted) return `cannot work: its model calls are refused, since ${wanted.says}`
       return event.detail.why === 'budget'
         ? 'has spent its budget, and its model calls are refused'
         : `was refused on its way out (${String(event.detail.why ?? 'a refusal')})`
+    }
+    case 'egress_mended':
+      return 'has its model calls going through again'
     case 'box_started':
       return `started in a box on ${String(event.detail.node ?? 'a node')}`
     case 'box_reopened':

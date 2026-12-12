@@ -17,6 +17,11 @@ export interface LivenessProbe {
    * how a shared checkout's uncommitted hunks are told apart (`hunksFrom`).
    */
   wrote?(task: TaskId): Promise<Wrote[]>
+  /**
+   * Why its agent's model calls are refused for want of a credential, as its
+   * state's reason (`refusedFrom`); null where they are not.
+   */
+  refused?(task: TaskId): Promise<string | null>
 }
 
 export const noLanes: LivenessProbe = {
@@ -36,7 +41,7 @@ export const noLanes: LivenessProbe = {
  */
 export type LivenessTable = Record<
   string,
-  { lanes: AgentSignal[]; records: Lane[]; wrote?: Wrote[] }
+  { lanes: AgentSignal[]; records: Lane[]; wrote?: Wrote[]; refused?: string }
 >
 
 /** A probe that answers out of a table: the same answers, asked again. */
@@ -53,6 +58,9 @@ export function livenessOf(table: LivenessTable): LivenessProbe {
     },
     async wrote(task) {
       return of(task)?.wrote ?? []
+    },
+    async refused(task) {
+      return of(task)?.refused ?? null
     },
   }
 }

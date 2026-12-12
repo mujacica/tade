@@ -554,6 +554,88 @@ describe('a subscription’s route', () => {
 })
 
 describe('refusals', () => {
+  // On ipax, 12 Dec 2026, a harness retried a 503 for two hours: what its
+  // server tells is the first, in the refusal's own words with what mends it.
+  it('says a credential wanted once, with what would mend it, and when it is mended', async () => {
+    const fake = await fakeAnthropic({ key: KEYS.anthropic })
+    const held: Record<string, string> = {}
+    const lines: EventInput[] = []
+    let now = Date.parse('2026-12-12T01:00:00Z')
+    const proxy = new EgressProxy({
+      routes: withUpstreams(ROUTES, { anthropic: fake.url }),
+      secret: (name) => held[name],
+      record: (line) => lines.push(line),
+      events: () => [],
+      now: () => now,
+    })
+    const box: BoxEgress = {
+      socket: join(dir, `box-${++sockets}.sock`),
+      task: 'tade/wanting',
+      person: null,
+      harness: 'claude-code',
+      routes: ['anthropic'],
+      allow: [],
+    }
+    await proxy.open(box)
+    const call = () =>
+      ask(box.socket, 'POST', '/anthropic/v1/messages', cachedRequest('claude-sonnet-5-5', false), {
+        'x-api-key': 'tade-egress-placeholder',
+      })
+    const refused = () => lines.filter((l) => l.type === 'egress_refused')
+    try {
+      for (let i = 0; i < 3; i++) {
+        const said = await call()
+        expect(said.status).toBe(503)
+        expect(JSON.parse(said.body).error.message).toBe(
+          'tade egress: the anthropic route has no key on this node',
+        )
+      }
+      expect(refused()).toEqual([
+        {
+          type: 'egress_refused',
+          task: 'tade/wanting',
+          actor: 'agent:tade/wanting',
+          for: null,
+          detail: {
+            why: 'no credential',
+            what: '/anthropic',
+            route: 'anthropic',
+            says: 'the anthropic route has no key on this node',
+            fix: 'give this node a key for the anthropic route',
+          },
+        },
+      ])
+      // A minute on, its retries are one line, counted, and never news again.
+      now += REFUSED_EVERY_MS
+      await call()
+      expect(
+        refused()
+          .slice(1)
+          .map((l) => [l.detail?.again, l.detail?.times]),
+      ).toEqual([
+        [true, 2],
+        [true, undefined],
+      ])
+      // A key given, the next call goes through, and that is said.
+      held.anthropic = KEYS.anthropic
+      expect((await call()).status).toBe(200)
+      expect(lines.filter((l) => l.type === 'egress_mended')).toEqual([
+        expect.objectContaining({
+          task: 'tade/wanting',
+          detail: { route: 'anthropic', was: 'no credential' },
+        }),
+      ])
+      // Gone again, it is news again.
+      delete held.anthropic
+      now += REFUSED_EVERY_MS
+      await call()
+      expect(refused().at(-1)?.detail?.again).toBeUndefined()
+    } finally {
+      await proxy.close(box.socket)
+      await fake.close()
+    }
+  })
+
   it('refuses plain HTTP, and writes one line a minute per kind with the count', async () => {
     const r = rig({})
     const box = r.box()

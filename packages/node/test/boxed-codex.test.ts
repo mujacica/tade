@@ -169,7 +169,7 @@ describe('Codex in a box', () => {
     const box = `codex-${process.pid}`
     let shown = ''
     try {
-      const ask = nodeHandler(node, () => undefined).ask
+      const ask = nodeHandler(node).ask
       await ask('start', {
         box,
         task: 'tade/codex',
@@ -230,7 +230,7 @@ describe('Codex in a box', () => {
     const box = `codex-sub-${process.pid}`
     let shown = ''
     try {
-      const ask = nodeHandler(node, secret).ask
+      const ask = nodeHandler(node).ask
       await ask('start', {
         box,
         task: 'tade/codex-sub',

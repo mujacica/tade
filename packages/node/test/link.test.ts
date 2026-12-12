@@ -20,7 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type AnthropicFake, fakeAnthropic } from '../../egress/test/fakes/anthropic.ts'
 import { fakeOpenRouter, type OpenRouterFake } from '../../egress/test/fakes/openrouter.ts'
 import { BOXED_HARNESSES, type BoxedHarness, piAgentDir } from '../src/harnesses.ts'
-import { nodeHandler, subscriptionSecret } from '../src/link.ts'
+import { nodeHandler, subscriptionSecret, workingRoute } from '../src/link.ts'
 import { egressSocket, NodeAgent } from '../src/node.ts'
 import { supervisionFolder } from '../src/supervised.ts'
 
@@ -195,7 +195,7 @@ async function device(
     device: enrolled.id,
     sign: (text) => signWith(key.privateKey, text),
     backoff: () => 50,
-    ...(node ? { node: nodeHandler(node, secret) } : {}),
+    ...(node ? { node: nodeHandler(node) } : {}),
   })
   client.connect()
   await client.ready()
@@ -367,7 +367,7 @@ describe('a node, asked', () => {
   it('reads a body as its verb’s before it does anything', async () => {
     const node = await openNode('ipax-asked')
     try {
-      const ask = nodeHandler(node, secret).ask
+      const ask = nodeHandler(node).ask
       await expect(ask('start', { box: 'Not A Box' })).rejects.toThrow(/that is not a start/)
       await expect(
         ask('launch', { box: 'nothing-here', lane: 'a/b/agent', cols: 80, rows: 24 }),
@@ -383,7 +383,7 @@ describe('a node, asked', () => {
     const node = await openNode('ipax-with-a-home-far-too-deep-for-a-socket')
     try {
       await expect(
-        nodeHandler(node, secret).ask('start', {
+        nodeHandler(node).ask('start', {
           box: 'deep-1',
           task: 'tade/deep',
           person: null,
@@ -403,7 +403,7 @@ describe('a node, asked', () => {
   it('puts a subscription’s own token in its owner’s box and nothing through the proxy', async () => {
     const node = await openNode('ipax-sub')
     try {
-      const ask = nodeHandler(node, secret).ask
+      const ask = nodeHandler(node).ask
       // Somebody whose token this node does not hold is refused, saying how to give it one.
       await expect(
         ask('start', {
@@ -413,7 +413,9 @@ describe('a node, asked', () => {
           harness: 'claude-code',
           route: 'subscription',
         }),
-      ).rejects.toThrow(/no subscription token for u_other: run claude setup-token/)
+      ).rejects.toThrow(
+        /no subscription for u_other on this node\. To mend it, run claude setup-token/,
+      )
       // pi never runs on a subscription: only the vendor's own binary does.
       await expect(
         ask('start', {
@@ -510,7 +512,7 @@ describe('a node, asked', () => {
     const first = await openNode('ipax-again')
     let again: NodeAgent | null = null
     try {
-      const ask = nodeHandler(first, secret).ask
+      const ask = nodeHandler(first).ask
       await ask('start', {
         box: 'again-1',
         task: 'tade/again',
@@ -580,7 +582,7 @@ describe('a node, asked', () => {
     const first = await openNode('ipax-back')
     let again: NodeAgent | null = null
     try {
-      const ask = nodeHandler(first, secret).ask
+      const ask = nodeHandler(first).ask
       await ask('start', {
         box: 'back-1',
         task: 'tade/back',
@@ -618,7 +620,7 @@ describe('a node, asked', () => {
       const [held] = await node.read(['permission_request'])
       const request = held?.detail.requestId as string
       expect(
-        await nodeHandler(node, secret).ask('decide', {
+        await nodeHandler(node).ask('decide', {
           lane: 'tade/back/agent',
           request,
           allow: true,
@@ -660,8 +662,8 @@ describe('a node, asked', () => {
     const first = await openNode('ipax-adopt')
     const nodes = [first]
     try {
-      await nodeHandler(first, secret).ask('start', start)
-      await nodeHandler(first, secret).ask('launch', {
+      await nodeHandler(first).ask('start', start)
+      await nodeHandler(first).ask('launch', {
         box: 'adopt-1',
         lane: 'tade/adopt/agent',
         prompt: 'say ok',
@@ -675,7 +677,7 @@ describe('a node, asked', () => {
       // Taken back whole: what was kept of it says how it was started.
       const kept = await openNode('ipax-adopt')
       nodes.push(kept)
-      const made = await nodeHandler(kept, secret).ask('start', start)
+      const made = await nodeHandler(kept).ask('start', start)
       expect(made).toMatchObject({ box: 'adopt-1', workdir })
       expect(readFileSync(join(workdir, 'uncommitted.txt'), 'utf8')).toBe('work in progress\n')
       expect(kept.held()).toEqual([
@@ -692,7 +694,7 @@ describe('a node, asked', () => {
       const found = await openNode('ipax-adopt')
       nodes.push(found)
       expect(found.workdirOf('adopt-1')).toBeNull()
-      expect(await nodeHandler(found, secret).ask('start', start)).toMatchObject({
+      expect(await nodeHandler(found).ask('start', start)).toMatchObject({
         box: 'adopt-1',
         workdir,
       })
@@ -703,7 +705,7 @@ describe('a node, asked', () => {
       expect(await found.read(['warning'])).toEqual([])
 
       // Made for another harness: cleared, made again, and said.
-      await nodeHandler(found, secret).ask('start', {
+      await nodeHandler(found).ask('start', {
         ...start,
         harness: 'pi',
         route: 'openrouter',
@@ -733,7 +735,7 @@ describe('a node, asked', () => {
   it('holds a call its gate asks a person about, and the master’s answer reaches the agent', async () => {
     const node = await openNode('ipax-gate')
     try {
-      const ask = nodeHandler(node, secret).ask
+      const ask = nodeHandler(node).ask
       await ask('start', {
         box: 'gate-1',
         task: 'tade/gate',
@@ -795,7 +797,7 @@ describe('a node, asked', () => {
   it('runs pi on OpenRouter with its own configuration pointed at the proxy', async () => {
     const node = await openNode('ipax-pi')
     try {
-      const ask = nodeHandler(node, secret).ask
+      const ask = nodeHandler(node).ask
       await ask('start', {
         box: 'pi-1',
         task: 'tade/pi',
@@ -843,6 +845,145 @@ describe('a node, asked', () => {
       await node.stop('pi-1')
     } finally {
       // A failed assertion above must not leave a box, or its relay, behind.
+      for (const one of node.held()) await node.stop(one.box)
+      await node.close()
+    }
+  })
+})
+
+// On ipax, 12 Dec 2026, five agents were reopened in boxes made for the
+// Anthropic key route on a node with no Anthropic key, and failed every model
+// call for two hours with nobody told. A node picks the route that has a
+// credential, and never launches an agent that could only fail.
+describe('a route with no credential', () => {
+  const claude = {
+    routes: ['anthropic', 'openrouter', 'subscription'] as const,
+    subscription: 'anthropic',
+  }
+  const codex = { routes: ['openai', 'subscription'] as const, subscription: 'openai' }
+  const holding = (held: Record<string, string>) => (name: string) => held[name]
+
+  it('is the one asked for where its credential is here, and a subscription to the same vendor in place of a missing key', () => {
+    expect(workingRoute('anthropic', claude, null, holding({ anthropic: KEY }))).toEqual({
+      route: { kind: 'anthropic' },
+      instead: null,
+    })
+    expect(
+      workingRoute('anthropic', claude, 'u_amir', holding({ 'subscription:u_amir': OAUTH })),
+    ).toEqual({
+      route: { kind: 'subscription', vendor: 'anthropic', token: OAUTH },
+      instead:
+        "the anthropic route has no key on this node, so it runs on u_amir's anthropic subscription, which this node holds",
+    })
+    // Codex's subscription stays on the node: its route goes through the proxy.
+    expect(
+      workingRoute(
+        'openai',
+        codex,
+        null,
+        holding({ [subscriptionSecret(null, 'openai')]: 'auth' }),
+      ),
+    ).toMatchObject({ route: { kind: 'subscription', vendor: 'openai' } })
+  })
+
+  it('says what is wanting where nothing can stand in — never a key for a plan, never another vendor', () => {
+    // OpenRouter's models are not Anthropic's subscription's.
+    expect(
+      workingRoute('openrouter', claude, null, holding({ [subscriptionSecret(null)]: OAUTH })),
+    ).toEqual({
+      wanting: {
+        says: 'the openrouter route has no key on this node',
+        fix: 'give this node a key for the openrouter route',
+      },
+    })
+    expect(workingRoute('anthropic', claude, 'u_x', holding({}))).toEqual({
+      wanting: {
+        says: 'the anthropic route has no key on this node, and it holds no anthropic subscription for u_x',
+        fix: "give this node a key for the anthropic route, or sign u_x in to their anthropic subscription on the server's setup",
+      },
+    })
+    // A subscription asked for is never run on the owner's key, which is money.
+    const asked = workingRoute('subscription', claude, 'u_x', holding({ anthropic: KEY }))
+    expect(asked).toMatchObject({
+      wanting: {
+        says: 'the anthropic route has no subscription for u_x on this node',
+        fix: expect.stringMatching(
+          /^run claude setup-token and give it to the node as subscription:u_x; this node's anthropic key is not used in its place/,
+        ),
+      },
+    })
+  })
+
+  it('starts on the subscription that is here, and launches nothing a missing key would refuse, once said', async () => {
+    const held: Record<string, string> = { anthropic: KEY, [subscriptionSecret(null)]: OAUTH }
+    const node = await NodeAgent.open({
+      home: join(dir, 'ipax-wanting'),
+      name: 'ipax-wanting',
+      provider: 'none',
+      secret: (name) => held[name],
+      routes: withUpstreams(ROUTES, { anthropic: anthropic.url }),
+      makeIndex: makeScriptedIndex,
+      relayPort: await freePort(),
+      harnesses: HARNESSES,
+    })
+    const ask = nodeHandler(node).ask
+    const start = {
+      box: 'wanting-1',
+      task: 'tade/wanting',
+      person: null,
+      harness: 'claude-code',
+      route: 'anthropic',
+    } as const
+    const launch = {
+      box: 'wanting-1',
+      lane: 'tade/wanting/agent',
+      prompt: 'say ok',
+      cols: 100,
+      rows: 30,
+    }
+    try {
+      await ask('start', start)
+      // The key goes, as it went on ipax: the box was made for the key route, and keeps it.
+      delete held.anthropic
+      const refused =
+        /tade\/wanting's agent was not launched, since every model call it made would be refused: the anthropic route has no key on this node\. To mend it, start its task again: .*its owner's anthropic subscription, which this node holds/
+      await expect(ask('launch', launch)).rejects.toThrow(refused)
+      await expect(ask('launch', launch)).rejects.toThrow(refused)
+      expect(node.held()[0]?.lanes ?? []).toEqual([])
+      // Said once as itself, and again as `again`, for its server to tell once.
+      await expect.poll(() => node.read(['egress_refused'])).toHaveLength(2)
+      const lines = await node.read(['egress_refused'])
+      expect(lines.map((one) => one.detail)).toEqual([
+        expect.objectContaining({
+          why: 'no credential',
+          what: 'launched',
+          says: 'the anthropic route has no key on this node',
+        }),
+        expect.objectContaining({ again: true }),
+      ])
+      expect(lines[0]?.detail.again).toBeUndefined()
+      await node.stop('wanting-1')
+
+      // Started again with no key, it runs on the subscription this node holds, and says so.
+      await ask('start', start)
+      await ask('launch', launch)
+      const said = (await node.read(['warning'])).map((one) => String(one.detail.message))
+      expect(said).toContain(
+        "tade/wanting: the anthropic route has no key on this node, so it runs on its owner's anthropic subscription, which this node holds",
+      )
+      await until(
+        () => node.held()[0]?.lanes.some((one) => one.lane === 'tade/wanting/agent') ?? false,
+        'its agent launched',
+      )
+      await node.stop('wanting-1')
+
+      // With neither, nothing is made at all.
+      delete held[subscriptionSecret(null)]
+      await expect(ask('start', start)).rejects.toThrow(
+        /was not started, since every model call it made would be refused: the anthropic route has no key on this node, and it holds no anthropic subscription for its owner/,
+      )
+      expect(await node.provider.list()).toEqual([])
+    } finally {
       for (const one of node.held()) await node.stop(one.box)
       await node.close()
     }

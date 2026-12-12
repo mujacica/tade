@@ -56,7 +56,7 @@ it('makes a box as part of the server’s trace, times its calls out, and starts
     relayPort: await freePort(),
     report: reporter,
   })
-  const link = nodeHandler(node, () => undefined)
+  const link = nodeHandler(node)
   const start = {
     task: 'shop/refunds-are-slow',
     person: null,

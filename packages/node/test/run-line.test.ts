@@ -32,7 +32,7 @@ describe('a line run in a box', () => {
       home: join(dir, 'node'),
       name: 'run-test',
       provider: 'none',
-      secret: () => undefined,
+      secret: (name) => (name === 'anthropic' ? 'sk-ant-api03-FAKE-run' : undefined),
       routes: ROUTES,
       makeIndex: makeScriptedIndex,
       relayPort: await freePort(),

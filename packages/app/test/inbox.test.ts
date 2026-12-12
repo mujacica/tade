@@ -7,6 +7,7 @@ import {
   eventNews,
   eventTell,
   NEWS_MAX,
+  refusalTold,
   TADE_WORDS,
   THEIR_WORDS,
   taskNews,
@@ -402,6 +403,28 @@ describe('a removed task’s temporary folder', () => {
     expect(of('scratch_saved')).toContain('saved as patches in /home/saved')
     expect(of('scratch_kept')).toContain('/tmp/x was kept: it runs')
     expect(of('scratch_deleted')).toBeNull()
+  })
+})
+
+describe('an agent whose model calls are refused', () => {
+  const refused = (detail: Record<string, unknown>) =>
+    event({ type: 'egress_refused', task: 'app/refunds', detail })
+  const wanted = {
+    why: 'no credential',
+    says: 'the anthropic route has no key on this node',
+    fix: 'give this node a key for the anthropic route',
+  }
+
+  it('is told now, once, with what would mend it — never a retry, a mending or another refusal', () => {
+    expect(eventTell(refused(wanted), [])).toBe(
+      "app/refunds's agent cannot work: its model calls are refused, since the anthropic route has no key on this node. To mend it, give this node a key for the anthropic route. Tell the person what would mend it; nothing it was asked to do happens until then.",
+    )
+    expect(eventTell(refused({ ...wanted, again: true }), [])).toBeNull()
+    expect(eventTell(refused({ ...wanted, times: 30 }), [])).toBeNull()
+    expect(eventTell(refused({ why: 'not on the allow-list' }), [])).toBeNull()
+    expect(refusalTold(refused({ why: 'subscription unusable', what: '/chatgpt' }))).toBe(
+      "app/refunds's agent cannot work: its model calls are refused, since its way out had no credential for /chatgpt.",
+    )
   })
 })
 

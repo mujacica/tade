@@ -2,6 +2,7 @@ import {
   documentSize,
   documentsIn,
   producedClause,
+  refusalOf,
   scratchSaid,
   type TadeEvent,
   THEIR_WORDS,
@@ -272,6 +273,9 @@ export function eventTell(
   known: () => readonly string[] = () => [],
 ): string | null {
   if (!event.task) return null
+  const refused = refusalTold(event)
+  if (refused)
+    return `${refused} Tell the person what would mend it; nothing it was asked to do happens until then.`
   // Not mended, so it needs somebody now: an agent working on that can report
   // nothing, finish nothing and run no check, and looks busy while it does.
   if (event.type === 'agent_unheard' && typeof event.detail.mended !== 'string') {
@@ -307,6 +311,19 @@ export function eventTell(
       ? ' It is carrying on while you read it.'
       : ' It has stopped until the person answers: when they do, give it their answer with tade_steer.'
   return `${head}, and is not finished.${question}${waits} ${READ_IT_AND_ASK}`
+}
+
+/**
+ * A boxed agent whose model calls are refused for want of a credential, in a
+ * sentence, the first time for its cause and never once per retry (`again`):
+ * it does nothing at all, while its lane runs and every steer is accepted.
+ * Null for any other line.
+ */
+export function refusalTold(event: TadeEvent): string | null {
+  const refusal = refusalOf(event)
+  if (!event.task || !refusal || refusal.again) return null
+  const fix = refusal.fix ? ` To mend it, ${refusal.fix}.` : ''
+  return `${event.task}'s agent cannot work: its model calls are refused, since ${refusal.says}.${fix}`
 }
 
 /**

@@ -114,7 +114,7 @@ describe('a node, on boxes that contain nothing', () => {
       home: join(dir, 'node-bad'),
       name: 'ipax-test',
       provider: 'none',
-      secret: () => undefined,
+      secret: (name) => (name === 'anthropic' ? KEY : undefined),
       makeIndex: makeScriptedIndex,
       relayPort: await freePort(),
     })
@@ -163,7 +163,7 @@ describe('a node, on boxes that contain nothing', () => {
       home: join(dir, 'node-push'),
       name: 'ipax-push',
       provider: 'none',
-      secret: () => undefined,
+      secret: (name) => (name === 'anthropic' ? KEY : undefined),
       master: socket,
       makeIndex: makeScriptedIndex,
       relayPort: await freePort(),
@@ -202,7 +202,7 @@ describe('a node, on boxes that contain nothing', () => {
       home: join(dir, 'node-push'),
       name: 'ipax-push',
       provider: 'none',
-      secret: () => undefined,
+      secret: (name) => (name === 'anthropic' ? KEY : undefined),
       makeIndex: makeScriptedIndex,
     })
     await again.close()
@@ -211,7 +211,7 @@ describe('a node, on boxes that contain nothing', () => {
         home: join(dir, 'node-push'),
         name: 'someone-else',
         provider: 'none',
-        secret: () => undefined,
+        secret: (name) => (name === 'anthropic' ? KEY : undefined),
         makeIndex: makeScriptedIndex,
       }),
     ).rejects.toThrow(/another node's/)
@@ -275,7 +275,7 @@ describe('a node on gVisor', () => {
       home,
       name: 'ipax-code',
       provider: 'gvisor',
-      secret: () => undefined,
+      secret: (name) => (name === 'anthropic' ? KEY : undefined),
       routes: withUpstreams(ROUTES, { anthropic: anthropic.url }),
       makeIndex: makeScriptedIndex,
     })

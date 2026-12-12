@@ -1,4 +1,5 @@
 export * from './budget.ts'
+export * from './credentials.ts'
 export * from './dial.ts'
 export * from './env.ts'
 export * from './git.ts'

@@ -130,7 +130,7 @@ describe('a server restarted while its agent works in a box', () => {
         device: enrolled.id,
         sign: (text) => signWith(key.privateKey, text),
         backoff: () => 50,
-        node: nodeHandler(node, secret),
+        node: nodeHandler(node),
       })
       client.connect()
       await client.ready()

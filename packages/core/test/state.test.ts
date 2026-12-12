@@ -54,9 +54,33 @@ interface Case {
   reason?: RegExp
   stalled?: boolean
   unread?: string
+  refused?: string
 }
 
+const REFUSED = 'model calls refused: the anthropic route has no key on this node'
+
 const cases: Case[] = [
+  // --- model calls refused for want of a credential: busy-looking, and stuck (ipax, 12 Dec 2026)
+  {
+    name: 'a running agent whose model calls are refused waits on a person',
+    agents: [lane({ turn: 'running' })],
+    refused: REFUSED,
+    want: 'blocked',
+    reason: /^model calls refused: the anthropic route has no key/,
+  },
+  {
+    name: 'an agent a node would not launch for want of a key is held, not queued',
+    refused: REFUSED,
+    want: 'blocked',
+    reason: /no key on this node/,
+  },
+  { name: 'parked wins over refused', refused: REFUSED, parked: true, want: 'parked' },
+  {
+    name: 'merged wins over refused',
+    git: git({ mergedIntoBase: true }),
+    refused: REFUSED,
+    want: 'merged',
+  },
   // --- no agent ever attached
   { name: 'fresh worktree, nothing happened', want: 'queued' },
   { name: 'fresh worktree, behind base', git: git({ behind: 5 }), want: 'queued' },
@@ -402,6 +426,15 @@ describe('a task sharing the checkout', () => {
     ...over,
   })
 
+  it('reads refused model calls as blocked in a shared checkout too, and parked over it', () => {
+    const refused = 'model calls refused: the anthropic route has no key on this node'
+    expect(deriveState(shared({ agents: [lane()], refused }))).toMatchObject({
+      state: 'blocked',
+      reason: refused,
+    })
+    expect(deriveState(shared({ parked: true, refused })).state).toBe('parked')
+  })
+
   it('is where its agent is, never what the shared files say', () => {
     expect(deriveState(shared({})).state).toBe('queued')
     expect(deriveState(shared({ agents: [lane({ turn: 'running' })] }))).toMatchObject({
@@ -450,6 +483,7 @@ describe('deriveState', () => {
       agents: c.agents ?? [],
       tests: c.tests ?? 'unknown',
       ...(c.unread !== undefined ? { unread: c.unread } : {}),
+      ...(c.refused !== undefined ? { refused: c.refused } : {}),
     }
     const got = deriveState(bundle)
     expect(got.state).toBe(c.want)

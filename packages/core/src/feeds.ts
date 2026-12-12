@@ -85,6 +85,7 @@ export const FEED_TYPES: readonly EventType[] = [
   'agent_unheard',
   'usage',
   'egress_refused',
+  'egress_mended',
   'box_started',
   'box_reopened',
   'box_stopped',

@@ -396,9 +396,19 @@ export const EventType = z.enum([
    * asked for, a push outside the task's own branches, a spent budget, plain
    * HTTP. Whatever runs in a box can cause it as often as it likes, so it is
    * bounded where it is written: one line a minute per box and kind, carrying
-   * `times` for the ones in between.
+   * `times` for the ones in between. A credential wanted (`why` `no
+   * credential` or `subscription unusable`) carries what was said (`says`) and
+   * what would mend it (`fix`), and `again` after the first for its task, which
+   * is the one its server copies into its own journal and tells (`refusedFrom`).
    */
   'egress_refused',
+  /**
+   * A box's model call went out with a credential after its task's were
+   * refused for want of one (`@tade/egress`): what was wanting (`was`) is
+   * mended, on the route it was wanting on (`route`). Ends the task's
+   * refusal (`refusedFrom`) where its node's `usage` lines are not read.
+   */
+  'egress_mended',
   /**
    * A Tade Server started a task's agent in a box on one of its nodes
    * (`@tade/server`'s `Nodes.start`, design §6.2): which node (`node`), the
@@ -978,6 +988,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable: an agent that hit its budget or tried to push to main is worth an
   // earcon, and the writer bounds how many there are, not the urgency.
   egress_refused: 'notable',
+  egress_mended: 'notable',
   // Routine: an agent starting or stopping is said by its own lines (`run_started`,
   // `queue_started`); these say where, which is read back, not announced.
   box_started: 'routine',

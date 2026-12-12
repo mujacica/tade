@@ -424,11 +424,13 @@ async function buildTask(
     ...mine.filter((s) => !running.has(s.sessionId)).map(stripCwd),
   ]
 
+  const refused = await refusedOf(liveness, id, warnings)
   const derived = deriveState({
     now: opts.now,
     parked: tf?.parked ?? false,
     git: g.snapshot,
     ...(g.unread !== undefined ? { unread: g.unread } : {}),
+    ...(refused ? { refused } : {}),
     agents,
     // Only counts for the commit it ran against; anything older is unknown.
     tests: await verifiedAt(wt.path, g.snapshot?.head ?? null, {
@@ -511,11 +513,13 @@ async function sharedTasks(
       continue
     }
     const agents = await liveness.lanes(id)
+    const refused = await refusedOf(liveness, id, warnings)
     const derived = deriveState({
       now: opts.now,
       parked: tf.parked,
       git: g.snapshot,
       ...(g.unread !== undefined ? { unread: g.unread } : {}),
+      ...(refused ? { refused } : {}),
       agents,
       tests: 'unknown',
       shared: true,
@@ -660,3 +664,23 @@ function within(path: string, dir: string): boolean {
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 const bySession = (a: Located, b: Located) => cmp(a.sessionId, b.sessionId)
+
+/**
+ * Why a task's model calls are refused, where its liveness can say. Status
+ * never throws, so a look that could not be had is a warning, never a task
+ * whose calls are fine.
+ */
+async function refusedOf(
+  liveness: LivenessProbe,
+  id: TaskId,
+  warnings: string[],
+): Promise<string | null> {
+  try {
+    return (await liveness.refused?.(id)) ?? null
+  } catch (err) {
+    warnings.push(
+      `${id}: whether its model calls are refused could not be read: ${err instanceof Error ? err.message : String(err)}`,
+    )
+    return null
+  }
+}

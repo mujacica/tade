@@ -20,6 +20,8 @@ import {
   routeEnv,
   routesFor,
   subscriptionSecret,
+  type Wanting,
+  wantingFor,
 } from '@tade/egress'
 import type { PermissionDecision, RunId } from '@tade/harnesses-core'
 import { DEFAULT_INDEX, FeedServer, type Given, Journal, openIndex } from '@tade/journal'
@@ -50,6 +52,7 @@ import { type Checkout, checkOut, checkoutFolder, uncommittedIn } from './checko
 import { boxCode } from './code.ts'
 import { BOXED_HARNESSES, type BoxedHarness, boxedHarness } from './harnesses.ts'
 import { BoxLane } from './lanes.ts'
+import { type AskedRoute, workingRoute } from './link.ts'
 import { openProvider } from './providers.ts'
 import { BATCH_BYTES } from './push.ts'
 import {
@@ -405,6 +408,11 @@ export class NodeAgent {
   /** Lanes whose agent changed, to be told the server together a moment later (`changed`). */
   private readonly changing = new Set<string>()
   private telling: ReturnType<typeof setTimeout> | null = null
+  /**
+   * What each task's agent was last refused a launch for, for want of a
+   * credential: said as itself once, and `again` until one launches.
+   */
+  private readonly wantingSaid = new Map<string, string>()
   /** Subscriptions being signed in to (`signIn`), by their box, each let go of past `SIGN_IN_HELD_MS`. */
   private readonly signingIn = new Map<
     string,
@@ -967,6 +975,9 @@ export class NodeAgent {
     if (adopted) return adopted
     // Before anything is made: a harness that cannot take this route never gets a box.
     const harness = boxedHarness(spec.harness, spec.route.kind, this.opts.harnesses)
+    // Nor does one whose every model call would be refused.
+    const wanting = this.wantingOf(spec)
+    if (wanting) this.wanted(spec, wanting, 'started')
     canSupervise(this.opts.home, spec.id)
     const socket = egressSocket(this.opts.home, spec.id)
     const folder = egressFolder(this.opts.home, spec.id)
@@ -1242,6 +1253,9 @@ export class NodeAgent {
     const held = this.boxes.get(opts.box) as Held
     const was = this.lanes.get(opts.lane)
     if (was?.alive) throw new Error(`${opts.lane} is already running`)
+    // An agent that could only fail is never launched: its server is told why, and what would mend it.
+    const wanting = this.wantingOf(held.start)
+    if (wanting) this.wanted(held.start, wanting, 'launched')
     const cwd = this.cwdOf(held)
     const { run, launch } = await held.supervision.launch({
       cwd,
@@ -1275,6 +1289,7 @@ export class NodeAgent {
     })
     this.lanes.set(opts.lane, lane)
     this.supervise(held, opts.lane, run, lane)
+    this.wantingSaid.delete(held.start.task)
     await this.keep(opts.box)
     return lane
   }
@@ -1607,6 +1622,85 @@ export class NodeAgent {
   /** The vendor whose subscription `harness` runs on, refused in its own words where it runs on none. */
   subscriptionOf(harness: string): string {
     return boxedHarness(harness, 'subscription', this.opts.harnesses).subscription as string
+  }
+
+  /**
+   * The route a box for a server's start leaves by: the one it asked for
+   * where this node holds its credential, or the one that has one
+   * (`workingRoute`), said. Refused, in words and as a line its server tells,
+   * where none has: an agent that could only fail is never started.
+   */
+  routeFor(start: {
+    task: string
+    person: string | null
+    harness: string
+    route: AskedRoute
+  }): BoxRoute {
+    // A harness that has no subscription, asked for one, is refused in its own words.
+    if (start.route === 'subscription') this.subscriptionOf(start.harness)
+    const harness = (this.opts.harnesses ?? BOXED_HARNESSES)[start.harness]
+    if (!harness) return { kind: start.route } as BoxRoute // refused by `start`, naming the harnesses there are
+    const chosen = workingRoute(
+      start.route,
+      harness,
+      start.person,
+      this.opts.secret,
+      this.opts.routes,
+    )
+    if ('wanting' in chosen) this.wanted(start, chosen.wanting, 'started')
+    if (chosen.instead) this.say(`${start.task}: ${chosen.instead}`)
+    return chosen.route
+  }
+
+  /**
+   * An agent refused its start or launch, before anything ran, for want of a
+   * credential its route needs: written as the proxy writes a refused call —
+   * an `egress_refused` its server copies and tells, once until it launches —
+   * and thrown in the same words, with what would mend it.
+   */
+  private wanted(
+    spec: { task: string; person: string | null },
+    wanting: Wanting,
+    what: 'started' | 'launched',
+  ): never {
+    const again = this.wantingSaid.get(spec.task) === wanting.says
+    this.wantingSaid.set(spec.task, wanting.says)
+    this.write({
+      type: 'egress_refused',
+      task: spec.task,
+      actor: `node:${this.name}`,
+      for: spec.person,
+      detail: {
+        why: 'no credential',
+        what,
+        says: wanting.says.slice(0, 300),
+        fix: wanting.fix.slice(0, 300),
+        ...(again ? { again: true } : {}),
+      },
+    })
+    throw new Error(
+      `${spec.task}'s agent was not ${what}, since every model call it made would be refused: ${wanting.says}. To mend it, ${wanting.fix}`,
+    )
+  }
+
+  /**
+   * What a box's route wants before its agent can call a model, or null for
+   * nothing; and, for a key route with no key where the person's subscription
+   * to the same vendor is here, why the box cannot simply take it: what a box
+   * is handed to reach its models is fixed when it is made.
+   */
+  private wantingOf(spec: BoxStart): Wanting | null {
+    const wanting = wantingFor(spec.route, spec.person, this.opts.secret, this.opts.routes)
+    if (!wanting || spec.route.kind === 'subscription') return wanting
+    const harness = (this.opts.harnesses ?? BOXED_HARNESSES)[spec.harness]
+    const other = harness
+      ? workingRoute(spec.route.kind, harness, spec.person, this.opts.secret, this.opts.routes)
+      : null
+    if (!other || 'wanting' in other) return other ? other.wanting : wanting
+    return {
+      says: wanting.says,
+      fix: `start its task again: ${other.instead}, and its box is made again on that, since what a box is handed to reach its models is fixed when it is made`,
+    }
   }
 
   /**

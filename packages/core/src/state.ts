@@ -26,6 +26,12 @@ export interface ProbeBundle {
    * are not this task's alone: they say nothing about where this task is.
    */
   shared?: boolean
+  /**
+   * Why its agent's model calls are refused for want of a credential, as its
+   * reason (`refusedFrom`, `refusedReason`): it can do nothing until somebody
+   * mends it, however busy its lane looks, so it is blocked.
+   */
+  refused?: string
 }
 
 export interface Derived {
@@ -96,6 +102,7 @@ export function deriveState(b: ProbeBundle): Derived {
   if (git?.mergedIntoBase) return d('merged', `branch merged into ${git.baseRef ?? 'base'}`)
 
   if (b.parked) return d('parked', 'parked by you')
+  if (b.refused) return d('blocked', b.refused)
 
   // A look that could not see is not a worktree that is gone: with nothing
   // git said to go on, the task is where its agent is, as a shared one is.
@@ -152,6 +159,7 @@ export function deriveState(b: ProbeBundle): Derived {
  */
 function deriveShared(b: ProbeBundle): Derived {
   if (b.parked) return d('parked', 'parked by you')
+  if (b.refused) return d('blocked', b.refused)
   // Only a checkout that is not there. One git could not read — LFS filtering
   // a thousand files past the budget — said this of every task in vrolta on
   // 2026-10-21, and held everything queued behind them.

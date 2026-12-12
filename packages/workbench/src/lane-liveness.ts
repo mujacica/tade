@@ -73,9 +73,16 @@ export interface RunningWork {
   upInLaneOf?(run: string): UpInLane | null
   /** What each task's agent wrote while this window watched (`Doings`). */
   readonly workers?: { wrote(): ReadonlyMap<string, readonly Wrote[]> }
+  /**
+   * Every task whose agent's model calls are refused for want of a
+   * credential, and its state's reason (`refusedFrom`, `refusedReason`).
+   */
+  refusals?(): Promise<ReadonlyMap<string, string>>
 }
 
 export function livenessFrom(work: RunningWork): LivenessProbe {
+  // Read once a probe, however many tasks it is asked about.
+  let refusals: Promise<ReadonlyMap<string, string>> | null = null
   return {
     async lanes(task: TaskId): Promise<AgentSignal[]> {
       // Status never throws, so neither does this.
@@ -100,7 +107,19 @@ export function livenessFrom(work: RunningWork): LivenessProbe {
     async wrote(task: TaskId): Promise<Wrote[]> {
       return [...(wroteBy(work).get(task) ?? [])]
     },
+
+    // A journal that could not be read is a look that failed, never "nothing
+    // refused": it throws, and status says so in its warnings.
+    async refused(task: TaskId): Promise<string | null> {
+      refusals ??= refusalsOf(work)
+      return (await refusals).get(task) ?? null
+    },
   }
+}
+
+/** Every task's refusal; none where the work does not say. */
+async function refusalsOf(work: RunningWork): Promise<ReadonlyMap<string, string>> {
+  return (await work.refusals?.()) ?? new Map()
 }
 
 /** What every task's agent wrote, or nothing where the work cannot say. Never throws. */
@@ -117,19 +136,24 @@ function wroteBy(work: RunningWork): ReadonlyMap<string, readonly Wrote[]> {
 export async function livenessTableFrom(work: RunningWork): Promise<LivenessTable> {
   const probe = livenessFrom(work)
   const wrote = wroteBy(work)
+  const refused = await refusalsOf(work)
   const tasks = new Set([
     ...safely(() => work.lanes(), [] as LaneRecord[]).map((lane) => lane.task),
     ...safely(() => work.runs(), [] as WorkerHandle[]).map((run) => run.task),
     // An agent that has stopped left its hunks where they were.
     ...wrote.keys(),
+    // An agent a node would not launch has no lane, and is held all the same.
+    ...refused.keys(),
   ])
   const table: LivenessTable = {}
   for (const task of tasks) {
     const files = wrote.get(task) ?? []
+    const why = refused.get(task)
     table[task] = {
       lanes: await probe.lanes(task),
       records: (await probe.records?.(task)) ?? [],
       ...(files.length > 0 ? { wrote: [...files] } : {}),
+      ...(why ? { refused: why } : {}),
     }
   }
   return table

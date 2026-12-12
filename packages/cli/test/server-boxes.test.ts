@@ -156,7 +156,7 @@ describe.each(['none', 'gvisor'])('a queued task on the server, in a %s box', (p
         device: enrolled.id,
         sign: (text) => signWith(key.privateKey, text),
         backoff: () => 50,
-        ...(kind === 'node' ? { node: nodeHandler(node, secret) } : {}),
+        ...(kind === 'node' ? { node: nodeHandler(node) } : {}),
       })
       closing.push(() => client.close())
       client.connect()

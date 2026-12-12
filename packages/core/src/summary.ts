@@ -2,6 +2,7 @@ import type { TadeEvent } from './events.ts'
 import { ago } from './history.ts'
 import { leftoversIn } from './leftovers.ts'
 import type { TaskState } from './model.ts'
+import { refusalOf } from './refused.ts'
 import { scratchSaid } from './scratch.ts'
 import { unsentSaid } from './unsent.ts'
 
@@ -128,10 +129,19 @@ export function summariseWork(
       case 'message_unsent':
         summary.unsent = unsentSaid(event)
         break
-      case 'egress_refused':
+      case 'egress_refused': {
+        // A credential wanted is said once, in its own words; its retries are not news.
+        const wanted = refusalOf(event)
+        if (wanted?.again) break
         summary.notable.push(
-          `Its way out refused something (${String(event.detail.why ?? 'a refusal')}).`,
+          wanted
+            ? `Its model calls were refused: ${wanted.says}.`
+            : `Its way out refused something (${String(event.detail.why ?? 'a refusal')}).`,
         )
+        break
+      }
+      case 'egress_mended':
+        summary.notable.push('Its model calls went through again.')
         break
       case 'box_started':
         summary.notable.push(

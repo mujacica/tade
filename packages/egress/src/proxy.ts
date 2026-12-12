@@ -13,6 +13,7 @@ import type { EventInput, TadeEvent } from '@tade/core'
 import { modelDetail } from '@tade/core/spend'
 import { type Carried, carriedOf, noReporter, type Reporter, type Work } from '@tade/telemetry'
 import { type BudgetLimits, budgetFor, DEFAULT_LIMITS, refusalBody, refusedLine } from './budget.ts'
+import { noKey, noSubscription, unusableSubscription, type Wanting } from './credentials.ts'
 import { happyEyeballs, interleave, isPublic } from './dial.ts'
 import { judgePush, type PushParse, readPush, refusedReport } from './git.ts'
 import { type GitRoute, type ModelRoute, ROUTES, type Route, usageShapeFor } from './routes.ts'
@@ -105,6 +106,15 @@ export interface Attached {
 /** How often one box's refusals of one kind are written: once a minute, with the count. */
 export const REFUSED_EVERY_MS = 60_000
 
+/**
+ * The refusals that are a credential wanted — a key, a subscription, or one
+ * that could not be used — rather than anything a box asked for: its agent
+ * can do nothing until somebody mends it, so the first of each is the one its
+ * server tells (`again` marks the rest), and its task reads blocked
+ * (`@tade/core`'s `refusedFrom`).
+ */
+export const CREDENTIAL_WANTED = ['no credential', 'subscription unusable'] as const
+
 /** The most of a request body held to read before forwarding: far past any prompt. */
 export const BODY_MOST = 64 * 1024 * 1024
 
@@ -129,6 +139,12 @@ export class EgressProxy {
   private readonly boxes = new Map<string, { server: http.Server; box: BoxEgress }>()
   /** Refusals said this minute, by box and kind: when, and how many since. */
   private readonly said = new Map<string, { at: number; more: number; line: EventInput }>()
+  /**
+   * The credentials a box's calls were refused for, by task and kind, until a
+   * call goes through: each is said once as itself, and every line after it
+   * as `again`, however long its harness goes on retrying.
+   */
+  private readonly wanting = new Set<string>()
 
   constructor(opts: ProxyOptions) {
     this.opts = opts
@@ -180,6 +196,7 @@ export class EgressProxy {
     if (!open) return
     this.boxes.delete(socket)
     this.flush(open.box.task)
+    for (const why of CREDENTIAL_WANTED) this.wanting.delete(`${open.box.task}\0${why}`)
     await new Promise<void>((resolve) => {
       open.server.close(() => resolve())
       open.server.closeAllConnections()
@@ -204,14 +221,44 @@ export class EgressProxy {
    * it likes, so it is bounded where it is written: the first of a kind at
    * once, then one line a minute carrying how many there were.
    */
-  private refuse(box: BoxEgress, why: string, what: string): void {
+  private refuse(
+    box: BoxEgress,
+    why: string,
+    what: string,
+    more: Readonly<Record<string, unknown>> = {},
+  ): void {
     this.boundedRecord(box, why, {
       type: 'egress_refused',
       task: box.task,
       actor: `agent:${box.task}`,
       for: box.person,
-      detail: { why, what: what.slice(0, 200) },
+      detail: { why, what: what.slice(0, 200), ...more },
     })
+  }
+
+  /**
+   * A model call refused for want of a credential, answered in the route's
+   * own error shape and written with what was said and what would mend it:
+   * as itself the first time for this task, and `again` until a call goes through.
+   */
+  private wanted(
+    box: BoxEgress,
+    why: (typeof CREDENTIAL_WANTED)[number],
+    name: string,
+    route: ModelRoute,
+    res: ServerResponse,
+    wanting: Wanting,
+  ): void {
+    const key = `${box.task}\0${why}`
+    const again = this.wanting.has(key)
+    this.wanting.add(key)
+    this.refuse(box, why, `/${name}`, {
+      route: name,
+      says: wanting.says.slice(0, 300),
+      fix: wanting.fix.slice(0, 300),
+      ...(again ? { again: true } : {}),
+    })
+    shaped(res, route.errors, 503, `tade egress: ${wanting.says}`)
   }
 
   /** What was counted and not yet written, written: when a box closes. */
@@ -319,27 +366,37 @@ export class EgressProxy {
       } catch (cause) {
         // A credential that could not be made current — a refresh refused, a
         // file that is not one — is said to the harness, never forwarded stale.
-        this.refuse(box, 'subscription unusable', `/${name}`)
-        shaped(
+        const vendor = route.credential.subscription
+        this.wanted(
+          box,
+          'subscription unusable',
+          name,
+          route,
           res,
-          route.errors,
-          503,
-          `tade egress: the ${name} route's subscription could not be used: ${(cause as Error).message}`,
+          unusableSubscription(name, vendor, (cause as Error).message),
         )
         return
       }
     }
     if (!attached) {
-      this.refuse(box, 'no credential', `/${name}`)
-      shaped(
-        res,
-        route.errors,
-        503,
-        plan
-          ? `tade egress: the ${name} route has no subscription for ${box.person ?? 'its owner'} on this node`
-          : `tade egress: the ${name} route has no key on this node`,
-      )
+      const wanting =
+        typeof route.credential === 'string'
+          ? noKey(name)
+          : noSubscription(name, route.credential.subscription, box.person)
+      this.wanted(box, 'no credential', name, route, res, wanting)
       return
+    }
+    // A credential attached: whatever was wanting is mended — said, since its
+    // server reads no `usage` of this node's — and the next want is news again.
+    for (const why of CREDENTIAL_WANTED) {
+      if (!this.wanting.delete(`${box.task}\0${why}`)) continue
+      this.opts.record({
+        type: 'egress_mended',
+        task: box.task,
+        actor: `agent:${box.task}`,
+        for: box.person,
+        detail: { route: name, was: why },
+      })
     }
     const headers = forwarded(req.headers, route.strip)
     headers[route.attach.header] = route.attach.format.replace('%s', attached.token)

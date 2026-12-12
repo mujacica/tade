@@ -338,4 +338,21 @@ describe('what an agent’s way out refused', () => {
     )
     expect(summary.notable).toContain('Its way out refused something (not on the allow-list).')
   })
+
+  it('says a credential wanted once in its own words, never its retries, and its mending', () => {
+    const says = 'the anthropic route has no key on this node'
+    const summary = summariseWork(
+      [
+        unsentLine({ why: 'no credential', says }, 'egress_refused'),
+        unsentLine({ why: 'no credential', says, again: true, times: 40 }, 'egress_refused'),
+        unsentLine({ route: 'anthropic', was: 'no credential' }, 'egress_mended'),
+      ],
+      'shop/refunds',
+      Date.parse('2026-12-03T11:00:00Z'),
+    )
+    expect(summary.notable).toEqual([
+      `Its model calls were refused: ${says}.`,
+      'Its model calls went through again.',
+    ])
+  })
 })

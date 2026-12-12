@@ -187,6 +187,59 @@ describe('writing', () => {
     expect(forked).toMatchObject({ actor: 'node:ipax', detail: { node: 'ipax', epoch: later.id } })
     await node.close()
   })
+
+  // What a person's Tade reads and follows is the server's own journal, never
+  // a node's copy: on ipax a node's refusals stayed there for two hours.
+  it('hears a node’s first refusal of a credential as its own, never a retry, and its mending', async () => {
+    const s = await server()
+    const node = await Journal.open({
+      dir: join(tmp('tade-node-'), 'journal'),
+      index: makeScriptedIndex(),
+    })
+    const wanted = {
+      why: 'no credential',
+      what: '/anthropic',
+      says: 'the anthropic route has no key on this node',
+      fix: 'give this node a key for the anthropic route',
+    }
+    const refused = (detail: Record<string, unknown>) =>
+      node.append({ type: 'egress_refused', task: 'pay/fix', actor: 'agent:pay/fix', detail })
+    await refused(wanted)
+    await refused({ ...wanted, again: true, times: 12 })
+    await refused({ why: 'not on the allow-list', what: 'CONNECT evil.example:443' })
+    await node.append({
+      type: 'egress_mended',
+      task: 'pay/fix',
+      actor: 'agent:pay/fix',
+      detail: { route: 'anthropic', was: 'no credential' },
+    })
+    const epoch = { id: 'cccccccccccccccc', at: '2027-01-01T00:00:00.000Z' }
+    const given = (await new FeedServer(node).give({
+      node: 'ipax',
+      epoch,
+      after: 0,
+      h: CHAIN_START,
+    })) as Given
+    expect(await s.take(given)).toMatchObject({ took: 4 })
+    const heard = await s.journal.read({ types: ['egress_refused', 'egress_mended'] })
+    expect(heard).toEqual([
+      expect.objectContaining({
+        type: 'egress_refused',
+        task: 'pay/fix',
+        actor: 'node:ipax',
+        detail: { ...wanted, node: 'ipax' },
+      }),
+      expect.objectContaining({
+        type: 'egress_mended',
+        actor: 'node:ipax',
+        detail: { route: 'anthropic', was: 'no credential', node: 'ipax' },
+      }),
+    ])
+    // The same batch again is refused by the feed, and nothing is said twice.
+    await s.take(given)
+    expect(await s.journal.read({ types: ['egress_refused', 'egress_mended'] })).toHaveLength(2)
+    await node.close()
+  })
 })
 
 describe('questions asked beside it', () => {

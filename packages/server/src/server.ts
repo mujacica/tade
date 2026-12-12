@@ -3,6 +3,7 @@ import type { Server as NetServer } from 'node:net'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
 import { HOOK_SOURCES, type HookSource } from '@tade/core/hooks'
+import { refusalOf } from '@tade/core/refused'
 import type { Forge } from '@tade/forges-core'
 import {
   DEFAULT_INDEX,
@@ -768,6 +769,7 @@ export class Server {
   /** Take a batch of a node's journal, and write down what was set aside where anything was. */
   async take(given: Given): Promise<Taken> {
     const taken = await this.feeds.take(given)
+    if ('took' in taken && taken.took > 0) await this.sayAgain(given)
     if (taken.setAside) {
       await this.journal.append({
         type: 'feed_forked',
@@ -784,6 +786,37 @@ export class Server {
       })
     }
     return taken
+  }
+
+  /**
+   * What of a node's lines its server must hear as its own: a box's model
+   * calls refused for want of a credential — the first for its task, never a
+   * retry — and their mending. Everything a person's Tade reads or follows is
+   * this journal's own, never a node's copy, so a refusal kept only there was
+   * how five agents on ipax failed every call for two hours with nobody told.
+   * Written by the node, as its actor, with the node named.
+   */
+  private async sayAgain(given: Given): Promise<void> {
+    for (const line of given.lines) {
+      // Taken, so the feed has read every line as an event already.
+      const event = JSON.parse(line) as TadeEvent
+      if (!event?.task || typeof event.detail !== 'object' || event.detail === null) continue
+      const wanted = event.type === 'egress_refused' ? refusalOf(event) : null
+      if (event.type !== 'egress_mended' && (!wanted || wanted.again)) continue
+      await this.journal
+        .append({
+          type: event.type,
+          task: event.task,
+          actor: `node:${given.node}`,
+          ...(typeof event.for === 'string' ? { for: event.for } : {}),
+          detail: { ...event.detail, node: given.node },
+        } as EventInput)
+        .catch((cause: unknown) =>
+          this.trouble(
+            `${given.node}'s ${event.type} for ${event.task} could not be written in the server's journal: ${words(cause)}`,
+          ),
+        )
+    }
   }
 
   /**
