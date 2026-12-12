@@ -636,6 +636,100 @@ describe('refusals', () => {
     }
   })
 
+  // A key the provider refuses — revoked, mistyped — was forwarded as its
+  // 401 and nothing written, so the task read working while every call failed.
+  it('says a key its provider refused, forwards the provider’s answer, and mends when one is taken', async () => {
+    const fake = await fakeAnthropic({ key: KEYS.anthropic })
+    const held: Record<string, string> = { anthropic: 'sk-ant-api03-FAKE-revoked' }
+    const lines: EventInput[] = []
+    let now = Date.parse('2026-12-12T09:00:00Z')
+    const proxy = new EgressProxy({
+      routes: withUpstreams(ROUTES, { anthropic: fake.url }),
+      secret: (name) => held[name],
+      record: (line) => lines.push(line),
+      events: () => [],
+      now: () => now,
+    })
+    const box: BoxEgress = {
+      socket: join(dir, `box-${++sockets}.sock`),
+      task: 'tade/revoked',
+      person: null,
+      harness: 'claude-code',
+      routes: ['anthropic'],
+      allow: [],
+    }
+    await proxy.open(box)
+    const call = () =>
+      ask(box.socket, 'POST', '/anthropic/v1/messages', cachedRequest('claude-sonnet-5-5', false), {
+        'x-api-key': 'tade-egress-placeholder',
+      })
+    const refused = () => lines.filter((l) => l.type === 'egress_refused')
+    try {
+      const said = await call()
+      expect(said.status).toBe(401)
+      expect(JSON.parse(said.body).error.type).toBe('authentication_error')
+      expect(refused()).toEqual([
+        {
+          type: 'egress_refused',
+          task: 'tade/revoked',
+          actor: 'agent:tade/revoked',
+          for: null,
+          detail: {
+            why: 'no credential',
+            what: '/anthropic',
+            route: 'anthropic',
+            says: "the anthropic route's key on this node was refused by anthropic: it is wrong or has been revoked",
+            fix: 'give this node a new key for the anthropic route',
+          },
+        },
+      ])
+      // Its retries are never news again, and nothing was mended by attaching it.
+      now += REFUSED_EVERY_MS
+      expect((await call()).status).toBe(401)
+      expect(refused().at(-1)?.detail?.again).toBe(true)
+      expect(lines.filter((l) => l.type === 'egress_mended')).toEqual([])
+      // A new key given, read at the next call, which goes through: mended.
+      held.anthropic = KEYS.anthropic
+      expect((await call()).status).toBe(200)
+      expect(lines.filter((l) => l.type === 'egress_mended')).toEqual([
+        expect.objectContaining({
+          task: 'tade/revoked',
+          detail: { route: 'anthropic', was: 'no credential' },
+        }),
+      ])
+    } finally {
+      await proxy.close(box.socket)
+      await fake.close()
+    }
+  })
+
+  it('says a subscription its vendor refused although it was made current', async () => {
+    const fake = await fakeOpenAi({ key: 'chatgpt-access-FAKE' })
+    const r = rig(
+      { chatgpt: `${fake.url}/v1` },
+      { subscription: async () => ({ token: 'chatgpt-access-FAKE-revoked' }) },
+    )
+    const box = r.box({ harness: 'codex', routes: ['chatgpt'] })
+    await r.proxy.open(box)
+    try {
+      const said = await ask(box.socket, 'POST', '/chatgpt/responses', { model: 'm', input: 'x' })
+      expect(said.status).toBe(401)
+      expect(r.lines.filter((l) => l.type === 'egress_refused')).toEqual([
+        expect.objectContaining({
+          detail: expect.objectContaining({
+            why: 'subscription unusable',
+            route: 'chatgpt',
+            says: "the chatgpt route's subscription was refused by openai: its sign-in has been revoked",
+            fix: "sign in to the openai subscription again on the server's setup",
+          }),
+        }),
+      ])
+    } finally {
+      await r.proxy.close(box.socket)
+      await fake.close()
+    }
+  })
+
   it('refuses plain HTTP, and writes one line a minute per kind with the count', async () => {
     const r = rig({})
     const box = r.box()

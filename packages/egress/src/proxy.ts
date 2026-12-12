@@ -13,7 +13,14 @@ import type { EventInput, TadeEvent } from '@tade/core'
 import { modelDetail } from '@tade/core/spend'
 import { type Carried, carriedOf, noReporter, type Reporter, type Work } from '@tade/telemetry'
 import { type BudgetLimits, budgetFor, DEFAULT_LIMITS, refusalBody, refusedLine } from './budget.ts'
-import { noKey, noSubscription, unusableSubscription, type Wanting } from './credentials.ts'
+import {
+  noKey,
+  noSubscription,
+  refusedKey,
+  refusedSubscription,
+  unusableSubscription,
+  type Wanting,
+} from './credentials.ts'
 import { happyEyeballs, interleave, isPublic } from './dial.ts'
 import { judgePush, type PushParse, readPush, refusedReport } from './git.ts'
 import { type GitRoute, type ModelRoute, ROUTES, type Route, usageShapeFor } from './routes.ts'
@@ -249,6 +256,17 @@ export class EgressProxy {
     res: ServerResponse,
     wanting: Wanting,
   ): void {
+    this.wantedLine(box, why, name, wanting)
+    shaped(res, route.errors, 503, `tade egress: ${wanting.says}`)
+  }
+
+  /** A credential wanted, written: as itself the first time for this task, `again` until a call goes through. */
+  private wantedLine(
+    box: BoxEgress,
+    why: (typeof CREDENTIAL_WANTED)[number],
+    name: string,
+    wanting: Wanting,
+  ): void {
     const key = `${box.task}\0${why}`
     const again = this.wanting.has(key)
     this.wanting.add(key)
@@ -258,7 +276,24 @@ export class EgressProxy {
       fix: wanting.fix.slice(0, 300),
       ...(again ? { again: true } : {}),
     })
-    shaped(res, route.errors, 503, `tade egress: ${wanting.says}`)
+  }
+
+  /**
+   * A credential the upstream took: whatever was wanting is mended — said,
+   * since its server reads no `usage` of this node's — and the next want is
+   * news again.
+   */
+  private mended(box: BoxEgress, name: string): void {
+    for (const why of CREDENTIAL_WANTED) {
+      if (!this.wanting.delete(`${box.task}\0${why}`)) continue
+      this.opts.record({
+        type: 'egress_mended',
+        task: box.task,
+        actor: `agent:${box.task}`,
+        for: box.person,
+        detail: { route: name, was: why },
+      })
+    }
   }
 
   /** What was counted and not yet written, written: when a box closes. */
@@ -386,18 +421,6 @@ export class EgressProxy {
       this.wanted(box, 'no credential', name, route, res, wanting)
       return
     }
-    // A credential attached: whatever was wanting is mended — said, since its
-    // server reads no `usage` of this node's — and the next want is news again.
-    for (const why of CREDENTIAL_WANTED) {
-      if (!this.wanting.delete(`${box.task}\0${why}`)) continue
-      this.opts.record({
-        type: 'egress_mended',
-        task: box.task,
-        actor: `agent:${box.task}`,
-        for: box.person,
-        detail: { route: name, was: why },
-      })
-    }
     const headers = forwarded(req.headers, route.strip)
     headers[route.attach.header] = route.attach.format.replace('%s', attached.token)
     for (const [header, value] of Object.entries(attached.headers ?? {}))
@@ -413,6 +436,23 @@ export class EgressProxy {
         up,
         { method: req.method, headers },
         (upRes) => {
+          // A 401 is the credential attached refused by its provider — a key
+          // revoked or wrong, a subscription's sign-in gone — and every call
+          // after it will be too: written as a credential wanted, so its task
+          // reads blocked, while the harness reads the provider's own answer.
+          // Anything else means the credential was taken, which mends a want.
+          if (upRes.statusCode === 401) {
+            this.wantedLine(
+              box,
+              plan ? 'subscription unusable' : 'no credential',
+              name,
+              typeof route.credential === 'string'
+                ? refusedKey(name, route.provider)
+                : refusedSubscription(name, route.credential.subscription),
+            )
+          } else {
+            this.mended(box, name)
+          }
           res.writeHead(upRes.statusCode ?? 502, withoutHop(upRes.headers))
           const reader = usageReader(
             usageShapeFor(route, up.pathname),

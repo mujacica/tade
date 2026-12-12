@@ -45,6 +45,29 @@ export function unusableSubscription(route: string, vendor: string, why: string)
 }
 
 /**
+ * A key the proxy attached, refused by the route's provider (a 401): revoked,
+ * mistyped or for another account. The key is read at each call, so a new
+ * one reaches the box's next call with nothing made again.
+ */
+export function refusedKey(route: string, provider: string): Wanting {
+  return {
+    says: `the ${route} route's key on this node was refused by ${provider}: it is wrong or has been revoked`,
+    fix: `give this node a new key for the ${route} route`,
+  }
+}
+
+/**
+ * A subscription's current access token the proxy attached, refused by its
+ * vendor (a 401) although it was made current: the sign-in itself is gone.
+ */
+export function refusedSubscription(route: string, vendor: string): Wanting {
+  return {
+    says: `the ${route} route's subscription was refused by ${vendor}: its sign-in has been revoked`,
+    fix: `sign in to the ${vendor} subscription again on the server's setup`,
+  }
+}
+
+/**
  * A long-lived token a subscription's binary was handed, refused by its
  * vendor — expired or revoked. The proxy only tunnels such a box's calls and
  * cannot see it, so its harness says so (`signedOut`); and the token is in
