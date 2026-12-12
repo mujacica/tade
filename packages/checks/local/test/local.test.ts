@@ -1,6 +1,13 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type Check, OUT_OF_DISK, ranOutOfDisk, SLEPT, sleptThrough } from '@tade/checks-core'
+import {
+  type Check,
+  hungFor,
+  OUT_OF_DISK,
+  ranOutOfDisk,
+  SLEPT,
+  sleptThrough,
+} from '@tade/checks-core'
 import { testRunner } from '@tade/checks-core/conformance'
 import { describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -477,4 +484,63 @@ describe('a check the disk was full for', () => {
     )
     expect(run?.state).toBe('cancelled')
   })
+})
+
+describe('a check that has gone quiet', () => {
+  // A related run's limit is 40 minutes, and one that hung held the checkout,
+  // the batch tree and the machine for all of it. Quiet and idle both is hung;
+  // quiet and busy is a check working (`cargo run --quiet`, half an hour).
+  const HUNG = { ms: 1_500, lookMs: 200 }
+
+  const quietly = (run: string, root = tmp('tade-local-')) =>
+    makeLocalRunner({ hung: HUNG }).run({ name: 'demo', root }, [check('tests', run)], {
+      commit: 'a1b2c3d4',
+      by: 'the test',
+      signal: new AbortController().signal,
+      onRun: () => {},
+      onOutput: () => {},
+    })
+
+  it('is stopped as hung when it prints nothing and uses no CPU, and says so', async () => {
+    const root = tmp('tade-local-')
+    const pidFile = join(root, 'pid')
+    const began = Date.now()
+    const [run] = await quietly(`echo $$ > ${pidFile}; sleep 60`, root)
+    expect(run?.state).toBe('timed out')
+    expect(run?.summary).toBe(hungFor(HUNG.ms))
+    expect(run?.summary).toMatch(/stopped as hung/)
+    // Long before its minute of limit.
+    expect(Date.now() - began).toBeLessThan(30_000)
+    const pid = Number.parseInt(readFileSync(pidFile, 'utf8').trim(), 10)
+    await new Promise((done) => setTimeout(done, 100))
+    expect(() => process.kill(pid, 0)).toThrow()
+  }, 40_000)
+
+  it('is left to finish while it is busy on the CPU, saying nothing', async () => {
+    const [run] = await quietly(
+      `${JSON.stringify(process.execPath)} -e "const end = Date.now() + 4000; while (Date.now() < end) {}"`,
+    )
+    expect(run?.state).toBe('passed')
+  }, 40_000)
+
+  it('is left to finish while it keeps printing, however idle', async () => {
+    const [run] = await quietly('for i in 1 2 3 4 5 6 7 8 9 10; do echo $i; sleep 0.3; done')
+    expect(run?.state).toBe('passed')
+  }, 40_000)
+
+  it('is never taken for hung where the CPU cannot be told', async () => {
+    const runner = makeLocalRunner({ hung: HUNG, groupCpu: async () => null })
+    const [run] = await runner.run(
+      { name: 'demo', root: tmp('tade-local-') },
+      [check('tests', 'sleep 3')],
+      {
+        commit: 'a1b2c3d4',
+        by: 'the test',
+        signal: new AbortController().signal,
+        onRun: () => {},
+        onOutput: () => {},
+      },
+    )
+    expect(run?.state).toBe('passed')
+  }, 40_000)
 })

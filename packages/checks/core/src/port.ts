@@ -118,6 +118,19 @@ export function settled(state: CheckState): boolean {
  */
 export const SLEPT = 'the machine slept'
 
+/**
+ * The summary of a run stopped as hung: it printed nothing and used next to no
+ * CPU for `ms`, so it was given up short of its limit and what it held — the
+ * checkout, the batch tree, the machine — went to whoever waited next. It is
+ * `timed out`, red like a run stopped at its limit, and says why in its place.
+ */
+export function hungFor(ms: number): string {
+  const minutes = Math.round(ms / 60_000)
+  const how =
+    minutes >= 1 ? `${minutes} minute${minutes === 1 ? '' : 's'}` : `${Math.round(ms / 1000)}s`
+  return `printed nothing and used almost no CPU for ${how}, so it was stopped as hung`
+}
+
 /** Whether a run is one the machine slept through, and so says nothing about the code. */
 export function sleptThrough(run: Pick<CheckRun, 'state' | 'summary'>): boolean {
   return run.state === 'cancelled' && run.summary === SLEPT

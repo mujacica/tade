@@ -14,7 +14,7 @@ import { RunnerError } from './port.ts'
 import { logsNamed, writeRun } from './records.ts'
 import { stoodAside } from './related.ts'
 import { clearRunning, type RunningCheck, type RunningNow, writeRunning } from './running.ts'
-import { HELD_MS, holdKept, joinQueue, KEPT_MS, STILL_MS, waitingNow } from './turn.ts'
+import { HELD_MS, holdKept, inLineSaid, joinQueue, KEPT_MS, STILL_MS, waitingNow } from './turn.ts'
 
 // Running a project's checks the way Tade runs them: one run at a time in a
 // worktree and `checks.suites` on the machine, what is skipped said rather
@@ -155,7 +155,11 @@ export async function runChecks(request: RunRequest): Promise<CheckLog[]> {
     if (holding && !request.signal?.aborted) await holding(HELD_MS, lock.held)
     throw new RunnerError(
       'busy',
-      `${await checkoutSaid(lock.held, project.root, request.machine?.home)} ${waitedSaid(now() - asked, request.waitMs)}`,
+      said(
+        await checkoutSaid(lock.held, project.root, request.machine?.home),
+        waitedSaid(now() - asked, request.waitMs),
+        request.waitMs ? inLineSaid(lock.ahead) : '',
+      ),
     )
   }
   const slot =
@@ -188,7 +192,11 @@ export async function runChecks(request: RunRequest): Promise<CheckLog[]> {
     const most = request.machine?.most ?? 1
     throw new RunnerError(
       'busy',
-      `this machine runs ${most === 1 ? 'one suite' : `${most} suites`} at a time (checks.suites), and ${holdersSaid(slot.held, request.home)} ${slot.held.length === 1 ? 'has' : 'have'} it. ${waitedSaid(now() - asked, request.waitMs, cancelled)}`,
+      said(
+        `this machine runs ${most === 1 ? 'one suite' : `${most} suites`} at a time (checks.suites), and ${holdersSaid(slot.held, request.home)} ${slot.held.length === 1 ? 'has' : 'have'} it.`,
+        waitedSaid(now() - asked, request.waitMs, cancelled),
+        request.waitMs && !cancelled ? inLineSaid(slot.ahead) : '',
+      ),
     )
   }
 
@@ -314,6 +322,9 @@ async function checkoutSaid(held: LockHolder, root: string, home?: string): Prom
 }
 
 const sinceSaid = (at: string): string => (at ? ` (since ${at})` : '')
+
+/** Sentences, one after another, leaving out any that said nothing. */
+const said = (...parts: string[]): string => parts.filter((part) => part !== '').join(' ')
 
 /**
  * The end of a busy refusal. One that came after a wait says how long, or

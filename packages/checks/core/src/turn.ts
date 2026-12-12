@@ -400,6 +400,18 @@ export async function waitingNow(dir: string): Promise<LockHolder[]> {
   return held.filter((one): one is LockHolder => one !== null)
 }
 
+/**
+ * Where somebody turned away at their deadline stands: how many asked before
+ * them and still wait ahead of them. A slow run that holds what they wait for
+ * is left to finish, so this is what they can plan by. Nothing, where nobody
+ * counted.
+ */
+export function inLineSaid(ahead: number | undefined): string {
+  if (ahead === undefined) return ''
+  if (ahead === 0) return 'Nobody else waits ahead of this call: it is next in line.'
+  return `${ahead === 1 ? 'One run' : `${ahead} runs`} that asked before this call ${ahead === 1 ? 'waits' : 'wait'} ahead of it in line.`
+}
+
 /** A place that was listed and had gone by the time it was read. */
 const MOVED = Symbol('moved')
 /** How many times a queue is listed again for places that moved while it was read. */

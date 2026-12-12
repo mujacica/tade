@@ -267,6 +267,96 @@ describe('a run that gave up waiting for the batch tree', () => {
   })
 })
 
+describe('a run that had the batch tree and gave up waiting for the machine', () => {
+  // An agent's related run had the tree from 09:35 and waited for the machine
+  // until its deadline at 09:42. The tree was let go rather than given up, so
+  // the place it had queued for since 09:08 went with it: a run that asked
+  // later had the tree 42 s after, and every asking again from then on was at
+  // the back, for over an hour (12 Dec).
+
+  const waitsIn = (dir: string) => {
+    try {
+      return readdirSync(dir).some((name) => name.endsWith('.wait'))
+    } catch {
+      return false
+    }
+  }
+
+  it('keeps its place for the tree, so asking again goes before a run asked for after it', async () => {
+    const { repo, at } = project()
+    const turn = join(projectDir(repo.home, 'shop'), 'batch-turn')
+    const shell = await takeMachineSlot(repo.home, 1, { what: 'vitest, 424 files', where: '/w/b' })
+    if ('held' in shell) throw new Error('the slot should have been free')
+    const batch = (by: string, waitMs: number) =>
+      runBatch({ ...at, userHome: repo.home, commit: repo.head(), by, waitMs })
+    const gaveUp = await batch('shop/one', 300)
+    expect(gaveUp).toMatchObject({ busy: true })
+    expect('problem' in gaveUp && gaveUp.problem).toMatch(/this machine runs one suite at a time/)
+    expect(readdirSync(runQueueDir(turn)).some((name) => name.endsWith('.kept'))).toBe(true)
+
+    const ran: string[] = []
+    const two = batch('shop/two', 60_000).then((done) =>
+      ran.push('runs' in done ? 'shop/two' : 'shop/two gave up'),
+    )
+    await vi.waitFor(() => expect(waitsIn(runQueueDir(turn))).toBe(true), { timeout: 5_000 })
+    const one = batch('shop/one', 60_000).then((done) =>
+      ran.push('runs' in done ? 'shop/one' : 'shop/one gave up'),
+    )
+    await vi.waitFor(() => expect(waitsIn(queueDir(repo.home))).toBe(true), { timeout: 5_000 })
+    await shell.release()
+    await Promise.all([one, two])
+    expect(ran).toEqual(['shop/one', 'shop/two'])
+  })
+
+  it('lets its place go when whoever asked has gone', async () => {
+    const { repo, at } = project()
+    const turn = join(projectDir(repo.home, 'shop'), 'batch-turn')
+    const shell = await takeMachineSlot(repo.home, 1, { what: 'vitest, 424 files', where: '/w/b' })
+    if ('held' in shell) throw new Error('the slot should have been free')
+    const controller = new AbortController()
+    const asked = runBatch({
+      ...at,
+      userHome: repo.home,
+      commit: repo.head(),
+      by: 'shop/one',
+      waitMs: 60_000,
+      signal: controller.signal,
+    })
+    await vi.waitFor(() => expect(waitsIn(queueDir(repo.home))).toBe(true), { timeout: 5_000 })
+    controller.abort()
+    expect(await asked).toMatchObject({ busy: true })
+    await shell.release()
+    // Never queued for the tree at all, there may be no queue to look in.
+    const queue = runQueueDir(turn)
+    const left = existsSync(queue)
+      ? readdirSync(queue).filter((name) => name.endsWith('.kept'))
+      : []
+    expect(left).toEqual([])
+  })
+})
+
+describe('a run turned away from the batch tree at its deadline', () => {
+  it('is told where it stands in line', async () => {
+    const { repo, at } = project()
+    const turn = join(projectDir(repo.home, 'shop'), 'batch-turn')
+    const holder = await takeRunLock(turn, 'related checks at 0ceb2fa4')
+    if ('held' in holder) throw new Error('the tree should have been free')
+    const batch = (by: string, waitMs: number) =>
+      runBatch({ ...at, userHome: repo.home, commit: repo.head(), by, waitMs })
+    const first = await batch('shop/one', 300)
+    expect('problem' in first && first.problem).toMatch(/it is next in line/)
+    // shop/one's place is kept and holds its turn, so shop/two stands behind it.
+    const second = await batch('shop/two', 300)
+    expect('problem' in second && second.problem).toMatch(
+      /One run that asked before this call waits ahead of it in line/,
+    )
+    // Asked without a wait, there is no line to stand in.
+    const third = await batch('shop/three', 0)
+    expect('problem' in third && third.problem).not.toMatch(/in line/)
+    await holder.release()
+  })
+})
+
 describe('a place kept for the machine, while its run waits for the batch tree', () => {
   // An agent's full run gave up at its deadline waiting for the machine and
   // kept its place there. Asking again, it waits for the batch tree's turn

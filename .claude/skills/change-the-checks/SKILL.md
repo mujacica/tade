@@ -146,7 +146,10 @@ and that record.
   by `where` alone: a batch run waits from the tree for the checkout's lock, and a shell's suite in
   the checkout holds no lock and waits its turn. A full run waiting for the batch tree's turn holds
   it the same way (`takeTree`), letting through whoever has the tree, or has the checkout's
-  lock while the tree's run waits for it. A lock is linked into place
+  lock while the tree's run waits for it. A run that had the tree and gave up for the checkout or the
+  machine gives the tree up with its place kept too (`runBatch`, `giveUp`): let go, a related
+  run's place from 09:08 went with it and it was at the back for over an hour. A run turned
+  away at its deadline is told where it stands in line (`inLineSaid`). A lock is linked into place
   whole and taken back only by the claim that wrote it (`claim`) — an empty one read as nobody's,
   and two runs shared one checkout from then on.
 - **A worktree is not the machine.** The worktree lock alone let six worktrees run six suites —
@@ -173,6 +176,11 @@ and that record.
   one line reader (`failureReader`) that holds what a line cannot say alone: bun names a file once,
   as a header, prints the error and diff, then `(fail) test` — `(fail) (unnamed)` for a hook — and
   its closing recap names no file at all, so the recap is passed over and the header is the answer.
+- **Slow is left to finish; hung is stopped.** A check's limit (`Check.minutes`) is its end, and
+  short of it a check that printed nothing **and** used under 1% CPU in its process group for
+  `HUNG_MS` is stopped, `timed out` with `hungFor` as its summary, so what it held goes to the next
+  in line. Quiet alone is not hung — `cargo run --quiet` passes after half an hour of silence — and
+  a `ps` look that could not say (`cpu.ts`) starts the count again, never adds to it.
 - **A related run is a quicker look, never the suite.** A project that says how to run the tests a
   change touches (`test:related`, read by `readRelated` as a fact the manifest states) gets a
   `related` check: never required, never in a full run (`planFor` leaves it out unless asked for by

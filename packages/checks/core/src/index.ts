@@ -23,6 +23,7 @@ export * from './tail.ts'
 export {
   HELD_MS,
   holdKept,
+  inLineSaid,
   joinQueue,
   KEPT_MS,
   STILL_MS,

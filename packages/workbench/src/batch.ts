@@ -12,6 +12,7 @@ import {
   type Holders,
   heldBy,
   holdKept,
+  inLineSaid,
   type LockHolder,
   planFor,
   queueDir,
@@ -538,7 +539,18 @@ export async function runBatch(opts: {
   const deadline = Date.now() + waitMs
   const what = paths.length > 0 ? 'related checks' : 'full checks'
   const turn = await takeTree(opts, `${what} at ${opts.commit.slice(0, 8)}`, waitMs)
-  if ('held' in turn) return { problem: treeBusy(turn.held, opts.project), busy: true }
+  if ('held' in turn) {
+    const problem = treeBusy(turn.held, opts.project)
+    // Where it stands in line, once it has waited at all (`inLineSaid`).
+    const place = waitMs > 0 ? inLineSaid(turn.ahead) : ''
+    return { problem: place ? `${problem} ${place}` : problem, busy: true }
+  }
+  // Had and then given up at the deadline for the machine or the checkout, the
+  // tree is given up with its place kept (`giveUp`), as the checkout's lock is
+  // in `runChecks`. Let go instead, the place it had queued for since 09:08 went
+  // with it: a run that asked later had the tree 42 s after, and every asking
+  // again from then on was at the back, for over an hour (12 Dec).
+  let gaveUp = false
   try {
     const commit = paths.length > 0 ? await headOf(opts.root) : opts.commit
     if (typeof commit !== 'string') return commit
@@ -566,10 +578,14 @@ export async function runBatch(opts: {
   } catch (err) {
     // Busy — somebody's run has the checkout or the machine — is the ordinary
     // case and the next look's to try again; anything else is said.
-    if (err instanceof RunnerError) return { problem: err.message, busy: err.trouble === 'busy' }
+    if (err instanceof RunnerError) {
+      // Gone because whoever asked has gone, there is nobody to keep it for.
+      gaveUp = err.trouble === 'busy' && opts.signal?.aborted !== true
+      return { problem: err.message, busy: err.trouble === 'busy' }
+    }
     throw err
   } finally {
-    await turn.release()
+    await (gaveUp ? turn.giveUp() : turn.release())
   }
 }
 

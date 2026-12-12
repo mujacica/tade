@@ -122,7 +122,7 @@ export async function waitForMachineSlot(
      */
     as?: string
   } = {},
-): Promise<MachineSlot | { held: Holders }> {
+): Promise<MachineSlot | { held: Holders; ahead?: number }> {
   const now = opts.now ?? Date.now
   const deadline = now() + (opts.waitMs ?? 0)
   const queue = queueDir(home)
@@ -140,7 +140,8 @@ export async function waitForMachineSlot(
       if (opts.signal?.aborted) return got
       if (now() >= deadline) {
         gaveUp = true
-        return got
+        // Who still waits ahead of it, counted before its place is kept (`inLineSaid`).
+        return { ...got, ahead: (await waitingAhead(queue, place?.name ?? null, now)).length }
       }
       place ??= await joinQueue(queue, asking, now)
       const ahead = got.held.map((one) => `${one.pid}:${one.at}`).join(' ')

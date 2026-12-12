@@ -232,7 +232,7 @@ export async function waitForRunLock(
      */
     meanwhile?: (held: LockHolder) => Promise<unknown>
   } = {},
-): Promise<WaitedLock | { held: LockHolder }> {
+): Promise<WaitedLock | { held: LockHolder; ahead?: number }> {
   const now = opts.now ?? Date.now
   const asked = now()
   const deadline = asked + (opts.waitMs ?? 0)
@@ -278,7 +278,9 @@ export async function waitForRunLock(
       }
       if (now() >= deadline) {
         gaveUp = true
-        return got
+        // How many asked before it and still wait ahead of it, so whoever is
+        // turned away is told where they stand (`inLineSaid`).
+        return { ...got, ahead: ahead.length }
       }
       place ??= await joinQueue(queue, opts.as ? { ...holder, as: opts.as } : holder, now)
       await opts.meanwhile?.(got.held)

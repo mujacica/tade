@@ -8,6 +8,7 @@ import {
   type CheckLog,
   type CheckState,
   type Failing,
+  hungFor,
   keepTail,
   OUT_OF_DISK,
   type ProjectRef,
@@ -23,6 +24,7 @@ import {
 } from '@tade/checks-core'
 import { type GivesWay, givesWay, loweredLine, machineLabel } from '@tade/core'
 import { awakeAt, startAwake } from './awake.ts'
+import { type GroupCpu, groupCpu } from './cpu.ts'
 import { type SpaceLeft, spaceLeft, watchDisk } from './disk.ts'
 import { type SleptBetween, sleptBetween } from './slept.ts'
 import { stop } from './stop.ts'
@@ -55,17 +57,43 @@ const DRAIN_MS = 2_000
 /** How often a running check's time awake is counted towards its limit. */
 const BEAT_MS = 1_000
 
+/**
+ * How long a check may print nothing and use almost no CPU (`IDLE_SHARE`)
+ * before it is taken for hung and stopped, short of its own limit.
+ *
+ * Its limit (`Check.minutes`) is the only other end, and a related run's is
+ * 40 minutes: one that has hung holds the checkout, the batch tree and the
+ * machine all that time, and everyone queued behind it is turned away by
+ * the same refusal as behind one that is only slow. Quiet alone is not hung
+ * (`cpu.ts`), so it is quiet and idle both, and a look that could not say
+ * starts the count again rather than adding to it. A check whose limit is no
+ * longer than this is never looked at: the limit ends it first.
+ */
+export const HUNG_MS = 10 * 60_000
+
+/** The share of the time quiet that a check's group may spend on the CPU and still be taken for idle. */
+const IDLE_SHARE = 0.01
+
+/** How long a check is quiet before its CPU is looked at, and how often after. */
+const QUIET_LOOK_MS = 60_000
+
 export interface LocalRunnerOptions extends RunnerOptions {
   /** How much of a disk is free (`disk.ts`): the machine's own unless a test says otherwise. */
   spaceLeft?: SpaceLeft
   /** Whether the machine really slept (`slept.ts`): the kernel's word unless a test says otherwise. */
   sleptBetween?: SleptBetween
+  /** How much CPU a process group has used (`cpu.ts`): `ps` unless a test says otherwise. */
+  groupCpu?: GroupCpu
+  /** How long quiet and idle is hung (`HUNG_MS`), and how often a quiet check is looked at, for tests. */
+  hung?: { ms: number; lookMs: number }
 }
 
 export function makeLocalRunner(options: LocalRunnerOptions = {}): Runner {
   const now = options.now ?? Date.now
   const left = options.spaceLeft ?? spaceLeft
   const asleep = options.sleptBetween ?? sleptBetween
+  const cpu = options.groupCpu ?? groupCpu
+  const hung = options.hung ?? { ms: HUNG_MS, lookMs: QUIET_LOOK_MS }
   const parallel = Math.max(1, options.parallel ?? 2)
   const tailKept = Math.max(200, options.tail ?? 4_000)
   // The machine's own name (`machine.name`), never its host name: a run's record travels.
@@ -172,7 +200,17 @@ export function makeLocalRunner(options: LocalRunnerOptions = {}): Runner {
         if (batch.length === 0) continue
         const ran = await Promise.all(
           batch.map((check) =>
-            one(check, project, ctx, { now, host, tailKept, giveWay, idOf: id, left, asleep }),
+            one(check, project, ctx, {
+              now,
+              host,
+              tailKept,
+              giveWay,
+              idOf: id,
+              left,
+              asleep,
+              cpu,
+              hung,
+            }),
           ),
         )
         for (const run of ran) done.set(run.check, run)
@@ -196,6 +234,8 @@ async function one(
     idOf: (check: Check, commit: string) => string
     left: SpaceLeft
     asleep: SleptBetween
+    cpu: GroupCpu
+    hung: { ms: number; lookMs: number }
   },
 ): Promise<CheckLog> {
   const startedAt = new Date(opts.now()).toISOString()
@@ -226,6 +266,8 @@ async function one(
   // The disks it writes to: where it runs, and the temp folder it was handed.
   const disk = watchDisk(opts.left, [cwd, ctx.env?.TMPDIR ?? tmpdir()])
   const keep = (chunk: string) => {
+    heard = clock.awake
+    idle = null
     kept.add(chunk)
     disk.heard(chunk)
     ctx.onOutput(check.id, chunk)
@@ -238,7 +280,7 @@ async function one(
   // a listener added after it fired waits for an event that already happened.
   const drained = new Promise<void>((done) => child.once('close', () => done()))
 
-  const end = async (why: 'timed out' | 'cancelled'): Promise<void> => {
+  const end = async (why: 'timed out' | 'cancelled' | 'hung'): Promise<void> => {
     // Said before the signal, not after it: the child's exit arrives first, and
     // a run that was stopped must never be read from its exit code as failing
     // on its own account.
@@ -257,7 +299,7 @@ async function one(
 
   // Cast rather than annotated: it is set inside `end`, and an annotated null
   // is narrowed to null for good, as if nothing could ever stop the check.
-  let outcome = null as 'timed out' | 'cancelled' | null
+  let outcome = null as 'timed out' | 'cancelled' | 'hung' | null
   // The limit is time awake (`awake.ts`), so it is beaten towards rather than
   // set once: a single timer would count a closed lid against the check.
   const limit = Math.max(1, Math.round(check.minutes * 60_000))
@@ -266,6 +308,34 @@ async function one(
   // it reads at the start and at every beat, so any gap can be asked about.
   opts.asleep.mark?.(began)
   let clock = startAwake(began)
+  // When it last printed, in time awake, and since when it has been idle:
+  // the time awake and the CPU it had used at the first look that found it
+  // quiet, or since it last used more than its share (`HUNG_MS`).
+  let heard = 0
+  let idle = null as { awake: number; cpu: number } | null
+  let looked = 0
+  let looking: Promise<void> | null = null
+  const watched = limit > opts.hung.ms
+  const lookAtCpu = async (awake: number) => {
+    const used = child.pid ? await opts.cpu(child.pid) : null
+    // Printed while it was looked at, it is not quiet.
+    if (gone || outcome || heard > awake - opts.hung.lookMs) return
+    if (used === null) {
+      // Could not say: no answer, and the count starts again.
+      idle = null
+      return
+    }
+    if (idle === null || used < idle.cpu) {
+      // A group whose total fell lost a process that ended, which is not idle.
+      idle = { awake, cpu: used }
+      return
+    }
+    if (used - idle.cpu > IDLE_SHARE * ((awake - idle.awake) / 1000)) {
+      idle = { awake, cpu: used }
+      return
+    }
+    if (awake - idle.awake >= opts.hung.ms) void end('hung')
+  }
   let timer: ReturnType<typeof setTimeout> | undefined
   // Set once the check is gone, so a beat still waiting on the machine's
   // answer when it went neither moves the clock nor stops a dead process.
@@ -285,7 +355,16 @@ async function one(
     if (gone || outcome) return
     clock = next
     if (clock.awake >= limit) void end('timed out')
-    else watch()
+    else {
+      const quiet = clock.awake - heard >= opts.hung.lookMs
+      if (watched && quiet && !looking && clock.awake - looked >= opts.hung.lookMs) {
+        looked = clock.awake
+        looking = lookAtCpu(clock.awake).finally(() => {
+          looking = null
+        })
+      }
+      watch()
+    }
   }
   const watch = () => {
     timer = setTimeout(
@@ -318,6 +397,7 @@ async function one(
   clearTimeout(timer)
   ctx.signal.removeEventListener('abort', onAbort)
   await beating
+  await looking
   await Promise.race([
     drained,
     new Promise<void>((done) => {
@@ -332,9 +412,13 @@ async function one(
   // A related run that saw its selection is most of the suite stands aside for
   // the full checks (`STANDS_ASIDE`): skipped, never passed. Any other check's
   // 77 is red like any other exit.
+  // Stopped as hung, it ran out of time as surely as at its limit, and says
+  // which in its summary (`hungFor`).
   const said: CheckState =
-    outcome ??
-    (code === 0 ? 'passed' : check.related && code === STANDS_ASIDE ? 'skipped' : 'failed')
+    outcome === 'hung'
+      ? 'timed out'
+      : (outcome ??
+        (code === 0 ? 'passed' : check.related && code === STANDS_ASIDE ? 'skipped' : 'failed'))
   const failing = said === 'failed' || said === 'timed out'
   // A gap in the beats is only a suspicion — a loaded machine fires its timers
   // late with the lid open — so the machine is asked (`slept.ts`), and only its
@@ -364,11 +448,13 @@ async function one(
       ? SLEPT
       : full
         ? OUT_OF_DISK
-        : state === 'passed'
-          ? null
-          : state === 'skipped'
-            ? asideSaid(told)
-            : summaryOf(told),
+        : outcome === 'hung'
+          ? hungFor(opts.hung.ms)
+          : state === 'passed'
+            ? null
+            : state === 'skipped'
+              ? asideSaid(told)
+              : summaryOf(told),
     tail,
     ...namedFailing(kept.failing()),
   }
