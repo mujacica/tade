@@ -131,4 +131,15 @@ describe('a key with no field, written by the one door', () => {
     expect(it_.config()).toContain('account: personal')
     expect(it_.asked).toEqual(['moveThinker afterTurn=false'])
   })
+
+  it('lists the GitHub App’s private key where intake is not loaded', () => {
+    // A local Tade loads no intake, which declares the key; Connect GitHub
+    // still writes it there, so Settings must still show it.
+    const it_ = world()
+    const found = it_.settings
+      .rows()
+      .flatMap((group) => group.settings)
+      .find((one) => one.path === 'extensions.intake.github_app_key')
+    expect(found).toBeDefined()
+  })
 })
