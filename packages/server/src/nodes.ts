@@ -63,9 +63,10 @@ const RUN_SLACK_MS = 30_000
 
 /**
  * How long a node whose link dropped is waited for to link again (`linkedNow`):
- * a node redials by itself within a second or two — and drops its socket on
- * purpose to renew its session, every `SESSION_MS` — so a start or a reopen
- * part-way through when it does goes on over the new link (TADE-1B).
+ * a node redials by itself within a second or two — and, linked to a server
+ * older than `renew`, drops its socket on purpose to renew its session, every
+ * `SESSION_MS` — so a start or a reopen part-way through when it does goes on
+ * over the new link (TADE-1B).
  */
 export const RELINK_MS = 15_000
 
@@ -355,7 +356,7 @@ export class Nodes implements Lanes {
   /**
    * The link a node is on now, for asking it something after an await. **A
    * session is one socket, never the node**: a node redials whenever its link
-   * drops, and every hour on purpose to renew its session, so one held across
+   * drops (and, before `renew`, every hour on purpose), so one held across
    * a wait — `told` assembling what its agent is lent, a start before it of
    * the same task — can be a socket that has closed, which refuses every ask
    * as a dropped link while the node is linked again beside it (TADE-1B).
