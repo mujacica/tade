@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { type AddressInfo, createServer } from 'node:net'
 import { join } from 'node:path'
 import { BOXED_HARNESSES, type BoxedHarness, NodeAgent, nodeHandler } from '@tade/node'
@@ -167,6 +167,10 @@ describe('a server restarted while its agent works in a box', () => {
     const workdir = held?.workdir as string
     writeFileSync(join(workdir, 'uncommitted.txt'), 'work in progress\n')
     await before.close()
+    // The person listed a host while it was down: no start reaches a box
+    // whose agent works on, so coming back to it hands it the list (on ipax,
+    // five boxes kept none through every restart).
+    appendFileSync(join(home, 'config.yaml'), 'boxes:\n  allow: [example.com:443]\n')
 
     // Started again on the same homes: the queue looks, and the agent is come back to.
     const after = await open()
@@ -188,6 +192,13 @@ describe('a server restarted while its agent works in a box', () => {
       }),
     ])
     expect(readFileSync(join(workdir, 'uncommitted.txt'), 'utf8')).toBe('work in progress\n')
+    const [kept] = readdirSync(join(nodeHome, 'started'))
+    const start = JSON.parse(readFileSync(join(nodeHome, 'started', kept as string), 'utf8')).start
+    expect(start).toMatchObject({ id: held?.box, allow: ['example.com:443'] })
+    const warned = await after.tade.client.events({ types: ['warning'] })
+    expect(warned.map((one) => String(one.detail.message))).not.toContainEqual(
+      expect.stringContaining('boxes.allow'),
+    )
     expect(after.tade.client.runs().map((run) => run.task)).toContain(task)
   }, 180_000)
 })

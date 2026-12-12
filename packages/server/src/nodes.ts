@@ -537,6 +537,8 @@ export class Nodes implements Lanes {
     task: string
     /** Whose the task is; null for the owner. */
     person?: string | null
+    /** Tunnels its box may open beside its route's own (`boxes.allow`) as they read now; none unless said. */
+    allow?: readonly string[]
     model?: string
     told?: AgentStart['told']
     cols?: number
@@ -567,6 +569,7 @@ export class Nodes implements Lanes {
     const still = await this.stillWorking(found, agent)
     if (still) return still
     const { node, held } = found
+    await this.allowing(node, held.box, agent.allow)
     const extras = agent.told ? packExtras(await agent.told(held.workdir ?? null)) : null
     const box = held.box
     const { lane } = await this.launching(node.device, span, {
@@ -598,11 +601,12 @@ export class Nodes implements Lanes {
    */
   private async stillWorking(
     found: { node: NodeSession; held: BoxHeld },
-    agent: { task: string; person?: string | null },
+    agent: { task: string; person?: string | null; allow?: readonly string[] },
   ): Promise<{ node: string; box: string; lane: string } | null> {
     const lane = agentLane(agent.task)
     if (!found.held.lanes.some((one) => one.lane === lane && one.alive)) return null
     const { node, held } = found
+    await this.allowing(node, held.box, agent.allow)
     await this.append({
       type: 'box_reopened',
       task: agent.task,
@@ -611,6 +615,32 @@ export class Nodes implements Lanes {
       detail: { node: node.device, box: held.box, lane },
     })
     return { node: node.device, box: held.box, lane }
+  }
+
+  /**
+   * A box come back to without a start handed the server's `boxes.allow` as
+   * it reads now — none where none was said, as a start would hand it — since
+   * a start is what hands a box its list, and an agent still working after a
+   * server restarted is taken up with none. Where the node would not (one older
+   * than the verb) or could not, the box keeps what it had and that is said:
+   * the agent working on is worth more than the list.
+   */
+  private async allowing(
+    node: NodeSession,
+    box: string,
+    allow: readonly string[] | undefined,
+  ): Promise<void> {
+    try {
+      await node.ask('allow', { box, allow: [...(allow ?? [])] })
+    } catch (cause) {
+      await this.append({
+        type: 'warning',
+        actor: 'system',
+        detail: {
+          message: `${box} on ${node.device} could not be handed boxes.allow as it reads now, and keeps the list it had: ${(cause as Error).message}`,
+        },
+      })
+    }
   }
 
   /** Whether a node holds a task's box, and so its conversation. */

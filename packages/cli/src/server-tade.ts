@@ -164,6 +164,13 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
   let forExtensions: ExtensionWorkbench | null = null
   // The owner's agents are filed as nobody's in particular; anybody else's are theirs.
   const person = user === server.owner ? null : user
+  // What a box may tunnel to beside its route's own, as the config says now:
+  // a list somebody changed reaches the next box started, and a box come back
+  // to — its agent working on after the server restarted — as well.
+  const allowNow = async (): Promise<readonly string[]> => {
+    const now = await loadConfig(configPath)
+    return (now.ok ? now.config : config).boxes.allow
+  }
   const client = await Workbench.open({
     home,
     held: {
@@ -183,10 +190,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
               })
             : null
           if (made?.warning) trouble(made.warning)
-          // What its box may tunnel to beside its route's own, as the config
-          // says now: a list somebody changed reaches the next box started.
-          const now = await loadConfig(configPath)
-          const allow = (now.ok ? now.config : config).boxes.allow
+          const allow = await allowNow()
           return server.nodes.start({
             task: agent.task,
             person,
@@ -204,10 +208,11 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         // brings waits for a node rather than throwing at the first (TADE-16).
         nowhere: () => server.nodes.nowhere(),
         holds: (task) => server.nodes.holds(task),
-        reopen: (agent) =>
+        reopen: async (agent) =>
           server.nodes.reopen({
             task: agent.task,
             person,
+            allow: await allowNow(),
             ...(agent.model ? { model: agent.model } : {}),
             ...(agent.told ? { told: agent.told } : {}),
           }),

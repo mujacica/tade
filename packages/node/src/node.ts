@@ -1265,6 +1265,19 @@ export class NodeAgent {
   }
 
   /**
+   * A box held here handed its server's `boxes.allow` as it reads now
+   * (`tade/1`'s `allow`): asked where the server comes back to a box without
+   * starting it again — its agent working still after the server restarted, or
+   * its harness launched again in it — which no start would otherwise reach.
+   * Throws where this node holds no such box.
+   */
+  async allow(box: string, allow: readonly string[]): Promise<void> {
+    const held = this.boxes.get(box)
+    if (!held) throw new Error(`there is no box ${box} on this node`)
+    await this.allowedNow(held, allow)
+  }
+
+  /**
    * A box the provider no longer has, for a task whose folders this node
    * still keeps — something removed it, or a node before this one could not
    * make it again (`findAgain`) — made again from them for `spec`, where it is

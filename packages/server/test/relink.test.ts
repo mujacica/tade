@@ -65,7 +65,8 @@ describe('a node that redials part-way through a reopen or a start', () => {
       },
     })
     expect(where).toEqual({ node: 'd_node', box: boxFor(TASK), lane: `${TASK}/agent` })
-    expect(first.asked).toEqual(['boxes'])
+    // Its box handed boxes.allow as it reads now, before what it is lent is assembled.
+    expect(first.asked).toEqual(['boxes', 'allow'])
     expect(second.asked).toEqual(['launch'])
     expect(lines.map((line) => line.type)).toEqual(['box_reopened'])
   })
@@ -115,6 +116,6 @@ describe('a node that redials part-way through a reopen or a start', () => {
     )
     await vi.advanceTimersByTimeAsync(RELINK_MS)
     await said
-    expect(first.asked).toEqual(['boxes'])
+    expect(first.asked).toEqual(['boxes', 'allow'])
   })
 })

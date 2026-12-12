@@ -195,7 +195,8 @@ describe('a start for a box a node already holds', () => {
       box: boxFor('shop/fix'),
       lane: 'shop/fix/agent',
     })
-    expect(node.asked).toEqual(['boxes'])
+    // Asked nothing that would start or launch it: only handed boxes.allow as it reads now.
+    expect(node.asked).toEqual(['boxes', 'allow'])
     expect(lines.map((line) => line.type)).toEqual(['box_reopened'])
     expect(await nodes.holds('shop/fix')).toBe(true)
   })

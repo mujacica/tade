@@ -43,6 +43,7 @@ export const NODE_VERBS = [
   'run',
   'run-stop',
   'lend',
+  'allow',
 ] as const
 export type NodeVerb = (typeof NODE_VERBS)[number]
 
@@ -83,6 +84,13 @@ export const BoxTrace = z.strictObject({
 })
 export type BoxTrace = z.infer<typeof BoxTrace>
 
+/** A tunnel a box may open beside its route's own: a host name in lower case and a port, nothing a proxy could read as more. */
+const Tunnel = z
+  .string()
+  .regex(
+    /^(?=[^:]{1,253}:)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?:\d{1,5}$/,
+  )
+
 export const BoxStart = z.strictObject({
   box: BoxId,
   task: Task,
@@ -116,16 +124,7 @@ export const BoxStart = z.strictObject({
    * nothing it would refuse; a host name in lower case and a port, nothing a
    * proxy could read as more.
    */
-  allow: z
-    .array(
-      z
-        .string()
-        .regex(
-          /^(?=[^:]{1,253}:)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?:\d{1,5}$/,
-        ),
-    )
-    .max(64)
-    .optional(),
+  allow: z.array(Tunnel).max(64).optional(),
   /**
    * The task's repository, checked out for its agent on its branch: cloned by
    * the node, outside the box, into a folder of the box's own that it sees at
@@ -172,6 +171,17 @@ export type BoxStart = z.infer<typeof BoxStart>
 
 export const BoxStop = z.strictObject({ box: BoxId })
 export type BoxStop = z.infer<typeof BoxStop>
+
+/**
+ * A box a node holds handed its server's `boxes.allow` as it reads now — the
+ * whole list, empty where nothing is allowed. Asked where the server comes back
+ * to a box it does not start again (its agent working still, or its harness
+ * launched again in it): a start hands it the list itself, and a box that kept
+ * the list it was first started with never saw a host added, or one taken off.
+ * A node older than this verb refuses it, and its boxes keep what they have.
+ */
+export const BoxAllow = z.strictObject({ box: BoxId, allow: z.array(Tunnel).max(64) })
+export type BoxAllow = z.infer<typeof BoxAllow>
 
 /** A harness launched on a terminal of its own in a box: the agent's lane. */
 export const Launch = z.strictObject({
@@ -444,6 +454,7 @@ export const NODE_BODIES = {
   run: BoxRun,
   'run-stop': BoxRunStop,
   lend: Lend,
+  allow: BoxAllow,
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 /** Each verb's answer, read by the server before it believes one. */
@@ -513,6 +524,7 @@ export const NODE_ANSWERS = {
     /** What the harness is started with to take it (`routeEnv`): a base URL and the server's key, nothing else. */
     env: z.record(z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/), z.string().max(400)),
   }),
+  allow: z.strictObject({ box: BoxId }),
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 export type NodeAnswer<V extends NodeVerb> = z.infer<(typeof NODE_ANSWERS)[V]>

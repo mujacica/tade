@@ -351,6 +351,31 @@ describe('a node recovering its boxes', () => {
     }
   })
 
+  it('hands a box it holds the server’s boxes.allow where no start comes, as the server comes back to it', async () => {
+    const { home, fake, spec, port, node } = await started('allow-2')
+    const socket = egressSocket(home, spec.id)
+    const listed = /^resolves to (127\.0\.0\.1|::1), which is not public$/
+    await node.close()
+    const again = await nodeOn(home, fake, port)
+    const [file] = readdirSync(join(home, 'started'))
+    const kept = () => JSON.parse(readFileSync(join(home, 'started', file as string), 'utf8'))
+    try {
+      // Taken back with the list it kept, none, and handed the server's as it reads now.
+      await again.allow(spec.id, ['localhost:1'])
+      expect(await refusedWhy(socket, 'localhost:1')).toMatch(listed)
+      expect(kept().start.allow).toEqual(['localhost:1'])
+      await again.allow(spec.id, [])
+      expect(await refusedWhy(socket, 'localhost:1')).toBe('not on the allow-list')
+      expect(kept().start.allow).toBeUndefined()
+      await expect(again.allow('no-such-box', [])).rejects.toThrow(
+        'there is no box no-such-box on this node',
+      )
+      expect(fake.made).toEqual([spec.id])
+    } finally {
+      await done(again)
+    }
+  })
+
   it('says in one sentence which box could not be brought back, what was tried and why', async () => {
     const { home, fake, spec, node } = await started('broken-1')
     try {

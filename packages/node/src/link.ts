@@ -202,6 +202,11 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
           return node.runStop(NODE_BODIES['run-stop'].parse(body))
         case 'lend':
           return node.lend(NODE_BODIES.lend.parse(body))
+        case 'allow': {
+          const { box, allow } = NODE_BODIES.allow.parse(body)
+          await node.allow(box, allow)
+          return { box }
+        }
       }
     },
     // Linked again: what it tells its server unasked — its lanes' agents, and their tool calls.
