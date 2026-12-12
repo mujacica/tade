@@ -170,6 +170,24 @@ describe('what there is to change', () => {
     expect(stepped(off, 1)).toBe('1')
   })
 
+  it('lets a server’s boxes reach what is listed, written as the list the server reads', () => {
+    // Set only by editing config.yaml before it had a row. A box takes the
+    // list it starts with, so the row says a running one keeps its own.
+    const none = find('boxes.allow')
+    expect(none.value).toBe('')
+    expect(none.fallback).toBe('none')
+    expect(none.means).toMatch(/already running keeps its own until it is restarted/)
+    const file: Record<string, unknown> = {}
+    applySetting(file, none.path, parseSetting(none, 'github.com:443, registry.npmjs.org:443'))
+    expect(config(file).boxes.allow).toEqual(['github.com:443', 'registry.npmjs.org:443'])
+    expect(find('boxes.allow', file).value).toBe('github.com:443 registry.npmjs.org:443')
+    // Cleared is the default, which is nothing: the key goes away.
+    applySetting(file, none.path, parseSetting(none, ''))
+    expect(config(file).boxes.allow).toEqual([])
+    // The schema still refuses what the proxy could not match exactly.
+    expect(() => config({ boxes: { allow: ['https://github.com'] } })).toThrow()
+  })
+
   it('offers only values the schema would accept', () => {
     const driver = find('workspace.driver')
     expect(driver.type).toEqual({ kind: 'choice', options: ['pty', 'tmux'] })

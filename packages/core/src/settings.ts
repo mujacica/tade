@@ -259,6 +259,22 @@ export function settingsOf(
           keywords: ['approval', 'approvals', 'ask', 'permission', 'policy', 'bypass', 'gate'],
         },
         {
+          // A Tade Server's (`boxes.ts`): read at each box's start, so the
+          // server need not restart, but a box already running keeps the list
+          // it started with — said here, where somebody is changing it.
+          // `never` to the orchestrator with the rest of `boxes`.
+          path: 'boxes.allow',
+          title: 'What a server’s boxes may reach',
+          means:
+            'host:port tunnels every box on a Tade Server may open beside its route’s own, as github.com:443 registry.npmjs.org:443 — what every agent there may reach. A box takes the list it starts with: one already running keeps its own until it is restarted',
+          short: 'tunnels every box may open, as github.com:443; a running box keeps its own',
+          value: config.boxes.allow.join(' '),
+          fallback: 'none',
+          type: { kind: 'text', placeholder: 'github.com:443 registry.npmjs.org:443', list: true },
+          live: true,
+          keywords: ['box', 'boxes', 'egress', 'proxy', 'tunnel', 'allowlist', 'github', 'npm'],
+        },
+        {
           path: 'agents.instructions',
           title: 'Rules for every agent',
           means: 'told to each agent as it starts, in your words',

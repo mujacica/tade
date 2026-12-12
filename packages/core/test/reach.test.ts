@@ -442,6 +442,7 @@ describe('the shape of the rule', () => {
     ])
     expect(byTier.never?.sort()).toEqual([
       'approvals.mode',
+      'boxes.allow',
       'extensions.sentry.brief',
       'extensions.sentry.brief_query',
       'extensions.sentry.enabled',
