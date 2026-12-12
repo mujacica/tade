@@ -1398,14 +1398,16 @@ export class Surfaces {
   private async statusOf(user: string): Promise<string> {
     const conversation = `orchestrator:${user}` as ConversationId
     const thinking = this.opts.turns.inFlight(conversation) !== null
-    const lines = await this.recentOf(user, ['box_started', 'box_stopped', 'task_done'])
+    const lines = await this.recentOf(user, [...UP, 'run_exited', 'box_stopped', 'task_done'])
     const head = `Your orchestrator is ${thinking ? 'on a turn' : 'not on a turn'}.`
     if (lines === null) return `${head} Which agents are running, this server cannot tell.`
-    // Newest first: a task's newest line says whether its box is up.
+    // Newest first: a task's newest line says whether its agent is up — its
+    // box made or come back to, and neither stopped nor ended by itself since
+    // (`run_exited`, which leaves the box up, keeping its conversation).
     const newest = new Map<string, TadeEvent>()
     for (const one of lines) if (one.task && !newest.has(one.task)) newest.set(one.task, one)
     const running = [...newest.values()]
-      .filter((one) => one.type === 'box_started')
+      .filter((one) => (UP as readonly string[]).includes(one.type))
       .map((one) => one.task as string)
     if (running.length === 0) return `${head} No agent is running.`
     const shown = running.slice(0, 10).map((task) => {
@@ -1857,6 +1859,9 @@ export class Surfaces {
 }
 
 const DAY_MS = 86_400_000
+
+/** The lines that say a task's agent is up in its box (`statusOf`). */
+const UP = ['box_started', 'box_reopened'] as const satisfies readonly TadeEvent['type'][]
 
 /** What an answer to a proposal's value begins with. */
 const PROPOSAL = 'propose|'

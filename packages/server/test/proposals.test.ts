@@ -486,6 +486,19 @@ describe('the platform’s command', () => {
     expect(await answerTo(platform, 'status')).toContain('No agent is running')
   })
 
+  it('answers an agent that ended by itself as not running, and one come back to as running', async () => {
+    const { s, platform } = await setUp()
+    const line = (type: 'box_started' | 'box_reopened' | 'run_exited') =>
+      s.append({ type, actor: 'system', for: 'u_1', task: 'pay/fix-refund', detail: {} })
+    await line('box_started')
+    expect(await answerTo(platform, 'status')).toContain('One agent is running')
+    // Its box stays up, keeping its conversation, but its agent is gone.
+    await line('run_exited')
+    expect(await answerTo(platform, 'status')).toContain('No agent is running')
+    await line('box_reopened')
+    expect(await answerTo(platform, 'status')).toContain('One agent is running')
+  })
+
   it('names every project the user’s own Tade has while it holds the server, not where work began', async () => {
     const s = await Server.open({
       home: tmp('tade-proposals-'),

@@ -420,6 +420,8 @@ export class Workbench {
   private readonly boxed: BoxedAgents | null
   /** The tasks whose agents this workbench started in a box, until they end or it stops them. */
   private readonly inBoxes = new Map<string, WorkerHandle>()
+  /** The boxed tasks `stopAgent` is stopping: their agents' end is the stop's, not their own. */
+  private readonly stoppingBoxes = new Set<string>()
   /** Each boxed task's last bringing back, which the next waits for (`bringBack`): one a task. */
   private readonly bringing = new Map<string, Promise<void>>()
   /** How a tool an agent calls is run here: Tade's own, or an extension's (`answerAgentTool`). */
@@ -446,9 +448,18 @@ export class Workbench {
     this.boxed = opts.boxed ?? null
     this.answerTool = opts.answerTool ?? null
     // A boxed agent that ended by itself ends its run here: the queue's room
-    // frees, and `runs()` stops counting it, as a host lane's exit does.
+    // frees, and `runs()` stops counting it, as a host lane's exit does — and
+    // `run_exited` is written, as the supervisor writes one for a host lane.
+    // Its box stays up, keeping its conversation, so without the line the
+    // journal said only `box_started`, and the window and the server's own
+    // status read it as running until somebody stopped its box. One this
+    // workbench is stopping is the stop's to write (`box_stopped`), and one it
+    // did not start, or already stopped, is not its run to end.
     opts.boxed?.onEnded?.((task) => {
+      const ran = this.inBoxes.get(task)
       this.inBoxes.delete(task)
+      if (!ran || this.stoppingBoxes.has(task)) return
+      void this.log.append({ type: 'run_exited', task, run: ran.run, detail: { code: null } })
     })
     // And whatever it committed comes out of its box, after every turn and at its end.
     opts.boxed?.onSettled?.((task) => {
@@ -3073,8 +3084,13 @@ export class Workbench {
       await this.bringBack(task)
       // Asked of the nodes whether or not it was started here: a server that
       // restarted still stops what its nodes hold.
-      await this.boxed.stop(task)
-      this.inBoxes.delete(task)
+      this.stoppingBoxes.add(task)
+      try {
+        await this.boxed.stop(task)
+        this.inBoxes.delete(task)
+      } finally {
+        this.stoppingBoxes.delete(task)
+      }
       return
     }
     const lane = `${task}/agent` as LaneId
