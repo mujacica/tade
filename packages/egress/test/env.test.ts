@@ -61,6 +61,20 @@ describe('a box’s environment', () => {
     expect(spentByOf({ kind: 'openai' })).toBe('egress')
   })
 
+  it('adds the server’s own tunnels to every route’s, each once, after the route’s', () => {
+    const also = ['github.com:443', 'registry.npmjs.org:443', 'api.anthropic.com:443']
+    const claude = { kind: 'subscription', vendor: 'anthropic', token: 'x' } as const
+    expect(allowFor(claude, also)).toEqual([
+      'api.anthropic.com:443',
+      'github.com:443',
+      'registry.npmjs.org:443',
+    ])
+    expect(allowFor({ kind: 'anthropic' }, also)).toEqual(also)
+    expect(allowFor({ kind: 'subscription', vendor: 'openai' }, ['github.com:443'])).toEqual([
+      'github.com:443',
+    ])
+  })
+
   it('keeps each person’s subscription per vendor, Anthropic’s under the name it always had', () => {
     expect(subscriptionSecret(null)).toBe('subscription')
     expect(subscriptionSecret('u_ada')).toBe('subscription:u_ada')

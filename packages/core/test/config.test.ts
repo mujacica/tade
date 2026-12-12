@@ -325,6 +325,35 @@ projects:
     expect(bad.issues[0]?.path).toBe('agents.keep_awake')
   })
 
+  it('lets a server’s boxes reach nothing beyond their route until a person lists it', () => {
+    const none = parseConfig('')
+    expect(none.ok && none.config.boxes.allow).toEqual([])
+    const listed = parseConfig(
+      'boxes:\n  allow: [github.com:443, registry.npmjs.org:443, objects.githubusercontent.com:443]\n',
+    )
+    expect(listed.ok && listed.config.boxes.allow).toEqual([
+      'github.com:443',
+      'registry.npmjs.org:443',
+      'objects.githubusercontent.com:443',
+    ])
+    // A name and a port, and only that: the proxy matches it exactly.
+    for (const wrong of [
+      'github.com',
+      'https://github.com:443',
+      '*.github.com:443',
+      'GitHub.com:443',
+      '10.0.0.1:443',
+      'github.com:443/path',
+      'github.com:0',
+      'github.com:70000',
+    ]) {
+      const bad = parseConfig(`boxes:\n  allow: ['${wrong}']\n`)
+      expect(bad.ok, wrong).toBe(false)
+      if (bad.ok) return
+      expect(bad.issues[0]?.path).toBe('boxes.allow.0')
+    }
+  })
+
   it('closes finished agents only where somebody said so', () => {
     const none = parseConfig('')
     expect(none.ok && none.config.agents.close_when_done).toBe(false)

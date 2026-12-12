@@ -97,11 +97,14 @@ export function boxEnv(opts: BoxEnvOptions): Record<string, string> {
   return env
 }
 
-/** The tunnels a box on this route may open. */
-export function allowFor(route: BoxRoute): string[] {
-  if (route.kind !== 'subscription') return []
-  const held = subscriptionOf(route.vendor)
-  return held.held === 'token' ? [...held.allow] : []
+/**
+ * The tunnels a box on this route may open: its route's own — a subscription
+ * box its vendor's, a key route's box none — and then `also`, each once. `also`
+ * is the server's `boxes.allow`, which a person writes and a box is started with.
+ */
+export function allowFor(route: BoxRoute, also: readonly string[] = []): string[] {
+  const held = route.kind === 'subscription' ? subscriptionOf(route.vendor) : null
+  return [...new Set([...(held?.held === 'token' ? held.allow : []), ...also])]
 }
 
 /** The proxy routes a box on this route may use. */

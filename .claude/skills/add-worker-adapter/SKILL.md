@@ -275,6 +275,13 @@ master runs no agent code. What makes that work, and what an adapter must keep t
   (`packages/node/src/subscriptions.ts`, `REFRESHABLE`), and the proxy's route attaches a current
   access token. A box never holds a refresh token, because a box refreshing one signs every other
   box out.
+- **A box reaches what its route gives it, and what the server's person listed** — nothing else.
+  Its tunnels are `allowFor(route, also)` (`@tade/egress`): its vendor's host on a token
+  subscription, none on a key route, then `boxes.allow` from the server's `config.yaml`
+  (`core/src/boxes.ts`) — `host:port`, read at each start and sent as `BoxStart.allow` only when
+  not empty, so an older node is asked nothing it would refuse. The whole `boxes` section is
+  `never` for the orchestrator. Listing GitHub and npm is what lets a box install and push over its
+  tunnels; the git route still attaches the token and reads a push before the forge does.
 - **A sign-in (`SignInWay`) takes one of two shapes, the same as the vendor's own program.** A
   printed token (`claude setup-token`): the code from the page is typed back into the program,
   and it prints the token. A device sign-in (`codex login --device-auth`): the program prints a

@@ -148,6 +148,12 @@ describe('what no words reach', () => {
     expect(settingReach('telemetry.driver').reach).toBe('asked')
   })
 
+  it('refuses widening what a server’s boxes may reach, and anything added beside it', () => {
+    // An agent's way out is every agent's: a page read must not open a tunnel.
+    expect(settingReach('boxes.allow').reach).toBe('never')
+    expect(settingReach('boxes.something_next').reach).toBe('never')
+  })
+
   it('refuses renaming this machine', () => {
     // Its name is whose its lines, notes and backups are said to be.
     expect(settingReach('machine.name').reach).toBe('never')
@@ -388,6 +394,7 @@ describe('the shape of the rule', () => {
       'agents',
       'approvals',
       'backup',
+      'boxes',
       'budget',
       'checks',
       'documents',

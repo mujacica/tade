@@ -110,6 +110,23 @@ export const BoxStart = z.strictObject({
    */
   approvals: z.enum(['bypass', 'policy']).optional(),
   /**
+   * Tunnels its proxy lets it open beside its route's own, as `host:port`:
+   * the server's `boxes.allow`, which a person writes. Sent only where the
+   * list has something in it, so a node older than this field is asked
+   * nothing it would refuse; a host name in lower case and a port, nothing a
+   * proxy could read as more.
+   */
+  allow: z
+    .array(
+      z
+        .string()
+        .regex(
+          /^(?=[^:]{1,253}:)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?:\d{1,5}$/,
+        ),
+    )
+    .max(64)
+    .optional(),
+  /**
    * The task's repository, checked out for its agent on its branch: cloned by
    * the node, outside the box, into a folder of the box's own that it sees at
    * the same path — the agent's working folder. Phase 1's: plain, every time;

@@ -113,6 +113,8 @@ export interface AgentStart {
   rows?: number
   /** Whether its tool calls are held for a person; `bypass` unless said. */
   approvals?: 'bypass' | 'policy'
+  /** Tunnels its box may open beside its route's own (`boxes.allow`); none unless said. */
+  allow?: readonly string[]
   /**
    * What Tade tells it and lends it — its agent prompt, and the tools it may
    * call (`call`) — composed once its box says where it works, which is what
@@ -465,6 +467,8 @@ export class Nodes implements Lanes {
       route: agent.route,
       ...(agent.git ? { git: agent.git } : {}),
       ...(agent.approvals ? { approvals: agent.approvals } : {}),
+      // Only where there is one, so a node older than the field is asked nothing it would refuse.
+      ...(agent.allow?.length ? { allow: [...agent.allow] } : {}),
       ...(agent.repo ? { repo: agent.repo } : {}),
     }
     // A clone of a repository takes as long as its history.

@@ -1,0 +1,60 @@
+import { z } from 'zod'
+
+// What a Tade Server's boxes may reach beyond what their own route gives them.
+//
+// A box's one way out is its node's egress proxy, and a tunnel through it is
+// refused unless its `host:port` is on that box's allow-list
+// (`@tade/egress`'s `tunnel`). The list a box's route gives it is fixed in code
+// — a subscription box tunnels to its vendor (`SUBSCRIPTIONS`), a key route's
+// box to nothing — so an agent in one could not reach GitHub or npm to run its
+// checks or push. `boxes.allow` is the rest: written by a person in the
+// server's config, read by the server at each box's start and sent with it
+// (`BoxStart.allow` on the wire), and added by the node to what the route
+// gives. Empty by default, so nothing is reachable that was not before.
+//
+// It widens what every agent on the server may reach, so the whole `boxes`
+// section is `never` for the orchestrator (`settingReach`): a sentence an
+// agent read must not be able to open a tunnel. The proxy's other checks still
+// hold for a listed host — every address it resolves to public, the TLS
+// server name the one asked for — and nothing is intercepted.
+
+/**
+ * A tunnel as the proxy compares one: a host name in lower case, a colon and a
+ * port. A name and only a name — no scheme, path, wildcard or address range —
+ * because the proxy matches it exactly, and an IP literal would skip the
+ * public-address check's point, which is that a name is resolved and looked at.
+ */
+export const TUNNEL =
+  /^(?=[^:]{1,253}:)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?:\d{1,5}$/
+
+/** The most tunnels the list may name: far past any server's, and what `tade/1` carries. */
+export const TUNNELS_MOST = 64
+
+const Tunnel = z
+  .string()
+  .regex(
+    TUNNEL,
+    'a tunnel is a host name in lower case and its port, as github.com:443 — no scheme, path, wildcard or address',
+  )
+  .refine((tunnel) => {
+    const port = Number(tunnel.slice(tunnel.lastIndexOf(':') + 1))
+    return port >= 1 && port <= 65_535
+  }, 'a port is from 1 to 65535')
+
+/**
+ * `boxes` in the config: what a server's boxes may reach beside their route's
+ * own. Read only by a Tade Server, at each box's start.
+ */
+export const BoxesConfigSchema = z
+  .strictObject({
+    /**
+     * Tunnels every box on this server may open through its node's proxy, as
+     * `host:port`, beside its route's own: `github.com:443` and
+     * `registry.npmjs.org:443` for an agent to push and install. A box takes
+     * the list it was started with, so a change reaches the next box started.
+     */
+    allow: z.array(Tunnel).max(TUNNELS_MOST).default([]),
+  })
+  .prefault({})
+
+export type BoxesConfig = z.infer<typeof BoxesConfigSchema>

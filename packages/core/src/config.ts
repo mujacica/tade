@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { WebSurface } from './away.ts'
 import { BackupConfigSchema } from './backup.ts'
+import { BoxesConfigSchema } from './boxes.ts'
 import { BudgetSchema } from './budget.ts'
 import { GIVE_WAY_DEFAULT, GIVE_WAY_MAX } from './give-way.ts'
 import { expandHome } from './home.ts'
@@ -830,6 +831,8 @@ export const ConfigSchema = z
       .prefault({}),
     /** Where `tade host backup` keeps this machine's Tade, and its password (`backup.ts`). */
     backup: BackupConfigSchema,
+    /** What a Tade Server's boxes may reach beside their route's own (`boxes.ts`). */
+    boxes: BoxesConfigSchema,
     /**
      * The MCP servers this machine is set up to reach, by name. One that
      * somebody turns on becomes an extension whose tools are that server's

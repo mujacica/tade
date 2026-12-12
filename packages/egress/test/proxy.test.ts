@@ -16,6 +16,7 @@ import type { EventInput, TadeEvent } from '@tade/core'
 import { spendFrom } from '@tade/core/spend'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { mkrepo, runGit } from '../../../test/fixtures/mkrepo.ts'
+import { allowFor } from '../src/env.ts'
 import { type BoxEgress, EgressProxy, REFUSED_EVERY_MS } from '../src/proxy.ts'
 import { relay } from '../src/relay.ts'
 import { ROUTES, withUpstreams } from '../src/routes.ts'
@@ -897,6 +898,31 @@ describe('tunnels', () => {
       // The proxy's half goes when the client's does, not at the hello's 10s deadline.
       expect(waited).toBeLessThan(5_000)
       expect(t.lines).toEqual([])
+    } finally {
+      await t.proxy.closeAll()
+    }
+  })
+
+  it('opens what the server lists beside a subscription’s own, and refuses what nobody listed', async () => {
+    // A subscription box, as its node opens it with `boxes.allow` set to GitHub and npm.
+    const claude = { kind: 'subscription', vendor: 'anthropic', token: 'x' } as const
+    const t = tunnelling(
+      allowFor(claude, ['github.com:443', 'registry.npmjs.org:443']),
+      '203.0.113.7',
+    )
+    await t.proxy.open(t.box)
+    try {
+      for (const host of ['github.com', 'registry.npmjs.org', 'api.anthropic.com']) {
+        const said = await tunnel(t.box.socket, `${host}:443`, host)
+        expect(said.status).toBe(200)
+        expect(said.reply).toContain('upstream heard you')
+      }
+      expect((await tunnel(t.box.socket, 'codeload.github.com:443')).status).toBe(403)
+      expect((await tunnel(t.box.socket, 'github.com:22')).status).toBe(403)
+      expect(t.lines.map((l) => [l.type, l.detail?.why])).toEqual([
+        ['egress_refused', 'not on the allow-list'],
+      ])
+      expect(t.lines[0]?.detail?.what).toBe('CONNECT codeload.github.com:443')
     } finally {
       await t.proxy.closeAll()
     }

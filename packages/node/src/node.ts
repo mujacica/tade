@@ -198,6 +198,11 @@ export interface BoxStart {
   env?: Readonly<Record<string, string>>
   /** Whether its agent's tool calls are held for a person (`policy`); `bypass` unless said. */
   approvals?: 'bypass' | 'policy'
+  /**
+   * Tunnels it may open beside its route's own, as `host:port`: the server's
+   * `boxes.allow`. Kept with the box, so one taken back keeps what it was started with.
+   */
+  allow?: readonly string[]
   /** The task's repository, checked out in the box on its branch as its agent's working folder (`checkout.ts`). */
   repo?: Checkout
   /**
@@ -896,7 +901,7 @@ export class NodeAgent {
       person: spec.person,
       harness: spec.harness,
       routes: routesFor(spec.route, Object.values(spec.git ?? {})),
-      allow: allowFor(spec.route),
+      allow: allowFor(spec.route, spec.allow),
       trace: () => this.traces.get(spec.id) ?? null,
     }
   }

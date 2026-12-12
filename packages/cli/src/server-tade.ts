@@ -182,6 +182,10 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
               })
             : null
           if (made?.warning) trouble(made.warning)
+          // What its box may tunnel to beside its route's own, as the config
+          // says now: a list somebody changed reaches the next box started.
+          const now = await loadConfig(configPath)
+          const allow = (now.ok ? now.config : config).boxes.allow
           return server.nodes.start({
             task: agent.task,
             person,
@@ -191,6 +195,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             ...(agent.model ? { model: agent.model } : {}),
             ...(agent.told ? { told: agent.told } : {}),
             ...(made ? { repo: made.repo } : {}),
+            ...(allow.length ? { allow } : {}),
           })
         },
         stop: (task) => server.nodes.stop(task, person),
