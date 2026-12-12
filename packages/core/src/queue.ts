@@ -345,7 +345,23 @@ function troubleWith(dep: string, facts: QueueFacts, since: number): string | nu
 }
 
 /**
+ * Why an agent cannot start on a Tade Server with no node linked to make its
+ * box on: what `Nodes` refuses a start with, kept here because the queue reads
+ * it back (`troubleStarting`).
+ */
+export const NO_NODE =
+  'no node is linked to this server yet, so no agent runs here: link one with tade node link'
+
+/**
  * Why a task's own start failed, since anyone last answered it.
+ *
+ * **A start refused for want of a node is not a failed start.** It is the
+ * `nowhere` hold (`QueueFacts.nowhere`), which holds while no node is linked
+ * and goes by itself when one links. Written down as a failed start, it held
+ * until a person answered: reinstalling ipax restarted the server while its
+ * node was being restarted, every start in that gap was refused with
+ * `NO_NODE`, and the work stayed held with a node linked beside it. So it is
+ * not trouble here, and the window writes no new one (`QueueWire`).
  *
  * Exported because the inbox asks the same question of an intake-originated
  * task and the answer must be the same sentence: a second reading of the same
@@ -359,7 +375,11 @@ export function troubleStarting(
   let because: string | null = null
   for (const event of linesOf(events, task)) {
     if (event.seq <= since) continue
-    if (event.type === 'queue_held' && event.detail.start === 'failed') {
+    if (
+      event.type === 'queue_held' &&
+      event.detail.start === 'failed' &&
+      event.detail.because !== NO_NODE
+    ) {
       because =
         typeof event.detail.because === 'string' ? event.detail.because : 'it could not start'
     }

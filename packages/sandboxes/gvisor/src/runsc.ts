@@ -90,20 +90,46 @@ export function runtimeDir(): string {
   return process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 0}`
 }
 
+/**
+ * The user manager's own cgroup, under `/sys/fs/cgroup`: read off this
+ * process's cgroup where it runs under that manager, and its default place,
+ * `user.slice/user-<uid>.slice`, everywhere else.
+ *
+ * Off the process and never assumed, because the install moves the manager:
+ * a Tade Server's `user@.service` is in `tade.slice/tade-server.slice`
+ * (`Slice=` in its drop-in), and on ipax the default path did not exist, so
+ * every box was started with no scope, in the node's cgroup, and ended by
+ * every restart of the node.
+ */
+export function managerCgroupOf(cgroup: string, uid: number): string {
+  const manager = `user@${uid}.service`
+  for (const line of cgroup.split('\n')) {
+    const found = /^\d+:(?:name=systemd)?:(\/.*)$/.exec(line.trim())
+    if (!found?.[1]) continue
+    const parts = found[1].split('/').filter(Boolean)
+    const at = parts.indexOf(manager)
+    if (at >= 0) return `/${parts.slice(0, at + 1).join('/')}`
+  }
+  return `/user.slice/user-${uid}.slice/${manager}`
+}
+
 /** `scopesFor` asked of this process and this machine. */
 export function scopesHere(): ScopeAnswer {
   const uid = process.getuid?.()
   if (uid === undefined) return { ok: false, why: 'this machine has no users to give scopes to' }
-  let controllers: string | null = null
-  try {
-    controllers = readFileSync(
-      `/sys/fs/cgroup/user.slice/user-${uid}.slice/user@${uid}.service/cgroup.controllers`,
-      'utf8',
-    )
-  } catch (cause) {
-    if (!isMissing(cause, true)) throw cause
+  const read = (path: string): string | null => {
+    try {
+      return readFileSync(path, 'utf8')
+    } catch (cause) {
+      if (!isMissing(cause, true)) throw cause
+      return null
+    }
   }
-  return scopesFor({ manager: existsSync(join(runtimeDir(), 'systemd', 'private')), controllers })
+  const manager = managerCgroupOf(read('/proc/self/cgroup') ?? '', uid)
+  return scopesFor({
+    manager: existsSync(join(runtimeDir(), 'systemd', 'private')),
+    controllers: read(`/sys/fs/cgroup${manager}/cgroup.controllers`),
+  })
 }
 
 /** A box's scope: named after it, so `systemctl --user status 'tade-box-*'` finds it. */

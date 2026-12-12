@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { NO_NODE } from '@tade/core'
 import type { EventInput } from '@tade/core/event-input'
 import {
   type BoxExtras,
@@ -40,9 +41,8 @@ import type { Lanes } from './link.ts'
 // where task state, the desk and "what happened here" read that it ran, where,
 // and that it was stopped. Each line is written after the thing happened.
 
-/** Why a lane cannot be opened where no node is linked. */
-export const NO_NODE =
-  'no node is linked to this server yet, so no agent runs here: link one with tade node link'
+/** Why a lane cannot be opened, or an agent started, where no node is linked (`@tade/core`'s, which the queue reads back). */
+export { NO_NODE }
 
 /**
  * Why queued work waits on a server with no node linked (`Nodes.nowhere`):

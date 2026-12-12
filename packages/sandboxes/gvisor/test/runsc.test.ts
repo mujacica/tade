@@ -4,6 +4,7 @@ import {
   EGRESS_DIR_INSIDE,
   egressInside,
   logsOf,
+  managerCgroupOf,
   ociSpec,
   parseList,
   platformFor,
@@ -53,6 +54,31 @@ describe('a box’s scope', () => {
       ok: false,
       why: /cannot be read/,
     })
+  })
+
+  // A Tade Server's manager is moved out of user.slice by its install
+  // (`Slice=tade-server.slice`): read where it is, never where it usually is.
+  it('reads the user manager’s cgroup off this process, wherever the manager was put', () => {
+    expect(
+      managerCgroupOf(
+        '0::/tade.slice/tade-server.slice/user@995.service/app.slice/tade-node.service\n',
+        995,
+      ),
+    ).toBe('/tade.slice/tade-server.slice/user@995.service')
+    expect(
+      managerCgroupOf(
+        '12:pids:/user.slice\n1:name=systemd:/user.slice/user-1000.slice/user@1000.service/app.slice/tade-node.service\n',
+        1000,
+      ),
+    ).toBe('/user.slice/user-1000.slice/user@1000.service')
+    // Outside it — a login, another user's manager, nothing to read — its default place.
+    for (const outside of [
+      '0::/user.slice/user-1000.slice/session-3.scope\n',
+      '0::/user.slice/user-1001.slice/user@1001.service/app.slice/x.service\n',
+      '',
+    ]) {
+      expect(managerCgroupOf(outside, 1000)).toBe('/user.slice/user-1000.slice/user@1000.service')
+    }
   })
 
   // Outside the node's unit, so restarting the node ends none of them.

@@ -1,6 +1,6 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ConfigSchema, taskDir } from '@tade/core'
+import { ConfigSchema, NO_NODE, taskDir } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Live } from '../../src/live.ts'
@@ -914,5 +914,38 @@ describe('the window, and the work waiting in it', () => {
       },
       SPAWNING_MS,
     )
+  })
+
+  // ipax, 2026-12-12: a reinstall restarted the server while its node was being
+  // restarted, and each start refused in that gap held its work for a person.
+  it('holds nothing for a start refused for want of a node, and starts it once one is there', async () => {
+    const window = await start()
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    const startQueued = client.startQueued.bind(client)
+    let refusals = 0
+    client.startQueued = async (req) => {
+      if (req.task === 'app/between-links' && refusals < 2) {
+        refusals++
+        throw new Error(NO_NODE)
+      }
+      return startQueued(req)
+    }
+    await client.createTask({
+      project: 'app',
+      slug: 'between-links',
+      intent: 'started while its node relinks',
+      by: 'orchestrator',
+      start: { after: [], prompt: 'Carry on.', touches: [] },
+    })
+    await until(
+      'its agent started once the node was there',
+      async () => {
+        await window.queueTools().advance()
+        return client.runs().some((run) => run.task === 'app/between-links')
+      },
+      SPAWNING_MS,
+    )
+    expect(refusals).toBe(2)
+    expect(await client.events({ types: ['queue_held'] })).toEqual([])
   })
 })

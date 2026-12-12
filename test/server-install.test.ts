@@ -127,6 +127,12 @@ describe('the server install', () => {
       /\+ runuser -u tade-server -- .* -e const fs = .* \/var\/lib\/tade-node\/master\/device\.json https:\/\/next\.tade\.example http:\/\/127\.0\.0\.1:7480\n/,
     )
     expect(ran.out).not.toContain('node link --local')
+    // Installing again restarts the node before its server, so what the server
+    // brings back at boot finds it linked rather than about to be restarted.
+    const node = ran.out.indexOf('restart --no-block tade-node.service')
+    const server = ran.out.indexOf('restart --no-block tade-server.service')
+    expect(node).toBeGreaterThan(-1)
+    expect(server).toBeGreaterThan(node)
     // What it runs, run here on a device file of each kind.
     const kept = /^ {4}kept='(.+)'$/m.exec(text)?.[1]
     expect(kept).toBeDefined()

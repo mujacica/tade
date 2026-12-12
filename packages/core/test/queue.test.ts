@@ -9,6 +9,7 @@ import {
   choicesFor,
   collidesNow,
   describeQueueState,
+  NO_NODE,
   pastLimitSays,
   type Queued,
   type QueueFacts,
@@ -186,6 +187,32 @@ describe('where queued work stands', () => {
     })
     const again = [...failure, event('run_exited', 'shop/fix-charge', { code: 1 })]
     expect(queueStateOf(refunds, facts({ tasks, events: again }))).toMatchObject({ kind: 'held' })
+  })
+
+  // ipax, 2026-12-12: a reinstall restarted the server while its node was
+  // being restarted, and four starts refused with NO_NODE stayed held for a
+  // person with the node linked again beside them.
+  it('is never held by a start refused for want of a node: that is the nowhere hold, gone once one links', () => {
+    const done = facts({ tasks: { 'shop/fix-charge': 'blocked' }, finished: ['shop/fix-charge'] })
+    const refused = {
+      ...done,
+      events: [event('queue_held', refunds.task, { start: 'failed', because: NO_NODE })],
+    }
+    expect(queueStateOf(refunds, refused)).toEqual({ kind: 'ready' })
+    expect(queueStateOf(refunds, { ...refused, nowhere: 'waiting for a node' })).toEqual({
+      kind: 'held',
+      on: null,
+      because: 'waiting for a node',
+    })
+    // Any other failed start still holds until somebody answers it.
+    const other = [
+      ...refused.events,
+      event('queue_held', refunds.task, { start: 'failed', because: 'its box would not start' }),
+    ]
+    expect(queueStateOf(refunds, { ...done, events: other })).toMatchObject({
+      kind: 'held',
+      because: 'its box would not start',
+    })
   })
 
   it('is started anyway when somebody says so, and holds when its own start fails', () => {

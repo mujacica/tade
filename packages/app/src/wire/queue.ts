@@ -8,6 +8,7 @@ import {
   intakeOf,
   inWrittenOrder,
   joined,
+  NO_NODE,
   orderFirst,
   type Plan,
   pastLimitSays,
@@ -242,6 +243,8 @@ export class Queue implements Subject {
   private readonly unread = new Set<string>()
   /** Work from outside waiting its turn on an unknown plan, and what was said of it. */
   private readonly waitSaid = new Map<string, string>()
+  /** The work whose start was refused for want of a node, said once until it starts (`NO_NODE`). */
+  private readonly nodeWaitSaid = new Set<string>()
 
   constructor(wire: Wiring, deps: QueueDeps) {
     this.wire = wire
@@ -446,6 +449,7 @@ export class Queue implements Subject {
           ),
         })
         started.push(task)
+        this.nodeWaitSaid.delete(task)
         if (outside) probing ??= task
         this.startNumber.set(task, ++this.starts)
         // A person's start past the limit says so, beside the journal's `over`.
@@ -461,6 +465,15 @@ export class Queue implements Subject {
         // `start: failed` hold written for it outlives the park, so the work
         // stayed held after it was decided and picked up.
         if ((await readTaskFile(this.wire.opts.home, task))?.parked) continue
+        // Refused for want of a node — the server's node was between links,
+        // a reinstall restarting it — is no failed start: the `nowhere` hold
+        // has it while none is linked, and the next look starts it once one
+        // is (`troubleStarting`). Said once, as a wait is.
+        if (why(err) === NO_NODE) {
+          if (!this.nodeWaitSaid.has(task)) this.said(`${task} waits: ${NO_NODE}`)
+          this.nodeWaitSaid.add(task)
+          continue
+        }
         // Held with why, and said: work that silently never starts looks like waiting.
         await this.wire.opts.client.holdQueued(task, why(err), { start: 'failed' }).catch(() => {})
         this.said(`${task} could not start: ${why(err)}`)
