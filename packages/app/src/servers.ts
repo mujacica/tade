@@ -125,6 +125,13 @@ export interface ServerHeld {
 export interface ServerFold {
   readonly tasks: Map<string, TaskSeen>
   readonly projectRevs: Map<string, string | null>
+  /**
+   * Each task's newest message lines, oldest first, at most `SAID_KEPT` of
+   * them: what its opened screen (`serverScreen`) draws before the window's.
+   */
+  readonly said: Map<string, ServerLine[]>
+  /** Rows of a task's messages older than those in `said`: what its screen counts as `above`. */
+  readonly saidAbove: Map<string, number>
 }
 
 /** One project's standing, as a server's `look` answers it. */
@@ -436,17 +443,38 @@ export function serverMachine(held: ServerHeld): Machine {
 
 /** A fold of its own, of what `from` held: an empty one where there is none. */
 export function copyFold(from?: ServerFold): ServerFold {
-  return { tasks: new Map(from?.tasks), projectRevs: new Map(from?.projectRevs) }
+  return {
+    tasks: new Map(from?.tasks),
+    projectRevs: new Map(from?.projectRevs),
+    said: new Map([...(from?.said ?? [])].map(([task, lines]) => [task, [...lines]])),
+    saidAbove: new Map(from?.saidAbove),
+  }
+}
+
+/** The rows a message is drawn as on an agent's screen (`screenRows`), counted without drawing them. */
+function rowsOf(said: NonNullable<ServerLine['message']>): number {
+  return 2 + (said.text === null ? 1 : said.text.split(/\r?\n/).length)
 }
 
 /** Lines, oldest first, folded into `into` after what it already held: `into`, changed. */
 export function foldLines(into: ServerFold, lines: Iterable<ServerLine>): ServerFold {
-  const { tasks, projectRevs } = into
+  const { tasks, projectRevs, said, saidAbove } = into
   for (const line of lines) {
     if (line.task === null || !line.task.includes('/')) continue
     if (line.type === 'task_removed') {
       tasks.delete(line.task)
+      said.delete(line.task)
+      saidAbove.delete(line.task)
       continue
+    }
+    if (line.message !== undefined) {
+      const kept = said.get(line.task) ?? []
+      kept.push(line)
+      const gone = kept.length > SAID_KEPT ? kept.shift()?.message : undefined
+      if (gone !== undefined) {
+        saidAbove.set(line.task, (saidAbove.get(line.task) ?? 0) + rowsOf(gone))
+      }
+      said.set(line.task, kept)
     }
     const at = Date.parse(line.ts)
     const seen = tasks.get(line.task) ?? {
@@ -636,6 +664,12 @@ function paragraphs(value: string, most: number): string {
 const SCREEN_MOST = { lines: 200, width: 240 }
 
 /**
+ * The most message lines a fold keeps of a task: every message is at least
+ * three rows (who, its words, a gap), so these fill more than a screen draws.
+ */
+const SAID_KEPT = Math.ceil(SCREEN_MOST.lines / 3)
+
+/**
  * An agent on a server, opened: its conversation and its task's thread, as
  * the `tasks` stream carried them, oldest first — a line per line of what was
  * said, under who said it and where. Words the server no longer keeps are said
@@ -655,20 +689,19 @@ export function serverScreen(held: ServerHeld, task: string): RemoteScreen {
 // screen and the pane is kept from the last frame (`view/last-frame.ts`).
 const SCREENS = new WeakMap<ServerHeld, Map<string, RemoteScreen>>()
 
+// What the window let go of from its front is drawn from its fold
+// (`ServerHeld.earlier`): an agent's last words can be older than the window.
 function screenOf(held: ServerHeld, task: string): RemoteScreen {
   const rows: string[] = []
   let at: number | null = null
-  for (const line of held.lines) {
-    const said = line.message
-    if (line.task !== task || said === undefined) continue
-    const when = Date.parse(line.ts)
-    if (Number.isFinite(when)) at = when
-    const who = `${text(said.author, NAME_MOST)} · ${text(said.surface, NAME_MOST)}`
-    const thread = said.conversation.startsWith('thread:') ? ' · thread' : ''
-    rows.push(`${who}${thread}`)
-    const words = said.text === null ? '(no longer kept)' : printableLines(said.text)
-    for (const row of words.split('\n')) rows.push(`  ${cut(row, SCREEN_MOST.width)}`)
-    rows.push('')
+  for (const from of [held.earlier?.said.get(task) ?? [], held.lines]) {
+    for (const line of from) {
+      const said = line.message
+      if (line.task !== task || said === undefined) continue
+      const when = Date.parse(line.ts)
+      if (Number.isFinite(when)) at = when
+      rows.push(...screenRows(said))
+    }
   }
   if (rows.length === 0) {
     return {
@@ -683,7 +716,20 @@ function screenOf(held: ServerHeld, task: string): RemoteScreen {
     }
   }
   const shown = rows.slice(-SCREEN_MOST.lines)
-  return { task, lines: shown, at, above: rows.length - shown.length, why: null }
+  const above = (held.earlier?.saidAbove.get(task) ?? 0) + rows.length - shown.length
+  return { task, lines: shown, at, above, why: null }
+}
+
+/** One message as an agent's screen draws it: who said it and where, its words, and a gap. */
+function screenRows(said: NonNullable<ServerLine['message']>): string[] {
+  const who = `${text(said.author, NAME_MOST)} · ${text(said.surface, NAME_MOST)}`
+  const thread = said.conversation.startsWith('thread:') ? ' · thread' : ''
+  const words = said.text === null ? '(no longer kept)' : printableLines(said.text)
+  return [
+    `${who}${thread}`,
+    ...words.split('\n').map((row) => `  ${cut(row, SCREEN_MOST.width)}`),
+    '',
+  ]
 }
 
 /** A revision a server sent, as one a verb may echo: none where it is not one. */

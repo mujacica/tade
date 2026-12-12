@@ -366,6 +366,36 @@ describe('an agent on a server, opened', () => {
     ])
   })
 
+  it('draws what lines let go of from the front of its window said, as the whole stream would', () => {
+    // More said than a screen draws, the words among model calls, and the
+    // newest of them older than what the window kept.
+    const said = (n: number) =>
+      line('said', 'shop/refund', {
+        message: {
+          conversation: 'agent:shop/refund',
+          role: n % 2 === 0 ? 'person' : 'agent',
+          author: n % 2 === 0 ? 'u_1' : 'agent',
+          surface: 'desk',
+          text: n % 3 === 0 ? `step ${n}\r\nand then` : n % 7 === 0 ? null : `step ${n}`,
+        },
+      })
+    const lines = [line('task_created', 'shop/refund')]
+    for (let n = 0; n < 90; n++) lines.push(said(n), line('usage', 'shop/refund'))
+    lines.push(line('usage', 'shop/refund'), line('usage', 'shop/refund'))
+    const whole = serverScreen(held(lines), 'shop/refund')
+    expect(whole.lines).toHaveLength(200)
+    expect(whole.above).toBeGreaterThan(0)
+    for (let cut = 1; cut < lines.length; cut++) {
+      const earlier = foldLines(copyFold(), lines.slice(0, cut))
+      expect(serverScreen(held(lines.slice(cut), { earlier }), 'shop/refund')).toEqual(whole)
+    }
+    // Without what was let go of, the window alone draws nothing of it: why it is carried.
+    expect(serverScreen(held(lines.slice(-2)), 'shop/refund').lines).toEqual([])
+    // A task taken down takes what it said with it.
+    const gone = foldLines(copyFold(), [...lines, line('task_removed', 'shop/refund')])
+    expect([gone.said.size, gone.saidAbove.size]).toEqual([0, 0])
+  })
+
   it('says why there is nothing to show rather than drawing an empty pane', () => {
     const live = serverScreen(held([line('task_created', 'shop/refund')]), 'shop/refund')
     expect(live.lines).toEqual([])
