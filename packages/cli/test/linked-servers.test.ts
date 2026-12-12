@@ -2,8 +2,10 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { serverMachine } from '@tade/app/servers'
 import { actOnServer, addOnServer, noteOnServer } from '@tade/app/wire/server-acts'
+import { serverDir } from '@tade/core/home'
+import type { Item } from '@tade/protocol/frames'
 import { makeDeviceKey } from '@tade/protocol/keys'
-import { keepLinked, readLinked } from '@tade/protocol/linked'
+import { keepLinked, readLinked, StreamCopy } from '@tade/protocol/linked'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
 import { SCRIPTED_PAGE, ScriptedServer } from '@tade/protocol/scripted'
 import { Server } from '@tade/server'
@@ -11,7 +13,7 @@ import { NOT_ON_THE_SERVER_YET } from '@tade/server/acting'
 import type { WebActing } from '@tade/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { linkedServers } from '../src/linked-servers.ts'
+import { linkedServers, MOST_LINES } from '../src/linked-servers.ts'
 import { LOST } from '../src/server-attach.ts'
 
 // The window's linked servers, read over `tade/1` from the protocol's scripted
@@ -87,6 +89,43 @@ describe('the linked servers the window reads', () => {
     again.open(() => {})
     await vi.waitFor(() => expect(again.held()[0]?.lines).toHaveLength(3))
     await vi.waitFor(() => expect(again.held()[0]?.link).not.toBe('live'))
+  })
+
+  it('still draws an agent whose box line is older than the lines it holds, from its copy', async () => {
+    const server = new ScriptedServer()
+    await server.start()
+    const home = tmp('tade-linked-servers-')
+    await linkedTo(server, home, 'next')
+    await server.stop()
+
+    // A long-running agent: its box made at the start of the copy, then more
+    // model calls than the window holds, which say nothing of whether it runs.
+    const at = (seq: number) => new Date(Date.UTC(2026, 10, 24) + seq * 1000).toISOString()
+    const item = (seq: number, type: string, task: string, detail = {}): Item => ({
+      seq,
+      ts: at(seq),
+      type,
+      urgency: 'routine',
+      actor: null,
+      for: null,
+      task,
+      detail,
+    })
+    const items = [
+      item(1, 'task_created', 'tade/long', { title: 'A long one' }),
+      item(2, 'box_started', 'tade/long', { node: 'n1', box: 'b1' }),
+      ...Array.from({ length: MOST_LINES + 10 }, (_, i) => item(i + 3, 'usage', 'tade/long')),
+    ]
+    await new StreamCopy(serverDir(home, 'next'), 'tasks').compact(items)
+
+    const source = linkedServers(home)
+    stops.push(() => source.close())
+    source.open(() => {})
+    await vi.waitFor(() => expect(source.held()[0]?.lines).toHaveLength(MOST_LINES))
+    const agent = serverMachine(source.held()[0]!).projects[0]?.agents[0]
+    expect(agent?.id).toBe('tade/long')
+    expect(agent?.mark).toBe('working')
+    expect(agent?.title).toBe('A long one')
   })
 
   it('acts on a task there with the `was` its lines sent, and a passkey verb through the press', async () => {

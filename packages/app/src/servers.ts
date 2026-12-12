@@ -107,6 +107,24 @@ export interface ServerHeld {
    * A project it did not answer for is absent — not said, never "none".
    */
   standing?: ReadonlyMap<string, StandingHeld>
+  /**
+   * What the lines no longer in `lines` said of each task, folded
+   * (`foldLines`): `lines` is a window, and a long-running agent's box line
+   * is older than it. The fold of the whole stream starts here. Absent where
+   * nothing was let go of.
+   */
+  earlier?: ServerFold
+}
+
+/**
+ * What a run of a server's lines says of its tasks, folded: the same fold
+ * `serverMachine` draws from, so what is let go of from the front of the
+ * window is carried rather than forgotten. Mutable while it is folded into
+ * (`foldLines`); copy it (`copyFold`) before handing it to anything else.
+ */
+export interface ServerFold {
+  readonly tasks: Map<string, TaskSeen>
+  readonly projectRevs: Map<string, string | null>
 }
 
 /** One project's standing, as a server's `look` answers it. */
@@ -319,7 +337,7 @@ const BOXED_THERE = 'running in a box there, as the server last said'
 /** What ends a credential refusal without saying anything else of its agent: a call that went through. */
 const WENT_THROUGH: ReadonlySet<string> = new Set(['usage', 'egress_mended'])
 
-interface TaskSeen {
+export interface TaskSeen {
   id: string
   mark: AgentMark
   /** Why it is drawn so, where its mark alone does not say it (`REASON_OF`): null where it does. */
@@ -337,34 +355,7 @@ const FOLDED = new WeakMap<ServerHeld, Machine>()
 export function serverMachine(held: ServerHeld): Machine {
   const was = FOLDED.get(held)
   if (was !== undefined) return was
-  const tasks = new Map<string, TaskSeen>()
-  const projectRevs = new Map<string, string | null>()
-  for (const line of held.lines) {
-    if (line.task === null || !line.task.includes('/')) continue
-    if (line.type === 'task_removed') {
-      tasks.delete(line.task)
-      continue
-    }
-    const at = Date.parse(line.ts)
-    const seen = tasks.get(line.task) ?? {
-      id: line.task,
-      mark: 'stopped' as AgentMark,
-      why: null,
-      refused: false,
-      title: null,
-      movedAt: null,
-      rev: null,
-    }
-    const title = typeof line.detail.title === 'string' ? text(line.detail.title, SAID_MOST) : ''
-    tasks.set(line.task, {
-      ...seen,
-      ...markFrom(line, seen),
-      title: title === '' ? seen.title : title,
-      movedAt: Number.isFinite(at) ? at : seen.movedAt,
-      rev: line.now === undefined ? seen.rev : revOf(line.now.task),
-    })
-    if (line.now !== undefined) projectRevs.set(projectOf(line.task), revOf(line.now.project))
-  }
+  const { tasks, projectRevs } = foldLines(copyFold(held.earlier), held.lines)
   const told = held.told ?? new Map<string, string>()
   const standing = held.standing ?? new Map<string, StandingHeld>()
   const byProject = new Map<string, RemoteAgent[]>()
@@ -441,6 +432,43 @@ export function serverMachine(held: ServerHeld): Machine {
   }
   FOLDED.set(held, machine)
   return machine
+}
+
+/** A fold of its own, of what `from` held: an empty one where there is none. */
+export function copyFold(from?: ServerFold): ServerFold {
+  return { tasks: new Map(from?.tasks), projectRevs: new Map(from?.projectRevs) }
+}
+
+/** Lines, oldest first, folded into `into` after what it already held: `into`, changed. */
+export function foldLines(into: ServerFold, lines: Iterable<ServerLine>): ServerFold {
+  const { tasks, projectRevs } = into
+  for (const line of lines) {
+    if (line.task === null || !line.task.includes('/')) continue
+    if (line.type === 'task_removed') {
+      tasks.delete(line.task)
+      continue
+    }
+    const at = Date.parse(line.ts)
+    const seen = tasks.get(line.task) ?? {
+      id: line.task,
+      mark: 'stopped' as AgentMark,
+      why: null,
+      refused: false,
+      title: null,
+      movedAt: null,
+      rev: null,
+    }
+    const title = typeof line.detail.title === 'string' ? text(line.detail.title, SAID_MOST) : ''
+    tasks.set(line.task, {
+      ...seen,
+      ...markFrom(line, seen),
+      title: title === '' ? seen.title : title,
+      movedAt: Number.isFinite(at) ? at : seen.movedAt,
+      rev: line.now === undefined ? seen.rev : revOf(line.now.task),
+    })
+    if (line.now !== undefined) projectRevs.set(projectOf(line.task), revOf(line.now.project))
+  }
+  return into
 }
 
 /**

@@ -1,12 +1,15 @@
 import { join } from 'node:path'
 import type { MachineLink } from '@tade/app/machines'
-import type {
-  ServerActed,
-  ServerForgot,
-  ServerHeld,
-  ServerLine,
-  ServerSource,
-  ServerTerminal,
+import {
+  copyFold,
+  foldLines,
+  type ServerActed,
+  type ServerFold,
+  type ServerForgot,
+  type ServerHeld,
+  type ServerLine,
+  type ServerSource,
+  type ServerTerminal,
 } from '@tade/app/servers'
 import { serverDir } from '@tade/core/home'
 import { lastingNode } from '@tade/core/lasting-node'
@@ -53,7 +56,11 @@ import { LOST } from './server-attach.ts'
 /** The stream the window reads of each server. */
 const STREAM = 'tasks'
 
-/** The most lines held in memory per server: the copy on disk keeps every one. */
+/**
+ * The most lines held in memory per server: the copy on disk keeps every one,
+ * and what is let go of from the front is folded (`One.earlier`), so an agent
+ * whose box line is older than these is still drawn as it stands.
+ */
 export const MOST_LINES = 20_000
 
 /** The most messages of the person's conversation held in memory per server. */
@@ -85,6 +92,8 @@ interface One {
   said: string | null
   asOf: number | null
   lines: ServerLine[]
+  /** What the lines let go of from the front of `lines` said of each task, folded. */
+  earlier: ServerFold
   /** Where an act's answer said a task or project stands, newer than any line about it. */
   told: Map<string, string>
   /** The person's orchestrator conversation there, its messages only. */
@@ -141,6 +150,7 @@ export function linkedServers(
       said: null,
       asOf: null,
       lines: [],
+      earlier: copyFold(),
       told: new Map(),
       talk: [],
       turn: null,
@@ -184,13 +194,14 @@ export function linkedServers(
         })
     }
     const lookAll = () => {
-      for (const project of new Set(one.lines.map((line) => projectOf(line.task ?? '')))) {
-        one.look(project)
-      }
+      const tasks = [...one.earlier.tasks.keys(), ...one.lines.map((line) => line.task ?? '')]
+      for (const project of new Set(tasks.map(projectOf))) one.look(project)
     }
     const keep = (item: Item) => {
       one.lines.push(item)
-      if (one.lines.length > MOST_LINES) one.lines.splice(0, one.lines.length - MOST_LINES)
+      if (one.lines.length > MOST_LINES) {
+        foldLines(one.earlier, one.lines.splice(0, one.lines.length - MOST_LINES))
+      }
       // A line that says where its task stands is newer than any answer before it.
       if (item.task !== null && item.now !== undefined) {
         one.told.delete(item.task)
@@ -275,6 +286,7 @@ export function linkedServers(
         keep,
         () => {
           one.lines = []
+          one.earlier = copyFold()
         },
         'its tasks',
         (item) => one.look(projectOf(item.task ?? '')),
@@ -325,6 +337,7 @@ export function linkedServers(
             said: `the linked servers could not be read: ${err.message}`,
             asOf: null,
             lines: [],
+            earlier: copyFold(),
             told: new Map(),
             talk: [],
             turn: null,
@@ -347,6 +360,7 @@ export function linkedServers(
           said: one.said,
           asOf: one.asOf,
           lines: [...one.lines],
+          ...(one.earlier.tasks.size > 0 ? { earlier: copyFold(one.earlier) } : {}),
           told: new Map(one.told),
           talk: [...one.talk],
           turn: one.turn,

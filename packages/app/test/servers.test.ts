@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { linkWords, listedThere } from '../src/machines.ts'
 import {
+  copyFold,
+  foldLines,
   NOT_LISTED_THERE,
   NOT_SAID_THERE,
   type ServerHeld,
@@ -264,6 +266,34 @@ describe('a linked server, as a machine', () => {
         held([lines[0]!, ipax(2, '2026-12-12T07:11:45.283Z', 'egress_refused', knowledge, tunnel)]),
       ).projects[0]?.agents[0]?.mark,
     ).toBe('working')
+  })
+
+  it('draws what lines let go of from the front of its window said, as the whole stream would', () => {
+    // A long-running agent: its box was made long before the newest lines,
+    // which are all model calls that say nothing of whether it runs.
+    const lines = [
+      ipax(1, '2026-11-24T16:00:00.000Z', 'task_created', knowledge, { title: 'Phase 3' }),
+      ipax(2, '2026-11-24T16:00:01.000Z', 'box_started', knowledge, box),
+      ipax(3, '2026-11-24T16:00:02.000Z', 'task_created', 'tade/gone', { title: 'Gone' }),
+      ipax(4, '2026-11-24T16:00:03.000Z', 'egress_refused', 'tade/gone', refused),
+      ipax(5, '2026-11-25T09:00:00.000Z', 'task_removed', 'tade/gone'),
+      ipax(6, '2026-12-12T09:00:00.000Z', 'usage', knowledge),
+      ipax(7, '2026-12-12T09:00:01.000Z', 'usage', knowledge),
+    ]
+    const whole = serverMachine(held(lines))
+    expect(whole.projects[0]?.agents.map((one) => [one.id, one.mark, one.title])).toEqual([
+      [knowledge, 'working', 'Phase 3'],
+    ])
+    for (let cut = 1; cut < lines.length; cut++) {
+      const earlier = foldLines(copyFold(), lines.slice(0, cut))
+      expect(serverMachine(held(lines.slice(cut), { earlier })).projects).toEqual(whole.projects)
+    }
+    // Without what was let go of, the window alone loses it: why it is carried.
+    expect(serverMachine(held(lines.slice(5))).projects[0]?.agents[0]?.mark).toBe('stopped')
+    // A fold handed on is a copy: folding into one leaves the other as it was.
+    const once = foldLines(copyFold(), lines.slice(0, 2))
+    foldLines(copyFold(once), [ipax(8, '2026-12-12T10:00:00.000Z', 'box_stopped', knowledge)])
+    expect(once.tasks.get(knowledge)?.mark).toBe('working')
   })
 
   it('says how old its copy is while it links again, never drawing it as current', () => {
