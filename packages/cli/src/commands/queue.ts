@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs'
 import { joined, type QueueChange, type StartCondition, tadeHome } from '@tade/core'
 import type { Queued } from '@tade/server/socket'
-import { type HomeBusyError, readTaskFile, type Workbench } from '@tade/workbench'
+import type { HomeBusyError } from '@tade/workbench'
 import type { Command } from 'commander'
+import { changeAsYou } from '../change-queued.ts'
 import { Exit, type Io } from '../io.ts'
 import { withWorkbench } from '../with-workbench.ts'
 
@@ -20,8 +21,9 @@ import { withWorkbench } from '../with-workbench.ts'
 //
 // **A Tade Server holding the home is asked instead**, over its own socket
 // (`run/server.sock`, the server's Unix user's alone): its owner's Tade there
-// writes the change as theirs through `changeAsYou`, as this command would, so
-// its owner changes queued work from the shell without a passkey or a restart.
+// writes the change as theirs through `changeAsYou` (`change-queued.ts`), as
+// this command would, so its owner changes queued work from the shell without
+// a passkey or a restart.
 //
 // Removing queued work is not here: it takes the worktree and the branch with
 // it, which is `tade task remove`.
@@ -39,35 +41,6 @@ const ON_THE_SERVER = 'Your Tade on the server acts on it the next time it looks
 
 /** Where to go instead while a window holds the home: it is what starts queued work. */
 const THERE = 'Change it there — in its queue, or by asking the orchestrator (tade_queue_change)'
-
-/** Work that is queued: a task file that says how to start it, and no agent started yet. */
-async function queued(tade: Workbench, task: string): Promise<void> {
-  const file = await readTaskFile(tade.home, task)
-  if (!file?.start) throw new Error(`there is no queued work called ${task}`)
-  const started = await tade.events({ types: ['run_started'], task })
-  if (started.length > 0) throw new Error(`${task} has started, so it is not queued any more`)
-}
-
-/** The changes a press at the CLI says it came from there (`door`), as the window says its own. */
-const PRESSED: ReadonlySet<QueueChange> = new Set(['start', 'wait', 'pause', 'resume'])
-
-/**
- * A change to queued work, checked and written down as yours from the CLI —
- * here, or by your Tade on a server asked over its socket. What it waits on and
- * is told, for `after` and `retell`; nothing for the rest.
- */
-export async function changeAsYou(tade: Workbench, ask: Queued): Promise<StartCondition | null> {
-  if (ask.change === 'order') for (const task of ask.order ?? []) await queued(tade, task)
-  else if (ask.task && ask.change !== 'after' && ask.change !== 'retell')
-    await queued(tade, ask.task)
-  else if (!ask.task && ask.project !== undefined && !tade.config.projects[ask.project])
-    throw new Error(`there is no project called ${ask.project}`)
-  return tade.changeQueued({
-    ...ask,
-    by: 'you',
-    ...(PRESSED.has(ask.change) ? { door: 'cli' as const } : {}),
-  })
-}
 
 /**
  * Where the home is held: a Tade Server's own Tade is asked over its socket,

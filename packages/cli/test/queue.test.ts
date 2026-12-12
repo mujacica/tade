@@ -9,7 +9,7 @@ import { lockHome, Workbench } from '@tade/workbench'
 import { readJournal } from '@tade/workbench/events'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
-import { changeAsYou } from '../src/commands/queue.ts'
+import { changeAsYou } from '../src/change-queued.ts'
 
 const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
 
