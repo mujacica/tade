@@ -29,11 +29,13 @@ import {
   checksFor,
   expandHome,
   overrideFor,
+  readingOf,
   recordsDir,
   runsBefore,
   shellQuote,
   type TadeEvent,
 } from '@tade/core'
+import { sourcesIn } from './prepare.ts'
 import { makeRunner } from './runners.ts'
 
 /**
@@ -294,7 +296,11 @@ export async function runProjectChecks(opts: {
   const runner =
     opts.runner ??
     (opts.shell
-      ? makeRunner('box', { parallel: rule.parallel, shell: opts.shell })
+      ? makeRunner('box', {
+          parallel: rule.parallel,
+          shell: opts.shell,
+          ...(await boxSetup(opts.config, opts.project, opts.worktree)),
+        })
       : makeRunner('local', { parallel: rule.parallel, giveWay: opts.config.agents.give_way }))
   return runChecks({
     runner,
@@ -315,6 +321,27 @@ export async function runProjectChecks(opts: {
     ...(opts.onRun ? { onRun: opts.onRun } : {}),
     ...(opts.onOutput ? { onOutput: opts.onOutput } : {}),
   })
+}
+
+/**
+ * The setup a box's tree is readied with before its checks (`RunnerOptions.setup`):
+ * the one a new worktree of the project runs, read the same way — from what
+ * `worktree` says, under `projects.<name>.prepare` — since a box's checkout is
+ * as bare as a worktree is.
+ */
+async function boxSetup(
+  config: Config,
+  project: string,
+  worktree: string,
+): Promise<{ setup?: { command: string; ms: number } }> {
+  const root = config.projects[project]?.root
+  const reading = readingOf(
+    await sourcesIn(worktree, root ? expandHome(root) : worktree),
+    config.projects[project]?.prepare,
+  )
+  return reading.setup
+    ? { setup: { command: reading.setup.command, ms: reading.setup.deadline_s * 1_000 } }
+    : {}
 }
 
 /**

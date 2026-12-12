@@ -42,12 +42,24 @@ import {
 //   (`RUN_OUTPUT_MOST`): what was left off the front is said at the top.
 // - **What the check read is not looked at** (`readTree: false` on its run):
 //   that would be git run in the box's tree outside it.
+//
+// **The box's tree is readied first** (`RunnerOptions.setup`). A box's
+// checkout is a plain clone (`@tade/node`'s `checkout.ts`): no `node_modules`,
+// nothing a setup would have made, so a project's checks fail there on
+// `biome: not found` however good the change. A worktree is prepared before
+// its agent starts and a batch tree before its run (`prepare.ts`, `batch.ts`);
+// a box's is prepared here, by the same reading, in the box — never on the
+// master, where its install scripts would run as the server. It runs again
+// only where what it installs from has changed (`setupLine`), and one that
+// fails is the run refused in its words, never every check written down red
+// for a network that was down.
 
 /** What a runner with nowhere to run says, and what `run` refuses with. */
 export const NO_BOX = 'there is no box to run these checks in: the task’s agent is not in one here'
 
 export function makeBoxRunner(options: RunnerOptions = {}): Runner {
   const shell = options.shell ?? null
+  const setup = options.setup ?? null
   const now = options.now ?? Date.now
   const parallel = Math.max(1, options.parallel ?? 2)
   const tailKept = Math.max(200, options.tail ?? 4_000)
@@ -103,6 +115,15 @@ export function makeBoxRunner(options: RunnerOptions = {}): Runner {
       const stops = shell.stops === true
       const stopped = onAbort(ctx.signal)
       try {
+        if (setup) {
+          const asked = readied(shell, setup, stops ? ctx.signal : null, tailKept)
+          const ready = stops ? await asked : await Promise.race([asked, stopped.promise])
+          if (ready === 'aborted') throw new RunnerError('unsupported', NOT_STOPPED)
+          // Ended because the run was stopped: its checks are written down
+          // cancelled below, never refused for a setup nobody let finish.
+          if (ready !== null && !ctx.signal.aborted)
+            throw new RunnerError('unavailable', ready.why, ready.said)
+        }
         const done = new Map<string, CheckLog>()
         const queue = [...checks]
         while (queue.length > 0) {
@@ -159,6 +180,71 @@ export function makeBoxRunner(options: RunnerOptions = {}): Runner {
         stopped.done()
       }
     },
+  }
+}
+
+/** What a project's setup installs from: the same files, the same tree, so it is not run again. */
+const INSTALLS_FROM = [
+  'package.json',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  'yarn.lock',
+  'package-lock.json',
+  'npm-shrinkwrap.json',
+  'bun.lock',
+  'bun.lockb',
+  '.npmrc',
+  '.nvmrc',
+]
+
+/** A word for a POSIX shell, in single quotes: nothing in it is read as anything but itself. */
+const quoted = (word: string) => `'${word.replace(/'/g, `'\\''`)}'`
+
+/**
+ * The line that readies a box's tree: the project's setup, skipped where the
+ * stamp in its `.git` (`tade-prepared`, as a batch tree's) holds the command
+ * and the checksums of the files it installs from as they are in the tree now
+ * — the working tree, since an agent's own edit to `package.json` is what its
+ * checks are about. Outside a repository there is no stamp, and it runs each time.
+ */
+export function setupLine(command: string): string {
+  const specs = INSTALLS_FROM.map((name) => quoted(`:(glob)**/${name}`)).join(' ')
+  return [
+    // Absolute, so a setup that changes folder still writes the stamp where it is read.
+    'if git=$(git rev-parse --absolute-git-dir 2>/dev/null); then',
+    '  stamp="$git/tade-prepared"',
+    `  key=$( { printf '%s\\n' ${quoted(command)}; git ls-files -z -- ${specs} | xargs -0 cksum; } | cksum)`,
+    `  [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$key" ] && exit 0`,
+    'else stamp=; fi',
+    '{',
+    command,
+    '} || exit $?',
+    `[ -z "$stamp" ] || printf '%s' "$key" > "$stamp"`,
+  ].join('\n')
+}
+
+/** The box's tree readied (`setupLine`): null when it is, or why not and the end of what it said. */
+async function readied(
+  shell: Shell,
+  setup: { command: string; ms: number },
+  signal: AbortSignal | null,
+  tailKept: number,
+): Promise<{ why: string; said: string } | null> {
+  const ran = await shell.run(setupLine(setup.command), {
+    ms: Math.max(1, setup.ms),
+    ...(signal ? { signal } : {}),
+  })
+  if (ran.code === 0) return null
+  const kept = keepTail(tailKept)
+  kept.add(ran.output)
+  const said = kept.text()
+  const last = said.trim().split('\n').at(-1) ?? ''
+  const how = ran.timedOut
+    ? `ran out of time after ${Math.round(setup.ms / 1000)}s`
+    : `failed${last ? `: ${last}` : ran.code === null ? '' : ` with exit ${ran.code}`}`
+  return {
+    why: `the box's setup (${setup.command}) ${how}, so its checks were not run`,
+    said,
   }
 }
 

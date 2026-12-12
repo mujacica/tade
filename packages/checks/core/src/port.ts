@@ -398,5 +398,11 @@ export interface RunnerOptions {
   giveWay?: number
   /** Where the commands run, for a runner whose commands do not run here (`box`). */
   shell?: Shell
+  /**
+   * What readies the tree before its checks, for a runner whose tree nothing
+   * else prepares (`box`: a fresh clone, with no `node_modules`) — the
+   * project's setup as a worktree's is read (`@tade/core`'s `prepare.ts`).
+   */
+  setup?: { command: string; ms: number }
   now?: () => number
 }

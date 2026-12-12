@@ -174,6 +174,57 @@ describe('the box runner', () => {
     expect(makeBoxRunner({ shell: (await shellInBox()).shell }).capabilities.cancel).toBe(true)
   })
 
+  it('readies the box’s tree with its setup first, and again only where what it installs from changed', async () => {
+    const { shell } = await shellInBox()
+    const made = await shell.run(
+      'git init -q && echo "{}" > package.json && git add package.json',
+      { ms: 30_000 },
+    )
+    // Outside a repository there is no stamp, and the setup runs every time.
+    expect(made.code).toBe(0)
+    const setup = { command: 'echo once >> setups && mkdir -p node_modules', ms: 30_000 }
+    const checks = [check('tests', 'test -d node_modules')]
+    const runs = () =>
+      makeBoxRunner({ shell, setup }).run({ name: 'demo', root: '/nowhere' }, checks, {
+        commit: 'a1b2c3d4',
+        by: 'shop/fix',
+        signal: new AbortController().signal,
+        onRun: () => {},
+        onOutput: () => {},
+      })
+    const setups = async () => (await shell.run('cat setups', { ms: 30_000 })).output
+    expect((await runs())[0]?.state).toBe('passed')
+    await runs()
+    expect(await setups()).toBe('once\n')
+    // The agent's own edit, uncommitted, is what its checks are about.
+    await shell.run('echo \'{"dependencies":{}}\' > package.json', { ms: 30_000 })
+    await runs()
+    expect(await setups()).toBe('once\nonce\n')
+  })
+
+  it('refuses the run in its setup’s own words where that fails, and runs none of its checks', async () => {
+    const { shell } = await shellInBox()
+    const setup = { command: 'echo "ERR_PNPM_FETCH the network is down" >&2; exit 1', ms: 30_000 }
+    const asked = makeBoxRunner({ shell, setup }).run(
+      { name: 'demo', root: '/nowhere' },
+      [check('tests', 'touch ran')],
+      {
+        commit: 'a1b2c3d4',
+        by: 'shop/fix',
+        signal: new AbortController().signal,
+        onRun: () => {},
+        onOutput: () => {},
+      },
+    )
+    await expect(asked).rejects.toMatchObject({
+      trouble: 'unavailable',
+      message: expect.stringMatching(
+        /setup \(echo .*\) failed: ERR_PNPM_FETCH the network is down/,
+      ),
+    })
+    expect((await shell.run('test -e ran', { ms: 5_000 })).code).toBe(1)
+  })
+
   it('has nowhere to run without a box, and says so before anything is asked', async () => {
     const runner = makeBoxRunner()
     expect(await runner.ready({ name: 'demo', root: '/nowhere' })).toBe(NO_BOX)

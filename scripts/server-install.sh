@@ -29,7 +29,7 @@
 #
 #   - the `tade-server` system user (no sudo, no login shell), its home
 #     `/var/lib/tade-server` and its node's `/var/lib/tade-node`;
-#   - Node, `tade-sh` and the harnesses its boxes run, in `/opt/tade-server`;
+#   - Node, `tade-sh`, the harnesses its boxes run and pnpm, in `/opt/tade-server`;
 #   - gVisor's `runsc`, and the AppArmor profile that lets that one binary make
 #     user namespaces (Ubuntu restricts them; rootless gVisor needs them);
 #   - the two user units, `tade-server` and `tade-node`, as `tade server unit`
@@ -82,6 +82,14 @@ CLOUDFLARED_SHA256_ARM64='04a7b7f08bce85d56b26ffe1fdbfbb21a074495a363d16f0783c40
 # The harnesses a box runs, pinned as Tade declares them.
 CLAUDE_CODE='@anthropic-ai/claude-code@2.1.337'
 PI='@earendil-works/pi-coding-agent@1.8.0'
+# pnpm, which a box's checks and its project's setup run (`pnpm install`), in
+# the Node every box is given: a box sees `/usr` and this Node's folder and no
+# home, so a pnpm the machine's user installed is not there. Its own copy and
+# not corepack's shim, which fetches pnpm with Node's `fetch` — and that
+# ignores `HTTPS_PROXY`, a box's only way out, unless told otherwise. Where a
+# project pins another version (`packageManager`), pnpm fetches that itself,
+# through the proxy.
+PNPM='pnpm@12.14.0'
 
 USER_NAME='tade-server'
 OPT='/opt/tade-server'
@@ -259,12 +267,12 @@ install_node() {
 
 install_tade() {
   npm="$OPT/node/bin/npm"
-  # The tarball, or the package, and the two harnesses, into the server's own
-  # Node: nothing of the machine's global npm, and none of their install
+  # The tarball, or the package, the two harnesses and pnpm, into the server's
+  # own Node: nothing of the machine's global npm, and none of their install
   # scripts but Claude Code's own, run by path below, which fetches nothing —
   # it links the binary its platform package already brought.
   run env PATH="$OPT/node/bin:/usr/bin:/bin" "$npm" install --global --ignore-scripts \
-    "${from:-tade-sh${version:+@$version}}" "$CLAUDE_CODE" "$PI"
+    "${from:-tade-sh${version:+@$version}}" "$CLAUDE_CODE" "$PI" "$PNPM"
   run env PATH="$OPT/node/bin:/usr/bin:/bin" "$OPT/node/bin/node" \
     "$OPT/node/lib/node_modules/@anthropic-ai/claude-code/install.cjs"
   tade="$OPT/node/bin/tade"
