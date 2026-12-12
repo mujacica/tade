@@ -3,6 +3,7 @@ import { createServer as createHttp } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { loadConfig, parseSetting, settingsOf, writeSetting } from '@tade/core'
 import type { Forge } from '@tade/forges-core'
 import { LinkClient } from '@tade/protocol/client'
 import type { Glance } from '@tade/protocol/glance'
@@ -29,8 +30,11 @@ import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 // that comes twice answered as made with GitHub asked once), Address (the
 // tunnel form and Cloudflare's refusal), Apps (Slack over Socket Mode, the
 // apps that need a name locked), Extras, the restart bar, the checklist, and
-// For you's "Finish setup" opening the next step. Every write is checked to
-// have pressed the passkey exactly once.
+// For you's "Finish setup" opening the next step; then Settings
+// (`settings-view.js`) — read off config.yaml with nothing writable while the
+// server's own Tade is not running, found by a word, no key's value on the
+// page — and, once a Tade holds it, `boxes.allow` changed with the passkey and
+// read back. Every write is checked to have pressed the passkey exactly once.
 //
 // GitHub and the model provider are stand-ins answering as their documented
 // shapes do — a local server that sends the browser back as the manifest flow
@@ -49,7 +53,7 @@ import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 //   TADE_BROWSER=/path/to/chrome node packages/server/scripts/browser-desk.ts
 //
 // With `TADE_SHOTS=<folder>` it also puts pictures of every Setup screen, For
-// you, a project, Tasks and Devices there, at a desk's size and a phone's, to
+// you, a project, Tasks, Devices and Settings there, at a desk's size and a phone's, to
 // be looked at.
 
 const PLAYWRIGHT = process.env.TADE_PLAYWRIGHT ?? 'playwright'
@@ -920,6 +924,90 @@ async function main(): Promise<void> {
       await page.click('[data-finish] >> button:has-text("Continue")')
       await screen('address')
       return 'For you says what is left of Setup and opens the next step'
+    })
+
+    // --- Settings: the server's own config, through its Tade's one write ---
+
+    const boxesAllow = 'input[aria-label="What a server’s boxes may reach"]'
+    const settingsSave = `.setting:has(${boxesAllow}) >> button:has-text("Save")`
+
+    await step('settings, read off the file', async () => {
+      await page.goto(`${origin}/`)
+      await linked()
+      await page.click('button[data-view="settings"]')
+      await page.waitForSelector('.settings h2:has-text("Settings")', { timeout: WAIT })
+      // No Tade of the owner's holds the server yet: read, and said why nothing can be changed.
+      await shows('its settings are read off config.yaml and nothing can be changed')
+      await page.waitForSelector('details.group summary:has-text("Agents")', { timeout: WAIT })
+      // What Setup kept is a key's: never its value on the page, typed or drawn.
+      const drawn = await page.evaluate<string>(
+        "document.querySelector('main').innerHTML + [...document.querySelectorAll('main input')].map((one) => one.value).join(' ')",
+      )
+      for (const kept of ['xapp-1-FAKE', 'xoxb-FAKE', 'FAKE-jev-key'])
+        if (drawn.includes(kept)) throw new Error(`a key’s value is on the page: ${kept}`)
+      await page.fill('input[aria-label="Find a setting"]', 'egress')
+      await page.waitForSelector(boxesAllow, { timeout: WAIT })
+      const rows = await page.evaluate<number>("document.querySelectorAll('.setting').length")
+      if (rows !== 1) throw new Error(`finding “egress” left ${rows} rows`)
+      await page.fill(boxesAllow, 'github.com:443')
+      if (!(await page.isDisabled(settingsSave)))
+        throw new Error('a setting can be saved while nothing can write it')
+      if (SHOTS) await pictures(page, 'settings-read')
+      return 'Settings read off config.yaml and saying why nothing changes, found by a word, no key’s value on it, Save never offered'
+    })
+
+    await step('settings, changed', async () => {
+      // The owner's own Tade, stood in for by the core calls its `Settings.write`
+      // makes (`test/settings.test.ts`): parse, write, read back.
+      const configPath = join(home, 'config.yaml')
+      const first = await loadConfig(configPath)
+      if (!first.ok) throw new Error(`config.yaml would not load: ${first.issues[0]?.message}`)
+      let rows = settingsOf(first.config)
+      const written: string[] = []
+      const unheld = server.holdSettings(server.owner, {
+        rows: () => rows,
+        write: async (path, value, by) => {
+          const row = rows.flatMap((group) => group.settings).find((one) => one.path === path)
+          if (!row) throw new Error(`${path} is no row`)
+          const typed = parseSetting(row, value)
+          if (value !== '' && typed === undefined) throw new Error(`${path} needs a usable value.`)
+          writeSetting(configPath, path, typed)
+          const loaded = await loadConfig(configPath)
+          if (!loaded.ok) throw new Error(loaded.issues[0]?.message ?? 'it is not a config')
+          rows = settingsOf(loaded.config)
+          written.push(`${path} by ${by}`)
+          return 'Saved. A box takes it as it starts.'
+        },
+      })
+      try {
+        // Opened once, by its address: pressing its tab as well would read it
+        // twice, and the second read redraws over what is typed.
+        await page.goto(`${origin}/?v=settings`)
+        await linked()
+        await page.fill('input[aria-label="Find a setting"]', 'egress')
+        await page.waitForSelector(boxesAllow, { timeout: WAIT })
+        if (((await page.textContent('main')) ?? '').includes('read off config.yaml'))
+          throw new Error('the page still says nothing can be changed')
+        await page.fill(boxesAllow, 'github.com:443 registry.npmjs.org:443')
+        await once(
+          () => page.click(settingsSave),
+          () =>
+            page.waitForSelector('.setting .said:has-text("A box takes it as it starts.")', {
+              timeout: WAIT,
+            }),
+        )
+        await page.waitForSelector('.setting .now:has-text("registry.npmjs.org:443")', {
+          timeout: WAIT,
+        })
+        if (!(await config()).includes('registry.npmjs.org:443'))
+          throw new Error('boxes.allow is not in config.yaml')
+        if (written.join(' · ') !== 'boxes.allow by desk')
+          throw new Error(`the held Tade was asked: ${written.join(' · ') || 'nothing'}`)
+        if (SHOTS) await pictures(page, 'settings-changed')
+        return 'boxes.allow changed with one press, written through the held Tade’s write as the desk’s, its answer under the row and read back'
+      } finally {
+        unheld()
+      }
     })
 
     note(
