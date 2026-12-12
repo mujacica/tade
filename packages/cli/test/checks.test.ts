@@ -106,6 +106,33 @@ describe('tade checks', () => {
     expect(r.stdout).toContain('nope failed')
   })
 
+  it('calls the full run CI’s, not pending, where checks.before: off stops the batch', async () => {
+    const where = await project()
+    await writeFile(join(where.repo.root, 'related.sh'), 'echo related\n')
+    await writeFile(
+      join(where.repo.root, 'package.json'),
+      JSON.stringify({ scripts: { 'test:related': 'sh related.sh' } }),
+    )
+    await writeFile(join(where.repo.root, 'pnpm-lock.yaml'), '')
+    where.repo.commit('related tests', {})
+    const ran = await tade(
+      ['checks', 'run', 'related', '--config', where.config, '-p', 'demo'],
+      where.env,
+    )
+    expect(ran.stdout).toContain('related passed')
+    const said = (config: string) =>
+      writeFile(where.config, config).then(() =>
+        tade(['checks', '--config', where.config, '-p', 'demo'], where.env),
+      )
+    const batched = await said(`projects:\n  demo:\n    root: ${where.repo.root}\n`)
+    expect(batched.stdout).toContain('related tests passed, full run pending')
+    const off = await said(
+      `checks:\n  before: 'off'\nprojects:\n  demo:\n    root: ${where.repo.root}\n`,
+    )
+    expect(off.stdout).toContain("related tests passed, full run is CI's")
+    expect(off.stdout).not.toContain('full run pending')
+  })
+
   it('says which file it read them from, and what it did not read', async () => {
     const where = await project()
     const r = await tade(['checks', '--config', where.config, '-p', 'demo'], where.env)

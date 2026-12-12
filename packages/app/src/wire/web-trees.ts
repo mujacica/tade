@@ -462,7 +462,7 @@ export async function checksOf(
     tree: tree.head,
     checks: rows,
     state: stood.rollup.state,
-    pending: pendingWords(stood.rollup.state, stood.related) ?? '',
+    pending: pendingWords(stood.rollup.state, stood.related, stood) ?? '',
     unread: stood.read.problems.map(clean),
     source: clean(stood.read.from ?? (stood.plan.length > 0 ? stood.read.source : '')),
     running: going

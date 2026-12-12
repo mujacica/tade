@@ -124,7 +124,7 @@ export async function lookAtWork(at: WorkAt): Promise<ActionsView> {
     review: null,
     checks,
     rollup: stood.rollup.state,
-    pending: pendingWords(stood.rollup.state, stood.related),
+    pending: pendingWords(stood.rollup.state, stood.related, stood),
     unread: stood.read.problems,
     // Read, not configured: so it says which file said so, and where nothing
     // did, that nothing did — which is the answer, not a gap in the page.

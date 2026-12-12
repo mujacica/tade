@@ -15,6 +15,8 @@ import {
   whereOf,
 } from '@tade/checks-core'
 import {
+  batchedFor,
+  type ChecksConfig,
   checksFor,
   defaultConfigPath,
   expandHome,
@@ -46,6 +48,9 @@ interface Where {
   test: string | undefined
   /** What somebody said about running each check here, from Tade's own config. */
   chosen: Readonly<Record<string, boolean>>
+  /** The rule here, and whether `root` is the project's own checkout, where the full run may be batched. */
+  rule: ChecksConfig
+  checkout: boolean
 }
 
 export function registerChecks(program: Command, io: Io, setExit: (code: number) => void): void {
@@ -80,7 +85,14 @@ export function registerChecks(program: Command, io: Io, setExit: (code: number)
       const said = rollup(plan, runs, covering)
       // Beside the rollup and never in it: a related run passing is not green.
       const related = relatedAt(read.checks, runs, covering)
-      const pending = pendingWords(said.state, related)
+      const pending = pendingWords(said.state, related, {
+        batched: batchedFor(
+          where.rule,
+          where.checkout ? 'checkout' : 'worktree',
+          read.checks.some((check) => check.related),
+        ),
+        rule: where.rule,
+      })
       if (opts.json) {
         io.out(
           JSON.stringify(
@@ -207,6 +219,8 @@ async function locate(
       records: recordsDir(tadeHome(), found[0]),
       test: found[1].test_command,
       chosen: checksFor(loaded.config, found[0]).run_here,
+      rule: checksFor(loaded.config, found[0]),
+      checkout: true,
     }
   }
   const here = process.cwd()
@@ -218,6 +232,8 @@ async function locate(
       records: recordsDir(tadeHome(), inside[0]),
       test: inside[1].test_command,
       chosen: checksFor(loaded.config, inside[0]).run_here,
+      rule: checksFor(loaded.config, inside[0]),
+      checkout: true,
     }
   }
   const only = projects.length === 1 ? projects[0] : undefined
@@ -228,6 +244,8 @@ async function locate(
       records: recordsDir(tadeHome(), only[0]),
       test: only[1].test_command,
       chosen: checksFor(loaded.config, only[0]).run_here,
+      rule: checksFor(loaded.config, only[0]),
+      checkout: true,
     }
   }
   // Not in a configured project: the directory you are in is what you meant.
@@ -245,6 +263,8 @@ async function locate(
     records: recordsDir(tadeHome(), name),
     test: undefined,
     chosen: {},
+    rule: checksFor(loaded.config, null),
+    checkout: false,
   }
 }
 

@@ -144,7 +144,7 @@ export const checksExtension: TadeExtension = {
             said: `${where.project} says nothing about what it checks.`,
           }
         }
-        const pending = pendingWords(stood.rollup.state, stood.related)
+        const pending = pendingWords(stood.rollup.state, stood.related, stood)
         const lines = [
           `## ${where.project} — ${stood.read.checks.length} checks (read from ${stood.read.from ?? stood.read.source})`,
           '',

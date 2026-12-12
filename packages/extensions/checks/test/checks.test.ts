@@ -542,6 +542,19 @@ describe('the related run', () => {
     expect(answer.text).toContain('The full run is batched')
   })
 
+  it('says the full run is CI’s, not pending, where checks.before is off and no batch is coming', async () => {
+    const where = related()
+    writeFileSync(
+      join(where.home, 'config.yaml'),
+      `checks:\n  before: 'off'\nprojects:\n  demo:\n    root: ${where.root}\n`,
+    )
+    const host = await load(where)
+    await host.call('checks_run', { related: true }, { caller: { kind: 'orchestrator' } })
+    const answer = await host.call('checks_list', {}, { caller: { kind: 'orchestrator' } })
+    expect(answer.text).toContain("**unknown** — related tests passed, full run is CI's")
+    expect(answer.text).not.toContain('full run pending')
+  })
+
   it('runs the full checks at HEAD, so another agent’s uncommitted file does not turn them red', async () => {
     // What a push needs where the full run is batched: the push is HEAD, and
     // the checkout holds whatever the other agents in it have half written.

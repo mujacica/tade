@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { ChecksConfigSchema } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { countReads } from '../../../../test/fixtures/reads.ts'
@@ -447,26 +448,28 @@ describe('what the required checks add up to', () => {
 
 describe('the related tests beside the rollup', () => {
   const checks = [check('format'), check('tests'), { ...check('related', false), related: true }]
+  // Batched, with the window running the full checks on HEAD: a full run is coming.
+  const here = { batched: true, rule: ChecksConfigSchema.parse({}) }
 
   it('never make the rollup green: a related run passing leaves the full checks unknown', () => {
     const runs = [run({ check: 'format' }), run({ check: 'related' })]
     expect(rollup(checks, runs, 'a1b2c3d')).toMatchObject({ state: 'unknown', missing: ['tests'] })
     expect(relatedAt(checks, runs, 'a1b2c3d')).toBe('passed')
-    expect(pendingWords('unknown', 'passed')).toBe('related tests passed, full run pending')
+    expect(pendingWords('unknown', 'passed', here)).toBe('related tests passed, full run pending')
   })
 
   it('add nothing to a rollup that has an answer of its own', () => {
     const runs = [run({ check: 'format' }), run({ check: 'tests' }), run({ check: 'related' })]
     expect(rollup(checks, runs, 'a1b2c3d').state).toBe('pass')
-    expect(pendingWords('pass', relatedAt(checks, runs, 'a1b2c3d'))).toBeNull()
-    expect(pendingWords('fail', 'passed')).toBeNull()
+    expect(pendingWords('pass', relatedAt(checks, runs, 'a1b2c3d'), here)).toBeNull()
+    expect(pendingWords('fail', 'passed', here)).toBeNull()
   })
 
   it('say a failed or stopped related run, and nothing for one that never finished', () => {
     expect(relatedAt(checks, [run({ check: 'related', state: 'timed out' })], 'a1b2c3d')).toBe(
       'failed',
     )
-    expect(pendingWords('unknown', 'failed')).toBe('related tests failed')
+    expect(pendingWords('unknown', 'failed', here)).toBe('related tests failed')
     expect(relatedAt(checks, [run({ check: 'related', state: 'cancelled' })], 'a1b2c3d')).toBeNull()
     expect(relatedAt(checks, [run({ check: 'related' })], 'ffffff')).toBeNull()
     // A project with no related check has nothing to say beside its rollup.
@@ -478,13 +481,26 @@ describe('the related tests beside the rollup', () => {
     const runs = [run({ check: 'format' }), aside]
     expect(rollup(checks, runs, 'a1b2c3d')).toMatchObject({ state: 'unknown', missing: ['tests'] })
     expect(relatedAt(checks, runs, 'a1b2c3d')).toBe('stood aside')
-    expect(pendingWords('unknown', 'stood aside')).toBe(
+    expect(pendingWords('unknown', 'stood aside', here)).toBe(
       'related tests stood aside, full run pending',
     )
     // Skipped for any other reason is nothing to say.
     expect(
       relatedAt(checks, [run({ check: 'related', state: 'skipped', code: null })], 'a1b2c3d'),
     ).toBeNull()
+  })
+
+  it('call the full run CI’s rather than pending where checks.before: off stops the batch', () => {
+    const off = { batched: true, rule: ChecksConfigSchema.parse({ before: 'off' }) }
+    expect(pendingWords('unknown', 'passed', off)).toBe("related tests passed, full run is CI's")
+    expect(pendingWords('unknown', 'stood aside', off)).toBe(
+      "related tests stood aside, full run is CI's",
+    )
+    expect(pendingWords('unknown', 'failed', off)).toBe('related tests failed')
+    // Not batched, the agent runs the full checks before a push: still pending.
+    expect(pendingWords('unknown', 'passed', { ...off, batched: false })).toBe(
+      'related tests passed, full run pending',
+    )
   })
 })
 

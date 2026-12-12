@@ -1,3 +1,4 @@
+import { batchRunsFor, type ChecksConfig } from '@tade/core'
 import type { CheckRun } from './port.ts'
 
 // How a run is said, in one line, wherever it is read: a tool's answer, a
@@ -37,19 +38,33 @@ export function whereOf(run: CheckRun): string {
 export const FULL_PENDING = 'related tests passed, full run pending'
 
 /**
+ * What an `unknown` rollup with green related tests beside it is called where
+ * no full run is coming from Tade: batched, with `checks.before: off`, so the
+ * window runs no batch on HEAD (`batchRunsFor`) and CI is the full run.
+ */
+export const FULL_IS_CI = "related tests passed, full run is CI's"
+
+/**
  * The few words for where a commit stands, with the related tests beside the
  * rollup: null where they add nothing, so the rollup's own word stands. Never
  * a green — the related run is a look at a few tests, and the full checks are
- * what pass or fail a tree.
+ * what pass or fail a tree. "Pending" only where a full run is coming here:
+ * batched under `checks.before: off`, it is CI's (`batchRunsFor`).
  */
 export function pendingWords(
   rollup: 'pass' | 'fail' | 'unknown',
   related: 'passed' | 'failed' | 'stood aside' | null,
+  here: { batched: boolean; rule: ChecksConfig },
 ): string | null {
   if (rollup !== 'unknown' || related === null) return null
-  if (related === 'stood aside') return STOOD_ASIDE
-  return related === 'passed' ? FULL_PENDING : 'related tests failed'
+  if (related === 'failed') return 'related tests failed'
+  const ci = here.batched && !batchRunsFor(here.rule)
+  if (related === 'stood aside') return ci ? STOOD_ASIDE_FOR_CI : STOOD_ASIDE
+  return ci ? FULL_IS_CI : FULL_PENDING
 }
 
 /** What an `unknown` rollup is called when the related tests stood aside for the full run (`stoodAside`). */
 export const STOOD_ASIDE = 'related tests stood aside, full run pending'
+
+/** The same, where the full run is CI's rather than a batch here (`FULL_IS_CI`). */
+export const STOOD_ASIDE_FOR_CI = "related tests stood aside, full run is CI's"
