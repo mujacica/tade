@@ -35,12 +35,17 @@ function freePort(): Promise<number> {
 }
 
 /** A node on `fake`'s boxes in `home`: opened again on the same home and fake, it is the node restarted. */
-async function nodeOn(home: string, fake: HurtBoxes, relayPort: number): Promise<NodeAgent> {
+async function nodeOn(
+  home: string,
+  fake: HurtBoxes,
+  relayPort: number,
+  held: Record<string, string> = {},
+): Promise<NodeAgent> {
   return NodeAgent.open({
     home,
     name: 'ipax-test',
     provider: () => fake,
-    secret: (name) => (name === 'anthropic' ? KEY : undefined),
+    secret: (name) => (name === 'anthropic' ? KEY : held[name]),
     routes: withUpstreams(ROUTES, { anthropic: 'http://127.0.0.1:9' }),
     makeIndex: makeScriptedIndex,
     relayPort,
@@ -213,6 +218,48 @@ describe('a node recovering its boxes', () => {
       expect(await warnings(node)).toEqual([])
     } finally {
       await done(node)
+    }
+  })
+
+  it('keeps no subscription token with a box, and makes it again on the one the node holds now', async () => {
+    const base = tmp('tade-recover-')
+    homes.push(base)
+    const home = join(base, 'n')
+    const fake = new HurtBoxes(join(home, 'boxes'))
+    const port = await freePort()
+    const spec: BoxStart = {
+      id: 'token-1',
+      task: 'tade/token-1',
+      person: 'u_amir',
+      harness: 'claude-code',
+      route: { kind: 'subscription', vendor: 'anthropic', token: 'sk-ant-oat01-FAKE-was' },
+    }
+    const node = await nodeOn(home, fake, port, { 'subscription:u_amir': 'sk-ant-oat01-FAKE-was' })
+    await node.start(spec)
+    const started = join(home, 'started')
+    const [file] = readdirSync(started)
+    const kept = readFileSync(join(started, file as string), 'utf8')
+    expect(kept).not.toContain('FAKE-was')
+    expect(JSON.parse(kept).start.route).toEqual({ kind: 'subscription', vendor: 'anthropic' })
+    await node.close()
+    // The person gave the node a new token while it was down, and the box went.
+    await fake.lose(spec.id)
+    const again = await nodeOn(home, fake, port, { 'subscription:u_amir': 'sk-ant-oat01-FAKE-now' })
+    try {
+      expect(await warnings(again)).toEqual([])
+      expect(fake.made).toEqual([spec.id, spec.id])
+      const box = await again.start({
+        ...spec,
+        route: { kind: 'subscription', vendor: 'anthropic', token: 'sk-ant-oat01-FAKE-now' },
+      })
+      expect((await box.exec(['printenv', 'CLAUDE_CODE_OAUTH_TOKEN'])).stdout).toBe(
+        'sk-ant-oat01-FAKE-now\n',
+      )
+      expect(fake.made).toEqual([spec.id, spec.id])
+      expect(readFileSync(join(started, file as string), 'utf8')).not.toContain('FAKE')
+      expect(await warnings(again)).toEqual([])
+    } finally {
+      await done(again)
     }
   })
 

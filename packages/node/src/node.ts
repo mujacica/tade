@@ -19,6 +19,7 @@ import {
   type Route,
   routeEnv,
   routesFor,
+  SUBSCRIPTIONS,
   subscriptionSecret,
   type Wanting,
   wantingFor,
@@ -332,6 +333,17 @@ interface Started {
 const startedFile = (home: string, box: string) => join(home, 'started', `${shortFor(box)}.json`)
 
 /**
+ * A start as it is kept (`Started`): a subscription's token left out. It is
+ * the node's secret, read again where the start is (`kept`), so a token the
+ * person replaced or removed is never brought back from a copy in this file.
+ */
+function withoutToken(start: BoxStart): BoxStart {
+  if (start.route.kind !== 'subscription' || start.route.token === undefined) return start
+  const { token: _, ...route } = start.route
+  return { ...start, route }
+}
+
+/**
  * How long a box is given to run `true` before it is taken as not answering
  * (`answers`) and started again. A box that answers does so in well under a
  * second, gVisor's included; one that has not in ten is wedged.
@@ -577,7 +589,9 @@ export class NodeAgent {
     for (const name of names) {
       if (!name.endsWith('.json')) continue
       try {
-        all.push(JSON.parse(await readFile(join(this.opts.home, 'started', name), 'utf8')))
+        all.push(
+          this.filled(JSON.parse(await readFile(join(this.opts.home, 'started', name), 'utf8'))),
+        )
       } catch (cause) {
         this.say(`what was kept in started/${name} could not be read: ${(cause as Error).message}`)
       }
@@ -795,14 +809,28 @@ export class NodeAgent {
     try {
       const kept = JSON.parse(text) as Started
       if (kept.start?.id !== id) throw new Error(`it is ${kept.start?.id ?? 'nobody'}'s`)
-      // Kept before a subscription said its vendor, when every one was Anthropic's.
-      const route = kept.start.route as BoxRoute & { vendor?: string }
-      if (route?.kind === 'subscription' && route.vendor === undefined) route.vendor = 'anthropic'
-      return kept
+      return this.filled(kept)
     } catch (cause) {
       this.say(`${id}: what was kept of it is not one: ${(cause as Error).message}`)
       return null
     }
+  }
+
+  /** What was kept of a box, its route as this node would start it now. */
+  private filled(kept: Started): Started {
+    // Kept before a subscription said its vendor, when every one was Anthropic's.
+    const route = kept.start.route as BoxRoute & { vendor?: string }
+    if (route?.kind !== 'subscription') return kept
+    if (route.vendor === undefined) route.vendor = 'anthropic'
+    // Its token is never kept (`withoutToken`), and one a node before that
+    // change wrote is not trusted: the one this node holds now, or none.
+    delete route.token
+    const token =
+      SUBSCRIPTIONS[route.vendor]?.held === 'token'
+        ? this.opts.secret(subscriptionSecret(kept.start.person, route.vendor))
+        : undefined
+    if (token) route.token = token
+    return kept
   }
 
   /**
@@ -948,7 +976,7 @@ export class NodeAgent {
         for (const [name, run] of this.runs) {
           if (this.lanes.get(name)?.box === id) runs[name] = run
         }
-        const kept: Started = { start: held.start, port: held.port, runs }
+        const kept: Started = { start: withoutToken(held.start), port: held.port, runs }
         await writeFile(`${at}.new`, `${JSON.stringify(kept, null, 2)}\n`, { mode: 0o600 })
         await rename(`${at}.new`, at)
       } catch (cause) {
