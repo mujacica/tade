@@ -62,6 +62,14 @@ const CLONE_MS = 10 * 60_000
 const RUN_SLACK_MS = 30_000
 
 /**
+ * How long a node whose link dropped is waited for to link again (`linkedNow`):
+ * a node redials by itself within a second or two — and drops its socket on
+ * purpose to renew its session, every `SESSION_MS` — so a start or a reopen
+ * part-way through when it does goes on over the new link (TADE-1B).
+ */
+export const RELINK_MS = 15_000
+
+/**
  * How long a box no task claims is left before it is stopped (`sweep`): long
  * enough that a task being moved, or a person whose Tade has not opened on
  * this server since it started, never loses one. Its checkout's uncommitted
@@ -345,6 +353,39 @@ export class Nodes implements Lanes {
   }
 
   /**
+   * The link a node is on now, for asking it something after an await. **A
+   * session is one socket, never the node**: a node redials whenever its link
+   * drops, and every hour on purpose to renew its session, so one held across
+   * a wait — `told` assembling what its agent is lent, a start before it of
+   * the same task — can be a socket that has closed, which refuses every ask
+   * as a dropped link while the node is linked again beside it (TADE-1B).
+   * Waits `RELINK_MS` for one between sockets; throws where none comes back.
+   * Only for an ask not yet sent: one the dropped socket had sent may have
+   * been done, and is never asked again.
+   */
+  private async linkedNow(device: string, ms = RELINK_MS): Promise<NodeSession> {
+    const now = this.held.get(device)
+    if (now) return now
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        stop()
+        reject(
+          new Error(
+            `the link to node ${device} dropped and it did not link again within ${Math.round(ms / 1000)}s`,
+          ),
+        )
+      }, ms)
+      const stop = this.onJoined((joined) => {
+        const session = joined === device ? this.held.get(device) : undefined
+        if (!session) return
+        clearTimeout(timer)
+        stop()
+        resolve(session)
+      })
+    })
+  }
+
+  /**
    * A task's agent started: its box made on a node, its harness launched on
    * the lane `<task>/agent`, and `box_started` written. A box whose harness
    * would not launch, or whose start the journal would not take, is stopped
@@ -357,7 +398,8 @@ export class Nodes implements Lanes {
    * (TADE-16).
    */
   async start(agent: AgentStart): Promise<{ node: string; box: string; lane: string }> {
-    const node = this.first()
+    // Refused here, before anything is timed; which node is asked is `starting`'s, after any wait.
+    this.first()
     // Timed as a box made and a harness launched in it: names from a closed
     // set only — never the task, whose id is made from somebody's title.
     const span = this.report.doing({
@@ -370,7 +412,7 @@ export class Nodes implements Lanes {
     // After the first, the second finds its agent working and takes it up.
     // How the first ended is its own caller's, who was told: here it is only waited for.
     const before = this.startsOf.get(agent.task) ?? Promise.resolve()
-    const mine = before.catch(() => {}).then(() => this.starting(agent, node, span))
+    const mine = before.catch(() => {}).then(() => this.starting(agent, span))
     this.startsOf.set(agent.task, mine)
     try {
       return await mine
@@ -387,7 +429,6 @@ export class Nodes implements Lanes {
 
   private async starting(
     agent: AgentStart,
-    first: NodeSession,
     span: Span,
   ): Promise<{ node: string; box: string; lane: string }> {
     const box = boxFor(agent.task)
@@ -397,7 +438,7 @@ export class Nodes implements Lanes {
     const there = await this.holdingBox(agent.task)
     const still = there ? await this.stillWorking(there, agent) : null
     if (still) return still
-    const node = there?.node ?? first
+    const node = there?.node ?? this.first()
     const start: BoxStart = {
       box,
       task: agent.task,
@@ -416,7 +457,7 @@ export class Nodes implements Lanes {
     try {
       // What would not fit a launch is said, and its box is stopped below.
       const extras = agent.told ? packExtras(await agent.told(made.workdir ?? null)) : null
-      const { lane } = await this.launching(node, span, {
+      const { lane } = await this.launching(node.device, span, {
         box,
         lane: agentLane(agent.task),
         ...(agent.prompt ? { prompt: agent.prompt } : {}),
@@ -436,9 +477,11 @@ export class Nodes implements Lanes {
     } catch (cause) {
       // A box that was there before this start holds work of its own, and is left holding it.
       if (there) throw cause
-      await node.ask('stop', { box }).catch((left: Error) => {
-        ;(cause as Error).message += ` (and its box could not be stopped: ${left.message})`
-      })
+      await this.linkedNow(node.device)
+        .then((now) => now.ask('stop', { box }))
+        .catch((left: Error) => {
+          ;(cause as Error).message += ` (and its box could not be stopped: ${left.message})`
+        })
       throw cause
     }
   }
@@ -449,13 +492,16 @@ export class Nodes implements Lanes {
    * its box's calls out after it go on with.
    */
   private async launching(
-    node: NodeSession,
+    device: string,
     span: Span,
     launch: Omit<Launch, 'trace'>,
   ): Promise<{ lane: string }> {
     const timed = span.inside({ name: 'launch the harness', op: 'sandbox.launch' })
     const trace = timed.carry()
-    return node.ask('launch', { ...launch, ...(trace ? { trace } : {}) }).finally(() => timed.end())
+    // Asked of the node's link now: what it is lent was assembled since it was last asked.
+    return this.linkedNow(device)
+      .then((node) => node.ask('launch', { ...launch, ...(trace ? { trace } : {}) }))
+      .finally(() => timed.end())
   }
 
   /**
@@ -501,7 +547,7 @@ export class Nodes implements Lanes {
     const { node, held } = found
     const extras = agent.told ? packExtras(await agent.told(held.workdir ?? null)) : null
     const box = held.box
-    const { lane } = await this.launching(node, span, {
+    const { lane } = await this.launching(node.device, span, {
       box,
       lane: agentLane(agent.task),
       ...(agent.model ? { model: agent.model } : {}),
