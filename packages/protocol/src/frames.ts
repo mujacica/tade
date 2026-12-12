@@ -161,6 +161,8 @@ export const CAPABILITIES = [
   'looks',
   /** It says what waits on the person and how each project's queue stands (`glance`). */
   'glances',
+  /** It moves a session's end on an open socket (`renew`), rather than ending the socket with it. */
+  'renew',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 const Caps = z.partialRecord(z.enum(CAPABILITIES), z.boolean())
@@ -214,6 +216,14 @@ export const ClientFrame = z.discriminatedUnion('t', [
     caps: Caps,
     why: Why,
   }),
+  /**
+   * A session minted since `hello`, for this same device, carried on the open
+   * socket: the socket ends when it does rather than with the one it opened
+   * on. Answered by `renewed`; one that is not this device's, or has lapsed,
+   * ends the socket (`no_session`, `expired`). Only to a server whose welcome
+   * says `renew`: another ends a socket on a frame it does not know.
+   */
+  z.strictObject({ t: z.literal('renew'), session: z.string().min(32).max(128) }),
   /** Read a stream: after a cursor, or from its start (`null`). */
   z.strictObject({ t: z.literal('sub'), id: Id, stream: StreamName, from: Cursor.nullable() }),
   z.strictObject({ t: z.literal('unsub'), id: Id }),
@@ -406,6 +416,8 @@ export const ServerFrame = z.discriminatedUnion('t', [
     caps: Caps,
     why: Why,
   }),
+  /** A `renew` was taken: the socket now ends when its new session does. */
+  z.strictObject({ t: z.literal('renewed'), until: z.string() }),
   /** One line of a stream, with the cursor that resumes just after it. */
   z.strictObject({ t: z.literal('ev'), sub: Id, at: Cursor, item: Item }),
   /** The backlog is over; what follows is live. `at` resumes from here. */

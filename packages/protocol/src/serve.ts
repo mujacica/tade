@@ -69,7 +69,9 @@ import type { ProjectStanding } from './standing.ts'
 //   restart keeps every device it had.
 // - **Sessions**, in memory only and an hour long: a restart ends them, and a
 //   device mints another by signing a fresh nonce, which its client does by
-//   itself. Only digests of tokens are held.
+//   itself. Only digests of tokens are held. A socket ends with its session
+//   unless the device hands it a newer one of its own (`renew`), so a session
+//   lapsing never has to drop a link.
 // - **Streams by cursor**, with the epoch check: a cursor of another epoch is
 //   answered `resync` and the stream starts again from its start.
 // - **Backpressure**: a socket that is behind loses `trace` lines first; one
@@ -759,6 +761,15 @@ export class LinkServer {
         return peer.welcome(device, session.until)
       }
       if (frame.t === 'hello') return peer.bye('malformed')
+      if (frame.t === 'renew') {
+        // Only a session of this same device moves this socket's end; anything else ends it.
+        const session = this.sessions.get(digest(frame.session))
+        const device = session ? this.byId.get(session.device) : undefined
+        if (!session || !device || device.revoked || device.id !== peer.device.id)
+          return peer.bye('no_session')
+        if (this.clock() >= session.until) return peer.bye('expired')
+        return peer.renew(session.until)
+      }
       void peer.frame(frame).catch((cause: unknown) => {
         // The backend threw rather than answering: said, and the device redials and resumes.
         this.backend.noted?.({
@@ -849,7 +860,7 @@ class Peer {
   welcome(device: Device, until: number): void {
     this.device = device
     const caps = this.backend.capabilities
-    this.expiry = setTimeout(() => this.bye('expired'), Math.max(0, until - this.clock()))
+    this.expireAt(until)
     this.out({
       t: 'welcome',
       v: PROTOCOL,
@@ -866,6 +877,7 @@ class Peer {
         turns: caps.turns === true && this.backend.interrupt !== undefined,
         looks: caps.looks === true && this.backend.look !== undefined,
         glances: caps.glances === true && this.backend.glance !== undefined,
+        renew: true,
       },
       why: {
         ...(this.isNode
@@ -880,6 +892,20 @@ class Peer {
       },
     })
     if (this.isNode && this.backend.node) this.left = this.backend.node(this.asker, this.session())
+  }
+
+  /**
+   * A session minted since the welcome: the socket now ends with it, and
+   * everything on it — streams, terminals, a node's lanes — carries on.
+   */
+  renew(until: number): void {
+    this.expireAt(until)
+    this.out({ t: 'renewed', until: new Date(until).toISOString() })
+  }
+
+  private expireAt(until: number): void {
+    if (this.expiry) clearTimeout(this.expiry)
+    this.expiry = setTimeout(() => this.bye('expired'), Math.max(0, until - this.clock()))
   }
 
   /** A node linked as one, at a server that takes nodes. */
@@ -1095,6 +1121,7 @@ class Peer {
         return
       }
       case 'hello':
+      case 'renew':
         return
     }
   }

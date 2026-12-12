@@ -30,7 +30,8 @@ export const LEAVE_AT = '/v1/devices/leave'
 //
 // - **A session.** Minted by signing the server's nonce with the device's key
 //   (the caller's `sign`, so the key never passes through here), renewed before
-//   it lapses by dialling again with a new one, and minted again whenever the
+//   it lapses on the open socket (`renew`) — by dialling again with a new one,
+//   at a server that cannot — and minted again whenever the
 //   server says `expired` or `no_session` — which is what a restarted server
 //   says, because sessions live in its memory. Streams resume by cursor, so a
 //   redial loses nothing.
@@ -680,7 +681,12 @@ export class LinkClient {
     socket.onerror = () => {}
   }
 
+  /** Why the socket that is closing was closed here, where it says more than that it dropped. */
+  private droppedFor: string | null = null
+
   private dropped(): void {
+    const why = this.droppedFor ?? 'the link dropped'
+    this.droppedFor = null
     if (this.renewal) clearTimeout(this.renewal)
     this.welcomed = null
     for (const [channel, reader] of this.terminals) {
@@ -706,7 +712,7 @@ export class LinkClient {
       side.close()
     }
     if (this.state === 'revoked' || this.stopped) return
-    this.later('the link dropped')
+    this.later(why)
   }
 
   private later(why: string): void {
@@ -790,6 +796,9 @@ export class LinkClient {
     switch (frame.t) {
       case 'welcome':
         this.welcome_(frame)
+        return
+      case 'renewed':
+        this.renewLater(Date.parse(frame.until))
         return
       case 'ev': {
         const sub = this.subs.get(frame.sub)
@@ -1037,18 +1046,45 @@ export class LinkClient {
   }
 
   /**
-   * A new session before this one lapses, by closing the socket so it is redialled: the server ends
-   * a socket with its session (`bye expired`) and tade/1 has no way to renew one on an open socket.
-   * The link drops for that redial, and streams resume by cursor, so nothing is lost.
+   * A new session before this one lapses: the server ends a socket with its session (`bye
+   * expired`), and a node's link dropping ends every lane it carries and every tool call it has
+   * in flight, so where the server says `renew` the new one is minted over HTTPS and handed over on
+   * the open socket, and nothing drops (`renewed` sets the next).
    */
   private renewLater(until: number): void {
     if (this.renewal) clearTimeout(this.renewal)
     const wait = Math.max(1_000, until - this.clock() - (this.opts.renewBeforeMs ?? 5 * 60_000))
-    this.renewal = setTimeout(() => {
-      const socket = this.socket
-      // A socket that closes on a renewal is redialled, and dialling mints its own session.
-      if (socket) socket.close(1000, 'renewing')
-    }, wait)
+    this.renewal = setTimeout(() => void this.renew(), wait)
+  }
+
+  /**
+   * Where the server cannot renew on an open socket (an older one, its welcome without `renew`),
+   * or a session could not be minted, the socket is closed instead: it is redialled, dialling
+   * mints its own session and backs off where it must, and streams resume by cursor.
+   */
+  private async renew(): Promise<void> {
+    const socket = this.socket
+    if (!socket) return
+    const redial = (why: string | null = null) => {
+      if (this.socket !== socket) return
+      this.droppedFor = why
+      socket.close(1000, 'renewing')
+    }
+    if (this.welcomed?.caps.renew !== true) return redial()
+    let session: Session | null
+    try {
+      session = await this.mint()
+    } catch (cause) {
+      // Said as why the link is offline for its redial, which mints again and backs off.
+      return redial(`its session could not be renewed: ${words(cause)}`)
+    }
+    if (session === null) {
+      this.revoked('the server no longer knows this device')
+      return redial()
+    }
+    if (this.socket !== socket || this.stopped) return
+    this.session = session
+    this.raw({ t: 'renew', session: session.token })
   }
 
   private bye(why: string): void {
