@@ -2,6 +2,7 @@ import { chmod, rm } from 'node:fs/promises'
 import { connect, createServer, type Server as NetServer, type Socket } from 'node:net'
 import type { EventInput } from '@tade/core/event-input'
 import { EventType, Urgency } from '@tade/core/events'
+import { QUEUE_CHANGES } from '@tade/core/queue'
 import { Given } from '@tade/journal'
 import { z } from 'zod'
 import { ACTOR, IDENTITY, USER_ID } from './home.ts'
@@ -11,7 +12,8 @@ import { ACTOR, IDENTITY, USER_ID } from './home.ts'
 // `run/`, made `0600` in a `0700` folder, so only the server's own Unix user
 // reaches it; one JSON request a line and one JSON answer a line. A `tade
 // server` subcommand, and a node agent on the master's own machine, write
-// through here; a node on another machine reaches the master over `tade/1`.
+// through here, and so does `tade queue` while the server holds the home; a
+// node on another machine reaches the master over `tade/1`.
 //
 // What arrives is checked before anything is written: an event of a kind Tade
 // has, an actor and a user that look like one, and a warning with words.
@@ -58,6 +60,34 @@ const Link = z.strictObject({
   user: z.string().regex(USER_ID).optional(),
 })
 
+/**
+ * A change to the owner's queued work (`tade queue …` on the server's machine):
+ * reaching this socket is already being the server's Unix user, which is the
+ * owner at the shell, so it is written as theirs (`by: you`, from the CLI) by
+ * the owner's own Tade on the server, with the checks every other door's goes
+ * through. Who asked is never read out of the request: it has no `by` or `said`.
+ */
+const Queued = z.strictObject({
+  change: z.enum(QUEUE_CHANGES),
+  task: z.string().max(400).optional(),
+  project: z.string().max(200).optional(),
+  order: z.array(z.string().max(400)).max(1_000).optional(),
+  after: z
+    .array(
+      z.strictObject({
+        task: z.string().max(400),
+        why: z.string().max(4_000),
+        approved: z.boolean().optional(),
+      }),
+    )
+    .max(1_000)
+    .optional(),
+  replace: z.boolean().optional(),
+  prompt: z.string().max(1_000_000).optional(),
+  touches: z.array(z.string().max(4_000)).max(1_000).optional(),
+})
+export type Queued = z.infer<typeof Queued>
+
 export const SocketRequest = z.discriminatedUnion('op', [
   z.strictObject({ id: z.int(), op: z.literal('hello') }),
   z.strictObject({ id: z.int(), op: z.literal('enrol'), ask: Enrol }),
@@ -67,6 +97,7 @@ export const SocketRequest = z.discriminatedUnion('op', [
   // A one-time link that makes the owner a passkey at the server's current
   // name (`owner-link.ts`): reaching this socket is being on the machine.
   z.strictObject({ id: z.int(), op: z.literal('owner-link') }),
+  z.strictObject({ id: z.int(), op: z.literal('queue'), ask: Queued }),
 ])
 export type SocketRequest = z.infer<typeof SocketRequest>
 
@@ -88,6 +119,8 @@ export interface SocketAnswers {
   link?(ask: z.infer<typeof Link>): Promise<Record<string, unknown>>
   /** The owner's one-time link to a new passkey: its `url` and `until`. None where there is no desk. */
   ownerLink?(): Promise<Record<string, unknown>>
+  /** A change to the owner's queued work, by their Tade here: what it now waits on and is told, for `after` and `retell`. None where nothing holds a queue. */
+  queue?(ask: Queued): Promise<Record<string, unknown>>
 }
 
 /** Listen at a path, a stale socket there taken away first: the caller holds the home, so nobody else is listening. */
@@ -165,7 +198,9 @@ async function answer(line: string, answers: SocketAnswers): Promise<Record<stri
               ? await linkOf(answers, request.ask)
               : request.op === 'owner-link'
                 ? await ownerLinkOf(answers)
-                : await answers.take(request.given)
+                : request.op === 'queue'
+                  ? await queueOf(answers, request.ask)
+                  : await answers.take(request.given)
     return { id: request.id, ok: true, ...out }
   } catch (cause) {
     return {
@@ -185,6 +220,11 @@ function ownerLinkOf(answers: SocketAnswers) {
   if (!answers.ownerLink)
     throw new Error('this server serves no desk, so there is no passkey to make')
   return answers.ownerLink()
+}
+
+function queueOf(answers: SocketAnswers, ask: Queued) {
+  if (!answers.queue) throw new Error('this socket changes no queue')
+  return answers.queue(ask)
 }
 
 /** What asking a server that is not running answers with: named, so a command can say to start one. */

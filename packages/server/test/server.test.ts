@@ -9,7 +9,7 @@ import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { bumpEpoch, indexPath, socketPath, userDir } from '../src/home.ts'
 import { readServerJournal, serverState } from '../src/read.ts'
 import { Server, type ServerOptions } from '../src/server.ts'
-import { ask, NotRunning } from '../src/socket.ts'
+import { ask, NotRunning, type Queued } from '../src/socket.ts'
 
 const open: Server[] = []
 afterEach(async () => {
@@ -154,6 +154,35 @@ describe('writing', () => {
     await expect(ask(path, { op: 'append', event: { type: 'usage', for: 'u_9' } })).rejects.toThrow(
       /uses this server/,
     )
+  })
+
+  it('hands a change to the owner’s queued work to the owner’s own Tade, and to nobody else', async () => {
+    const s = await server()
+    const path = socketPath(s.home)
+    const change: Queued = { change: 'after', task: 'pay/fix', after: [], replace: true }
+    await expect(ask(path, { op: 'queue', ask: change })).rejects.toThrow(
+      /your Tade on the server is not running/,
+    )
+    const asked: unknown[] = []
+    const unheld = s.holdQueue(s.owner, async (one) => {
+      asked.push(one)
+      return { start: { after: [] } }
+    })
+    expect(await ask(path, { op: 'queue', ask: change })).toMatchObject({
+      ok: true,
+      start: { after: [] },
+    })
+    expect(asked).toEqual([change])
+    // Who asked is the socket's to say, never the request's.
+    await expect(
+      ask(path, { op: 'queue', ask: { ...change, by: 'orchestrator' } } as never),
+    ).rejects.toThrow()
+    await expect(
+      ask(path, { op: 'queue', ask: { change: 'rename', task: 'pay/fix' } } as never),
+    ).rejects.toThrow()
+    unheld()
+    await expect(ask(path, { op: 'queue', ask: change })).rejects.toThrow(/not running/)
+    expect(asked).toHaveLength(1)
   })
 
   it('says nobody is listening where no server runs', async () => {

@@ -1,5 +1,7 @@
-import { joined, type QueueChange } from '@tade/core'
-import { readTaskFile, type Workbench } from '@tade/workbench'
+import { existsSync } from 'node:fs'
+import { joined, type QueueChange, type StartCondition, tadeHome } from '@tade/core'
+import type { Queued } from '@tade/server/socket'
+import { type HomeBusyError, readTaskFile, type Workbench } from '@tade/workbench'
 import type { Command } from 'commander'
 import { Exit, type Io } from '../io.ts'
 import { withWorkbench } from '../with-workbench.ts'
@@ -16,6 +18,11 @@ import { withWorkbench } from '../with-workbench.ts'
 // reads it on its first look at the tasks — the rule is the queue's, never
 // this command's, so nothing starts here.
 //
+// **A Tade Server holding the home is asked instead**, over its own socket
+// (`run/server.sock`, the server's Unix user's alone): its owner's Tade there
+// writes the change as theirs through `changeAsYou`, as this command would, so
+// its owner changes queued work from the shell without a passkey or a restart.
+//
 // Removing queued work is not here: it takes the worktree and the branch with
 // it, which is `tade task remove`.
 
@@ -28,6 +35,7 @@ const DONE: Record<Exclude<QueueChange, 'order' | 'after' | 'retell'>, string> =
 }
 
 const LATER = 'A window acts on it the next time it looks at the tasks.'
+const ON_THE_SERVER = 'Your Tade on the server acts on it the next time it looks at the tasks.'
 
 /** Where to go instead while a window holds the home: it is what starts queued work. */
 const THERE = 'Change it there — in its queue, or by asking the orchestrator (tade_queue_change)'
@@ -40,24 +48,71 @@ async function queued(tade: Workbench, task: string): Promise<void> {
   if (started.length > 0) throw new Error(`${task} has started, so it is not queued any more`)
 }
 
+/** The changes a press at the CLI says it came from there (`door`), as the window says its own. */
+const PRESSED: ReadonlySet<QueueChange> = new Set(['start', 'wait', 'pause', 'resume'])
+
+/**
+ * A change to queued work, checked and written down as yours from the CLI —
+ * here, or by your Tade on a server asked over its socket. What it waits on and
+ * is told, for `after` and `retell`; nothing for the rest.
+ */
+export async function changeAsYou(tade: Workbench, ask: Queued): Promise<StartCondition | null> {
+  if (ask.change === 'order') for (const task of ask.order ?? []) await queued(tade, task)
+  else if (ask.task && ask.change !== 'after' && ask.change !== 'retell')
+    await queued(tade, ask.task)
+  else if (!ask.task && ask.project !== undefined && !tade.config.projects[ask.project])
+    throw new Error(`there is no project called ${ask.project}`)
+  return tade.changeQueued({
+    ...ask,
+    by: 'you',
+    ...(PRESSED.has(ask.change) ? { door: 'cli' as const } : {}),
+  })
+}
+
+/**
+ * Where the home is held: a Tade Server's own Tade is asked over its socket,
+ * and anything else — a window, or a server that is not answering — is said.
+ */
+async function onTheServer(ask: Queued): Promise<{ start: StartCondition | null } | null> {
+  const { socketPath } = await import('@tade/server/home')
+  const { ask: askServer, NotRunning } = await import('@tade/server/socket')
+  const path = socketPath(tadeHome())
+  if (!existsSync(path)) return null
+  try {
+    // Every wait is checked against every task there is, so it is given time.
+    const answered = await askServer(path, { op: 'queue', ask }, 30_000)
+    return { start: (answered.start ?? null) as StartCondition | null }
+  } catch (err) {
+    if (err instanceof NotRunning) return null
+    throw err
+  }
+}
+
 export function registerQueue(program: Command, io: Io, setExit: (code: number) => void): void {
   const queue = program
     .command('queue')
     .description(
       'Change work waiting to start — the same choices as the window’s queue, written down as yours',
     )
-  const writing = (fn: (tade: Workbench) => Promise<void>) => withWorkbench(io, setExit, fn, THERE)
+  /** Write one change, here or on the server holding the home, and say back what it did. */
+  const writing = (ask: Queued, said: (start: StartCondition | null, later: string) => string) =>
+    withWorkbench(
+      io,
+      setExit,
+      async (tade) => io.out(said(await changeAsYou(tade, ask), LATER)),
+      async (busy: HomeBusyError) => {
+        const there = await onTheServer(ask)
+        if (!there) throw new Error(`${busy.message}. ${THERE}, or close it first.`)
+        io.out(said(there.start, ON_THE_SERVER))
+      },
+    )
 
   const one = (change: 'start' | 'wait', description: string) =>
     queue
       .command(`${change} <task>`)
       .description(description)
       .action((task: string) =>
-        writing(async (tade) => {
-          await queued(tade, task)
-          await tade.changeQueued({ task, change, by: 'you', door: 'cli' })
-          io.out(`${task} ${DONE[change]}. ${LATER}`)
-        }),
+        writing({ task, change }, (_, later) => `${task} ${DONE[change]}. ${later}`),
       )
   one('start', 'Start queued work now, whatever it waits on')
   one('wait', 'Let held work wait again, past what held it')
@@ -75,20 +130,10 @@ export function registerQueue(program: Command, io: Io, setExit: (code: number) 
           setExit(Exit.invalidInput)
           return
         }
-        await writing(async (tade) => {
-          const project = opts.project ?? ''
-          if (task) await queued(tade, task)
-          else if (!tade.config.projects[project]) {
-            throw new Error(`there is no project called ${project}`)
-          }
-          await tade.changeQueued({
-            ...(task ? { task } : { project }),
-            change,
-            by: 'you',
-            door: 'cli',
-          })
-          io.out(`${task ?? `${project}'s queue`} ${DONE[change]}. ${LATER}`)
-        })
+        await writing(
+          { ...(task ? { task } : { project: opts.project ?? '' }), change },
+          (_, later) => `${task ?? `${opts.project}'s queue`} ${DONE[change]}. ${later}`,
+        )
       })
   either('pause', 'Pause queued work so it does not start, one piece or a whole project')
   either('resume', 'Let paused queued work start again by its rule')
@@ -99,11 +144,10 @@ export function registerQueue(program: Command, io: Io, setExit: (code: number) 
       'Say what goes first among queued work that is ready: never jumps a wait, unholds or starts anything',
     )
     .action((tasks: string[]) =>
-      writing(async (tade) => {
-        for (const task of tasks) await queued(tade, task)
-        await tade.changeQueued({ change: 'order', order: tasks, by: 'you' })
-        io.out(`${joined(tasks)}, in that order, as each becomes ready. ${LATER}`)
-      }),
+      writing(
+        { change: 'order', order: tasks },
+        (_, later) => `${joined(tasks)}, in that order, as each becomes ready. ${later}`,
+      ),
     )
 
   // A plan is changed by writing on the work it made, never by removing it and
@@ -118,17 +162,18 @@ export function registerQueue(program: Command, io: Io, setExit: (code: number) 
     .option('--why <reason>', 'why it has to wait, kept with each wait', '')
     .option('--replace', 'instead of what it waits on now; with no tasks, it waits on nothing')
     .action((task: string, waits: string[], opts: { why: string; replace?: boolean }) =>
-      writing(async (tade) => {
-        const start = await tade.changeQueued({
+      writing(
+        {
           task,
           change: 'after',
           after: waits.map((one) => ({ task: one, why: opts.why })),
           replace: opts.replace === true,
-          by: 'you',
-        })
-        const on = (start?.after ?? []).map((dep) => dep.task)
-        io.out(`${task} ${on.length > 0 ? `waits on ${joined(on)}` : 'waits on nothing'}. ${LATER}`)
-      }),
+        },
+        (start, later) => {
+          const on = (start?.after ?? []).map((dep) => dep.task)
+          return `${task} ${on.length > 0 ? `waits on ${joined(on)}` : 'waits on nothing'}. ${later}`
+        },
+      ),
     )
 
   queue
@@ -137,19 +182,20 @@ export function registerQueue(program: Command, io: Io, setExit: (code: number) 
     .option('--prompt <text>', 'what its agent is told, instead of what it was')
     .option('--touches <paths...>', 'the files it will change, instead of what it said')
     .action((task: string, opts: { prompt?: string; touches?: string[] }) =>
-      writing(async (tade) => {
-        const start = await tade.changeQueued({
+      writing(
+        {
           task,
           change: 'retell',
           ...(opts.prompt !== undefined ? { prompt: opts.prompt } : {}),
           ...(opts.touches ? { touches: opts.touches } : {}),
-          by: 'you',
-        })
-        const said = [
-          ...(opts.prompt !== undefined ? ['is told something else when it starts'] : []),
-          ...(opts.touches ? [`says it will change ${joined(start?.touches ?? [])}`] : []),
-        ]
-        io.out(`${task} ${said.join(', and ')}. ${LATER}`)
-      }),
+        },
+        (start, later) => {
+          const said = [
+            ...(opts.prompt !== undefined ? ['is told something else when it starts'] : []),
+            ...(opts.touches ? [`says it will change ${joined(start?.touches ?? [])}`] : []),
+          ]
+          return `${task} ${said.join(', and ')}. ${later}`
+        },
+      ),
     )
 }

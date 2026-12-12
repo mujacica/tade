@@ -20,6 +20,7 @@ import { makeCollector } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
 import { Workbench } from '@tade/workbench'
 import type { BoxedAgents, BoxedDoing } from '@tade/workbench/boxed'
+import { changeAsYou } from './commands/queue.ts'
 import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
 import { asTheApp } from './server-github.ts'
@@ -482,6 +483,12 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     const unreviewed = server.holdReviews((task) => reviewOfTask(extensions, task))
     // How its tasks stand and which projects it has, for the API and the MCP
     // server (§6.1): what its last look derived (`deriveState`), never a guess.
+    // The owner's `tade queue` on this machine, asked over the server's socket
+    // because this Tade holds the home: written as theirs, from the CLI, with the
+    // checks it makes where it opens the home itself (`changeAsYou`).
+    const unqueued = server.holdQueue(user, async (ask) => ({
+      start: await changeAsYou(client, ask),
+    }))
     const untasked = server.holdTasks(user, {
       projects: () => standing.projects(),
       standing: (task) => {
@@ -519,6 +526,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unrung()
         unreviewed()
         untasked()
+        unqueued()
         unanswered()
       },
     })

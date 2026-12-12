@@ -1,12 +1,15 @@
 import { spawn } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { PlannedAgent } from '@tade/core'
+import { socketPath } from '@tade/server/home'
+import { listen } from '@tade/server/socket'
 import { lockHome, Workbench } from '@tade/workbench'
 import { readJournal } from '@tade/workbench/events'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
+import { changeAsYou } from '../src/commands/queue.ts'
 
 const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
 
@@ -168,5 +171,60 @@ describe('tade queue', () => {
       await held.release()
     }
     expect(await changes()).toEqual([])
+  })
+
+  it('asks a Tade Server holding the home over its socket, and its Tade writes it as yours', async () => {
+    // What `tade server run` does with the home, in-process: its owner's Tade
+    // holds it, and answers the socket's `queue` through the same checks.
+    const held = await Workbench.open({ home, sessionsRoot: tmp('tade-sessions-') })
+    const path = socketPath(home)
+    mkdirSync(dirname(path), { recursive: true })
+    const nothing = async () => ({})
+    const socket = await listen(path, {
+      hello: nothing,
+      append: nothing,
+      take: nothing,
+      enrol: nothing,
+      queue: async (ask) => ({ start: await changeAsYou(held, ask) }),
+    })
+    try {
+      const replaced = await tade('queue', 'after', 'app/refund-back', '--replace')
+      expect(replaced.stderr).toBe('')
+      expect(replaced.code).toBe(0)
+      expect(replaced.stdout).toBe(
+        'app/refund-back waits on nothing. Your Tade on the server acts on it the next time it looks at the tasks.',
+      )
+      const waited = await tade('queue', 'wait', 'app/charge-once')
+      expect(waited.code).toBe(0)
+      // Its checks are the ones made here: a loop, and work that is not queued.
+      const loop = await tade('queue', 'after', 'app/charge-once', 'refund-back')
+      expect(loop.code).toBe(0)
+      const back = await tade('queue', 'after', 'app/refund-back', 'charge-once')
+      expect(back.code).toBe(1)
+      expect(back.stderr).toContain('so neither could start')
+      const gone = await tade('queue', 'start', 'app/perf-draw-gate-subjects')
+      expect(gone.code).toBe(1)
+      expect(gone.stderr).toBe('there is no queued work called app/perf-draw-gate-subjects')
+    } finally {
+      await new Promise((resolve) => socket.close(resolve))
+      await held.close()
+    }
+    expect(await changes()).toEqual([
+      {
+        task: 'app/refund-back',
+        change: 'after',
+        by: 'you',
+        after: [],
+        replace: true,
+        was: ['app/charge-once'],
+      },
+      { task: 'app/charge-once', change: 'wait', by: 'you', door: 'cli' },
+      {
+        task: 'app/charge-once',
+        change: 'after',
+        by: 'you',
+        after: [{ task: 'app/refund-back', why: '' }],
+      },
+    ])
   })
 })

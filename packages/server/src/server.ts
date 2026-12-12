@@ -56,7 +56,7 @@ import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
 import { Proving } from './proving.ts'
 import { localNode, SignIns } from './sign-in.ts'
-import { listen } from './socket.ts'
+import { listen, type Queued } from './socket.ts'
 import { type Review, SURFACE_TYPES, Surfaces, TURN_SURFACE_TYPES } from './surfaces.ts'
 import { Turns } from './turns.ts'
 
@@ -199,6 +199,11 @@ export class Server {
    * for the API and for the platform's command (`/tade-next projects`) alike.
    */
   private readonly tasksHeld = new Map<string, HeldTasks>()
+  /**
+   * How each user's own Tade changes their queued work (`holdQueue`), for the
+   * owner's `tade queue` on this machine, asked over the socket.
+   */
+  private readonly queuesHeld = new Map<string, (ask: Queued) => Promise<Record<string, unknown>>>()
   /** The port devices reach it on, once it listens. */
   port: number | null = null
   private readonly lock: HomeLock
@@ -396,6 +401,7 @@ export class Server {
           },
           take: async (given) => ({ taken: await server.take(given) }),
           link: async (ask) => server.linkIdentity(ask.user ?? server.owner, ask.identity),
+          queue: (ask) => server.changeQueued(server.owner, ask),
           ownerLink: async () => {
             if (server.desk === null)
               throw new Error(
@@ -713,6 +719,31 @@ export class Server {
       if (this.tasksHeld.get(user) === tasks) this.tasksHeld.delete(user)
       unheld()
     }
+  }
+
+  /**
+   * A user's own Tade changes their queued work for them, asked over the
+   * socket — `tade queue` by whoever is the server's Unix user, which is the
+   * owner at the shell — with every check its other doors go through. Answers
+   * the way to let go.
+   */
+  holdQueue(user: string, change: (ask: Queued) => Promise<Record<string, unknown>>): () => void {
+    this.queuesHeld.set(user, change)
+    return () => {
+      if (this.queuesHeld.get(user) === change) this.queuesHeld.delete(user)
+    }
+  }
+
+  /** A change to a user's queued work, by their own Tade here; refused in words where it is not running. */
+  changeQueued(user: string, ask: Queued): Promise<Record<string, unknown>> {
+    const change = this.queuesHeld.get(user)
+    if (!change)
+      return Promise.reject(
+        new Error(
+          'your Tade on the server is not running, so nothing can change its queue until it is',
+        ),
+      )
+    return change(ask)
   }
 
   /**
