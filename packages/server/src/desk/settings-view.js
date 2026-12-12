@@ -7,7 +7,9 @@
 // row says whether one is set, and a new one may be typed over it.
 //
 // Read when it is opened and after every change, never on a clock of its own,
-// and not again for its tab pressed while it is already open.
+// and not again for its tab pressed while it is already open. What is typed in
+// a row and not yet saved is kept across a redraw — a word typed to find, or
+// another row's change — and given up when it is saved or Settings is opened anew.
 
 /** The words a row is found by: its title, meaning, path, scope and keywords, and its group's. */
 export function wordsOf(group, row) {
@@ -95,22 +97,25 @@ export function settingsScreen({ h, read, write }) {
   const opened = new Set()
   /** What a row's last change said, by path, until it is read again. */
   const told = new Map()
+  /** What is typed in a row and not saved, by path, so a redraw puts it back rather than the value read. */
+  const typed = new Map()
 
   find.addEventListener('input', () => draw())
 
   function rowOf(row, canWrite) {
     const choices = choicesOf(row)
+    const shown = typed.get(row.path) ?? (row.secret ? '' : row.value)
     const field = choices
       ? h(
           'select',
           { 'aria-label': row.title },
           ...choices.map((option) =>
-            h('option', { value: option, selected: option === row.value }, choiceSaid(row, option)),
+            h('option', { value: option, selected: option === shown }, choiceSaid(row, option)),
           ),
         )
       : h('input', {
           type: row.secret ? 'password' : 'text',
-          value: row.secret ? '' : row.value,
+          value: shown,
           placeholder: row.secret
             ? row.set
               ? 'set — type a new one to replace it'
@@ -121,10 +126,16 @@ export function settingsScreen({ h, read, write }) {
           'aria-label': row.title,
         })
     const answer = h('p', { class: 'said' }, told.get(row.path) ?? '')
-    const save = h('button', { class: 'primary small', type: 'submit', disabled: true }, 'Save')
     const changed = () =>
       row.secret ? field.value.trim() !== '' : field.value.trim() !== row.value.trim()
+    const save = h(
+      'button',
+      { class: 'primary small', type: 'submit', disabled: !canWrite || !changed() },
+      'Save',
+    )
     field.addEventListener(choices ? 'change' : 'input', () => {
+      if (changed()) typed.set(row.path, field.value)
+      else typed.delete(row.path)
       save.disabled = !canWrite || !changed()
     })
     const change = async (value) => {
@@ -132,6 +143,7 @@ export function settingsScreen({ h, read, write }) {
       answer.textContent = 'Waiting for your passkey…'
       try {
         told.set(row.path, await write(row.path, value))
+        typed.delete(row.path)
         await load()
       } catch (error) {
         answer.textContent = error.message
@@ -223,7 +235,10 @@ export function settingsScreen({ h, read, write }) {
     open() {
       // Its tab pressed while it is already on the page reads nothing: a redraw
       // would put back every row, and with it whatever somebody had typed.
-      if (!view.isConnected) void load()
+      if (!view.isConnected) {
+        typed.clear()
+        void load()
+      }
       return view
     },
   }

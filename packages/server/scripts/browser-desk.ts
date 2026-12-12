@@ -999,6 +999,13 @@ async function main(): Promise<void> {
         await page.click('button[data-view="settings"]')
         if ((await page.inputValue(boxesAllow)) !== 'github.com:443 registry.npmjs.org:443')
           throw new Error('pressing the Settings tab while it was open wiped what was typed')
+        // Nor does a word typed to find: the row is drawn again with what was typed in it.
+        await page.fill('input[aria-label="Find a setting"]', 'boxes')
+        await page.waitForSelector(boxesAllow, { timeout: WAIT })
+        if ((await page.inputValue(boxesAllow)) !== 'github.com:443 registry.npmjs.org:443')
+          throw new Error('typing a word to find wiped what was typed in a row')
+        if (await page.isDisabled(settingsSave))
+          throw new Error('what was typed in a row is kept but no longer offered to save')
         await once(
           () => page.click(settingsSave),
           () =>
