@@ -7,7 +7,7 @@ import { boxFor, Nodes, ORPHAN_GRACE_MS } from '../src/nodes.ts'
 // A box no task claims any more — its task removed while its node was away,
 // or a stop that never reached it — is stopped by the server once its grace
 // is over (`Nodes.sweep`), and only then: never while somebody's Tade says it
-// is theirs or cannot say, never while an agent works in it. Its node sets
+// is theirs or nobody's can say, never while an agent works in it. Its node sets
 // aside whatever in its checkout nobody committed (`recover.test.ts`).
 
 interface Box {
@@ -94,6 +94,19 @@ describe('boxes no task claims', () => {
     await all.sweep(ORPHAN_GRACE_MS)
     expect(lines.map((line) => line.for ?? null)).toEqual([null, 'u_ana'])
     expect(held.stopped).toEqual([boxFor('shop/gone')])
+  })
+
+  it("are stopped where one Tade says their task is gone and another's does not have the project", async () => {
+    const { all, lines } = nodes()
+    const held = node([{ task: 'shop/gone' }])
+    all.join({} as never, held.session)
+    all.claim(() => false, 'u_ana')
+    // Bo's Tade has no project called shop: nothing it can say, either way.
+    all.claim(() => null, 'u_bo')
+    await all.sweep(0)
+    expect(await all.sweep(ORPHAN_GRACE_MS)).toEqual([boxFor('shop/gone')])
+    expect(held.stopped).toEqual([boxFor('shop/gone')])
+    expect(lines).toEqual([expect.objectContaining({ type: 'box_stopped', for: 'u_ana' })])
   })
 
   it('are left alone where anybody says theirs, nobody can say, or an agent works in them', async () => {

@@ -218,10 +218,14 @@ export class Nodes implements Lanes {
       )
       for (const box of listed.boxes) {
         const key = `${node.device} ${box.box}`
-        const said = [...this.claimers.keys()].map((claimer) => claimer(box.task))
+        // A Tade that does not have the project (null) says nothing either way.
+        const said = [...this.claimers].map(([claimer, person]) => ({
+          person,
+          says: claimer(box.task),
+        }))
         const orphaned =
-          said.includes(false) &&
-          !said.some((one) => one !== false) &&
+          said.some((one) => one.says === false) &&
+          !said.some((one) => one.says === true) &&
           !box.lanes.some((lane) => lane.alive)
         if (!orphaned) continue
         seen.add(key)
@@ -243,11 +247,12 @@ export class Nodes implements Lanes {
         this.unclaimedSince.delete(key)
         seen.delete(key)
         stopped.push(box.box)
-        // Said as each person's whose Tade said its task is gone — every
-        // claimer here, since none said otherwise — so whoever's it was reads
-        // it as stopped: a person sees only their own lines (`for`), the owner
-        // only the lines that name nobody.
-        for (const person of new Set(this.claimers.values())) {
+        // Said as each person's whose Tade said its task is gone — not one
+        // that does not have its project — so whoever's it was reads it as
+        // stopped: a person sees only their own lines (`for`), the owner only
+        // the lines that name nobody.
+        const gone = said.filter((one) => one.says === false).map((one) => one.person)
+        for (const person of new Set(gone)) {
           await this.append({
             type: 'box_stopped',
             task: box.task,
