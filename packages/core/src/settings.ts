@@ -410,7 +410,7 @@ export function settingsOf(
           // Honest about what it can hold where somebody chooses it: a setting
           // that reads like a promise Tade does not keep is worse than none.
           means:
-            'when a push or commit needs a green run behind it — held only under approvals.mode policy, otherwise told and recorded',
+            'when a push or commit needs a green run behind it — held only under approvals.mode policy, otherwise told and recorded; off also stops the batched full run on HEAD, leaving it to CI',
           value: config.checks.before,
           fallback: 'push',
           type: { kind: 'choice', options: ['off', 'commit', 'push', 'commit and push'] },
@@ -419,7 +419,8 @@ export function settingsOf(
         {
           path: 'checks.full',
           title: 'Full run',
-          means: 'every agent, or the window once a batch on HEAD; a push needs a green full run',
+          means:
+            'every agent, or the window once a batch on HEAD (none while checks.before is off); a push needs a green full run',
           value: config.checks.full ?? '',
           fallback: 'batched where the project has test:related',
           type: { kind: 'choice', options: ['', 'per-task', 'batched'] },

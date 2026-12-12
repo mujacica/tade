@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  batchRunsFor,
   ConfigSchema,
   checksFor,
   checksTold,
+  fullChecksOff,
   OVERRIDE_LIMIT_MS,
   overrideFor,
   overrideProblem,
@@ -168,6 +170,24 @@ describe('what an agent is told about them', () => {
     // A project with no related check still has the commit hook to run.
     expect(checksTold(rule, ['pre-commit', 'tests'], false, { related: null })).toContain(
       'related: true — the commit hook.',
+    )
+  })
+
+  it('tells an agent where checks.before is off that CI is the full run, and claims no batch', () => {
+    const off = ConfigSchema.parse({ checks: { before: 'off' } }).checks
+    expect(batchRunsFor(off)).toBe(false)
+    expect(batchRunsFor(rule)).toBe(true)
+    const told = checksTold(off, ['pre-commit', 'format', 'tests', 'related'], true, {
+      related: 'related',
+    })
+    expect(told).toContain("the full run of them is CI's: Tade runs no full checks on this machine")
+    expect(told).toContain('checks_run with related: true — the commit hook and `related`')
+    expect(told).toContain('do not run the full suite yourself, before a push either')
+    // Nothing promises a batch the window will not run, or a full run before a push.
+    expect(told).not.toContain('once for every batch')
+    expect(told).not.toContain('Before you push, the full checks have to be green')
+    expect(fullChecksOff('tade')).toBe(
+      'The full checks are off for tade: CI runs them. Tade runs no batch on HEAD while checks.before is off.',
     )
   })
 

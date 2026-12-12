@@ -7,7 +7,15 @@ import {
   readChecks,
   sleptThrough,
 } from '@tade/checks-core'
-import { batchDue, type Culprit, expandHome, joined, workspaceFor } from '@tade/core'
+import {
+  batchDue,
+  batchRunsFor,
+  type Culprit,
+  expandHome,
+  fullChecksOff,
+  joined,
+  workspaceFor,
+} from '@tade/core'
 import { git } from '@tade/status'
 import {
   BATCH_BY,
@@ -145,6 +153,17 @@ export class Batches {
       tails: false,
     })
     if (!stood.batched) return
+    // `checks.before: off` is Tade running none unasked, and a batch is that:
+    // CI is the full run. Said once, and said again if it is turned off again.
+    if (!batchRunsFor(stood.rule)) {
+      const off = fullChecksOff(project)
+      if (this.said.get(project) === off) return
+      this.said.set(project, off)
+      notify(this.wire, off)
+      this.wire.draw()
+      return
+    }
+    if (this.said.get(project) === fullChecksOff(project)) this.said.delete(project)
     const answer = batchDue({
       head,
       rollup: stood.rollup.state,

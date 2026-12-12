@@ -35,7 +35,9 @@ afterEach(async () => {
   for (const one of opened.splice(0)) await one.close().catch(() => {})
 })
 
-async function world(how: { held?: boolean; run?: (home: string) => string; setup?: string } = {}) {
+async function world(
+  how: { held?: boolean; run?: (home: string) => string; setup?: string; before?: 'off' } = {},
+) {
   const repo = mkrepo()
   // Held, the check waits for the test to let it finish: a batch that is going
   // for exactly as long as the test needs it to be.
@@ -50,14 +52,14 @@ async function world(how: { held?: boolean; run?: (home: string) => string; setu
     projects: {
       shop: {
         root: repo.root,
-        checks: { full: 'batched' },
+        checks: { full: 'batched', ...(how.before ? { before: how.before } : {}) },
         ...(how.setup ? { prepare: { command: how.setup } } : {}),
       },
     },
   })
   writeFileSync(
     join(repo.home, 'config.yaml'),
-    `projects:\n  shop:\n    root: ${repo.root}\n    checks:\n      full: batched\n`,
+    `projects:\n  shop:\n    root: ${repo.root}\n    checks:\n      full: batched\n${how.before ? `      before: ${how.before}\n` : ''}`,
   )
   const client = await Workbench.open({ home: repo.home })
   opened.push(client)
@@ -160,6 +162,31 @@ describe('a batched project, from the window', () => {
     // A batch that starts is going by the time the look that started it returns.
     expect(w.batches.running('shop')).toBeNull()
     expect(await w.runs()).toHaveLength(1)
+  })
+
+  it('runs no batch where checks.before is off, and says once that CI runs them', async () => {
+    const w = await world({ before: 'off' })
+    const said = () =>
+      w
+        .at()
+        .transcript.entries.filter(
+          (one) => 'text' in one && one.text.startsWith('The full checks are off for shop'),
+        ).length
+    // Settled, commits on top, time passing: a batch would have run at each of these.
+    for (const name of ['a', 'b']) {
+      await w.batches.beat()
+      w.later(BATCH_LOOK_MS + SETTLE_MS)
+      await w.batches.beat()
+      w.repo.commit(`work of ${name}\n\nTade-Task: shop/${name}`, { [`${name}.txt`]: name })
+      w.later(BATCH_LOOK_MS + SETTLE_MS)
+      await w.batches.beat()
+    }
+    expect(w.batches.running('shop')).toBeNull()
+    expect(await w.runs()).toEqual([])
+    expect(said()).toBe(1)
+    expect(w.at().notice).toBe(
+      'The full checks are off for shop: CI runs them. Tade runs no batch on HEAD while checks.before is off.',
+    )
   })
 
   it('skips a batch whose setup needs a program this user lacks, says so once, and tries no more', async () => {
