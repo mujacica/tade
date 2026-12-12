@@ -167,7 +167,9 @@ export class EgressProxy {
       if (!this.routes[name]) throw new Error(`there is no route called ${name}`)
     }
     rmSync(box.socket, { force: true })
-    const server = http.createServer((req, res) => this.request(box, req, res))
+    // The box as it is now: what it may tunnel to can change while it is open (`allowing`).
+    const now = () => this.boxes.get(box.socket)?.box ?? box
+    const server = http.createServer((req, res) => this.request(now(), req, res))
     server.on('connect', (req: IncomingMessage, socket: Socket, head: Buffer) => {
       // Its opening timed, up to the moment the bytes are piped: a tunnel's
       // life after that is the client's, as long as it likes.
@@ -178,7 +180,7 @@ export class EgressProxy {
           attributes: { 'app.harness': box.harness },
         }),
       )
-      this.tunnel(box, req, socket, head)
+      this.tunnel(now(), req, socket, head)
         .then((opened) => span.about({ 'app.egress.opened': opened }))
         .catch((cause: Error) => {
           // Whatever went wrong mid-tunnel is said, and the tunnel is closed.
@@ -196,6 +198,17 @@ export class EgressProxy {
     // The box is its user, so its user is who may connect.
     chmodSync(box.socket, 0o600)
     this.boxes.set(box.socket, { server, box })
+  }
+
+  /**
+   * What an open box may tunnel to, changed where it is: its server's
+   * `boxes.allow` as it reads at a start of a box the node already holds. Each
+   * tunnel asked for after is decided by it; one already open is left be.
+   */
+  allowing(socket: string, allow: readonly string[]): void {
+    const open = this.boxes.get(socket)
+    if (!open) throw new Error(`${socket} is not open`)
+    open.box = { ...open.box, allow: [...allow] }
   }
 
   async close(socket: string): Promise<void> {

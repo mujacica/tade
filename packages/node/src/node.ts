@@ -201,7 +201,9 @@ export interface BoxStart {
   approvals?: 'bypass' | 'policy'
   /**
    * Tunnels it may open beside its route's own, as `host:port`: the server's
-   * `boxes.allow`. Kept with the box, so one taken back keeps what it was started with.
+   * `boxes.allow`. Kept with the box, so one taken back keeps what it was last
+   * started with; a start of a box already held hands it the list as it reads
+   * now (`allowedNow`).
    */
   allow?: readonly string[]
   /** The task's repository, checked out in the box on its branch as its agent's working folder (`checkout.ts`). */
@@ -1224,6 +1226,8 @@ export class NodeAgent {
     let why: string | null
     if (held) {
       why = unlike(held.start, spec)
+      if (why === null || unlike(held.start, { ...spec, route: held.start.route }) === null)
+        await this.allowedNow(held, spec.allow)
       if (why === null) return this.recovered(held)
       // Another route and nothing else: moved onto it where it is, its work and conversations kept.
       if (unlike(held.start, { ...spec, route: held.start.route }) === null) {
@@ -1241,6 +1245,23 @@ export class NodeAgent {
     )
     await this.stop(spec.id)
     return null
+  }
+
+  /**
+   * A held box handed its server's `boxes.allow` as this start reads it, where
+   * that is not what it was started with: its way out told where it is, so its
+   * tunnels are not cut, and kept, so a node started again takes it back with
+   * it. The list is the person's, read again at every start, and a box that
+   * kept its first one never saw a host added — or a host taken off.
+   */
+  private async allowedNow(held: Held, allow: readonly string[] | undefined): Promise<void> {
+    const now = [...new Set(allow ?? [])]
+    const was = new Set(held.start.allow ?? [])
+    if (now.length === was.size && now.every((one) => was.has(one))) return
+    const { allow: _was, ...rest } = held.start
+    held.start = now.length ? { ...rest, allow: now } : rest
+    this.proxy.allowing(held.socket, allowFor(held.start.route, now))
+    await this.keep(held.start.id)
   }
 
   /**

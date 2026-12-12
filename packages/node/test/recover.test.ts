@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import http from 'node:http'
 import { type AddressInfo, createServer } from 'node:net'
 import { join } from 'node:path'
 import { ROUTES, withUpstreams } from '@tade/egress'
@@ -6,7 +7,13 @@ import { makeScriptedIndex } from '@tade/journal-index-scripted'
 import { afterAll, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { checkoutFolder } from '../src/checkout.ts'
-import { type BoxStart, NodeAgent, SET_ASIDE_KEPT_MS, setAsideAt } from '../src/node.ts'
+import {
+  type BoxStart,
+  egressSocket,
+  NodeAgent,
+  SET_ASIDE_KEPT_MS,
+  setAsideAt,
+} from '../src/node.ts'
 import { supervisionFolder } from '../src/supervised.ts'
 import { HurtBoxes } from './fakes/boxes.ts'
 
@@ -87,6 +94,19 @@ function keptWork(home: string, id: string): void {
   expect(readFileSync(join(supervisionFolder(home, id), 'conversation.jsonl'), 'utf8')).toBe(
     '{"said":"hi"}\n',
   )
+}
+
+/** Why a box's way out refused a tunnel to `target`, as it says in its answer; null where it opened one. */
+function refusedWhy(socket: string, target: string): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ socketPath: socket, method: 'CONNECT', path: target })
+    req.on('connect', (res, raw) => {
+      raw.destroy()
+      resolve(res.statusCode === 200 ? null : String(res.headers['x-tade-refused']))
+    })
+    req.on('error', reject)
+    req.end()
+  })
 }
 
 async function warnings(node: NodeAgent): Promise<string[]> {
@@ -297,6 +317,34 @@ describe('a node recovering its boxes', () => {
       )
       expect(fake.made).toEqual([spec.id, spec.id])
       expect(readFileSync(join(started, file as string), 'utf8')).not.toContain('FAKE')
+      expect(await warnings(again)).toEqual([])
+    } finally {
+      await done(again)
+    }
+  })
+
+  it('hands a box it took back the server’s boxes.allow as a start reads it now, and keeps it', async () => {
+    const { home, fake, spec, port, node } = await started('allow-1')
+    const socket = egressSocket(home, spec.id)
+    // `localhost:1` listed is refused further on, for what it resolves to, with nothing dialled.
+    const listed = /^resolves to (127\.0\.0\.1|::1), which is not public$/
+    expect(await refusedWhy(socket, 'localhost:1')).toBe('not on the allow-list')
+    await node.close()
+    const again = await nodeOn(home, fake, port)
+    const [file] = readdirSync(join(home, 'started'))
+    const kept = () => JSON.parse(readFileSync(join(home, 'started', file as string), 'utf8'))
+    try {
+      // The person listed a host since the box was made: its next start hands it the list.
+      await again.start({ ...spec, allow: ['localhost:1'] })
+      expect(await refusedWhy(socket, 'localhost:1')).toMatch(listed)
+      expect(kept().start.allow).toEqual(['localhost:1'])
+      // And took it off again: a host taken off reaches the box the same way.
+      await again.start(spec)
+      expect(await refusedWhy(socket, 'localhost:1')).toBe('not on the allow-list')
+      expect(kept().start.allow).toBeUndefined()
+      // The same box all along, its work where it was.
+      expect(fake.made).toEqual([spec.id])
+      keptWork(home, spec.id)
       expect(await warnings(again)).toEqual([])
     } finally {
       await done(again)
