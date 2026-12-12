@@ -485,7 +485,8 @@ describe('a node, asked', () => {
       await until(() => shown.includes('answer: ok from the fake'), 'the agent’s answer')
       // Its owner's token reached the provider as the binary sends it; no key did.
       expect(anthropic.heard.at(-1)?.headers.authorization).toBe(`Bearer ${OAUTH}`)
-      await expect.poll(() => node.read(['turn_done'])).toHaveLength(1)
+      // The turn's end comes back from the harness in the box, after its answer is drawn.
+      await expect.poll(() => node.read(['turn_done']), { timeout: 15_000 }).toHaveLength(1)
       // The harness's figure, which is the record on a subscription: one line, the call's tokens.
       const usage = await node.read(['usage'])
       expect(usage).toHaveLength(1)
