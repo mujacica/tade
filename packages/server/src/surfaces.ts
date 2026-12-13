@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
+import { estimateFrom, estimateSays, taskCostsFrom } from '@tade/core/estimate'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
 import { InLane } from '@tade/core/in-lane'
+import { agentless, TASK_KINDS, type TaskKind } from '@tade/core/model'
 import { spendFrom } from '@tade/core/spend'
 import {
   type Connection,
@@ -19,8 +21,18 @@ import {
 import type { ConversationId } from '@tade/protocol/frames'
 import type { LaneDoing } from '@tade/protocol/node'
 import type { Acted } from './acting.ts'
+import {
+  BLUEPRINT_PRESS,
+  blueprintCard,
+  type CardProposal,
+  cardKey,
+  pressOf,
+  settledCard,
+} from './blueprint-card.ts'
 import type { Conversations } from './conversations.ts'
 import type { People } from './home.ts'
+import { insightOf } from './insight.ts'
+import { type Mode, whoIs as userOfIdentity } from './people.ts'
 import type { Turns } from './turns.ts'
 
 // Where a person talks to their Tade from somewhere that is not Tade's own —
@@ -33,8 +45,8 @@ import type { Turns } from './turns.ts'
 // from (`Conversations.say`, keyed by the platform's own id for it, so a
 // redelivery is said once), and acknowledged at once (Slack's session status).
 // **Somebody nobody linked** who asks Tade for something (a DM, or a mention)
-// is somebody else asking the owner's Tade, and in personal mode (design §7.1;
-// team mode is phase 6) that is a **proposal**: said in the thread, the owner
+// is somebody else asking the owner's Tade, and in personal mode (design §7.1)
+// that is a **proposal**: said in the thread, the owner
 // named so the platform tells them, with Take it on and Decline, and nothing
 // runs until the owner presses one. Their yes is the owner's turn, on that
 // thread, with the other person's words beside it as material; anybody else's
@@ -44,7 +56,13 @@ import type { Turns } from './turns.ts'
 // proposal's line carries the platform's id for it (`asked`), so a yes after a
 // restart reads it again from the platform that keeps it (`Integration.heard`),
 // and where that cannot be done, or it is gone, the owner is told and nothing
-// runs on what Tade no longer has.
+// runs on what Tade no longer has. **On a team's server** nobody unlinked
+// proposes anything: they are told once how to link their account, and where
+// the platform verified an address that is one user's, that user is offered
+// the link to confirm on the desk (`offerLink`). **A link code said back**
+// (`link BCDF-GHJK`, in a DM, a mention or the command) links the platform's
+// own author to whoever minted it signed in (`redeemLink`): the person proves
+// both ends, and the words name nobody.
 //
 // **The platform's command** (`/tade-next status|budget|link|projects`) is a
 // verb, never a message (§8.1): answered from the journal, without anybody's
@@ -113,10 +131,17 @@ export const PLAN_EDIT_MS = 30_000
 export const QUIET_LOOK_MS = 60_000
 export const QUIET_MARGIN_MS = 5 * 60_000
 
-/** Turns an envelope into the user it is, or null for somebody no user is linked to. */
-export function whoIs(people: People, integration: string, author: string): string | null {
-  const identity = `${integration}:${author}`
-  return people.users.find((one) => one.linked?.includes(identity))?.id ?? null
+/**
+ * Turns an envelope into the user it is, or null for somebody no user using
+ * the server now is linked to (`people.ts`): the owner alone in personal mode.
+ */
+export function whoIs(
+  people: People,
+  integration: string,
+  author: string,
+  mode: Mode = 'personal',
+): string | null {
+  return userOfIdentity(people, integration, author, mode)
 }
 
 /** A key a verb takes, from anything: the away view's keys are 8–64 of `[A-Za-z0-9_-]`. */
@@ -185,6 +210,8 @@ interface Attached {
   looking: Promise<void> | null
   /** Whether its node last said its agent's turn is running. */
   running: boolean
+  /** What it will likely cost and take, said once when it was made (`estimateSays`); null for none. */
+  estimate: string | null
 }
 
 /** A reply waiting to be tried again, as its `surface_held` line has it. */
@@ -254,6 +281,25 @@ export interface SurfacesOptions {
   /** Where a task stands for its user now, to act with: its `was`, or null where nothing holds it. */
   was(user: string, task: string): string | null
   people(): People
+  /**
+   * Personal or team (`server.json`): in personal mode somebody nobody linked
+   * who asks for something is a proposal for the owner; in team mode they are
+   * told how to link their account, and nothing runs (design §7.1, §7.2).
+   * Personal unless said.
+   */
+  mode?(): Mode
+  /**
+   * A link code said back on a platform, with the platform's own id for who
+   * said it (`<integration>:<id>`): linked to the user it was minted for
+   * (`LinkCodes`), answering what to tell them — or thrown, in words.
+   */
+  redeemLink?(code: string, identity: string): Promise<string>
+  /**
+   * Somebody nobody linked whose address the platform verified is a user's
+   * (`emailMatch`): offered to that user to confirm once, on the desk. Never
+   * a link by itself.
+   */
+  offerLink?(identity: string, email: string, name: string | null): Promise<boolean>
   /** Every agent's doing as its node tells it, and its end (null). */
   doings(listener: (task: string, now: LaneDoing | null) => void): () => void
   /** Lines of the journal, to read what happened to a task: its usage, its start. */
@@ -276,6 +322,16 @@ export interface SurfacesOptions {
    * when its agent's turn ends and when it is done, until one is found.
    */
   reviewOf?(task: string): Promise<Review | null>
+  /**
+   * The projects' environments, for the blueprint cards said to the owner
+   * alone (`blueprint-card.ts`): a proposal as it stands, and the owner's
+   * Apply and Dismiss. None and no card is said.
+   */
+  blueprints?: {
+    proposal(project: string, id: string): Promise<CardProposal | null>
+    apply(project: string, id: string, was: string, by: string, surface: string): Promise<unknown>
+    dismiss(project: string, id: string, by: string): Promise<unknown>
+  }
   trouble(message: string): void
   clock?: () => number
   /** How a try again is waited, for a test that counts rather than sleeps; it ends early on `signal`. */
@@ -403,13 +459,15 @@ export class Surfaces {
         if (task) task.plan = receipt
       }
       if (event.type === 'conversation_attached' && event.task && event.for) {
-        this.attach(
+        const task = this.attach(
           event.task,
           event.for,
           at,
           typeof d.intent === 'string' ? d.intent : '',
           Date.parse(event.ts),
         )
+        // What it said when the task was made, so the plan message reads the same after a restart.
+        if (typeof d.estimate === 'string') task.estimate = d.estimate
       }
     }
     for (const task of this.done) {
@@ -492,6 +550,7 @@ export class Surfaces {
       turns: 0,
       looking: null,
       running: false,
+      estimate: null,
     }
     this.tasks.set(task, one)
     this.threads.set(surfaceOf(at), task)
@@ -512,6 +571,9 @@ export class Surfaces {
         'task_done',
         'box_started',
         'box_stopped',
+        'blueprint_proposed',
+        'blueprint_applied',
+        'blueprint_dismissed',
       ],
     )
     this.undo = this.opts.doings((task, now) => this.heardDoing(task, now))
@@ -855,10 +917,16 @@ export class Surfaces {
   private hear(envelope: Envelope): void {
     const integration = this.integrations.get(envelope.at.integration)
     if (!integration) return
-    const user = whoIs(this.opts.people(), integration.name, envelope.author.id)
+    const mode = this.opts.mode?.() ?? 'personal'
+    const user = whoIs(this.opts.people(), integration.name, envelope.author.id, mode)
     const surface = surfaceOf(envelope.at)
     const task = this.threads.get(surface)
     if (envelope.kind === 'command') {
+      const code = /^\s*link\s+(\S+)\s*$/i.exec(envelope.text)?.[1]
+      if (code !== undefined) {
+        void this.linkWith(integration, envelope, code)
+        return
+      }
       void this.command(integration, envelope, user)
       return
     }
@@ -868,9 +936,19 @@ export class Surfaces {
         return
       }
       if (!envelope.direct && !this.talking.has(surface)) return
+      // `link BCDF-GHJK`, said by the platform's own author: whatever they are linked to now.
+      const code = LINK_SAID.exec(envelope.text.trim())?.[1]
+      if (code !== undefined) {
+        void this.linkWith(integration, envelope, code)
+        return
+      }
       if (user === null) {
-        if (envelope.direct) void this.propose(integration, envelope)
-        else this.tellHowToLink(integration, envelope)
+        // A team's server takes nobody's request it cannot name (design §7.2).
+        if (envelope.direct && mode === 'personal') void this.propose(integration, envelope)
+        else {
+          this.tellHowToLink(integration, envelope)
+          if (mode === 'team') void this.offerByEmail(integration, envelope)
+        }
         return
       }
       // What it is about goes with the words, as material beside them: a Linear issue.
@@ -878,6 +956,11 @@ export class Surfaces {
         ? [envelope.text, envelope.about].filter((one) => one.trim() !== '').join('\n\n')
         : envelope.text
       this.turn(user, integration, envelope, text, `${integration.name}:${envelope.id}`)
+      return
+    }
+    // A press on a blueprint card: only the owner's counts, and anybody else's is told so.
+    if (envelope.kind === 'press' && envelope.value.startsWith(BLUEPRINT_PRESS)) {
+      void this.blueprintPress(integration, envelope, user)
       return
     }
     if (user === null) return
@@ -934,6 +1017,69 @@ export class Surfaces {
         { user: this.ownerOf() },
       ),
     )
+  }
+
+  /**
+   * A link code said back by its person on a platform (`link BCDF-GHJK`, or
+   * the command's `link BCDF-GHJK`): the platform's own author linked to the
+   * user it was minted for, and told so where they said it. Somebody of
+   * another organisation, or whom the platform cannot say, is linked to
+   * nobody (design §7.2). The code names nobody: the platform does.
+   */
+  private async linkWith(
+    integration: Integration,
+    envelope: Envelope,
+    code: string,
+  ): Promise<void> {
+    let text: string
+    try {
+      const redeem = this.opts.redeemLink
+      if (!redeem) throw new Error('this server links nobody by a code')
+      const person = await integration.who(envelope.author.id)
+      if (person === null || person.outside)
+        throw new Error(
+          `${integration.name} does not say you are of this organisation, so this account is linked to nobody here`,
+        )
+      text = await redeem(code.toUpperCase(), `${integration.name}:${envelope.author.id}`)
+    } catch (cause) {
+      text = `This account was not linked: ${words(cause)}`
+    }
+    if (envelope.kind === 'command') {
+      await this.attempt(envelope.at, 'the answer to a link code', () =>
+        integration.answer(envelope, { text }),
+      )
+      return
+    }
+    await this.queue(envelope.at, 'the answer to a link code', () =>
+      this.say(
+        envelope.at,
+        `linked:${integration.name}:${envelope.id}`,
+        { text },
+        {
+          user: this.ownerOf(),
+        },
+      ),
+    )
+  }
+
+  /**
+   * Somebody nobody linked, on a team's server, whose address the platform
+   * verified: where it is one user's, that user is offered to confirm the
+   * link once on the desk. Nothing is said here that would tell a stranger
+   * whose address it is.
+   */
+  private async offerByEmail(integration: Integration, envelope: Envelope): Promise<void> {
+    const offer = this.opts.offerLink
+    if (!offer) return
+    try {
+      const person = await integration.who(envelope.author.id)
+      if (person === null || person.outside || !person.email) return
+      await offer(`${integration.name}:${envelope.author.id}`, person.email, person.name)
+    } catch (cause) {
+      this.warn(
+        `whether ${integration.name} ${envelope.author.id} is somebody on this server by their address could not be asked: ${words(cause)}`,
+      )
+    }
   }
 
   /**
@@ -1450,6 +1596,100 @@ export class Surfaces {
     return `${head} Projects with work on this server, newest first: ${projects.map((one) => `\`${one}\``).join(', ')}.`
   }
 
+  /**
+   * A blueprint proposed, said to the owner alone as a card on every platform
+   * that can (`Integration.tell`) and where they are linked, once per
+   * proposal and platform; or one applied or dismissed, wherever that was,
+   * and its card edited to say so, without its buttons.
+   */
+  private async blueprintLine(event: TadeEvent): Promise<void> {
+    const blueprints = this.opts.blueprints
+    const { project, id } = event.detail
+    if (!blueprints || typeof project !== 'string' || typeof id !== 'string') return
+    const owner = this.ownerOf()
+    const keyOn = (name: string) => `${cardKey(project, id)}:${name}`
+    if (event.type === 'blueprint_proposed') {
+      const tellable = [...this.integrations.values()].filter(
+        (one) => one.capabilities.tell && this.linkedOn(owner, one.name) !== null,
+      )
+      if (tellable.length === 0) return
+      let one: CardProposal | null
+      try {
+        one = await blueprints.proposal(project, id)
+      } catch (cause) {
+        this.warn(
+          `the proposal for ${project}'s environment could not be read to put to the owner: ${words(cause)}`,
+        )
+        return
+      }
+      if (!one) return
+      const card = blueprintCard(one)
+      for (const integration of tellable) {
+        const to = this.linkedOn(owner, integration.name) as string
+        const at = { integration: integration.name, place: to, thread: cardKey(project, id) }
+        await this.queue(at, `the proposal for ${project}'s environment`, () =>
+          this.say(at, keyOn(integration.name), card, { user: owner, to }),
+        )
+      }
+      return
+    }
+    const how = event.type === 'blueprint_applied' ? 'applied' : 'dismissed'
+    const byId = typeof event.detail.by === 'string' ? event.detail.by : null
+    const by = byId ? (this.opts.people().users.find((one) => one.id === byId)?.name ?? byId) : null
+    for (const integration of this.integrations.values()) {
+      const receipt = this.posted.get(keyOn(integration.name))
+      if (!receipt) continue
+      await this.queue(receipt.at, `that ${project}'s environment was ${how}`, () =>
+        this.say(
+          receipt.at,
+          `${keyOn(integration.name)}:${how}`,
+          { text: settledCard(project, how, by), replaces: receipt },
+          { user: owner },
+        ),
+      )
+    }
+  }
+
+  /**
+   * A press on a blueprint card: the owner's Apply or Dismiss, straight to
+   * the environments with no model between — the card it was on is edited by
+   * the line that writes (`blueprintLine`). Anybody else's press, or one the
+   * environments refuse (the card drawn against a blueprint that changed),
+   * is said where it was pressed, in words.
+   */
+  private async blueprintPress(
+    integration: Integration,
+    press: Extract<Envelope, { kind: 'press' }>,
+    user: string | null,
+  ): Promise<void> {
+    const named = pressOf(press.action, press.value)
+    const blueprints = this.opts.blueprints
+    if (!named || !blueprints) return
+    const owner = this.ownerOf()
+    const refuse = (text: string) =>
+      this.queue(press.at, `why a press on ${named.project}'s environment did nothing`, () =>
+        this.say(
+          press.at,
+          `${cardKey(named.project, named.id)}:refused:${press.id}`,
+          { text },
+          { user: user ?? owner },
+        ),
+      )
+    if (user !== owner)
+      return refuse(
+        'Only the owner of this Tade Server applies or dismisses what its agents’ boxes are made from.',
+      )
+    try {
+      if (named.how === 'apply')
+        await blueprints.apply(named.project, named.id, named.was, user, integration.name)
+      else await blueprints.dismiss(named.project, named.id, user)
+    } catch (cause) {
+      return refuse(
+        `${named.project}'s environment was not ${named.how === 'apply' ? 'applied' : 'dismissed'}: ${words(cause)}`,
+      )
+    }
+  }
+
   private ownerOf(): string {
     return this.opts.people().users.find((one) => one.role === 'owner')?.id ?? 'u_1'
   }
@@ -1499,6 +1739,12 @@ export class Surfaces {
     const [, asked, pick] = envelope.value.split('|')
     const option = Number(pick)
     if (!asked || !Number.isInteger(option)) return
+    // The answer pressed is part of the thread, as one typed there is (design §8.5).
+    const label =
+      task.asking?.id === asked
+        ? task.asking.inLane.questions[0]?.options[option]?.label
+        : undefined
+    if (label !== undefined && user === task.user) await this.keepInThread(task, task.user, label)
     await this.verb(task, user, 'reply', envelope.id, { asked, picks: [[option]] })
   }
 
@@ -1584,6 +1830,14 @@ export class Surfaces {
   // --- what the journal says ---
 
   private heardLine(event: TadeEvent): void {
+    if (
+      event.type === 'blueprint_proposed' ||
+      event.type === 'blueprint_applied' ||
+      event.type === 'blueprint_dismissed'
+    ) {
+      void this.blueprintLine(event)
+      return
+    }
     const user = event.for ?? this.ownerOf()
     if (
       event.type === 'said' &&
@@ -1672,6 +1926,7 @@ export class Surfaces {
     const intent = typeof event.detail.intent_spoken === 'string' ? event.detail.intent_spoken : ''
     const task = this.attach(event.task!, user, at, intent, Date.parse(event.ts))
     void this.queue(at, `${task.task}'s plan`, async () => {
+      task.estimate = await this.estimateOf(event)
       await this.opts.append({
         type: 'conversation_attached',
         actor: `integration:${at.integration}`,
@@ -1682,10 +1937,38 @@ export class Surfaces {
           place: at.place,
           thread: at.thread,
           intent: intent.slice(0, 500),
+          ...(task.estimate ? { estimate: task.estimate } : {}),
         },
       })
       await this.planNow(task)
     })
+  }
+
+  /**
+   * What a task will likely cost and take (design §12.4, §14.1), read from
+   * what the tasks of its kind that finished before it came to: said in its
+   * plan message before it starts. None for a kind no agent works on, where
+   * the journal cannot be read for it — which is said — or where nothing asks.
+   */
+  private async estimateOf(made: TadeEvent): Promise<string | null> {
+    const kind: TaskKind = (TASK_KINDS as readonly unknown[]).includes(made.detail.kind)
+      ? (made.detail.kind as TaskKind)
+      : 'change'
+    const recent = this.opts.recent
+    if (agentless(kind) || !recent || !made.task) return null
+    try {
+      const before = (await recent(['task_created', 'task_done'])).filter((e) => e.seq < made.seq)
+      const finished = [
+        ...new Set(before.filter((e) => e.type === 'task_done' && e.task).map((e) => e.task)),
+      ].slice(0, ESTIMATE_READS) as string[]
+      const usage = await Promise.all(finished.map((task) => this.opts.lines(['usage'], task)))
+      const costs = taskCostsFrom([...before, ...usage.flat()])
+      const project = made.task.slice(0, Math.max(0, made.task.indexOf('/')))
+      return estimateSays(estimateFrom(costs, { project, kind }))
+    } catch (cause) {
+      this.warn(`${made.task} was not estimated: ${words(cause)}`)
+      return null
+    }
   }
 
   private heardDoing(name: string, now: LaneDoing | null): void {
@@ -1748,6 +2031,8 @@ export class Surfaces {
       if (!integration) return
       const key = `asked:${task.task}:${inLane.id}`
       const text = `${questionText(task.task, inLane)}${buttons.length > 0 ? '' : '\nReply in this thread to answer.'}`
+      // Its agent's question is part of its thread (design §8.5), once.
+      if (!this.posted.has(key)) await this.keepInThread(task, `agent:${task.task}`, text)
       const receipt =
         this.posted.get(key) ??
         (await this.say(
@@ -1759,6 +2044,41 @@ export class Surfaces {
         ))
       if (task.asking?.id === inLane.id) task.asking.receipt = receipt
     })
+  }
+
+  /** A line of a task's thread that is not a platform message: its agent's question, an answer pressed. */
+  private async keepInThread(task: Attached, author: string, text: string): Promise<void> {
+    try {
+      await this.opts.conversations.thread(task.task, {
+        author,
+        surface: surfaceOf(task.at),
+        text,
+        for: task.user,
+        actor: author,
+      })
+    } catch (cause) {
+      this.warn(`a line of ${task.task}'s thread was not kept: ${words(cause)}`)
+    }
+  }
+
+  /** What the finished task teaches about how it was asked for (`insightOf`); none where it cannot be read. */
+  private async insightFor(task: Attached, usage: readonly TadeEvent[]): Promise<string[]> {
+    try {
+      const [thread, refused] = await Promise.all([
+        this.opts.conversations.read(`thread:${task.task}` as ConversationId),
+        this.opts.lines(['egress_refused'], task.task),
+      ])
+      return insightOf({
+        task: task.task,
+        user: task.user,
+        intent: task.intent,
+        thread,
+        lines: [...refused, ...usage],
+      })
+    } catch (cause) {
+      this.warn(`${task.task} was not looked back over for its thread: ${words(cause)}`)
+      return []
+    }
   }
 
   private async finished(task: Attached, event: TadeEvent): Promise<void> {
@@ -1809,10 +2129,12 @@ export class Surfaces {
     })
     const summary = typeof event.detail.summary === 'string' ? event.detail.summary.trim() : ''
     const took = Date.parse(event.ts) - task.created
+    const insight = await this.insightFor(task, usage)
     const lines = [
       `✅ ${task.task} is done.${summary ? ` ${summary}` : ''}`,
       ...(task.review ? [`Pull request: ${task.review.url}`] : []),
-      `${costOf(usage)} · ${Number.isFinite(took) && took >= 0 ? durationOf(took) : '—'}`,
+      `${costOf(usage)}${task.estimate ? ` (estimated ${task.estimate.replace(/ \(.*\)$/, '')})` : ''} · ${Number.isFinite(took) && took >= 0 ? durationOf(took) : '—'}`,
+      ...(insight.length ? ['', '💡 Looking back:', ...insight.map((one) => `• ${one}`)] : []),
     ]
     await this.queue(
       task.at,
@@ -1860,6 +2182,9 @@ export class Surfaces {
 
 const DAY_MS = 86_400_000
 
+/** How many of the newest finished tasks an estimate asks the journal for the usage of. */
+const ESTIMATE_READS = 60
+
 /** The lines that say a task's agent is up in its box (`statusOf`). */
 const UP = ['box_started', 'box_reopened'] as const satisfies readonly TadeEvent['type'][]
 
@@ -1874,10 +2199,17 @@ const PROPOSALS_MOST = 500
 
 const NOTHING_STARTED = 'I don’t know who you are on this Tade Server yet, so nothing was started.'
 
-/** How somebody on a platform links their account: only on the server, by whoever holds it. */
+/**
+ * How somebody on a platform links their account: with a link code they take
+ * signed in to the server's desk, said back here — or, for its owner, on the
+ * server, by whoever holds it.
+ */
 function linkHow(integration: string, author: string): string {
-  return `If you are its owner, link this account by running this on the server, as its user: \`tade server people link ${integration} ${author}\`.`
+  return `If you use this Tade Server, sign in to its desk, take a link code under Linked accounts, and say \`link <code>\` here. If you are its owner, you can instead run this on the server, as its user: \`tade server people link ${integration} ${author}\`.`
 }
+
+/** A link code said back in a message, after a mention of the app where it is one. */
+const LINK_SAID = /^(?:<@[A-Z0-9]+>\s*)?link\s+([B-DF-HJ-NP-TV-XZ]{4}-[B-DF-HJ-NP-TV-XZ]{4})$/i
 
 const STANDING: Record<Standing, string> = {
   queued: 'waiting to start',
@@ -1929,6 +2261,7 @@ function planOf(
     ...(intent
       ? [`> ${intent.length > 280 ? `${intent.slice(0, 279)}…` : intent.replace(/\n+/g, ' ')}`]
       : []),
+    ...(task.estimate ? [`Estimate: ${task.estimate}`] : []),
     `Status: ${STANDING[task.standing]}${task.step && task.standing === 'working' ? ` — ${task.step}` : ''}`,
     ...(task.review ? [`Pull request: ${task.review.url}`] : []),
   ].join('\n')

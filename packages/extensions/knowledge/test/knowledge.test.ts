@@ -1,0 +1,353 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { makeDrafter, readAnswers } from '@tade/answers'
+import { ExtensionHost } from '@tade/extensions-core'
+import { extensionConformance } from '@tade/extensions-core/conformance'
+import { ScriptedJudge } from '@tade/judge-scripted'
+import { indexCommit, Mirror, openKnowledgeDb } from '@tade/knowledge'
+import { Memory } from '@tade/workbench/memory'
+import { afterEach, describe, expect, it } from 'vitest'
+import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { type KnowledgeParts, knowledgeExtension } from '../src/extension.ts'
+
+const open: Array<{ close(): void }> = []
+afterEach(() => {
+  for (const db of open.splice(0)) db.close()
+})
+
+/** Everything the server would hand it, over two indexed repositories and real notes files. */
+async function parts(
+  over: Partial<KnowledgeParts> = {},
+  settings: Record<string, Record<string, unknown>> = {},
+) {
+  const home = tmp('tade-knowledge-')
+  const ledger = mkrepo()
+  ledger.commit('ledger', {
+    'package.json': '{"name":"@acme/ledger","version":"1.0.0"}\n',
+    'src/server.ts': "app.get('/ledger/entries/:id', list)\nprocess.env.LEDGER_URL\n",
+  })
+  const payments = mkrepo()
+  payments.commit('payments', {
+    'package.json': '{"name":"payments","dependencies":{"@acme/ledger":"1"}}\n',
+    'src/pay.ts':
+      'await fetch(`http://ledger/ledger/entries/' + '$' + '{id}`)\nprocess.env.LEDGER_URL\n',
+  })
+  const db = openKnowledgeDb(':memory:')
+  open.push(db)
+  await indexCommit(
+    db,
+    await Mirror.ensure(join(home, 'mirrors'), 'acme/ledger', ledger.root),
+    ledger.head(),
+    { now: 1 },
+  )
+  await indexCommit(
+    db,
+    await Mirror.ensure(join(home, 'mirrors'), 'acme/payments', payments.root),
+    payments.head(),
+    {
+      now: 2,
+    },
+  )
+  const remembered: unknown[] = []
+  const cites = (r: { prompt: string }) =>
+    [...r.prompt.matchAll(/^\[(\d+)\]/gm)]
+      .map((m) => `- payments reaches ledger here [${m[1]}].`)
+      .join('\n')
+  const given: KnowledgeParts = {
+    db: () => db,
+    drafter: async () => makeDrafter('scripted', { answers: { cheap: cites, dear: cites } }),
+    judge: () => new ScriptedJudge({ answers: { supported: 0.95, answers: 0.95, contradict: 0 } }),
+    user: () => 'u_1',
+    notes: {
+      personal: (user) => Memory.open(join(home, 'users', user)),
+      shared: () => Memory.open(home),
+      remember: (opts) => {
+        remembered.push(opts)
+        const memory =
+          opts.kind === 'personal' ? Memory.open(join(home, 'users', opts.by)) : Memory.open(home)
+        return memory.remember(
+          opts.text,
+          opts.scope ?? null,
+          opts.by,
+          opts.now,
+          opts.summary ?? null,
+        )
+      },
+    },
+    answersFile: (user) => join(home, 'users', user, 'answers.jsonl'),
+    projectDir: (project) => join(home, 'projects', project),
+    ...over,
+  }
+  const host = await ExtensionHost.load({
+    builtin: [knowledgeExtension(given)],
+    config: { extensions: settings, projects: { payments: { root: payments.root } } },
+    home,
+    env: {},
+    fetch: async (input) => {
+      throw new Error(`no network in tests: ${String(input)}`)
+    },
+  })
+  return { host, home, remembered, given }
+}
+
+const asOrchestrator = { caller: { kind: 'orchestrator' as const } }
+const asAgent = {
+  caller: { kind: 'agent' as const, task: 'payments/fix', project: 'payments', cwd: '/nowhere' },
+}
+
+extensionConformance(
+  () =>
+    knowledgeExtension({
+      db: () => {
+        throw new Error('not in the conformance suite')
+      },
+      drafter: async () => 'none',
+      judge: () => null,
+      user: () => 'u_1',
+      notes: {
+        personal: () => ({ all: () => [] }),
+        shared: () => ({ all: () => [] }),
+        remember: () => null,
+      },
+      answersFile: () => '/nonexistent/answers.jsonl',
+      projectDir: () => '/nonexistent',
+    }),
+  { project: mkdtempSync(join(tmpdir(), 'tade-conf-')) },
+)
+
+describe('knowledge_ask', () => {
+  it('answers with citations at a commit, and keeps the answer under its id', async () => {
+    const { host, home } = await parts()
+    const got = await host.call(
+      'knowledge_ask',
+      {
+        question: 'how does payments integrate with ledger?',
+        repos: ['acme/payments', 'acme/ledger'],
+        project: 'payments',
+      },
+      asOrchestrator,
+    )
+    expect(got.text).toMatch(/Sources \(at acme\/payments@[0-9a-f]{7}, acme\/ledger@[0-9a-f]{7}\)/)
+    expect(got.text).toMatch(/confidence: high/)
+    const kept = await readAnswers(join(home, 'users', 'u_1', 'answers.jsonl'))
+    expect(kept).toHaveLength(1)
+    expect(got.data).toMatchObject({ id: kept[0]?.id, kind: 'answered' })
+  })
+
+  it('says research is wanted when there is no model to draft with', async () => {
+    const { host } = await parts({ drafter: async () => 'no route to a model is lent' })
+    const got = await host.call(
+      'knowledge_ask',
+      {
+        question: 'how does payments integrate with ledger?',
+        repos: ['acme/payments', 'acme/ledger'],
+      },
+      asOrchestrator,
+    )
+    expect(got.text).toMatch(/there is no model to draft with: no route to a model is lent/)
+    expect(got.said).toBe('That wants research.')
+  })
+
+  it('refuses a repository that is not owner/name', async () => {
+    const { host } = await parts()
+    await expect(
+      host.call('knowledge_ask', { question: 'x', repos: ['../x'] }, asOrchestrator),
+    ).rejects.toThrow(/owner\/name/)
+  })
+})
+
+describe('Correct this', () => {
+  it("writes the person's words as their own note, and the next answer is given it first", async () => {
+    const { host, remembered } = await parts()
+    const asked = await host.call(
+      'knowledge_ask',
+      {
+        question: 'how does payments integrate with ledger?',
+        repos: ['acme/payments', 'acme/ledger'],
+        project: 'payments',
+      },
+      asOrchestrator,
+    )
+    const id = (asked.data as { id: string }).id
+    await host.call(
+      'knowledge_correct',
+      { answer: id, words: 'payments talks to ledger over the refunds queue too' },
+      asOrchestrator,
+    )
+    expect(remembered[0]).toMatchObject({
+      by: 'u_1',
+      kind: 'personal',
+      text: 'payments talks to ledger over the refunds queue too',
+      scope: 'payments',
+    })
+    const again = await host.call(
+      'knowledge_ask',
+      {
+        question: 'how does payments integrate with ledger?',
+        repos: ['acme/payments', 'acme/ledger'],
+      },
+      asOrchestrator,
+    )
+    expect(again.text).toMatch(/A note somebody told Tade is among the sources/)
+  })
+
+  it('refuses an answer that is not theirs, and a project correction naming no project', async () => {
+    const { host } = await parts()
+    await expect(
+      host.call('knowledge_correct', { answer: 'a_nothere', words: 'x' }, asOrchestrator),
+    ).rejects.toThrow(/no answer a_nothere/)
+    const asked = await host.call(
+      'knowledge_ask',
+      { question: 'ledger entries', repos: ['acme/ledger'] },
+      asOrchestrator,
+    )
+    const id = (asked.data as { id: string }).id
+    await expect(
+      host.call('knowledge_correct', { answer: id, words: 'x', for: 'project' }, asOrchestrator),
+    ).rejects.toThrow(/which project/)
+  })
+})
+
+describe('proposed notes', () => {
+  it('an agent proposes, the orchestrator lists, and a kept one is a note in the person’s name, verbatim', async () => {
+    const { host, remembered } = await parts()
+    const made = await host.call(
+      'knowledge_propose_note',
+      {
+        text: 'the integration tests need LEDGER_URL',
+        kind: 'project',
+        why: 'they failed without it',
+      },
+      asAgent,
+    )
+    const id = /np_[0-9a-f]+/.exec(made.text)?.[0] as string
+    const listed = await host.call('knowledge_proposals', {}, asOrchestrator)
+    expect(listed.text).toMatch(
+      new RegExp(
+        `${id} \\(project payments, from payments/fix\\): the integration tests need LEDGER_URL`,
+      ),
+    )
+    expect(remembered).toEqual([])
+    await host.call('knowledge_keep_note', { id, keep: true, said: 'keep it' }, asOrchestrator)
+    expect(remembered[0]).toMatchObject({
+      by: 'u_1',
+      kind: 'project',
+      scope: 'payments',
+      text: 'the integration tests need LEDGER_URL',
+    })
+    expect((await host.call('knowledge_proposals', {}, asOrchestrator)).text).toBe(
+      'No proposed note is waiting.',
+    )
+    await expect(
+      host.call('knowledge_keep_note', { id, keep: false, said: 'no' }, asOrchestrator),
+    ).rejects.toThrow(/already kept/)
+  })
+
+  it('is offered to agents and never to the orchestrator, and dropping writes no note', async () => {
+    const { host, remembered } = await parts()
+    await expect(
+      host.call('knowledge_propose_note', { text: 'x', kind: 'organisation' }, asOrchestrator),
+    ).rejects.toThrow()
+    const made = await host.call(
+      'knowledge_propose_note',
+      { text: 'we deploy on Tuesdays', kind: 'organisation' },
+      asAgent,
+    )
+    const id = /np_[0-9a-f]+/.exec(made.text)?.[0] as string
+    expect(
+      (await host.call('knowledge_keep_note', { id, keep: false, said: 'drop it' }, asOrchestrator))
+        .text,
+    ).toMatch(/Dropped/)
+    expect(remembered).toEqual([])
+  })
+})
+
+describe('knowledge_evals', () => {
+  it("runs a project's questions and reports them against the run before", async () => {
+    const { host, home } = await parts()
+    const dir = join(home, 'projects', 'payments')
+    expect((await host.call('knowledge_evals', { project: 'payments' }, asOrchestrator)).text).toBe(
+      'payments has no eval runs yet.',
+    )
+    expect(
+      (await host.call('knowledge_evals', { project: 'payments', run: true }, asOrchestrator)).text,
+    ).toMatch(/no eval questions/)
+    const { mkdirSync } = await import('node:fs')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(
+      join(dir, 'evals.yaml'),
+      'questions:\n  - id: integrate\n    ask: how does payments integrate with ledger?\n    scope: [acme/payments, acme/ledger]\n    expect:\n      cites: ["acme/ledger:src/server.ts"]\n',
+    )
+    const first = await host.call(
+      'knowledge_evals',
+      { project: 'payments', run: true },
+      asOrchestrator,
+    )
+    expect(first.text).toMatch(/1 of 1 questions passed \(no baseline/)
+    const second = await host.call(
+      'knowledge_evals',
+      { project: 'payments', run: true },
+      asOrchestrator,
+    )
+    expect(second.text).toMatch(/1 of 1 questions passed \(the run before 1 of 1\)/)
+  })
+
+  it('asks them again weekly on each route by itself, and says what passed at the pinned baseline and fails now', async () => {
+    let wrong = false
+    const cites = (r: { prompt: string }) =>
+      wrong
+        ? 'payments reaches ledger somehow.'
+        : [...r.prompt.matchAll(/^\[(\d+)\]/gm)]
+            .map((m) => `- payments reaches ledger here [${m[1]}].`)
+            .join('\n')
+    const { host, home } = await parts(
+      { drafter: async () => makeDrafter('scripted', { answers: { cheap: cites, dear: cites } }) },
+      { knowledge: { eval_routes: ['glm-5.3-flash→default', 'not a route'] } },
+    )
+    const look = {
+      project: 'payments',
+      input: {},
+      since: null,
+      turnedOn: '2026-12-13T08:00:00.000Z',
+    }
+    expect(host.watches().find((one) => one.id === 'knowledge.evals')).toMatchObject({
+      standing: true,
+      every: '7d',
+    })
+    // No questions written: nothing asked, nothing spent, and said.
+    expect(await host.look('knowledge.evals', look)).toMatchObject({
+      found: [],
+      said: 'no eval questions are written for payments',
+    })
+    const dir = join(home, 'projects', 'payments')
+    const { mkdirSync } = await import('node:fs')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(
+      join(dir, 'evals.yaml'),
+      'questions:\n  - id: integrate\n    ask: how does payments integrate with ledger?\n    scope: [acme/payments, acme/ledger]\n    expect:\n      cites: ["acme/ledger:src/server.ts"]\n',
+    )
+    // The first week: both routes pass, nothing to say but the route that does not read.
+    const first = await host.look('knowledge.evals', look)
+    expect(first.found).toEqual([])
+    expect(first.said).toBe('eval_routes that do not read, and were not run: not a route')
+    const report = await host.call('knowledge_evals', { project: 'payments' }, asOrchestrator)
+    const run = Number(/\(run (\d+)\)/.exec(report.text)?.[1])
+    expect(report.text).toContain('payments: 1 of 1 questions passed')
+    expect(report.text).toContain('payments on glm-5.3-flash→default: 1 of 1 questions passed')
+    // The person pins it; the next week every answer goes wrong.
+    await host.call('knowledge_evals', { project: 'payments', accept: run }, asOrchestrator)
+    wrong = true
+    const second = await host.look('knowledge.evals', look)
+    expect(second.found.map((one) => one.title)).toEqual([
+      "payments's eval question integrate passed at the baseline and fails now",
+      "payments's answers pass 0 of 1, under the baseline's 1 of 1",
+      "payments's eval question integrate passed at the baseline and fails now on glm-5.3-flash→default",
+      "payments's answers on glm-5.3-flash→default pass 0 of 1, under the baseline's 1 of 1",
+    ])
+    expect(second.found[0]?.detail).toContain('pinned baseline 1 of 1')
+    await expect(
+      host.call('knowledge_evals', { project: 'payments', accept: 7 }, asOrchestrator),
+    ).rejects.toThrow('there is no eval run 7')
+  })
+})

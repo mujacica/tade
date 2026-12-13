@@ -34,6 +34,7 @@ import { ServerActs, type Standing } from './acting.ts'
 import { Api, type HeldTasks } from './api.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
 import { Desk } from './desk.ts'
+import { canonicalText, Environments } from './environments.ts'
 import { Glances } from './glances.ts'
 import {
   ensurePeople,
@@ -41,7 +42,6 @@ import {
   indexPath,
   isActor,
   journalDir,
-  linkIdentity,
   machinesDir,
   makeHome,
   type People,
@@ -59,6 +59,8 @@ import type { HeldSettings } from './settings.ts'
 import { localNode, SignIns } from './sign-in.ts'
 import { listen, type Queued } from './socket.ts'
 import { type Review, SURFACE_TYPES, Surfaces, TURN_SURFACE_TYPES } from './surfaces.ts'
+import { Team } from './team.ts'
+import { peopleAsk } from './team-asks.ts'
 import { Turns } from './turns.ts'
 
 // `tade server`'s core: a Tade home with people in it, held by one process.
@@ -80,6 +82,9 @@ export const NOT_YET = 'Not served yet: an orchestrator for anybody but the owne
 
 /** Where the server listens for devices unless said: loopback, behind the tunnel (§10.6). */
 export const LINK_PORT = 7480
+
+/** How long a secret a source delivered is shown on the Setup page: Notion's Resend gives another. */
+export const OFFERED_FOR_MS = 60 * 60_000
 
 export interface LinkOptions {
   /** 7480 unless said; nought for any free port, which a test asks for. */
@@ -141,6 +146,9 @@ export interface ServerOptions {
    */
   report?: Reporter
 }
+
+/** How often the nodes are looked over for one silent past `LOST_MS`. */
+const LOOK_LOST_MS = 10_000
 
 const words = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
 
@@ -207,7 +215,12 @@ const BOX_LINES = ['box_started', 'box_reopened', 'box_stopped', 'task_removed']
 
 export class Server {
   readonly home: string
-  readonly identity: ServerFile
+  private identityNow: ServerFile
+  /**
+   * Who uses it and in which mode, changed (`team.ts`): invitations, roles,
+   * linked accounts, and `tade server mode` (design §7.1, §7.2).
+   */
+  readonly team: Team
   readonly journal: Journal
   readonly feeds: HeldFeeds
   readonly notes: ServerNotes
@@ -232,6 +245,13 @@ export class Server {
    * over the integrations handed to it (`surfaces.add`, design §8.1).
    */
   readonly surfaces: Surfaces
+  /**
+   * Its projects' environments (design §14.2): blueprints proposed and
+   * applied, built on a node, named in every box start that can use one.
+   */
+  readonly environments: Environments
+  /** Each project's repository on this machine, as the owner's Tade has them (`holdProjects`). */
+  private projectsHeld: () => Readonly<Record<string, { root?: string }>> = () => ({})
   /** Each user's projects' queued work, schedules and checks, as their Tade reads them. */
   readonly looks = new Looks()
   /** What waits on each user and how their queues stand, as their Tade reads it. */
@@ -251,6 +271,13 @@ export class Server {
    * and waking them. None held is every source the `404` of a path nobody built.
    */
   private hooks: WebHooks | null = null
+  /**
+   * The secret a source delivered before the door held one (Notion's
+   * verification token), for the owner's Setup page: in memory, for
+   * `OFFERED_FOR_MS`, and only ever shown — a person pasting it makes it the
+   * secret, never its arriving.
+   */
+  private readonly offeredSecrets = new Map<HookSource, { token: string; at: number }>()
   /**
    * A task's pull request, as the user's own Tade reads it off the forge
    * (`holdReviews`); none held is none found, and nothing is linked.
@@ -287,7 +314,7 @@ export class Server {
     report: Reporter
   }) {
     this.home = parts.home
-    this.identity = parts.identity
+    this.identityNow = parts.identity
     this.people = parts.people
     this.journal = parts.journal
     this.feeds = parts.feeds
@@ -295,8 +322,35 @@ export class Server {
     this.lock = parts.lock
     this.trouble = parts.trouble
     this.report = parts.report
-    this.nodes = new Nodes({ append: (input) => this.append(input), report: parts.report })
+    this.nodes = new Nodes({
+      append: (input) => this.append(input),
+      report: parts.report,
+      // What the nodes spent, heard as this journal's own lines: each node is handed the others'.
+      usage: (after) => this.journal.read({ types: ['usage'], since: after }),
+    })
+    // A team's boxes have walls: no node running `none` takes one (design §7.1).
+    this.nodes.boundaryFrom(() => (this.identityNow.mode === 'team' ? 'userspace-kernel' : 'none'))
+    this.team = new Team({
+      home: parts.home,
+      people: () => this.people,
+      setPeople: (people) => {
+        this.people = people
+      },
+      identity: () => this.identityNow,
+      setIdentity: (file) => {
+        this.identityNow = file
+      },
+      append: (input) => this.append(input),
+      unbounded: () => this.nodes.unbounded(),
+    })
     this.lending = new Lending({ node: () => this.localNodeAsk() })
+    this.environments = new Environments({
+      home: parts.home,
+      append: (input) => this.append(input),
+      read: (types) => this.readEverywhere(types),
+      projects: () => this.projectsHeld(),
+      nodes: this.nodes,
+    })
     this.notes = new ServerNotes(parts.home, () => this.people)
     this.conversations = new Conversations(parts.home, (input) => this.append(input))
     this.turns = new Turns((input) => this.append(input), parts.trouble)
@@ -315,6 +369,9 @@ export class Server {
             }),
       was: (user, task) => this.acts?.nowOf(user, task)?.task ?? null,
       people: () => this.people,
+      mode: () => this.identityNow.mode,
+      redeemLink: (code, identity) => this.team.redeem(code, identity),
+      offerLink: (identity, email, name) => this.team.offer(identity, email, name),
       doings: (listener) =>
         this.nodes.onTold((lane, now) => {
           if (lane.endsWith('/agent')) listener(lane.slice(0, -'/agent'.length), now)
@@ -327,8 +384,33 @@ export class Server {
       reviewOf: (task) => this.reviews?.(task) ?? Promise.resolve(null),
       // `/tade-next projects` names what the user's own Tade has, not what this journal saw begin.
       projects: (user) => this.tasksHeld.get(user)?.projects() ?? null,
+      // A blueprint waiting for the owner, put to them on a platform as the desk's card is.
+      blueprints: {
+        proposal: async (project, id) => {
+          const { was, open } = await this.environments.proposals(project)
+          const one = open.find((proposal) => proposal.id === id)
+          return one
+            ? {
+                project,
+                id,
+                text: canonicalText(one.text) ?? one.text,
+                by: one.by,
+                why: one.why,
+                was,
+              }
+            : null
+        },
+        apply: (project, id, was, by, surface) =>
+          this.environments.apply(project, id, was, by, surface),
+        dismiss: (project, id, by) => this.environments.dismiss(project, id, by),
+      },
       trouble: parts.trouble,
     })
+  }
+
+  /** Which server this is, its journal's epoch, and its mode as it is now. */
+  get identity(): ServerFile {
+    return this.identityNow
   }
 
   /** The protocol's server end, once it listens. */
@@ -464,7 +546,20 @@ export class Server {
           },
           take: async (given) => ({ taken: await server.take(given) }),
           link: async (ask) => server.linkIdentity(ask.user ?? server.owner, ask.identity),
+          // Who uses the server, as its owner asks on its machine (`tade server people`, `mode`).
+          people: (ask) => peopleAsk(server, ask),
           queue: (ask) => server.changeQueued(server.owner, ask),
+          joinToken: async () => {
+            const link = server.link
+            if (link === null)
+              throw new Error('this server takes no devices (--no-listen), so no node can join it')
+            return link.mintJoinToken()
+          },
+          nodes: async () => ({ nodes: server.nodes.nodes() }),
+          drain: async (node, draining) => {
+            await server.nodes.drain(node, draining)
+            return { node, draining }
+          },
           ownerLink: async () => {
             if (server.desk === null)
               throw new Error(
@@ -493,6 +588,7 @@ export class Server {
       }
       server.compactLater()
       server.sweepLater()
+      server.environmentsLater()
       return server
     } catch (cause) {
       // What would not let go is said beside why it was being let go of, never instead.
@@ -524,7 +620,6 @@ export class Server {
     // checked by the desk once it is up, held to exactly that act.
     const proving = new Proving({
       desk: () => this.desk,
-      owner: () => this.owner,
       clock,
       noted: (what) =>
         note(what.proved ? 'web_proved' : 'web_denied', {
@@ -608,6 +703,11 @@ export class Server {
         secret: (source) => this.hooks?.secret(source) ?? null,
         match: (address) => this.hooks?.match(address) ?? Promise.resolve([]),
         wake: (schedules, item) => this.hooks?.wake(schedules, item),
+        // Notion's verification token, delivered before any secret is held:
+        // kept in memory for the owner's Setup page, never written anywhere.
+        offered: (source, token) => {
+          this.offeredSecrets.set(source, { token, at: clock() })
+        },
       },
       now: clock,
       tell: (told) =>
@@ -734,7 +834,23 @@ export class Server {
         ...(opts.setup?.fetch ? { fetch: opts.setup.fetch } : {}),
         mode: () => this.identity.mode,
         append: (input) => this.append(input),
+        offered: (source) => {
+          const kept = this.offeredSecrets.get(source)
+          return kept && clock() - kept.at < OFFERED_FOR_MS ? kept.token : null
+        },
+        // Each project's environment, its proposals and the owner's Apply (design §14.2).
+        environments: this.environments,
+        projects: () => Object.keys(this.projectsHeld()),
+        // An agent put to work on a project's environment, by the owner's own Tade.
+        setupAgent: (project) => {
+          if (!this.environmentSetup)
+            throw new Error('your Tade on the server is not running to put an agent to work')
+          return this.environmentSetup(project)
+        },
       },
+      // Whose a passkey may be, and who uses the server: its people pages (design §7.1).
+      team: this.team,
+      people: () => this.users,
       // The server's own settings, where its user's Tade runs: the window's rows and one write.
       settings: (user) => this.settingsHeld.get(user) ?? null,
       // What somebody nobody linked asked, put to the owner here as well as in their DM.
@@ -787,6 +903,60 @@ export class Server {
   }
 
   /**
+   * The owner's Tade says which projects there are and where each one's
+   * repository is, which the environments are built from. Answers the way to
+   * let go.
+   */
+  /**
+   * The owner's own Tade puts an agent to work out a project's environment
+   * when the desk's Setup asks (`environmentSetupStart`). Answers the way to
+   * let go; none held is a Setup that says so.
+   */
+  holdEnvironmentSetup(start: (project: string) => Promise<string>): () => void {
+    this.environmentSetup = start
+    return () => {
+      if (this.environmentSetup === start) this.environmentSetup = null
+    }
+  }
+
+  private environmentSetup: ((project: string) => Promise<string>) | null = null
+
+  holdProjects(projects: () => Readonly<Record<string, { root?: string }>>): () => void {
+    this.projectsHeld = projects
+    return () => {
+      if (this.projectsHeld === projects) this.projectsHeld = () => ({})
+    }
+  }
+
+  /**
+   * Every line of these types in the server's journal and in each node's it
+   * holds as a feed, oldest first in each: what a fold over a node's own
+   * lines (`environment_built`) reads.
+   */
+  private async readEverywhere(types: readonly TadeEvent['type'][]): Promise<TadeEvent[]> {
+    const origins: Array<string | undefined> = [
+      undefined,
+      ...(await this.feeds.list()).map((one) => one.node),
+    ]
+    const out: TadeEvent[] = []
+    for (const origin of origins) {
+      let after: number | undefined
+      for (;;) {
+        const page = await this.journal.range({
+          where: { types, ...(origin ? { origin } : {}) },
+          order: 'asc',
+          limit: 5_000,
+          ...(after !== undefined ? { after } : {}),
+        })
+        out.push(...page)
+        if (page.length < 5_000) break
+        after = page.at(-1)?.seq
+      }
+    }
+    return out
+  }
+
+  /**
    * A user's own Tade answers the desk's Settings (`settings.ts`): its own
    * page's rows, and the one write they go through. Answers the way to let go.
    */
@@ -827,19 +997,8 @@ export class Server {
    * the local socket, so only whoever is already the server's Unix user — who
    * can read its whole home — links anybody (`tade server people link`).
    */
-  async linkIdentity(user: string, identity: string): Promise<{ already: boolean }> {
-    const linked = await linkIdentity(this.home, this.people, user, identity)
-    this.people = linked.people
-    if (!linked.already) {
-      const colon = identity.indexOf(':')
-      await this.journal.append({
-        type: 'identity_linked',
-        actor: 'system',
-        for: user,
-        detail: { integration: identity.slice(0, colon), external: identity.slice(colon + 1) },
-      })
-    }
-    return { already: linked.already }
+  linkIdentity(user: string, identity: string): Promise<{ already: boolean }> {
+    return this.team.link(user, identity)
   }
 
   /**
@@ -1108,9 +1267,47 @@ export class Server {
     }
     this.sweeping = setInterval(run, 60 * 60_000)
     this.sweeping.unref()
+    // A node silent past a minute is lost, and its tasks start again elsewhere (design §11).
+    this.lostLook = setInterval(() => {
+      void this.nodes
+        .sweepLost()
+        .catch((cause: unknown) =>
+          this.trouble(`the nodes could not be looked over for one lost: ${words(cause)}`),
+        )
+    }, LOOK_LOST_MS)
+    this.lostLook.unref()
   }
 
   private sweeping: NodeJS.Timeout | null = null
+  private lostLook: NodeJS.Timeout | null = null
+
+  /**
+   * The environments looked at hourly (`Environments.look`): proposals written
+   * as files journalled, a repository's own blueprint proposed, and what is
+   * due built. Looked at again each time from what is there, so a server that
+   * was down for a week builds once, not once per week missed.
+   */
+  private environmentsLater(): void {
+    const run = () => {
+      void this.environments.look((message) => {
+        void this.journal
+          .append({ type: 'warning', actor: 'system', detail: { message } })
+          .catch((also: unknown) =>
+            this.trouble(
+              `${message}, and the journal would not take a warning saying so: ${words(also)}`,
+            ),
+          )
+      })
+    }
+    const first = setTimeout(run, 60_000)
+    first.unref()
+    this.environmentsFirst = first
+    this.looking = setInterval(run, 60 * 60_000)
+    this.looking.unref()
+  }
+
+  private looking: NodeJS.Timeout | null = null
+  private environmentsFirst: NodeJS.Timeout | null = null
 
   /** Let go of everything, in the reverse of how it was opened, and the home last. */
   close(): Promise<void> {
@@ -1118,8 +1315,11 @@ export class Server {
       await this.surfaces.close()
       await this.lending.close()
       if (this.compaction) clearInterval(this.compaction)
+      if (this.looking) clearInterval(this.looking)
+      if (this.environmentsFirst) clearTimeout(this.environmentsFirst)
       if (this.compactionFirst) clearTimeout(this.compactionFirst)
       if (this.sweeping) clearInterval(this.sweeping)
+      if (this.lostLook) clearInterval(this.lostLook)
       await this.link?.close()
       const listener = this.listener
       if (listener) await new Promise<void>((resolve) => listener.close(() => resolve()))

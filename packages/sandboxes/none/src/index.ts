@@ -20,6 +20,8 @@ import {
   type SandboxProvider,
   type SandboxSpec,
   type SandboxTerminal,
+  type SnapshotInfo,
+  TarSnapshots,
   type TerminalOptions,
   Unsupported,
   withoutSecrets,
@@ -42,7 +44,6 @@ export interface NoneOptions {
 const WHY = {
   boundary:
     'it is no sandbox: the work runs on this machine as the node’s own user, and can read whatever that user can',
-  snapshot: 'a folder on this machine is kept as it is; there is nothing to snapshot',
   pause:
     'its programs are ordinary processes on this machine, which nothing groups to stop together',
   nested: 'it runs whatever this machine runs, with nothing between',
@@ -67,9 +68,11 @@ export class NoneProvider implements SandboxProvider {
   readonly name = 'none'
   readonly capabilities: SandboxCapabilities = {
     boundary: 'none',
-    snapshot: 'none',
+    // Its home and workdir, kept as tars beside its boxes (`TarSnapshots`).
+    snapshot: 'filesystem',
     pause: false,
     restart: true,
+    share: 'live',
     nested: 'none',
     egress: 'node-proxy',
     limits: false,
@@ -77,9 +80,16 @@ export class NoneProvider implements SandboxProvider {
     why: WHY,
   }
   private readonly root: string
+  private readonly kept: TarSnapshots
 
   constructor(options: NoneOptions) {
     this.root = options.root
+    // A dot first: no box can be called that (`SANDBOX_ID`).
+    this.kept = new TarSnapshots({
+      dir: join(options.root, '.snapshots'),
+      provider: 'none',
+      scratch: (box) => join(dirname(box.info.workdir), 'tade-snapshot.tar'),
+    })
   }
 
   async probe(): Promise<Availability> {
@@ -88,6 +98,9 @@ export class NoneProvider implements SandboxProvider {
 
   async create(spec: SandboxSpec): Promise<Sandbox> {
     checkSpec(spec)
+    if (spec.from !== undefined && !(await this.kept.read(spec.from))) {
+      throw new Error(`there is no snapshot called ${spec.from}`)
+    }
     const dir = join(this.root, spec.id)
     try {
       await mkdir(dir, { recursive: false })
@@ -114,7 +127,26 @@ export class NoneProvider implements SandboxProvider {
     const saved: Saved = { info, env: { ...spec.env } }
     // Its secrets are held by the box in memory, and never here.
     await writeKept(join(dir, 'box.json'), `${JSON.stringify(saved, null, 2)}\n`)
-    return new NoneBox(saved, dir, spec.secrets ?? {})
+    const box = new NoneBox(saved, dir, spec.secrets ?? {}, this.kept)
+    if (spec.from !== undefined) {
+      try {
+        await this.kept.restore(box, spec.from)
+      } catch (cause) {
+        await box.destroy().catch((err: Error) => {
+          ;(cause as Error).message += ` (and the box could not be taken down: ${err.message})`
+        })
+        throw cause
+      }
+    }
+    return box
+  }
+
+  snapshots(): Promise<SnapshotInfo[]> {
+    return this.kept.list()
+  }
+
+  forget(snapshot: string): Promise<void> {
+    return this.kept.forget(snapshot)
   }
 
   async list(): Promise<SandboxInfo[]> {
@@ -148,7 +180,7 @@ export class NoneProvider implements SandboxProvider {
       saved.env = env
       await writeKept(join(dir, 'box.json'), `${JSON.stringify(saved, null, 2)}\n`)
     }
-    return new NoneBox(saved, dir, secrets)
+    return new NoneBox(saved, dir, secrets, this.kept)
   }
 }
 
@@ -169,11 +201,18 @@ class NoneBox implements Sandbox {
   /** Its spec's secrets (`SandboxSpec.secrets`), in every process's environment and nowhere on disk. */
   private readonly secrets: Readonly<Record<string, string>>
   private readonly dir: string
+  private readonly kept: TarSnapshots
   private readonly terminals = new Set<SandboxTerminal>()
 
-  constructor(saved: Saved, dir: string, secrets: Readonly<Record<string, string>>) {
+  constructor(
+    saved: Saved,
+    dir: string,
+    secrets: Readonly<Record<string, string>>,
+    kept: TarSnapshots,
+  ) {
     this.info = saved.info
     this.dir = dir
+    this.kept = kept
     this.secrets = secrets
     this.env = {
       ...baseEnv({
@@ -277,6 +316,10 @@ class NoneBox implements Sandbox {
     }
     await mkdir(dirname(at), { recursive: true })
     await writeFile(at, bytes, mode === undefined ? {} : { mode })
+  }
+
+  snapshot(id: string): Promise<SnapshotInfo> {
+    return this.kept.take(this, id)
   }
 
   async pause(): Promise<void> {

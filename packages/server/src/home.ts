@@ -67,7 +67,10 @@ const ServerFile = z.strictObject({
    */
   epoch: z.custom<Epoch>(isEpoch),
   created: z.string(),
-  /** Personal: one owner, subscriptions allowed. Team mode is phase 6. */
+  /**
+   * Personal: one owner, subscriptions allowed. Team: users with roles, each
+   * with their own orchestrator; reconfigured by `tade server mode` (§7.1).
+   */
   mode: z.enum(['personal', 'team']),
 })
 export type ServerFile = z.infer<typeof ServerFile>
@@ -135,23 +138,65 @@ export async function bumpEpoch(home: string, now: number = Date.now()): Promise
 /** Somebody on a platform, as `people.yaml` links them: `<integration>:<its id for them>`. */
 export const IDENTITY = /^[a-z][a-z0-9-]{0,39}:[A-Za-z0-9._:@-]{1,200}$/
 
+/** What each person may do on a server (design §7.1): the owner, admins, members, and viewers who only read. */
+export const ROLES = ['owner', 'admin', 'member', 'viewer'] as const
+export type Role = (typeof ROLES)[number]
+
+/** An address somebody can be reached at, as a platform or the person said it: compared lowercased. */
+export const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}$/
+
 /** One person who uses the server. Their id is all the journal ever says of them. */
 const Person = z.strictObject({
   id: z.string().regex(USER_ID),
-  role: z.enum(['owner', 'admin', 'member']),
+  role: z.enum(ROLES),
   /** What they are called, where they said: personal data, kept here and nowhere else. */
   name: z.string().min(1).max(200).optional(),
   /**
+   * The address they gave when they joined: what a platform's own verified
+   * address is matched against, so a match is offered to them to confirm once
+   * and never links anybody by itself (design §7.2).
+   */
+  email: z.string().regex(EMAIL).optional(),
+  /**
    * Who they are on a platform: `<integration>:<its id for them>`, as
    * `slack:T0123:U0456`. Linked by whoever holds the server's machine
-   * (`linkIdentity`), never by anything a message says (design §7.2).
+   * (`linkIdentity`), or by the person themselves with a link code they
+   * were given signed in (`people.ts`), never by anything a message says
+   * (design §7.2).
    */
   linked: z.array(z.string().regex(IDENTITY)).max(50).optional(),
+  /**
+   * Kept, but using the server no more: by whom — an admin, or `mode` when
+   * the server went back to personal, which going to team again undoes —
+   * and when. Their records stay; nothing they say runs.
+   */
+  disabled: z
+    .strictObject({ by: z.union([z.literal('mode'), z.string().regex(USER_ID)]), at: z.string() })
+    .optional(),
 })
 export type Person = z.infer<typeof Person>
 
+/**
+ * An invitation to use the server, by whoever may invite: the role it gives,
+ * and the digest of the one secret that takes it up — never the secret,
+ * which is shown once to whoever made it.
+ */
+const Invite = z.strictObject({
+  id: z.string().regex(/^i_[0-9a-f]{8}$/),
+  role: z.enum(['admin', 'member', 'viewer']),
+  by: z.string().regex(USER_ID),
+  /** sha256 of the secret, hex. */
+  digest: z.string().regex(/^[0-9a-f]{64}$/),
+  until: z.string(),
+  /** Who it is for, as whoever invited them said: a reminder, never a check. */
+  name: z.string().min(1).max(200).optional(),
+  email: z.string().regex(EMAIL).optional(),
+})
+export type Invite = z.infer<typeof Invite>
+
 const People = z.strictObject({
   users: z.array(Person).min(1),
+  invites: z.array(Invite).max(100).optional(),
 })
 export type People = z.infer<typeof People>
 
@@ -228,14 +273,42 @@ export async function linkIdentity(
   if (other) throw new Error(`${identity} is already ${other.id}'s; unlink it there first`)
   if (person.linked?.includes(identity)) return { people, already: true }
   const next: People = {
+    ...people,
     users: people.users.map((one) =>
       one.id === user ? { ...one, linked: [...(one.linked ?? []), identity] } : one,
     ),
   }
-  People.parse(next)
+  await writePeople(home, next)
+  return { people: next, already: false }
+}
+
+/**
+ * Write who uses the server, whole (`people.yaml`): checked against its shape
+ * first, so nothing that would not read back is ever written; beside itself
+ * and renamed over, so a crash leaves the old file or the new one.
+ */
+export async function writePeople(home: string, people: People): Promise<void> {
+  const checked = People.parse(people)
+  if (checked.users.filter((one) => one.role === 'owner').length !== 1)
+    throw new Error('a server has one owner')
   await writeAtomically(
     join(home, 'people.yaml'),
-    `# Who uses this server. The journal names them only by id.\n${stringify(next)}`,
+    `# Who uses this server. The journal names them only by id.\n${stringify(checked)}`,
   )
-  return { people: next, already: false }
+}
+
+/**
+ * Write which mode the server is in (`server.json`), the rest of it as it was.
+ * Only the server's own switch calls this (`Server.setMode`), after checking
+ * what the switch must (`people.ts`'s `teamRefusals`).
+ */
+export async function writeMode(
+  home: string,
+  mode: ServerFile['mode'],
+  now: number = Date.now(),
+): Promise<ServerFile> {
+  const { file } = await ensureServerFile(home, now)
+  const next: ServerFile = { ...file, mode }
+  await writeAtomically(join(home, 'server.json'), `${JSON.stringify(next, null, 2)}\n`)
+  return next
 }

@@ -135,6 +135,16 @@ const FIXED: Record<string, string> = {
  * that is not here is allowed none.
  */
 const ALLOWED: Record<string, number> = {
+  // A queue (warm, and seeded): each step waits for the one before and carries on whatever it
+  // threw, because that error is handed to the step's own caller, who awaits it.
+  'packages/node/src/checkout.ts': 2,
+  'packages/node/src/pieces.ts': 1,
+  // A warning that could not be written about a build that could not be made:
+  // the journal is where it would be said, so there is nowhere left to say it.
+  'packages/server/src/environments.ts': 1,
+  // A start that failed is raced against the box answering; this only keeps
+  // it from being unhandled while nothing races it yet.
+  'packages/sandboxes/firecracker/src/index.ts': 1,
   'packages/app/src/checkout-look.ts': 1,
   'packages/app/src/editor.ts': 1,
   'packages/app/src/highlight.ts': 1,
@@ -355,6 +365,7 @@ const ALLOWED: Record<string, number> = {
   'packages/server/src/desk/desk.js': 2,
   'packages/server/src/link.ts': 1,
   'packages/server/src/nodes.ts': 1,
+  'packages/server/src/team.ts': 1,
   'packages/status/src/adoption.ts': 5,
   'packages/status/src/forges.ts': 2,
   'packages/status/src/forked.ts': 3,

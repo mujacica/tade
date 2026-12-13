@@ -310,6 +310,12 @@ ol.check .n { width: 20px; flex: none; color: var(--dim); }
 ol.check .n.ok { color: var(--st-done); }
 ol.check .k { flex: 1; font-weight: 500; }
 ol.check .v { color: var(--dim); font-size: 13px; text-align: right; }
+/* A blueprint waiting for its Apply: what it changes against the one applied, line by line. */
+.card.blueprint { margin-top: var(--s3); }
+.card.blueprint pre.diff { padding: var(--s3); background: var(--side); border-radius: var(--r); white-space: pre-wrap; margin: var(--s2) 0; }
+pre.diff .add { color: var(--st-done); }
+pre.diff .del { color: var(--st-fail); }
+pre.diff .same { color: var(--dim); }
 .setup-done { display: flex; flex-direction: column; gap: var(--s3); max-width: 640px; }
 .restart { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding: calc(var(--s2) + var(--sat)) var(--s5) var(--s2); background: var(--mark); }
 .setup-done .restart { padding: var(--s3) var(--s4); border-radius: var(--r); }

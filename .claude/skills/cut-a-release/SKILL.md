@@ -11,7 +11,7 @@ release does not add one: the types come off at publish and the repository still
 
 | Path | What |
 |---|---|
-| `scripts/release/repo.ts` | `ROOT`, `PUBLISHED` (`tade-sh`), `COMMAND` (`tade`), `manifests`, `rootManifest`, `repoUrl`, `git`; `LIVE`, `LIVE_RUN`, `liveTrouble` |
+| `scripts/release/repo.ts` | `ROOT`, `PUBLISHED` (`tade-sh`), `COMMAND` (`tade`), `manifests`, `rootManifest`, `repoUrl`, `git`; `LIVE`, `LIVE_RUN`, `liveTrouble`; `CLOUD`, `CLOUD_SKIPPED`, `CLOUD_RUN`, `cloudTrouble` |
 | `scripts/release/stage.ts` | `stage`, `rewrite`, `exportsFor`, and the private `check`, `depsFor`, `manifestFor`; `NOT_SHIPPED`, `AT_ROOT`, `DEFAULT_OUT` |
 | `scripts/release/changelog.ts` | `releases`, `changelogFor`, `notesFor`, `tags`, `today`, `RELEASE_COMMIT` |
 | `scripts/release/release.ts` | the command: `parse`, `refusals`, `smoke`, and the four writes |
@@ -22,6 +22,8 @@ release does not add one: the types come off at publish and the repository still
 | `packages/drivers/pty/src/helper.ts` | `helperAt`, `helperProblem`: node-pty's `spawn-helper`, and what to type |
 | `.github/workflows/release.yml` | tag → gate → pack → smoke → publish; `workflow_dispatch` rehearses |
 | `.github/workflows/ci.yml` | the gate itself, offered as `workflow_call` so the release runs *this* one |
+| `scripts/cloud-test/` | the cloud install test: `CloudVm` (`vm.ts`) and its registry (`providers.ts`: `hetzner`, `scripted`), `conformance.ts`, `user-data.ts`, `drive.ts` (the owner's passkey and Setup), `run.ts` (`cloudTest`), `ssh.ts`, `main.ts` (`pnpm cloud-test`) |
+| `test/cloud-test.test.ts` | the whole order of it with a cloud in memory, Hetzner's API faked, and a real Tade Server as the machine's desk |
 | `test/release.test.ts` | what the staged package, the exports map, the rewrite, the changelog and the workflow must be |
 | `scripts/install.sh` | the curl one-liner: `PACKAGE`, `COMMAND`, `NEEDS_NODE`, `npm_place`, `report` |
 | `test/install.test.ts` | what it says before it runs, what it may never touch, that its Node floor is still `engines.node`, and that neither native module has an install script |
@@ -185,11 +187,35 @@ staged tree could be wrong on a stranger's machine, which is the one place nobod
 | `… is declared as ^1 and ^2` | one published package can hold one range; make the workspace agree first |
 
 `pnpm release` also refuses before it starts (`refusals`): not on `main`, uncommitted changes,
-behind `origin/main`, a tag that already exists, or no live-test receipt for this commit. Each is
+behind `origin/main`, a tag that already exists, or no live-test or cloud-test receipt for this commit. Each is
 said in full rather than one at a time. The uncommitted-changes one matters most here — agents share
 this checkout, and a release must carry the changelog and the version and nobody else's work, which
 is why the commit names its paths (`git commit --only`) and is never `-a`. Being behind is best effort: a machine
 with no network still gets to cut a release, it just does not get told.
+
+## The cloud install test is the second, and refused the same way
+
+The live test proves the descriptions; this proves the **install** (Tade Server design §10.3, §10.6):
+a machine borrowed from a cloud for half an hour, the one-line install as its cloud-init — this
+checkout's `server-install.sh` with `--from` the tarball `pnpm release X.Y.Z --dry-run` left in
+`dist/` (or `--version X.Y.Z` for one already on npm) — then over ssh: the install exits 0, the
+setup link is written, `tade server status` says the server runs and holds its node, `runsc` is
+there, and a software passkey becomes the owner through the desk's own API and reads Setup with
+Models still waiting. The machine is given back in a `finally`, and anything an earlier run left
+lent past `LEFT_OVER_MS` is given back first. No model and no account is used on the machine, so it
+costs the cloud's few cents and nothing else.
+
+    pnpm release X.Y.Z --dry-run && HCLOUD_TOKEN=… pnpm cloud-test
+
+A green run writes `<TADE_HOME>/projects/tade/cloud.json` naming the commit, and `pnpm release`
+refuses without one for HEAD (`cloudTrouble`) — a failed run is no receipt. The way past is an act:
+`--no-cloud="<why>"`, which refuses an empty reason and appends the reason, the version and the
+commit to `cloud-skipped.jsonl` beside the receipt. The token is read from `HCLOUD_TOKEN` at each
+call and is never in a file, an argument or a line printed. A new cloud is a `CloudVm` in
+`providers.ts` that passes `cloudVmConformance`.
+
+What it does not prove yet: a task running in a box on that machine, which needs a model route —
+and a test never uses a real key or subscription.
 
 ## What the workflow does with the tag
 

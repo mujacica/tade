@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Declared } from '@tade/core/programs'
 import type { SandboxProvider } from '@tade/sandboxes-core'
+import { FirecrackerProvider } from '@tade/sandboxes-firecracker'
 import { GvisorProvider } from '@tade/sandboxes-gvisor'
 import { NoneProvider } from '@tade/sandboxes-none'
 
@@ -19,12 +20,36 @@ export interface ProviderOpening {
 export const SANDBOX_PROVIDERS: Readonly<
   Record<string, (opts: ProviderOpening) => SandboxProvider>
 > = {
+  firecracker: (opts) =>
+    new FirecrackerProvider({
+      root: opts.root,
+      ...(opts.startMs === undefined ? {} : { startMs: opts.startMs }),
+    }),
   gvisor: (opts) => new GvisorProvider({ root: opts.root, startMs: opts.startMs }),
   none: (opts) => new NoneProvider({ root: opts.root }),
 }
 
-/** The provider `tade node run` takes its boxes from unless `--provider` names another. */
+/**
+ * The provider `tade node run` takes its boxes from unless `--provider` names
+ * another. gVisor, on every machine: Firecracker replaces it on KVM nodes only
+ * if its bench (`@tade/sandboxes-firecracker`'s `bench/`, `decide.ts`) brings
+ * Tade's suite under 1.5× runc and passes the six tests that fail under
+ * gVisor — and only once a Firecracker box can be shown folders live, which
+ * its agents' supervision needs (`canRunAgents`).
+ */
 export const DEFAULT_PROVIDER = 'gvisor'
+
+/**
+ * Why a node can run no agent in this provider's boxes, or null where it can:
+ * an agent's supervision — its harness's channel socket, the files it is
+ * launched with, its checkout — reaches it through folders the node shows its
+ * box live (`SandboxSpec.shared`), so a provider that cannot show one
+ * (`capabilities.share`) can make boxes but not run agents in them.
+ */
+export function canRunAgents(provider: SandboxProvider): string | null {
+  if (provider.capabilities.share === 'live') return null
+  return `${provider.name} cannot run an agent: an agent's supervision needs folders shown to its box live, and ${provider.capabilities.why.share ?? 'it says it cannot show any'}`
+}
 
 /**
  * What every sandbox provider says it runs, in the shape the other ports'

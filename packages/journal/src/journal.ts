@@ -118,6 +118,7 @@ export function whereOf(filter: EventFilter, origin: string = OWN): Where {
     // Every name a type was ever written under, as the local index asks.
     ...(filter.types && filter.types.length > 0 ? { types: typeNames(filter.types) } : {}),
     ...(filter.minUrgency ? { maxRank: URGENCY_RANK[filter.minUrgency] } : {}),
+    ...(filter.for !== undefined ? { for: filter.for } : {}),
   }
 }
 

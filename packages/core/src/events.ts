@@ -427,6 +427,51 @@ export const EventType = z.enum([
   /** A task's box stopped and gone, on the node that held it (`node`, `box`). */
   'box_stopped',
   /**
+   * A box stopped where it is because its agents had all ended their turn and
+   * nothing had touched it for a while (`@tade/node`'s idle pause): its box
+   * (`box`) and how long it was idle (`idleMs`). Nothing in it is lost; it is
+   * resumed (`box_resumed`) as soon as anything needs it.
+   */
+  'box_paused',
+  /** A box paused for idleness carried on, because something needed it (`why`: launch, steer, run…). */
+  'box_resumed',
+  /**
+   * A Tade Server's node silent past `LOST_MS` (`@tade/server`'s `Fleet`,
+   * design §11): which node (`node`), how long it had been silent
+   * (`silentMs`), and the tasks whose boxes it held (`tasks`), which are
+   * started again elsewhere from what was brought back of their branch.
+   */
+  'node_lost',
+  /** A node that was lost reporting again (`node`, `lostMs`, `boxes`): what it still holds is put right. */
+  'node_back',
+  /** A node drained, or taken back into use (`node`, `draining`): a drained node takes no new box. */
+  'node_drained',
+  /**
+   * A project's environment built on a node (`tade/1`'s `prepare`, design
+   * §14.2): its hash (`environment`), whether its tests passed and it was kept
+   * (`ok`), where it stopped where it did not (`failed`: `install <n>`,
+   * `test`, `box`), its exit `code`, `timedOut`, the provider and the kind of
+   * snapshot kept (`kind`), and how long it took (`ms`). Never what the lines
+   * printed: that is in the answer to whoever asked.
+   */
+  'environment_built',
+  /**
+   * A blueprint proposed for a project's environment (design §14.2): its
+   * project (`project`), the proposal's id (`id`), who proposed it (`by`: an
+   * agent's task, the orchestrator, or the repository's own `tade.env.yaml`),
+   * and why, in their words (`why`). Never the blueprint itself: that is the
+   * proposal's file in the server's home (`blueprint-store.ts`).
+   */
+  'blueprint_proposed',
+  /**
+   * A person applied a proposed blueprint (an Apply card): its project, the
+   * proposal (`id`), who (`by`) and where (`surface`). From here its
+   * environment is built.
+   */
+  'blueprint_applied',
+  /** A person set a proposed blueprint aside without applying it: its project, `id`, `by`. */
+  'blueprint_dismissed',
+  /**
    * How much of a plan's windows was used as a turn ended, as the service told
    * the harness: each window's length, share used and reset, and when it said.
    *
@@ -868,6 +913,32 @@ export const EventType = z.enum([
    * them.
    */
   'identity_linked',
+  /**
+   * Tade Server: an identity taken off a user (`for`, `integration`,
+   * `external`), by themselves or whoever manages them (`actor`).
+   */
+  'identity_unlinked',
+  /**
+   * Tade Server, team mode: an invitation made (`invite`: its id, `role`),
+   * by `actor`. Never its secret, and never who it is for: that is
+   * personal data, kept in `people.yaml` alone.
+   */
+  'user_invited',
+  /** Tade Server: an invitation taken back before anybody took it up (`invite`). */
+  'invite_withdrawn',
+  /** Tade Server: somebody took an invitation up and is a user (`for`, `role`, `invite`). */
+  'user_joined',
+  /** Tade Server: a user's role changed (`for`, `from`, `to`), by `actor`. */
+  'role_changed',
+  /** Tade Server: a user taken off the server (`for`), their records kept; by `actor`. */
+  'user_disabled',
+  /** Tade Server: a user put back on the server (`for`), by `actor`. */
+  'user_enabled',
+  /**
+   * Tade Server: switched between personal and team (`from`, `to`), and who
+   * the switch took off or put back (`off`, `back`: user ids).
+   */
+  'mode_changed',
   // the workbench itself
   'tade_opened',
   'tade_closing',
@@ -994,6 +1065,16 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   box_started: 'routine',
   box_reopened: 'routine',
   box_stopped: 'routine',
+  box_paused: 'trace',
+  box_resumed: 'trace',
+  // Notable: work stopped where nobody was looking, and was moved.
+  node_lost: 'notable',
+  node_back: 'routine',
+  node_drained: 'routine',
+  environment_built: 'notable',
+  blueprint_proposed: 'notable',
+  blueprint_applied: 'notable',
+  blueprint_dismissed: 'routine',
   // Routine, for the reason `usage` is: it is read back to answer how full a
   // plan ran, and a reading dropped under backpressure is one nobody has.
   plan_said: 'routine',
@@ -1106,6 +1187,15 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   surface_held: 'routine',
   // Notable: who may start work from a platform changed.
   identity_linked: 'notable',
+  // Notable, every one: who may use the server changed, which an audit asks first.
+  identity_unlinked: 'notable',
+  user_invited: 'notable',
+  invite_withdrawn: 'notable',
+  user_joined: 'notable',
+  role_changed: 'notable',
+  user_disabled: 'notable',
+  user_enabled: 'notable',
+  mode_changed: 'notable',
   tade_opened: 'notable',
   tade_closing: 'notable',
   warning: 'notable',
@@ -1155,6 +1245,11 @@ export interface EventFilter {
   types?: readonly ReadableEventType[]
   /** Only events at least this urgent. */
   minUrgency?: Urgency
+  /**
+   * Only one user's lines (`TadeEvent.for`), on a server with users: what a
+   * member's own Tade reads of the server's one journal (design §6.3).
+   */
+  for?: string
   limit?: number
 }
 
@@ -1164,5 +1259,6 @@ export function matchesFilter(e: TadeEvent, f: EventFilter): boolean {
   if (f.lane !== undefined && e.lane !== f.lane) return false
   if (f.types && !f.types.some((type) => typeNow(type) === typeNow(e.type))) return false
   if (f.minUrgency && URGENCY_RANK[e.urgency] > URGENCY_RANK[f.minUrgency]) return false
+  if (f.for !== undefined && e.for !== f.for) return false
   return true
 }

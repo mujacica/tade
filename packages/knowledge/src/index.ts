@@ -1,0 +1,97 @@
+// The knowledge layer (design §5.2, §6.5): mirrors, the graph with its edges
+// across repositories, pages with provenance, full-text search, `knowledge.git`
+// and two-way sync with a private GitHub repository; documents copied from
+// elsewhere (Notion, §5.5), each with when it was fetched.
+
+export { type Database, knowledgeDbPath, openKnowledgeDb } from './db.ts'
+export {
+  copiesOf,
+  copyOf,
+  type DocCopy,
+  type DocsReport,
+  docKey,
+  docSource,
+  fetchedSaid,
+  markChanged,
+  marked,
+  RECONCILE_EVERY_MS,
+  reconcileDue,
+  reconciledAt,
+  SETTLE_MS,
+  type SyncOptions,
+  staleDocSources,
+  syncDocuments,
+} from './documents.ts'
+export {
+  extract,
+  type Facts,
+  type ImportFact,
+  langOf,
+  normalisePath,
+  type Signal,
+  type SignalKind,
+  type SignalRole,
+  type SymbolFact,
+  type SymbolKind,
+  type SymbolReader,
+} from './extract.ts'
+export { GitFailed, git, isRepoName, isSafePath } from './git.ts'
+export {
+  cite,
+  type Edge,
+  edgesAcross,
+  findSymbols,
+  forgetCommits,
+  type IndexResult,
+  indexCommit,
+  latestIndexed,
+  neighbours,
+} from './graph.ts'
+export { FetchSchedule, MIRROR_EVERY_MS, Mirror, type TreeChange, type TreeFile } from './mirror.ts'
+export {
+  type Brief,
+  buildPage,
+  type Fact,
+  formatSource,
+  integrationFacts,
+  type Page,
+  type PageKind,
+  type PageWriter,
+  pagePath,
+  parsePage,
+  parseSource,
+  plainWriter,
+  renderPage,
+  repositoryFacts,
+  type Source,
+  staleSources,
+} from './pages.ts'
+export { type Edit, KnowledgeRepo } from './repo.ts'
+export {
+  type Doc,
+  type DocKind,
+  type Hit,
+  indexNotes,
+  noteKey,
+  pruneDocs,
+  putDoc,
+  removeDoc,
+  search,
+  toQuery,
+} from './search.ts'
+export { type Applier, type StateStore, type SyncPorts, type SyncReport, syncOnce } from './sync.ts'
+export {
+  type Action,
+  decide,
+  type NoteTarget,
+  notesPath,
+  type Person,
+  parseNotesFile,
+  placeOf,
+  planInbound,
+  type Rights,
+  readState,
+  release,
+  renderNotesFile,
+  type SyncState,
+} from './sync-plan.ts'
