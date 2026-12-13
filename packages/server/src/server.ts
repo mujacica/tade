@@ -470,6 +470,23 @@ export class Server {
         apply: (project, id, was, by, surface) =>
           this.environments.apply(project, id, was, by, surface),
         dismiss: (project, id, by) => this.environments.dismiss(project, id, by),
+        // Every one still waiting, for a platform held after it was proposed.
+        waiting: async () => {
+          const out = []
+          for (const project of Object.keys(this.projectsHeld())) {
+            const { was, open } = await this.environments.proposals(project)
+            for (const one of open)
+              out.push({
+                project,
+                id: one.id,
+                text: canonicalText(one.text) ?? one.text,
+                by: one.by,
+                why: one.why,
+                was,
+              })
+          }
+          return out
+        },
       },
       trouble: parts.trouble,
     })
