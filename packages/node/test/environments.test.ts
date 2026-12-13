@@ -40,9 +40,9 @@ async function linesOf(node: NodeAgent, type: 'environment_built' | 'warning', c
 
 const hashOf = (text: string) => createHash('sha256').update(text).digest('hex')
 
-async function aNode() {
+async function aNode(home = join(tmp('tade-env-'), 'node')) {
   const node = await NodeAgent.open({
-    home: join(tmp('tade-env-'), 'node'),
+    home,
     name: 'env-test',
     provider: 'none',
     secret: (name) => (name === 'anthropic' ? 'sk-ant-api03-FAKE-env' : undefined),
@@ -199,6 +199,39 @@ describe('a project’s environment on a node', () => {
       expect(none).not.toHaveProperty('from')
     } finally {
       await node.close()
+    }
+  })
+
+  it('still says what a box was made from once a node started again has taken it back', async () => {
+    const home = join(tmp('tade-env-'), 'node')
+    const repo = aProject()
+    const start = {
+      box: 'box-back',
+      task: 'api/back',
+      person: null,
+      harness: 'claude-code',
+      route: 'anthropic',
+      repo: { from: repo.root, branch: 'tade/back', base: repo.head() },
+      environment: hashOf('never built'),
+    }
+    const first = await aNode(home)
+    try {
+      expect(NODE_ANSWERS.start.parse(await first.ask('start', start))).toMatchObject({
+        from: 'plain',
+      })
+    } finally {
+      await first.node.close()
+    }
+    const again = await aNode(home)
+    try {
+      expect(again.node.held().map((one) => one.box)).toEqual(['box-back'])
+      // The server starting again the work it knew was running: the box taken back is that box.
+      expect(NODE_ANSWERS.start.parse(await again.ask('start', start))).toMatchObject({
+        from: 'plain',
+      })
+    } finally {
+      await again.node.stop('box-back').catch(() => {})
+      await again.node.close()
     }
   })
 

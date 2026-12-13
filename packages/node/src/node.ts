@@ -377,6 +377,8 @@ interface Started {
   start: BoxStart
   port: number
   runs: Record<string, RunId>
+  /** Whether it was made from the environment its start named (`madeFrom`), so one taken back still says. */
+  from?: 'environment' | 'plain'
 }
 
 const startedFile = (home: string, box: string) => join(home, 'started', `${shortFor(box)}.json`)
@@ -461,7 +463,7 @@ export class NodeAgent {
   private readonly pausedIdle = new Set<string>()
   /** The look for idle boxes, every while (`pauseIdle`); none where nothing is paused. */
   private idleLook: ReturnType<typeof setInterval> | null = null
-  /** Whether each box made in this node's life from a start naming an environment was made from it. */
+  /** Whether each box made from a start naming an environment was made from it; kept with the box (`Started.from`). */
   private readonly madeFroms = new Map<string, 'environment' | 'plain'>()
   /** The lines running in boxes that the server named (`run`'s `id`), by box and name: how `runStop` stops one. */
   private readonly running = new Map<string, AbortController>()
@@ -1001,6 +1003,7 @@ export class NodeAgent {
     }
     const held = { box, socket, start, port, supervision, lanes }
     this.boxes.set(start.id, held)
+    if (kept.from) this.madeFroms.set(start.id, kept.from)
     const cwd = this.cwdOf(held)
     for (const [name, run] of Object.entries(kept.runs)) {
       const lane = this.lanes.get(name)
@@ -1188,7 +1191,7 @@ export class NodeAgent {
   /**
    * Whether a box made in this node's life from a start that named an
    * environment was made from it; null where it named none, or the box was
-   * made by a node before this one.
+   * made by a node before this one and nothing was kept of it (`Started.from`).
    */
   madeFrom(id: string): 'environment' | 'plain' | null {
     return this.madeFroms.get(id) ?? null
@@ -1246,7 +1249,13 @@ export class NodeAgent {
         for (const [name, run] of this.runs) {
           if (this.lanes.get(name)?.box === id) runs[name] = run
         }
-        const kept: Started = { start: withoutToken(held.start), port: held.port, runs }
+        const from = this.madeFroms.get(id)
+        const kept: Started = {
+          start: withoutToken(held.start),
+          port: held.port,
+          runs,
+          ...(from ? { from } : {}),
+        }
         await writeFile(`${at}.new`, `${JSON.stringify(kept, null, 2)}\n`, { mode: 0o600 })
         await rename(`${at}.new`, at)
       } catch (cause) {
@@ -1388,11 +1397,14 @@ export class NodeAgent {
         }
       }
       box ??= await this.boxIn(spec, parts, span)
-      if (spec.environment)
+      if (spec.environment) {
         this.madeFroms.set(
           spec.id,
           environment && (environment.snapshot || environment.copy) ? 'environment' : 'plain',
         )
+        // Kept with the box, so a node started again still says what it was made from.
+        await this.keep(spec.id)
+      }
       return box
     } catch (cause) {
       // Whatever was begun is taken down; what failed is the error, and a
