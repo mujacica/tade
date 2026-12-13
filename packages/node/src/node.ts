@@ -159,6 +159,14 @@ export interface NodeOptions {
   makeIndex?: () => JournalIndex
   /** Where a box's relay listens inside it. */
   relayPort?: number
+  /**
+   * How long a box whose agents have all ended their turn, and which nothing
+   * has needed, is left running before it is paused (`pauseIdle`); `IDLE_PAUSE_MS`
+   * unless said, and 0 never. Only where the provider can pause a box.
+   */
+  idlePauseMs?: number
+  /** The clock idleness is read by; the machine's unless a test hands its own. */
+  now?: () => number
   /** How long a box is given to answer before it is started again (`answers`); `ANSWER_MS` unless a test says. */
   answerMs?: number
   /** Where the node says what went wrong that it could not write down. */
@@ -359,6 +367,15 @@ function withoutToken(start: BoxStart): BoxStart {
 export const ANSWER_MS = 10_000
 
 /**
+ * How long a box is left idle before it is paused (`pauseIdle`): a quarter
+ * of an hour — longer than a person takes to read what an agent ended its
+ * turn with and answer, so a conversation going on is not paused under it,
+ * while a box nobody came back to stops taking memory and CPU from those
+ * working (a box's limits are reserved whether it works or not, design §10.6).
+ */
+export const IDLE_PAUSE_MS = 15 * 60_000
+
+/**
  * How long a stopped box's uncommitted work is kept in `<home>/set-aside/`
  * (`dropCheckout`) before it is removed, and said: a month — long past the
  * six hours a box no task claims is left before it is stopped
@@ -403,6 +420,12 @@ export class NodeAgent {
   readonly mirrors: Mirrors
   /** The projects' environments this node has built (`prepare`). */
   readonly environments: Environments
+  /** When each box held was last needed (`touch`): what idleness is read from. */
+  private readonly touched = new Map<string, number>()
+  /** Boxes this node paused for idleness, so only those are carried on by it (`awake`). */
+  private readonly pausedIdle = new Set<string>()
+  /** The look for idle boxes, every while (`pauseIdle`); none where nothing is paused. */
+  private idleLook: ReturnType<typeof setInterval> | null = null
   /** Whether each box made in this node's life from a start naming an environment was made from it. */
   private readonly madeFroms = new Map<string, 'environment' | 'plain'>()
   /** The lines running in boxes that the server named (`run`'s `id`), by box and name: how `runStop` stops one. */
@@ -523,6 +546,7 @@ export class NodeAgent {
         : opts.provider(root)
     const node = new NodeAgent(opts, { provider, journal, index, epoch: file.epoch })
     await node.findAgain()
+    node.lookForIdle()
     return node
   }
 
@@ -665,6 +689,16 @@ export class NodeAgent {
    * what was tried and why it failed, in words that follow its id.
    */
   private async restarted(box: Sandbox, why: string): Promise<string | null> {
+    // A box paused — for idleness, by this node or one before it — is carried
+    // on where it is: starting it again would end what is running in it.
+    if (box.info.state === 'paused' && this.provider.capabilities.pause) {
+      const resumed = await box.resume().then(
+        () => null,
+        (cause: Error) => cause.message,
+      )
+      this.pausedIdle.delete(box.info.id)
+      if (resumed === null && (await this.answers(box)) === null) return null
+    }
     const { restart, why: whyNot } = this.provider.capabilities
     if (!restart)
       return `${why}, and ${this.provider.name} cannot start a box again: ${whyNot.restart ?? 'it declares it cannot'}`
@@ -1004,6 +1038,95 @@ export class NodeAgent {
     return { snapshot, copy: copy && existsSync(copy) ? copy : null }
   }
 
+  /** A box needed now: its idleness counted from here. */
+  private touch(id: string): void {
+    this.touched.set(id, (this.opts.now ?? Date.now)())
+  }
+
+  /**
+   * A box this node paused for idleness carried on, because something needs
+   * it (`why`), and said; a box it did not pause is left to `recovered`.
+   * Touched either way, so it is not paused again under what needs it.
+   */
+  private async awake(id: string, why: string): Promise<void> {
+    this.touch(id)
+    if (!this.pausedIdle.has(id)) return
+    const held = this.boxes.get(id)
+    this.pausedIdle.delete(id)
+    if (!held) return
+    await held.box.resume()
+    this.write({
+      type: 'box_resumed',
+      actor: `node:${this.name}`,
+      task: held.start.task,
+      detail: { box: id, why },
+    })
+  }
+
+  /**
+   * Every box held whose agents have all ended their turn, that runs no line
+   * (`run`), whose lanes nobody has open, and that nothing has needed for
+   * `idlePauseMs`, paused where it is (design §17 phase 4, "idle pause"): its
+   * processes stop, its memory stays, and anything that needs it carries it on
+   * first (`awake`). Answers the boxes paused. Asked every while by the node
+   * itself (`lookForIdle`), and by a test with the time it is.
+   */
+  async pauseIdle(now = (this.opts.now ?? Date.now)()): Promise<string[]> {
+    const after = this.opts.idlePauseMs ?? IDLE_PAUSE_MS
+    if (after <= 0 || !this.provider.capabilities.pause) return []
+    const paused: string[] = []
+    for (const [id, held] of this.boxes) {
+      if (this.pausedIdle.has(id)) continue
+      const since = this.touched.get(id)
+      // A box taken back after a restart is counted from when it was found.
+      if (since === undefined) {
+        this.touched.set(id, now)
+        continue
+      }
+      const idle = now - since
+      if (idle < after) continue
+      if ([...this.running.keys()].some((key) => key.startsWith(`${id}/`))) continue
+      const lanes = [...this.lanes].filter(([, lane]) => lane.box === id)
+      if (lanes.some(([, lane]) => lane.watched)) continue
+      const working = lanes.some(([name]) => {
+        const run = this.runs.get(name)
+        return run !== undefined && held.supervision.reading(run)?.turn !== 'idle'
+      })
+      if (working) continue
+      try {
+        await held.box.pause()
+      } catch (cause) {
+        this.say(`${id} was idle and could not be paused: ${(cause as Error).message}`)
+        this.touch(id)
+        continue
+      }
+      this.pausedIdle.add(id)
+      paused.push(id)
+      this.write({
+        type: 'box_paused',
+        actor: `node:${this.name}`,
+        task: held.start.task,
+        detail: { box: id, idleMs: idle },
+      })
+    }
+    return paused
+  }
+
+  /** The look for idle boxes started, a few times within each `idlePauseMs`; none where nothing would be paused. */
+  private lookForIdle(): void {
+    const after = this.opts.idlePauseMs ?? IDLE_PAUSE_MS
+    if (after <= 0 || !this.provider.capabilities.pause) return
+    this.idleLook = setInterval(
+      () => {
+        this.pauseIdle().catch((cause: Error) =>
+          this.say(`the look for idle boxes failed: ${cause.message}`),
+        )
+      },
+      Math.max(1_000, Math.min(60_000, Math.floor(after / 4))),
+    )
+    this.idleLook.unref?.()
+  }
+
   /**
    * Whether a box made in this node's life from a start that named an
    * environment was made from it; null where it named none, or the box was
@@ -1297,6 +1420,7 @@ export class NodeAgent {
       supervision,
       lanes: this.lanesOf(box),
     })
+    this.touch(spec.id)
     await this.keep(spec.id)
     return box
   }
@@ -1493,6 +1617,7 @@ export class NodeAgent {
   private async launchingIn(opts: Omit<LaunchOptions, 'trace'>): Promise<BoxLane> {
     const found = this.boxes.get(opts.box)
     if (!found) throw new Error(`there is no box called ${opts.box} on this node`)
+    await this.awake(opts.box, 'launch')
     // Its box made to work first: one stopped or wedged since it was started is brought back.
     await this.recovered(found)
     let held = this.boxes.get(opts.box) as Held
@@ -1560,6 +1685,7 @@ export class NodeAgent {
     const run = this.runs.get(lane)
     const held = found ? this.boxes.get(found.box) : undefined
     if (!found || !run || !held) throw new Error(`there is no lane ${lane} on this node`)
+    await this.awake(found.box, 'decide')
     await held.supervision.decide(run, request, decision)
   }
 
@@ -1576,6 +1702,7 @@ export class NodeAgent {
   /** Words said to a lane's agent, into its turn, by its harness's own adapter — on Claude Code, typed into its lane. */
   async steer(lane: string, message: string): Promise<void> {
     const { run, held } = this.runOn(lane)
+    await this.awake(held.start.id, 'steer')
     await held.supervision.steer(run, message)
   }
 
@@ -1591,6 +1718,7 @@ export class NodeAgent {
   async run(request: BoxRun): Promise<NodeAnswer<'run'>> {
     const held = this.boxes.get(request.box)
     if (!held) throw new Error(`this node holds no box ${request.box} to run anything in`)
+    await this.awake(request.box, 'run')
     const key = request.id ? `${request.box}/${request.id}` : null
     if (key && this.running.has(key)) {
       throw new Error(`a line called ${request.id} is already running in ${request.box}`)
@@ -1615,6 +1743,7 @@ export class NodeAgent {
       }
     } finally {
       if (key) this.running.delete(key)
+      this.touch(request.box)
     }
   }
 
@@ -1634,6 +1763,7 @@ export class NodeAgent {
   /** What a lane's agent has up in its lane, answered by the options picked, as `by`'s, through its harness's keys. */
   async answer(lane: string, id: string, picks: InLanePicks, by: string): Promise<void> {
     const { held } = this.runOn(lane)
+    await this.awake(held.start.id, 'answer')
     await held.supervision.answerInLane(id, picks, by)
   }
 
@@ -1685,6 +1815,8 @@ export class NodeAgent {
   private changed(run: RunId): void {
     const name = [...this.runs].find(([, one]) => one === run)?.[0]
     if (!name) return
+    const box = this.lanes.get(name)?.box
+    if (box) this.touch(box)
     this.changing.add(name)
     this.telling ??= setTimeout(() => {
       this.telling = null
@@ -1740,6 +1872,7 @@ export class NodeAgent {
   ): Promise<NodeTerminal | string> {
     const found = this.lanes.get(lane)
     if (!found) return `there is no lane ${lane} on this node`
+    await this.awake(found.box, 'attach')
     return found.open(mode, bytes, ended)
   }
 
@@ -1753,7 +1886,7 @@ export class NodeAgent {
       ...[...this.boxes.entries()].map(([id, one]) => ({
         box: id,
         task: one.start.task,
-        state: one.box.info.state,
+        state: this.pausedIdle.has(id) ? ('paused' as const) : one.box.info.state,
         workdir: this.cwdOf(one),
         lanes: lanesIn(id),
       })),
@@ -1768,6 +1901,8 @@ export class NodeAgent {
 
   /** The box gone and its way out closed. Safe twice. */
   async stop(id: string): Promise<void> {
+    // Carried on first: what is stopped below is asked of what runs in it.
+    await this.awake(id, 'stop').catch((cause: Error) => this.say(`${id}: ${cause.message}`))
     const open = this.boxes.get(id)
     // Its runs stopped first, so each is written down as stopped rather than
     // as having ended when its lane is hung up below.
@@ -1812,6 +1947,8 @@ export class NodeAgent {
     this.boxes.delete(id)
     this.found.delete(id)
     this.traces.delete(id)
+    this.touched.delete(id)
+    this.pausedIdle.delete(id)
     await this.keep(id)
   }
 
@@ -2361,6 +2498,8 @@ export class NodeAgent {
   async close(): Promise<void> {
     // Nothing more said to its server: what it would tell is told again by the node started next.
     this.uplink = null
+    if (this.idleLook) clearInterval(this.idleLook)
+    this.idleLook = null
     if (this.telling) clearTimeout(this.telling)
     this.telling = null
     // A sign-in is held by this process's terminal, so it ends with it.

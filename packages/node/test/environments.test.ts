@@ -26,6 +26,16 @@ function freePort(): Promise<number> {
   })
 }
 
+/** The lines of a type once the journal has them: written as it happens, never awaited by what caused them. */
+async function linesOf(node: NodeAgent, type: 'environment_built' | 'warning', count: number) {
+  const until = Date.now() + 10_000
+  for (;;) {
+    const lines = await node.read([type])
+    if (lines.length >= count || Date.now() > until) return lines
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
+
 const hashOf = (text: string) => createHash('sha256').update(text).digest('hex')
 
 async function aNode() {
@@ -69,7 +79,7 @@ describe('a project’s environment on a node', () => {
       expect(answer).toMatchObject({ environment, ok: true, failed: null, code: 0 })
       expect(answer.held).toMatchObject({ environment, provider: 'none', kind: 'filesystem' })
       expect(twice).toEqual(built)
-      const lines = await node.read(['environment_built'])
+      const lines = await linesOf(node, 'environment_built', 1)
       expect(lines).toHaveLength(1)
       expect(lines[0]?.detail).toMatchObject({
         environment,
@@ -150,10 +160,9 @@ describe('a project’s environment on a node', () => {
       expect(await ask('environments', {})).toEqual({ environments: [] })
       expect(await node.provider.snapshots()).toEqual([])
       expect((await node.provider.list()).map((one) => one.id)).toEqual([])
-      expect((await node.read(['environment_built'])).map((one) => one.detail.failed)).toEqual([
-        'install 1',
-        'test',
-      ])
+      expect((await linesOf(node, 'environment_built', 2)).map((one) => one.detail.failed)).toEqual(
+        ['install 1', 'test'],
+      )
     } finally {
       await node.close()
     }
@@ -173,7 +182,7 @@ describe('a project’s environment on a node', () => {
         environment: hashOf('never built'),
       })
       expect(NODE_ANSWERS.start.parse(started)).toMatchObject({ from: 'plain' })
-      const said = (await node.read(['warning'])).map((one) => String(one.detail.message))
+      const said = (await linesOf(node, 'warning', 1)).map((one) => String(one.detail.message))
       expect(
         said.some((one) => /which this node does not hold, so it was made plain/.test(one)),
       ).toBe(true)
