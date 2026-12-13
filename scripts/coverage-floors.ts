@@ -117,6 +117,10 @@ export const FLOOR: Record<string, number> = {
   'packages/journal-index/sqlite': 96,
   'packages/journal': 95,
   'packages/server': 91,
+  // The knowledge layer (server phase 3): its mirrors, graph, pages, search,
+  // `knowledge.git` and the two-way sync, each driven against real git and a
+  // real SQLite. Measured 92 lines / 82 branches; the floor sits a little under.
+  'packages/knowledge': 88,
   // The node agent (server phase 1): 84.3 when it came in, with gVisor or
   // without, its boxes on the provider that contains nothing. What is not
   // reached is a master that answers a push with something unreadable.
