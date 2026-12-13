@@ -13,13 +13,16 @@ import {
   loadConfig,
   writeSetting,
 } from '@tade/core'
+import type { Proposal } from '@tade/core/blueprint-store'
 import type { EventInput } from '@tade/core/event-input'
 import { LINEAR_AGENT } from '@tade/core/linear-agent'
+import { NOTION_CONNECTION } from '@tade/core/notion-connection'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import type { Forge } from '@tade/forges-core'
 import { linearAgentInstallUrl, linearAgentMakeUrl } from '@tade/integrations-linear'
 import { bodyOf, send } from '@tade/protocol/serve'
 import { changeOf, heldIn } from '@tade/workbench/config-changes'
+import { canonicalText, type Environments } from './environments.ts'
 import { type AppMade, GithubMakings } from './github-making.ts'
 import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
 import { restartSelf } from './restart.ts'
@@ -161,6 +164,13 @@ export interface SetupFacts {
    * makes the link that installs it.
    */
   linear?: Readonly<LinearHeld>
+  /** Whether the server holds the Notion internal connection's token, written or its variable (`NOTION_CONNECTION`). */
+  notion?: boolean
+  /**
+   * What a source delivered to the door before it held a secret (Notion's
+   * verification token), to be shown in its guide; none where nothing came.
+   */
+  offered?: Readonly<Partial<Record<HookSource, string>>>
   /** The name a named Cloudflare tunnel was made for on the desk; none where none was. */
   tunnel?: string | null
   /**
@@ -168,6 +178,21 @@ export interface SetupFacts {
    * in words (`Lending.said`); none before it was ever started.
    */
   orchestrator?: string | null
+  /**
+   * Each project's environment as the server has it (`Environments.stateOf`):
+   * a project is set up only once its tests ran green in a build (design §14.3).
+   */
+  environments?: readonly ProjectEnvironment[]
+}
+
+/** One project's environment, as Setup says it. */
+export interface ProjectEnvironment {
+  project: string
+  state: 'none' | 'proposed' | 'unbuilt' | 'building' | 'failed' | 'ready'
+  /** Where its last build stopped, where it failed. */
+  where?: string
+  /** Proposals waiting for a person. */
+  proposals: number
 }
 
 /** What the server holds of its Linear agent app. */
@@ -203,6 +228,7 @@ export function hookGuides(
   hooks: Readonly<Record<HookSource, boolean>>,
   slack: Readonly<{ bot: boolean; app: boolean }> = { bot: false, app: false },
   linear: Readonly<LinearHeld> = NO_LINEAR,
+  notion: { token: boolean; offered: string | null } = { token: false, offered: null },
 ): HookGuide[] {
   const named = !isLoopback(origin)
   const at = (source: HookSource) => (named ? `${origin}/hooks/${source}` : null)
@@ -282,6 +308,26 @@ export function hookGuides(
         },
         { write: 'linear.token', title: 'Linear app’s token (instead)', set: linear.token },
       ],
+    },
+    {
+      source: 'notion',
+      title: 'Notion',
+      url: at('notion'),
+      set: hooks.notion,
+      how: [
+        'In Notion: Settings › Connections › Develop or manage integrations › New integration, Internal, for your workspace; its capabilities Read content and Insert content (Insert only so a page can be saved when you ask).',
+        `Copy its Internal Integration Secret into the field below (or set $${NOTION_CONNECTION.env[0]}), then share the pages and databases you want known with it: ⋯ › Connections. They are read in the next half hour, and every half hour after.`,
+        named
+          ? `So an edit is read at once: on the integration's Webhooks tab, create a subscription to ${where('notion')} with the page and data source events. Notion sends this server a verification token${notion.offered === null ? ', which appears here' : ''}.`
+          : 'So an edit is read at once, once the server has a name: a webhook subscription on the integration’s Webhooks tab. Until then the half-hourly reconcile finds every edit.',
+        ...(notion.offered !== null && !hooks.notion
+          ? [
+              `Notion sent this server the verification token ${notion.offered}: paste it into Notion's Verify box and into the field below (or set $${HOOK_SECRETS.notion.env}).`,
+            ]
+          : []),
+      ],
+      write: 'hooks.notion',
+      tokens: [{ write: 'notion.token', title: 'Notion connection’s token', set: notion.token }],
     },
   ]
 }
@@ -468,6 +514,20 @@ const WRITES = {
     shape: /^xapp-[A-Za-z0-9-]{10,256}$/,
     secret: true,
   },
+  'hooks.notion': {
+    step: 'hooks',
+    config: `extensions.notion.${HOOK_SECRETS.notion.key}`,
+    shape: /^secret_[A-Za-z0-9]{20,200}$/,
+    secret: true,
+  },
+  // What the knowledge layer reads Notion with (`NOTION_CONNECTION`), kept
+  // beside the token its webhook deliveries are checked with.
+  'notion.token': {
+    step: 'hooks',
+    config: `extensions.${NOTION_CONNECTION.extension}.${NOTION_CONNECTION.key}`,
+    shape: /^(ntn_|secret_)[A-Za-z0-9]{20,200}$/,
+    secret: true,
+  },
   // What the server's Linear agent answers with (`integration-keys.ts`), kept
   // beside the signing secret its deliveries are checked with.
   'linear.client_id': {
@@ -530,6 +590,21 @@ export interface SetupOptions {
    * nothing here would; asked of this process's own unit unless given.
    */
   restartSelf?: () => Promise<(() => Promise<void>) | null>
+  /**
+   * A secret a source delivered to the door before it held one (Notion's
+   * verification token, `HookDoor`'s `offered`), shown in that source's guide
+   * to the signed-in owner alone; null where none came, or it is stale.
+   */
+  offered?: (source: HookSource) => string | null
+  /** The projects' environments: their states, their proposals, and the owner's Apply. None and nothing is said of them. */
+  environments?: Pick<Environments, 'stateOf' | 'proposals' | 'apply' | 'dismiss'>
+  /** The projects the owner's Tade has, by name; none while it is not running. */
+  projects?: () => readonly string[]
+  /**
+   * An agent put to work out a project's environment and propose it, by the
+   * owner's own Tade: the task it started. Thrown, in words, where none can be.
+   */
+  setupAgent?: (project: string) => Promise<string>
 }
 
 /** How this process is started again: the unit it runs in, as the user it runs as. */
@@ -644,9 +719,70 @@ export class Setup {
         clientSecret: linear(LINEAR_AGENT.clientSecret) !== null,
         token: linear(LINEAR_AGENT.token) !== null,
       },
+      notion:
+        findSecret({
+          settings: extensions[NOTION_CONNECTION.extension],
+          key: NOTION_CONNECTION.key,
+          env: process.env,
+          variables: [...NOTION_CONNECTION.env],
+        }) !== null,
+      offered: Object.fromEntries(
+        HOOK_SOURCES.flatMap((source) => {
+          const token = this.opts.offered?.(source) ?? null
+          return token === null ? [] : [[source, token]]
+        }),
+      ),
       tunnel: readTunnel(this.opts.home)?.name ?? null,
       orchestrator: this.opts.orchestrator?.() ?? null,
+      environments: await this.environmentsNow(),
     }
+  }
+
+  /** Each project's environment as Setup says it; a project that cannot be looked at says it failed, and why. */
+  private async environmentsNow(): Promise<ProjectEnvironment[]> {
+    const environments = this.opts.environments
+    if (!environments) return []
+    const out: ProjectEnvironment[] = []
+    for (const project of this.opts.projects?.() ?? []) {
+      try {
+        const now = await environments.stateOf(project)
+        out.push({
+          project,
+          state: now.state,
+          proposals: 'proposals' in now ? now.proposals : 0,
+          ...(now.state === 'failed' ? { where: now.where } : {}),
+        })
+      } catch (cause) {
+        out.push({
+          project,
+          state: 'failed',
+          where: `looking at it (${cause instanceof Error ? cause.message : String(cause)})`,
+          proposals: 0,
+        })
+      }
+    }
+    return out
+  }
+
+  /** Each project's open proposals, with the applied blueprint each is drawn against and the `was` its Apply sends. */
+  private async proposalsNow(): Promise<
+    Array<{ project: string; applied: string | null; was: string; open: Proposal[] }>
+  > {
+    const environments = this.opts.environments
+    if (!environments) return []
+    const out = []
+    for (const project of this.opts.projects?.() ?? []) {
+      const { applied, was, open } = await environments.proposals(project)
+      // Written the same way on both sides, so a card's diff is what changed and not how it was spelled.
+      if (open.length > 0)
+        out.push({
+          project,
+          applied: canonicalText(applied),
+          was,
+          open: open.map((one) => ({ ...one, text: canonicalText(one.text) ?? one.text })),
+        })
+    }
+    return out
   }
 
   /** The wizard's routes. True where it answered. */
@@ -678,7 +814,12 @@ export class Setup {
           harness,
           title: SIGN_INS[harness].title,
         })),
-        hooks: hookGuides(facts.origin, facts.hooks, facts.slack, facts.linear),
+        hooks: hookGuides(facts.origin, facts.hooks, facts.slack, facts.linear, {
+          token: facts.notion ?? false,
+          offered: facts.offered?.notion ?? null,
+        }),
+        // Every blueprint waiting for the owner's Apply, as a card draws it.
+        blueprints: await this.proposalsNow(),
       })
       return true
     }
@@ -686,17 +827,64 @@ export class Setup {
     const body = await bodyOf(req)
 
     const challenge =
-      /^\/v1\/setup\/(address|github|models|sentry|jev|hooks|restart)\/challenge$/.exec(path)
+      /^\/v1\/setup\/(address|github|models|sentry|jev|hooks|restart|environments)\/challenge$/.exec(
+        path,
+      )
     if (challenge) {
       const asked = this.opts.challengeFor(`setup ${challenge[1]}`)
       if (asked === null) return deny(res, 409, 'the owner has no passkey yet')
       send(res, 200, asked)
       return true
     }
-    const proved = async (step: SetupStepId | 'restart'): Promise<boolean> => {
+    const proved = async (step: SetupStepId | 'restart' | 'environments'): Promise<boolean> => {
       const ceremony = body?.ceremony
       if (typeof ceremony !== 'string') return false
       return (await this.opts.proveFor(ceremony, body?.assertion, `setup ${step}`)) === null
+    }
+
+    if (path === '/v1/setup/environments/setup') {
+      // An agent started is spend, so it is the owner's press too; it only
+      // ever proposes, and the Apply is another press (design §14.2).
+      const start = this.opts.setupAgent
+      if (!start) return deny(res, 404, 'this server starts no agents from Setup')
+      if (!(await proved('environments'))) return deny(res, 403, 'not approved')
+      const project = body?.project
+      if (typeof project !== 'string' || !(this.opts.projects?.() ?? []).includes(project))
+        return deny(res, 400, 'say which of the server’s projects')
+      try {
+        send(res, 200, { task: await start(project) })
+      } catch (err) {
+        return deny(res, 409, err instanceof Error ? err.message : String(err))
+      }
+      return true
+    }
+
+    if (path === '/v1/setup/environments/apply' || path === '/v1/setup/environments/dismiss') {
+      // A blueprint applied or set aside is the owner's own act, with their
+      // passkey for exactly it: never the orchestrator's, never an agent's,
+      // which may only propose one (design §14.2). Applied only where what the
+      // card was drawn against still stands (`was`).
+      const environments = this.opts.environments
+      if (!environments) return deny(res, 404, 'this server keeps no environments')
+      if (!(await proved('environments'))) return deny(res, 403, 'not approved')
+      const project = body?.project
+      const id = body?.id
+      if (typeof project !== 'string' || typeof id !== 'string')
+        return deny(res, 400, 'say which project and which proposal')
+      try {
+        if (path.endsWith('/apply')) {
+          const was = body?.was
+          if (typeof was !== 'string') return deny(res, 400, 'say what the card was drawn against')
+          await environments.apply(project, id, was, user, 'desk')
+          send(res, 200, { applied: id })
+        } else {
+          await environments.dismiss(project, id, user)
+          send(res, 200, { dismissed: id })
+        }
+      } catch (err) {
+        return deny(res, 409, err instanceof Error ? err.message : String(err))
+      }
+      return true
     }
 
     if (path === '/v1/setup/restart') {

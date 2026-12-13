@@ -336,6 +336,116 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
     })
 
   server
+    .command('node-token')
+    .description(
+      'A one-time token a node joins with, good for thirty minutes, so a node is set up by a script with no code to approve: `tade node join <url> --token tj_…` on the node (design §11). Asked of the running server over its socket, so only its own Unix user (or root) on this machine can; held in its memory, so a restart makes it no good',
+    )
+    .option(...homeOption)
+    .option('--json', 'as JSON: the token and until when it holds')
+    .action(async (opts: { home?: string; json?: boolean }) => {
+      const { serverHome } = await import('@tade/server')
+      const { ask } = await import('@tade/server/socket')
+      const { socketPath } = await import('@tade/server/home')
+      try {
+        const answered = await ask(socketPath(opts.home ?? serverHome()), { op: 'join-token' })
+        const token = { token: String(answered.token), until: String(answered.until) }
+        if (opts.json) {
+          io.out(JSON.stringify(token))
+          return
+        }
+        io.out('On the node, join it with this token — once, until it runs out:')
+        io.out('')
+        io.out(`  tade node join <this server's address> --token ${token.token}`)
+        io.out('')
+        io.out(`It holds until ${token.until}. Anybody holding it can join a node to this server.`)
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+      }
+    })
+
+  server
+    .command('nodes')
+    .description(
+      'The nodes this server has heard from: whether each is linked, when it last reported, lost or draining, its boxes and its version (design §11)',
+    )
+    .option(...homeOption)
+    .option('--json', 'as JSON')
+    .action(async (opts: { home?: string; json?: boolean }) => {
+      const { serverHome } = await import('@tade/server')
+      const { ask } = await import('@tade/server/socket')
+      const { socketPath } = await import('@tade/server/home')
+      try {
+        const answered = await ask(socketPath(opts.home ?? serverHome()), { op: 'nodes' })
+        const nodes = (answered.nodes ?? []) as {
+          name: string
+          linked: boolean
+          heardMs: number
+          lost: boolean
+          draining: boolean
+          boxes: number
+          working: number
+          maxBoxes: number
+          provider: string
+          version: string
+        }[]
+        if (opts.json) {
+          io.out(JSON.stringify(nodes))
+          return
+        }
+        if (nodes.length === 0) {
+          io.out('No node has reported to this server yet.')
+          return
+        }
+        for (const node of nodes) {
+          const state = node.lost
+            ? 'lost'
+            : node.draining
+              ? node.working === 0
+                ? 'drained, nothing working: ready to upgrade'
+                : `draining, ${node.working} working`
+              : node.linked
+                ? 'taking boxes'
+                : 'not linked'
+          io.out(
+            `${node.name}  ${state}  ${node.boxes}/${node.maxBoxes} boxes  ${node.provider}  ${node.version}  heard ${Math.round(node.heardMs / 1000)}s ago`,
+          )
+        }
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+      }
+    })
+
+  for (const [verb, draining] of [
+    ['drain', true],
+    ['undrain', false],
+  ] as const) {
+    server
+      .command(`${verb} <node>`)
+      .description(
+        draining
+          ? 'Drain a node: no new box goes on it, and its boxes work on. Kept on the node across a restart, so an upgrade is drain, wait until `tade server nodes` says nothing is working, upgrade and restart it, undrain'
+          : 'Take a drained node back into use',
+      )
+      .option(...homeOption)
+      .action(async (name: string, opts: { home?: string }) => {
+        const { serverHome } = await import('@tade/server')
+        const { ask } = await import('@tade/server/socket')
+        const { socketPath } = await import('@tade/server/home')
+        try {
+          await ask(socketPath(opts.home ?? serverHome()), { op: 'drain', node: name, draining })
+          io.out(
+            draining ? `${name} is draining: it takes no new box.` : `${name} takes boxes again.`,
+          )
+        } catch (err) {
+          io.err(why(err))
+          setExit(Exit.error)
+        }
+      })
+  }
+
+  server
     .command('people')
     .description('Who uses the server, and who they are on Slack and the rest')
     .command('link <integration> <id>')
@@ -433,6 +543,41 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
         }
       },
     )
+
+  server
+    .command('cost')
+    .description(
+      'How the prompt cache held, what the give-up caps would have stopped, and what a new task would be told it will cost — read off the server’s journal',
+    )
+    .option(...homeOption)
+    .option('-n, --limit <n>', 'read at most this many of the newest lines', '200000')
+    .option('--json', 'as JSON')
+    .action(async (opts: { home?: string; limit: string; json?: boolean }) => {
+      const limit = Number(opts.limit)
+      if (!Number.isInteger(limit) || limit < 1) {
+        io.err('--limit is a whole number from one up')
+        setExit(Exit.invalidInput)
+        return
+      }
+      const { readServerJournal, serverHome } = await import('@tade/server')
+      const { COST_TYPES, costReport, costSays } = await import('@tade/server/cost')
+      try {
+        const lines = await readServerJournal(opts.home ?? serverHome(), {
+          where: { types: [...COST_TYPES] },
+          order: 'desc',
+          limit,
+        })
+        const report = costReport(lines.reverse())
+        if (opts.json) io.out(JSON.stringify(report, null, 2))
+        else for (const line of costSays(report)) io.out(line)
+        // What was not read is said, never passed over: the folds saw only the newest.
+        if (lines.length >= limit && !opts.json)
+          io.out(`\nRead the newest ${limit} lines only: --limit reads more.`)
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+      }
+    })
 
   server
     .command('notes')

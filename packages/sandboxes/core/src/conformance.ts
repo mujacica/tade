@@ -139,6 +139,7 @@ export function testSandboxProvider(
       const lacking: string[] = []
       if (caps.boundary === 'none') lacking.push('boundary')
       if (caps.snapshot === 'none') lacking.push('snapshot')
+      if (caps.share === 'none') lacking.push('share')
       if (!caps.pause) lacking.push('pause')
       if (caps.nested === 'none') lacking.push('nested')
       if (!caps.limits) lacking.push('limits')
@@ -312,6 +313,14 @@ export function testSandboxProvider(
 
     it('is shown the folders shared with it at the same path, and nothing beside them', async (ctx) => {
       skipUnlessReady(ctx)
+      if (provider.capabilities.share === 'none') {
+        await expect(box({ shared: [{ path: host }] })).rejects.toThrow(
+          provider.capabilities.why.share,
+        )
+        ctx.skip(
+          `${name} shows a box no folder of this machine: ${provider.capabilities.why.share}`,
+        )
+      }
       // As a node shares a box's supervision: a folder it writes into, with
       // the channel's socket listening there after the box is made, and one
       // it only reads.
@@ -508,22 +517,92 @@ export function testSandboxProvider(
       skipUnlessReady(ctx)
       const shared = join(host, `restart-${++made}`)
       mkdirSync(shared)
-      const b = await box({ shared: [{ path: shared, writable: true }] })
+      // A provider that shows no folder keeps what is on its own disk instead.
+      const live = provider.capabilities.share === 'live'
+      const b = await box(live ? { shared: [{ path: shared, writable: true }] } : {})
       if (!provider.capabilities.restart) {
         await expect(b.restart()).rejects.toThrow(provider.capabilities.why.restart)
         return
       }
-      expect((await b.exec(['sh', '-c', `echo uncommitted > "$0/work.txt"`, shared])).code).toBe(0)
+      const kept = live ? shared : b.info.workdir
+      expect((await b.exec(['sh', '-c', `echo uncommitted > "$0/work.txt"`, kept])).code).toBe(0)
       // Found again by a provider made afresh, as a node that restarted would, and started again.
       const again = (await make().reopen(b.info.id)) as Sandbox
       await again.restart()
       expect(again.info.state).toBe('running')
       expect((await again.exec(['echo', 'back'])).stdout).toBe('back\n')
-      expect(readFileSync(join(shared, 'work.txt'), 'utf8')).toBe('uncommitted\n')
+      expect(
+        live
+          ? readFileSync(join(shared, 'work.txt'), 'utf8')
+          : new TextDecoder().decode(await again.read(join(kept, 'work.txt'))),
+      ).toBe('uncommitted\n')
       expect((await provider.list()).find((one) => one.id === b.info.id)?.state).toBe('running')
       // And again, from running: what is started again need not have stopped first.
       await again.restart()
       expect((await again.exec(['echo', 'twice'])).stdout).toBe('twice\n')
+    })
+
+    it('is kept as a snapshot and made again from it, or says why it cannot', async (ctx) => {
+      skipUnlessReady(ctx)
+      const b = await box()
+      const sid = `snap-${process.pid}-${++made}`
+      const kind = provider.capabilities.snapshot
+      if (kind === 'none') {
+        await expect(b.snapshot(sid)).rejects.toThrow(provider.capabilities.why.snapshot)
+        await expect(provider.create(spec({ from: sid }))).rejects.toThrow(/no snapshot/)
+        return
+      }
+      // What an environment's install leaves: a cache in its home, dependencies in its workdir.
+      const home = b.info.user.home
+      const work = b.info.workdir
+      const wrote = await b.exec([
+        'sh',
+        '-c',
+        'mkdir -p "$0/.cache" "$1/deps" && echo cached > "$0/.cache/dep" && echo installed > "$1/deps/one"',
+        home,
+        work,
+      ])
+      expect(wrote.code).toBe(0)
+      if (kind === 'memory') {
+        expect(
+          (await b.exec(['sh', '-c', 'nohup sleep 600 >/dev/null 2>&1 & echo $! > "$0/pid"', home]))
+            .code,
+        ).toBe(0)
+      }
+      try {
+        const snap = await b.snapshot(sid)
+        expect(snap).toMatchObject({
+          id: sid,
+          provider: provider.name,
+          kind,
+          box: b.info.id,
+          task: 'suite/box',
+        })
+        // The box carries on after it is kept.
+        expect((await b.exec(['echo', 'on'])).stdout).toBe('on\n')
+        await expect(b.snapshot(sid)).rejects.toThrow()
+        // Listed by a provider made afresh, as a node started again would list it.
+        expect((await make().snapshots()).map((one) => one.id)).toContain(sid)
+        const again = await box({ from: sid })
+        const text = async (path: string) => new TextDecoder().decode(await again.read(path))
+        expect(await text(`${again.info.user.home}/.cache/dep`)).toBe('cached\n')
+        expect(await text(`${again.info.workdir}/deps/one`)).toBe('installed\n')
+        if (kind === 'memory') {
+          const alive = await again.exec([
+            'sh',
+            '-c',
+            'kill -0 "$(cat "$0/pid")"',
+            again.info.user.home,
+          ])
+          expect(alive.code).toBe(0)
+        }
+        await provider.forget(sid)
+        await provider.forget(sid)
+        expect((await provider.snapshots()).map((one) => one.id)).not.toContain(sid)
+        await expect(provider.create(spec({ from: sid }))).rejects.toThrow(/no snapshot/)
+      } finally {
+        await provider.forget(sid)
+      }
     })
 
     it('ends a program that runs past its time, and says so', async (ctx) => {

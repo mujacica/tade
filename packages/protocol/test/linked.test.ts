@@ -15,7 +15,14 @@ import {
   readLinked,
   StreamCopy,
 } from '../src/linked.ts'
-import { askToLink, pollOnce, QUIET_MS, retryAfterMs, waitToBeLinked } from '../src/linking.ts'
+import {
+  askToLink,
+  joinWithToken,
+  pollOnce,
+  QUIET_MS,
+  retryAfterMs,
+  waitToBeLinked,
+} from '../src/linking.ts'
 import { ScriptedServer } from '../src/scripted.ts'
 
 // What local Tade keeps of a server it linked to, and the device's side of
@@ -390,5 +397,28 @@ describe('what local Tade keeps of a linked server', () => {
     expect(server.link.devicesOf(kept.user).find((one) => one.id === kept.device)?.revoked).toBe(
       false,
     )
+  })
+})
+
+describe('joining a node with a token', () => {
+  it('enrols a node once for a token its owner minted, and refuses the same token again or one never minted', async () => {
+    const server = await scripted()
+    const { token, until } = server.link.mintJoinToken()
+    expect(token).toMatch(/^tj_/)
+    expect(Date.parse(until)).toBeGreaterThan(Date.now())
+    const key = makeDeviceKey()
+    const linked = await joinWithToken({ url: server.url, token, key: key.publicKey, label: 'far' })
+    expect(linked.device).toMatch(/^[0-9a-f]{16}$/)
+    await expect(
+      joinWithToken({ url: server.url, token, key: makeDeviceKey().publicKey, label: 'again' }),
+    ).rejects.toThrow(/410: that join token was used/)
+    await expect(
+      joinWithToken({
+        url: server.url,
+        token: `tj_${'x'.repeat(32)}`,
+        key: makeDeviceKey().publicKey,
+        label: 'guess',
+      }),
+    ).rejects.toThrow(/410/)
   })
 })

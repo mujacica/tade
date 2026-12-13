@@ -173,3 +173,53 @@ export function liveTrouble(receipt: string, head: string): string | null {
     `    ${LIVE_RUN}`
   )
 }
+
+/**
+ * Where a green run of the cloud install test left its evidence (design
+ * §10.3, §10.6): beside the live test's, in Tade's home, never the checkout.
+ */
+export const CLOUD = join(
+  process.env.TADE_LIVE_HOME ?? process.env.TADE_HOME ?? join(homedir(), '.tade'),
+  'projects',
+  'tade',
+  'cloud.json',
+)
+
+/**
+ * Where a release that went out without it says so: one line per release,
+ * with the reason a person gave, appended and never rewritten.
+ */
+export const CLOUD_SKIPPED = join(CLOUD, '..', 'cloud-skipped.jsonl')
+
+/** The one command that borrows a machine and installs Tade Server on it. */
+export const CLOUD_RUN = 'pnpm release X.Y.Z --dry-run && HCLOUD_TOKEN=… pnpm cloud-test'
+
+/**
+ * What is wrong with the cloud install test's evidence for this tree, or
+ * `null`: held to the same rule as the live test's (`liveTrouble`) — a run is
+ * about a named commit, and a run that failed is not a receipt. Pure, given
+ * the receipt and the commit, so the refusal is tested.
+ */
+export function cloudTrouble(receipt: string, head: string): string | null {
+  let ran: { commit?: unknown; ok?: unknown }
+  try {
+    ran = JSON.parse(readFileSync(receipt, 'utf8')) as { commit?: unknown; ok?: unknown }
+  } catch {
+    return (
+      'the cloud install test has not been run here. It is the only evidence that the one-line\n' +
+      '  install works on a machine nobody has touched, and nothing in `pnpm check` asks:\n' +
+      `    ${CLOUD_RUN}`
+    )
+  }
+  if (ran.ok !== true)
+    return (
+      `the cloud install test last failed (against ${String(ran.commit).slice(0, 8)}); its steps are in ${receipt}:\n` +
+      `    ${CLOUD_RUN}`
+    )
+  if (ran.commit === head) return null
+  return (
+    `the cloud install test last passed against ${String(ran.commit).slice(0, 8)}, and HEAD is ${head.slice(0, 8)}.\n` +
+    '  The install may have moved under it since:\n' +
+    `    ${CLOUD_RUN}`
+  )
+}

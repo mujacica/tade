@@ -2,8 +2,9 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Heart, Said } from '@tade/app/heart'
 import { type Config, InLane, loadConfig, type TaskId, type Unclosed } from '@tade/core'
-import { projectDir, taskDir } from '@tade/core/home'
+import { expandHome, projectDir, taskDir } from '@tade/core/home'
 import { intakeExtension } from '@tade/extension-intake'
+import { notionExtension } from '@tade/extension-notion'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import {
   brokerFor,
@@ -23,8 +24,10 @@ import type { BoxedAgents, BoxedDoing } from '@tade/workbench/boxed'
 import { changeAsYou } from './change-queued.ts'
 import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
+import { environmentExtension, environmentSetupStart } from './server-environment.ts'
 import { asTheApp } from './server-github.ts'
 import { glanceOf } from './server-glance.ts'
+import { serverKnowledge } from './server-knowledge.ts'
 import { reviewOfTask } from './server-reviews.ts'
 import { standingOf } from './server-standing.ts'
 
@@ -153,13 +156,25 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
   const mcp = brokerFor({ config, home, safe, onWarning: trouble })
   // Intake is a server's alone (design §16): its GitHub and Linear doors, and
   // the `/tade` command answered as the App, run here and in no local Tade.
+  // So are knowledge and answers (§5), over the server's own index and notes,
+  // and Notion (§5.5): its documents go into the server's knowledge layer, and
+  // its door is the server's.
+  const knowledge = serverKnowledge({ server, user, config })
   const extensions = await loadExtensions({
     config,
     home,
     safe,
     configPath,
     mcp,
-    also: [intakeExtension],
+    also: [
+      intakeExtension,
+      knowledge.extension,
+      notionExtension,
+      // Proposing a project's environment, which the server builds once a person applies it.
+      environmentExtension({
+        propose: (project, text, meta) => server.environments.propose(project, text, meta),
+      }),
+    ],
   })
   let forExtensions: ExtensionWorkbench | null = null
   // The owner's agents are filed as nobody's in particular; anybody else's are theirs.
@@ -167,10 +182,23 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
   // What a box may tunnel to beside its route's own, as the config says now:
   // a list somebody changed reaches the next box started, and a box come back
   // to — its agent working on after the server restarted — as well.
+  // Its projects as the config said when it was last read: at the start, and again at every box start.
+  let projectsNow = config.projects
+  // Whether a hosted node may take a box, and its month's budget: the owner's, as last read.
+  let burstNow = config.boxes.burst
   const allowNow = async (): Promise<readonly string[]> => {
     const now = await loadConfig(configPath)
+    if (now.ok) {
+      projectsNow = now.config.projects
+      burstNow = now.config.boxes.burst
+    }
     return (now.ok ? now.config : config).boxes.allow
   }
+  // The owner's config says whether boxes may burst to a hosted node; read at each placing.
+  const stopBurst =
+    user === server.owner
+      ? server.nodes.burstFrom(() => ({ allowed: burstNow.allowed, monthUsd: burstNow.month_usd }))
+      : () => {}
   const client = await Workbench.open({
     home,
     held: {
@@ -191,6 +219,17 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             : null
           if (made?.warning) trouble(made.warning)
           const allow = await allowNow()
+          // Its project's environment where one passed its tests at the commit it
+          // starts from (design §14.2); a box made plain otherwise, which is said.
+          const project = agent.task.split('/')[0] ?? ''
+          const environment = made
+            ? await server.environments.readyFor(project, made.repo.base).catch((cause: Error) => {
+                trouble(
+                  `${agent.task} starts plain: its environment could not be looked up (${cause.message})`,
+                )
+                return null
+              })
+            : null
           return server.nodes.start({
             task: agent.task,
             person,
@@ -201,6 +240,9 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             ...(agent.told ? { told: agent.told } : {}),
             ...(made ? { repo: made.repo } : {}),
             ...(allow.length ? { allow } : {}),
+            ...(agent.budgetUsd !== undefined ? { budgetUsd: agent.budgetUsd } : {}),
+            ...(agent.capMinutes !== undefined ? { capMinutes: agent.capMinutes } : {}),
+            ...(environment ? { environment } : {}),
           })
         },
         stop: (task) => server.nodes.stop(task, person),
@@ -248,6 +290,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
           })
         },
         workdirOf: (task) => server.nodes.workdirOf(task),
+        // From a node on another machine, whose checkout is not on this disk: over the link.
+        carryBack: (task, branch, have, file) => server.nodes.carryBack(task, branch, have, file),
         // A project's own checks, run in the box its agent works in (`tade/1`'s `run`),
         // and stopped there when the run is (`run-stop`).
         run: (task, line) =>
@@ -278,6 +322,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         ...closings,
         { name: 'the MCP servers', close: () => mcp.close() },
         { name: 'the status child', close: () => looking.close() },
+        { name: 'the knowledge index', close: async () => knowledge.close() },
       ],
       last: { name: 'the workbench', close: () => client.close() },
       meanwhile: [],
@@ -337,6 +382,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       return existsSync(taskDir(home, task))
     }, person)
     closings.unshift({ name: 'its claim on boxes', close: async () => unclaimed() })
+    closings.unshift({ name: 'its word on bursting', close: async () => stopBurst() })
     // What the orchestrator answers, and what Tade itself notices or could
     // not do, said back into the conversation the person spoke in — each as
     // whose it is, as local Tade's line draws them: the orchestrator's reply is
@@ -494,6 +540,27 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     const unqueued = server.holdQueue(user, async (ask) => ({
       start: await changeAsYou(client, ask),
     }))
+    // Where each project's repository is, which its environment is built from:
+    // the owner's, since the projects are the server's (design §14.2).
+    const unprojected =
+      user === server.owner
+        ? server.holdProjects(() =>
+            Object.fromEntries(
+              Object.entries(projectsNow).map(([name, one]) => [
+                name,
+                one.root ? { root: expandHome(one.root) } : {},
+              ]),
+            ),
+          )
+        : () => {}
+    // And the desk's Setup putting an agent to work on a project's environment, by the owner's Tade.
+    const unset =
+      user === server.owner
+        ? server.holdEnvironmentSetup((project) => {
+            if (!forExtensions) throw new Error('your Tade on the server is still opening')
+            return environmentSetupStart(forExtensions, project, 'desk')
+          })
+        : () => {}
     const untasked = server.holdTasks(user, {
       projects: () => standing.projects(),
       standing: (task) => {
@@ -538,6 +605,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unrung()
         unreviewed()
         untasked()
+        unprojected()
+        unset()
         unsettled()
         unqueued()
         unanswered()

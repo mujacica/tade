@@ -98,6 +98,17 @@ export const SocketRequest = z.discriminatedUnion('op', [
   // name (`owner-link.ts`): reaching this socket is being on the machine.
   z.strictObject({ id: z.int(), op: z.literal('owner-link') }),
   z.strictObject({ id: z.int(), op: z.literal('queue'), ask: Queued }),
+  // A one-time token a node joins with (`tade node --join`), and the nodes as
+  // they stand, drained or taken back into use: reaching this socket is being
+  // on the machine, as the owner.
+  z.strictObject({ id: z.int(), op: z.literal('join-token') }),
+  z.strictObject({ id: z.int(), op: z.literal('nodes') }),
+  z.strictObject({
+    id: z.int(),
+    op: z.literal('drain'),
+    node: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+    draining: z.boolean(),
+  }),
 ])
 export type SocketRequest = z.infer<typeof SocketRequest>
 
@@ -121,6 +132,33 @@ export interface SocketAnswers {
   ownerLink?(): Promise<Record<string, unknown>>
   /** A change to the owner's queued work, by their Tade here: what it now waits on and is told, for `after` and `retell`. None where nothing holds a queue. */
   queue?(ask: Queued): Promise<Record<string, unknown>>
+  /** A one-time token a node may join with: its `token` and `until`. None where no node can link. */
+  joinToken?(): Promise<Record<string, unknown>>
+  /** The nodes as they stand (`nodes`). None where the server holds none. */
+  nodes?(): Promise<Record<string, unknown>>
+  /** A node drained, or taken back into use. None where the server holds none. */
+  drain?(node: string, draining: boolean): Promise<Record<string, unknown>>
+}
+
+/** What the socket answers about nodes, or a refusal in words where nothing here holds them. */
+function nodesOf(
+  answers: SocketAnswers,
+  request:
+    | { op: 'join-token' }
+    | { op: 'nodes' }
+    | { op: 'drain'; node: string; draining: boolean },
+): Promise<Record<string, unknown>> {
+  const none = 'this server takes no nodes (--no-listen)'
+  if (request.op === 'join-token') {
+    if (!answers.joinToken) throw new Error(none)
+    return answers.joinToken()
+  }
+  if (request.op === 'nodes') {
+    if (!answers.nodes) throw new Error(none)
+    return answers.nodes()
+  }
+  if (!answers.drain) throw new Error(none)
+  return answers.drain(request.node, request.draining)
 }
 
 /** Listen at a path, a stale socket there taken away first: the caller holds the home, so nobody else is listening. */
@@ -200,7 +238,9 @@ async function answer(line: string, answers: SocketAnswers): Promise<Record<stri
                 ? await ownerLinkOf(answers)
                 : request.op === 'queue'
                   ? await queueOf(answers, request.ask)
-                  : await answers.take(request.given)
+                  : request.op === 'join-token' || request.op === 'nodes' || request.op === 'drain'
+                    ? await nodesOf(answers, request)
+                    : await answers.take(request.given)
     return { id: request.id, ok: true, ...out }
   } catch (cause) {
     return {

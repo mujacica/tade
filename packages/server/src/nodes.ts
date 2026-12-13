@@ -1,6 +1,14 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { TadeEvent } from '@tade/core'
 import { NO_NODE } from '@tade/core'
 import type { EventInput } from '@tade/core/event-input'
+import { makeBundle, pieceOf, receive, tipsOf } from '@tade/core/git-bundle'
+import { elsewhereThan, machineOf } from '@tade/core/machine-id'
+import { type NodeSeen, type Placed, place, type Want } from '@tade/core/router'
+import { Ledger } from '@tade/egress'
 import {
   type BoxExtras,
   type BoxHeld,
@@ -11,14 +19,17 @@ import {
   type Launch,
   type NodeAnswer,
   NodeRefused,
+  type NodeReport,
+  type Prepare,
   ROUTE_KINDS,
   type RouteKind,
   RUN_MOST_MS,
   type ToolCall,
 } from '@tade/protocol/node'
-import { packExtras } from '@tade/protocol/packed'
 import type { Asker, NodeSession, TerminalSide } from '@tade/protocol/serve'
 import { noReporter, type Reporter, type Span } from '@tade/telemetry'
+import { fitExtras } from './carry.ts'
+import { Fleet, type Member } from './fleet.ts'
 import type { Lanes } from './link.ts'
 
 // The nodes a server holds (design §6.1): each a device of the server's that
@@ -31,9 +42,16 @@ import type { Lanes } from './link.ts'
 // (`boxes`), so a master that restarted, or a node that reconnected, needs no
 // table of its own to be right.
 //
-// Phase 1 has one node, the master's own machine's. Choosing among several by
-// load and lease is the router's, which is phase 5's (§11); until then an
-// agent starts on the node linked first, and that is said where it is decided.
+// **Where a box goes is the router's** (`@tade/core`'s `place`, design §11):
+// a pure rule over what each node last reported (`Fleet`), so a start says
+// why it went where it did (`box_started`'s `placed`) and work no node can
+// take waits with every node's reason. A node silent for a minute is lost:
+// its boxes' tasks start again on another from what was brought back of their
+// branches, and the node, if it comes back, has those boxes stopped
+// (`recover`, `putRight`). What every other node spent goes to each one with
+// its report's answer (`ledger`), so a person's day and the month hold across
+// nodes. A node on another machine is handed its repository as a git bundle
+// (`seed`) and gives its work back the same way (`carryBack`).
 //
 // **What it started, came back to and stopped is journalled** (`box_started`,
 // `box_reopened`, `box_stopped`):
@@ -123,6 +141,17 @@ export interface AgentStart {
   told?: (workdir: string | null) => Promise<BoxExtras>
   /** The task's repository, checked out in its box on its branch. */
   repo?: NonNullable<BoxStart['repo']>
+  /** What its agent may spend in its whole life (`BoxStart.budgetUsd`); the node's own limit unless said. */
+  budgetUsd?: number
+  /** The minutes its agent may work (`BoxStart.capMinutes`); the node's own cap unless said. */
+  capMinutes?: number
+  /**
+   * The project's environment its box is made from (`Environments.readyFor`):
+   * its snapshot and its checkout with the dependencies installed. The node
+   * makes it plain where it does not hold it, and that is written down
+   * (`box_started`'s `from`).
+   */
+  environment?: string
 }
 
 /**
@@ -153,6 +182,12 @@ export function routeFor(provider: string | undefined): RouteKind {
 export interface NodesOptions {
   /** Write one line in the server's journal (`Server.append`). */
   append: (input: EventInput) => Promise<unknown>
+  /** The server's journal's `usage` lines after a seq: what the ledger folds (`ledger`). None, and nodes are handed nothing. */
+  usage?: (after: number) => Promise<readonly TadeEvent[]>
+  /** This machine's hash (`machineOf`): which nodes can read a path of its own. Read from the machine unless a test says. */
+  machine?: string | null
+  /** The clock reports are heard by and silence is read from; the machine's unless a test says. */
+  clock?: () => number
   /** Where a box's start is timed (`Server.report`); nowhere unless said. */
   report?: Reporter
 }
@@ -177,9 +212,38 @@ export class Nodes implements Lanes {
   /** When each box no task claimed was first seen so, by node and box (`sweep`). */
   private readonly unclaimedSince = new Map<string, number>()
 
+  /** What each node last reported, and which are lost (`reported`, `sweepLost`). */
+  readonly fleet: Fleet
+  /** What every node spent this month, a fold over the server's journal (`ledger`). */
+  private readonly ledgerOf = new Ledger()
+  private readonly opts: NodesOptions
+  private readonly clock: () => number
+  private readonly machine: string | null
+  /** Each task's last start in this server's life: what it is started again with where its node is lost (`recover`). */
+  private readonly startsKept = new Map<string, AgentStart>()
+  /** Whether a hosted node may take a box, and its month's budget (`boxes.burst`), as the owner's config says now. */
+  private burstLimit: (() => { allowed: boolean; monthUsd: number }) | null = null
+  /** Tasks started again elsewhere because their node was lost, by task: the lost node's device. */
+  private readonly movedFrom = new Map<string, string>()
+
   constructor(opts: NodesOptions) {
+    this.opts = opts
     this.append = opts.append
     this.report = opts.report ?? noReporter()
+    this.clock = opts.clock ?? Date.now
+    this.machine = opts.machine === undefined ? machineOf() : opts.machine
+    this.fleet = new Fleet({ append: opts.append, clock: this.clock })
+    this.fleet.onBack((member) => {
+      void this.putRight(member).catch((cause: unknown) =>
+        this.append({
+          type: 'warning',
+          actor: 'system',
+          detail: {
+            message: `what ${member.name} held when it came back could not be put right: ${(cause as Error).message}`,
+          },
+        }),
+      )
+    })
   }
 
   /**
@@ -363,13 +427,358 @@ export class Nodes implements Lanes {
    * a start that `first` would refuse.
    */
   nowhere(): string | null {
-    return this.held.size === 0 ? WAITING_FOR_NODE : null
+    if (this.held.size === 0) return WAITING_FOR_NODE
+    const placed = this.placing({ project: '' })
+    return placed.device === null ? `waiting for room on a node — ${placed.why}` : null
+  }
+
+  /**
+   * The node environments are built on and boxes started on now: the one
+   * linked first, as a start's is (phase 1's single node; the router is phase
+   * 5's). Null where none is linked.
+   */
+  builder(): string | null {
+    return this.placing({ project: '' }).device
+  }
+
+  /**
+   * A project's environment built on `device` (`tade/1`'s `prepare`): waited
+   * for as long as the build may take, and a little more for the node to say
+   * how it ended. Throws, in the node's words, where it would not build.
+   */
+  async prepare(device: string, body: Prepare): Promise<NodeAnswer<'prepare'>> {
+    const node = await this.linkedNow(device)
+    return node.ask('prepare', body, body.ms + 60_000)
+  }
+
+  /** An environment gone from the node that built it: its snapshot and its checkout. */
+  async forgetEnvironment(device: string, environment: string): Promise<void> {
+    const node = await this.linkedNow(device)
+    await node.ask('forget-environment', { environment })
   }
 
   private first(): NodeSession {
     const [session] = this.held.values()
     if (!session) throw new Error(NO_NODE)
     return session
+  }
+
+  /**
+   * Every linked node as the router reads it: its last report, or — for one
+   * linked that has not reported yet, a node older than reports or one just
+   * welcomed — an empty node heard now, which is what phase 1's one node was.
+   */
+  private seenNow(): NodeSeen[] {
+    const now = this.clock()
+    return [...this.held.values()].map((session) => {
+      const member = this.fleet.of(session.device)
+      if (member) {
+        const seen = this.fleet.seen().find((one) => one.device === session.device)
+        if (seen) return seen
+      }
+      return {
+        device: session.device,
+        name: session.device,
+        heard: now,
+        provider: { name: 'unreported', boundary: 'none', billing: 'own-hardware' },
+        labels: [],
+        boxes: 0,
+        maxBoxes: Number.MAX_SAFE_INTEGER,
+        load: 0,
+        cpus: 1,
+        memoryFree: Number.MAX_SAFE_INTEGER,
+        diskFree: Number.MAX_SAFE_INTEGER,
+        environments: [],
+        mirrors: [],
+        projects: [],
+        draining: false,
+      }
+    })
+  }
+
+  /** Where a box wanting `want` goes now, by the router, over the linked nodes. */
+  private placing(want: Want): Placed {
+    const now = this.clock()
+    const limit = this.burstLimit?.()
+    // What hosted nodes spent this month, from the ledger as it was last folded.
+    const hosted = new Set(
+      this.fleet
+        .all()
+        .filter((member) => member.report.provider.billing !== 'own-hardware')
+        .map((member) => member.name),
+    )
+    const spent = this.ledgerOf.spentOn(hosted, now)
+    const burst = limit
+      ? {
+          allowed: limit.allowed,
+          // A figure some of whose calls nothing could price cannot say what is left.
+          leftUsd: spent.unpriced > 0 ? null : limit.monthUsd - spent.usd,
+        }
+      : undefined
+    return place({ ...want, ...(burst ? { burst } : {}) }, this.seenNow(), now)
+  }
+
+  /**
+   * Where `boxes.burst` is read from at each placing: the owner's Tade's
+   * config as it reads now. Until something says, no hosted node takes a box.
+   */
+  burstFrom(limit: () => { allowed: boolean; monthUsd: number }): () => void {
+    this.burstLimit = limit
+    return () => {
+      if (this.burstLimit === limit) this.burstLimit = null
+    }
+  }
+
+  /** The node a task's box goes on, by the router, or a refusal saying why none can take it. */
+  private chosen(agent: AgentStart): { node: NodeSession; why: string } {
+    if (this.held.size === 0) throw new Error(NO_NODE)
+    const placed = this.placing({
+      project: agent.task.split('/')[0] ?? '',
+      ...(agent.environment ? { environment: agent.environment } : {}),
+      ...(agent.repo ? { repo: agent.repo.from } : {}),
+    })
+    const node = placed.device === null ? undefined : this.held.get(placed.device)
+    if (!node) throw new NodeRefused(placed.why)
+    return { node, why: placed.why }
+  }
+
+  // --- several nodes (design §11) ---
+
+  /**
+   * A node's report, heard: kept as its last (`Fleet`), and answered with
+   * what every other node spent (`ledger`), so its proxy's budget holds a
+   * person's day and the month across nodes. Only a node linked now is heard.
+   */
+  async reported(device: string, name: string, report: NodeReport): Promise<void> {
+    const node = this.held.get(device)
+    if (!node) return
+    await this.fleet.heard(device, name, report)
+    if (!this.opts.usage) return
+    try {
+      this.ledgerOf.take(await this.opts.usage(this.ledgerOf.cursor), this.clock())
+      await node.ask('ledger', this.ledgerOf.elsewhere(name, this.clock()), WHERE_MS)
+    } catch (cause) {
+      // A node older than `ledger` folds its own journal, as one node always did.
+      if (!(cause instanceof NodeRefused))
+        await this.append({
+          type: 'warning',
+          actor: 'system',
+          detail: {
+            message: `${name} could not be told what the other nodes spent, so its budget counts its own alone for now: ${(cause as Error).message}`,
+          },
+        })
+    }
+  }
+
+  /** What every other node spent, as `name` is handed it now (`ledger`): for tests and `tade server nodes`. */
+  async spentBesides(name: string): Promise<ReturnType<Ledger['elsewhere']>> {
+    if (this.opts.usage)
+      this.ledgerOf.take(await this.opts.usage(this.ledgerOf.cursor), this.clock())
+    return this.ledgerOf.elsewhere(name, this.clock())
+  }
+
+  /** A node drained — no new box goes on it, its boxes work on — or taken back into use, by its name. */
+  async drain(name: string, draining: boolean): Promise<void> {
+    const member = this.fleet.named(name)
+    const node = member ? this.held.get(member.device) : this.held.get(name)
+    if (!node) throw new Error(`no node called ${name} is linked to this server now`)
+    await node.ask('drain', { draining })
+    // Heard at once rather than at its next report, so nothing is placed on it meanwhile.
+    if (member) await this.fleet.heard(member.device, member.name, { ...member.report, draining })
+  }
+
+  /** Every node this server has heard from, as `tade server nodes` lists them. */
+  nodes(): {
+    name: string
+    device: string
+    linked: boolean
+    heardMs: number
+    lost: boolean
+    draining: boolean
+    boxes: number
+    working: number
+    maxBoxes: number
+    provider: string
+    version: string
+  }[] {
+    const now = this.clock()
+    return this.fleet.all().map((member) => ({
+      name: member.name,
+      device: member.device,
+      linked: this.held.has(member.device),
+      heardMs: now - member.heard,
+      lost: member.lostAt !== null,
+      draining: member.report.draining,
+      boxes: member.report.boxes.length,
+      working: member.report.boxes.filter((box) => box.working).length,
+      maxBoxes: member.report.maxBoxes,
+      provider: member.report.provider.name,
+      version: member.report.version,
+    }))
+  }
+
+  /**
+   * The nodes silent past `LOST_MS` found and written lost (`node_lost`), and
+   * each task whose box one held started again on another node (`recover`).
+   * Answers the tasks started again. Looked at every `LOOK_LOST_MS`.
+   */
+  async sweepLost(): Promise<string[]> {
+    const moved: string[] = []
+    for (const member of await this.fleet.sweep()) {
+      for (const box of member.report.boxes) {
+        if (await this.recover(box.task, member)) moved.push(box.task)
+      }
+    }
+    return moved
+  }
+
+  /**
+   * A task whose node was lost, started again on another (design §11): from
+   * its branch as it was last brought back — after every turn its agent ended
+   * — with what it was first told and a word on what happened, because its
+   * conversation was in the box and did not come with it. Only a task this
+   * server started in its life: one it knows nothing of is said, in words,
+   * and waits for a person to start it again.
+   */
+  private async recover(task: string, lost: Member): Promise<boolean> {
+    const kept = this.startsKept.get(task)
+    const lane = agentLane(task)
+    // Its agent's last word was the lost node's: it has ended, as far as anybody here can say.
+    const told = this.lanesTold.get(lane)
+    if (told?.device === lost.device) this.told(lost.device, lane, null)
+    if (!kept) {
+      await this.append({
+        type: 'warning',
+        task,
+        actor: 'system',
+        detail: {
+          message: `${task}'s box was on ${lost.name}, which is lost, and this server did not start it in this run, so it is not started again by itself: start it again, and it carries on from its branch as last brought back`,
+        },
+      })
+      return false
+    }
+    this.movedFrom.set(task, lost.device)
+    const again: AgentStart = {
+      ...kept,
+      prompt: [
+        `The node your box was on, ${lost.name}, went silent and was taken as lost. This is a new box on another node.`,
+        'Your branch is here as it was last brought back, after the last turn you ended; anything you did after that, and anything you had not committed, is gone with that box, and so is your conversation.',
+        'Look at what your branch has, then carry on with what you were asked:',
+        '',
+        kept.prompt ?? '(you were not given an opening instruction)',
+      ].join('\n'),
+    }
+    try {
+      await this.start(again, lost.device)
+      return true
+    } catch (cause) {
+      this.movedFrom.delete(task)
+      await this.append({
+        type: 'warning',
+        task,
+        actor: 'system',
+        detail: {
+          message: `${task}'s box was on ${lost.name}, which is lost, and it could not be started again elsewhere: ${(cause as Error).message}`,
+        },
+      })
+      return false
+    }
+  }
+
+  /**
+   * A lost node back: each box it holds whose task was started again on
+   * another node meanwhile is stopped there, so one task never has two
+   * agents. Its checkout's uncommitted work is set aside by the node, as any
+   * box's is when it is stopped, and that is said.
+   */
+  private async putRight(member: Member): Promise<void> {
+    const node = this.held.get(member.device)
+    if (!node) return
+    for (const box of member.report.boxes) {
+      if (this.movedFrom.get(box.task) !== member.device) continue
+      await node.ask('stop', { box: box.box })
+      this.movedFrom.delete(box.task)
+      await this.append({
+        type: 'box_stopped',
+        task: box.task,
+        actor: 'system',
+        detail: {
+          node: member.name,
+          box: box.box,
+          why: 'its node came back after its task was started again on another',
+        },
+      })
+    }
+  }
+
+  /** Whether a node is on another machine than this server's, so a path of the server's is not one it can read. */
+  private remote(device: string): boolean {
+    return elsewhereThan(this.machine, this.fleet.of(device)?.report.machine)
+  }
+
+  /**
+   * The project's repository handed a node on another machine before a box
+   * there is checked out from it (`tade/1`'s `mirror` and `seed`): a bundle of
+   * every branch the node's mirror lacks, a piece at a time. Nothing where it
+   * lacks nothing.
+   */
+  private async seed(node: NodeSession, from: string): Promise<void> {
+    const { tips } = await node.ask('mirror', { from })
+    const heads = (await tipsOf(from, 'refs/heads/')).length
+    if (heads === 0) throw new Error(`${from} has no branch to hand ${node.device}`)
+    const file = join(tmpdir(), `tade-seed-${randomBytes(8).toString('hex')}.bundle`)
+    try {
+      const made = await makeBundle(from, ['--branches'], tips, file)
+      if (!made.file) return
+      for (let offset = 0; offset < made.size; ) {
+        const base64 = await pieceOf(made.file, offset)
+        const said = await node.ask(
+          'seed',
+          { from, sha: made.sha256, total: made.size, offset, base64 },
+          CLONE_MS,
+        )
+        offset = said.have
+        if (said.done) break
+      }
+    } finally {
+      await rm(file, { force: true })
+    }
+  }
+
+  /**
+   * A task's branch carried back from the box that holds it, on a node on
+   * another machine — whose checkout this server cannot read — as a bundle of
+   * the commits `have` lacks, a piece at a time, into `file`. Null where there
+   * is nothing new, or no node holds its box.
+   */
+  async carryBack(
+    task: string,
+    branch: string,
+    have: readonly string[],
+    file: string,
+  ): Promise<string | null> {
+    const found = await this.holdingBox(task)
+    if (!found) return null
+    const box = found.held.box
+    const first = await found.node.ask('bundle', { box, branch, have: [...have], offset: 0 })
+    if (first.size === 0) return null
+    let piece: typeof first | null = first
+    return receive({ size: first.size, sha256: first.sha }, file, async (offset) => {
+      const now: typeof first =
+        piece && piece.offset === offset
+          ? piece
+          : await found.node.ask('bundle', { box, branch, have: [...have], offset })
+      piece = null
+      if (now.sha !== first.sha)
+        throw new Error(`${task}'s branch changed while it was carried back`)
+      return now.base64
+    })
+  }
+
+  /** Whether the box holding a task is on a node this server cannot read the checkout of. */
+  async elsewhere(task: string): Promise<boolean> {
+    const found = await this.holdingBox(task)
+    return found ? this.remote(found.node.device) : false
   }
 
   /**
@@ -417,9 +826,14 @@ export class Nodes implements Lanes {
    * the way the queue's tries did before it held its work on `nowhere`
    * (TADE-16).
    */
-  async start(agent: AgentStart): Promise<{ node: string; box: string; lane: string }> {
+  async start(
+    agent: AgentStart,
+    /** The device of a lost node it is being started again from: never placed there again. */
+    movedFrom?: string,
+  ): Promise<{ node: string; box: string; lane: string }> {
     // Refused here, before anything is timed; which node is asked is `starting`'s, after any wait.
     this.first()
+    if (!movedFrom) this.startsKept.set(agent.task, agent)
     // Timed as a box made and a harness launched in it: names from a closed
     // set only — never the task, whose id is made from somebody's title.
     const span = this.report.doing({
@@ -432,7 +846,7 @@ export class Nodes implements Lanes {
     // After the first, the second finds its agent working and takes it up.
     // How the first ended is its own caller's, who was told: here it is only waited for.
     const before = this.startsOf.get(agent.task) ?? Promise.resolve()
-    const mine = before.catch(() => {}).then(() => this.starting(agent, span))
+    const mine = before.catch(() => {}).then(() => this.starting(agent, span, movedFrom))
     this.startsOf.set(agent.task, mine)
     try {
       return await mine
@@ -450,15 +864,21 @@ export class Nodes implements Lanes {
   private async starting(
     agent: AgentStart,
     span: Span,
+    movedFrom?: string,
   ): Promise<{ node: string; box: string; lane: string }> {
     const box = boxFor(agent.task)
     // Its box where a node holds it already — a server that restarted starts
     // again what it knew was running, and its node found that box — so it is
     // started there, where its work is, and never beside it on another node.
-    const there = await this.holdingBox(agent.task)
+    // A lost node's is not asked: it cannot answer, and its box is put right if it comes back.
+    const there = await this.holdingBox(agent.task, movedFrom)
     const still = there ? await this.stillWorking(there, agent) : null
     if (still) return still
-    const node = there?.node ?? this.first()
+    const placed = there ? { node: there.node, why: 'it holds its box' } : this.chosen(agent)
+    const node = placed.node
+    // A node on another machine is handed the repository first: the server's path is not on its disk.
+    if (agent.repo?.from.startsWith('/') && this.remote(node.device))
+      await this.seed(node, agent.repo.from)
     const start: BoxStart = {
       box,
       task: agent.task,
@@ -470,6 +890,9 @@ export class Nodes implements Lanes {
       // Only where there is one, so a node older than the field is asked nothing it would refuse.
       ...(agent.allow?.length ? { allow: [...agent.allow] } : {}),
       ...(agent.repo ? { repo: agent.repo } : {}),
+      ...(agent.budgetUsd !== undefined ? { budgetUsd: agent.budgetUsd } : {}),
+      ...(agent.capMinutes !== undefined ? { capMinutes: agent.capMinutes } : {}),
+      ...(agent.environment ? { environment: agent.environment } : {}),
     }
     // A clone of a repository takes as long as its history.
     const ms = agent.repo ? CLONE_MS : undefined
@@ -478,7 +901,9 @@ export class Nodes implements Lanes {
     const made = await node.ask('start', { ...start, ...(trace ? { trace } : {}) }, ms)
     try {
       // What would not fit a launch is said, and its box is stopped below.
-      const extras = agent.told ? packExtras(await agent.told(made.workdir ?? null)) : null
+      const extras = agent.told
+        ? await fitExtras(node, await agent.told(made.workdir ?? null))
+        : null
       const { lane } = await this.launching(node.device, span, {
         box,
         lane: agentLane(agent.task),
@@ -493,7 +918,20 @@ export class Nodes implements Lanes {
         task: agent.task,
         actor: 'system',
         ...(agent.person ? { for: agent.person } : {}),
-        detail: { node: node.device, box, lane, harness: agent.harness, route: agent.route },
+        detail: {
+          node: node.device,
+          box,
+          lane,
+          harness: agent.harness,
+          route: agent.route,
+          // Why it went where it did (`place`), and where from if its node was lost.
+          placed: placed.why,
+          ...(movedFrom ? { movedFrom: this.fleet.of(movedFrom)?.name ?? movedFrom } : {}),
+          // Whether it was made from its project's environment, or plain where the node had none to use.
+          ...(agent.environment
+            ? { environment: agent.environment, from: made.from ?? 'plain' }
+            : {}),
+        },
       })
       return { node: node.device, box, lane }
     } catch (cause) {
@@ -570,7 +1008,7 @@ export class Nodes implements Lanes {
     if (still) return still
     const { node, held } = found
     await this.allowing(node, held.box, agent.allow)
-    const extras = agent.told ? packExtras(await agent.told(held.workdir ?? null)) : null
+    const extras = agent.told ? await fitExtras(node, await agent.told(held.workdir ?? null)) : null
     const box = held.box
     const { lane } = await this.launching(node.device, span, {
       box,
@@ -755,9 +1193,14 @@ export class Nodes implements Lanes {
   }
 
   /** The node holding a task's box and the box as it says, or null where none does. */
-  private async holdingBox(task: string): Promise<{ node: NodeSession; held: BoxHeld } | null> {
+  private async holdingBox(
+    task: string,
+    besides?: string,
+  ): Promise<{ node: NodeSession; held: BoxHeld } | null> {
     const box = boxFor(task)
     for (const node of this.held.values()) {
+      // A node lost, or one a task was moved from, is not where it is now.
+      if (node.device === besides || this.fleet.of(node.device)?.lostAt != null) continue
       const { boxes } = await node.ask('boxes', {}, WHERE_MS)
       const held = boxes.find((one) => one.box === box)
       if (held) return { node, held }

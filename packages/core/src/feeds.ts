@@ -89,6 +89,9 @@ export const FEED_TYPES: readonly EventType[] = [
   'box_started',
   'box_reopened',
   'box_stopped',
+  'box_paused',
+  'box_resumed',
+  'environment_built',
   'plan_said',
   'check_ran',
   'commit_seen',
@@ -123,6 +126,9 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   message_unsent: 'words for an agent of this machine, which its own window keeps or lost',
   output: 'a sample of a lane’s bytes, which compaction drops',
   input: 'a sample of what was typed, which compaction drops',
+  node_lost: 'written by the master about its nodes, whose own journal is where it already is',
+  node_back: 'written by the master about its nodes, whose own journal is where it already is',
+  node_drained: 'written by the master about its nodes, whose own journal is where it already is',
   reflected: 'trace: that this machine looked back over a task, which no other machine asks',
   tool_call: 'one per tool an agent calls: the volume of a lane, not its record',
   watch_checked: 'a look on a clock that found nothing; what one found is `watch_found`',
@@ -138,6 +144,12 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   home_migrated:
     'a local Tade’s home brought into this server, which only this server’s journal says',
   web_refused: 'a stranger at this machine’s door',
+  blueprint_proposed:
+    'written by the server that keeps the blueprints, whose journal is the one its desk reads',
+  blueprint_applied:
+    'a person’s act on the server that keeps the blueprints, said in its own journal',
+  blueprint_dismissed:
+    'a person’s act on the server that keeps the blueprints, said in its own journal',
   web_proved: 'the person proving it is them at this machine’s door, every few hours',
   web_pushed: 'a notification this machine sent, which the person has already seen',
   remote_linked:
