@@ -273,6 +273,35 @@ describe('a linked server, as a machine', () => {
     expect(mark(fresh)?.mark).toBe('working')
   })
 
+  it('says what a boxed agent runs on: the harness its box was started with, and the model its newest call went to', () => {
+    const agent = (lines: ServerLine[]) => serverMachine(held(lines)).projects[0]?.agents[0]
+    const created = ipax(1, '2026-12-12T07:00:00.000Z', 'task_created', knowledge)
+    // Nothing said yet is not said, never a harness or a model guessed.
+    expect(agent([created])?.runsOn).toBeUndefined()
+    const started = ipax(2, '2026-12-12T07:00:01.000Z', 'box_started', knowledge, {
+      ...box,
+      harness: 'claude-code',
+      route: 'anthropic',
+    })
+    expect(agent([created, started])?.runsOn).toEqual({ harness: 'claude-code', model: null })
+    const called = (seq: number, model: string) =>
+      ipax(seq, '2026-12-12T07:01:00.000Z', 'usage', knowledge, {
+        model,
+        harness: 'claude-code',
+        provider: 'anthropic',
+      })
+    const lines = [created, started, called(3, 'claude-opus-5-5'), called(4, 'claude-sonnet-5-5')]
+    expect(agent(lines)?.runsOn).toEqual({ harness: 'claude-code', model: 'claude-sonnet-5-5' })
+    // A line about something else, or one naming nothing, leaves them as they were.
+    const quiet = [...lines, ipax(5, '2026-12-12T07:02:00.000Z', 'usage', knowledge, {})]
+    expect(agent(quiet)?.runsOn).toEqual({ harness: 'claude-code', model: 'claude-sonnet-5-5' })
+    // What a server wrote is text, never escapes.
+    const odd = ipax(6, '2026-12-12T07:03:00.000Z', 'run_model', knowledge, {
+      model: 'op\u001b[31mus',
+    })
+    expect(agent([...lines, odd])?.runsOn?.model).not.toContain('\u001b')
+  })
+
   it('ends a refusal by a model call that went through, drawing its agent running again', () => {
     const lines = [
       ipax(1, '2026-12-12T07:00:00.000Z', 'box_started', knowledge, box),

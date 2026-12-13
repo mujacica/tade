@@ -343,6 +343,14 @@ const REASON_OF: Readonly<Record<AgentMark, string>> = {
 /** Why a boxed agent is drawn working: its box is up, which is not the same as being on a turn. */
 const BOXED_THERE = 'running in a box there, as the server last said'
 
+/**
+ * The lines that say what an agent runs on, as its own header would: the
+ * harness its box or run was started with (`box_started`, `run_started`), and
+ * the model a call went to or a run opened on (`usage`, `run_model`). The
+ * newest that says each is what it runs on.
+ */
+const RUNS_ON: ReadonlySet<string> = new Set(['box_started', 'run_started', 'run_model', 'usage'])
+
 /** What ends a credential refusal without saying anything else of its agent: a call that went through. */
 const WENT_THROUGH: ReadonlySet<string> = new Set(['usage', 'egress_mended'])
 
@@ -356,6 +364,9 @@ export interface TaskSeen {
   title: string | null
   movedAt: number | null
   rev: string | null
+  /** Its harness and model, as the newest line to say each did (`RUNS_ON`); null where none has. */
+  harness: string | null
+  model: string | null
 }
 
 const FOLDED = new WeakMap<ServerHeld, Machine>()
@@ -403,6 +414,9 @@ export function serverMachine(held: ServerHeld): Machine {
       movedAt: task.movedAt,
       rev,
       parked: waiting?.parked ?? false,
+      ...(task.harness === null && task.model === null
+        ? {}
+        : { runsOn: { harness: task.harness, model: task.model } }),
       can: rev === null ? [] : TASK_VERBS,
       cannot: [
         ...(rev === null ? TASK_VERBS.map((verb) => ({ verb, why: NOT_SAID_THERE })) : []),
@@ -487,6 +501,8 @@ export function foldLines(into: ServerFold, lines: Iterable<ServerLine>): Server
       title: null,
       movedAt: null,
       rev: null,
+      harness: null,
+      model: null,
     }
     const title = typeof line.detail.title === 'string' ? text(line.detail.title, SAID_MOST) : ''
     tasks.set(line.task, {
@@ -495,6 +511,8 @@ export function foldLines(into: ServerFold, lines: Iterable<ServerLine>): Server
       title: title === '' ? seen.title : title,
       movedAt: Number.isFinite(at) ? at : seen.movedAt,
       rev: line.now === undefined ? seen.rev : revOf(line.now.task),
+      harness: RUNS_ON.has(line.type) ? (named(line.detail.harness) ?? seen.harness) : seen.harness,
+      model: RUNS_ON.has(line.type) ? (named(line.detail.model) ?? seen.model) : seen.model,
     })
     if (line.now !== undefined) projectRevs.set(projectOf(line.task), revOf(line.now.project))
   }
@@ -744,6 +762,13 @@ function screenRows(said: NonNullable<ServerLine['message']>): string[] {
 }
 
 /** A revision a server sent, as one a verb may echo: none where it is not one. */
+/** A harness or model a line named, as text: null where it named none. */
+function named(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const said = text(value, NAME_MOST)
+  return said === '' ? null : said
+}
+
 function revOf(rev: unknown): string | null {
   return typeof rev === 'string' && rev !== '' && rev.length <= 64 ? rev : null
 }

@@ -10,7 +10,7 @@ import {
   withProjects,
   withTasks,
 } from '../src/model.ts'
-import { hereTarget } from '../src/side.ts'
+import { hereTarget, seenThere } from '../src/side.ts'
 import { COLOUR } from '../src/skin.ts'
 import { type Drawn, draw } from '../src/view.ts'
 import { agentScreen, frame, NOW } from './screens/scenarios/fixtures.ts'
@@ -22,9 +22,10 @@ import { agentScreen, frame, NOW } from './screens/scenarios/fixtures.ts'
 // that machine (`hereTarget`).
 //
 // Both are handed the same facts: what the server says of its agents over
-// `tade/1`, and of the rest — its route, its checkout, its notes — what a
-// window here says when it has not looked. So any row that differs is a
-// remote-only drawing, which there must never be (`side.ts`).
+// `tade/1` — what they run on too, where its lines said — and of the rest —
+// its checkout, its notes — what a window here says when it has not looked.
+// So any row that differs is a remote-only drawing, which there must never be
+// (`side.ts`).
 
 const MACHINE = 'vps'
 /** The terminal here that is the agent there (`Place.lane`). */
@@ -111,13 +112,15 @@ function drawnHere(task: string, over: Partial<Frame> = {}): Drawn {
 }
 
 /** The window standing in that project on the server, the same agent in front. */
-function drawnThere(task: string, lane: string | undefined, over: Partial<Frame> = {}): Drawn {
+function drawnThere(
+  task: string,
+  lane: string | undefined,
+  over: Partial<Frame> = {},
+  at: Machine = server,
+): Drawn {
   const place = { machine: MACHINE, project: 'tade', agent: task, ...(lane ? { lane } : {}) }
   const state = goElsewhere(withProjects(initialState(), []), place)
-  return draw(
-    state,
-    frame({ ...UNSAID, ...over, machines: { here: 'this Mac', remotes: [server] } }),
-  )
+  return draw(state, frame({ ...UNSAID, ...over, machines: { here: 'this Mac', remotes: [at] } }))
 }
 
 /**
@@ -153,6 +156,38 @@ describe('an agent on a linked server, drawn frame against frame with the same a
       expect(controls(remote, laneOf(here.task, TERMINAL))).toEqual(controls(local))
     })
   }
+
+  it('draws what it runs on in its header as the same agent here draws its own', () => {
+    const task = 'tade/door'
+    const runsOn = { harness: 'claude-code', model: 'claude-opus-5-5' }
+    const said: Machine = {
+      ...server,
+      projects: server.projects.map((project) => ({
+        ...project,
+        agents: project.agents.map((agent) => (agent.id === task ? { ...agent, runsOn } : agent)),
+      })),
+    }
+    const local = drawnHere(task, {
+      route: { harness: runsOn.harness, model: null, provider: null },
+      vitals: { model: runsOn.model, contextPercent: null },
+    })
+    const remote = drawnThere(task, TERMINAL, {}, said)
+    // Its header names the model, where one that said nothing names its
+    // default; the harness is shed for room at this width, here as there.
+    const plain = (drawn: Drawn) =>
+      drawn.rows
+        .join('\n')
+        .split('\u001b')
+        .map((part) => part.replace(/^\[[0-9;]*m/, ''))
+        .join('')
+    expect(plain(remote)).toContain('claude-opus-5-5 ▾')
+    const place = { machine: MACHINE, project: 'tade', agent: task, lane: TERMINAL }
+    const standing = goElsewhere(withProjects(initialState(), []), place)
+    const seen = seenThere(standing, frame({ machines: { here: 'this Mac', remotes: [said] } }))
+    expect(seen?.frame.route?.harness).toBe('claude-code')
+    expect(remote.rows.slice(1)).toEqual(local.rows.slice(1))
+    expect(controls(remote, laneOf(task, TERMINAL))).toEqual(controls(local))
+  })
 
   it('draws its screen read over the link where its lane is, before a terminal here is it', () => {
     const task = 'tade/door'
