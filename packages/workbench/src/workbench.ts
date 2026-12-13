@@ -159,6 +159,7 @@ import { continueRun as continueAgent } from './sleep.ts'
 import { takeTitle, taskSaid, titleForWork } from './task-said.ts'
 import {
   aloneOn,
+  beginBoxedFrom,
   beginFrom,
   createTask,
   guardName,
@@ -1451,6 +1452,12 @@ export class Workbench {
     }
     const { start } = file
     const told = await this.hasConversation(req.task, req.worktree)
+    // In a box, work in the project's checkout is on a branch of its own all
+    // the same, cut where `beginBoxedFrom` says — never coming back, whose
+    // branch already has its work.
+    if (this.boxed && file.workspace === 'checkout' && !told) {
+      await this.beginInBox(req.task, start.after)
+    }
     // A start a person asked for goes past `max_parallel`, as the queue let it
     // (`readyToStart`); one the queue made by its own rule never does.
     const changed = await this.log.read({ types: ['queue_changed'], task: req.task })
@@ -1477,6 +1484,27 @@ export class Workbench {
       },
     })
     return lane
+  }
+
+  /**
+   * A boxed task's branch at what it waited on in its own project
+   * (`beginBoxedFrom`): each of those boxes' work brought back first, so a
+   * finish said a moment ago is not begun from without its last turn, and
+   * work that finishes by merging left out, since the base has it.
+   */
+  private async beginInBox(task: string, after: readonly { task: string }[]): Promise<void> {
+    const project = task.split('/')[0] ?? ''
+    const root = this.config.projects[project]?.root
+    if (!root) return
+    const branchOf = (id: string) => `${TASK_BRANCH_PREFIX}${id.slice(id.indexOf('/') + 1)}`
+    const refs: string[] = []
+    for (const dep of after) {
+      if (!dep.task.startsWith(`${project}/`)) continue
+      if ((await readTaskFile(this.home, dep.task))?.done === 'merged') continue
+      await this.bringBack(dep.task)
+      refs.push(branchOf(dep.task))
+    }
+    await beginBoxedFrom(this.home, expandHome(root), task, branchOf(task), refs)
   }
 
   // --- schedules
