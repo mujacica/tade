@@ -64,6 +64,11 @@ export const Blueprint = z.strictObject({
       cpus: z.number().positive().max(256).optional(),
       /** Memory, in gibibytes. */
       memory: z.number().positive().max(1024).optional(),
+      /**
+       * How long a build may take, in minutes: `BUILD_MINUTES` unless said, and
+       * at most four hours, the longest a node runs one line (`RUN_MOST_MS`).
+       */
+      minutes: z.int().positive().max(240).optional(),
     })
     .optional(),
 })
@@ -143,10 +148,18 @@ export function rebuildDue(blueprint: Blueprint, built: string, now: number): bo
   return !Number.isFinite(at) || now - at >= REBUILD_AFTER_MS
 }
 
+/** How long a build may take, in minutes, where its blueprint does not say. */
+export const BUILD_MINUTES = 60
+
+/** How long a build of this blueprint may take, in milliseconds (`Prepare.ms`). */
+export function buildMsOf(blueprint: Blueprint): number {
+  return (blueprint.limits?.minutes ?? BUILD_MINUTES) * 60_000
+}
+
 /** A blueprint's limits as a box's (`SandboxLimits`): memory in bytes. */
 export function limitsOf(blueprint: Blueprint): { cpus?: number; memoryBytes?: number } | null {
   const limits = blueprint.limits
-  if (!limits) return null
+  if (limits?.cpus === undefined && limits?.memory === undefined) return null
   return {
     ...(limits.cpus === undefined ? {} : { cpus: limits.cpus }),
     ...(limits.memory === undefined ? {} : { memoryBytes: Math.round(limits.memory * 1024 ** 3) }),

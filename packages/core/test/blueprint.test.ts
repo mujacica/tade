@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BUILD_MINUTES,
   blueprintYaml,
+  buildMsOf,
   environmentHash,
   limitsOf,
   parseBlueprint,
@@ -76,5 +78,14 @@ describe('a blueprint', () => {
       memoryBytes: 8 * 1024 ** 3,
     })
     expect(limitsOf(read('test: t\n'))).toBeNull()
+    expect(limitsOf(read('test: t\nlimits: { minutes: 90 }\n'))).toBeNull()
+  })
+
+  it('says how long a build may take: an hour unless said, at most four', () => {
+    expect(BUILD_MINUTES).toBe(60)
+    expect(buildMsOf(read('test: t\n'))).toBe(60 * 60_000)
+    expect(buildMsOf(read('test: t\nlimits: { minutes: 90 }\n'))).toBe(90 * 60_000)
+    expect(parseBlueprint('test: t\nlimits: { minutes: 241 }\n')).toMatchObject({ ok: false })
+    expect(parseBlueprint('test: t\nlimits: { minutes: 1.5 }\n')).toMatchObject({ ok: false })
   })
 })

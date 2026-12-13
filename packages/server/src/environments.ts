@@ -3,6 +3,7 @@ import {
   BLUEPRINT_FILE,
   type Blueprint,
   blueprintYaml,
+  buildMsOf,
   environmentHash,
   limitsOf,
   parseBlueprint,
@@ -71,9 +72,6 @@ export interface Built {
 /** The task a project's environment builds are filed under (`Prepare.task`). */
 export const environmentTask = (project: string) => `${project}/environment`
 
-/** How long a build may take, unless a test says. */
-export const BUILD_MS = 60 * 60_000
-
 /** How many environments that passed a project keeps on its node. */
 export const KEPT_BUILDS = 2
 
@@ -124,8 +122,6 @@ export interface EnvironmentsOptions {
     prepare(device: string, body: Prepare): Promise<NodeAnswer<'prepare'>>
     forgetEnvironment(device: string, environment: string): Promise<void>
   }
-  /** How long a build may take; `BUILD_MS` unless said. */
-  buildMs?: number
   now?: () => number
 }
 
@@ -271,7 +267,7 @@ export class Environments {
       test: blueprint.test,
       ...(blueprint.egress?.length ? { allow: blueprint.egress } : {}),
       ...(limits ? { limits } : {}),
-      ms: this.opts.buildMs ?? BUILD_MS,
+      ms: buildMsOf(blueprint),
     })
     if (answer.ok) await this.forgetOlder(project, device, environment)
     return answer
