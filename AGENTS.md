@@ -27,8 +27,8 @@ in its `.claude/skills/` recipe, or in a test. **Finishing work does not mean ap
 A green hook never stands in for a green `pnpm check`.
 
 **Run the suite on its own.** Its real git and PTY processes have short timeouts, so anything
-CPU-heavy beside it times them out in a way that reads like a regression. Never conclude the
-suite is broken from a run that shared the machine.
+CPU-heavy beside it times them out. Never conclude the
+suite is broken from a run sharing the machine.
 
 **A test never counts what the machine did in a fixed sleep**: pace by the thing being counted. The
 safe shapes are a rate with a ceiling and a "said once" over a wait (`wire/frame.probe.test.ts`).
@@ -109,10 +109,11 @@ attached to the decision it governs. Load the matching one rather than working f
   deletable. Raw lane output never goes in the journal — only sampled byte counts. Under
   subscriber backpressure, `trace` events drop first and `blocking` events never.
 - **Compaction drops samples, and only samples** (`SAMPLED_TYPES`) — by type, never by urgency, which
-  is about subscribers, and nothing droppable left is a `warning`, not a deleted record.
+  is about subscribers; nothing droppable left is a `warning`. Erasure (`erasure.ts`) only
+  blanks a person's words.
 - **Notes are the one thing Tade is told rather than derives**: verbatim in `<home>/memory.jsonl`,
   append-only, a bad line skipped. Never lowercase or reword one; a `summary` goes *beside* a note,
-  never out of it. One is retired, never deleted (`notesToRetire`); a server's, per
+  never out of it. One is retired, never deleted (`notesToRetire`) but by erasure; a server's, per
   user. `intent_spoken` too.
 - **The registry keeps a dead lane's spec so the work can be put back**, so it forgets only one whose
   task is gone (`forgettable`) — never a live one, never one marked `lost`.
@@ -272,7 +273,7 @@ attached to the decision it governs. Load the matching one rather than working f
 - **A tool fails by throwing.** Anything else reaches the model as an empty answer that looks like
   success.
 - **There is no server on a machine you did not make one**: a public name is the away view behind
-  Caddy and nothing else (`listeners.ts`). **Every paired device is yours** (`origin.ts`): no grants or
+  Caddy and nothing else (`listeners.ts`). **A paired device is its person's** (`origin.ts`): a role, no
   scopes; an act asks a trusted origin, a session not paired in the clear and a passkey off the door.
 - **No Tade links another**: local Tade reaches only a Tade Server, and only over `tade/1`
   (`tade server link`).

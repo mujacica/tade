@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   appSteps,
+  ENVIRONMENT_WORD,
   explain,
+  lineDiff,
   SCREENS,
   screenAfter,
   screenOf,
@@ -25,7 +27,7 @@ const FACTS: SetupFacts = {
   models: [],
   sentry: { dsn: false, token: false },
   jev: false,
-  hooks: { github: false, slack: false, linear: false, sentry: false },
+  hooks: { github: false, slack: false, linear: false, sentry: false, notion: false },
 }
 
 describe('the screens', () => {
@@ -204,5 +206,30 @@ describe('an app’s steps', () => {
     const sentry = appSteps(wizardOf({ ...FACTS, origin }).apps.find((one) => one.id === 'sentry')!)
     expect(sentry[0]?.copy).toBe(`${origin}/hooks/sentry`)
     expect(sentry[2]?.field?.name).toBe('hooks.sentry')
+  })
+})
+
+describe('a blueprint card', () => {
+  it('draws a proposal against the applied blueprint line by line, in order', () => {
+    const was = 'install:\n  - pnpm install\ntest: pnpm test\n'
+    const now =
+      'install:\n  - pnpm install --frozen-lockfile\ntest: pnpm test\nkeys:\n  - pnpm-lock.yaml\n'
+    expect(lineDiff(was, now)).toEqual([
+      { mark: ' ', line: 'install:' },
+      { mark: '-', line: '  - pnpm install' },
+      { mark: '+', line: '  - pnpm install --frozen-lockfile' },
+      { mark: ' ', line: 'test: pnpm test' },
+      { mark: '+', line: 'keys:' },
+      { mark: '+', line: '  - pnpm-lock.yaml' },
+    ])
+  })
+
+  it('draws every line added where nothing is applied yet', () => {
+    expect(lineDiff(null, 'test: make test\n')).toEqual([{ mark: '+', line: 'test: make test' }])
+  })
+
+  it('has a word for every state a project’s environment can be in', () => {
+    for (const state of ['none', 'proposed', 'unbuilt', 'building', 'failed', 'ready'] as const)
+      expect(ENVIRONMENT_WORD[state]).toMatch(/\w/)
   })
 })

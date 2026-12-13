@@ -80,6 +80,12 @@ export interface ApiDeps {
     text: string,
     from: { user: string; surface: string; key: string; device: string },
   ): Promise<{ seq: number; again: boolean } | string>
+  /**
+   * Why this user may not steer this task's agent now, in words; null where
+   * they may (`grants.ts`'s `steerRefusal`): read from `people.yaml` at the
+   * call, so a role taken down or a user taken off stops at once.
+   */
+  steerRefused(user: string, task: { id: string; for?: string | undefined }): string | null
   /** A task's file in the server's home; null where there is none. */
   taskFile(task: string): Promise<TaskFile | null>
   /** The task the work put in under this key by this device made, out of the journal; null for none. */
@@ -302,8 +308,10 @@ export class Api {
     if (typeof ask.text !== 'string' || ask.text.trim() === '')
       return fail(400, 'say what to tell its agent: text')
     if (ask.text.length > 20_000) return fail(400, 'text is at most 20,000 characters')
-    if ((await this.deps.taskFile(ask.task)) === null)
-      return fail(404, `there is no task ${ask.task} on the server`)
+    const file = await this.deps.taskFile(ask.task)
+    if (file === null) return fail(404, `there is no task ${ask.task} on the server`)
+    const refused = this.deps.steerRefused(asker.user, { id: ask.task, for: file.for })
+    if (refused !== null) return fail(403, refused)
     const said = await this.deps.say(`agent:${ask.task}` as ConversationId, ask.text, {
       user: asker.user,
       surface: API_SURFACE,

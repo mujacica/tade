@@ -2,7 +2,12 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { declarationProblems, neededPrograms } from '@tade/core/programs'
 import { afterAll, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { DEFAULT_PROVIDER, SANDBOX_PROVIDERS, sandboxesDeclared } from '../src/providers.ts'
+import {
+  canRunAgents,
+  DEFAULT_PROVIDER,
+  SANDBOX_PROVIDERS,
+  sandboxesDeclared,
+} from '../src/providers.ts'
 
 // What the sandbox providers run reaches the Programs list a person reads:
 // every registered provider is asked, and the one a linked node runs with is
@@ -46,5 +51,22 @@ describe('sandboxesDeclared', () => {
     expect(runsc).toMatchObject({ inUse: true, optional: false })
     expect(runsc?.needed.map((one) => one.what)).toEqual(['the gvisor sandbox'])
     expect(existsSync(`${home}/boxes`)).toBe(false)
+  })
+})
+
+describe('canRunAgents', () => {
+  it('runs agents only where a provider shows its boxes folders live, and says why not', () => {
+    const home = tmp('tade-node-agents-')
+    homes.push(home)
+    const open = (name: string) => {
+      const make = SANDBOX_PROVIDERS[name]
+      if (!make) throw new Error(`no provider ${name}`)
+      return make({ root: home })
+    }
+    expect(canRunAgents(open('gvisor'))).toBeNull()
+    expect(canRunAgents(open('none'))).toBeNull()
+    expect(canRunAgents(open('firecracker'))).toMatch(
+      /^firecracker cannot run an agent: .*no virtio-fs or 9p/,
+    )
   })
 })

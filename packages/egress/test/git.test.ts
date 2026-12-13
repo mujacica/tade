@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { judgePush, ownPrefix, readPush, refusedReport, ZERO } from '../src/git.ts'
+import { judgePush, ownBranch, readPush, refusedReport, ZERO } from '../src/git.ts'
 
 const A = 'a'.repeat(40)
 const B = 'b'.repeat(40)
@@ -36,41 +36,49 @@ describe('what a push asks for', () => {
     })
   })
 
-  it('allows the task’s own branches, force-pushed or not, and nothing else', () => {
+  it('allows the task’s own branch — the one its box is on — and what is under it, force-pushed or not, and nothing else', () => {
     const task = 'tade/x'
-    expect(ownPrefix(task)).toBe('refs/heads/tade/tade/x/')
+    const own = 'only refs/heads/tade/x and refs/heads/tade/x/* may be pushed'
+    expect(ownBranch(task)).toBe('refs/heads/tade/x')
     expect(
       judgePush(task, [
-        { old: ZERO, next: A, ref: 'refs/heads/tade/tade/x/work' },
-        { old: A, next: B, ref: 'refs/heads/tade/tade/x/work' },
+        { old: ZERO, next: A, ref: 'refs/heads/tade/x' },
+        { old: A, next: B, ref: 'refs/heads/tade/x' },
+        { old: ZERO, next: A, ref: 'refs/heads/tade/x/work' },
         { old: A, next: B, ref: 'refs/heads/main' },
-        { old: ZERO, next: A, ref: 'refs/heads/tade/tade/y/work' },
-        { old: ZERO, next: A, ref: 'refs/heads/tade/tade/xy/work' },
+        { old: ZERO, next: A, ref: 'refs/heads/tade/y' },
+        { old: ZERO, next: A, ref: 'refs/heads/tade/xy' },
+        { old: ZERO, next: A, ref: 'refs/heads/tade/tade/x/work' },
         { old: ZERO, next: A, ref: 'refs/tags/v1' },
-        { old: A, next: ZERO, ref: 'refs/heads/tade/tade/x/work' },
-        { old: ZERO, next: A, ref: 'refs/heads/tade/tade/x/' },
-        { old: ZERO, next: A, ref: 'refs/heads/tade/tade/x/../../main' },
+        { old: A, next: ZERO, ref: 'refs/heads/tade/x' },
+        { old: ZERO, next: A, ref: 'refs/heads/tade/x/' },
+        { old: ZERO, next: A, ref: 'refs/heads/tade/x/../../main' },
       ]).map((v) => v.why),
     ).toEqual([
       null,
       null,
-      'only refs/heads/tade/tade/x/* may be pushed',
-      'only refs/heads/tade/tade/x/* may be pushed',
-      'only refs/heads/tade/tade/x/* may be pushed',
-      'only refs/heads/tade/tade/x/* may be pushed',
+      null,
+      own,
+      own,
+      own,
+      own,
+      own,
       'deleting a branch is not allowed',
-      'only refs/heads/tade/tade/x/* may be pushed',
-      'only refs/heads/tade/tade/x/* may be pushed',
+      own,
+      own,
     ])
   })
 
   it('reports a refusal as git prints it, in the side band when asked for one', () => {
     const verdicts = [
-      { ref: 'refs/heads/main', why: 'only refs/heads/tade/tade/x/* may be pushed' },
+      {
+        ref: 'refs/heads/main',
+        why: 'only refs/heads/tade/x and refs/heads/tade/x/* may be pushed',
+      },
     ]
     const plain = Buffer.from(refusedReport(['report-status'], verdicts)).toString()
     expect(plain).toBe(
-      `${pkt('unpack ok\n')}${pkt('ng refs/heads/main only refs/heads/tade/tade/x/* may be pushed\n')}0000`,
+      `${pkt('unpack ok\n')}${pkt('ng refs/heads/main only refs/heads/tade/x and refs/heads/tade/x/* may be pushed\n')}0000`,
     )
     const banded = Buffer.from(refusedReport(['side-band-64k'], verdicts)).toString('latin1')
     expect(banded).toContain('\x02tade egress: this push was refused before it reached the forge')

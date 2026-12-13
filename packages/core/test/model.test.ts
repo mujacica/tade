@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { saidBy, taskOrigin } from '../src/model.ts'
+import { saidBy, TaskFile, taskBudgetUsd, taskOrigin } from '../src/model.ts'
 
 describe('who asked for a task', () => {
   it('reads back what it was written as', () => {
@@ -14,5 +14,18 @@ describe('who asked for a task', () => {
     expect(taskOrigin(undefined)).toEqual({ kind: 'you', name: 'you' })
     expect(taskOrigin('extension:')).toEqual({ kind: 'you', name: 'you' })
     expect(taskOrigin('someone')).toEqual({ kind: 'you', name: 'you' })
+  })
+})
+
+describe('what a task may spend', () => {
+  it('is its kind’s unless its file says: a change $10, research and an investigation $1.50, an answer $0.10', () => {
+    expect(taskBudgetUsd({})).toBe(10)
+    expect(taskBudgetUsd({ kind: 'research' })).toBe(1.5)
+    expect(taskBudgetUsd({ kind: 'investigate' })).toBe(1.5)
+    expect(taskBudgetUsd({ kind: 'answer' })).toBe(0.1)
+    expect(taskBudgetUsd({ kind: 'research', budget: 4 })).toBe(4)
+    const file = { project: 'p', intent_spoken: 'look', created: '2026-12-13T10:00:00Z' }
+    expect(TaskFile.safeParse({ ...file, budget: 0 }).success).toBe(false)
+    expect(TaskFile.parse({ ...file, budget: 2.5 }).budget).toBe(2.5)
   })
 })

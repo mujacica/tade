@@ -229,3 +229,40 @@ describe('a harness that cannot be narrowed', () => {
     })
   })
 })
+
+describe('a turn of a user on a team’s Tade Server', () => {
+  const as = (role?: 'admin' | 'member' | 'viewer'): Arm => ({
+    how: 'owner',
+    device: 'a1b2c3d4e5f60718',
+    theirs: true,
+    ...(role ? { role } : {}),
+  })
+
+  it('reaches what the keyboard does for the owner and an admin', () => {
+    for (const arm of [as(), as('admin')]) {
+      expect(allowMethod('config/change', arm)).toEqual({ ok: true })
+      expect(allowMethod('task/create', arm)).toEqual({ ok: true })
+      expect(allowTool('tade_setting_change', arm)).toEqual({ ok: true })
+    }
+  })
+
+  it('lets a member start and steer work, and refuses what is everybody’s', () => {
+    expect(allowMethod('task/create', as('member'))).toEqual({ ok: true })
+    expect(allowMethod('worker/steer', as('member'))).toEqual({ ok: true })
+    expect(allowTool('tade_task_create', as('member'))).toEqual({ ok: true })
+    for (const method of ['config/change', 'project/configure', 'watch/change', 'worker/account']) {
+      const refused = allowMethod(method, as('member'))
+      expect(refused.ok).toBe(false)
+      expect(refused.ok ? '' : refused.said).toMatch(/an admin’s/)
+    }
+    expect(allowTool('tade_setting_change', as('member')).ok).toBe(false)
+  })
+
+  it('lets a viewer read and nothing else', () => {
+    expect(allowMethod('status/read', as('viewer'))).toEqual({ ok: true })
+    expect(allowTool('tade_status', as('viewer'))).toEqual({ ok: true })
+    const refused = allowMethod('task/create', as('viewer'))
+    expect(refused.ok ? '' : refused.said).toMatch(/a viewer on this Tade Server only reads/)
+    expect(allowTool('tade_task_create', as('viewer')).ok).toBe(false)
+  })
+})

@@ -43,10 +43,10 @@ const CALL = `fetch(process.env.ANTHROPIC_BASE_URL+'/v1/messages',{method:'POST'
 
 describe('the provider registry', () => {
   it('names every provider, and says which there are for a name it has not', () => {
-    expect(Object.keys(SANDBOX_PROVIDERS).sort()).toEqual(['gvisor', 'none'])
+    expect(Object.keys(SANDBOX_PROVIDERS).sort()).toEqual(['firecracker', 'gvisor', 'none'])
     expect(openProvider('none', { root: join(dir, 'x') }).name).toBe('none')
     expect(() => openProvider('docker', { root: dir })).toThrow(
-      'there is no sandbox provider called docker: there is gvisor, none',
+      'there is no sandbox provider called docker: there is firecracker, gvisor, none',
     )
   })
 })

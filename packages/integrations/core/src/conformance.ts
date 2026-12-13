@@ -28,6 +28,9 @@ import {
 // by its own `why` — never passed over quietly.
 
 /** One of Tade's own messages, as the platform shows it. */
+/** The DocumentSource suite (§5.5), kept beside this one so it does not ship either. */
+export { testDocumentSource } from './conformance-documents.ts'
+
 export interface Shown {
   external: string
   text: string

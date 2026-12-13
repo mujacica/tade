@@ -8,9 +8,14 @@
 // on or answers git itself with a report it prints as
 // `! [remote rejected] <ref> (<why>)`.
 //
-// **The rule (egress spike, correction 2): `refs/heads/tade/<task>/*` and
-// nothing else, and no deletes.** Another task's branch is refused like
-// `main`; tags, notes and every other ref by the same rule. Force-pushing one's
+// **The rule: the task's own branch, `refs/heads/tade/<name>`, or anything
+// under it (`refs/heads/tade/<name>/*`), and nothing else, and no deletes.**
+// `tade/<name>` is the branch a box's checkout is on (`@tade/node`'s
+// `checkout.ts`, `Workbench.repoForBox`) and the one its review is opened from,
+// so this rule and the branch agree; the egress spike's
+// `refs/heads/tade/<project>/<name>/*` named a branch no box was ever on.
+// Another task's branch is refused like `main`; tags, notes and every other
+// ref by the same rule. Force-pushing one's
 // own branch is allowed: the proxy cannot tell a fast-forward from a rewrite
 // without the object graph, and the branch is the task's alone. It is git's
 // format, not GitHub's, so the same holds for every forge that speaks smart
@@ -86,17 +91,18 @@ export interface RefVerdict {
   why: string | null
 }
 
-/** The task's own prefix: `refs/heads/tade/<task>/`, with the task's project and name as a branch path. */
-export function ownPrefix(task: string): string {
-  return `refs/heads/tade/${task}/`
+/** The task's own branch, `refs/heads/tade/<name>`, for a task `<project>/<name>`: what its box's checkout is on. */
+export function ownBranch(task: string): string {
+  return `refs/heads/tade/${task.slice(task.indexOf('/') + 1)}`
 }
 
 /** Each update against the rule. One refused refuses the whole push: git applies a push together. */
 export function judgePush(task: string, commands: readonly RefUpdate[]): RefVerdict[] {
-  const own = ownPrefix(task)
+  const own = ownBranch(task)
   return commands.map(({ next, ref }) => {
-    if (!ref.startsWith(own) || ref.includes('..') || ref.length === own.length) {
-      return { ref, why: `only ${own}* may be pushed` }
+    const under = ref.startsWith(`${own}/`) && ref.length > own.length + 1
+    if ((ref !== own && !under) || ref.includes('..') || ref.endsWith('/')) {
+      return { ref, why: `only ${own} and ${own}/* may be pushed` }
     }
     if (next === ZERO || next === ZERO_256) return { ref, why: 'deleting a branch is not allowed' }
     return { ref, why: null }

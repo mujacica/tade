@@ -14,6 +14,9 @@ import {
   type DeviceKind,
   HELLO_MS,
   type Item,
+  JOIN_MS,
+  JOIN_PATH,
+  JoinAsk,
   LEAVE_PATH,
   LINK_MS,
   LINK_PATH,
@@ -43,6 +46,7 @@ import {
   NODE_ASK_MS,
   type NodeAnswer,
   NodeRefused,
+  type NodeReport,
   type NodeVerb,
   type ToolCall,
 } from './node.ts'
@@ -274,6 +278,12 @@ export interface LinkBackend {
    * as a node reaches it. Only where `capabilities.node`.
    */
   doing?(node: { device: string; name: string }, lane: string, now: LaneDoing | null): void
+  /**
+   * What a node is and how full it is, as it reports every 10 s (`NodeReport`):
+   * what the backend's router places by. Only a device linked as a node
+   * reaches it. Only where `capabilities.node`.
+   */
+  reported?(node: { device: string; name: string }, report: NodeReport): void
   /** Something about a device the journal should say: linked, revoked, refused. */
   noted?(what: {
     type: 'linked' | 'revoked' | 'refused'
@@ -361,6 +371,8 @@ export class LinkServer {
   private readonly wss: WebSocketServer
   private readonly byId = new Map<string, Device>()
   private readonly pendingCodes = new Map<string, Pending>()
+  /** The join tokens minted and not yet shown, by digest: when each lapses (`mintJoinToken`). */
+  private readonly joinTokens = new Map<string, number>()
   private readonly approved = new Map<string, { device: string; user: string; until: number }>()
   /**
    * Codes claimed and not yet decided, by the digest their device polls with,
@@ -475,18 +487,24 @@ export class LinkServer {
    * comes of it, the code is gone. Its fingerprint, for the act the approval
    * must be bound to; null where there was no such code.
    */
-  claim(
-    code: string,
-  ): { fingerprint: string; finish: (approved: boolean) => Promise<Device | null> } | null {
+  claim(code: string): {
+    fingerprint: string
+    /**
+     * The approval decided: the device enrolled for whoever approved it —
+     * `by`, the user whose passkey proved the approval, since every device is
+     * one user's (design §8.4) — or nobody's where it was not approved.
+     */
+    finish: (approved: boolean, by?: string) => Promise<Device | null>
+  } | null {
     const one = this.pendingCodes.get(code)
     this.pendingCodes.delete(code)
     if (!one || this.clock() >= one.until) return null
     this.deciding.set(one.polls, one.until)
     return {
       fingerprint: one.fingerprint,
-      finish: async (yes) => {
+      finish: async (yes, by) => {
         try {
-          return await this.decide(one, yes)
+          return await this.decide(by === undefined ? one : { ...one, user: by }, yes)
         } finally {
           this.deciding.delete(one.polls)
         }
@@ -586,7 +604,7 @@ export class LinkServer {
     const path = url.pathname
     const post = req.method === 'POST'
     const address = this.opts.peerOf?.(req.socket) ?? req.socket.remoteAddress ?? ''
-    if (post && path.startsWith('/v1/devices/link') && this.opts.admit) {
+    if (post && (path.startsWith('/v1/devices/link') || path === JOIN_PATH) && this.opts.admit) {
       const door: LinkDoor = path === '/v1/devices/link/poll' ? 'poll' : 'ask'
       const admitted = this.opts.admit(address, door)
       if (admitted !== true)
@@ -598,6 +616,7 @@ export class LinkServer {
         )
     }
     if (post && path === '/v1/devices/link') return this.linkAsk(req, res)
+    if (post && path === JOIN_PATH) return this.join(req, res)
     if (post && path === '/v1/devices/link/poll') return this.linkPoll(req, res)
     if (post && path === '/v1/sessions/challenge') return this.challenge(req, res)
     if (post && path === '/v1/sessions') return this.session(req, res)
@@ -638,6 +657,43 @@ export class LinkServer {
       expires_in: LINK_MS / 1000,
     }
     send(res, 201, given)
+  }
+
+  /**
+   * A one-time token a node may join with (`POST /v1/devices/join`), in place
+   * of a code a person approves: the person minted it, so that was the
+   * approval. Kept as a digest, in memory only — a server that restarts has
+   * none, and a new one is minted — and taken by the first join that shows it.
+   */
+  mintJoinToken(ms = JOIN_MS): { token: string; until: string } {
+    const now = this.clock()
+    for (const [held, until] of this.joinTokens) if (now >= until) this.joinTokens.delete(held)
+    if (this.joinTokens.size >= 32)
+      throw new Error('32 join tokens are waiting already: use one first')
+    const token = `tj_${randomBytes(24).toString('base64url')}`
+    this.joinTokens.set(digest(token), now + ms)
+    return { token, until: new Date(now + ms).toISOString() }
+  }
+
+  private async join(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const parsed = JoinAsk.safeParse(await bodyOf(req))
+    if (!parsed.success) return send(res, 400, { why: 'malformed' })
+    const key = publicKeyOf(parsed.data.key)
+    if (!key.ok) return send(res, 400, { why: key.why })
+    const held = digest(parsed.data.token)
+    const until = this.joinTokens.get(held)
+    // Taken whatever comes of it, so a token is shown once.
+    this.joinTokens.delete(held)
+    if (until === undefined || this.clock() >= until)
+      return send(res, 410, {
+        why: 'that join token was used, has lapsed, or was never minted here',
+      })
+    const device = await this.enrol(this.ownerOf(), {
+      key: parsed.data.key,
+      label: parsed.data.label,
+      kind: 'node',
+    })
+    send(res, 201, { device: device.id, user: device.user })
   }
 
   /** Personal mode: a device is its one user's, the owner's, until team mode says whose. */
@@ -1118,6 +1174,12 @@ class Peer {
         const device = this.device as Device
         if (this.isNode)
           this.backend.doing?.({ device: device.id, name: device.label }, frame.lane, frame.now)
+        return
+      }
+      case 'report': {
+        const device = this.device as Device
+        if (this.isNode)
+          this.backend.reported?.({ device: device.id, name: device.label }, frame.report)
         return
       }
       case 'hello':

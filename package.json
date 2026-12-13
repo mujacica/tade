@@ -36,7 +36,8 @@
     "notices": "node scripts/notices.ts",
     "changelog": "node scripts/release/changelog.ts",
     "stage": "node scripts/release/stage.ts",
-    "release": "node scripts/release/release.ts"
+    "release": "node scripts/release/release.ts",
+    "cloud-test": "node scripts/cloud-test/main.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",

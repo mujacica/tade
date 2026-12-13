@@ -120,6 +120,16 @@ export type Arm =
       how: 'owner'
       device: string
       theirs?: boolean
+      /**
+       * On a team's Tade Server (design §4.2, §7.1): the role of the user
+       * whose own Tade this is, read by the server at each turn from
+       * `people.yaml`, never from the words. Absent is the owner — every arm
+       * built before there were roles, and every local one. An admin reaches
+       * what the owner does; a member may not change what is everybody's
+       * (`GRANTS`: settings, projects, keys, watches, models); a viewer only
+       * reads, as a narrowed arm does.
+       */
+      role?: 'admin' | 'member' | 'viewer'
     }
 
 /** Not narrowed: the person at this machine. */

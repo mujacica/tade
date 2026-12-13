@@ -1,5 +1,6 @@
 import type { DeviceKind } from './frames.ts'
 import {
+  JOIN_PATH,
   type Linked,
   Linked as LinkedSchema,
   type LinkGiven,
@@ -51,6 +52,31 @@ export async function askToLink(opts: LinkAskOptions): Promise<LinkGiven> {
       `${opts.url} would not link a device (${status}${typeof why === 'string' ? `: ${why}` : ''})`,
     )
   return LinkGivenSchema.parse(json)
+}
+
+/**
+ * A node joined with a one-time token its server minted (`tade node --join`,
+ * design §11): enrolled at once, with no code for a person to approve. Throws,
+ * with the server's words, where the token is spent, lapsed or unknown.
+ */
+export async function joinWithToken(opts: {
+  url: string
+  token: string
+  key: string
+  label: string
+  fetch?: typeof fetch
+}): Promise<Linked> {
+  const { status, json } = await post(opts.fetch ?? fetch, opts.url, JOIN_PATH, {
+    token: opts.token,
+    key: opts.key,
+    label: opts.label,
+  })
+  const why = (json as { why?: unknown } | null)?.why
+  if (status !== 201)
+    throw new Error(
+      `${opts.url} would not take this node (${status}${typeof why === 'string' ? `: ${why}` : ''})`,
+    )
+  return LinkedSchema.parse(json)
 }
 
 /**
