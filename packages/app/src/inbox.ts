@@ -1,4 +1,5 @@
 import {
+  cutOffBy,
   documentSize,
   documentsIn,
   producedClause,
@@ -193,8 +194,7 @@ export function eventNews(
 ): string | null {
   if (!event.task) return null
   if (event.type === 'agent_continued') {
-    const slept = typeof event.detail.slept === 'string' ? event.detail.slept : 'a while'
-    return `${event.task} was cut off mid-turn while this machine slept for ${slept}, and has been told to carry on where it stopped. Nobody needs to start it again.`
+    return `${event.task} was cut off mid-turn while ${cutOffBy(event.detail)}, and has been told to carry on where it stopped. Nobody needs to start it again.`
   }
   // Mended already, so news: what its calls said meanwhile — "Tade isn't
   // open" — is what it may still be acting on, and its report may need asking for.

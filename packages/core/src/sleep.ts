@@ -162,6 +162,65 @@ export function couldNotContinue(task: string, why: string): string {
   return `${task} was cut off when the machine slept and could not be told to carry on: ${why}`
 }
 
+// The same cut in a box: the node it runs on restarted.
+//
+// A boxed agent's model calls leave through its node (`@tade/egress`), so a
+// node restarted — a reinstall, a crash — takes the call in flight with it,
+// and the harness, which lives on in its box, ends the turn in an error and
+// waits at its prompt. The node that comes back takes the run up again
+// (`Supervision.resume`) and its server takes the box up again, and neither
+// said anything to it: on ipax, 13 Dec, an agent sat idle after a reinstall
+// until somebody typed "carry on" into it by hand.
+//
+// What decides is the window's rule above, read off what a node has instead
+// of a beat: whether the run was mid-turn when the node before went (its
+// journal's last turn line for it), and whether the first end heard once it
+// is taken back is an error, soon after. A turn that ended ok, an agent idle
+// when the node went, and an end heard long after are each left alone.
+
+/** How long after a node takes a run back an error it hears may still be the turn its restart cut off. */
+export const RESTART_CUT_MS = 60_000
+
+/**
+ * Whether a run a restarted node took back is worth telling to carry on:
+ * mid-turn when the node before went, its first end heard since an error
+ * within `RESTART_CUT_MS` of being taken back, and a harness that picks a
+ * cut-off turn back up (`capabilities.continues`).
+ */
+export function cutByRestart(run: {
+  /** Its last turn line in the node's journal before it was taken back. */
+  left: 'running' | 'idle' | 'unknown'
+  /** How the first turn heard since ended. */
+  ended: 'ok' | 'error' | 'aborted'
+  /** How long after it was taken back that end was heard. */
+  after: number
+  continues: boolean
+}): boolean {
+  return (
+    run.left === 'running' && run.ended === 'error' && run.after <= RESTART_CUT_MS && run.continues
+  )
+}
+
+/** What a boxed agent whose turn its node's restart cut off is told: `CONTINUE`, for a box. */
+export const CONTINUE_AFTER_RESTART =
+  'The machine your box runs on restarted and your last turn was cut off part way through — that is the error above, and nothing you did. Carry on from where you stopped, and do not start the task over.'
+
+/** Why a boxed agent cut off by its node's restart is a person's problem rather than another nudge. */
+export function couldNotContinueAfterRestart(task: string, why: string): string {
+  return `${task} was cut off when its node restarted and could not be told to carry on: ${why}`
+}
+
+/**
+ * What cut an agent's turn off, from its `agent_continued` line, as words
+ * that follow "while": its node restarted (`restarted: 'node'`), or this
+ * machine slept, for as long as it was recorded.
+ */
+export function cutOffBy(detail: Readonly<Record<string, unknown>>): string {
+  if (detail.restarted === 'node') return 'the node its box runs on restarted'
+  const slept = typeof detail.slept === 'string' ? detail.slept : 'a while'
+  return `this machine slept for ${slept}`
+}
+
 // Holding the sleep off in the first place, which is the other half of the
 // same answer.
 //

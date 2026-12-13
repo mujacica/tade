@@ -107,6 +107,10 @@ describe('news for the orchestrator', () => {
     // An old line, or one from a Tade that did not write the figure down: the
     // sentence still says the thing that matters rather than saying nothing.
     expect(eventNews(continued({}))).toContain('slept for a while')
+    // A boxed agent's node restarted under it: nothing slept, and it says so.
+    expect(eventNews(continued({ restarted: 'node' }))).toBe(
+      'app/refunds was cut off mid-turn while the node its box runs on restarted, and has been told to carry on where it stopped. Nobody needs to start it again.',
+    )
   })
 
   it('says the document a task produced, and that nobody has acted on it', () => {

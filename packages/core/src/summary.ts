@@ -4,6 +4,7 @@ import { leftoversIn } from './leftovers.ts'
 import type { TaskState } from './model.ts'
 import { refusalOf } from './refused.ts'
 import { scratchSaid } from './scratch.ts'
+import { cutOffBy } from './sleep.ts'
 import { unsentSaid } from './unsent.ts'
 
 // What an agent has actually been doing.
@@ -36,8 +37,9 @@ export interface WorkSummary {
   /** What it is waiting on right now, if anything. */
   waiting: string | null
   /**
-   * How long this machine was away the last time it cut a turn of this
-   * agent's off, as it was recorded — null when it never did.
+   * What cut a turn of this agent's off the last time one was, as it was
+   * recorded (`cutOffBy`): this machine asleep for how long, or the node its
+   * box runs on restarting — null when nothing ever did.
    *
    * Its own field rather than one of `notable`, which is things that *ran*:
    * this is the answer to "why is there an hour missing in the middle of
@@ -164,8 +166,7 @@ export function summariseWork(
       case 'agent_continued':
         // The last one wins: two naps in an afternoon is one gap worth
         // explaining, and it is the one somebody is looking at.
-        summary.interrupted =
-          typeof event.detail.slept === 'string' ? event.detail.slept : 'a while'
+        summary.interrupted = cutOffBy(event.detail)
         break
       case 'permission_request':
         if (requestId) open.set(requestId, String(event.detail.summary ?? 'a decision'))
@@ -251,7 +252,7 @@ export function describeWork(summary: WorkSummary, now: number): string {
 
   if (summary.interrupted)
     sentences.push(
-      `This machine slept for ${summary.interrupted} part way through, and it was told to carry on.`,
+      `${summary.interrupted.charAt(0).toUpperCase()}${summary.interrupted.slice(1)} part way through, and it was told to carry on.`,
     )
   if (summary.unheard) sentences.push(summary.unheard)
   if (summary.unsent) sentences.push(summary.unsent)

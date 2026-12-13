@@ -260,7 +260,9 @@ export function describeEvent(event: TadeEvent): string {
     case 'run_started':
       return 'started'
     case 'agent_continued':
-      return 'was told to carry on after the machine slept'
+      return event.detail.restarted === 'node'
+        ? 'was told to carry on after its node restarted'
+        : 'was told to carry on after the machine slept'
     case 'scratch_saved':
       return 'left unfinished work in its temporary folder, which was saved'
     case 'scratch_kept':

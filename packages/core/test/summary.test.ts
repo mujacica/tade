@@ -77,7 +77,7 @@ describe('summariseWork', () => {
       'checkout/refunds',
       NOW,
     )
-    expect(summary.interrupted).toBe('3h')
+    expect(summary.interrupted).toBe('this machine slept for 3h')
     expect(describeWork(summary, NOW)).toContain(
       'This machine slept for 3h part way through, and it was told to carry on.',
     )
@@ -85,6 +85,18 @@ describe('summariseWork', () => {
     // counted as one — `notable` renders as "It ran …".
     expect(summary.notable).toEqual([])
     expect(summary.turns).toBe(0)
+  })
+
+  it('says a boxed agent was cut off by its node restarting, not by a nap', () => {
+    const summary = summariseWork(
+      [tool('bash'), event({ type: 'agent_continued', detail: { restarted: 'node' } })],
+      'checkout/refunds',
+      NOW,
+    )
+    expect(describeWork(summary, NOW)).toContain(
+      'The node its box runs on restarted part way through, and it was told to carry on.',
+    )
+    expect(describeWork(summary, NOW)).not.toContain('slept')
   })
 
   it('has nothing to say about a gap when the machine never took one', () => {

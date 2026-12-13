@@ -6,10 +6,14 @@ import {
   awakeSaid,
   beat,
   CONTINUE,
+  CONTINUE_AFTER_RESTART,
   couldNotContinue,
+  cutByRestart,
+  cutOffBy,
   KEEP_AWAKE_MEANS,
   type Napping,
   NO_HOLD_HERE,
+  RESTART_CUT_MS,
   toContinue,
   wokeSaid,
 } from '../src/sleep.ts'
@@ -192,5 +196,33 @@ describe('holding the sleep off in the first place', () => {
     // on is actually asking.
     expect(awakeSaid(true)).toContain('screen still locks')
     expect(awakeSaid(false)).toContain('told to carry on when the machine wakes')
+  })
+
+  it('carries on a boxed turn its node restarting cut off, and nothing else', () => {
+    // On ipax, 13 Dec: a node reinstalled under an agent mid-turn, the call
+    // in flight went with it, and the agent sat at its prompt until somebody
+    // typed "carry on" by hand.
+    const cut = { left: 'running', ended: 'error', after: 1_000, continues: true } as const
+    expect(cutByRestart(cut)).toBe(true)
+    // Idle when the node went, or never said: nothing of its was cut off.
+    expect(cutByRestart({ ...cut, left: 'idle' })).toBe(false)
+    expect(cutByRestart({ ...cut, left: 'unknown' })).toBe(false)
+    // A turn that ended well, or that a person stopped, needs nothing.
+    expect(cutByRestart({ ...cut, ended: 'ok' })).toBe(false)
+    expect(cutByRestart({ ...cut, ended: 'aborted' })).toBe(false)
+    // An error heard long after it was taken back is its own, not the restart's.
+    expect(cutByRestart({ ...cut, after: RESTART_CUT_MS })).toBe(true)
+    expect(cutByRestart({ ...cut, after: RESTART_CUT_MS + 1 })).toBe(false)
+    // A harness that cannot pick a cut-off turn back up is never nudged into redoing it.
+    expect(cutByRestart({ ...cut, continues: false })).toBe(false)
+  })
+
+  it('tells a boxed agent what happened to it, not that a laptop slept', () => {
+    expect(CONTINUE_AFTER_RESTART).toContain('restarted')
+    expect(CONTINUE_AFTER_RESTART).not.toContain('sleep')
+    expect(CONTINUE_AFTER_RESTART).toContain('do not start the task over')
+    expect(cutOffBy({ restarted: 'node' })).toBe('the node its box runs on restarted')
+    expect(cutOffBy({ slept: '2h' })).toBe('this machine slept for 2h')
+    expect(cutOffBy({})).toBe('this machine slept for a while')
   })
 })

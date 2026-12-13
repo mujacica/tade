@@ -1,7 +1,16 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { EventInput, InLane, InLanePicks, TadeEvent, TaskId } from '@tade/core'
+import {
+  CONTINUE_AFTER_RESTART,
+  couldNotContinueAfterRestart,
+  cutByRestart,
+  type EventInput,
+  type InLane,
+  type InLanePicks,
+  type TadeEvent,
+  type TaskId,
+} from '@tade/core'
 import { type BoxRoute, refusedToken, spentByOf, subscriptionOf } from '@tade/egress'
 import type {
   LaunchSpec,
@@ -48,6 +57,12 @@ import type { BoxedHarness } from './harnesses.ts'
 // and that is written as the proxy writes a credential wanted —
 // `egress_refused` once, `again` after, and `egress_mended` once a turn goes
 // through — which its server copies and tells (`refusedFrom`).
+//
+// **A turn its node's restart cut off is carried on** (`cutByRestart`): its
+// calls out leave through the node, so a restart ends the turn in flight in
+// an error, and the run taken back is told `CONTINUE_AFTER_RESTART` once and
+// `agent_continued` written — which its server copies and tells — as a
+// laptop's agents are after it sleeps (`core/src/sleep.ts`).
 
 /** The node's folder for a box's supervision: `<home>/s/<hash>`, short enough for a socket in it. */
 export function supervisionFolder(home: string, box: string): string {
@@ -127,6 +142,8 @@ export interface SupervisionOptions {
   changed?: (run: RunId) => void
   /** What times its agents' turns, as a window's supervisor times them (`agentTurns`); none unless said. */
   report?: Reporter
+  /** The clock a run taken back is timed against (`RESTART_CUT_MS`); the real one unless said. */
+  now?: () => number
 }
 
 /** What a run in a box is doing, as its supervision has it now: what its node tells its server. */
@@ -160,6 +177,9 @@ export class Supervision {
   private refused = false
   /** The whole percent of its context last written for this task (`sayContext`), or null for none yet. */
   private context: number | null = null
+  /** Each run taken back mid-turn, listened to for the end its node's restart cut off (`watchCut`). */
+  private readonly cut = new Map<RunId, () => void>()
+  private readonly now: () => number
 
   private constructor(opts: SupervisionOptions, folder: string) {
     this.folder = folder
@@ -173,6 +193,7 @@ export class Supervision {
     this.person = opts.person ?? null
     this.journal = opts.journal
     this.onWarning = opts.onWarning
+    this.now = opts.now ?? Date.now
     this.adapter = opts.harness.adapter({
       folder,
       route: opts.route,
@@ -289,6 +310,9 @@ export class Supervision {
    * working and unsupervised.
    */
   async resume(run: RunId, cwd: string): Promise<boolean> {
+    // Listened for before its channel opens: what it missed — the end of the
+    // turn the node before cut off — is said as soon as it does.
+    if ((await this.leftAt(run)) === 'running') this.watchCut(run)
     const handle = await this.supervisor.resume({
       run,
       task: this.task,
@@ -297,7 +321,74 @@ export class Supervision {
       spentBy: this.spentBy,
     })
     if (handle !== null) this.hear(run)
+    else this.unwatchCut(run)
     return handle !== null
+  }
+
+  /**
+   * Whether a run was mid-turn when the node before this one went, as its
+   * last turn line in the node's journal says: `unknown` where it has none, or
+   * where the journal could not be read, which is never read as `running`.
+   */
+  private async leftAt(run: RunId): Promise<'running' | 'idle' | 'unknown'> {
+    let lines: TadeEvent[]
+    try {
+      lines = await this.journal.read({ task: this.task, types: ['turn_started', 'turn_done'] })
+    } catch (cause) {
+      this.onWarning(
+        `${this.task}: whether its turn was cut off could not be read: ${(cause as Error).message}`,
+      )
+      return 'unknown'
+    }
+    const last = lines.findLast((line) => line.run === run)
+    if (!last) return 'unknown'
+    return last.type === 'turn_started' ? 'running' : 'idle'
+  }
+
+  /**
+   * A run taken back mid-turn, heard for its first end: where that is the
+   * error its node's restart left (`cutByRestart`), it is told to carry on
+   * once, and that it was is written down after it was. Only the first end
+   * is listened for, so one restart is one nudge however the turn ends.
+   */
+  private watchCut(run: RunId): void {
+    const since = this.now()
+    const { continues } = this.adapter.capabilities
+    this.unwatchCut(run)
+    const stop = this.adapter.onSignal(run, (signal) => {
+      if (signal.type !== 'turn_done') return
+      this.unwatchCut(run)
+      const after = this.now() - since
+      if (cutByRestart({ left: 'running', ended: signal.status, after, continues }))
+        void this.carryOn(run)
+    })
+    this.cut.set(run, stop)
+  }
+
+  private unwatchCut(run: RunId): void {
+    this.cut.get(run)?.()
+    this.cut.delete(run)
+  }
+
+  /**
+   * Told to carry on after its node restarted, queued rather than steered so
+   * it is never said across a turn it picked back up by itself, and written
+   * down only once it was told. One that could not be is said, not retried.
+   */
+  private async carryOn(run: RunId): Promise<void> {
+    try {
+      await this.adapter.prompt(run, CONTINUE_AFTER_RESTART, undefined, { whenBusy: 'queue' })
+    } catch (cause) {
+      this.onWarning(couldNotContinueAfterRestart(this.task, (cause as Error).message))
+      return
+    }
+    this.write({
+      type: 'agent_continued',
+      task: this.task,
+      run,
+      actor: `agent:${this.task}`,
+      detail: { restarted: 'node' },
+    })
   }
 
   /**
@@ -342,6 +433,7 @@ export class Supervision {
   private unhear(run: RunId): void {
     this.heard.get(run)?.()
     this.heard.delete(run)
+    this.unwatchCut(run)
   }
 
   /** A token refused, written as the proxy writes a credential wanted: as itself once, `again` until mended. */
