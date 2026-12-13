@@ -36,6 +36,7 @@ import {
 } from '@tade/harnesses-core'
 import { type AgentTurns, agentTurns, noReporter, type Reporter } from '@tade/telemetry'
 import { type Doing, Doings, type TurnEnd } from './doing.ts'
+import { finishedAlready } from './done-once.ts'
 import type { EventStore } from './events.ts'
 import { adapterParts } from './harnesses.ts'
 import { producedDetail } from './tasks.ts'
@@ -855,6 +856,9 @@ export class WorkerSupervisor {
         return
       }
       case 'done': {
+        // Marked finished already — by the orchestrator, a person or its rule
+        // — and not started since: this finish is written down once (`done-once.ts`).
+        if (task && (await finishedAlready(this.log, task))) return
         const made = await producedDetail(this.home, task)
         const detail = { by: 'agent', summary: signal.summary, ...made }
         await this.log.append({ type: 'task_done', task, run, detail })

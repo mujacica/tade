@@ -135,6 +135,7 @@ import { carryPiece, mcpForBox } from './carried.ts'
 import { boxSetup, checksGate, checksTold, sharesCheckout } from './checks.ts'
 import { type KeptWrite, keptIn, recordKept } from './config-kept.ts'
 import { documentsFolder, removedDocument, settleDocuments, waitedDetail } from './documents.ts'
+import { finishedAlready } from './done-once.ts'
 import { chooseDriver, troubleSaid } from './driver-choice.ts'
 import { EventLog, type EventStore } from './events.ts'
 import { type FoundWork, fireAgentSchedule, makeFoundWork } from './found.ts'
@@ -1727,12 +1728,15 @@ export class Workbench {
   /**
    * Record that a task is finished: a person marking it, the orchestrator on
    * their word, or Tade seeing the task's own rule met. Its agent says so
-   * itself, through its harness. Whatever waits on it starts from this.
+   * itself, through its harness. Whatever waits on it starts from this, so a
+   * task the journal already has as finished, and not started since, is left
+   * as it is rather than finished a second time (`done-once.ts`).
    */
   async markDone(
     task: string,
     how: { by: Asker | 'rule'; summary?: string; rule?: DoneRule },
   ): Promise<void> {
+    if (await finishedAlready(this.log, task)) return
     await this.log.append({
       type: 'task_done',
       task,
