@@ -207,6 +207,32 @@ describe('collectStatus', () => {
     expect(task(ws, 'app/agent-1')?.branch).toBe('tade/refund-retries')
   })
 
+  it('reads only a user’s own tasks for their Tade on a server, and the owner’s and nobody’s for the owner', async () => {
+    const r = mkrepo()
+    for (const [slug, whose] of [
+      ['nobodys', ''],
+      ['beas', 'for: u_2\n'],
+      ['cys', 'for: u_3\n'],
+    ] as const) {
+      mkdirSync(join(r.home, 'projects', 'app', 'tasks', slug), { recursive: true })
+      writeFileSync(
+        join(r.home, 'projects', 'app', 'tasks', slug, 'task.yaml'),
+        `id: app/${slug}\nproject: app\nintent_spoken: ""\ncreated: 2026-09-11T11:00:00Z\nworkspace: checkout\n${whose}`,
+      )
+    }
+    const ids = async (whose?: { user: string; owner: boolean }) =>
+      (
+        await collectStatus(
+          opts({ config: config({ app: r.root }), tadeHome: r.home, ...(whose ? { whose } : {}) }),
+        )
+      ).projects[0]?.tasks
+        .map((t) => t.id)
+        .sort()
+    expect(await ids()).toEqual(['app/beas', 'app/cys', 'app/nobodys'])
+    expect(await ids({ user: 'u_2', owner: false })).toEqual(['app/beas'])
+    expect(await ids({ user: 'u_1', owner: true })).toEqual(['app/nobodys'])
+  })
+
   it('finds agents working side by side in the checkout, each by its own folder', async () => {
     const r = mkrepo()
     for (const [slug, title] of [

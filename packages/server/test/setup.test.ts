@@ -28,7 +28,7 @@ const FACTS: SetupFacts = {
   models: [],
   sentry: { dsn: false, token: false },
   jev: false,
-  hooks: { github: false, slack: false, linear: false, sentry: false },
+  hooks: { github: false, slack: false, linear: false, sentry: false, notion: false, jira: false },
 }
 
 describe('the steps', () => {
@@ -56,7 +56,14 @@ describe('the steps', () => {
       models: ['openrouter'],
       sentry: { dsn: true, token: true },
       jev: true,
-      hooks: { github: true, slack: false, linear: false, sentry: true },
+      hooks: {
+        github: true,
+        slack: false,
+        linear: false,
+        sentry: true,
+        notion: false,
+        jira: false,
+      },
     })
     expect(all.every((one) => one.done)).toBe(true)
     expect(all.find((one) => one.id === 'models')?.says).toBe('keys for openrouter')
@@ -114,7 +121,7 @@ describe('the webhooks step', () => {
     expect(here).toMatchObject({ done: false })
     expect(here?.says).toContain('every watch looks on its own clock')
     const unnamed = hookGuides(FACTS.origin, FACTS.hooks)
-    expect(unnamed.map((one) => one.url)).toEqual([null, null, null, null])
+    expect(unnamed.map((one) => one.url)).toEqual([null, null, null, null, null, null])
     expect(unnamed.find((one) => one.source === 'sentry')?.how.join(' ')).toContain(
       'https://<name>/hooks/sentry',
     )
@@ -126,6 +133,8 @@ describe('the webhooks step', () => {
       ['github', `${origin}/hooks/github`, true, null],
       ['slack', `${origin}/hooks/slack`, false, 'hooks.slack'],
       ['linear', `${origin}/hooks/linear`, false, 'hooks.linear'],
+      ['notion', `${origin}/hooks/notion`, false, 'hooks.notion'],
+      ['jira', `${origin}/hooks/jira`, false, 'hooks.jira'],
     ])
     const sentry = named[0]!.how.join(' ')
     expect(sentry).toContain('Internal Integration')
@@ -137,6 +146,11 @@ describe('the webhooks step', () => {
     expect(named[2]!.how.join(' ')).toContain('app_mention')
     expect(named[3]!.how.join(' ')).toContain('Issues and Comments')
 
+    expect(named[4]!.how.join(' ')).toContain(`subscription to ${origin}/hooks/notion`)
+    expect(named[4]!.tokens).toEqual([
+      { write: 'notion.token', title: 'Notion connection’s token', set: false },
+    ])
+
     const step = setupSteps({ ...FACTS, origin, hooks: { ...FACTS.hooks, sentry: true } }).find(
       (one) => one.id === 'hooks',
     )
@@ -144,6 +158,33 @@ describe('the webhooks step', () => {
     expect(step?.says).toBe(
       'sentry heard at once, and every watch still looks on its own clock for what a delivery missed',
     )
+  })
+})
+
+describe('Notion’s guide', () => {
+  const origin = 'https://next.tade.example'
+  const token = `secret_${'Zq7'.repeat(15)}`
+
+  it('shows the verification token Notion delivered, until a secret is held', () => {
+    const guide = (set: boolean, offered: string | null) =>
+      hookGuides(origin, { ...FACTS.hooks, notion: set }, undefined, undefined, {
+        token: true,
+        offered,
+      }).find((one) => one.source === 'notion')!
+    const waiting = guide(false, null).how.join(' ')
+    expect(waiting).toContain('which appears here')
+    expect(waiting).not.toContain('secret_')
+    const offered = guide(false, token).how.join(' ')
+    expect(offered).toContain(`verification token ${token}`)
+    expect(offered).toContain('$NOTION_WEBHOOK_TOKEN')
+    expect(guide(true, token).how.join(' ')).not.toContain(token)
+    expect(guide(false, null).tokens[0]?.set).toBe(true)
+  })
+
+  it('without a public name, says the reconcile finds every edit', () => {
+    const [notion] = hookGuides(FACTS.origin, FACTS.hooks).filter((one) => one.source === 'notion')
+    expect(notion?.url).toBeNull()
+    expect(notion?.how.join(' ')).toContain('half-hourly reconcile')
   })
 })
 
@@ -445,11 +486,17 @@ describe('the wizard on the desk', () => {
         'hooks.sentry': SENTRY,
         'hooks.slack': SLACK,
         'hooks.linear': 'lin_wh_FAKEFAKEFAKEFAKEFAKE',
+        'hooks.notion': 'secret_FAKEFAKEFAKEFAKEFAKEFAKE',
+        'notion.token': 'ntn_FAKEFAKEFAKEFAKEFAKEFAKE',
       },
     })
     expect(kept.status).toBe(200)
     const config = configOf(home)
     expect(config.extensions.sentry.client_secret).toBe(SENTRY)
+    expect(config.extensions.notion).toEqual({
+      webhook_token: 'secret_FAKEFAKEFAKEFAKEFAKEFAKE',
+      token: 'ntn_FAKEFAKEFAKEFAKEFAKEFAKE',
+    })
     expect(config.extensions.intake).toEqual({
       slack_signing_secret: SLACK,
       linear_webhook_secret: 'lin_wh_FAKEFAKEFAKEFAKEFAKE',
@@ -459,6 +506,8 @@ describe('the wizard on the desk', () => {
       'extensions.sentry.client_secret',
       'extensions.intake.slack_signing_secret',
       'extensions.intake.linear_webhook_secret',
+      'extensions.notion.webhook_token',
+      'extensions.notion.token',
     ])
     expect(JSON.stringify(said)).not.toContain('FAKE')
     expect(JSON.stringify(said)).not.toContain(SENTRY)
@@ -473,6 +522,8 @@ describe('the wizard on the desk', () => {
       ['github', false],
       ['slack', true],
       ['linear', true],
+      ['notion', true],
+      ['jira', false],
     ])
     // Not this step's, or not the shape of a secret, is refused whole.
     const other = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
@@ -572,6 +623,54 @@ describe('the wizard on the desk', () => {
       values: { 'linear.token': 'lin_api_FAKEFAKEFAKEFAKEFAKE' },
     })
     expect(personal.status).toBe(400)
+  })
+
+  it('keeps Jira’s account beside its webhook secret, and refuses a site that is not one', async () => {
+    const { home, server, person } = await open()
+    await person.makePasskey(home)
+    await person.signIn()
+    const jira = async () =>
+      (await person.steps()).json.hooks.find((one: Loose) => one.source === 'jira') as Loose
+    const before = await jira()
+    expect(before.tokens.map((one: Loose) => [one.write, one.set])).toEqual([
+      ['jira.site', false],
+      ['jira.email', false],
+      ['jira.account', false],
+      ['jira.token', false],
+    ])
+    expect(before.how.join(' ')).toContain('$TADE_JIRA_API_TOKEN')
+
+    const TOKEN = 'ATATT3xFAKEFAKEFAKEFAKEFAKE'
+    const kept = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
+      values: {
+        'jira.site': 'https://acme.atlassian.net',
+        'jira.email': 'tade@acme.test',
+        'jira.account': '712020:0a1b2c3d-4e5f',
+        'jira.token': TOKEN,
+        'hooks.jira': 'jira-FAKE-webhook-secret',
+      },
+    })
+    expect(kept.status).toBe(200)
+    expect(configOf(home).extensions.intake).toEqual({
+      jira_site: 'https://acme.atlassian.net',
+      jira_email: 'tade@acme.test',
+      jira_account_id: '712020:0a1b2c3d-4e5f',
+      jira_api_token: TOKEN,
+      jira_webhook_secret: 'jira-FAKE-webhook-secret',
+    })
+    // The secrets are not in what was written down; the site, email and id are names, and are.
+    const said = JSON.stringify(await changes(server))
+    expect(said).not.toContain('FAKE')
+    expect(said).toContain('extensions.intake.jira_api_token')
+    const after = await jira()
+    expect(after.set).toBe(true)
+    expect(after.tokens.map((one: Loose) => one.set)).toEqual([true, true, true, true])
+
+    // A site over plain http, which a token would cross in the clear, is refused whole.
+    const plain = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
+      values: { 'jira.site': 'http://acme.atlassian.net' },
+    })
+    expect(plain.status).toBe(400)
   })
 
   it('tries a model key once against its provider, and keeps it for the node only where it was taken', async () => {

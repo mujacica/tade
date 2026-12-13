@@ -1,5 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { HookAddress, HookRung, HookSource } from '@tade/core'
+import {
+  HOOK_SECRETS,
+  type HookAddress,
+  type HookRung,
+  type HookSource,
+  verificationToken,
+} from '@tade/core'
 import { type Refusal, refuse } from './errors.ts'
 import { Window } from './guard.ts'
 import { checkDelivery, deliveryDigest, HOOK_BODY_MAX } from './hooks.ts'
@@ -32,6 +38,16 @@ import type { Told } from './serving.ts'
 // verified is also handed on as it came (`delivered`), after it is answered:
 // one door, so what reads the message never checks a signature itself.
 //
+// **One source hands its secret over by delivering it** (`HOOK_SECRETS`'
+// `offered`: Notion's verification token, sent unsigned when somebody makes a
+// webhook subscription). While that source has no secret, its path takes
+// exactly that small shape and nothing else — anything else is still the
+// `404` — and hands the token to `offered`, to be shown to the owner where
+// they set the secret. It is never the secret by arriving: anybody can post a
+// token, and only a person pasting it into Notion's Verify and into the field
+// makes it one. Never written to the journal; its line says only that one was
+// offered.
+//
 // **What the journal is told is bounded where it is written.** A new delivery
 // that verified is a line each, because its source sent it. One that did not
 // is anybody on the internet, and a repeat may be too — GitHub signs no
@@ -53,7 +69,16 @@ export interface WebHooks {
    * comes with the wake as well as in the line.
    */
   wake(schedules: readonly string[], item?: string): void
+  /**
+   * A source that hands its secret over by delivering it (`offered`) did, to a
+   * door that holds none yet: kept to be shown to the owner, never as the
+   * secret. Unsaid, such a delivery is the `404` like any other.
+   */
+  offered?(source: HookSource, token: string): void
 }
+
+/** The largest body that can be a verification token offered: one key and a token. */
+export const OFFERED_MAX = 1024
 
 /** How many deliveries one source gets a minute before it is told to slow down. */
 export const HOOK_TRIES = 120
@@ -98,6 +123,7 @@ export class HookDoor {
     const hooks = this.opts.hooks
     const secret = hooks === undefined ? null : this.asked(() => hooks.secret(source), null)
     if (hooks === undefined || secret === null || secret.trim() === '') {
+      if (hooks?.offered && HOOK_SECRETS[source].offered) return this.offered(source, req, res)
       return this.opts.answer(res, refuse('no_such'))
     }
     const now = this.opts.now()
@@ -177,6 +203,31 @@ export class HookDoor {
     const item = woke.length > 0 ? address.item : undefined
     this.line({ ...said, woke, ...(item === undefined ? {} : { item }) })
     if (woke.length > 0) this.asked(() => hooks.wake(woke, item), undefined)
+  }
+
+  /**
+   * A source with no secret yet, offering one: a verification token in a body
+   * of exactly its shape, under its own rate, held for the owner. Anything
+   * else is the `404` of a path nobody built, as it would be without this.
+   */
+  private async offered(source: HookSource, req: IncomingMessage, res: ServerResponse) {
+    const now = this.opts.now()
+    if (this.tries.add(source, now) > HOOK_TRIES) {
+      return this.opts.answer(res, refuse('slow_down', { after: this.tries.after(source, now) }))
+    }
+    const raw = await bounded(req, OFFERED_MAX)
+    let token: string | null = null
+    try {
+      token = raw === null ? null : verificationToken(JSON.parse(raw.toString('utf8')))
+    } catch (unread) {
+      // Not JSON is not a token offered: the path nobody built, below.
+      if (!(unread instanceof SyntaxError)) throw unread
+      token = null
+    }
+    if (token === null) return this.opts.answer(res, refuse('no_such'))
+    this.asked(() => this.opts.hooks?.offered?.(source, token), undefined)
+    this.counted({ source, delivery: '', verified: false, why: 'offered its secret' }, now)
+    return this.opts.json(res, {})
   }
 
   /** Whether this delivery was seen before, remembering it if not. */

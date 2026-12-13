@@ -151,6 +151,7 @@ describe('what no words reach', () => {
   it('refuses widening what a server’s boxes may reach, and anything added beside it', () => {
     // An agent's way out is every agent's: a page read must not open a tunnel.
     expect(settingReach('boxes.allow').reach).toBe('never')
+    expect(settingReach('boxes.previews').reach).toBe('never')
     expect(settingReach('boxes.something_next').reach).toBe('never')
   })
 
@@ -284,6 +285,14 @@ describe('what an ordinary request reaches', () => {
     expect(settingReach('documents.keep_days').reach).toBe('asked')
   })
 
+  it('does not include how long a server keeps finished tasks’ transcripts, though it can delete them', () => {
+    // `asked`, decided: it widens nothing an agent may do and sends nothing
+    // anywhere; the worst a sentence can do is let a finished task's words go
+    // sooner, which is the person's privacy to decide — so theirs to name,
+    // not the orchestrator's to tidy.
+    expect(settingReach('transcripts.keep_days').reach).toBe('asked')
+  })
+
   it('does not include how long a note about gone work is told, though it can retire one', () => {
     // `asked`, decided: retiring takes words out of what agents are told and
     // deletes none — every one is still read on asking — and no value reaches
@@ -413,6 +422,7 @@ describe('the shape of the rule', () => {
       'queue',
       'surfaces',
       'telemetry',
+      'transcripts',
       'workers',
       'workspace',
     ])
@@ -446,6 +456,8 @@ describe('the shape of the rule', () => {
     expect(byTier.never?.sort()).toEqual([
       'approvals.mode',
       'boxes.allow',
+      // Where what a box serves is published: where Tade sends something.
+      'boxes.previews',
       'extensions.sentry.brief',
       'extensions.sentry.brief_query',
       'extensions.sentry.enabled',

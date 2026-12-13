@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { taskDir } from '@tade/core/home'
 import { makeDeviceKey } from '@tade/protocol/keys'
@@ -264,7 +264,12 @@ it('is an MCP server whose tools are the API’s routes, for a session, from no 
     name: string
     inputSchema: { properties: { project?: { enum?: string[] } } }
   }> = listed.result.tools
-  expect(tools.map((one) => one.name)).toEqual(['task_create', 'task_status', 'task_say'])
+  expect(tools.map((one) => one.name)).toEqual([
+    'task_create',
+    'task_status',
+    'knowledge_ask',
+    'task_say',
+  ])
   expect(tools[0]?.inputSchema.properties.project?.enum).toEqual(['pay'])
 
   const made = await json(
@@ -307,4 +312,125 @@ it('is an MCP server whose tools are the API’s routes, for a session, from no 
   expect(noTool.error.code).toBe(-32602)
   const noMethod = await json(await rpc({ jsonrpc: '2.0', id: 8, method: 'resources/list' }))
   expect(noMethod.error.code).toBe(-32601)
+})
+
+it('on a team, reads each person their own tasks alone, and lets nobody who may not start make work', async () => {
+  const { home, server, url, token } = await open()
+  await server.team.setMode('u_1', 'team')
+  const bea = await server.team.accept((await server.team.invite('u_1', { role: 'member' })).secret)
+  const cal = await server.team.accept((await server.team.invite('u_1', { role: 'viewer' })).secret)
+  const sessionOf = async (user: string) => {
+    const one = await server.linked!.enrol(user, {
+      key: makeDeviceKey().publicKey,
+      label: `${user}'s script`,
+      kind: 'local',
+    })
+    return server.linked!.sessionFor(one.id).token
+  }
+  const beaToken = await sessionOf(bea.id)
+  const calToken = await sessionOf(cal.id)
+  const tasks = `${url}/api/v1/tasks`
+  const read = (task: string, as: string) =>
+    fetch(`${tasks}/${task}`, { headers: { authorization: `Bearer ${as}` } })
+
+  // The owner's task (no `for`), and Bea's (`for: u_2`).
+  writeTask(home, 'pay/owners', 'the owner asked this')
+  writeTask(home, 'pay/beas', 'Bea asked this')
+  const beas = join(taskDir(home, 'pay/beas'), 'task.yaml')
+  writeFileSync(beas, `${readFileSync(beas, 'utf8')}for: ${bea.id}\n`)
+
+  // Each reads their own, and another's is answered as one that is not there — the same words.
+  expect((await read('pay/owners', token)).status).toBe(200)
+  expect((await read('pay/beas', beaToken)).status).toBe(200)
+  const notHers = await read('pay/owners', beaToken)
+  expect(notHers.status).toBe(404)
+  const notThere = await read('pay/nothing', beaToken)
+  expect(((await notHers.json()) as { why: string }).why.replace('owners', '')).toBe(
+    ((await notThere.json()) as { why: string }).why.replace('nothing', ''),
+  )
+  expect((await read('pay/beas', token)).status).toBe(404)
+  expect((await read('pay/beas', calToken)).status).toBe(404)
+
+  // A viewer starts nothing: refused before any Tade is asked.
+  const work = { project: 'pay', prompt: 'make the refund webhook test stop flaking' }
+  const fromViewer = await post(tasks, calToken, work, { 'idempotency-key': 'v-0000000001' })
+  expect(fromViewer.status).toBe(403)
+  expect(((await fromViewer.json()) as { why: string }).why).toMatch(/may not start work/)
+
+  // Somebody taken off reads nothing and makes nothing, though their device's session still holds.
+  await server.team.disable('u_1', bea.id)
+  expect((await read('pay/beas', beaToken)).status).toBe(403)
+  const fromOff = await post(tasks, beaToken, work, { 'idempotency-key': 'v-0000000002' })
+  expect(fromOff.status).toBe(403)
+})
+
+it('answers knowledge_ask through the person’s own Tade, on the API and as an MCP tool, and refuses in words what it cannot', async () => {
+  const { server, url, token } = await open()
+  const ask = `${url}/api/v1/knowledge/ask`
+  const question = {
+    question: 'how does payments talk to ledger?',
+    repos: ['acme/payments', 'acme/ledger'],
+  }
+  // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field
+  const json = async (res: Response): Promise<any> => res.json()
+
+  // Nobody's Tade running: nothing to answer with.
+  const early = await post(ask, token, question)
+  expect(early.status).toBe(503)
+  expect(await json(early)).toEqual({ why: NOT_RUNNING })
+
+  // A Tade with no knowledge layer: said, not an empty answer.
+  const without = server.holdTasks('u_1', { projects: () => ['pay'], standing: () => null })
+  const off = await post(ask, token, question)
+  expect(off.status).toBe(503)
+  expect((await json(off)).why).toMatch(/no knowledge layer/)
+  without()
+
+  const asked: unknown[] = []
+  server.holdTasks('u_1', {
+    projects: () => ['pay'],
+    standing: () => null,
+    ask: async (q) => {
+      asked.push(q)
+      return {
+        text: 'payments POSTs /v2/entries (acme/payments@abc1234:src/ledger.ts#41)',
+        data: { id: 'a_1', kind: 'answered', usd: 0.005, whole: true },
+      }
+    },
+  })
+  expect((await post(ask, token, { question: '' })).status).toBe(400)
+  expect((await post(ask, token, { ...question, repos: ['../etc'] })).status).toBe(400)
+  const answered = await post(ask, token, { ...question, project: 'pay' })
+  expect(answered.status).toBe(200)
+  expect(await json(answered)).toEqual({
+    answer: 'payments POSTs /v2/entries (acme/payments@abc1234:src/ledger.ts#41)',
+    id: 'a_1',
+    kind: 'answered',
+    usd: 0.005,
+    whole: true,
+  })
+  expect(asked).toEqual([{ ...question, project: 'pay' }])
+
+  const viaMcp = await json(
+    await post(`${url}/mcp`, token, {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'knowledge_ask', arguments: { question: 'where are refunds settled?' } },
+    }),
+  )
+  expect(viaMcp.result).toMatchObject({ isError: false, structuredContent: { id: 'a_1' } })
+  expect(asked[1]).toEqual({ question: 'where are refunds settled?', repos: [] })
+
+  // Its Tade could not ask: the reason, as an error, never an empty answer.
+  server.holdTasks('u_1', {
+    projects: () => ['pay'],
+    standing: () => null,
+    ask: async () => {
+      throw new Error('no model is lent for drafts here')
+    },
+  })
+  const failed = await post(ask, token, question)
+  expect(failed.status).toBe(500)
+  expect((await json(failed)).why).toBe('no model is lent for drafts here')
 })

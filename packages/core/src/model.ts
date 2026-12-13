@@ -57,11 +57,62 @@ export type LaneId = z.infer<typeof LaneId>
  * agent, ending in a branch; **operate** is status, steering, stopping,
  * approving, scheduling or settings, done on the master by its verbs and never
  * by an agent. Absent is `change`, which is what every task before this was.
- * *answer* and *research* arrive with the knowledge layer (phase 3), and are
- * not offered before what runs them exists.
+ *
+ * Phase 3 adds the three that answer rather than change: **answer** is
+ * answered on the master from the knowledge layer (`@tade/answers`) and never
+ * gets an agent either; **research** is a read-only agent that reads across
+ * repositories, documents and notes and ends in a document; **investigate** is
+ * research that starts from an error — Sentry's tools and Seer first — and
+ * ends in a proposed change.
  */
-export const TASK_KINDS = ['change', 'operate'] as const
+export const TASK_KINDS = ['change', 'operate', 'answer', 'research', 'investigate'] as const
 export type TaskKind = (typeof TASK_KINDS)[number]
+
+/** Each kind in the words the orchestrator is offered them in. */
+export const TASK_KIND_MEANS: Readonly<Record<TaskKind, string>> = {
+  change: 'work on code, which its agent does, ending in a branch',
+  operate:
+    'status, steering, stopping, approving, scheduling or settings, which you do with your own tools and never an agent — a record of it, with nothing started',
+  answer:
+    'a question answered from what the knowledge layer holds (knowledge_ask), on the server, with no agent — a record of it',
+  research:
+    'a read-only agent that reads across repositories, documents and notes, changes no code and ends in a document (name it in produces)',
+  investigate:
+    'research that starts from an error: Sentry’s tools and Seer first, read-only, ending in a document that proposes the change',
+}
+
+/**
+ * What a task of each kind may spend in its whole life unless its file says
+ * otherwise (design §12.4, approved): a change $10, research and an
+ * investigation $1.50, an answer $0.10 — past which the answer flow asks
+ * first (`@tade/answers`) — and an operation nothing, because it is verbs.
+ * On a server the egress proxy refuses a box's calls past it.
+ */
+export const TASK_BUDGET_USD: Readonly<Record<TaskKind, number>> = {
+  change: 10,
+  operate: 0,
+  answer: 0.1,
+  research: 1.5,
+  investigate: 1.5,
+}
+
+/** What a task may spend: its own `budget`, or its kind's. */
+export function taskBudgetUsd(file: {
+  kind?: TaskKind | undefined
+  budget?: number | undefined
+}): number {
+  return file.budget ?? TASK_BUDGET_USD[file.kind ?? 'change']
+}
+
+/** Kinds no agent starts for: Tade does them itself, on the master. */
+export function agentless(kind: TaskKind | undefined): boolean {
+  return kind === 'operate' || kind === 'answer'
+}
+
+/** Kinds whose agent reads and never changes code. */
+export function readOnly(kind: TaskKind | undefined): boolean {
+  return kind === 'research' || kind === 'investigate'
+}
 
 export const DONE_RULES = ['said', 'idle', 'committed', 'merged', 'settled', 'manual'] as const
 export type DoneRule = (typeof DONE_RULES)[number]
@@ -177,6 +228,12 @@ export const TaskFile = z.object({
     .string()
     .regex(/^u_[a-z0-9]{1,32}$/)
     .optional(),
+  /**
+   * What its agent may spend in its whole life, in dollars, where it is not
+   * its kind's (`TASK_BUDGET_USD`): a server's egress proxy refuses its model
+   * calls past it (design §12.4). Raised by a person, never by its agent.
+   */
+  budget: z.number().positive().max(1_000).optional(),
   /** How it counts as finished; `said` unless chosen. */
   done: z.enum(DONE_RULES).optional(),
   /**

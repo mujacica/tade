@@ -1,0 +1,29 @@
+#cloud-config
+#
+# Tade Server on a machine of your own cloud (design §10.3): paste this as the
+# machine's user-data — an Ubuntu 24.04 VM (what the cloud install test
+# proves; the install fetches what is missing with apt) with 4 GiB of memory
+# and 10 GiB free under /var/lib, with or without /dev/kvm — and it installs
+# the server with the one line when it first boots. Both Terraform examples
+# beside this file hand it over as it is. We document this; we never run it
+# for you, and nothing in it reaches a service of ours.
+#
+# It opens no port. The server is reached through a Cloudflare quick tunnel
+# (`--quick-tunnel`, no account needed), which dials out; the machine needs
+# inbound ssh at most, to read the setup link. Its address changes whenever
+# cloudflared starts again, so it is for setting up: the desk's step 3 makes a
+# named tunnel for a name of yours and prints the one command that moves the
+# server to it.
+#
+# The setup link — single-use, thirty minutes, its secret after the `#` — is
+# written to /var/lib/tade-server/setup-url and to the serial console. Read it
+# over ssh (`sudo cat /var/lib/tade-server/setup-url`); where a cloud keeps the
+# console's text (AWS's get-console-output), anybody who can read that in your
+# account can read the link until it is used, so use it at once.
+#
+# The install prints every command before it runs it, refuses before it
+# changes anything, and its whole output is in /var/log/tade-install.log, its
+# exit status in /var/log/tade-install.status. `test/cloud-examples.test.ts`
+# runs this line through the install script, as a dry run, on every check.
+runcmd:
+  - [sh, -c, "curl -fsSL https://tade.sh/server | sh -s -- --mode personal --quick-tunnel >/var/log/tade-install.log 2>&1; echo $? >/var/log/tade-install.status; cat /var/lib/tade-server/setup-url >/dev/console 2>/dev/null || true"]

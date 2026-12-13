@@ -1,4 +1,5 @@
 import { GITHUB_APP, HOOK_SECRETS, HOOK_SOURCES } from '@tade/core'
+import { JIRA_ACCOUNT } from '@tade/core/jira-account'
 import { LINEAR_AGENT } from '@tade/core/linear-agent'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import type { TadeExtension } from '@tade/extensions-core'
@@ -111,6 +112,17 @@ export const intakeExtension: TadeExtension = {
       kind: 'secret',
       env: [...LINEAR_AGENT.token.env],
       means: LINEAR_AGENT.token.means,
+    },
+    // Tade Server's Jira account, kept beside the webhook secret its
+    // deliveries are checked with: the server reads them (`integration-keys.ts`).
+    { key: JIRA_ACCOUNT.site.key, kind: 'string', means: JIRA_ACCOUNT.site.means },
+    { key: JIRA_ACCOUNT.email.key, kind: 'string', means: JIRA_ACCOUNT.email.means },
+    { key: JIRA_ACCOUNT.account.key, kind: 'string', means: JIRA_ACCOUNT.account.means },
+    {
+      key: JIRA_ACCOUNT.token.key,
+      kind: 'secret',
+      env: [...JIRA_ACCOUNT.token.env],
+      means: JIRA_ACCOUNT.token.means,
     },
   ],
   // **Not a credential check**, deliberately. What each watch needs, it says

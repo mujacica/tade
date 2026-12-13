@@ -36,12 +36,14 @@ import { type Due, dueNow, intervalOf, type When } from './schedule.ts'
 /**
  * The sources a delivery may come from, at a Tade Server's door: GitHub's and
  * Linear's, which ring intake's watches; Slack's, which is the server's Slack
- * integration and rings no watch; and Sentry's, whose issues and Seer's
- * findings ring its watches (Tade Server design §8.6). Not the intake sources'
- * list (`INTAKE_SOURCES`): Slack is a place people talk to the server, not a
- * source of intake.
+ * integration and rings no watch; Sentry's, whose issues and Seer's findings
+ * ring its watches (Tade Server design §8.6); and Notion's, whose changed
+ * pages ring the documents watch (§5.5); and Jira's, which is the server's
+ * Jira integration and, like Slack's, rings no watch. Not the intake sources' list
+ * (`INTAKE_SOURCES`): Slack and Jira are places people talk to the server, and Notion a
+ * place its documents are, not sources of intake.
  */
-export const HOOK_SOURCES = ['github', 'slack', 'linear', 'sentry'] as const
+export const HOOK_SOURCES = ['github', 'slack', 'linear', 'sentry', 'notion', 'jira'] as const
 export type HookSource = (typeof HOOK_SOURCES)[number]
 
 /**
@@ -60,7 +62,23 @@ export type HookSource = (typeof HOOK_SOURCES)[number]
  * reads them, so the two can never name a different variable.
  */
 export const HOOK_SECRETS: Readonly<
-  Record<HookSource, { extension: 'intake' | 'sentry'; key: string; env: string; means: string }>
+  Record<
+    HookSource,
+    {
+      extension: 'intake' | 'sentry' | 'notion'
+      key: string
+      env: string
+      means: string
+      /**
+       * That the source hands its secret over by delivering it, unsigned, to
+       * a door that has none yet — Notion's verification token. The door takes
+       * exactly that shape and nothing else while no secret is held, and only
+       * ever holds it to be shown to the owner (`verificationToken`): it is
+       * never the secret until a person pastes it into the field.
+       */
+      offered?: boolean
+    }
+  >
 > = {
   github: {
     extension: 'intake',
@@ -90,6 +108,21 @@ export const HOOK_SECRETS: Readonly<
     means:
       'the Client Secret of the Sentry internal integration whose webhooks go to /hooks/sentry, where this machine has a public name: an issue or a Seer finding only makes the Sentry watches look now',
   },
+  notion: {
+    extension: 'notion',
+    key: 'webhook_token',
+    env: 'NOTION_WEBHOOK_TOKEN',
+    means:
+      'the verification token of the Notion webhook subscription that sends to /hooks/notion, which Notion signs every delivery with: a page changed only makes the documents watch fetch it now',
+    offered: true,
+  },
+  jira: {
+    extension: 'intake',
+    key: 'jira_webhook_secret',
+    env: 'JIRA_WEBHOOK_SECRET',
+    means:
+      'the secret of the Jira webhook (Jira › System › WebHooks) that sends comments and issue updates to /hooks/jira, read by Tade Server’s Jira: a delivery is checked with it before anything of it is read',
+  },
 }
 
 /** What one delivery that verified is about: never more than it takes to pick a schedule. */
@@ -108,7 +141,8 @@ export interface HookAddress {
   where: string | null
   /**
    * The one thing there it names, where a look cannot see it by looking the
-   * way its clock does: a Sentry issue Seer finished with (`sentryItem`). An
+   * way its clock does: a Sentry issue Seer finished with (`sentryItem`), or
+   * a Notion page that changed since the last reconcile (`notionItem`). An
    * id and nothing else; absent for everything a poll finds.
    */
   item?: string
@@ -123,6 +157,51 @@ export interface HookAddress {
 export function sentryItem(id: unknown): string | null {
   const said = typeof id === 'number' ? String(id) : id
   return typeof said === 'string' && /^\d{1,20}$/.test(said) ? said : null
+}
+
+/**
+ * A Notion document a delivery names, as the documents watch reads it: a
+ * page's id, or `ds:<id>` for a data source — lowercase and dashed, as the
+ * Notion source keeps its ids (`@tade/integrations-notion`'s `notionId`). Null
+ * for an entity that is no document (a comment, a block, a database, whose
+ * data sources the reconcile finds) or anything that is not an id. An id and
+ * nothing else of the delivery.
+ */
+export function notionItem(entity: unknown): string | null {
+  if (typeof entity !== 'object' || entity === null) return null
+  const { id, type } = entity as Record<string, unknown>
+  if (typeof id !== 'string') return null
+  const hex = id.replace(/-/g, '').toLowerCase()
+  if (!/^[0-9a-f]{32}$/.test(hex)) return null
+  const dashed = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+  if (type === 'page') return dashed
+  if (type === 'data_source') return `ds:${dashed}`
+  return null
+}
+
+/**
+ * The verification token Notion delivers, unsigned, when a webhook
+ * subscription is made, read out of exactly that body and nothing else: one
+ * key, a token of Notion's spelling. Null for anything else. Held only to be
+ * shown to the owner, who pastes it into Notion and into the secret's field.
+ */
+export function verificationToken(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null
+  const keys = Object.keys(body)
+  if (keys.length !== 1 || keys[0] !== 'verification_token') return null
+  const token = (body as { verification_token: unknown }).verification_token
+  return typeof token === 'string' && /^secret_[A-Za-z0-9]{20,200}$/.test(token) ? token : null
+}
+
+/** The one thing a delivery's line may name, as its source spells it; null for anything else. */
+function itemOf(source: HookSource, item: unknown): string | null {
+  if (source === 'sentry') return sentryItem(item)
+  if (source === 'notion' && typeof item === 'string') {
+    const raw = item.startsWith('ds:') ? item.slice(3) : item
+    const spelt = notionItem({ id: raw, type: item.startsWith('ds:') ? 'data_source' : 'page' })
+    return spelt === item ? spelt : null
+  }
+  return null
 }
 
 /**
@@ -206,7 +285,7 @@ export function rungFrom(event: Pick<TadeEvent, 'type' | 'detail'>): HookRung | 
   }
   // Only a spelling the door writes: a line is a line somebody wrote, and an
   // item is handed to a look.
-  const spelt = source === 'sentry' ? sentryItem(item) : null
+  const spelt = itemOf(source as HookSource, item)
   return {
     source: source as HookSource,
     delivery: typeof event.detail.delivery === 'string' ? event.detail.delivery : '',

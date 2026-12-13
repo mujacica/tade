@@ -93,6 +93,11 @@ export interface CreateTaskOptions {
   harness?: string
   /** Who asked for it: kept in the task file, as `TaskOrigin` says it. */
   by?: string
+  /**
+   * The user of a Tade Server it is for (`TaskFile.for`), where that is not
+   * its owner: whose Tade runs it, whose notes its agent is told.
+   */
+  for?: string
   /** How it counts as finished, kept in the task file. */
   done?: DoneRule
   /**
@@ -232,6 +237,7 @@ async function writeOwnFiles(
       replay: opts.replay,
       merges: opts.merges,
       harness: opts.harness,
+      for: opts.for,
       setup,
     },
   )
@@ -313,6 +319,7 @@ async function writeTaskFile(
     | 'merges'
     | 'harness'
     | 'parked'
+    | 'for'
   > & {
     setup?: Setup | null | undefined
   },
@@ -336,6 +343,7 @@ async function writeTaskFile(
       ...(kept.harness ? { harness: kept.harness } : {}),
       ...(links.length > 0 ? { links: links.map(({ title, url }) => ({ title, url })) } : {}),
       ...(kept.by ? { by: kept.by } : {}),
+      ...(kept.for ? { for: kept.for } : {}),
       ...(kept.done ? { done: kept.done } : {}),
       ...(kept.produces ? { produces: kept.produces } : {}),
       ...(kept.kind && kept.kind !== 'change' ? { kind: kept.kind } : {}),

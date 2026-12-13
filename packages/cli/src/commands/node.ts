@@ -3,6 +3,7 @@ import type { Command } from 'commander'
 import { Exit, type Io } from '../io.ts'
 import { notifier, takeNotifySocket } from '../notify.ts'
 import { endSoon, hangingUp, onSignals } from '../quitting.ts'
+import { version } from '../version.ts'
 
 // `tade node` — a machine that runs agents for a Tade Server (design §6.1):
 // its boxes, each box's one way out through its egress proxy, and its link to
@@ -14,6 +15,13 @@ import { endSoon, hangingUp, onSignals } from '../quitting.ts'
 // runs, writes nothing to standard output, tells systemd it is ready once the
 // master has welcomed it, and leaves its boxes running when it stops. `unit`
 // prints the systemd user unit it runs under, and writes nothing.
+
+interface RunOptions {
+  home?: string
+  provider: string
+  label?: string[]
+  maxBoxes?: string
+}
 
 function why(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
@@ -29,6 +37,92 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
     '--home <dir>',
     'the node’s home (default: TADE_NODE_HOME, or /var/lib/tade-node)',
   ] as const
+
+  /** The node run until a signal (`run`, and `--join` once it has joined). */
+  async function runAction(opts: RunOptions): Promise<void> {
+    const told = takeNotifySocket()
+    const { nodeHome, runNode } = await import('@tade/node')
+    const home = opts.home ?? nodeHome()
+    // Its own trouble goes where its own home's config says — the node's
+    // `<home>/config.yaml`, with $TADE_TELEMETRY_DSN under it — never the
+    // server's nor this machine's user's: a node is a home of its own, and
+    // its config is the one somebody wrote for it. Nowhere unless one is set.
+    const { reporterIn, reportLines } = await import('../telemetry.ts')
+    const { watchProcess } = await import('@tade/telemetry')
+    const { join } = await import('node:path')
+    const configPath = join(home, 'config.yaml')
+    const report = await reporterIn(configPath, { said: (message) => io.err(message) })
+    // Nothing to hand back first: its boxes run on in scopes of their own.
+    const stopWatching = report.on ? watchProcess(report, { where: 'tade node' }) : () => {}
+    let running: Awaited<ReturnType<typeof runNode>>
+    let welcomed = (): void => {}
+    const open = new Promise<void>((resolve) => {
+      welcomed = resolve
+    })
+    try {
+      running = await runNode({
+        home,
+        provider: opts.provider,
+        version: version(),
+        ...(opts.label?.length ? { labels: opts.label } : {}),
+        ...(opts.maxBoxes ? { maxBoxes: Number(opts.maxBoxes) } : {}),
+        onState: (state, said) => {
+          if (state === 'open') welcomed()
+          io.err(`link: ${state}${said ? ` (${said})` : ''}`)
+        },
+        trouble: (message) => {
+          io.err(message)
+          report.trouble({ error: message, where: 'tade node', level: 'warning' })
+        },
+        report,
+      })
+    } catch (err) {
+      io.err(why(err))
+      setExit(Exit.error)
+      stopWatching()
+      await report.close()
+      return
+    }
+    // What its journal says of its own trouble — a box it could not take
+    // back, a call its proxy could not read the usage of — and what was spent.
+    const stopReporting = reportLines(report, { subscribe: (fn) => running.agent.lines(fn) })
+    const notify = notifier(told, (message) => io.err(message))
+    let stop: () => void = () => {}
+    const stopped = new Promise<void>((resolve) => {
+      stop = resolve
+    })
+    const unlisten = onSignals(
+      process,
+      stop,
+      () => process.exit(130),
+      () => false,
+      hangingUp(process, stop),
+    )
+    try {
+      io.err(
+        `tade node ${running.master.name} on ${home}: boxes from ${opts.provider} (${running.agent.provider.capabilities.boundary}), linking to ${running.master.url} as device ${running.master.device}.`,
+      )
+      io.err(
+        report.on
+          ? `Its own trouble is reported where ${configPath} says, and its boxes and calls out are timed.`
+          : `Its own trouble is reported nowhere: neither ${configPath} nor TADE_TELEMETRY_DSN says where.`,
+      )
+      void open.then(() => notify.ready(`linked to ${running.master.url}`))
+      await stopped
+    } finally {
+      unlisten()
+      stopReporting()
+      await notify.stopping()
+      await running.stop().catch((err: unknown) => {
+        io.err(`the node did not close cleanly: ${why(err)}`)
+        setExit(Exit.error)
+      })
+      stopWatching()
+      await report.close()
+      io.err(`tade node on ${home} stopped; its boxes are left as they are.`)
+      endSoon()
+    }
+  }
 
   node
     .command('link [url]')
@@ -184,93 +278,87 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
     )
 
   node
+    .command('join <url>')
+    .description(
+      'Join this node to its server with a one-time token the server minted (`tade server node-token`), with no code to approve, then run it: what the install script does for `--join <url> --token tj_…` (design §11). The node dials out; nothing listens here',
+    )
+    .requiredOption('--token <token>', 'the one-time join token: tj_…')
+    .option(...homeOption)
+    .option('--name <name>', 'what the node is called (default: this host’s first word)')
+    .option('--provider <name>', 'the sandbox provider its boxes come from', 'gvisor')
+    .option('--label <label...>', 'what this node is labelled, for work that wants a label')
+    .option('--max-boxes <n>', 'the most boxes it holds at once (default 4)')
+    .option('--no-run', 'join, and keep its key, without running it')
+    .action(
+      async (url: string, opts: RunOptions & { token: string; name?: string; run: boolean }) => {
+        const { hostname } = await import('node:os')
+        const { joinWithToken } = await import('@tade/protocol/linking')
+        const { keepLinked, readLinked } = await import('@tade/protocol/linked')
+        const { makeDeviceKey } = await import('@tade/protocol/keys')
+        const { masterDir, nodeHome } = await import('@tade/node')
+        const home = opts.home ?? nodeHome()
+        const base = URL.canParse(url) ? new URL(url) : null
+        if (base === null || (base.protocol !== 'https:' && base.protocol !== 'http:')) {
+          io.err(`${url} is not a server's address: https://next.tade.example`)
+          setExit(Exit.invalidInput)
+          return
+        }
+        if (
+          base.protocol === 'http:' &&
+          !['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname)
+        ) {
+          io.err('A node joins over https, except a server on this machine itself.')
+          setExit(Exit.invalidInput)
+          return
+        }
+        const name = (opts.name ?? hostname().split('.')[0] ?? 'node').toLowerCase()
+        if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) {
+          io.err(
+            `a node may be called lower case letters, digits and dashes, not "${name}" (--name)`,
+          )
+          setExit(Exit.invalidInput)
+          return
+        }
+        const dir = masterDir(home)
+        try {
+          // Joined already (an install run twice): run what is there, and spend no token.
+          if (!(await readLinked(dir))) {
+            const key = makeDeviceKey()
+            const joined = await joinWithToken({
+              url: base.origin,
+              token: opts.token,
+              key: key.publicKey,
+              label: name,
+            })
+            await keepLinked(dir, {
+              name,
+              url: base.origin,
+              device: joined.device,
+              user: joined.user,
+              key,
+              linked: new Date().toISOString(),
+            })
+            io.err(`Node ${name} joined ${base.origin}: device ${joined.device}.`)
+          } else io.err(`This node is joined to a server already (${dir}/device.json); running it.`)
+        } catch (err) {
+          io.err(why(err))
+          setExit(Exit.error)
+          return
+        }
+        if (opts.run) await runAction({ ...opts, home })
+      },
+    )
+
+  node
     .command('run')
     .description(
       'Run the node: boxes from its sandbox provider, their egress proxy, and its link to the server. Writes what it says to standard error, and stops on a signal, leaving its boxes running',
     )
     .option(...homeOption)
     .option('--provider <name>', 'the sandbox provider its boxes come from', 'gvisor')
-    .action(async (opts: { home?: string; provider: string }) => {
-      const told = takeNotifySocket()
-      const { nodeHome, runNode } = await import('@tade/node')
-      const home = opts.home ?? nodeHome()
-      // Its own trouble goes where its own home's config says — the node's
-      // `<home>/config.yaml`, with $TADE_TELEMETRY_DSN under it — never the
-      // server's nor this machine's user's: a node is a home of its own, and
-      // its config is the one somebody wrote for it. Nowhere unless one is set.
-      const { reporterIn, reportLines } = await import('../telemetry.ts')
-      const { watchProcess } = await import('@tade/telemetry')
-      const { join } = await import('node:path')
-      const configPath = join(home, 'config.yaml')
-      const report = await reporterIn(configPath, { said: (message) => io.err(message) })
-      // Nothing to hand back first: its boxes run on in scopes of their own.
-      const stopWatching = report.on ? watchProcess(report, { where: 'tade node' }) : () => {}
-      let running: Awaited<ReturnType<typeof runNode>>
-      let welcomed = (): void => {}
-      const open = new Promise<void>((resolve) => {
-        welcomed = resolve
-      })
-      try {
-        running = await runNode({
-          home,
-          provider: opts.provider,
-          onState: (state, said) => {
-            if (state === 'open') welcomed()
-            io.err(`link: ${state}${said ? ` (${said})` : ''}`)
-          },
-          trouble: (message) => {
-            io.err(message)
-            report.trouble({ error: message, where: 'tade node', level: 'warning' })
-          },
-          report,
-        })
-      } catch (err) {
-        io.err(why(err))
-        setExit(Exit.error)
-        stopWatching()
-        await report.close()
-        return
-      }
-      // What its journal says of its own trouble — a box it could not take
-      // back, a call its proxy could not read the usage of — and what was spent.
-      const stopReporting = reportLines(report, { subscribe: (fn) => running.agent.lines(fn) })
-      const notify = notifier(told, (message) => io.err(message))
-      let stop: () => void = () => {}
-      const stopped = new Promise<void>((resolve) => {
-        stop = resolve
-      })
-      const unlisten = onSignals(
-        process,
-        stop,
-        () => process.exit(130),
-        () => false,
-        hangingUp(process, stop),
-      )
-      try {
-        io.err(
-          `tade node ${running.master.name} on ${home}: boxes from ${opts.provider} (${running.agent.provider.capabilities.boundary}), linking to ${running.master.url} as device ${running.master.device}.`,
-        )
-        io.err(
-          report.on
-            ? `Its own trouble is reported where ${configPath} says, and its boxes and calls out are timed.`
-            : `Its own trouble is reported nowhere: neither ${configPath} nor TADE_TELEMETRY_DSN says where.`,
-        )
-        void open.then(() => notify.ready(`linked to ${running.master.url}`))
-        await stopped
-      } finally {
-        unlisten()
-        stopReporting()
-        await notify.stopping()
-        await running.stop().catch((err: unknown) => {
-          io.err(`the node did not close cleanly: ${why(err)}`)
-          setExit(Exit.error)
-        })
-        stopWatching()
-        await report.close()
-        io.err(`tade node on ${home} stopped; its boxes are left as they are.`)
-        endSoon()
-      }
-    })
+    .option('--label <label...>', 'what this node is labelled, for work that wants a label')
+    .option('--max-boxes <n>', 'the most boxes it holds at once (default 4)')
+    .action((opts: RunOptions) => runAction(opts))
 
   node
     .command('unit')

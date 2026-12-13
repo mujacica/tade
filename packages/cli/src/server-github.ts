@@ -1,5 +1,6 @@
 import { appsKept, type Config, runProgram } from '@tade/core'
 import { taskOnDesk } from '@tade/server/desk-tasks'
+import type { StartRepo } from '@tade/server/start-gate'
 import { forgeAt } from '@tade/status'
 import type { BoxedRepo } from '@tade/workbench/boxed'
 
@@ -87,4 +88,36 @@ export async function asTheApp(
       warning: `${task}'s commits are made as you, not as the GitHub App: ${err instanceof Error ? err.message : String(err)}`,
     }
   }
+}
+
+/**
+ * The repository a box's task works in, as its forge names it, and how to ask
+ * what somebody may do there — as the server's GitHub App where one is kept,
+ * which is how a Tade Server asks whether its user may write there at the
+ * moment a change starts (`@tade/server`'s `start-gate.ts`). Null for a
+ * repository on no forge (a folder with no remote); a problem, in words, for
+ * one whose forge could not be placed, which refuses the start.
+ */
+export async function rightsAt(
+  repo: BoxedRepo,
+  how: {
+    config: Pick<Config, 'extensions'>
+    env: Readonly<Record<string, string | undefined>>
+    fetch?: typeof fetch
+    exec?: typeof exec
+  },
+): Promise<StartRepo> {
+  if (/^[a-z]+:\/\//.test(repo.from))
+    return { problem: `${repo.from} is an address, not a checkout whose remote names its forge` }
+  const place = await forgeAt(repo.from, {
+    exec: how.exec ?? exec,
+    ...(how.fetch ? { fetch: how.fetch } : {}),
+    env: how.env,
+    apps: appsKept(how.config.extensions, how.env),
+  })
+  if ('problem' in place) {
+    // No remote at all is a repository on no forge: nothing there to ask about.
+    return /no remote|has no remote/i.test(place.problem) ? null : { problem: place.problem }
+  }
+  return { name: place.repo, rights: (login) => place.forge.rights(place.repo, login) }
 }

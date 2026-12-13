@@ -65,6 +65,8 @@ export interface StatusOptions {
   cwd?: string
   /** Query `gh` for PR state (network). */
   pr: boolean
+  /** Whose tasks are read (`StatusAsk.whose`); every task where absent. */
+  whose?: { user: string; owner: boolean } | undefined
   /**
    * Reuse a worktree's snapshot while nothing a `stat` can see has changed.
    * Belongs to whoever polls — the window makes one and keeps it for as long
@@ -197,7 +199,7 @@ async function collect(opts: StatusOptions, warnings: string[]): Promise<Workspa
     // Every task file this project has, read once: they are all in Tade's own
     // home now, whether the task works in a worktree of its own or beside the
     // others in the checkout, so there is one place to look rather than two.
-    const files = await taskFilesOf(opts.tadeHome, ref, warnings)
+    const files = await taskFilesOf(opts.tadeHome, ref, warnings, opts.whose)
     const used = new Set<string>()
     const candidates: Candidate[] = []
     for (const wt of list) {
@@ -622,6 +624,7 @@ async function taskFilesOf(
   home: string,
   ref: ProjectRef,
   warnings: string[],
+  whose?: { user: string; owner: boolean },
 ): Promise<Map<string, TaskFile | null>> {
   const root = join(projectDir(home, ref.name), 'tasks')
   let folders: string[]
@@ -642,9 +645,25 @@ async function taskFilesOf(
     if (read.kind === 'invalid') {
       warnings.push(`${ref.name}: tasks/${folder}/task.yaml: ${read.error}`)
     }
+    // Somebody else's task on a server with users is not this look's to say:
+    // their own Tade reads it. One that will not read is said to the owner's.
+    if (whose && !isWhose(read.kind === 'ok' ? read.value : null, whose)) continue
     out.set(folder, read.kind === 'ok' ? read.value : null)
   }
   return out
+}
+
+/**
+ * Whether a task is this user's to look at: filed as theirs, or — for the
+ * owner — filed as nobody's, which is every task a local Tade ever made. One
+ * whose file will not read is the owner's to fix.
+ */
+export function isWhose(
+  task: Pick<TaskFile, 'for'> | null,
+  whose: { user: string; owner: boolean },
+): boolean {
+  const filed = task?.for
+  return filed === undefined ? whose.owner : filed === whose.user
 }
 
 async function resolveProjects(opts: StatusOptions, warnings: string[]): Promise<ProjectRef[]> {

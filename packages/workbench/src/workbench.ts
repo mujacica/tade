@@ -1,5 +1,7 @@
+import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { chmod, lstat, mkdir, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readRunsWithoutTails, type Shell } from '@tade/checks-core'
 import {
@@ -17,6 +19,7 @@ import {
   expandHome,
   extensionsRoot,
   finishedFrom,
+  GIVE_UP,
   HARNESS_CHOICES,
   type InLane,
   type InLanePicks,
@@ -43,6 +46,7 @@ import {
   pushFor,
   REFUSAL_ENDS,
   type RouteRole,
+  readOnly,
   recordsDir,
   refusalOf,
   refusedFrom,
@@ -58,14 +62,17 @@ import {
   sinceLastLook,
   spendFrom,
   startingModel,
+  TASK_KINDS,
   type TadeEvent,
   type TaskId,
   type TaskKind,
   THINKING_LEVELS,
   type ThinkingLevel,
+  taskBudgetUsd,
   type Unsubscribe,
   workspaceFor,
 } from '@tade/core'
+import { tipsOf } from '@tade/core/git-bundle'
 import type {
   LaneScreen,
   Piece,
@@ -157,6 +164,12 @@ import { settleRuns } from './run-files.ts'
 import { type KeptSchedule, type ScheduleScope, Schedules } from './schedules.ts'
 import { type Scratch, Scratches, scratchOf, type Untold } from './scratch.ts'
 import { recordSettled, type SettledReview, settlingIn } from './settling.ts'
+import {
+  PREVIEW_FROM_BOX,
+  PREVIEW_FROM_BOX_TOOL,
+  RECORD_FROM_BOX,
+  RECORD_FROM_BOX_TOOL,
+} from './shown-from-box.ts'
 import { continueRun as continueAgent } from './sleep.ts'
 import { DiskSweeper, type Swept } from './sweep.ts'
 import { takeTitle, taskSaid, titleForWork } from './task-said.ts'
@@ -349,7 +362,7 @@ export interface CreateTaskRequest {
    * task's documents folder: what an agent sent to plan, audit or research writes.
    */
   produces?: string
-  /** What kind of work it is (`TASK_KINDS`): an `operate` task never gets an agent. */
+  /** What kind of work it is (`TASK_KINDS`): an `operate` or `answer` task never gets an agent. */
   kind?: TaskKind
   /** When it starts: after other tasks, not before a time. Made now, started by the queue. */
   start?: StartCondition
@@ -395,6 +408,12 @@ export class Workbench {
   /** Whose subscription each sign-in said it is when last asked (`accounts`), by harness and name. */
   private readonly identities = new Map<string, string>()
   private readonly lock: HomeLock
+  /**
+   * Whose this Tade is, on a server with users (`held.user`): the tasks it
+   * makes are filed as theirs and its look reads only theirs. Null anywhere
+   * else, where every task in the home is this one's.
+   */
+  readonly scope: ScheduleScope | null
   private readonly version: string
   /** One adapter per harness there is, the same ones the supervisor answers runs with. */
   private readonly adapters: Record<string, WorkerAdapter>
@@ -500,6 +519,7 @@ export class Workbench {
     this.lock = opts.lock
     this.memory = Memory.open(opts.home)
     this.kept = Schedules.open(opts.home, opts.scope ?? null)
+    this.scope = opts.scope ?? null
     this.extensions = opts.extensions ?? null
   }
 
@@ -1393,6 +1413,8 @@ export class Workbench {
       harness: req.harness,
       prepare: configured?.prepare,
       workspace,
+      // On a server with users, filed as whose it is unless that is its owner.
+      ...(this.scope && !this.scope.owner ? { for: this.scope.user } : {}),
     })
     await this.log.append({
       type: 'task_created',
@@ -1960,14 +1982,20 @@ export class Workbench {
     over: PastLimit | null,
   ): Promise<LaneRecord & { over?: PastLimit }> {
     await guardBudget(this, req.task, Date.now())
-    // An operate task is done by the verbs, on the master, never by an agent
-    // (design §5.1): one asked to start is refused, whoever asks.
-    if ((await this.taskRoute(req.task)).operate)
+    // Operate and answer tasks are done on the master — by the verbs, or from
+    // the knowledge layer — never by an agent (design §5.1): one asked to
+    // start is refused, whoever asks.
+    const { kind } = await this.taskRoute(req.task)
+    if (kind === 'operate')
       throw new Error(
         `${req.task} is operate work — status, steering, approving, scheduling, settings — which Tade does itself and no agent starts for; make a change task for code`,
       )
     // A finished task whose worktree the disk sweep took opens again in it, put back from its branch.
     await worktreeBack(this.home, this.config, req.task, req.cwd)
+    if (kind === 'answer')
+      throw new Error(
+        `${req.task} is a question answered from what Tade knows (knowledge_ask), which no agent starts for; make a research task to have an agent read for it`,
+      )
     if (this.boxed) return this.launchBoxed(this.boxed, req, over)
     const lane = `${req.task}/agent` as LaneId
     if (this.registry.get(lane)?.alive) {
@@ -2094,7 +2122,7 @@ export class Workbench {
       return over ? { ...record, over } : record
     }
     const project = req.task.split('/')[0] ?? ''
-    const { role } = await this.taskRoute(req.task)
+    const { role, kind, budget } = await this.taskRoute(req.task)
     const route = resolveRoute(this.config, { ...(project ? { project } : {}), role })
     const model = req.model ?? (await this.modelFor(req.task, harness, this.adapterFor(harness)))
     // Its harness's own provider under the route, never another harness's.
@@ -2116,6 +2144,10 @@ export class Workbench {
             this.toldInBox(req, harness, workdir, await this.readyBox(req.task, setup))
         : told,
       ...(repo ? { repo } : {}),
+      // What its box's proxy lets it spend: its own, or its kind's (design §12.4).
+      budgetUsd: taskBudgetUsd({ kind, budget }),
+      // And how long it may work, by its kind (design §12.6).
+      capMinutes: GIVE_UP.minutes[kind ?? 'change'],
     })
     const at = Date.now()
     this.inBoxes.set(req.task, boxedHandle(req.task, where.lane, harness, at))
@@ -2166,6 +2198,7 @@ export class Workbench {
     const tools = withReadForBox(
       extras.tools ? await readFile(extras.tools, 'utf8') : null,
       !!produces && !producesProblem(produces),
+      { preview: !!this.boxed?.preview, record: !!this.boxed?.keep },
     )
     const skills = await Promise.all((extras.skills ?? []).map((path) => carryPiece(path)))
     const extensions = await Promise.all((extras.extensions ?? []).map((path) => carryPiece(path)))
@@ -2246,9 +2279,41 @@ export class Workbench {
       if (cause.code === 'ENOENT' || cause.code === 'ENOTDIR') return null
       throw cause
     })
-    if (!found)
-      return left('its box’s checkout is not on this machine, so it cannot be fetched from here')
-    if (!found.isDirectory()) return left(`${from} is not a repository's own folder`)
+    let carried: string | null = null
+    if (!found) {
+      // On another machine: carried over the link as a bundle of what this repository lacks.
+      if (!this.boxed.carryBack)
+        return left('its box’s checkout is not on this machine, so it cannot be fetched from here')
+      const file = join(tmpdir(), `tade-back-${randomBytes(8).toString('hex')}.bundle`)
+      try {
+        carried = await this.boxed.carryBack(task, branch, await tipsOf(repo, 'refs/heads/'), file)
+      } catch (cause) {
+        await rm(file, { force: true })
+        return left(
+          `it could not be carried from its node: ${cause instanceof Error ? cause.message : String(cause)}`,
+        )
+      }
+      if (!carried) return null
+    } else if (!found.isDirectory()) return left(`${from} is not a repository's own folder`)
+    try {
+      return await this.fetchInto(repo, branch, carried ?? from, left)
+    } finally {
+      if (carried) await rm(carried, { force: true })
+    }
+  }
+
+  /**
+   * `fetchFromBox`'s fetch of the task's branch from `from` — the box's own
+   * `.git`, or a bundle carried from a node on another machine — into the
+   * task's worktree where the branch is checked out there, or the repository's
+   * branch, only ever as a fast-forward.
+   */
+  private async fetchInto(
+    repo: string,
+    branch: string,
+    from: string,
+    left: (why: string) => string,
+  ): Promise<string | null> {
     const fetch = ['fetch', '--quiet', '--no-tags', '--no-recurse-submodules']
     const said = (ran: { stderr: string }) => ran.stderr.trim().split('\n').slice(-2).join(' ')
     const at = await checkedOutAt(repo, branch)
@@ -2443,6 +2508,7 @@ export class Workbench {
     )
     return composeAgentPrompt({
       task,
+      ...(said.reads ? { reads: said.reads } : {}),
       project,
       worktree: inBox?.worktree ?? cwd,
       root: inBox ? null : configured ? expandHome(configured.root) : null,
@@ -2648,25 +2714,35 @@ export class Workbench {
   /**
    * What a task's file says about where its agent runs: a harness of its own,
    * and its role (design §12.2) — `plan` for one whose work is a document
-   * (`produces`), `act` for one that changes code. Unreadable is `act`, which
-   * is every task before roles.
+   * (`produces`) or reads (`research`, `investigate`), `act` for one that
+   * changes code — and its kind. Unreadable is `act`, which is every task
+   * before roles.
    */
-  private async taskRoute(
-    task: string,
-  ): Promise<{ harness: string | null; role: RouteRole; operate: boolean }> {
+  private async taskRoute(task: string): Promise<{
+    harness: string | null
+    role: RouteRole
+    kind: TaskKind | undefined
+    budget: number | undefined
+  }> {
     try {
       const file = parseYaml(await readFile(taskFilePath(this.home, task), 'utf8')) as {
         harness?: unknown
         produces?: unknown
         kind?: unknown
+        budget?: unknown
       } | null
       return {
+        budget:
+          typeof file?.budget === 'number' && Number.isFinite(file.budget) && file.budget > 0
+            ? file.budget
+            : undefined,
         harness: typeof file?.harness === 'string' ? file.harness : null,
-        role: typeof file?.produces === 'string' ? 'plan' : 'act',
-        operate: file?.kind === 'operate',
+        // Research reads and writes a document, as a plan does.
+        role: typeof file?.produces === 'string' || readOnly(kindOf(file?.kind)) ? 'plan' : 'act',
+        kind: kindOf(file?.kind),
       }
     } catch {
-      return { harness: null, role: 'act', operate: false }
+      return { harness: null, role: 'act', kind: undefined, budget: undefined }
     }
   }
 
@@ -3165,7 +3241,7 @@ export class Workbench {
 
   /** The tasks in a project waiting on their review to be merged or closed (`settled`), unfinished. */
   settling(project: string): Promise<string[]> {
-    return settlingIn(this.home, this.log, project)
+    return settlingIn(this.home, this.log, project, this.scope)
   }
 
   /** Write down that a task's review was merged or closed, once (`recordSettled`). */
@@ -3603,14 +3679,21 @@ async function checkedOutAt(repo: string, branch: string): Promise<string | 'mai
  * and `tade_write` where its task produces a document: the extensions' tools,
  * and the ones of Tade's own its harness does not ship.
  */
-function withReadForBox(tools: string | null, writes: boolean): string {
+function withReadForBox(
+  tools: string | null,
+  writes: boolean,
+  shows: { preview: boolean; record: boolean } = { preview: false, record: false },
+): string {
   const listed: unknown = tools ? JSON.parse(tools) : []
   if (!Array.isArray(listed)) throw new Error('the extensions’ tool list is not a list')
-  const own = new Set<string>([READ_FOR_BOX, WRITE_FOR_BOX])
+  const own = new Set<string>([READ_FOR_BOX, WRITE_FOR_BOX, PREVIEW_FROM_BOX, RECORD_FROM_BOX])
   return JSON.stringify([
     ...listed.filter((one) => !own.has(one?.name)),
     READ_FOR_BOX_TOOL,
     ...(writes ? [WRITE_FOR_BOX_TOOL] : []),
+    // Lent only where whatever holds the boxes serves previews and keeps recordings.
+    ...(shows.preview ? [PREVIEW_FROM_BOX_TOOL] : []),
+    ...(shows.record ? [RECORD_FROM_BOX_TOOL] : []),
   ])
 }
 
@@ -3654,4 +3737,9 @@ export function planParts(
     { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, tokens: onPlan, usd: 0, plan: true },
     { ...missing, tokens: missing.tokens - onPlan, plan: false },
   ]
+}
+
+/** A task file's kind, where it names one Tade knows. */
+function kindOf(value: unknown): TaskKind | undefined {
+  return (TASK_KINDS as readonly unknown[]).includes(value) ? (value as TaskKind) : undefined
 }

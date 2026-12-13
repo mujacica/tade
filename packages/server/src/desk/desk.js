@@ -18,8 +18,10 @@ import { LinkClient, newKey } from '/desk/client.js'
 import { placeFrom } from '/desk/for-you.js'
 import { forYouScreens, searchOf } from '/desk/for-you-view.js'
 import { answerOf, creationIn, refusedBy, requestIn, textOf } from '/desk/passkey.js'
+import { joinPage, peoplePage, youPage } from '/desk/people-view.js'
 import { settingsScreen } from '/desk/settings-view.js'
 import { setupScreens } from '/desk/setup-view.js'
+import { shownCard } from '/desk/shown-view.js'
 
 const main = document.getElementById('main')
 const stateChip = document.getElementById('state')
@@ -520,11 +522,32 @@ async function deskPage(start = 'talk', task = null, returned = null) {
       form.requestSubmit()
     }
   })
+  // The desk's own HTTP routes, with a session minted for each ask.
+  const authed = {
+    get: async (path) => {
+      const token = await sessionOf(me)
+      const got = token
+        ? await fetch(path, { headers: { authorization: `Bearer ${token}` } })
+        : null
+      return got?.ok ? got.json() : null
+    },
+    post: async (path, body) => post(path, body, await sessionOf(me)),
+    /** A file fetched with the session, as a `blob:` address this page can play; null where it was not. */
+    blob: async (path) => {
+      const token = await sessionOf(me)
+      const got = token
+        ? await fetch(path, { headers: { authorization: `Bearer ${token}` } })
+        : null
+      return got?.ok ? URL.createObjectURL(await got.blob()) : null
+    },
+  }
+  // What an agent's box showed — its previews and recordings — under its conversation (`shown-view.js`).
+  const shownAt = h('div')
   const talk = h(
     'div',
     { class: 'desk' },
     h('div', { class: 'card' }, list),
-    h('div', { class: 'card' }, title, messages, form, said),
+    h('div', {}, h('div', { class: 'card' }, title, messages, form, said), shownAt),
   )
   const taskTable = h('tbody')
   const taskTableAt = h(
@@ -703,6 +726,11 @@ async function deskPage(start = 'talk', task = null, returned = null) {
   function choose(conversation) {
     open = conversation
     openSub?.close()
+    shownAt.replaceChildren(
+      ...(conversation.startsWith('agent:')
+        ? [shownCard({ h, authed, task: conversation.slice('agent:'.length) }).card]
+        : []),
+    )
     messages.replaceChildren()
     title.textContent = titleOf(conversation, user)
     drawList()
@@ -951,4 +979,21 @@ if (page === '/setup/github/made' || page === '/setup/github/installed') void gi
 else if (page === '/setup') void setupPage()
 else if (page === '/link') void linkPage()
 else if (page === '/prove') void provePage()
-else void deskPage('talk', taskOfPage(page))
+else if (page === '/join' || page === '/you' || page === '/people') {
+  // The pages about people, handed the desk's own ways to post, prove and sign in.
+  const d = {
+    h,
+    show,
+    post,
+    proveFor,
+    held,
+    makeKey,
+    sessionOf,
+    browserLabel,
+    signInPage,
+    creationIn,
+    refusedBy,
+    answerOf,
+  }
+  void (page === '/join' ? joinPage(d) : page === '/you' ? youPage(d) : peoplePage(d))
+} else void deskPage('talk', taskOfPage(page))

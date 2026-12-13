@@ -34,7 +34,10 @@ import {
   type SandboxProvider,
   type SandboxSpec,
   type SandboxTerminal,
+  type SnapshotInfo,
+  TarSnapshots,
   type TerminalOptions,
+  tmpScratch,
   withoutSecrets,
   writeKept,
 } from '@tade/sandboxes-core'
@@ -168,8 +171,6 @@ function processSpec(one: {
   })
 }
 
-const WHY_SNAPSHOT =
-  'boxes are made fresh from the image each time; snapshots come with built environments in phase 4'
 const WHY_NESTED =
   'Docker inside a box is not set up: gVisor can run it, but nothing here builds images yet'
 
@@ -211,6 +212,8 @@ export class GvisorProvider implements SandboxProvider {
   private readonly limits: Required<SandboxLimits>
   private readonly cgroup: ScopeAnswer
   private readonly startMs: number
+  /** Its snapshots, beside its boxes (`TarSnapshots`). */
+  readonly kept: TarSnapshots
   private imageMade: HostImage | null
   /** Mount points made and taken out one at a time (`exclusive`). */
   private mounting: Promise<unknown> = Promise.resolve()
@@ -223,6 +226,11 @@ export class GvisorProvider implements SandboxProvider {
     this.limits = { ...DEFAULT_LIMITS, ...options.limits }
     this.startMs = options.startMs ?? RUNSC_START_MS
     this.imageMade = options.image ?? null
+    this.kept = new TarSnapshots({
+      dir: join(options.root, 'snapshots'),
+      provider: 'gvisor',
+      scratch: tmpScratch,
+    })
     const said = options.cgroup ?? 'auto'
     this.cgroup =
       said === 'auto'
@@ -232,15 +240,19 @@ export class GvisorProvider implements SandboxProvider {
           : said
     this.capabilities = {
       boundary: 'userspace-kernel',
-      snapshot: 'none',
+      // Its home and workdir, read out with tar (`TarSnapshots`): rootless
+      // runsc's overlay is a file inside the box's own folder that nothing
+      // outside can read as files, and its checkpoints are of one container's
+      // memory, not a folder another box can be made from.
+      snapshot: 'filesystem',
       pause: true,
       restart: true,
+      share: 'live',
       nested: 'none',
       egress: 'node-proxy',
       limits: this.cgroup.ok,
       billing: 'own-hardware',
       why: {
-        snapshot: WHY_SNAPSHOT,
         nested: WHY_NESTED,
         ...(this.cgroup.ok ? {} : { limits: this.cgroup.why }),
       },
@@ -326,6 +338,9 @@ export class GvisorProvider implements SandboxProvider {
 
   async create(spec: SandboxSpec): Promise<Sandbox> {
     checkSpec(spec)
+    if (spec.from !== undefined && !(await this.kept.read(spec.from))) {
+      throw new Error(`there is no snapshot called ${spec.from}`)
+    }
     // Only a folder: a file's mount point is one the gofer makes with
     // openat2(O_CREAT|O_EXCL), which RestrictSUIDSGID (tade.service) answers
     // with ENOSYS, so a box shown a file could never start there.
@@ -422,7 +437,25 @@ export class GvisorProvider implements SandboxProvider {
     await writeKept(join(boxDir, 'box.json'), `${JSON.stringify(saved, null, 2)}\n`)
     const box = new GvisorBox(this, saved, boxDir, spec.secrets ?? {})
     await ready(box)
+    if (spec.from !== undefined) {
+      try {
+        await this.kept.restore(box, spec.from)
+      } catch (cause) {
+        await box.destroy().catch((err: Error) => {
+          ;(cause as Error).message += ` (and the box could not be taken down: ${err.message})`
+        })
+        throw cause
+      }
+    }
     return box
+  }
+
+  snapshots(): Promise<SnapshotInfo[]> {
+    return this.kept.list()
+  }
+
+  forget(snapshot: string): Promise<void> {
+    return this.kept.forget(snapshot)
   }
 
   /**
@@ -594,7 +627,7 @@ export class GvisorProvider implements SandboxProvider {
     // A box made before its files were kept as a key is narrowed as it is taken back.
     await narrowKept(join(boxDir, 'box.json'))
     await narrowKept(join(boxDir, 'config.json'))
-    await this.forget(boxDir, saved, secrets)
+    await this.unkeepSecrets(boxDir, saved, secrets)
     const ran = await this.run(['list', '--format=json'])
     const status = parseList(ran.stdout).find((one) => one.id === id)?.status
     return new GvisorBox(
@@ -614,7 +647,7 @@ export class GvisorProvider implements SandboxProvider {
    * own state for a box running now keeps it until the box is started again
    * or gone, which nothing here may rewrite.
    */
-  private async forget(
+  private async unkeepSecrets(
     boxDir: string,
     saved: Saved,
     secrets: Readonly<Record<string, string>>,
@@ -846,6 +879,10 @@ class GvisorBox implements Sandbox {
     )
     if (ran.code !== 0)
       throw new Error(`${path} cannot be written in ${this.info.id}: ${lastLine(ran.stderr)}`)
+  }
+
+  snapshot(id: string): Promise<SnapshotInfo> {
+    return this.provider.kept.take(this, id)
   }
 
   async pause(): Promise<void> {

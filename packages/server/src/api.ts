@@ -20,6 +20,10 @@ import type { Review } from './surfaces.ts'
 // a task stands is what the user's Tade derived (`deriveState`), read while it
 // holds the server (`hold`), beside its task file and its review off the forge;
 // with no Tade of theirs running, the state is `unknown`, never a guess.
+// **A person reads only their own tasks** (`TaskFile.for`, absent the
+// owner's): another's is answered as one that is not there. Making work needs
+// a role that starts it (`Team.may`), so a viewer, or somebody taken off,
+// makes none.
 //
 // **Who asks is a device with a session** — `Authorization: Bearer <token>`,
 // the very session `tade/1` mints by a signature of the device's own key, an
@@ -33,8 +37,11 @@ import type { Review } from './surfaces.ts'
 // The MCP server is MCP's Streamable HTTP transport answered with plain JSON:
 // one JSON-RPC message a POST, no stream of its own and no session of its own
 // (the device's session is the session). Its tools are the API's routes, so
-// the two cannot drift. `knowledge_ask` (§6.1) comes with the knowledge layer
-// in phase 3, and is not declared before it is built.
+// the two cannot drift. `knowledge_ask` (§6.1) is the person's own Tade's
+// `knowledge_ask`, the one their orchestrator calls (`@tade/extension-knowledge`):
+// the same cascade, the same notes, what they may read and nothing else, and
+// the answer kept among theirs — answered by their Tade while it holds the
+// server, and refused in words while it does not.
 
 /** The path of every API route: `/api/v1/…`. */
 export const API_PREFIX = '/api/v1/'
@@ -64,7 +71,20 @@ export interface HeldTasks {
   projects(): readonly string[]
   /** Where a task stands now; null where it has no row for it. */
   standing(task: string): TaskStanding | null
+  /**
+   * A question answered from the knowledge layer (design §5.4), as the
+   * person's own `knowledge_ask` answers it; absent where their Tade has no
+   * knowledge layer (`--safe`, or the extension turned off). Throws, in words,
+   * where it could not be asked.
+   */
+  ask?(question: { question: string; repos: readonly string[]; project?: string }): Promise<{
+    text: string
+    data: unknown
+  }>
 }
+
+/** A repository as `knowledge_ask` names one: `owner/name`. */
+const REPO = /^[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*$/
 
 /** What the API needs of the server; each part is the server's own. */
 export interface ApiDeps {
@@ -80,6 +100,12 @@ export interface ApiDeps {
     text: string,
     from: { user: string; surface: string; key: string; device: string },
   ): Promise<{ seq: number; again: boolean } | string>
+  /**
+   * Why this user may not steer this task's agent now, in words; null where
+   * they may (`grants.ts`'s `steerRefusal`): read from `people.yaml` at the
+   * call, so a role taken down or a user taken off stops at once.
+   */
+  steerRefused(user: string, task: { id: string; for?: string | undefined }): string | null
   /** A task's file in the server's home; null where there is none. */
   taskFile(task: string): Promise<TaskFile | null>
   /** The task the work put in under this key by this device made, out of the journal; null for none. */
@@ -88,6 +114,14 @@ export interface ApiDeps {
   reviewOf(task: string): Promise<Review | null>
   /** The origins the desk is served from: the only ones a browser may call `/mcp` from. */
   origins(): readonly string[]
+  /**
+   * Whether a user using the server now may do this (`Team.may`): false for
+   * somebody taken off, anybody but the owner in personal mode, and a role
+   * that does not reach it — a viewer reads and starts nothing.
+   */
+  may(user: string, act: 'read' | 'start'): boolean
+  /** The server's owner: whose a task with no `for` is. */
+  owner(): string
 }
 
 /** An answer: its HTTP status and its JSON body. */
@@ -115,6 +149,13 @@ function refusedStatus(refused: string): number {
   if (refused.startsWith('that key') || refused.startsWith('that act began')) return 409
   return 422
 }
+
+/** What is said of a task that is not there, or not the asker's: the same words, so neither tells which. */
+const noTask = (task: string): Answer =>
+  fail(404, `there is no task ${task} of yours on the server`)
+
+/** Whose a task is (`TaskFile.for`): absent is the owner's, as a server's own Tade files it (`settling.ts`). */
+const whose = (file: TaskFile, owner: string): string => file.for ?? owner
 
 const fail = (status: number, why: string, more: Record<string, unknown> = {}): Answer => ({
   status,
@@ -187,6 +228,12 @@ export class Api {
         key: headerOf(req, 'idempotency-key'),
       })
     }
+    if (rest === 'knowledge/ask') {
+      if (method !== 'POST') return fail(405, 'POST only')
+      const body = await jsonOf(req)
+      if (typeof body === 'string') return fail(400, body)
+      return this.ask(asker, body)
+    }
     if (rest.startsWith('tasks/')) {
       const named = rest.slice('tasks/'.length)
       if (named.endsWith('/say')) {
@@ -228,6 +275,8 @@ export class Api {
       return fail(400, 'say which project: project')
     if (typeof ask.prompt !== 'string' || ask.prompt.trim() === '')
       return fail(400, 'say what to do: prompt')
+    if (!this.deps.may(asker.user, 'start'))
+      return fail(403, 'you may not start work on this server: ask an admin to make you a member')
     const held = this.held.get(asker.user)
     if (!held) return fail(503, NOT_RUNNING)
     const was = this.deps.projectRev(asker.user, ask.project)
@@ -257,8 +306,12 @@ export class Api {
   /** How a task stands: its file, its derived state, and its review. */
   private async status(asker: Asker, task: string): Promise<Answer> {
     if (!TASK.test(task)) return fail(400, 'a task is <project>/<name>')
+    if (!this.deps.may(asker.user, 'read'))
+      return fail(403, 'you do not use this server now, so it reads you nothing')
+    // Only the asker's own (design §7.1): another person's task is answered as
+    // one that is not there, so its existence is not told either.
     const file = await this.deps.taskFile(task)
-    if (file === null) return fail(404, `there is no task ${task} on the server`)
+    if (file === null || whose(file, this.deps.owner()) !== asker.user) return noTask(task)
     const held = this.held.get(asker.user)
     const standing = held?.standing(task) ?? null
     // A forge that could not be read is not a task with no review: said, beside a null.
@@ -302,8 +355,10 @@ export class Api {
     if (typeof ask.text !== 'string' || ask.text.trim() === '')
       return fail(400, 'say what to tell its agent: text')
     if (ask.text.length > 20_000) return fail(400, 'text is at most 20,000 characters')
-    if ((await this.deps.taskFile(ask.task)) === null)
-      return fail(404, `there is no task ${ask.task} on the server`)
+    const file = await this.deps.taskFile(ask.task)
+    if (file === null) return fail(404, `there is no task ${ask.task} on the server`)
+    const refused = this.deps.steerRefused(asker.user, { id: ask.task, for: file.for })
+    if (refused !== null) return fail(403, refused)
     const said = await this.deps.say(`agent:${ask.task}` as ConversationId, ask.text, {
       user: asker.user,
       surface: API_SURFACE,
@@ -312,6 +367,36 @@ export class Api {
     })
     if (typeof said === 'string') return fail(409, said)
     return { status: 202, body: { task: ask.task, seq: said.seq, again: said.again } }
+  }
+
+  /** A question answered from the knowledge layer, by the asker's own Tade. */
+  private async ask(asker: Asker, input: Record<string, unknown>): Promise<Answer> {
+    const question = input.question
+    if (typeof question !== 'string' || question.trim() === '')
+      return fail(400, 'say what to answer: question')
+    if (question.length > 4_000) return fail(400, 'question is at most 4,000 characters')
+    const repos = input.repos ?? []
+    if (!Array.isArray(repos) || repos.some((one) => typeof one !== 'string' || !REPO.test(one)))
+      return fail(400, 'repos are owner/name, like ["acme/payments", "acme/ledger"]')
+    if (repos.length > 10) return fail(400, 'at most 10 repos')
+    const project = input.project
+    if (project !== undefined && (typeof project !== 'string' || project === ''))
+      return fail(400, 'project is a project’s name')
+    if (!this.deps.may(asker.user, 'read'))
+      return fail(403, 'you do not use this server now, so it reads you nothing')
+    const held = this.held.get(asker.user)
+    if (!held) return fail(503, NOT_RUNNING)
+    if (!held.ask)
+      return fail(
+        503,
+        'your Tade on the server has no knowledge layer: the knowledge extension is off',
+      )
+    const answered = await held.ask({
+      question,
+      repos: repos as string[],
+      ...(typeof project === 'string' ? { project } : {}),
+    })
+    return { status: 200, body: { answer: answered.text, ...asObject(answered.data) } }
   }
 
   // --- who asks ---
@@ -445,6 +530,31 @@ export class Api {
         annotations: { readOnlyHint: true },
       },
       {
+        name: 'knowledge_ask',
+        title: 'Ask how the code works',
+        description:
+          'Answer a question about your repositories from what the server knows — the graph of edges between them at their current commits, its pages, documents and your notes — with every claim cited where it was read (owner/repo@commit:path#line). Name the repositories it is about. Answers the answer as it is to be shown, its id, its kind (answered, research, or over what an answer may spend), its confidence and what it cost. It spends a few cents a question.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            question: { type: 'string', maxLength: 4_000, description: 'The question, as asked.' },
+            repos: {
+              type: 'array',
+              maxItems: 10,
+              items: { type: 'string', pattern: REPO.source },
+              description: 'The repositories it is about, owner/name.',
+            },
+            project: {
+              type: 'string',
+              description: 'The project it was asked about, where there is one.',
+              ...(projects.length > 0 ? { enum: [...projects] } : {}),
+            },
+          },
+          required: ['question'],
+          additionalProperties: false,
+        },
+      },
+      {
         name: 'task_say',
         title: 'Tell a task’s agent something',
         description:
@@ -474,6 +584,7 @@ export class Api {
       return this.create(asker, { project: input.project, prompt: input.prompt, key })
     if (name === 'task_status')
       return this.status(asker, typeof input.task === 'string' ? input.task : '')
+    if (name === 'knowledge_ask') return this.ask(asker, input)
     if (name === 'task_say')
       return this.say(asker, {
         task: typeof input.task === 'string' ? input.task : '',
@@ -486,7 +597,7 @@ export class Api {
 
 /** What the MCP server tells a client about itself. */
 const INSTRUCTIONS =
-  'Tade runs coding agents for you on your own server. task_create puts work in a project’s queue and answers its task; task_status says how it stands; task_say tells its agent something. Work is started by the queue, never by the caller, and merging stays a person’s.'
+  'Tade runs coding agents for you on your own server. task_create puts work in a project’s queue and answers its task; task_status says how it stands; task_say tells its agent something; knowledge_ask answers how the code works, cited, from what the server knows. Work is started by the queue, never by the caller, and merging stays a person’s.'
 
 /**
  * A key for a tool call that did not say one: a fresh one, so the call is
@@ -494,6 +605,13 @@ const INSTRUCTIONS =
  * description says.
  */
 const newKey = (): string => randomBytes(18).toString('base64url')
+
+/** What a tool's data is, as fields beside the answer: an object's own, and nothing else. */
+function asObject(data: unknown): Record<string, unknown> {
+  return typeof data === 'object' && data !== null && !Array.isArray(data)
+    ? (data as Record<string, unknown>)
+    : {}
+}
 
 function headerOf(req: IncomingMessage, name: string): string | null {
   const value = req.headers[name]

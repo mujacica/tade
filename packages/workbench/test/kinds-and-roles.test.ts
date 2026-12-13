@@ -108,3 +108,42 @@ it('starts a document’s agent on the plan role’s route, and a change’s on 
   expect(adapters['claude-code']?.launched).toEqual([plan.id])
   expect(adapters.pi?.launched).toEqual([change.id])
 })
+
+it('never starts an agent for an answer, and starts research on the plan role, told it changes nothing', async () => {
+  const { client, adapters } = await open(
+    [
+      'workers:',
+      '  default: cheap',
+      '  roles:',
+      '    plan: deep',
+      '  routes:',
+      '    cheap:',
+      '      harness: pi',
+      '    deep:',
+      '      harness: claude-code',
+      'projects:',
+      '  app:',
+      '    root: ROOT',
+      '',
+    ].join('\n'),
+  )
+  const asked = await client.createTask({
+    project: 'app',
+    slug: 'how-it-works',
+    intent: 'how does app talk to the ledger?',
+    kind: 'answer',
+  })
+  await expect(
+    client.startAgent({ task: asked.id, cwd: asked.worktree, prompt: 'answer it' }),
+  ).rejects.toThrow(/answered from what Tade knows .* make a research task/)
+  // Research reads, so it runs where a plan does, with no document named.
+  const research = await client.createTask({
+    project: 'app',
+    slug: 'design',
+    intent: 'read how app and ledger integrate',
+    kind: 'research',
+  })
+  await client.startAgent({ task: research.id, cwd: research.worktree, prompt: 'read it' })
+  expect(adapters['claude-code']?.launched).toEqual([research.id])
+  expect(adapters.pi?.launched ?? []).toEqual([])
+})

@@ -10,8 +10,10 @@ import {
   HOOK_SOURCES,
   type HookAddress,
   INTAKE_SOURCES,
+  notionItem,
   rungFrom,
   sentryItem,
+  verificationToken,
   type WatchDoorbell,
 } from '@tade/core'
 import { describe, expect, it } from 'vitest'
@@ -91,10 +93,10 @@ describe('which schedule a delivery rings', () => {
 describe('the secrets and the sources', () => {
   it('has a secret and a variable for every source a delivery may come from, each its own', () => {
     for (const source of HOOK_SOURCES) {
-      // An intake source's secret, and the server's Slack's, are the intake
-      // extension's keys; Sentry's is its own.
+      // An intake source's secret, and the server's Slack's and Jira's, are
+      // the intake extension's keys; Sentry's is its own.
       if (HOOK_SECRETS[source].extension === 'intake') {
-        expect([...INTAKE_SOURCES, 'slack']).toContain(source)
+        expect([...INTAKE_SOURCES, 'slack', 'jira']).toContain(source)
       } else expect(HOOK_SECRETS[source].extension).toBe(source)
       expect(HOOK_SECRETS[source].key).toMatch(/^[a-z_]+$/)
       expect(HOOK_SECRETS[source].env).toMatch(/^[A-Z_]+$/)
@@ -144,11 +146,50 @@ describe('a delivery’s line, read back', () => {
     expect(sentryItem(null)).toBeNull()
   })
 
+  it('reads the Notion page or data source a delivery named, only as Tade spells its id', () => {
+    const PAGE = '153104cd-477e-809d-8dc4-ff2d96ae3090'
+    const line = (item: unknown) =>
+      rungFrom({
+        type: 'hook_rung',
+        detail: { source: 'notion', verified: true, woke: ['s'], item },
+      })
+    expect(line(PAGE)?.item).toBe(PAGE)
+    expect(line(`ds:${PAGE}`)?.item).toBe(`ds:${PAGE}`)
+    for (const item of [PAGE.toUpperCase(), PAGE.replace(/-/g, ''), `ds:${PAGE}x`, '../1', 7]) {
+      expect(line(item)).not.toHaveProperty('item')
+    }
+    expect(notionItem({ id: PAGE.replace(/-/g, '').toUpperCase(), type: 'page' })).toBe(PAGE)
+    expect(notionItem({ id: PAGE, type: 'data_source' })).toBe(`ds:${PAGE}`)
+    for (const entity of [
+      { id: PAGE, type: 'comment' },
+      { id: PAGE, type: 'database' },
+      null,
+      'x',
+    ]) {
+      expect(notionItem(entity)).toBeNull()
+    }
+  })
+
+  it('reads a verification token offered only out of exactly its shape', () => {
+    const token = `secret_${'k9'.repeat(20)}`
+    expect(verificationToken({ verification_token: token })).toBe(token)
+    for (const body of [
+      { verification_token: token, more: 1 },
+      { verification_token: 'secret_short' },
+      { verification_token: `${token} ` },
+      { token },
+      [token],
+      null,
+    ]) {
+      expect(verificationToken(body)).toBeNull()
+    }
+  })
+
   it('reads a line it cannot place as no line at all', () => {
     expect(
       rungFrom({ type: 'watch_checked', detail: { source: 'github', verified: true } }),
     ).toBeNull()
-    expect(rungFrom({ type: 'hook_rung', detail: { source: 'jira', verified: true } })).toBeNull()
+    expect(rungFrom({ type: 'hook_rung', detail: { source: 'gitlab', verified: true } })).toBeNull()
     expect(rungFrom({ type: 'hook_rung', detail: { source: 'github' } })).toBeNull()
   })
 })

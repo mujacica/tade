@@ -819,6 +819,15 @@ export const ConfigSchema = z
         keep_saved: z.int().positive().default(20),
       })
       .prefault({}),
+    /**
+     * On a Tade Server, how long a finished task's words are kept: its
+     * agent's transcript and conversation and its thread, deleted this many
+     * days after `task_done`, and the journal says so (`retention_swept`,
+     * `@tade/server`'s `retention.ts`). The journal's own lines hold no words
+     * and are kept. Local Tade keeps no transcripts of its own, and reads
+     * nothing here.
+     */
+    transcripts: z.strictObject({ keep_days: z.int().positive().default(90) }).prefault({}),
     /** How long a note about work that is gone is still told to anybody (`notesToRetire`). */
     notes: NotesConfigSchema,
     /**

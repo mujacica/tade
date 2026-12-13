@@ -199,11 +199,54 @@ describe('a conversation on a platform', () => {
     await until('its end said', () => platform2.shown(at).some((one) => one.text.startsWith('✅')))
     const done = platform2.shown(at).find((one) => one.text.startsWith('✅'))
     expect(done?.text).toContain('pay/fix-refund is done. Awaited the ledger write')
-    expect(done?.text).toMatch(/\$0\.71 · \d+ (s|min)/)
+    expect(done?.text).toMatch(/\$0\.71 \(estimated M · est\. \$1\.00–\$3\.00\) · \d+ (s|min)/)
     const plan2 = platform2.messages(at).find((one) => one.text.startsWith('On it — '))
     expect(plan2?.text).toContain('Status: ✅ done')
     expect(plan2?.buttons).toEqual([])
     expect(platform2.messages(at).filter((one) => one.text.startsWith('On it — '))).toHaveLength(1)
+  })
+
+  it('says in the plan what the task will likely cost, from the tasks of its kind that finished before it', async () => {
+    const s = await server()
+    // Three earlier change tasks in pay, which cost $0.50, $1.00 and $2.00.
+    for (const [name, usd] of [
+      ['pay/a', 0.5],
+      ['pay/b', 1],
+      ['pay/c', 2],
+    ] as const) {
+      await s.append({ type: 'task_created', actor: 'system', for: 'u_1', task: name, detail: {} })
+      await s.append({
+        type: 'usage',
+        actor: `agent:${name}`,
+        for: 'u_1',
+        task: name,
+        detail: { model: 'claude-sonnet-5-5', input: 1_000, output: 100, usd, priced: 'exact' },
+      })
+      await s.append({ type: 'task_done', actor: 'system', for: 'u_1', task: name, detail: {} })
+    }
+    ownersTade(s, async () => {
+      await s.append({
+        type: 'task_created',
+        actor: 'orchestrator:u_1',
+        for: 'u_1',
+        task: 'pay/fix-refund',
+        detail: { intent_spoken: 'fix the refund webhook', by: 'orchestrator' },
+      })
+      return 'On it.'
+    })
+    await s.linkIdentity('u_1', 'scripted:P1')
+    const platform = new ScriptedIntegration()
+    await s.surfaces.add(platform)
+    const at = platform.direct('fix the refund webhook')
+    await until('the plan and the answer', () => platform.shown(at).length === 2)
+    await s.surfaces.settled()
+    const plan = platform.messages(at).find((one) => one.text.startsWith('On it — '))
+    // Each earlier task took moments, so the time it reads is a minute.
+    expect(plan?.text).toContain(
+      'Estimate: S · est. $0.75–$1.50 · 1 min (from the last 3 change tasks in pay)',
+    )
+    const [attached] = await lines(s, 'conversation_attached')
+    expect(String(attached?.detail.estimate)).toMatch(/^S · est\. \$0\.75–\$1\.50/)
   })
 
   it('keeps somebody else’s words in a task’s thread as material, and acts on none of them', async () => {
@@ -386,6 +429,48 @@ describe('a task’s thread', () => {
     platform.reply(at, 'also look at the ledger')
     await until('the steer', () => acted.length === 2)
     expect(acted[1]).toMatchObject({ verb: 'steer', body: { said: 'also look at the ledger' } })
+  })
+
+  it('looks back at its end: what the request lacked, the request that would not have waited, the rail it ran into', async () => {
+    const { s, platform, at, tell } = await scripted()
+    tell({ inLane: question('q3') })
+    await until('the question', () => platform.shown(at).some((one) => one.text.startsWith('❓')))
+    const asked = platform.messages(at).find((one) => one.text.startsWith('❓'))!
+    platform.press({ at, external: asked.external, key: 'x' }, 'pay/fix|q3|1')
+    tell({ inLane: null })
+    platform.reply(at, 'also look at the ledger')
+    await until(
+      'both kept in the thread',
+      async () => (await lines(s, 'thread_message')).length === 3,
+    )
+    await s.append({
+      type: 'egress_refused',
+      actor: 'agent:pay/fix',
+      for: 'u_1',
+      task: 'pay/fix',
+      detail: { why: 'give up', cap: 'calls', reached: 400, limit: 400 },
+    })
+    await s.append({ type: 'task_done', actor: 'agent:pay/fix', for: 'u_1', task: 'pay/fix' })
+    await until('its end said', () => platform.shown(at).some((one) => one.text.startsWith('✅')))
+    const done = platform.shown(at).find((one) => one.text.startsWith('✅'))?.text ?? ''
+    expect(done).toContain('💡 Looking back:')
+    expect(done).toContain(
+      '• It had to ask one question: “Is the retry backoff in prod 2 s or 5 s?” — you said “5 s”.',
+    )
+    expect(done).toContain('• You added one thing while it worked: “also look at the ledger”.')
+    expect(done).toContain(
+      '• A request that would not have waited on any of it: “fix the flaky test — 5 s; also look at the ledger”.',
+    )
+    expect(done).toContain('• It was stopped by the cap of 400 model calls')
+  })
+
+  it('says nothing more than that it is done when it asked nothing and ran into nothing', async () => {
+    const { s, platform, at } = await scripted()
+    await s.append({ type: 'task_done', actor: 'agent:pay/fix', for: 'u_1', task: 'pay/fix' })
+    await until('its end said', () => platform.shown(at).some((one) => one.text.startsWith('✅')))
+    expect(platform.shown(at).find((one) => one.text.startsWith('✅'))?.text).not.toContain(
+      'Looking back',
+    )
   })
 
   it('stops the task on Slack’s Stop or the plan’s button, and says what refused it', async () => {

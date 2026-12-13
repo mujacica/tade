@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
-import { type HookAddress, type HookSource, sentryItem } from '@tade/core'
+import { type HookAddress, type HookSource, notionItem, sentryItem } from '@tade/core'
 
 // What one webhook delivery is, checked before anything in it is believed: the
 // signature over its raw bytes, the window its source allows, and the address
@@ -32,6 +32,22 @@ import { type HookAddress, type HookSource, sentryItem } from '@tade/core'
 //   names no project a look could be picked by (`where: null`, so it rings
 //   every Sentry watch, each reading its own projects); a Seer delivery names
 //   the issue Seer finished with (`sentryItem`), which no poll can see.
+// - **Notion**: `X-Notion-Signature: sha256=<hex>`, an HMAC-SHA256 of the raw
+//   body under the subscription's verification token, as Notion's webhooks
+//   page says. No timestamp is signed, so no window: the body's own `id`
+//   (signed, and the same on every retry, which only changes
+//   `attempt_number`) is what a repeat is known by. It names the page or data
+//   source that changed (`notionItem`) and nowhere a look is picked by.
+//   Before any secret is held, Notion delivers the token itself, unsigned —
+//   that one shape is the door's (`hooked.ts`), never a check here.
+// - **Jira** (a site admin's webhook with a secret): `X-Hub-Signature:
+//   sha256=<hex>`, an HMAC-SHA256 of the raw body under the webhook's secret
+//   (Atlassian's webhook page; `ASSUMED` until a real site shows it). No
+//   timestamp is signed, so no window: a replay is met by the ring of signed
+//   bodies, as GitHub's is. `X-Atlassian-Webhook-Identifier` names it, the same
+//   on every retry; the body's `webhookEvent` says what happened, and the
+//   issue's project key is where. It is the server's Jira integration's, and
+//   rings no watch.
 //
 // **Nothing is parsed until the signature has verified.** A body nobody signed
 // is bytes: parsing a stranger's megabytes is the one thing worth not doing for
@@ -247,6 +263,58 @@ const CHECKS: Readonly<Record<HookSource, (delivery: HookDelivery) => HookChecke
       answer: {},
     }
   },
+
+  notion(delivery) {
+    const sent = delivery.header('x-notion-signature')
+    if (sent === null || !sent.startsWith('sha256=')) return no('unsigned')
+    if (!same(sent.slice('sha256='.length), signed(delivery.secret, delivery.raw))) {
+      return no('signature')
+    }
+    const body = objectOf(jsonOf(delivery.raw))
+    if (body === null) return no('unreadable', true)
+    const event = wordOf(body.type)
+    const id = typeof body.id === 'string' ? body.id.slice(0, 100) : ''
+    const item = notionItem(body.entity)
+    return {
+      ok: true,
+      delivery: id,
+      kept: id === '' ? bodyKept(delivery.raw) : `notion ${id}`,
+      event,
+      address: { source: 'notion', event, where: null, ...(item === null ? {} : { item }) },
+      answer: {},
+    }
+  },
+
+  jira(delivery) {
+    const sent = delivery.header('x-hub-signature')
+    if (sent === null || !sent.startsWith('sha256=')) return no('unsigned')
+    if (!same(sent.slice('sha256='.length), signed(delivery.secret, delivery.raw))) {
+      return no('signature')
+    }
+    const body = objectOf(jsonOf(delivery.raw))
+    if (body === null) return no('unreadable', true)
+    const event = wordOf(body.webhookEvent)
+    return {
+      ok: true,
+      delivery: delivery.header('x-atlassian-webhook-identifier') ?? '',
+      kept: bodyKept(delivery.raw),
+      event,
+      address: { source: 'jira', event, where: projectOf(objectOf(body.issue)) },
+      answer: {},
+    }
+  },
+}
+
+/**
+ * Which Jira project a delivery is about, as its key — `ENG` — out of the
+ * issue's project, or the issue's own key (`ENG-412`); null where it names neither.
+ */
+function projectOf(issue: Record<string, unknown> | null): string | null {
+  if (issue === null) return null
+  const said = [objectOf(objectOf(issue.fields)?.project)?.key, keyOf(issue.key)].find(
+    (one): one is string => typeof one === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(one),
+  )
+  return said === undefined ? null : said.toUpperCase()
 }
 
 function no(why: 'unsigned' | 'signature' | 'stale' | 'unreadable', verified = false): HookChecked {

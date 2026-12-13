@@ -360,6 +360,27 @@ projects:
     }
   })
 
+  it('serves no previews until a person names where, and takes a name and only a name', () => {
+    const none = parseConfig('')
+    expect(none.ok && none.config.boxes.previews).toBe('')
+    const named = parseConfig('boxes:\n  previews: preview.tade.example.com\n')
+    expect(named.ok && named.config.boxes.previews).toBe('preview.tade.example.com')
+    for (const wrong of [
+      'https://preview.example.com',
+      '*.preview.example.com',
+      'preview.example.com:443',
+      'preview.example.com/x',
+      '10.0.0.1',
+      'localhost',
+      'get.tade.sh',
+    ]) {
+      const bad = parseConfig(`boxes:\n  previews: '${wrong}'\n`)
+      expect(bad.ok, wrong).toBe(false)
+      if (bad.ok) return
+      expect(bad.issues[0]?.path).toBe('boxes.previews')
+    }
+  })
+
   it('closes finished agents only where somebody said so', () => {
     const none = parseConfig('')
     expect(none.ok && none.config.agents.close_when_done).toBe(false)

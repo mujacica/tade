@@ -11,7 +11,15 @@ import type {
   Session,
 } from './frames.ts'
 import type { Glance } from './glance.ts'
-import type { Called, FeedBatch, FeedTaken, LaneDoing, NodeVerb, ToolCall } from './node.ts'
+import type {
+  Called,
+  FeedBatch,
+  FeedTaken,
+  LaneDoing,
+  NodeReport,
+  NodeVerb,
+  ToolCall,
+} from './node.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 import type { ProjectStanding } from './standing.ts'
 
@@ -136,6 +144,8 @@ export interface NodeUplink {
   /** Aborting `signal` tells the server its agent gave the call up (`uncall`). */
   call(call: ToolCall, signal?: AbortSignal): Promise<Called>
   doing(lane: string, now: LaneDoing | null): void
+  /** What the node is and how full it is now (`NodeReport`). */
+  report(report: NodeReport): void
 }
 
 /** What a node does when its server asks. */
@@ -154,7 +164,25 @@ export interface NodeHandler {
     bytes: (data: Uint8Array) => void,
     ended: (why: string) => void,
   ): Promise<NodeTerminal | string>
+  /**
+   * A port on the loopback inside one of its boxes, as a byte stream each way
+   * (`reach`): `bytes` is handed what it sends; a string is why not. A node
+   * with none refuses every `reach` in words.
+   */
+  reach?(
+    box: string,
+    port: number,
+    bytes: (data: Uint8Array) => void,
+    ended: (why: string) => void,
+  ): Promise<NodeTerminal | string>
 }
+
+/**
+ * The most bytes a node puts in one binary frame after its channel: the
+ * server reads no frame past `MAX_FRAME` (64 KiB) whole, and ends the socket
+ * on one. Written out rather than imported, since this file imports types only.
+ */
+const NODE_PIECE = 64 * 1024 - 1
 
 /** What a stream hands its reader. */
 export interface StreamReader {
@@ -454,6 +482,11 @@ export class LinkClient {
   /** One lane's agent as this node supervises it now, told its server; nothing while not linked. */
   doing(lane: string, now: LaneDoing | null): void {
     if (this.state === 'open') this.raw({ t: 'doing', lane, now })
+  }
+
+  /** What this node is and how full it is, told its server; nothing while not linked. */
+  report(report: NodeReport): void {
+    if (this.state === 'open') this.raw({ t: 'report', report })
   }
 
   /**
@@ -903,6 +936,9 @@ export class LinkClient {
       case 'attach':
         void this.attach(frame)
         return
+      case 'reach':
+        void this.reach(frame)
+        return
       case 'detach': {
         const side = this.carried.get(frame.channel)
         this.carried.delete(frame.channel)
@@ -937,13 +973,48 @@ export class LinkClient {
   }
 
   /** The server opened one of this node's lanes on a channel: carried until either end lets go. */
-  private async attach(frame: Extract<ServerFrame, { t: 'attach' }>): Promise<void> {
+  private attach(frame: Extract<ServerFrame, { t: 'attach' }>): Promise<void> {
     const node = this.opts.node
-    const channel = frame.channel
+    return this.carry(
+      frame.channel,
+      frame.lane,
+      (bytes, ended) =>
+        node ? node.attach(frame.lane, frame.mode, bytes, ended) : 'this device is not a node',
+      // Keys reach a lane only where the server asked to take it.
+      frame.mode === 'take',
+    )
+  }
+
+  /** The server reached a port in one of this node's boxes on a channel: carried until either end lets go. */
+  private reach(frame: Extract<ServerFrame, { t: 'reach' }>): Promise<void> {
+    const node = this.opts.node
+    return this.carry(
+      frame.channel,
+      `port ${frame.port} in ${frame.box}`,
+      (bytes, ended) =>
+        !node
+          ? 'this device is not a node'
+          : node.reach
+            ? node.reach(frame.box, frame.port, bytes, ended)
+            : 'this node reaches no port in its boxes',
+      true,
+    )
+  }
+
+  /** One channel the server asked this node to open, carried until either end lets go. */
+  private async carry(
+    channel: number,
+    what: string,
+    open: (
+      bytes: (data: Uint8Array) => void,
+      ended: (why: string) => void,
+    ) => Promise<NodeTerminal | string> | string,
+    writes: boolean,
+  ): Promise<void> {
     const socket = this.socket
     // Open from the moment it is asked for: what the lane shows at once (its
     // screen so far) goes before `attached`, and the server takes it.
-    let open = true
+    let open_ = true
     // Said to be open yet: until it is, a lane that ends — one whose program
     // had already gone — waits to say so until `attached` has been sent, so
     // the server hears that it opened and then why it ended, in that order.
@@ -954,51 +1025,51 @@ export class LinkClient {
     }
     const ms = this.opts.nodeOpenMs ?? NODE_OPEN_MS
     let timer: ReturnType<typeof setTimeout> | undefined
-    const opening = node
-      ? node
-          .attach(
-            frame.lane,
-            frame.mode,
-            (data) => {
-              if (!open || this.socket !== socket || socket === null) return
-              const out = new Uint8Array(data.length + 1)
+    const opening = Promise.resolve()
+      .then(() =>
+        open(
+          (data) => {
+            if (!open_ || this.socket !== socket || socket === null) return
+            // In pieces a frame each can carry: the server ends the socket on a larger one.
+            for (let at = 0; at < data.length || at === 0; at += NODE_PIECE) {
+              const piece = data.subarray(at, at + NODE_PIECE)
+              const out = new Uint8Array(piece.length + 1)
               out[0] = channel
-              out.set(data, 1)
+              out.set(piece, 1)
               socket.send(out)
-            },
-            (why) => {
-              if (!open) return
-              open = false
-              this.carried.delete(channel)
-              if (said) detached(why)
-              else endedEarly = why
-            },
-          )
-          .catch((cause: unknown) => words(cause).slice(0, 300) || 'it would not open')
-      : Promise.resolve('this device is not a node')
-    const late = new Promise<string>((resolve) => {
-      timer = setTimeout(
-        () => resolve(`${frame.lane} did not open within ${Math.round(ms / 1000)}s`),
-        ms,
+              if (data.length === 0) break
+            }
+          },
+          (why) => {
+            if (!open_) return
+            open_ = false
+            this.carried.delete(channel)
+            if (said) detached(why)
+            else endedEarly = why
+          },
+        ),
       )
+      .catch((cause: unknown) => words(cause).slice(0, 300) || 'it would not open')
+    const late = new Promise<string>((resolve) => {
+      timer = setTimeout(() => resolve(`${what} did not open within ${Math.round(ms / 1000)}s`), ms)
       this.unwanted.set(channel, () => resolve('the server let go of it'))
     })
     const side = await Promise.race([opening, late])
     clearTimeout(timer)
     this.unwanted.delete(channel)
     if (typeof side === 'string') {
-      open = false
+      open_ = false
       // One that opens after it was given up on is let go of at once.
       void opening.then((one) => typeof one !== 'string' && one.close())
       if (this.socket === socket) this.raw({ t: 'attached', channel, refused: side })
       return
     }
     if (this.socket !== socket) {
-      open = false
+      open_ = false
       side.close()
       return
     }
-    if (!open) {
+    if (!open_) {
       // It has gone: what it last showed went already; now that it opened, and why it ended.
       side.close()
       said = true
@@ -1008,13 +1079,12 @@ export class LinkClient {
     }
     said = true
     this.carried.set(channel, {
-      // Keys reach a lane only where the server asked to take it.
       write: (bytes) => {
-        if (frame.mode === 'take') side.write(bytes)
+        if (writes) side.write(bytes)
       },
       resize: (cols, rows) => side.resize(cols, rows),
       close: () => {
-        open = false
+        open_ = false
         side.close()
       },
     })
@@ -1058,6 +1128,7 @@ export class LinkClient {
         linked({
           call: (call, signal) => this.call(call, signal),
           doing: (lane, now) => this.doing(lane, now),
+          report: (report) => this.report(report),
         }),
       )
     }

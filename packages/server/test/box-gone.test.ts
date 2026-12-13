@@ -19,6 +19,7 @@ function node(boxes: () => Promise<unknown>): NodeSession {
       throw new Error(`asked ${verb}`)
     }) as NodeSession['ask'],
     attach: async () => 'not here',
+    reach: async () => 'not here',
   }
 }
 

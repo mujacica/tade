@@ -1,6 +1,6 @@
 ---
 name: add-integration
-description: Add or change an Integration — a place people talk to Tade Server that is not Tade's own (Slack and Linear today; GitHub next) — or the server's surface layer that carries its conversations into a user's orchestrator and a task's thread. Use when a platform should reach the server, when a message, a reply, a plan message, a question, a stop or a task's end goes to the wrong place, or when a platform's socket, signature, retry or refusal is handled wrongly.
+description: Add or change an Integration — a place people talk to Tade Server that is not Tade's own (Slack, Linear and Jira today; GitHub next) — or the server's surface layer that carries its conversations into a user's orchestrator and a task's thread. Use when a platform should reach the server, when a message, a reply, a plan message, a question, a stop or a task's end goes to the wrong place, or when a platform's socket, signature, retry or refusal is handled wrongly.
 ---
 
 # Adding an integration
@@ -16,6 +16,7 @@ words out; the server's surface layer decides what they are.
 | `packages/integrations/scripted` | a platform in memory, for tests about Tade rather than a platform |
 | `packages/integrations/slack` | Slack: `api.ts`, `socket.ts` (Socket Mode), `events.ts`, `verify.ts`, `text.ts`, `manifest.ts`, and `fake.ts`, the fake Slack |
 | `packages/integrations/linear` | Linear agent sessions (§8.2): `api.ts` (GraphQL, the app's client-credentials token), `events.ts` (`AgentSessionEvent`), `manifest.ts` (made from a manifest, installed `actor=app`), and `fake.ts`, the fake Linear |
+| `packages/integrations/jira` | Jira Cloud (phase 7): an issue is the conversation — a mention in a comment speaks to Tade, assigning the issue to its account gives it the work, assigning it away is the stop. `api.ts` (REST v3, an account's API token: `JIRA_ACCOUNT`), `events.ts` (the admin webhook), `adf.ts` (comment bodies both ways), and `fake.ts`, the fake Jira |
 | `packages/server/src/surfaces.ts` | the surface layer: `whoIs`, a message as a turn, replies out, `conversation_attached`, the plan message, questions, stop, done |
 | `packages/server/src/integrations.ts` | the registry (`INTEGRATIONS`) and the environment variables credentials are read from |
 | `packages/cli/src/server-reviews.ts` | a task's pull request for the surfaces to link (`Server.holdReviews`), read off the forge through `review_list` |
@@ -97,12 +98,41 @@ of their own — Slack's presses to `/hooks/slack/interactive` and its command t
 as forms — has them routed to its source (`hookSourceOf`) and read by the same door, and the fake posts
 each where the manifest says, so the suite's Events API run proves the path as well as the body.
 
+## Documents: a place that holds words, not a conversation
+
+Notion (§5.5) is no conversation, so it is not an `Integration`: it is a **`DocumentSource`**
+(`integrations/core/src/documents.ts`, its suite `testDocumentSource` in `conformance-documents.ts`, re-exported from `conformance.ts` so it does not ship) —
+`list` everything shared with its edit time, `fetch` one as Markdown (null is gone), `save` only when a
+person asked. `packages/integrations/notion` is the first, with `fake.ts`, the fake Notion;
+`packages/integrations/confluence` the second (storage format both ways in `markdown.ts`), whose
+`deliveries: false` — Confluence Cloud sends webhooks only to Connect and Forge apps — leaves its
+watch (`extensions/confluence`) on the reconcile alone.
+
+**A platform with no buttons** (Linear, Jira) writes a question's options out and takes the reply
+naming one — by its label or its value — as the press; Jira keeps them, and the key, on the comment as
+an entity property, so a restart that `mayHaveSaid` a key looks for it before saying it again.
+
+- **The knowledge layer keeps the copies** (`packages/knowledge/src/documents.ts`, in `knowledge.db`):
+  a delivery only *marks* a document (`markChanged`), and a reconcile every `RECONCILE_EVERY_MS` lists
+  everything and fetches what is behind — webhooks carrying ids, batched and at-most-once, are never
+  the record. **Every copy keeps when it was fetched** and every answer says it (`fetchedSaid`).
+- **A listing that could not finish removes nothing**: a copy goes only when `fetch` says null. A
+  fetch that failed keeps the old copy, its old fetched time and its mark.
+- **The door reads what a delivery names** (`notionItem` in `core/src/hooks.ts`, as `sentryItem`),
+  never the source. A source that hands its secret over unsigned before one is held (Notion's
+  verification token: `HOOK_SECRETS[...].offered`) is answered by the door for exactly that shape, held
+  in the server's memory and shown on the owner's Setup page — never written, never the secret until
+  a person pastes it.
+- **The watch is the clock** (`extensions/notion`, `documents`: standing, `30m`, rung by the door); it
+  finds nothing to act on, and looks one at a time per home since it stands in every project.
+
 ## Not built yet
 
 Credentials come from the environment (`INTEGRATION_ENV`), and Slack's tokens from the home's config
 where it names none (`integration-keys.ts`), written by the desk's step 8, as Linear's agent app is
-(`LINEAR_AGENT`, `core/src/linear-agent.ts`). Linear starts work only by a delegation or a mention: a label or a
+(`LINEAR_AGENT`, `core/src/linear-agent.ts`), and Jira's account (`JIRA_ACCOUNT`). Linear starts work only by a delegation or a mention: a label or a
 state *transition* starting it (§8.2) is not built, nor is Linear's `previousComments` or `guidance`
-beyond what `promptContext` carries. Team mode's rules for a stranger (§7.1: members within their
+beyond what `promptContext` carries. Notion's *Save to Notion* button under an answer waits for `knowledge_ask` (only `notion_save`, the
+orchestrator's, exists), and an agent's own Notion OAuth (§5.5's "optional later") is not built. Team mode's rules for a stranger (§7.1: members within their
 projects and channels) are phase 6, and Linear cannot read a message again yet (`why.reread`), so a
 proposal there pressed yes after a restart is said gone.

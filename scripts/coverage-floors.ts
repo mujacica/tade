@@ -117,6 +117,17 @@ export const FLOOR: Record<string, number> = {
   'packages/journal-index/sqlite': 96,
   'packages/journal': 95,
   'packages/server': 91,
+  // The knowledge layer (server phase 3): its mirrors, graph, pages, search,
+  // `knowledge.git` and the two-way sync, each driven against real git and a
+  // real SQLite. Measured 92 lines / 82 branches; the floor sits a little under.
+  'packages/knowledge': 88,
+  // Answers on it (server phase 3, design §5.4): the gathering, the citations,
+  // the cascade with Jev's grounding check, proposed notes and the eval sets,
+  // against two real indexed repositories, a scripted judge and a fake model.
+  // Measured 95.5 lines; what is left is the Messages drafter's refusals that
+  // carry no body. The server-held extension over it measured 98.6.
+  'packages/answers': 92,
+  'packages/extensions/knowledge': 95,
   // The node agent (server phase 1): 84.3 when it came in, with gVisor or
   // without, its boxes on the provider that contains nothing. What is not
   // reached is a master that answers a push with something unreadable.
@@ -131,6 +142,12 @@ export const FLOOR: Record<string, number> = {
   // and the gvisor provider 87.8 against 32.2 (`MOVES`). The floors are the
   // lower: CI's runners have no runsc, and macOS never will.
   'packages/sandboxes/core': 91,
+  // firecracker (phase 4): 84.2 when it came in, against the fake Firecracker
+  // in its tests (`fixtures/fake-firecracker.mjs`), which plays the guest with
+  // the provider's own guest agent. Its conformance suite runs only on a
+  // machine with KVM and Firecracker (`MOVES`); the guest's files run in other
+  // processes and are plain JavaScript, which this does not count.
+  'packages/sandboxes/firecracker': 83,
   'packages/sandboxes/gvisor': 31,
   // none: 89.7 when it came in (91 was mismeasured), 97.6 with its own tests,
   // where ending what a box left running is read from a /proc it is handed.
@@ -146,6 +163,20 @@ export const FLOOR: Record<string, number> = {
   // real door; the gap is the fake's refusals no case needs, and a token
   // endpoint that answers without JSON.
   'packages/integrations/linear': 94,
+  // Jira (phase 7) at 96.7 when it came in, against the fake Jira through the
+  // real door; the gap is the fake's answers no case needs and history paging.
+  'packages/integrations/jira': 94,
+  // Notion as a DocumentSource (§5.5) at 96.1 lines when it came in, against
+  // the fake Notion; the gap is the fake's answers no case needs. Its
+  // extension — the documents watch and the three tools over knowledge.db —
+  // at 95.9, the gap a look the signal stopped part-way.
+  'packages/integrations/notion': 94,
+  'packages/extensions/notion': 93,
+  // Confluence as the second DocumentSource (phase 7), against the fake
+  // Confluence: 96.3 lines when it came in, the gap the converter's inline
+  // macros and the fake's refusals no case needs; its extension at 99.1.
+  'packages/integrations/confluence': 94,
+  'packages/extensions/confluence': 97,
   // tade/1 (design §8.4), at 90.3 when it came in: its own conformance suite
   // run against the scripted server and the client both. The gap is the
   // client's reconnecting under a socket that errors rather than closes.
@@ -240,6 +271,8 @@ export const FLOOR: Record<string, number> = {
 export const MOVES: Record<string, string> = {
   'packages/sandboxes/core':
     'its conformance cases make boxes only where a provider can, and gVisor runs only on Linux with runsc',
+  'packages/sandboxes/firecracker':
+    'its conformance suite runs only where Firecracker can make a microVM, with KVM',
   'packages/sandboxes/gvisor':
     'its conformance suite, limits and hang-up tests run only where rootless runsc can make a box',
   'packages/harnesses/claude': 'its live-lane tests run only where Claude Code is installed',
