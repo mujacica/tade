@@ -35,7 +35,9 @@ function compare(name: string, actual: string): void {
 function toolSurface() {
   const tools: Array<{ name: string; description: string; parameters: unknown }> = []
   const saved = process.env.TADE_EXTENSION_TOOLS
+  const intake = process.env.TADE_INTAKE
   delete process.env.TADE_EXTENSION_TOOLS
+  process.env.TADE_INTAKE = '1'
   try {
     tadeTools({
       registerTool: (tool: { name: string; description: string; parameters: unknown }) => {
@@ -44,6 +46,8 @@ function toolSurface() {
     } as never)
   } finally {
     if (saved !== undefined) process.env.TADE_EXTENSION_TOOLS = saved
+    if (intake === undefined) delete process.env.TADE_INTAKE
+    else process.env.TADE_INTAKE = intake
   }
   return tools.sort((a, b) => a.name.localeCompare(b.name))
 }

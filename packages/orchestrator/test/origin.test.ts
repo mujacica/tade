@@ -66,7 +66,7 @@ describe('what a narrowed turn may reach', () => {
     const listed = process.env.TADE_EXTENSION_TOOLS
     delete process.env.TADE_EXTENSION_TOOLS
     try {
-      const tools = orchestratorTools().map((tool) => tool.name)
+      const tools = orchestratorTools({ intake: true }).map((tool) => tool.name)
       expect(Object.keys(REMOTE_TOOLS).sort()).toEqual([...tools].sort())
     } finally {
       if (listed !== undefined) process.env.TADE_EXTENSION_TOOLS = listed

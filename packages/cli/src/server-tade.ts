@@ -382,6 +382,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       forExtensions: () => forExtensions,
       without: WITHOUT,
       ownTools: false,
+      intake: true,
       // Its way to a model, lent at every start by this machine's node: what
       // the owner kept in Setup › Models (`Lending`), or for anybody else
       // their own key or seat first. Where there is none, its

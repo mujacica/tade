@@ -164,6 +164,8 @@ export interface OrchestratorOptions {
    * harness's own reason, on a harness that cannot.
    */
   ownTools?: false
+  /** A Tade Server's orchestrator: it alone is offered the tools that read intake. */
+  intake?: true
   /**
    * Start with none of the self-written extensions loaded. This is the way
    * back when one of them is what broke, so it must not depend on any of them.

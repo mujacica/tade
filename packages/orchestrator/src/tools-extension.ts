@@ -108,6 +108,12 @@ export function orchestratorTools(
       chosen: { provider: string; id: string },
       ctx: ToolContext,
     ) => Promise<string | null>
+    /**
+     * Whether requests from outside are this Tade's to read: only a Tade
+     * Server has any, so a local orchestrator is not offered the tools
+     * (`TADE_INTAKE`, told by `toolsTold`).
+     */
+    intake?: boolean
   } = {},
 ): OrchestratorTool[] {
   const tools: OrchestratorTool[] = []
@@ -687,7 +693,8 @@ export function orchestratorTools(
   // Tade configuring itself, and the work it runs. Each in a file of its own
   // because what it may touch is a boundary, worth reading in one place.
   const groups = [configTools, documentTools, lessonTools, templateTools, raceTools, replayTools]
-  for (const group of [...groups, intakeTools]) tools.push(...group(rpc))
+  const intake = opts.intake ?? process.env.TADE_INTAKE === '1'
+  for (const group of intake ? [...groups, intakeTools] : groups) tools.push(...group(rpc))
   tools.push(...machineTools(rpc, runTade), ...noteTools(rpc, runTade))
 
   tool(
