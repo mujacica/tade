@@ -13,6 +13,7 @@ import {
   loadConfig,
   writeSetting,
 } from '@tade/core'
+import type { Proposal } from '@tade/core/blueprint-store'
 import type { EventInput } from '@tade/core/event-input'
 import { LINEAR_AGENT } from '@tade/core/linear-agent'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
@@ -20,6 +21,7 @@ import type { Forge } from '@tade/forges-core'
 import { linearAgentInstallUrl, linearAgentMakeUrl } from '@tade/integrations-linear'
 import { bodyOf, send } from '@tade/protocol/serve'
 import { changeOf, heldIn } from '@tade/workbench/config-changes'
+import type { Environments } from './environments.ts'
 import { type AppMade, GithubMakings } from './github-making.ts'
 import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
 import { restartSelf } from './restart.ts'
@@ -168,6 +170,21 @@ export interface SetupFacts {
    * in words (`Lending.said`); none before it was ever started.
    */
   orchestrator?: string | null
+  /**
+   * Each project's environment as the server has it (`Environments.stateOf`):
+   * a project is set up only once its tests ran green in a build (design §14.3).
+   */
+  environments?: readonly ProjectEnvironment[]
+}
+
+/** One project's environment, as Setup says it. */
+export interface ProjectEnvironment {
+  project: string
+  state: 'none' | 'proposed' | 'unbuilt' | 'building' | 'failed' | 'ready'
+  /** Where its last build stopped, where it failed. */
+  where?: string
+  /** Proposals waiting for a person. */
+  proposals: number
 }
 
 /** What the server holds of its Linear agent app. */
@@ -530,6 +547,10 @@ export interface SetupOptions {
    * nothing here would; asked of this process's own unit unless given.
    */
   restartSelf?: () => Promise<(() => Promise<void>) | null>
+  /** The projects' environments: their states, their proposals, and the owner's Apply. None and nothing is said of them. */
+  environments?: Pick<Environments, 'stateOf' | 'proposals' | 'apply' | 'dismiss'>
+  /** The projects the owner's Tade has, by name; none while it is not running. */
+  projects?: () => readonly string[]
 }
 
 /** How this process is started again: the unit it runs in, as the user it runs as. */
@@ -646,7 +667,48 @@ export class Setup {
       },
       tunnel: readTunnel(this.opts.home)?.name ?? null,
       orchestrator: this.opts.orchestrator?.() ?? null,
+      environments: await this.environmentsNow(),
     }
+  }
+
+  /** Each project's environment as Setup says it; a project that cannot be looked at says it failed, and why. */
+  private async environmentsNow(): Promise<ProjectEnvironment[]> {
+    const environments = this.opts.environments
+    if (!environments) return []
+    const out: ProjectEnvironment[] = []
+    for (const project of this.opts.projects?.() ?? []) {
+      try {
+        const now = await environments.stateOf(project)
+        out.push({
+          project,
+          state: now.state,
+          proposals: 'proposals' in now ? now.proposals : 0,
+          ...(now.state === 'failed' ? { where: now.where } : {}),
+        })
+      } catch (cause) {
+        out.push({
+          project,
+          state: 'failed',
+          where: `looking at it (${cause instanceof Error ? cause.message : String(cause)})`,
+          proposals: 0,
+        })
+      }
+    }
+    return out
+  }
+
+  /** Each project's open proposals, with the applied blueprint each is drawn against and the `was` its Apply sends. */
+  private async proposalsNow(): Promise<
+    Array<{ project: string; applied: string | null; was: string; open: Proposal[] }>
+  > {
+    const environments = this.opts.environments
+    if (!environments) return []
+    const out = []
+    for (const project of this.opts.projects?.() ?? []) {
+      const { applied, was, open } = await environments.proposals(project)
+      if (open.length > 0) out.push({ project, applied, was, open })
+    }
+    return out
   }
 
   /** The wizard's routes. True where it answered. */
@@ -679,6 +741,8 @@ export class Setup {
           title: SIGN_INS[harness].title,
         })),
         hooks: hookGuides(facts.origin, facts.hooks, facts.slack, facts.linear),
+        // Every blueprint waiting for the owner's Apply, as a card draws it.
+        blueprints: await this.proposalsNow(),
       })
       return true
     }
@@ -686,17 +750,47 @@ export class Setup {
     const body = await bodyOf(req)
 
     const challenge =
-      /^\/v1\/setup\/(address|github|models|sentry|jev|hooks|restart)\/challenge$/.exec(path)
+      /^\/v1\/setup\/(address|github|models|sentry|jev|hooks|restart|environments)\/challenge$/.exec(
+        path,
+      )
     if (challenge) {
       const asked = this.opts.challengeFor(`setup ${challenge[1]}`)
       if (asked === null) return deny(res, 409, 'the owner has no passkey yet')
       send(res, 200, asked)
       return true
     }
-    const proved = async (step: SetupStepId | 'restart'): Promise<boolean> => {
+    const proved = async (step: SetupStepId | 'restart' | 'environments'): Promise<boolean> => {
       const ceremony = body?.ceremony
       if (typeof ceremony !== 'string') return false
       return (await this.opts.proveFor(ceremony, body?.assertion, `setup ${step}`)) === null
+    }
+
+    if (path === '/v1/setup/environments/apply' || path === '/v1/setup/environments/dismiss') {
+      // A blueprint applied or set aside is the owner's own act, with their
+      // passkey for exactly it: never the orchestrator's, never an agent's,
+      // which may only propose one (design §14.2). Applied only where what the
+      // card was drawn against still stands (`was`).
+      const environments = this.opts.environments
+      if (!environments) return deny(res, 404, 'this server keeps no environments')
+      if (!(await proved('environments'))) return deny(res, 403, 'not approved')
+      const project = body?.project
+      const id = body?.id
+      if (typeof project !== 'string' || typeof id !== 'string')
+        return deny(res, 400, 'say which project and which proposal')
+      try {
+        if (path.endsWith('/apply')) {
+          const was = body?.was
+          if (typeof was !== 'string') return deny(res, 400, 'say what the card was drawn against')
+          await environments.apply(project, id, was, user, 'desk')
+          send(res, 200, { applied: id })
+        } else {
+          await environments.dismiss(project, id, user)
+          send(res, 200, { dismissed: id })
+        }
+      } catch (err) {
+        return deny(res, 409, err instanceof Error ? err.message : String(err))
+      }
+      return true
     }
 
     if (path === '/v1/setup/restart') {

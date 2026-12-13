@@ -1098,6 +1098,21 @@ first.** What breaks quietly:
   master is stopped in the box: `Nodes.run` names each line (`id`) and `run-stop` kills, inside the
   box, every process carrying its mark (`execStoppable`, sandboxes-core) — a process group would
   lose what it left in the background, and ending `runsc exec` out here ends nothing in there.
+  **Pieces too big for the frame are carried first, by content** (`server/src/carry.ts`, `fitExtras`):
+  where `packExtras` refuses, every skill and extension goes as a sha256 piece — `has`, then `carry`
+  in base64 chunks of `CARRY_CHUNK` — and the launch names them (`BoxExtras.stored`); what is not a
+  piece and still does not fit is refused in words. The node keeps a piece once.
+- **A project's environment is a blueprint a person applied** (`core/src/blueprint.ts`, the store
+  `blueprint-store.ts`, the server's `Environments`, `server/src/environments.ts`). An agent or the
+  orchestrator only *proposes* (`environment_propose`, `cli/src/server-environment.ts`; a
+  repository's own `tade.env.yaml` becomes a proposal by `repository`, never applied); Apply and
+  Dismiss are the desk Setup's, owner and passkey for exactly that act, and `was` (`blueprintRev`)
+  must still hold. The journal says who and which (`blueprint_*`), **never the text**. Building is
+  the node's `prepare` — after Apply, when a `keys` file changes the hash, weekly — and the ready
+  environment is a **fold over `environment_built`** (`builtOf`), never a table; the last
+  `KEPT_BUILDS` are kept and older ones `forget-environment`ed. A start names the ready one for its
+  base (`readyFor`); a node that made a plain box anyway is recorded (`from: 'plain'`). A project is
+  set up only when its environment is `ready` (the wizard's `projects`).
 - **The server's API and MCP server are the same verbs over HTTPS** (`packages/server/src/api.ts`,
   design §6.1, §14.2): `POST /api/v1/tasks` is the `add` verb through `ServerActs.act`, its
   `Idempotency-Key` the act's own key (so its receipts make the work once, and the task it made is

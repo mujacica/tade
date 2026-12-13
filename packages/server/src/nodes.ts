@@ -11,14 +11,15 @@ import {
   type Launch,
   type NodeAnswer,
   NodeRefused,
+  type Prepare,
   ROUTE_KINDS,
   type RouteKind,
   RUN_MOST_MS,
   type ToolCall,
 } from '@tade/protocol/node'
-import { packExtras } from '@tade/protocol/packed'
 import type { Asker, NodeSession, TerminalSide } from '@tade/protocol/serve'
 import { noReporter, type Reporter, type Span } from '@tade/telemetry'
+import { fitExtras } from './carry.ts'
 import type { Lanes } from './link.ts'
 
 // The nodes a server holds (design §6.1): each a device of the server's that
@@ -123,6 +124,13 @@ export interface AgentStart {
   told?: (workdir: string | null) => Promise<BoxExtras>
   /** The task's repository, checked out in its box on its branch. */
   repo?: NonNullable<BoxStart['repo']>
+  /**
+   * The project's environment its box is made from (`Environments.readyFor`):
+   * its snapshot and its checkout with the dependencies installed. The node
+   * makes it plain where it does not hold it, and that is written down
+   * (`box_started`'s `from`).
+   */
+  environment?: string
 }
 
 /**
@@ -366,6 +374,32 @@ export class Nodes implements Lanes {
     return this.held.size === 0 ? WAITING_FOR_NODE : null
   }
 
+  /**
+   * The node environments are built on and boxes started on now: the one
+   * linked first, as a start's is (phase 1's single node; the router is phase
+   * 5's). Null where none is linked.
+   */
+  builder(): string | null {
+    const [session] = this.held.values()
+    return session?.device ?? null
+  }
+
+  /**
+   * A project's environment built on `device` (`tade/1`'s `prepare`): waited
+   * for as long as the build may take, and a little more for the node to say
+   * how it ended. Throws, in the node's words, where it would not build.
+   */
+  async prepare(device: string, body: Prepare): Promise<NodeAnswer<'prepare'>> {
+    const node = await this.linkedNow(device)
+    return node.ask('prepare', body, body.ms + 60_000)
+  }
+
+  /** An environment gone from the node that built it: its snapshot and its checkout. */
+  async forgetEnvironment(device: string, environment: string): Promise<void> {
+    const node = await this.linkedNow(device)
+    await node.ask('forget-environment', { environment })
+  }
+
   private first(): NodeSession {
     const [session] = this.held.values()
     if (!session) throw new Error(NO_NODE)
@@ -470,6 +504,7 @@ export class Nodes implements Lanes {
       // Only where there is one, so a node older than the field is asked nothing it would refuse.
       ...(agent.allow?.length ? { allow: [...agent.allow] } : {}),
       ...(agent.repo ? { repo: agent.repo } : {}),
+      ...(agent.environment ? { environment: agent.environment } : {}),
     }
     // A clone of a repository takes as long as its history.
     const ms = agent.repo ? CLONE_MS : undefined
@@ -478,7 +513,9 @@ export class Nodes implements Lanes {
     const made = await node.ask('start', { ...start, ...(trace ? { trace } : {}) }, ms)
     try {
       // What would not fit a launch is said, and its box is stopped below.
-      const extras = agent.told ? packExtras(await agent.told(made.workdir ?? null)) : null
+      const extras = agent.told
+        ? await fitExtras(node, await agent.told(made.workdir ?? null))
+        : null
       const { lane } = await this.launching(node.device, span, {
         box,
         lane: agentLane(agent.task),
@@ -493,7 +530,17 @@ export class Nodes implements Lanes {
         task: agent.task,
         actor: 'system',
         ...(agent.person ? { for: agent.person } : {}),
-        detail: { node: node.device, box, lane, harness: agent.harness, route: agent.route },
+        detail: {
+          node: node.device,
+          box,
+          lane,
+          harness: agent.harness,
+          route: agent.route,
+          // Whether it was made from its project's environment, or plain where the node had none to use.
+          ...(agent.environment
+            ? { environment: agent.environment, from: made.from ?? 'plain' }
+            : {}),
+        },
       })
       return { node: node.device, box, lane }
     } catch (cause) {
@@ -570,7 +617,7 @@ export class Nodes implements Lanes {
     if (still) return still
     const { node, held } = found
     await this.allowing(node, held.box, agent.allow)
-    const extras = agent.told ? packExtras(await agent.told(held.workdir ?? null)) : null
+    const extras = agent.told ? await fitExtras(node, await agent.told(held.workdir ?? null)) : null
     const box = held.box
     const { lane } = await this.launching(node.device, span, {
       box,

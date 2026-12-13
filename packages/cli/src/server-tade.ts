@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Heart, Said } from '@tade/app/heart'
 import { type Config, InLane, loadConfig, type TaskId, type Unclosed } from '@tade/core'
-import { projectDir, taskDir } from '@tade/core/home'
+import { expandHome, projectDir, taskDir } from '@tade/core/home'
 import { intakeExtension } from '@tade/extension-intake'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import {
@@ -23,6 +23,7 @@ import type { BoxedAgents, BoxedDoing } from '@tade/workbench/boxed'
 import { changeAsYou } from './change-queued.ts'
 import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
+import { environmentExtension } from './server-environment.ts'
 import { asTheApp } from './server-github.ts'
 import { glanceOf } from './server-glance.ts'
 import { reviewOfTask } from './server-reviews.ts'
@@ -159,7 +160,13 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     safe,
     configPath,
     mcp,
-    also: [intakeExtension],
+    also: [
+      intakeExtension,
+      // Proposing a project's environment, which the server builds once a person applies it.
+      environmentExtension({
+        propose: (project, text, meta) => server.environments.propose(project, text, meta),
+      }),
+    ],
   })
   let forExtensions: ExtensionWorkbench | null = null
   // The owner's agents are filed as nobody's in particular; anybody else's are theirs.
@@ -167,8 +174,11 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
   // What a box may tunnel to beside its route's own, as the config says now:
   // a list somebody changed reaches the next box started, and a box come back
   // to — its agent working on after the server restarted — as well.
+  // Its projects as the config said when it was last read: at the start, and again at every box start.
+  let projectsNow = config.projects
   const allowNow = async (): Promise<readonly string[]> => {
     const now = await loadConfig(configPath)
+    if (now.ok) projectsNow = now.config.projects
     return (now.ok ? now.config : config).boxes.allow
   }
   const client = await Workbench.open({
@@ -191,6 +201,17 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             : null
           if (made?.warning) trouble(made.warning)
           const allow = await allowNow()
+          // Its project's environment where one passed its tests at the commit it
+          // starts from (design §14.2); a box made plain otherwise, which is said.
+          const project = agent.task.split('/')[0] ?? ''
+          const environment = made
+            ? await server.environments.readyFor(project, made.repo.base).catch((cause: Error) => {
+                trouble(
+                  `${agent.task} starts plain: its environment could not be looked up (${cause.message})`,
+                )
+                return null
+              })
+            : null
           return server.nodes.start({
             task: agent.task,
             person,
@@ -201,6 +222,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             ...(agent.told ? { told: agent.told } : {}),
             ...(made ? { repo: made.repo } : {}),
             ...(allow.length ? { allow } : {}),
+            ...(environment ? { environment } : {}),
           })
         },
         stop: (task) => server.nodes.stop(task, person),
@@ -494,6 +516,19 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     const unqueued = server.holdQueue(user, async (ask) => ({
       start: await changeAsYou(client, ask),
     }))
+    // Where each project's repository is, which its environment is built from:
+    // the owner's, since the projects are the server's (design §14.2).
+    const unprojected =
+      user === server.owner
+        ? server.holdProjects(() =>
+            Object.fromEntries(
+              Object.entries(projectsNow).map(([name, one]) => [
+                name,
+                one.root ? { root: expandHome(one.root) } : {},
+              ]),
+            ),
+          )
+        : () => {}
     const untasked = server.holdTasks(user, {
       projects: () => standing.projects(),
       standing: (task) => {
@@ -538,6 +573,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unrung()
         unreviewed()
         untasked()
+        unprojected()
         unsettled()
         unqueued()
         unanswered()
