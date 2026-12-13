@@ -47,6 +47,7 @@ const INBOX_LINES = new Set<string>([
   'queue_held',
   'queue_changed',
   'run_started',
+  'box_started',
   'task_done',
 ])
 
@@ -156,7 +157,7 @@ export class Intake implements Subject {
    * seconds — and refolding reads a task file per request, so "the journal
    * grew" is far too cheap a signal: forty requests would be forty file reads
    * every time somebody's agent spent a penny. So only the new lines are
-   * looked at, and only the eight types that can change a row (`INBOX_LINES`)
+   * looked at, and only the types that can change a row (`INBOX_LINES`)
    * cause a read. Everything else only moves the mark.
    *
    * **The tail only says what moved; the fold reads the whole journal.** So

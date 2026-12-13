@@ -1,7 +1,7 @@
 import type { TadeEvent } from './events.ts'
 import { type LeftoverMade, leftoversIn, whereFile } from './leftovers.ts'
 import { taskOrigin } from './model.ts'
-import { joined, sameOrInside } from './queue.ts'
+import { agentStarted, joined, sameOrInside } from './queue.ts'
 import { duration } from './runtime.ts'
 
 // Work a schedule or a watch would have started, put to the orchestrator first.
@@ -386,7 +386,8 @@ export function proposalsIn(events: readonly TadeEvent[]): ProposalStanding[] {
       decided.add(task)
     } else if (one.settled !== null) continue
     else if (event.type === 'task_removed') one.settled = 'it was removed'
-    else if (event.type === 'run_started') one.settled = 'it has started'
+    // A box on a server's node is its start there (`AGENT_STARTS`).
+    else if (agentStarted(event)) one.settled = 'it has started'
     else if (event.type === 'state_change' && event.detail.state === 'resumed') {
       one.settled = `${event.detail.by === 'orchestrator' ? 'you' : 'the person'} picked it up`
     }

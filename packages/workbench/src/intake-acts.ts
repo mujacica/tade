@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import {
+  agentStarted,
   type Config,
   choicesFor,
   type DoneRule,
@@ -114,7 +115,8 @@ async function workOf(
   const finished = new Set<string>()
   for (const event of req.events) {
     if (!event.task || !names.has(event.task)) continue
-    if (event.type === 'run_started') started.add(event.task)
+    // A box on a server's node is its start there (`AGENT_STARTS`).
+    if (agentStarted(event)) started.add(event.task)
     if (event.type === 'task_done') finished.add(event.task)
   }
   const work: InboxWork[] = []

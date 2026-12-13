@@ -311,6 +311,9 @@ describe('what is still waiting for a decision', () => {
       event('state_change', 'tade/b', { state: 'resumed', by: 'you' }),
       event('run_started', 'tade/c', {}),
       event('task_removed', 'tade/d', {}),
+      // A box on a server's node is its start there (`AGENT_STARTS`).
+      found('tade/h', 'k-h'),
+      event('box_started', 'tade/h', {}),
       // A second decision about one already decided changes nothing.
       event('proposal_decided', 'tade/a', {
         decision: 'start',
@@ -333,6 +336,7 @@ describe('what is still waiting for a decision', () => {
       ['tade/d', 'it was removed'],
       ['tade/e', null],
       ['tade/nightly-1016', null],
+      ['tade/h', 'it has started'],
       ['tade/g', 'you decided: start'],
     ])
     const waiting = undecidedProposals(journal)

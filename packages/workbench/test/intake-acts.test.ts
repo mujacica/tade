@@ -133,6 +133,18 @@ describe('what a person does about a request from outside', () => {
     )
   })
 
+  it('reads work started in a box on a server’s node as started, as a run here is', async () => {
+    await take()
+    expect((await row()).work[0]?.started).toBe(false)
+    // A server's node journals `box_started` and never `run_started` (`AGENT_STARTS`).
+    await client.log.append({
+      type: 'box_started',
+      task: 'app/linear-req-1',
+      detail: { node: 'n', box: 'b-1', lane: 'app/linear-req-1/agent' },
+    })
+    expect((await row()).work[0]?.started).toBe(true)
+  })
+
   it('shows the request under the heading that says whose words it is', async () => {
     await take()
     const opened = await openIntakeRow({

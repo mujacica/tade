@@ -115,7 +115,9 @@ export const TOLD_READS = [
  */
 export const INBOX_READS = [
   ...INTAKE_EVENTS,
+  // An agent started (`AGENT_STARTS`): a run here, or a box on a server's node.
   'run_started',
+  'box_started',
   'task_done',
   'queue_held',
   'queue_changed',
