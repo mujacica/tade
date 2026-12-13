@@ -131,7 +131,7 @@ import {
 } from './boxed.ts'
 import { guardBudget } from './budget.ts'
 import { carryPiece, mcpForBox } from './carried.ts'
-import { checksGate, checksTold, sharesCheckout } from './checks.ts'
+import { boxSetup, checksGate, checksTold, sharesCheckout } from './checks.ts'
 import { type KeptWrite, keptIn, recordKept } from './config-kept.ts'
 import { documentsFolder, removedDocument, settleDocuments, waitedDetail } from './documents.ts'
 import { chooseDriver, troubleSaid } from './driver-choice.ts'
@@ -146,7 +146,7 @@ import { Memory, type Noted } from './memory.ts'
 import { type RetireRequest, retireNote, settleNotes } from './notes.ts'
 import { notStartable, type ParkedBy, park } from './parked.ts'
 import { makePlan, type PlanMade } from './plans.ts'
-import { preparedDetail, setupBefore, setupTold } from './prepare.ts'
+import { BOX_SETUP_LOG, boxSetupLine, preparedDetail, setupBefore, setupTold } from './prepare.ts'
 import { runningCheckout, runningVersion } from './programs.ts'
 import { changeQueued, type HeldHow, holdQueued, type QueueChangeRequest } from './queue-changes.ts'
 import { READ_FOR_BOX, READ_FOR_BOX_TOOL } from './read-for-box.ts'
@@ -2030,13 +2030,21 @@ export class Workbench {
     // Its harness's own provider under the route, never another harness's.
     const provider = routeIn(route, harness).provider ?? model?.provider
     const repo = await this.repoForBox(req.task, req.cwd)
+    // A new box's checkout is a bare clone: readied in the box, as a new
+    // worktree is, before its agent is told anything (`readyBox`) — what holds
+    // the boxes asks what it is told once the box is made and before its
+    // harness is launched, so this is the one moment between the two.
+    const { setup } = repo ? await boxSetup(this.config, project, req.cwd) : {}
     const where = await boxed.start({
       task: req.task,
       harness,
       ...(provider ? { provider } : {}),
       prompt: req.prompt,
       ...(model ? { model: model.id } : {}),
-      told,
+      told: setup
+        ? async (workdir) =>
+            this.toldInBox(req, harness, workdir, await this.readyBox(req.task, setup))
+        : told,
       ...(repo ? { repo } : {}),
     })
     const at = Date.now()
@@ -2063,6 +2071,8 @@ export class Workbench {
     req: StartRunRequest,
     harness: string,
     workdir: string | null,
+    /** The setup run in its box before it started, and where what it printed is there (`readyBox`). */
+    setup: { command: string; log: string } | null = null,
   ): Promise<BoxedTold> {
     const name = req.task.slice(req.task.indexOf('/') + 1)
     const extras = withTade(
@@ -2077,6 +2087,7 @@ export class Workbench {
       await this.agentPrompt(req.task, req.cwd, this.adapterFor(harness).capabilities.done, {
         worktree: workdir ?? 'the working folder of your box',
         branch: `${TASK_BRANCH_PREFIX}${name}`,
+        ...(setup ? { setup } : {}),
       }),
     )
     // And the one tool that reads what its prompt names of this home, which its box cannot see,
@@ -2333,8 +2344,12 @@ export class Workbench {
     task: string,
     cwd: string,
     canSayDone: boolean,
-    /** Where an agent in a box works: its own checkout, on its own branch, and nothing of this machine's. */
-    inBox?: { worktree: string; branch: string },
+    /**
+     * Where an agent in a box works: its own checkout, on its own branch, and
+     * nothing of this machine's — the setup it was readied with too, whose log
+     * is in the box, never a worktree's here, which it cannot read.
+     */
+    inBox?: { worktree: string; branch: string; setup?: { command: string; log: string } },
   ): Promise<string> {
     const project = task.split('/')[0] ?? ''
     const configured = this.config.projects[project]
@@ -2376,7 +2391,7 @@ export class Workbench {
       ...(configured?.test_command ? { testCommand: configured.test_command } : {}),
       // In a box too: checks_run runs them there, through its node (`inBox`).
       ...(checks ? { checks } : {}),
-      ...(await setupTold(this.home, task)),
+      ...(inBox ? (inBox.setup ? { setup: inBox.setup } : {}) : await setupTold(this.home, task)),
       // The resolved path, not the name: the agent is told the one place to
       // write it, and a hand-edited name Tade would not have written is left
       // out rather than joined onto a path.
@@ -3219,6 +3234,42 @@ export class Workbench {
           ...(options.signal ? { signal: options.signal } : {}),
         }),
     }
+  }
+
+  /**
+   * A new box's checkout readied before its agent starts: the project's setup,
+   * as a new worktree's runs in its lane (`setupBefore`), run in the box as its
+   * user — never here, where its install scripts would run as the server — so
+   * its agent does not find a bare clone and go looking for a package manager.
+   * What it said is said to the agent where it can read it; one that failed or
+   * ran out of time is a `warning` too, and its agent starts all the same, told
+   * to deal with it, as a worktree's does. Null where nothing ran.
+   */
+  private async readyBox(
+    task: string,
+    setup: { command: string; ms: number },
+  ): Promise<{ command: string; log: string } | null> {
+    const shell = await this.inBox(task)
+    if (!shell) return null
+    const why = await shell.run(boxSetupLine(setup.command), { ms: setup.ms }).then(
+      (ran) =>
+        ran.code === 0
+          ? null
+          : ran.timedOut
+            ? `ran out of time after ${Math.round(setup.ms / 1000)}s`
+            : `failed with exit ${ran.code ?? 'unknown'}`,
+      (cause: Error) => `could not be run there: ${cause.message}`,
+    )
+    const log = join(shell.root, BOX_SETUP_LOG)
+    if (why)
+      await this.log.append({
+        type: 'warning',
+        task,
+        detail: {
+          message: `${task}'s box's setup (${setup.command}) ${why}; its agent starts all the same, told to read ${log} in its box`,
+        },
+      })
+    return { command: setup.command, log }
   }
 
   /**

@@ -1,6 +1,7 @@
 import { constants } from 'node:fs'
 import { copyFile, lstat, mkdir, readFile, realpath, symlink } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
+import { setupLine as boxChecksSetupLine } from '@tade/checks-box'
 import {
   type Config,
   CURSOR_WORKTREES,
@@ -329,6 +330,23 @@ export async function setupTold(
 ): Promise<{ setup?: { command: string; log: string } }> {
   const setup = await setupOf(home, task)
   return setup ? { setup: { command: setup.command, log: setupLogPath(home, task) } } : {}
+}
+
+/**
+ * Where a box's setup writes what it printed: in its checkout's own `.git`,
+ * which its agent can read and git never counts as work nobody committed —
+ * Tade's home, where a worktree's goes, is not in the box.
+ */
+export const BOX_SETUP_LOG = join('.git', 'tade-setup.log')
+
+/**
+ * The line that readies a box's checkout before its agent starts: the same
+ * stamped line its checks are readied with (`@tade/checks-box`'s `setupLine`),
+ * so the first check run after it installs nothing again, with what it printed
+ * kept in `BOX_SETUP_LOG` rather than brought back. Run in the checkout.
+ */
+export function boxSetupLine(command: string): string {
+  return `{\n${boxChecksSetupLine(command)}\n} > ${BOX_SETUP_LOG} 2>&1`
 }
 
 function firstLine(text: string): string {

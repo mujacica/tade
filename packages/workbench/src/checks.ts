@@ -324,12 +324,12 @@ export async function runProjectChecks(opts: {
 }
 
 /**
- * The setup a box's tree is readied with before its checks (`RunnerOptions.setup`):
- * the one a new worktree of the project runs, read the same way — from what
- * `worktree` says, under `projects.<name>.prepare` — since a box's checkout is
- * as bare as a worktree is.
+ * The setup a box's tree is readied with before its checks (`RunnerOptions.setup`)
+ * and before its agent starts (`Workbench.readyBox`): the one a new worktree of
+ * the project runs, read the same way — from what `worktree` says, under
+ * `projects.<name>.prepare` — since a box's checkout is as bare as a worktree is.
  */
-async function boxSetup(
+export async function boxSetup(
   config: Config,
   project: string,
   worktree: string,
