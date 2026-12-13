@@ -243,6 +243,8 @@ describe('a node reaching into its boxes', () => {
         'there is no box box-gone on this node',
       )
     } finally {
+      // close() lets go of a box without ending it, so its relay would outlive the test.
+      await node.stop('box-r')
       await node.close()
     }
   })
