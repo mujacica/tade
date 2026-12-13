@@ -11,7 +11,9 @@ import {
   choicesFor,
   collidesNow,
   describeQueueState,
+  isNoRoom,
   NO_NODE,
+  noRoomSays,
   pastLimitSays,
   type Queued,
   type QueueFacts,
@@ -244,6 +246,22 @@ describe('where queued work stands', () => {
       kind: 'held',
       because: 'its box would not start',
     })
+  })
+
+  // ipax, 2026-12-13: the queue chose two pieces while the orchestrator
+  // started a third agent by hand; the second was refused at the limit and
+  // held, waiting for an answer it should never have needed.
+  it('is never held by a start refused at the limit: it is ready, and starts once there is room', () => {
+    const done = facts({ tasks: { 'shop/fix-charge': 'blocked' }, finished: ['shop/fix-charge'] })
+    const because = noRoomSays('shop', 2, 2)
+    expect(isNoRoom(because)).toBe(true)
+    expect(isNoRoom(noRoomSays('shop', 1, 1))).toBe(true)
+    expect(isNoRoom('its box would not start')).toBe(false)
+    const refused = {
+      ...done,
+      events: [event('queue_held', refunds.task, { start: 'failed', because })],
+    }
+    expect(queueStateOf(refunds, refused)).toEqual({ kind: 'ready' })
   })
 
   it('is started anyway when somebody says so, and holds when its own start fails', () => {

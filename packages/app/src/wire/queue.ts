@@ -7,6 +7,7 @@ import {
   intakeFrom,
   intakeOf,
   inWrittenOrder,
+  isNoRoom,
   joined,
   NO_NODE,
   orderFirst,
@@ -474,6 +475,10 @@ export class Queue implements Subject {
           this.nodeWaitSaid.add(task)
           continue
         }
+        // Refused at the limit — something else took the room between this
+        // look and the start, a hand start beside the queue's — is no failed
+        // start either: it is ready, and starts once there is room again.
+        if (isNoRoom(why(err))) continue
         // Held with why, and said: work that silently never starts looks like waiting.
         await this.wire.opts.client.holdQueued(task, why(err), { start: 'failed' }).catch(() => {})
         this.said(`${task} could not start: ${why(err)}`)

@@ -419,7 +419,8 @@ export const NO_NODE =
  * until a person answered: reinstalling ipax restarted the server while its
  * node was being restarted, every start in that gap was refused with
  * `NO_NODE`, and the work stayed held with a node linked beside it. So it is
- * not trouble here, and the window writes no new one (`QueueWire`).
+ * not trouble here, and the window writes no new one (`QueueWire`). Nor is a
+ * start refused at the limit (`isNoRoom`): the queue waits for room by rule.
  *
  * Exported because the inbox asks the same question of an intake-originated
  * task and the answer must be the same sentence: a second reading of the same
@@ -436,7 +437,8 @@ export function troubleStarting(
     if (
       event.type === 'queue_held' &&
       event.detail.start === 'failed' &&
-      event.detail.because !== NO_NODE
+      event.detail.because !== NO_NODE &&
+      !(typeof event.detail.because === 'string' && isNoRoom(event.detail.because))
     ) {
       because =
         typeof event.detail.because === 'string' ? event.detail.because : 'it could not start'
@@ -757,6 +759,25 @@ export interface PastLimit {
  */
 export function pastLimitSays(project: string, past: PastLimit, did = 'started'): string {
   return `${did} past ${project}'s limit of ${past.limit}: ${past.running} now running`
+}
+
+/**
+ * Why a start was refused at the limit (`Workbench.guardParallel`): the
+ * sentence, built here so the queue can know it again (`isNoRoom`).
+ */
+export function noRoomSays(project: string, running: number, limit: number): string {
+  return `${project} already has ${running} unfinished agent${running === 1 ? '' : 's'} running, and max_parallel is ${limit}: a start the person asks for goes past it`
+}
+
+/**
+ * Whether a refused start was refused only for want of room. That is no failed
+ * start: the queue's own rule waits for room, and the next look starts it once
+ * there is. On ipax (13 Dec) the queue chose two pieces while the orchestrator
+ * started a third agent by hand; the second start was refused at the limit,
+ * written as a failed start, and held until somebody answered it.
+ */
+export function isNoRoom(because: string): boolean {
+  return /^\S+ already has \d+ unfinished agents? running, and max_parallel is \d+: /.test(because)
 }
 
 /**

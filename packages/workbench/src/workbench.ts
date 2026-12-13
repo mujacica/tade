@@ -27,6 +27,7 @@ import {
   modelDetail,
   modelLastRunOn,
   type Note,
+  noRoomSays,
   noSpend,
   OWN_SIGN_IN,
   orchestratorAccount,
@@ -3417,9 +3418,7 @@ export class Workbench {
       this.pastGuard.add(task)
       return running < limit ? null : { limit, running: running + 1 }
     }
-    throw new Error(
-      `${project} already has ${running} unfinished agent${running === 1 ? '' : 's'} running, and max_parallel is ${limit}: a start the person asks for goes past it`,
-    )
+    throw new Error(noRoomSays(project, running, limit))
   }
 
   /** How hard new agents in a task's project think, when a level was chosen. */
