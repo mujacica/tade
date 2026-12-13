@@ -1,8 +1,8 @@
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
-import type { BoxedAgents } from '../src/boxed.ts'
+import type { BoxedAgents, BoxedStart } from '../src/boxed.ts'
 import { EventLog } from '../src/events.ts'
 import { readTaskFile } from '../src/tasks.ts'
 import { Workbench } from '../src/workbench.ts'
@@ -24,16 +24,25 @@ afterEach(async () => {
 })
 
 /** A workbench over one project `demo`, its agents in boxes or not. */
-async function open(opts: { boxed: boolean; workspace?: 'checkout' | 'worktree' }) {
+async function open(opts: {
+  boxed: boolean
+  workspace?: 'checkout' | 'worktree'
+  push?: 'never' | 'branch' | 'branch-and-review'
+}) {
   const repo = mkrepo()
   const home = tmp('tade-settling-')
   const workspace = opts.workspace ? `    workspace: ${opts.workspace}\n` : ''
+  const push = opts.push ? `    push: ${opts.push}\n` : ''
   writeFileSync(
     join(home, 'config.yaml'),
-    `projects:\n  demo:\n    root: ${repo.root}\n${workspace}`,
+    `projects:\n  demo:\n    root: ${repo.root}\n${workspace}${push}`,
   )
+  const started: BoxedStart[] = []
   const agents: BoxedAgents = {
-    start: async (agent) => ({ node: 'n', box: 'b', lane: `${agent.task}/agent` }),
+    start: async (agent) => {
+      started.push(agent)
+      return { node: 'n', box: 'b', lane: `${agent.task}/agent` }
+    },
     stop: async () => true,
   }
   journal = await EventLog.open({ path: join(home, 'events.jsonl') })
@@ -42,7 +51,7 @@ async function open(opts: { boxed: boolean; workspace?: 'checkout' | 'worktree' 
     version: '9.9.9',
     held: { journal, ...(opts.boxed ? { agents } : {}) },
   })
-  return { client, home }
+  return { client, home, repo, started }
 }
 
 describe('a task that finishes when its review settles', () => {
@@ -65,6 +74,60 @@ describe('a task that finishes when its review settles', () => {
     await expect(
       client.createTask({ project: 'demo', slug: 'other', intent: 'x', done: 'settled' }),
     ).rejects.toThrow(/cannot finish when settled/)
+  })
+
+  // ipax, 13 Dec: its `tade` project said `push: never`, every task there was
+  // made `settled` all the same, and one whose agent finished without calling
+  // tade_done waited for a review nobody could open — for ever, on a slot.
+  it('is nobody’s default on a server whose project opens no review, and refused there', async () => {
+    for (const push of ['never', 'branch'] as const) {
+      const { client, home } = await open({ boxed: true, workspace: 'checkout', push })
+      await client.createTask({ project: 'demo', slug: 'fix', intent: 'fix it' })
+      expect((await readTaskFile(home, 'demo/fix'))?.done).toBeUndefined()
+      await expect(
+        client.createTask({ project: 'demo', slug: 'other', intent: 'x', done: 'settled' }),
+      ).rejects.toThrow(
+        new RegExp(
+          `cannot finish when settled: its agents open no review here \\(push is ${push}\\)`,
+        ),
+      )
+      await client.close()
+      await journal?.close()
+      journal = null
+    }
+    client = null
+  })
+
+  it('is told to its agent only where it can open a review: elsewhere it is told to say it is done', async () => {
+    const instructions = async (push: 'never' | 'branch-and-review') => {
+      const { client, home, repo, started } = await open({
+        boxed: true,
+        workspace: 'checkout',
+        push,
+      })
+      await client.createTask({ project: 'demo', slug: 'fix', intent: 'fix it', done: 'said' })
+      // As a task made before its project stopped opening reviews keeps its rule.
+      const file = join(home, 'projects', 'demo', 'tasks', 'fix', 'task.yaml')
+      writeFileSync(file, readFileSync(file, 'utf8').replace('done: said', 'done: settled'))
+      await client.startAgent({
+        task: 'demo/fix' as never,
+        cwd: repo.root,
+        prompt: 'go',
+        pastLimit: true,
+      })
+      const told = await started[0]?.told?.(null)
+      await client.close()
+      await journal?.close()
+      journal = null
+      return told?.instructions ?? ''
+    }
+    const reviews = await instructions('branch-and-review')
+    expect(reviews).toContain(
+      'This task finishes by itself when the review you open for it is merged or closed.',
+    )
+    const none = await instructions('never')
+    expect(none).not.toContain('finishes by itself when the review')
+    expect(none).toContain('call tade_done with one line saying what you did')
   })
 
   it('lists the unfinished tasks waiting on their review, and nothing else', async () => {

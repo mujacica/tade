@@ -1343,8 +1343,17 @@ export class Workbench {
     }
     // On a server a task's own review is how it ends (design §8.3): merged or
     // closed, it is finished and its box goes. Its rule all the same, so one
-    // made with another keeps it.
-    const done = req.done ?? (this.boxed ? ('settled' as const) : undefined)
+    // made with another keeps it. Only where a review can be opened, though: a
+    // project that pushes nothing, or only branches, never has one to settle,
+    // and a task waiting for it waited for ever, holding its slot.
+    const reviews =
+      this.boxed && pushFor(this.config, req.project, 'worktree').mode === 'branch-and-review'
+    if (req.done === 'settled' && this.boxed && !reviews) {
+      throw new Error(
+        `a task in ${req.project} cannot finish when settled: its agents open no review here (push is ${pushFor(this.config, req.project, 'worktree').mode}). Use said, idle or manual`,
+      )
+    }
+    const done = req.done ?? (reviews ? ('settled' as const) : undefined)
     // Whatever an older Tade added to this project's ignore rules for a
     // folder that is not there any more.
     await takeBackOwnIgnore(this.log, req.project, root)
@@ -2410,6 +2419,11 @@ export class Workbench {
       intent,
       branch: inBox?.branch ?? (head.ok ? head.stdout.trim() : ''),
       notes: this.memory.recall(task),
+    // A replay's entrant is a measurement of a candidate: it is never pushed.
+    // A parted branch's merge is told its own push in its own words — onto
+    // the branch itself, never a review — so no sentence here may tell it to
+    // push its branch and open one (`mergeProposal`).
+    const push = replay || merges ? 'never' : pushFor(this.config, project, workspace).mode
       context: existsSync(context) ? context : null,
       documents: documentsFolder(this.home, project),
       // Neither is in its box, which reads them through Tade (`read-for-box.ts`).
@@ -2419,11 +2433,7 @@ export class Workbench {
       boxed: !!inBox,
       commit: this.config.agents.commit,
       instructions: this.config.agents.instructions,
-      // A replay's entrant is a measurement of a candidate: it is never pushed.
-      // A parted branch's merge is told its own push in its own words — onto
-      // the branch itself, never a review — so no sentence here may tell it to
-      // push its branch and open one (`mergeProposal`).
-      push: replay || merges ? 'never' : pushFor(this.config, project, workspace).mode,
+      push,
       ...(configured?.test_command ? { testCommand: configured.test_command } : {}),
       // In a box too: checks_run runs them there, through its node (`inBox`).
       ...(checks ? { checks } : {}),
@@ -2435,7 +2445,10 @@ export class Workbench {
         ? { produces: producesPath(this.home, task, produces) }
         : {}),
       canSayDone,
-      settles: said.settles,
+      // Told it finishes when its review settles only where it can open one:
+      // a `settled` task whose project pushes nothing was told to wait for a
+      // review nobody could open, and sat idle on a slot (ipax, 13 Dec).
+      settles: said.settles && push === 'branch-and-review',
     })
   }
 
