@@ -236,6 +236,33 @@ function whose(
   return named.length === 1 ? `in ${only}` : `in ${named.length} projects`
 }
 
+/**
+ * What the figures at the right add up: every project here, and the working on
+ * another machine's, named as its tab and its machine are — an agent working
+ * there is working as much as one here, and a window standing in a server's
+ * project with nothing at the right was a window saying nothing was.
+ *
+ * Only the working there. `! N waiting` is a press that goes to the agent that
+ * wants you (`next-waiting`), which reaches the agents here, so a figure that
+ * counted one there would be a press that went nowhere.
+ */
+function totalledStandings(
+  standings: Map<string, ProjectStanding>,
+  machines: readonly Machine[],
+): Map<string, ProjectStanding> {
+  const totalled = new Map(standings)
+  for (const machine of machines)
+    for (const project of machine.projects) {
+      const there = remoteStanding(project)?.counts.working ?? 0
+      if (there === 0) continue
+      totalled.set(
+        `${project.title ?? project.name} on ${machine.name}`,
+        standingOf({ ...noneYet(), working: there }),
+      )
+    }
+  return totalled
+}
+
 /** How much of the right-hand group is drawn: the fraction, the counts alone, or none. */
 type Counts = 'full' | 'short' | 'waiting' | 'none'
 
@@ -474,16 +501,18 @@ export function renderTop(
   // Another machine's project in front of you, where no tab here is lit.
   const away = elsewhereOf(state)
   const machines = frame.machines?.remotes ?? []
+  const totalled = totalledStandings(standings, machines)
   // One project is never ambiguous, and is never told whose its own figures
-  // are: the clause would be a caveat on something nobody could misread.
-  const many = open.length > 1
+  // are: the clause would be a caveat on something nobody could misread. A
+  // figure with another machine's agents in it is never one project's here.
+  const many = open.length > 1 || totalled.size > standings.size
   // The same marks the list shows: an agent idle at its prompt is not waiting
   // on you. Added up out of the standings rather than counted again, so the
   // total at the right and the marks on the tabs can never disagree.
   let waiting = 0
   let working = 0
   let stalled = 0
-  for (const standing of standings.values()) {
+  for (const standing of totalled.values()) {
     waiting += standing.counts['needs-you']
     working += standing.counts.working
     stalled += standing.stalled
@@ -624,7 +653,7 @@ export function renderTop(
         skin.busy,
       ).space(3)
     }
-    const said = many && show.counts !== 'none' ? whose(standings, countedBy(show.counts)) : null
+    const said = many && show.counts !== 'none' ? whose(totalled, countedBy(show.counts)) : null
     if (said !== null) r.text(said, skin.hint).space(3)
     // Search, beside talking: the two keys that work from anywhere. Where a
     // full-screen program has the keyboard and ctrl+k is its own, the one way

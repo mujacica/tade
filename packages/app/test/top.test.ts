@@ -2,6 +2,7 @@ import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui'
 import { describe, expect, it } from 'vitest'
 import type { Frame } from '../src/frame.ts'
 import { hitAt } from '../src/hits.ts'
+import { goElsewhere, type Machine, NO_DETAIL, type RemoteAgent } from '../src/machines.ts'
 import {
   type AppState,
   focusTask,
@@ -231,6 +232,68 @@ describe('the figures at the right', () => {
     expect(text).not.toContain('! 1')
     expect(text).toContain('checkout !')
     expect(text).toContain('search ✓')
+  })
+
+  it('counts an agent working on a linked server, standing in its project there', () => {
+    const agent = (name: string, mark: RemoteAgent['mark']): RemoteAgent => ({
+      id: `tade/${name}`,
+      name,
+      title: null,
+      mark,
+      counts: mark,
+      queued: false,
+      reason: '',
+      movedAt: 0,
+      rev: 'r1',
+      parked: false,
+      can: [],
+      cannot: [],
+    })
+    const vps: Machine = {
+      name: 'vps',
+      link: 'live',
+      rev: 1,
+      said: null,
+      asOf: 0,
+      heard: true,
+      projects: [
+        {
+          name: 'tade',
+          title: null,
+          more: 0,
+          rev: 'p1',
+          can: [],
+          cannot: [],
+          agents: [agent('door', 'working'), agent('asking', 'needs-you')],
+        },
+      ],
+      talk: null,
+      detail: NO_DETAIL,
+    }
+    const there = (state: AppState) =>
+      stripTerminalSequences(
+        renderTop(
+          state,
+          frame({ machines: { here: 'this Mac', remotes: [vps] } }),
+          160,
+          COLOUR,
+          NO_POINTER,
+        ).rows[0] ?? '',
+      )
+    const standing = goElsewhere(withProjects(initialState(), []), {
+      machine: 'vps',
+      project: 'tade',
+      agent: 'tade/door',
+    })
+    // The working there, said as one here is, and whose it is said with it.
+    expect(there(standing)).toContain('⠋ 1 working')
+    expect(there(standing)).toContain('in tade on vps')
+    // Added to the working here, never in place of it. Waiting stays this
+    // machine's: its press goes to an agent here.
+    const both = there(world([working], ['checkout']))
+    expect(both).toContain('⠋ 2 working')
+    expect(both).toContain('in 2 projects')
+    expect(both).not.toContain('waiting')
   })
 })
 
