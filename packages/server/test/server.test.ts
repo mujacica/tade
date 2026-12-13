@@ -269,6 +269,94 @@ describe('writing', () => {
     expect(await s.journal.read({ types: ['egress_refused', 'egress_mended'] })).toHaveLength(2)
     await node.close()
   })
+
+  // On ipax five boxed agents read as working for a day: their turns, the
+  // question one asked and the `task_done` another said were only in the
+  // node's copy, so neither a person's Tade nor the queue behind them heard.
+  it('hears a boxed agent’s turns and its finish as its own, by the agent, and nothing per tool', async () => {
+    const s = await server()
+    const node = await Journal.open({
+      dir: join(tmp('tade-node-'), 'journal'),
+      index: makeScriptedIndex(),
+    })
+    const agent = { task: 'pay/fix', actor: 'agent:pay/fix', run: 'r_1' } as const
+    await node.append({ type: 'run_started', ...agent, detail: { adapter: 'claude-code' } })
+    await node.append({ type: 'turn_started', ...agent })
+    await node.append({ type: 'tool_call', ...agent, detail: { tool: 'checks_run' } })
+    await node.append({ type: 'usage', ...agent, detail: { usd: 0.1 } })
+    await node.append({ type: 'turn_done', ...agent, detail: { status: 'ok' } })
+    await node.append({ type: 'task_done', ...agent, detail: { by: 'agent', summary: 'fixed' } })
+    const epoch = { id: 'dddddddddddddddd', at: '2027-01-01T00:00:00.000Z' }
+    const given = (await new FeedServer(node).give({
+      node: 'ipax',
+      epoch,
+      after: 0,
+      h: CHAIN_START,
+    })) as Given
+    expect(await s.take(given)).toMatchObject({ took: 6 })
+    const heard = await s.journal.read({ task: 'pay/fix' })
+    expect(heard.map((one) => one.type)).toEqual(['turn_started', 'turn_done', 'task_done'])
+    expect(heard[2]).toMatchObject({
+      actor: 'agent:pay/fix',
+      run: 'r_1',
+      detail: { by: 'agent', summary: 'fixed', node: 'ipax', nodeSeq: 6 },
+    })
+    await node.close()
+  })
+
+  it('says once what a box’s agent last said, and that it finished, where it held them without saying, and only for a box that is up', async () => {
+    const home = tmp('tade-server-')
+    const first = await server(home)
+    const node = await Journal.open({
+      dir: join(tmp('tade-node-'), 'journal'),
+      index: makeScriptedIndex(),
+    })
+    await first.append({ type: 'box_started', task: 'pay/fix', actor: 'system', detail: {} })
+    await first.append({ type: 'box_started', task: 'pay/old', actor: 'system', detail: {} })
+    await first.append({ type: 'box_stopped', task: 'pay/old', actor: 'system', detail: {} })
+    for (const task of ['pay/fix', 'pay/old']) {
+      const agent = { task, actor: `agent:${task}`, run: `r_${task.length}` }
+      await node.append({ type: 'turn_started', ...agent })
+      await node.append({ type: 'task_done', ...agent, detail: { by: 'agent', summary: '' } })
+      // Told something after it finished, as ipax's were when main moved.
+      await node.append({ type: 'turn_started', ...agent })
+      await node.append({ type: 'turn_done', ...agent, detail: { status: 'ok' } })
+    }
+    const epoch = { id: 'eeeeeeeeeeeeeeee', at: '2027-01-01T00:00:00.000Z' }
+    const feed = new FeedServer(node)
+    const given = (await feed.give({ node: 'ipax', epoch, after: 0, h: CHAIN_START })) as Given
+    // Held as a server before this one held it: kept, and nothing of it said.
+    const held = await first.feeds.take(given)
+    if (!('took' in held)) throw new Error(held.refused)
+    await first.close()
+    open.splice(0)
+
+    const again = await server(home)
+    const nothingNew = (await feed.give({
+      node: 'ipax',
+      epoch,
+      after: held.held.seq,
+      h: held.held.h,
+    })) as Given
+    await again.take(nothingNew)
+    await again.take(nothingNew)
+    const said = await again.journal.read({ types: ['turn_started', 'turn_done', 'task_done'] })
+    expect(said).toEqual([
+      expect.objectContaining({
+        type: 'task_done',
+        task: 'pay/fix',
+        actor: 'agent:pay/fix',
+        detail: { by: 'agent', summary: '', node: 'ipax', nodeSeq: 2 },
+      }),
+      expect.objectContaining({
+        type: 'turn_done',
+        task: 'pay/fix',
+        actor: 'agent:pay/fix',
+        detail: { status: 'ok', node: 'ipax', nodeSeq: 4 },
+      }),
+    ])
+    await node.close()
+  })
 })
 
 describe('questions asked beside it', () => {

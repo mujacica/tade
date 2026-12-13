@@ -50,12 +50,15 @@ import { ServerTerminals } from './server-terminals.ts'
 // into, told something, and stopped, parked or started — every one of them
 // that server's own verb, asked over `tade/1`.
 //
-// **Looking is reading what the server streamed.** An agent there opens on its
-// conversation, as the server streamed it (`serverScreen`), and enter on it is
-// a terminal here, in a lane of this machine's — the command is `tade server
-// attach` over `tade/1` (`serverTerminal`), kept and run again by
-// `server-terminals.ts`. Where that server has no terminals (no node holds its
-// lanes), enter is the line that steers it.
+// **Looking at one is its lane, as here.** An agent there opens on a terminal
+// here, in a lane of this machine's, to its lane there — the command is `tade
+// server attach` over `tade/1` (`serverTerminal`), kept and run again by
+// `server-terminals.ts` — so its pane draws what its harness draws, through
+// the same lane view as an agent here. Its conversation as the server
+// streamed it (`serverScreen`) is drawn only until that terminal runs, or
+// where that server has no terminals (no node holds its lanes), where enter
+// is the line that steers it. Drawing the conversation in its place showed an
+// agent's opening as raw markdown with nothing after it (13 Dec 2026).
 //
 // **Everything else is a verb** (`ServerSource.act`): an agent's menu, a
 // sentence steered to it, with the `was` the server last sent for that task
@@ -132,8 +135,8 @@ export class ServerAgents implements Subject, ThereDoor {
   private readonly deps: ServerAgentDeps
   /** The terminals here that are lanes on a server. */
   private readonly terminals: ServerTerminals
-  /** The agents there a terminal here is being opened to, by server and task. */
-  private readonly opening = new Set<string>()
+  /** The agents there a terminal here is being opened to, by server and task, and where each goes once it runs. */
+  private readonly opening = new Map<string, { put: (id: string) => void }>()
 
   constructor(wire: Wiring, deps: ServerAgentDeps) {
     this.wire = wire
@@ -300,6 +303,14 @@ export class ServerAgents implements Subject, ThereDoor {
       return
     }
     this.wire.draw()
+    // And its lane opened, as a local agent's pane is its lane: what it draws,
+    // live, not what was said to it. Its conversation is drawn only until the
+    // terminal runs, or where that server has no terminal for it.
+    if (agent === undefined) return
+    const how = this.deps.serverTerminal(place.machine, `${agent}/agent`)
+    if (how !== null && typeof how !== 'string') {
+      void this.openThere(place.machine, agent, (id) => this.inPane(id, { keyboard: false }))
+    }
   }
 
   /**
@@ -340,14 +351,7 @@ export class ServerAgents implements Subject, ThereDoor {
     this.wire.put({ ...state, paneTab })
     const open = attachedTo(this.wire.opts.client.lanes(), machine, lane)
     if (open !== null) return this.inTab(task, lane, open.id)
-    const key = `${machine}\0${lane}`
-    if (this.opening.has(key)) return
-    this.opening.add(key)
-    try {
-      await this.terminals.open(machine, lane, (opened) => this.inTab(task, lane, opened))
-    } finally {
-      this.opening.delete(key)
-    }
+    await this.openThere(machine, lane, (opened) => this.inTab(task, lane, opened))
   }
 
   /**
@@ -580,13 +584,27 @@ export class ServerAgents implements Subject, ThereDoor {
     if (how === null || typeof how === 'string') return this.steerPrompt(machine, task, typed)
     const open = attachedTo(this.wire.opts.client.lanes(), machine, task)
     if (open !== null) return this.inPane(open.id)
-    // One on its way is that one: a second press, or enter after a press,
-    // while it is asked for or starts, opens no second terminal.
+    // One on its way — opened by looking at it — is put in front with the keyboard once it runs.
+    await this.openThere(machine, task, (id) => this.inPane(id))
+  }
+
+  /**
+   * A terminal here to the agent there, put where `put` says once it runs.
+   * One on its way is that one: a second press, or enter after a press, while
+   * it is asked for or starts, opens no second terminal; enter on one on its
+   * way gives it the keyboard when it runs.
+   */
+  private async openThere(machine: string, task: string, put: (id: string) => void): Promise<void> {
     const key = `${machine}\0${task}`
-    if (this.opening.has(key)) return
-    this.opening.add(key)
+    const going = this.opening.get(key)
+    if (going !== undefined) {
+      going.put = put
+      return
+    }
+    const one = { put }
+    this.opening.set(key, one)
     try {
-      await this.terminals.open(machine, task, (id) => this.inPane(id))
+      await this.terminals.open(machine, task, (id) => one.put(id))
     } finally {
       this.opening.delete(key)
     }
@@ -611,7 +629,7 @@ export class ServerAgents implements Subject, ThereDoor {
    * front: a terminal that took a while to open does not move a window that
    * went somewhere else meanwhile.
    */
-  private inPane(id: string): void {
+  private inPane(id: string, opts: { keyboard: boolean } = { keyboard: true }): void {
     const looked = this.looked()
     const lane = attachedFrom(this.wire.opts.client.lanes()).find((one) => one.id === id)
     if (looked === null || lane?.machine !== looked.machine.name) return
@@ -619,9 +637,9 @@ export class ServerAgents implements Subject, ThereDoor {
     this.wire.live?.tabsNow()
     const state = this.wire.state
     this.wire.put({
-      ...leaveLine(state),
+      ...(opts.keyboard ? leaveLine(state) : state),
       elsewhere: { ...withoutTab(looked.place), lane: id },
-      keyboard: 'pane',
+      ...(opts.keyboard ? { keyboard: 'pane' as const } : {}),
       paneScroll: 0,
       ...(state.bottom === id ? { bottom: ORCHESTRATOR_TAB } : {}),
     })

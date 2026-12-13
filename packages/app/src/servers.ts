@@ -302,12 +302,14 @@ const SAID_MOST = 240
 /**
  * What a task's newest line of each kind says about its agent. Other lines say nothing new.
  *
- * **A server's agents run in boxes on its nodes**, and its journal carries no
- * turn of theirs: that a box was made or come back to (`box_started`,
- * `box_reopened`) and taken down (`box_stopped`) is all it says of whether one
- * runs — what its own status reads too (`surfaces.ts`'s `statusOf`). Without
- * them every agent there was drawn as not running, and its queued work as
- * still queued, while five ran on ipax (12 Dec 2026).
+ * **A server's agents run in boxes on its nodes**: that a box was made or
+ * come back to (`box_started`, `box_reopened`) and taken down (`box_stopped`)
+ * says whether one runs — what its own status reads too (`surfaces.ts`'s
+ * `statusOf`) — and its agent's own turns, questions and end are said again
+ * there from its node's journal (`@tade/server`'s `sayAgain`). Without the
+ * box lines every agent there was drawn as not running while five ran on
+ * ipax (12 Dec 2026); without the agent's, all five read as working for a day
+ * after each had stopped (13 Dec 2026).
  */
 const MARK_OF: Readonly<Record<string, AgentMark>> = {
   task_created: 'stopped',
@@ -517,9 +519,18 @@ function markFrom(line: ServerLine, seen: TaskSeen): Pick<TaskSeen, 'mark' | 'wh
   }
   const mark = MARK_OF[line.type]
   if (mark === undefined) return { mark: seen.mark, why: seen.why, refused: seen.refused }
+  // A box come back to is the same agent where it was — the server or its node
+  // restarted, not a turn begun — so one whose turn ended, or that finished,
+  // stays so.
+  if (line.type === 'box_reopened' && KEPT_ON_REOPEN.has(seen.mark)) {
+    return { mark: seen.mark, why: seen.why, refused: false }
+  }
   const boxed = line.type === 'box_started' || line.type === 'box_reopened'
   return { mark, why: boxed ? BOXED_THERE : null, refused: false }
 }
+
+/** What a box come back to leaves its agent as: it was not given anything by being come back to. */
+const KEPT_ON_REOPEN: ReadonlySet<AgentMark> = new Set<AgentMark>(['idle', 'done'])
 
 /**
  * How queued work stands there, as that machine's look said it, in the queue's

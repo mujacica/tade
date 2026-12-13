@@ -144,6 +144,29 @@ export interface ServerOptions {
 
 const words = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
 
+/**
+ * A boxed agent's own lines, written by its supervisor on its node
+ * (`@tade/node`'s `supervised.ts`), that this journal says again as its own
+ * (`Server.sayAgain`): how it stands — on a turn, done with one, asking,
+ * failed — and that it finished, which the queue's waits, close when
+ * done and a person's Tade read. Not `run_started`, which `box_started` is
+ * here, nor `run_exited`, which the server's Tade writes itself when the node
+ * says its agent ended; not `usage`, which is a question of what is counted
+ * where; and never a line per tool it called.
+ */
+const AGENT_SAID: ReadonlySet<TadeEvent['type']> = new Set<TadeEvent['type']>([
+  'turn_started',
+  'turn_done',
+  'permission_request',
+  'permission_granted',
+  'permission_denied',
+  'failed',
+  'task_done',
+])
+
+/** The lines that say whether a task's box is up (`catchUp`). */
+const BOX_LINES = ['box_started', 'box_reopened', 'box_stopped', 'task_removed'] as const
+
 export class Server {
   readonly home: string
   readonly identity: ServerFile
@@ -814,6 +837,8 @@ export class Server {
 
   /** Take a batch of a node's journal, and write down what was set aside where anything was. */
   async take(given: Given): Promise<Taken> {
+    // Before the batch is held, so what it carries is said by `sayAgain` and not twice.
+    await this.caughtUp(given.node)
     const taken = await this.feeds.take(given)
     if ('took' in taken && taken.took > 0) await this.sayAgain(given)
     if (taken.setAside) {
@@ -837,10 +862,13 @@ export class Server {
   /**
    * What of a node's lines its server must hear as its own: a box's model
    * calls refused for want of a credential — the first for its task, never a
-   * retry — and their mending. Everything a person's Tade reads or follows is
-   * this journal's own, never a node's copy, so a refusal kept only there was
-   * how five agents on ipax failed every call for two hours with nobody told.
-   * Written by the node, as its actor, with the node named.
+   * retry — and their mending; and its agent's own lines (`AGENT_SAID`) — its
+   * turns, what it asked, that it finished. Everything a person's Tade reads
+   * or follows is this journal's own, never a node's copy, so a refusal kept
+   * only there was how five agents on ipax failed every call for two hours
+   * with nobody told, and turns and `task_done` kept only there were how five
+   * read as working for a day after all of them had stopped, one finished,
+   * and the queue behind them never started (13 Dec 2026).
    */
   private async sayAgain(given: Given): Promise<void> {
     for (const line of given.lines) {
@@ -848,21 +876,93 @@ export class Server {
       const event = JSON.parse(line) as TadeEvent
       if (!event?.task || typeof event.detail !== 'object' || event.detail === null) continue
       const wanted = event.type === 'egress_refused' ? refusalOf(event) : null
-      if (event.type !== 'egress_mended' && (!wanted || wanted.again)) continue
-      await this.journal
-        .append({
-          type: event.type,
-          task: event.task,
-          actor: `node:${given.node}`,
-          ...(typeof event.for === 'string' ? { for: event.for } : {}),
-          detail: { ...event.detail, node: given.node },
-        } as EventInput)
-        .catch((cause: unknown) =>
-          this.trouble(
-            `${given.node}'s ${event.type} for ${event.task} could not be written in the server's journal: ${words(cause)}`,
-          ),
-        )
+      const said = AGENT_SAID.has(event.type)
+      if (!said && event.type !== 'egress_mended' && (!wanted || wanted.again)) continue
+      await this.hear(given.node, event)
     }
+  }
+
+  /**
+   * One of a node's lines written in this journal: by the node, as its actor,
+   * with the node named — or an agent's own line by that agent, with its run
+   * and where in the node's journal it was (`nodeSeq`), which is what
+   * `caughtUp` reads to know it was heard.
+   */
+  private async hear(node: string, event: TadeEvent): Promise<void> {
+    const said = AGENT_SAID.has(event.type)
+    const actor =
+      said && event.actor === `agent:${event.task}` && isActor(event.actor)
+        ? event.actor
+        : `node:${node}`
+    await this.journal
+      .append({
+        type: event.type,
+        task: event.task,
+        actor,
+        ...(said && typeof event.run === 'string' ? { run: event.run } : {}),
+        ...(typeof event.for === 'string' ? { for: event.for } : {}),
+        detail: { ...event.detail, node, ...(said ? { nodeSeq: event.seq } : {}) },
+      } as EventInput)
+      .catch((cause: unknown) =>
+        this.trouble(
+          `${node}'s ${event.type} for ${event.task} could not be written in the server's journal: ${words(cause)}`,
+        ),
+      )
+  }
+
+  /** The nodes whose held lines have been looked over since this server opened (`caughtUp`). */
+  private readonly caught = new Map<string, Promise<void>>()
+
+  /**
+   * Once per node a run of this server: each agent whose box is up, as this
+   * journal last said, told where its node last said it stands, where that is
+   * a line this journal has not heard — one a server older than `AGENT_SAID`
+   * held without saying, or one a crash between `take` and `sayAgain` left
+   * unsaid. Only its newest such line, never its history: a turn told again
+   * with today's time would be counted as worked today.
+   */
+  private caughtUp(node: string): Promise<void> {
+    const was = this.caught.get(node)
+    if (was) return was
+    const run = this.catchUp(node).catch((cause: unknown) =>
+      this.trouble(
+        `what ${node}'s agents last said could not be looked over for the server's journal: ${words(cause)}`,
+      ),
+    )
+    this.caught.set(node, run)
+    return run
+  }
+
+  private async catchUp(node: string): Promise<void> {
+    const boxes = await this.journal.read({ types: [...BOX_LINES] })
+    const up = new Map<string, TadeEvent>()
+    for (const line of boxes) {
+      if (!line.task) continue
+      if (line.type === 'box_started' || line.type === 'box_reopened') up.set(line.task, line)
+      else up.delete(line.task)
+    }
+    for (const task of up.keys()) {
+      // Its finish first, where turns came after it: the queue's waits and
+      // close when done read `task_done` whatever its newest line is.
+      await this.catchUpOne(node, task, ['task_done'])
+      await this.catchUpOne(node, task, [...AGENT_SAID])
+    }
+  }
+
+  /** The newest of these lines the node holds for a task, said here where it has not been. */
+  private async catchUpOne(node: string, task: string, types: TadeEvent['type'][]): Promise<void> {
+    const [there] = await this.journal.range({
+      where: { origin: node, task, types },
+      order: 'desc',
+      limit: 1,
+    })
+    if (!there) return
+    const [here] = await this.journal.read({ task, types, limit: 1 })
+    const heard = here?.detail.node === node && typeof here.detail.nodeSeq === 'number'
+    if (heard && (here.detail.nodeSeq as number) >= there.seq) return
+    // Something newer said here than anything the node held is left as it stands.
+    if (here !== undefined && !heard && Date.parse(here.ts) > Date.parse(there.ts)) return
+    await this.hear(node, there)
   }
 
   /**

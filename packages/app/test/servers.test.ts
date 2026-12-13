@@ -247,6 +247,32 @@ describe('a linked server, as a machine', () => {
     ).toBe(true)
   })
 
+  // What ipax's journal said on 13 Dec 2026 once its node's lines were said
+  // there: five agents whose turns had ended, one finished, all drawn working.
+  it('draws a boxed agent by its own turns, and a box come back to leaves an ended turn or a finish as it was', () => {
+    const turn = (seq: number, ts: string, type: string) =>
+      ipax(seq, ts, type, knowledge, { node: 'k007986a', nodeSeq: seq })
+    const lines = [
+      ipax(1, '2026-12-12T22:56:52.444Z', 'box_reopened', knowledge, box),
+      turn(2, '2026-12-12T23:43:00.000Z', 'turn_started'),
+    ]
+    const mark = (all: typeof lines) => serverMachine(held(all)).projects[0]?.agents[0]
+    expect(mark(lines)?.mark).toBe('working')
+    expect(mark(lines)?.reason).toBe('on a turn, as the server last said')
+    const ended = [...lines, turn(3, '2026-12-12T23:43:33.240Z', 'turn_done')]
+    expect(mark(ended)?.mark).toBe('idle')
+    // The server restarted and came back to its box: the turn is still over.
+    const back = [...ended, ipax(4, '2026-12-12T23:51:12.060Z', 'box_reopened', knowledge, box)]
+    expect(mark(back)?.mark).toBe('idle')
+    expect(mark(back)?.reason).toBe('its turn ended, as the server last said')
+    const done = [...back, turn(5, '2026-12-13T08:03:43.056Z', 'task_done')]
+    const reopened = [...done, ipax(6, '2026-12-13T09:20:00.000Z', 'box_reopened', knowledge, box)]
+    expect(mark(reopened)?.mark).toBe('done')
+    // A new box is a new agent at work.
+    const fresh = [...done, ipax(7, '2026-12-13T09:30:00.000Z', 'box_started', knowledge, box)]
+    expect(mark(fresh)?.mark).toBe('working')
+  })
+
   it('ends a refusal by a model call that went through, drawing its agent running again', () => {
     const lines = [
       ipax(1, '2026-12-12T07:00:00.000Z', 'box_started', knowledge, box),

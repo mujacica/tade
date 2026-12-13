@@ -651,7 +651,7 @@ describe('a linked server in the project list', () => {
     expect(rows().some((row) => row.includes('not linked right now'))).toBe(false)
   })
 
-  /** Its agent there, opened from its row and enter: a terminal here, once the server has them. */
+  /** Its agent there, opened from its row: its lane, a terminal here, where the server has them. */
   async function toItsTerminal(printed: string): Promise<void> {
     await until(said('the server along the top'), () => top().includes('next'), 20_000)
     wired.click(top().indexOf('next') + 1, 0)
@@ -664,10 +664,6 @@ describe('a linked server in the project list', () => {
     wired.click(project.col + 1, project.row)
     await until(said('its agents down the side'), () => /refund(?!s)/.test(wired.sidebar()), 20_000)
     pressRow(wired, 'refund')
-    await until(said('its conversation'), () =>
-      rows().some((row) => row.includes('look at the double charge first')),
-    )
-    terminal.press('\r')
     await until(
       said('its lane, run here'),
       () => rows().some((row) => row.includes(printed)),
@@ -675,14 +671,27 @@ describe('a linked server in the project list', () => {
     )
   }
 
-  it('opens a terminal here on an agent there from enter, where the server has terminals', async () => {
+  // As an agent here is: its pane is what its harness draws, not the words it
+  // was told. Drawing those in its place showed an agent's opening as raw
+  // markdown, cut at the pane's edge, with nothing after it (13 Dec 2026).
+  it('opens an agent there on its own lane where the server has terminals, and what is typed reaches it', async () => {
     const servers = source([STANDING], {
       command: '/bin/sh',
-      args: ['-c', 'echo the lane on next; sleep 30'],
+      args: ['-c', 'echo the lane on next; read said; echo "it heard $said"; sleep 30'],
     })
     await wired.start({ linkedServers: servers })
     await toItsTerminal('the lane on next')
-    expect(servers.lanes).toContain('shop/refund/agent')
+    expect(new Set(servers.lanes)).toEqual(new Set(['shop/refund/agent']))
+    expect(rows().some((row) => row.includes('look at the double charge first'))).toBe(false)
+    // Pressed, as a row here is: the keyboard is in its lane, and what is typed reaches it there.
+    for (const char of 'hello') terminal.press(char)
+    terminal.press('\r')
+    await until(said('what was typed, heard there'), () =>
+      rows().some((row) => row.includes('it heard hello')),
+    )
+    // One terminal to it, however often it was asked for.
+    const remote = wired.client.lanes().filter((lane) => lane.id.startsWith('remotes/'))
+    expect(remote.map((lane) => lane.id)).toEqual(['remotes/next/1'])
     expect(servers.asked.some((one) => one.verb === 'steer')).toBe(false)
   })
 
