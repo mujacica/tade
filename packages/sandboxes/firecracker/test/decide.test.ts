@@ -34,6 +34,15 @@ describe('the Firecracker bench’s verdict', () => {
     expect(verdict.default).toBe('firecracker')
   })
 
+  it('times a suite that finished with tests failing, as every one in a container does', () => {
+    const verdict = decide([suite('runc-4cpu', 300, 1, 1), suite('firecracker', 330, 1, 1)], {
+      firecracker: [new Set([OWN_HOME])],
+      'runc-4cpu': [new Set([OWN_HOME])],
+    })
+    expect(verdict.suite).toEqual({ 'runc-4cpu': 300, firecracker: 330 })
+    expect(verdict.default).toBe('firecracker')
+  })
+
   it('keeps gVisor where the suite is past 1.5×, or one of the six fails', () => {
     const slow = decide([suite('runc-4cpu', 300), suite('firecracker', 460)], {
       firecracker: [new Set()],

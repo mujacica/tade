@@ -26,6 +26,16 @@ export const SIX_IN = [
   'packages/app/test/wire/keyboard.test.ts',
 ] as const
 
+/**
+ * The exit codes of a suite that ran to its end: vitest's 0, and its 1 where
+ * a test failed. Which tests failed is the six's question, read from the
+ * report; the time is the time. In containers some always fail (`own-home`,
+ * the wire tests at four CPUs), so every suite of the spike's and of this
+ * bench's first run exited 1, and counting only 0 left nothing to compare.
+ * `timeout`'s 124 and a kill's 137 are a suite that did not finish.
+ */
+export const FINISHED: readonly number[] = [0, 1]
+
 export interface Row {
   runtime: string
   rep: number
@@ -64,7 +74,7 @@ export function decide(
   const suite: Record<string, number> = {}
   for (const runtime of new Set(rows.map((row) => row.runtime))) {
     const runs = rows.filter(
-      (row) => row.runtime === runtime && row.step === 'suite' && row.rc === 0,
+      (row) => row.runtime === runtime && row.step === 'suite' && FINISHED.includes(row.rc),
     )
     if (runs.length > 0) suite[runtime] = median(runs.map((row) => row.seconds))
   }
