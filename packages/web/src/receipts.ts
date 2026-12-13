@@ -187,8 +187,13 @@ export function boundDigest(bound: string): string {
 
 export interface ReceiptsOptions {
   home: string
-  /** This server's lifetime. A record from another one never runs again. */
-  epoch: string
+  /**
+   * This server's lifetime. A record from another one never runs again. A
+   * function where the lifetime can change while the store is open — an
+   * erasure begins a new epoch — so each line is stamped with the one it was
+   * asked in rather than the one the store opened in.
+   */
+  epoch: string | (() => string)
   /** Said where somebody at the machine reads it. Never throws, never blocks. */
   tell?: (said: string) => void
 }
@@ -202,7 +207,7 @@ export interface ReceiptsOptions {
  */
 export class Receipts {
   private readonly home: string
-  private readonly epoch: string
+  private readonly epoch: () => string
   private readonly tell: (said: string) => void
   private readonly held = new Map<string, Receipt>()
   private readonly running = new Map<string, Promise<Outcome>>()
@@ -221,7 +226,8 @@ export class Receipts {
 
   constructor(opts: ReceiptsOptions) {
     this.home = opts.home
-    this.epoch = opts.epoch
+    const epoch = opts.epoch
+    this.epoch = typeof epoch === 'string' ? () => epoch : epoch
     this.tell = opts.tell ?? (() => {})
   }
 
@@ -289,7 +295,7 @@ export class Receipts {
       kind: 'asked',
       key: ask.key,
       bound,
-      epoch: this.epoch,
+      epoch: this.epoch(),
       device: ask.device,
       verb: ask.verb,
       task: ask.task,

@@ -3,8 +3,9 @@ import { join } from 'node:path'
 import { taskDir } from '@tade/core/home'
 import { afterEach, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { userDir } from '../src/home.ts'
+import { socketPath, userDir } from '../src/home.ts'
 import { Server } from '../src/server.ts'
+import { ask } from '../src/socket.ts'
 
 // Export, erasure, retention and the audit (design §6.3, §13.1), against a
 // real server and its real journal: what is one person's is written out whole,
@@ -18,11 +19,11 @@ afterEach(async () => {
 
 const SECRET = 'the payments key rotates on fridays'
 
-async function team() {
+async function team(socket = false) {
   const home = tmp('tade-server-records-')
   const server = await Server.open({
     home,
-    socket: false,
+    socket,
     journal: { batch: { events: 64, ms: 1 } },
   })
   running.push(server)
@@ -122,6 +123,21 @@ it('writes out everything of one person’s, and erases them only once they are 
   expect(record.actor).toBe('u_1')
   expect(record.what).toMatch(/2 lines blanked/)
   expect(JSON.stringify(audit)).not.toContain(SECRET)
+})
+
+it('says the new epoch to whoever asks after an erasure, not the one it opened with', async () => {
+  const { home, server, bea } = await team(true)
+  const before = await ask(socketPath(home), { op: 'hello' })
+  expect(before).toMatchObject({ epoch: server.identity.epoch })
+  await server.team.disable('u_1', bea)
+  await server.erase('u_1', bea)
+  const after = await ask(socketPath(home), { op: 'hello' })
+  expect(after).toMatchObject({
+    ok: true,
+    server: server.identity.id,
+    epoch: server.identity.epoch,
+  })
+  expect(after).not.toMatchObject({ epoch: (before as { epoch: unknown }).epoch })
 })
 
 it('erases nobody on a personal server', async () => {
