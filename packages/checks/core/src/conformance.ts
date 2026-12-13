@@ -229,6 +229,37 @@ export function testRunner(
       expect(overlap).toBe(false)
     })
 
+    // Two checks leave room beside the need in any runner that runs more than
+    // one at a time, which is where the need used to be run beside, not before.
+    it('skips a check whose need failed, never starting it, and says which need', async () => {
+      const runner = await make()
+      const project = await options.project()
+      const waits = { ...checks.passes, needs: [checks.fails.id] }
+      const { runs, reported } = await runAll(runner, project, [checks.fails, waits])
+      expect(runs.find((run) => run.check === checks.fails.id)?.state).toBe('failed')
+      const skipped = runs.find((run) => run.check === waits.id)
+      expect(skipped?.state).toBe('skipped')
+      expect(skipped?.summary ?? '').toContain(checks.fails.id)
+      const started = reported.filter((run) => run.check === waits.id && run.state === 'running')
+      expect(started).toEqual([])
+    })
+
+    it('waits for a need that passed to finish before starting what needs it', async () => {
+      const runner = await make()
+      const project = await options.project()
+      // Long enough that running the two side by side would show as overlap.
+      const need = { ...checks.alone, alone: false }
+      const waits = { ...checks.passes, needs: [need.id] }
+      const { runs } = await runAll(runner, project, [need, waits])
+      const first = runs.find((run) => run.check === need.id)
+      const then = runs.find((run) => run.check === waits.id)
+      expect(first?.state).toBe('passed')
+      expect(then?.state).toBe('passed')
+      expect(Date.parse(then?.startedAt ?? '')).toBeGreaterThanOrEqual(
+        Date.parse(first?.finishedAt ?? ''),
+      )
+    })
+
     it('ends every started check when it is stopped, and calls nothing passed', async () => {
       const runner = await make()
       const project = await options.project()
