@@ -290,6 +290,14 @@ export function describeEvent(event: TadeEvent): string {
       return `was come back to in its box on ${String(event.detail.node ?? 'a node')}`
     case 'box_stopped':
       return 'had its box stopped'
+    case 'box_paused':
+      return 'had its box paused while it was idle'
+    case 'box_resumed':
+      return 'had its box carried on'
+    case 'environment_built':
+      return event.detail.ok === true
+        ? 'had its environment built, its tests passing'
+        : `could not have its environment built: it stopped at ${String(event.detail.failed ?? 'a step')}`
     case 'review_settled':
       return `had its review ${event.detail.state === 'merged' ? 'merged' : 'closed without merging'}`
     case 'proposal_decided':

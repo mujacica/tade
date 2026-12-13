@@ -156,6 +156,16 @@ export function summariseWork(
       case 'box_stopped':
         summary.notable.push('Its box was stopped.')
         break
+      case 'box_paused':
+      case 'box_resumed':
+        break
+      case 'environment_built':
+        summary.notable.push(
+          event.detail.ok === true
+            ? 'Its environment was built, and its tests passed in it.'
+            : `Its environment could not be built: it stopped at ${String(event.detail.failed ?? 'a step')}.`,
+        )
+        break
       case 'scratch_saved':
       case 'scratch_kept':
         // A folder kept says where what was saved is, so the last one is all of it.
