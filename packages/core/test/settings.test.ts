@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ACTING_IS_NOT_YOU, ACTING_IS_NOT_YOU_SHORT } from '../src/away.ts'
 import { ConfigSchema } from '../src/config.ts'
 import { GIVE_WAY_DEFAULT } from '../src/priority.ts'
-import { PUSH_BY_DEFAULT } from '../src/project.ts'
+import { PUSH_BY_DEFAULT, pushNeedsABranch } from '../src/project.ts'
 import { KEYS_AND_AGENTS, SEEN_BY_AGENTS } from '../src/secrets.ts'
 import {
   applySetting,
@@ -784,6 +784,30 @@ describe('what agents do with finished work', () => {
     expect(projectRow({ workspace: 'checkout' })?.fallback).toBe('never')
     // And the machine's answer, where there is one, is still what it follows.
     expect(projectRow({ workspace: 'worktree' }, { push: 'branch' })?.fallback).toBe('branch')
+  })
+
+  it('never tells a boxed server a project needs a worktree to open a review', () => {
+    // A server's held Tade boxes every agent on a branch of its own, whatever
+    // the project's workspace says, as its config warning already reads it.
+    const config = ConfigSchema.parse({
+      projects: { shop: { root: '~/src/shop', workspace: 'checkout', push: 'branch-and-review' } },
+    })
+    const row = (boxed: boolean) =>
+      settingsOf(config, [], {}, null, boxed)
+        .flatMap((group) => group.settings)
+        .find((one) => one.path === 'projects.shop.push')
+    expect(row(false)?.means).toBe(pushNeedsABranch('shop'))
+    expect(row(true)?.means).not.toBe(pushNeedsABranch('shop'))
+    expect(row(true)?.means).not.toMatch(/worktree/)
+    const quiet = ConfigSchema.parse({
+      projects: { shop: { root: '~/src/shop', workspace: 'checkout' } },
+    })
+    const fallback = (boxed: boolean) =>
+      settingsOf(quiet, [], {}, null, boxed)
+        .flatMap((group) => group.settings)
+        .find((one) => one.path === 'projects.shop.push')?.fallback
+    expect(fallback(false)).toBe('never')
+    expect(fallback(true)).toBe('branch-and-review')
   })
 })
 

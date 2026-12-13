@@ -114,7 +114,8 @@ export async function settingsHere(
       groups: [],
       problem: `config.yaml would not load: ${loaded.issues[0]?.message ?? 'it is not a config'}`,
     }
-  return { held: null, groups: settingsOf(loaded.config), problem: null }
+  // A server's held Tade boxes every agent (`server-tade.ts`), running or not.
+  return { held: null, groups: settingsOf(loaded.config, [], {}, null, true), problem: null }
 }
 
 /** The row at `path` among `groups`, or null: nothing else is written from the desk. */

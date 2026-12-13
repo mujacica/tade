@@ -334,7 +334,14 @@ export class Settings implements Subject {
       const can = this.wire.opts.client.capabilitiesOf(harness.id)
       if (can) levels[harness.id] = can.thinkingLevels
     }
-    const groups = settingsOf(this.wire.opts.config, secrets, levels, this.wire.opts.keptBy ?? null)
+    // A server's held Tade boxes every agent, so no project's push mode is said to need a worktree.
+    const groups = settingsOf(
+      this.wire.opts.config,
+      secrets,
+      levels,
+      this.wire.opts.keptBy ?? null,
+      this.wire.opts.client.boxes,
+    )
     // Intake's group only where something here reads a source: a loaded watch
     // that declares one (`WatchOffer.intake`). A Tade Server's held Tade
     // loads them; a window that loads none takes no work from outside, and a

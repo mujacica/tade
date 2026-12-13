@@ -179,6 +179,8 @@ export function settingsOf(
   levels: Readonly<Record<string, readonly ThinkingLevel[]>> = {},
   /** What keeps this window open where something does (`keptByService`): said where it matters. */
   keptBy: string | null = null,
+  /** Whether every agent here starts in a box (a Tade Server's held Tade), on a branch of its own. */
+  boxed = false,
 ): SettingGroup[] {
   const voice = config.surfaces.voice
   // `…/ggml-base.en.bin` is the base.en model: the name people know it by.
@@ -611,7 +613,7 @@ export function settingsOf(
     windowGroup(config),
     awayGroup(config, keptBy),
     intakeGroup(config),
-    ...projectGroups(config),
+    ...projectGroups(config, boxed),
     keepGroup(config),
     {
       id: 'telemetry',

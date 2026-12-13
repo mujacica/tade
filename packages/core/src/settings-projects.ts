@@ -41,8 +41,11 @@ import { PROJECT_SYNC, SYNC_BY_DEFAULT, SYNC_MEANS } from './sync.ts'
 // Pure, like the table it came out of: a config in, described groups out.
 
 /** Everything one project answers for itself: what it is, what it checks, what it may spend. */
-export function projectGroups(config: Config): SettingGroup[] {
+export function projectGroups(config: Config, boxed = false): SettingGroup[] {
   const projects = Object.entries(config.projects)
+  // Boxed, every agent works on a branch of its own in its box whatever the
+  // project says (`Workbench.agentPrompt`), as `pushProblems` reads it.
+  const worksIn = (name: string) => (boxed ? 'worktree' : workspaceFor(config, name))
   return [
     {
       id: 'projects',
@@ -117,15 +120,15 @@ export function projectGroups(config: Config): SettingGroup[] {
           path: `projects.${name}.push`,
           title: 'What is pushed',
           means:
-            pushFor(config, name, workspaceFor(config, name)).problem ??
-            `never: nothing of ${name} reaches its remote; branch: agents push the branch they are on; branch-and-review: each pushes its own branch and opens a review on it, which needs a worktree each`,
+            pushFor(config, name, worksIn(name)).problem ??
+            `never: nothing of ${name} reaches its remote; branch: agents push the branch they are on; branch-and-review: each pushes its own branch and opens a review on it, ${boxed ? 'which every agent here has in its box' : 'which needs a worktree each'}`,
           value: project.push ?? '',
           // What this project gets by saying nothing: the machine's answer
           // where there is one, and otherwise what this project's workspace
           // answers — never the bare word `never`, which is what a row with no
           // machine-wide setting used to read as in a worktree project that
           // pushes by default.
-          fallback: config.agents.push ?? pushDefault(workspaceFor(config, name)),
+          fallback: config.agents.push ?? pushDefault(worksIn(name)),
           type: { kind: 'choice', options: ['', ...PUSH_MODES] } as const,
           live: true,
           keywords: [name, 'push', 'pushing', 'remote', 'review', 'pull request'],
