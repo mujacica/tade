@@ -27,7 +27,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
 import type { LaneRecord } from '../src/registry.ts'
 import { DiskSweeper, type SweepDeps, sweepDisk } from '../src/sweep.ts'
-import { createTask, readTaskFile, worktreeBack, worktreesAgain } from '../src/tasks.ts'
+import { createTask, markSwept, readTaskFile, worktreeBack, worktreesAgain } from '../src/tasks.ts'
 
 // The disk sweep, on real folders: Claude Code's session folders laid out as
 // Claude Code lays them out, a real clone with work in it, a real worktree, a
@@ -401,6 +401,22 @@ describe('the worktrees of finished tasks', () => {
     expect((await readTaskFile(w.home, task.id))?.swept).toBeUndefined()
     // Nothing to put back the second time, or for a task the sweep never took.
     expect(await worktreeBack(w.home, config, task.id, task.worktree)).toBe(false)
+    // A file that names somewhere Tade never made one, or a branch not Tade's, is refused.
+    runGit(w.repo.root, 'worktree', 'remove', task.worktree)
+    const elsewhere = join(tmp('tade-elsewhere-'), 'wt')
+    await markSwept(w.home, task.id, { branch: 'tade/again', worktree: elsewhere, at: new Date() })
+    await expect(worktreeBack(w.home, config, task.id, elsewhere)).rejects.toThrow(
+      /not one Tade made/,
+    )
+    await markSwept(w.home, task.id, {
+      branch: '--orphan',
+      worktree: task.worktree,
+      at: new Date(),
+    })
+    await expect(worktreeBack(w.home, config, task.id, task.worktree)).rejects.toThrow(
+      /not one Tade made/,
+    )
+    expect(existsSync(elsewhere)).toBe(false)
   })
 
   it('keeps one unmerged, one with changes, one with its agent open or started again, and one finished lately; says why once', async () => {

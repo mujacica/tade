@@ -701,15 +701,27 @@ export async function worktreeBack(
   if (!file?.swept || resolve(file.swept.worktree) !== resolve(cwd) || existsSync(cwd)) {
     return false
   }
+  // Only where Tade made it and from a branch of Tade's own, as `worktreesAgain`: a task file is a file.
+  const { branch } = file.swept
+  const inside = relative(join(home, 'worktrees'), resolve(cwd))
+  if (
+    !branch.startsWith(TASK_BRANCH_PREFIX) ||
+    branch.includes('..') ||
+    inside === '' ||
+    inside.startsWith('..') ||
+    isAbsolute(inside)
+  ) {
+    throw new Error(`${id}'s worktree is not put back: ${branch} at ${cwd} is not one Tade made`)
+  }
   const configured = config.projects[file.project]
   if (!configured)
     throw new Error(`${id}'s worktree cannot be put back: ${file.project} is not open`)
   const root = expandHome(configured.root)
   await mkdir(join(cwd, '..'), { recursive: true })
-  const added = await git(root, ['worktree', 'add', cwd, file.swept.branch], 30_000)
+  const added = await git(root, ['worktree', 'add', cwd, branch], 30_000)
   if (!added.ok) {
     throw new Error(
-      `${id}'s worktree could not be put back from ${file.swept.branch}: ${firstLine(added.stderr)}`,
+      `${id}'s worktree could not be put back from ${branch}: ${firstLine(added.stderr)}`,
     )
   }
   await prepareWorktree({ root, worktree: cwd, configured: configured.prepare })
