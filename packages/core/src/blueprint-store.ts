@@ -124,8 +124,9 @@ export async function proposalOf(
   if (metaText !== null) {
     try {
       meta = { ...meta, ...(JSON.parse(metaText) as Partial<ProposalMeta>) }
-    } catch {
-      // A meta file nobody can read leaves the proposal standing, said as by nobody known.
+    } catch (cause) {
+      // A meta file nobody can read leaves the proposal standing, and says why its note is gone.
+      meta = { ...meta, why: `its note could not be read: ${(cause as Error).message}` }
     }
   }
   return { id, project, text, ...meta }

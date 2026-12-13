@@ -41,8 +41,10 @@ function terminalOf(pid) {
     if (!children[0]) return null
     const tty = readlinkSync(`/proc/${children[0]}/fd/0`)
     return tty.startsWith('/dev/pts/') ? tty : null
-  } catch {
-    return null
+  } catch (cause) {
+    // A child gone, or not started yet, has no terminal to say.
+    if (cause.code === 'ENOENT' || cause.code === 'ESRCH') return null
+    throw cause
   }
 }
 
@@ -70,8 +72,9 @@ function run(ask) {
     if (gone || child.pid === undefined) return
     try {
       process.kill(-child.pid, name)
-    } catch {
+    } catch (cause) {
       // Gone between the look and the signal is what was wanted.
+      if (cause.code !== 'ESRCH') throw cause
     }
   }
   child.on('error', (cause) => {

@@ -346,7 +346,9 @@ export class Environments {
   private async fromRepository(project: string): Promise<void> {
     const root = this.opts.projects()[project]?.root
     if (!root) return
-    const text = await git(root, ['show', `HEAD:${BLUEPRINT_FILE}`]).catch(() => null)
+    const text = await git(root, ['show', `HEAD:${BLUEPRINT_FILE}`]).catch((cause: Error) =>
+      notAtCommit(cause) ? null : Promise.reject(cause),
+    )
     if (text === null) return
     const read = parseBlueprint(text)
     if (!read.ok) return
@@ -355,8 +357,9 @@ export class Environments {
         by: 'repository',
         why: `the repository's own ${BLUEPRINT_FILE} at its head says this`,
       })
-    } catch {
-      // Already applied, or already proposed: nothing new to say.
+    } catch (cause) {
+      // Already applied, or already proposed: nothing new to say. Anything else is said.
+      if (!/already (says exactly that|proposed)/.test((cause as Error).message)) throw cause
     }
   }
 
@@ -403,9 +406,10 @@ export class Environments {
         on: device,
         keys: await this.keysAt(root, blueprint, commit),
       })
-    } catch {
-      // A commit the repository does not have, or no repository: no environment can be said to be it.
-      return null
+    } catch (cause) {
+      // A commit the repository does not have: no environment can be said to be it.
+      if (notAtCommit(cause as Error)) return null
+      throw cause
     }
   }
 
@@ -416,7 +420,10 @@ export class Environments {
   ): Promise<Record<string, string | null>> {
     const keys: Record<string, string | null> = {}
     for (const path of blueprint.keys ?? []) {
-      keys[path] = await git(root, ['show', `${commit}:${path}`]).catch(() => null)
+      // A key file the commit does not have is part of the hash as absent.
+      keys[path] = await git(root, ['show', `${commit}:${path}`]).catch((cause: Error) =>
+        notAtCommit(cause) ? null : Promise.reject(cause),
+      )
     }
     return keys
   }
@@ -434,6 +441,13 @@ export class Environments {
 }
 
 /** One git command in `cwd`, its output; thrown with what git said. */
+/** git saying a path or commit is not there — an answer, unlike git failing to look. */
+function notAtCommit(cause: Error): boolean {
+  return /does not exist|exists on disk, but not in|bad revision|unknown revision|invalid object name|Needed a single revision/.test(
+    cause.message,
+  )
+}
+
 async function git(cwd: string, args: string[]): Promise<string> {
   const ran = await runProgram('git', args, { cwd, timeoutMs: 30_000, maxBuffer: 4 * 1024 * 1024 })
   if (ran.code !== 0)

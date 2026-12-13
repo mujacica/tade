@@ -65,8 +65,9 @@ function send(
           let parsed: unknown = null
           try {
             parsed = raw === '' ? null : JSON.parse(raw)
-          } catch {
-            parsed = { fault_message: raw }
+          } catch (cause) {
+            // Not JSON: what it said is the fault, as it said it.
+            parsed = { fault_message: `${raw} (not JSON: ${(cause as Error).message})` }
           }
           resolve({ status: res.statusCode ?? 0, body: parsed })
         })
@@ -92,7 +93,10 @@ export async function stateOf(
     if (answered.status >= 300) return null
     const state = (answered.body as { state?: string } | null)?.state
     return state === 'Running' || state === 'Paused' || state === 'Not started' ? state : null
-  } catch {
-    return null
+  } catch (cause) {
+    // Nothing listening on its socket is a Firecracker that is gone; anything else is a look that failed.
+    const code = (cause as NodeJS.ErrnoException).code
+    if (code === 'ECONNREFUSED' || code === 'ENOENT') return null
+    throw cause
   }
 }

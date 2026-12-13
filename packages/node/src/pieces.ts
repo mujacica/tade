@@ -13,6 +13,7 @@ import {
 } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type BoxExtras, Carried, type Carry, type NodeAnswer } from '@tade/protocol/node'
+import { isMissing } from '@tade/sandboxes-core'
 
 // What an agent is carried of the host's — a skill, a native extension —
 // where it is too big to ride the launch it is for (`BoxExtras.stored`): put
@@ -156,7 +157,10 @@ export class Pieces {
     let gone = 0
     for (const name of names) {
       const at = join(this.dir, name)
-      const info = await stat(at).catch(() => null)
+      // One gone between the listing and the look is one fewer to remove.
+      const info = await stat(at).catch((cause: Error) =>
+        isMissing(cause) ? null : Promise.reject(cause),
+      )
       if (!info || now - info.mtimeMs < PIECE_KEPT_MS) continue
       await rm(at, { force: true })
       gone++

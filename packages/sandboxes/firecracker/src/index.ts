@@ -834,8 +834,10 @@ async function copyDisk(from: string, to: string): Promise<void> {
 function holds(pid: number, id: string): boolean {
   try {
     return readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').includes(id)
-  } catch {
-    return false
+  } catch (cause) {
+    // No such process is the answer; anything else is a look that failed.
+    if (isMissing(cause) || (cause as NodeJS.ErrnoException).code === 'ESRCH') return false
+    throw cause
   }
 }
 
@@ -843,8 +845,9 @@ function alive(pid: number): boolean {
   try {
     process.kill(pid, 0)
     return !readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1]?.startsWith('Z')
-  } catch {
-    return false
+  } catch (cause) {
+    if (isMissing(cause) || (cause as NodeJS.ErrnoException).code === 'ESRCH') return false
+    throw cause
   }
 }
 
@@ -859,8 +862,9 @@ function signal(pid: number, name: NodeJS.Signals): void {
 function readTail(path: string): string {
   try {
     return readFileSync(path, 'utf8').slice(-2_000)
-  } catch {
-    return ''
+  } catch (cause) {
+    // Read into a message about something else, so its own failure is said there rather than thrown over it.
+    return isMissing(cause) ? '' : `(its log could not be read: ${(cause as Error).message})`
   }
 }
 
