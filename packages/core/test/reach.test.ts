@@ -284,6 +284,14 @@ describe('what an ordinary request reaches', () => {
     expect(settingReach('documents.keep_days').reach).toBe('asked')
   })
 
+  it('does not include how long a server keeps finished tasks’ transcripts, though it can delete them', () => {
+    // `asked`, decided: it widens nothing an agent may do and sends nothing
+    // anywhere; the worst a sentence can do is let a finished task's words go
+    // sooner, which is the person's privacy to decide — so theirs to name,
+    // not the orchestrator's to tidy.
+    expect(settingReach('transcripts.keep_days').reach).toBe('asked')
+  })
+
   it('does not include how long a note about gone work is told, though it can retire one', () => {
     // `asked`, decided: retiring takes words out of what agents are told and
     // deletes none — every one is still read on asking — and no value reaches
@@ -410,6 +418,7 @@ describe('the shape of the rule', () => {
       'queue',
       'surfaces',
       'telemetry',
+      'transcripts',
       'workers',
       'workspace',
     ])

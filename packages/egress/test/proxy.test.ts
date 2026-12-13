@@ -40,6 +40,7 @@ function rig(
   upstreams: Record<string, string>,
   opts: {
     limits?: { taskUsd: number; personDayUsd: number; orgMonthUsd: number }
+    giveUp?: ConstructorParameters<typeof EgressProxy>[0]['giveUp']
     subscription?: ConstructorParameters<typeof EgressProxy>[0]['subscription']
   } = {},
 ) {
@@ -51,6 +52,7 @@ function rig(
     record: (line) => lines.push(line),
     events: () => lines.map(asEvent),
     limits: opts.limits,
+    ...(opts.giveUp ? { giveUp: opts.giveUp } : {}),
     now: () => now,
     ...(opts.subscription ? { subscription: opts.subscription } : {}),
   })
@@ -198,6 +200,44 @@ describe('a model route to Anthropic', () => {
     }
   })
 
+  it('writes each call’s prefix hash, and says a call that missed the cache behind the same prefix', async () => {
+    const r = rig({ anthropic: fake.url })
+    const box = r.box()
+    await r.proxy.open(box)
+    try {
+      // Cached: the second call reads the first's cache, which is no miss.
+      const cached = JSON.stringify(cachedRequest('claude-sonnet-5-5', false))
+      await ask(box.socket, 'POST', '/anthropic/v1/messages', cached)
+      await ask(box.socket, 'POST', '/anthropic/v1/messages', cached)
+      expect(r.lines.some((l) => l.type === 'warning')).toBe(false)
+      // The same instructions with the mark stripped, as a gateway that drops
+      // cache_control would send them: twice, and the second reads nothing.
+      const stripped = cachedRequest('claude-sonnet-5-5', false, 'Another careful agent. ')
+      delete (stripped.system[0] as { cache_control?: unknown }).cache_control
+      await ask(box.socket, 'POST', '/anthropic/v1/messages', stripped)
+      r.tick(30_000)
+      await ask(box.socket, 'POST', '/anthropic/v1/messages', stripped)
+      const rows = usageLines(r.lines)
+      expect(rows).toHaveLength(4)
+      const prefixes = rows.map((row) => row.detail?.prefix)
+      expect(prefixes.every((p) => typeof p === 'string' && /^[0-9a-f]{16}$/.test(p))).toBe(true)
+      expect(prefixes[0]).toBe(prefixes[1])
+      expect(prefixes[2]).toBe(prefixes[3])
+      expect(prefixes[0]).not.toBe(prefixes[2])
+      const warnings = r.lines.filter((l) => l.type === 'warning')
+      expect(warnings).toHaveLength(1)
+      expect(warnings[0]).toMatchObject({
+        task: 'tade/egress-test',
+        detail: { route: 'anthropic', prefix: prefixes[2] },
+      })
+      expect(String(warnings[0]?.detail?.message)).toMatch(
+        /read nothing from the cache.*30s before/,
+      )
+    } finally {
+      await r.proxy.close(box.socket)
+    }
+  })
+
   it('refuses a call once the task’s budget is spent, as a 400 the harness stops on', async () => {
     const r = rig(
       { anthropic: fake.url },
@@ -221,6 +261,68 @@ describe('a model route to Anthropic', () => {
       })
     } finally {
       await r.proxy.close(box.socket)
+    }
+  })
+
+  it('holds a box to its own task budget, a research task’s $1.50 rather than the node’s $10', async () => {
+    const r = rig({ anthropic: fake.url })
+    // A first call costs a fraction of a cent at Sonnet's list: under $10, over a budget of a tenth of a cent.
+    const box = r.box({ task: 'tade/research-test', taskUsd: 0.001 })
+    await r.proxy.open(box)
+    try {
+      // Words of its own, so the first call writes the cache rather than reading another test's.
+      const body = cachedRequest('claude-sonnet-5-5', false, 'A research agent reads. ')
+      expect((await ask(box.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(200)
+      const refused = await ask(box.socket, 'POST', '/anthropic/v1/messages', body)
+      expect(refused.status).toBe(400)
+      expect(refused.body).toMatch(/this task's budget of \$0\.00 is spent/)
+      expect(r.lines.find((l) => l.type === 'egress_refused')).toMatchObject({
+        task: 'tade/research-test',
+        detail: { level: 'task', limitUsd: 0.001 },
+      })
+    } finally {
+      await r.proxy.close(box.socket)
+    }
+  })
+
+  it('stops a task that has made its cap of calls, and one that has worked past its minutes, as it stops a spent budget', async () => {
+    const minutes = { change: 240, research: 90, investigate: 90, answer: 90, operate: 90 }
+    const r = rig({ anthropic: fake.url }, { giveUp: { calls: 2, minutes } })
+    const box = r.box({ task: 'tade/long-test' })
+    await r.proxy.open(box)
+    try {
+      const body = cachedRequest('claude-sonnet-5-5', false)
+      for (let i = 0; i < 2; i++)
+        expect((await ask(box.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(200)
+      const refused = await ask(box.socket, 'POST', '/anthropic/v1/messages', body)
+      expect(refused.status).toBe(400)
+      expect(refused.headers['x-tade-refused']).toBe('give-up')
+      expect(JSON.parse(refused.body).error.message).toBe(
+        'Tade: this task has made 2 model calls, and 2 is where Tade stops one. Commit and push what you have, say where you got to and what is left, and stop.',
+      )
+      expect(r.lines.find((l) => l.type === 'egress_refused')).toMatchObject({
+        detail: { why: 'give up', cap: 'calls', reached: 2, limit: 2 },
+      })
+    } finally {
+      await r.proxy.close(box.socket)
+    }
+    // Minutes: the clock is the time between calls, so a call ninety minutes
+    // after the last is a task that has worked ten (each gap held to ten),
+    // and a research box's cap of five is past.
+    const t = rig({ anthropic: fake.url })
+    const research = t.box({ task: 'tade/research-long', capMinutes: 5 })
+    await t.proxy.open(research)
+    try {
+      const body = cachedRequest('claude-sonnet-5-5', false)
+      expect((await ask(research.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(200)
+      t.tick(90 * 60_000)
+      const refused = await ask(research.socket, 'POST', '/anthropic/v1/messages', body)
+      expect(refused.status).toBe(400)
+      expect(JSON.parse(refused.body).error.message).toMatch(
+        /^Tade: this task has worked 10 minutes, and 5 is where Tade stops one\./,
+      )
+    } finally {
+      await t.proxy.close(research.socket)
     }
   })
 
@@ -999,15 +1101,13 @@ describe('the git route, against real git', () => {
 
   it('pushes the task’s own branch, force included', async () => {
     repo.commit('work', { 'a.txt': 'one\n' })
-    expect((await tryGit('push', url, 'HEAD:refs/heads/tade/tade/x/work')).ok).toBe(true)
+    expect((await tryGit('push', url, 'HEAD:refs/heads/tade/x')).ok).toBe(true)
     runGit(repo.root, 'commit', '--amend', '-qm', 'rewritten')
-    expect((await tryGit('push', '--force', url, 'HEAD:refs/heads/tade/tade/x/work')).ok).toBe(true)
+    expect((await tryGit('push', '--force', url, 'HEAD:refs/heads/tade/x')).ok).toBe(true)
     expect(
-      execFileSync(
-        'git',
-        ['-C', repo.remote as string, 'log', '-1', '--format=%s', 'tade/tade/x/work'],
-        { encoding: 'utf8' },
-      ).trim(),
+      execFileSync('git', ['-C', repo.remote as string, 'log', '-1', '--format=%s', 'tade/x'], {
+        encoding: 'utf8',
+      }).trim(),
     ).toBe('rewritten')
   })
 
@@ -1018,7 +1118,7 @@ describe('the git route, against real git', () => {
     const main = await tryGit('push', url, 'HEAD:refs/heads/main')
     expect(main.ok).toBe(false)
     expect(main.said).toMatch(
-      /\[remote rejected\] HEAD -> main \(only refs\/heads\/tade\/tade\/x\/\* may be pushed\)/,
+      /\[remote rejected\] HEAD -> main \(only refs\/heads\/tade\/x and refs\/heads\/tade\/x\/\* may be pushed\)/,
     )
     expect(main.said).toMatch(/refused before it reached the forge/)
     expect(
@@ -1026,10 +1126,8 @@ describe('the git route, against real git', () => {
         encoding: 'utf8',
       }).trim(),
     ).toBe(before)
-    expect((await tryGit('push', url, 'HEAD:refs/heads/tade/tade/y/work')).said).toMatch(
-      /remote rejected/,
-    )
-    expect((await tryGit('push', url, ':refs/heads/tade/tade/x/work')).said).toMatch(
+    expect((await tryGit('push', url, 'HEAD:refs/heads/tade/y')).said).toMatch(/remote rejected/)
+    expect((await tryGit('push', url, ':refs/heads/tade/x')).said).toMatch(
       /deleting a branch is not allowed/,
     )
     expect(r.lines.map((l) => l.detail?.why)).toEqual(['push'])

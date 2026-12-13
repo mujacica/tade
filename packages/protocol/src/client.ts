@@ -11,7 +11,15 @@ import type {
   Session,
 } from './frames.ts'
 import type { Glance } from './glance.ts'
-import type { Called, FeedBatch, FeedTaken, LaneDoing, NodeVerb, ToolCall } from './node.ts'
+import type {
+  Called,
+  FeedBatch,
+  FeedTaken,
+  LaneDoing,
+  NodeReport,
+  NodeVerb,
+  ToolCall,
+} from './node.ts'
 import type { ProjectStanding } from './standing.ts'
 
 /**
@@ -132,6 +140,8 @@ export interface NodeUplink {
   /** Aborting `signal` tells the server its agent gave the call up (`uncall`). */
   call(call: ToolCall, signal?: AbortSignal): Promise<Called>
   doing(lane: string, now: LaneDoing | null): void
+  /** What the node is and how full it is now (`NodeReport`). */
+  report(report: NodeReport): void
 }
 
 /** What a node does when its server asks. */
@@ -434,6 +444,11 @@ export class LinkClient {
   /** One lane's agent as this node supervises it now, told its server; nothing while not linked. */
   doing(lane: string, now: LaneDoing | null): void {
     if (this.state === 'open') this.raw({ t: 'doing', lane, now })
+  }
+
+  /** What this node is and how full it is, told its server; nothing while not linked. */
+  report(report: NodeReport): void {
+    if (this.state === 'open') this.raw({ t: 'report', report })
   }
 
   /**
@@ -1037,6 +1052,7 @@ export class LinkClient {
         linked({
           call: (call, signal) => this.call(call, signal),
           doing: (lane, now) => this.doing(lane, now),
+          report: (report) => this.report(report),
         }),
       )
     }

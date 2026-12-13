@@ -15,14 +15,19 @@ import type { BoxedCarried } from './boxed.ts'
 // key would be — a server's `env` and `headers` — so each server is carried
 // without them, and what was taken out is said (`mcpForBox`).
 //
-// **Bounded**, because it rides one frame: a piece past its files or bytes is
-// refused in words, which refuses the start, rather than carried in part.
+// **Bounded, but not by a frame.** What fits rides the launch; what does not
+// is put on the node first by its content's hash and named in the launch
+// (`@tade/server`'s `carry.ts`, `tade/1`'s `carry`), so a big skill no longer
+// refuses an agent's start. A piece is still bounded — by what one piece
+// carried to a node may be (`CARRY_MOST`, 64 MiB, of which base64 takes a
+// third) and the files `Carried` holds — and one past it is refused in words,
+// which refuses the start, rather than carried in part.
 
-/** The most files one piece may hold. */
-export const CARRIED_FILES_MOST = 200
+/** The most files one piece may hold: what a `Carried` holds. */
+export const CARRIED_FILES_MOST = 500
 
-/** The most bytes one piece may hold, before it is packed. */
-export const CARRIED_BYTES_MOST = 512 * 1024
+/** The most bytes one piece may hold, before it is written out: room under `CARRY_MOST` once in base64 and JSON. */
+export const CARRIED_BYTES_MOST = 32 * 1024 ** 2
 
 /** How deep a piece's folders may go. */
 const DEPTH_MOST = 8
@@ -43,7 +48,7 @@ export async function carryPiece(path: string): Promise<BoxedCarried> {
     bytes += data.length
     if (files.length >= CARRIED_FILES_MOST || bytes > CARRIED_BYTES_MOST)
       throw new Error(
-        `${path} is too big to carry into a box: past ${CARRIED_FILES_MOST} files or ${CARRIED_BYTES_MOST / 1024} KiB`,
+        `${path} is too big to carry into a box: past ${CARRIED_FILES_MOST} files or ${CARRIED_BYTES_MOST / 1024 ** 2} MiB`,
       )
     files.push({ path: inside, ...asText(data) })
   }

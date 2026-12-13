@@ -1,0 +1,130 @@
+import { type AddressInfo, createServer } from 'node:net'
+import { join } from 'node:path'
+import { ROUTES } from '@tade/egress'
+import { makeScriptedIndex } from '@tade/journal-index-scripted'
+import { describe, expect, it } from 'vitest'
+import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { IDLE_PAUSE_MS, NodeAgent } from '../src/node.ts'
+import { PausingBoxes } from './fakes/pausing.ts'
+
+// A box nothing needs is paused where it is (design §17 phase 4, "idle
+// pause"), and carried on the moment something does. Paced by a clock the
+// test holds, never by waiting.
+
+function freePort(): Promise<number> {
+  return new Promise((resolve) => {
+    const s = createServer()
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address() as AddressInfo
+      s.close(() => resolve(port))
+    })
+  })
+}
+
+async function aNode(opts: { idlePauseMs?: number } = {}) {
+  let clock = 1_000_000
+  let boxes!: PausingBoxes
+  const node = await NodeAgent.open({
+    home: join(tmp('tade-idle-'), 'node'),
+    name: 'idle-test',
+    provider: (root) => {
+      boxes = new PausingBoxes(root)
+      return boxes
+    },
+    secret: (name) => (name === 'anthropic' ? 'sk-ant-api03-FAKE-idle' : undefined),
+    routes: ROUTES,
+    makeIndex: makeScriptedIndex,
+    relayPort: await freePort(),
+    now: () => clock,
+    ...opts,
+  })
+  await node.start({
+    id: 'box-idle',
+    task: 'api/idle',
+    person: null,
+    harness: 'claude-code',
+    route: { kind: 'anthropic' },
+  })
+  return {
+    node,
+    boxes,
+    later: (ms: number) => {
+      clock += ms
+      return clock
+    },
+  }
+}
+
+/** The lines of a type once the journal has them: written as it happens, never awaited by what caused them. */
+async function linesOf(node: NodeAgent, type: 'box_paused' | 'box_resumed', count: number) {
+  const until = Date.now() + 10_000
+  for (;;) {
+    const lines = await node.read([type])
+    if (lines.length >= count || Date.now() > until) return lines
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
+
+describe('a box nothing needs', () => {
+  it('is paused once it has been idle long enough, and not before', async () => {
+    const { node, boxes, later } = await aNode()
+    try {
+      expect(await node.pauseIdle(later(IDLE_PAUSE_MS - 1))).toEqual([])
+      expect(await node.pauseIdle(later(1))).toEqual(['box-idle'])
+      expect(boxes.pauses).toEqual(['box-idle'])
+      expect(node.held().find((one) => one.box === 'box-idle')?.state).toBe('paused')
+      // Paused once, not again while it stays paused.
+      expect(await node.pauseIdle(later(IDLE_PAUSE_MS))).toEqual([])
+      const said = await linesOf(node, 'box_paused', 1)
+      expect(said.map((one) => one.detail)).toEqual([{ box: 'box-idle', idleMs: IDLE_PAUSE_MS }])
+    } finally {
+      await node.close()
+    }
+  })
+
+  it('is carried on before anything is run in it, and said', async () => {
+    const { node, boxes, later } = await aNode()
+    try {
+      await node.pauseIdle(later(IDLE_PAUSE_MS))
+      const ran = await node.run({ box: 'box-idle', line: 'echo awake', ms: 10_000 })
+      expect(ran).toMatchObject({ code: 0, output: 'awake\n' })
+      expect(boxes.resumes).toEqual(['box-idle'])
+      expect((await linesOf(node, 'box_resumed', 1)).map((one) => one.detail)).toEqual([
+        { box: 'box-idle', why: 'run' },
+      ])
+      expect(node.held().find((one) => one.box === 'box-idle')?.state).toBe('running')
+      // Needed just now, so idle again from here.
+      expect(await node.pauseIdle(later(IDLE_PAUSE_MS - 1))).toEqual([])
+    } finally {
+      await node.close()
+    }
+  })
+
+  it('is never paused while a line runs in it', async () => {
+    const { node, boxes, later } = await aNode()
+    try {
+      const line = node.run({ box: 'box-idle', id: 'long', line: 'touch up; sleep 30', ms: 60_000 })
+      // Paced by the line saying it is up, never by a sleep here.
+      const until = Date.now() + 20_000
+      while ((await node.run({ box: 'box-idle', line: 'test -e up', ms: 5_000 })).code !== 0) {
+        if (Date.now() > until) throw new Error('the line never said it was up')
+      }
+      expect(await node.pauseIdle(later(IDLE_PAUSE_MS))).toEqual([])
+      expect(node.runStop({ box: 'box-idle', id: 'long' }).running).toBe(true)
+      await line
+      expect(boxes.pauses).toEqual([])
+    } finally {
+      await node.close()
+    }
+  })
+
+  it('is left running where idle pause is turned off', async () => {
+    const { node, boxes, later } = await aNode({ idlePauseMs: 0 })
+    try {
+      expect(await node.pauseIdle(later(10 * IDLE_PAUSE_MS))).toEqual([])
+      expect(boxes.pauses).toEqual([])
+    } finally {
+      await node.close()
+    }
+  })
+})

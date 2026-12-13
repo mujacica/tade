@@ -290,6 +290,28 @@ export function describeEvent(event: TadeEvent): string {
       return `was come back to in its box on ${String(event.detail.node ?? 'a node')}`
     case 'box_stopped':
       return 'had its box stopped'
+    case 'box_paused':
+      return 'had its box paused while it was idle'
+    case 'box_resumed':
+      return 'had its box carried on'
+    case 'node_lost':
+      return `went quiet on node ${String(event.detail.node ?? '?')}, which is lost: its boxes start again elsewhere`
+    case 'node_back':
+      return `is back on node ${String(event.detail.node ?? '?')}`
+    case 'node_drained':
+      return event.detail.draining === true
+        ? `is draining node ${String(event.detail.node ?? '?')}: it takes no new box`
+        : `takes boxes on node ${String(event.detail.node ?? '?')} again`
+    case 'environment_built':
+      return event.detail.ok === true
+        ? 'had its environment built, its tests passing'
+        : `could not have its environment built: it stopped at ${String(event.detail.failed ?? 'a step')}`
+    case 'blueprint_proposed':
+      return `proposed an environment for ${String(event.detail.project ?? 'its project')}, to be applied by a person`
+    case 'blueprint_applied':
+      return `had an environment applied for ${String(event.detail.project ?? 'its project')}`
+    case 'blueprint_dismissed':
+      return `had a proposed environment for ${String(event.detail.project ?? 'its project')} set aside`
     case 'review_settled':
       return `had its review ${event.detail.state === 'merged' ? 'merged' : 'closed without merging'}`
     case 'proposal_decided':

@@ -20,6 +20,7 @@ import {
   type ReviewDetail,
   type ReviewQuery,
   type ReviewRef,
+  type Rights,
   type Ticket,
   type TicketAnswer,
   type TicketAnswered,
@@ -105,6 +106,12 @@ export interface ScriptedForgeOptions {
    */
   refuses?: Readonly<Record<string, string>>
   hosts?: readonly string[]
+  /**
+   * What people may do in a repository, by `<repo>:<account>`: anybody it
+   * does not name may do `none` there. A value of `cannot tell` is the forge
+   * not answering for them.
+   */
+  rights?: Readonly<Record<string, 'admin' | 'write' | 'read' | 'none' | 'cannot tell'>>
   /** Repositories this sign-in cannot see, for the `no access` answer. */
   unseen?: readonly string[]
   /**
@@ -199,6 +206,16 @@ export function makeScriptedForge(options: ScriptedForgeOptions = {}): ScriptedF
         return { problem: 'nobody is signed in to the scripted forge' }
       }
       return { login: me, can: options.can ?? 'write' }
+    },
+    async rights(repo, account): Promise<Rights> {
+      if (options.trouble)
+        return { kind: 'cannot tell', said: `the scripted forge is ${options.trouble}` }
+      if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(account))
+        return { kind: 'cannot tell', said: `${JSON.stringify(account)} is nobody the table names` }
+      const said = options.rights?.[`${repo}:${account}`] ?? 'none'
+      return said === 'cannot tell'
+        ? { kind: 'cannot tell', said: `the table does not answer for ${account} on ${repo}` }
+        : { kind: 'known', can: said }
     },
     async access(repo): Promise<Access> {
       if (options.trouble === 'auth' || me === null) {

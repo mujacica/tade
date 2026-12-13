@@ -97,6 +97,16 @@ export type Access =
   /** It could not be asked: nothing came back, a rate limit, a 500. */
   | { kind: 'cannot tell'; said: string }
 
+/**
+ * What somebody may do in a repository, as the forge says it of them — asked
+ * by a Tade Server at the moment a change starts, of the person it starts for
+ * (design §7.2). `none` is the forge saying they may not; `cannot tell` is
+ * nobody being able to ask, which is never read as either.
+ */
+export type Rights =
+  | { kind: 'known'; can: 'admin' | 'write' | 'read' | 'none' }
+  | { kind: 'cannot tell'; said: string }
+
 /** Somebody's verdict on a review. `requested` is a review asked for and not yet given. */
 export interface Verdict {
   by: string
@@ -444,6 +454,12 @@ export interface Forge {
    * a watch that has to say something honest rather than fail.
    */
   access(repo: string): Promise<Access>
+  /**
+   * What `account` (as this forge names people) may do in `repo`, asked as
+   * whoever this forge asks as — the App, on a server. Never throws: what
+   * could not be asked is `cannot tell`, in words.
+   */
+  rights(repo: string, account: string): Promise<Rights>
   reviews(query: ReviewQuery): Promise<Page<Review>>
   review(ref: ReviewRef): Promise<ReviewDetail>
   /** The review a branch has, if any: the one narrow question `packages/status` asks. */

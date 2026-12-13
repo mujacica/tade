@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@tade/core": "workspace:*",
+    "@tade/egress": "workspace:*",
     "@tade/forges-core": "workspace:*",
     "@tade/integrations-core": "workspace:*",
     "@tade/integrations-linear": "workspace:*",

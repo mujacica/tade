@@ -17,6 +17,7 @@ import {
   type ReviewDetail,
   type ReviewQuery,
   type ReviewRef,
+  type Rights,
   type TicketAnswered,
 } from '@tade/forges-core'
 import { appFormAt, appToken, botAuthor, madeFrom } from './app.ts'
@@ -577,6 +578,30 @@ export function makeGithubForge(options: ForgeOptions): Forge {
         return await asWhom()
       } catch (err) {
         return { problem: err instanceof Error ? err.message : String(err) }
+      }
+    },
+
+    async rights(repo, account): Promise<Rights> {
+      // A login is letters, digits and single hyphens: anything else is no
+      // one GitHub could name, and never goes into a path.
+      if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(account))
+        return { kind: 'cannot tell', said: `${JSON.stringify(account)} is not a GitHub login` }
+      try {
+        const answer = await request(
+          rest(`/repos/${repo}/collaborators/${encodeURIComponent(account)}/permission`),
+          { about: repo },
+        )
+        const can = (answer.body as { permission?: unknown } | null)?.permission
+        if (can === 'admin' || can === 'write' || can === 'read' || can === 'none')
+          return { kind: 'known', can }
+        return {
+          kind: 'cannot tell',
+          said: `GitHub answered ${JSON.stringify(can)} for ${account} on ${repo}`,
+        }
+      } catch (err) {
+        // A 404 here is the repository unseen from here or a login that is
+        // nobody: neither says what the person may do, so neither is `none`.
+        return { kind: 'cannot tell', said: err instanceof Error ? err.message : String(err) }
       }
     },
 

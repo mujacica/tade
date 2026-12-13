@@ -18,6 +18,7 @@ import { LinkClient, newKey } from '/desk/client.js'
 import { placeFrom } from '/desk/for-you.js'
 import { forYouScreens, searchOf } from '/desk/for-you-view.js'
 import { answerOf, creationIn, refusedBy, requestIn, textOf } from '/desk/passkey.js'
+import { joinPage, peoplePage, youPage } from '/desk/people-view.js'
 import { settingsScreen } from '/desk/settings-view.js'
 import { setupScreens } from '/desk/setup-view.js'
 
@@ -951,4 +952,21 @@ if (page === '/setup/github/made' || page === '/setup/github/installed') void gi
 else if (page === '/setup') void setupPage()
 else if (page === '/link') void linkPage()
 else if (page === '/prove') void provePage()
-else void deskPage('talk', taskOfPage(page))
+else if (page === '/join' || page === '/you' || page === '/people') {
+  // The pages about people, handed the desk's own ways to post, prove and sign in.
+  const d = {
+    h,
+    show,
+    post,
+    proveFor,
+    held,
+    makeKey,
+    sessionOf,
+    browserLabel,
+    signInPage,
+    creationIn,
+    refusedBy,
+    answerOf,
+  }
+  void (page === '/join' ? joinPage(d) : page === '/you' ? youPage(d) : peoplePage(d))
+} else void deskPage('talk', taskOfPage(page))

@@ -89,6 +89,9 @@ export const FEED_TYPES: readonly EventType[] = [
   'box_started',
   'box_reopened',
   'box_stopped',
+  'box_paused',
+  'box_resumed',
+  'environment_built',
   'plan_said',
   'check_ran',
   'commit_seen',
@@ -123,6 +126,9 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   message_unsent: 'words for an agent of this machine, which its own window keeps or lost',
   output: 'a sample of a lane’s bytes, which compaction drops',
   input: 'a sample of what was typed, which compaction drops',
+  node_lost: 'written by the master about its nodes, whose own journal is where it already is',
+  node_back: 'written by the master about its nodes, whose own journal is where it already is',
+  node_drained: 'written by the master about its nodes, whose own journal is where it already is',
   reflected: 'trace: that this machine looked back over a task, which no other machine asks',
   tool_call: 'one per tool an agent calls: the volume of a lane, not its record',
   watch_checked: 'a look on a clock that found nothing; what one found is `watch_found`',
@@ -138,6 +144,12 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   home_migrated:
     'a local Tade’s home brought into this server, which only this server’s journal says',
   web_refused: 'a stranger at this machine’s door',
+  blueprint_proposed:
+    'written by the server that keeps the blueprints, whose journal is the one its desk reads',
+  blueprint_applied:
+    'a person’s act on the server that keeps the blueprints, said in its own journal',
+  blueprint_dismissed:
+    'a person’s act on the server that keeps the blueprints, said in its own journal',
   web_proved: 'the person proving it is them at this machine’s door, every few hours',
   web_pushed: 'a notification this machine sent, which the person has already seen',
   remote_linked:
@@ -165,6 +177,20 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
     'a reply, an end or a proposal a server has still to say on Slack, read back only by that server',
   identity_linked:
     'who somebody on Slack is on a server, which only that server’s people.yaml says',
+  identity_unlinked: 'who somebody on a platform is on a server, which only its people.yaml says',
+  user_invited: 'who may use a server, which only that server’s people.yaml says',
+  invite_withdrawn: 'who may use a server, which only that server’s people.yaml says',
+  user_joined: 'who uses a server, which only that server’s people.yaml says',
+  role_changed: 'what somebody may do on a server, which only that server’s people.yaml says',
+  user_disabled: 'who uses a server, which only that server’s people.yaml says',
+  user_enabled: 'who uses a server, which only that server’s people.yaml says',
+  mode_changed: 'whether a server is personal or a team’s, which only its server.json says',
+  grant_changed: 'who may work in what on a server, which only that server’s people.yaml says',
+  access_checked: 'whether a server let somebody start work, which only that server asks',
+  user_exported: 'what of one person a server wrote out, which only that server holds',
+  user_erased:
+    'a person erased from a server, which only that server’s journal and people.yaml held',
+  retention_swept: 'what a server let go of by its clock, which only that server held',
 }
 
 const TRAVELS: ReadonlySet<string> = new Set(FEED_TYPES)

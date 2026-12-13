@@ -20,6 +20,21 @@ export interface Wanting {
 
 const whose = (person: string | null) => person ?? 'its owner'
 
+/**
+ * A key route's key for a box or a lend working for `person` (design §7.1,
+ * §7.3): their own key where they keep one (`<credential>:<person>`, BYOK),
+ * the organisation's (`<credential>`) otherwise. The owner — `null` — has the
+ * organisation's alone. The one reader of a person's key: the proxy attaches
+ * what this answers, and asking before a start answers the same.
+ */
+export function keyFor(
+  credential: string,
+  person: string | null,
+  secret: (name: string) => string | undefined,
+): string | undefined {
+  return (person ? secret(`${credential}:${person}`) : undefined) ?? secret(credential)
+}
+
 /** A key route with no key on the node. */
 export function noKey(route: string): Wanting {
   return {
@@ -110,7 +125,7 @@ export function wantingFor(
   }
   const one = routes[route.kind]
   if (one?.kind !== 'model' || typeof one.credential !== 'string') return null
-  return secret(one.credential) ? null : noKey(route.kind)
+  return keyFor(one.credential, person, secret) ? null : noKey(route.kind)
 }
 
 /** The vendor a key route's calls go to, which is the subscription that can stand in for it. */

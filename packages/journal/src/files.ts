@@ -8,6 +8,7 @@ import { isSample } from '@tade/core/journal'
 import type { Position } from '@tade/journal-index-core'
 import {
   eventOf,
+  lineOf,
   Manifest,
   SEGMENT_MAX_BYTES,
   type SegmentEntry,
@@ -426,9 +427,17 @@ export class SegmentFiles extends SegmentReader {
   async rewrite(
     n: number,
     keep: (event: TadeEvent) => boolean,
+    /**
+     * A kept line written otherwise — erasure's blanking of one person's
+     * words, and nothing else — or null to leave it as it is. Only a sealed
+     * segment, and never its `seq`.
+     */
+    edit?: (event: TadeEvent) => TadeEvent | null,
   ): Promise<{
     kept: Scanned[]
     dropped: Record<string, number>
+    /** How many kept lines `edit` wrote otherwise. */
+    edited: number
     before: { bytes: number; sha256: string }
     after: { bytes: number; sha256: string }
   } | null> {
@@ -439,6 +448,7 @@ export class SegmentFiles extends SegmentReader {
     const whole = await readFile(path)
     const kept: Scanned[] = []
     const dropped: Record<string, number> = {}
+    let edited = 0
     const parts: Buffer[] = []
     let start = 0
     let off = 0
@@ -450,16 +460,23 @@ export class SegmentFiles extends SegmentReader {
       if (event !== null && !keep(event)) {
         dropped[event.type] = (dropped[event.type] ?? 0) + 1
       } else {
-        const bytes = whole.subarray(start, nl)
+        const changed = event !== null && edit ? edit(event) : null
+        if (changed !== null && changed.seq !== event?.seq)
+          throw new Error(`an edit of segment ${n} may not move a line's seq`)
+        const text = changed === null ? line : lineOf(changed)
+        const bytes = changed === null ? whole.subarray(start, nl) : Buffer.from(text, 'utf8')
+        if (changed !== null) edited++
         parts.push(bytes, Buffer.from('\n'))
-        if (event !== null) kept.push({ event, line, at: { seg: n, off, len: bytes.length } })
+        const now = changed ?? event
+        if (now !== null)
+          kept.push({ event: now, line: text, at: { seg: n, off, len: bytes.length } })
         off += bytes.length + 1
       }
       start = nl + 1
     }
     const sha = (buf: Buffer) => createHash('sha256').update(buf).digest('hex')
     const before = { bytes: whole.length, sha256: sha(whole) }
-    if (Object.keys(dropped).length === 0) return null
+    if (Object.keys(dropped).length === 0 && edited === 0) return null
     const body = Buffer.concat(parts)
     const tmp = `${path}.rewrite`
     const fh = await open(tmp, 'w', 0o600)
@@ -473,7 +490,86 @@ export class SegmentFiles extends SegmentReader {
     this.forgetReader(n)
     entry.lines = kept.length
     entry.bytes = body.length
-    return { kept, dropped, before, after: { bytes: body.length, sha256: sha(body) } }
+    return { kept, dropped, edited, before, after: { bytes: body.length, sha256: sha(body) } }
+  }
+
+  /**
+   * The chain walked again from segment `from` on, after an edit changed a
+   * chained line there: each segment's `chainIn` and `chainOut`, and the
+   * chain the open segment carries on from, read off the lines as they are
+   * now. Samples are not in it, so compaction never needs this; erasure does.
+   */
+  async rechain(from: number): Promise<{ before: string; after: string }> {
+    const before = this.chain
+    let chain: string | null = null
+    for (const entry of this.manifest.segments) {
+      if (entry.n < from) continue
+      chain ??= entry.chainIn
+      entry.chainIn = chain
+      const path = this.pathOf(entry.n)
+      const limit = entry.sealed === null ? entry.bytes : Number.POSITIVE_INFINITY
+      const exists = await stat(path).then(
+        () => true,
+        (cause: unknown) => {
+          if (isErrno(cause, 'ENOENT')) return false
+          throw cause
+        },
+      )
+      if (exists)
+        for await (const { line, off } of linesOf(path)) {
+          if (off >= limit) break
+          const event = eventOf(line)
+          if (event !== null && !isSample(event)) chain = chainNext(chain, line)
+        }
+      if (entry.sealed !== null) entry.chainOut = chain
+    }
+    if (chain !== null) this.chain = chain
+    await this.writeManifest()
+    return { before, after: this.chain }
+  }
+
+  /**
+   * Every segment's lines walked again and held to what the manifest says of
+   * its chain: each sealed segment must end where it says (`chainOut`) and
+   * the next begin there (`chainIn`). Reads only. The segments that disagree,
+   * with why — a segment changed outside the journal's own rewrites, or gone.
+   */
+  async verifyChain(): Promise<{ segments: number; wrong: { segment: number; why: string }[] }> {
+    const wrong: { segment: number; why: string }[] = []
+    let previous: string | null = null
+    for (const entry of this.manifest.segments) {
+      if (previous !== null && entry.chainIn !== previous)
+        wrong.push({ segment: entry.n, why: 'it does not begin where the segment before ended' })
+      let chain: string = entry.chainIn
+      const path = this.pathOf(entry.n)
+      const limit = entry.sealed === null ? entry.bytes : Number.POSITIVE_INFINITY
+      const there = await stat(path).then(
+        () => true,
+        (cause: unknown) => {
+          if (isErrno(cause, 'ENOENT')) return false
+          throw cause
+        },
+      )
+      if (!there) {
+        if (entry.lines > 0) wrong.push({ segment: entry.n, why: 'it is not on the disk' })
+        previous = entry.chainOut ?? chain
+        continue
+      }
+      for await (const { line, off } of linesOf(path)) {
+        if (off >= limit) break
+        const event = eventOf(line)
+        if (event !== null && !isSample(event)) chain = chainNext(chain, line)
+      }
+      if (entry.sealed !== null && entry.chainOut !== chain)
+        wrong.push({
+          segment: entry.n,
+          why: 'its lines do not walk to the chain it was sealed with',
+        })
+      if (entry.sealed === null && chain !== this.chain)
+        wrong.push({ segment: entry.n, why: 'its lines do not walk to the chain being written' })
+      previous = entry.sealed !== null ? entry.chainOut : chain
+    }
+    return { segments: this.manifest.segments.length, wrong }
   }
 
   /** Write down that compaction looked at a sealed segment. */
