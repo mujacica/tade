@@ -103,6 +103,28 @@ export interface SandboxSpec {
    * anyway.
    */
   shared?: readonly SharedFolder[]
+  /**
+   * A snapshot of this provider's to make the box from (`Sandbox.snapshot`):
+   * with `filesystem`, its home and workdir are the snapshot's; with `memory`,
+   * what was running in it carries on. Thrown, in words, where there is no
+   * such snapshot. Absent is a box made fresh.
+   */
+  from?: string
+}
+
+/** A box kept to be started from again (`Sandbox.snapshot`, `snapshot.ts`). */
+export interface SnapshotInfo {
+  /** Its name, as a box's is (`SANDBOX_ID`). */
+  id: string
+  provider: string
+  kind: 'filesystem' | 'memory'
+  /** The box it was taken of, and that box's task. */
+  box: string
+  task: string
+  /** When it was taken, as an ISO time. */
+  created: string
+  /** What it takes on this machine; null where that cannot be said. */
+  bytes: number | null
 }
 
 /** A folder of the node's a box sees at the same path (`SandboxSpec.shared`). */
@@ -228,6 +250,14 @@ export interface Sandbox {
    * started — the node then makes it again (`NodeAgent`'s recovery).
    */
   restart(): Promise<void>
+  /**
+   * The box kept as `id`, to make others from (`SandboxSpec.from`), as
+   * `capabilities.snapshot` says: its home and workdir, or the whole of it,
+   * what is running included. Never a folder it was shown (`shared`). The box
+   * carries on after. Throws, with the provider's `why`, where
+   * `capabilities.snapshot` is `none`, and where there is already one by that id.
+   */
+  snapshot(id: string): Promise<SnapshotInfo>
   /** Gone, with everything in it. Safe to call twice. */
   destroy(): Promise<void>
 }
@@ -253,6 +283,10 @@ export interface SandboxProvider {
    * programs without them.
    */
   reopen(id: string, secrets?: Readonly<Record<string, string>>): Promise<Sandbox | null>
+  /** Every snapshot this provider keeps on this machine, the oldest first; none where it keeps none. */
+  snapshots(): Promise<SnapshotInfo[]>
+  /** A snapshot gone; one that is not there is left so. Boxes made from it are not touched. */
+  forget(snapshot: string): Promise<void>
 }
 
 /** What a box may be called. */
@@ -275,6 +309,9 @@ export class Unsupported extends Error {
 export function checkSpec(spec: SandboxSpec): void {
   if (!SANDBOX_ID.test(spec.id)) {
     throw new Error(`a box may be called lower case letters, digits and dashes, not "${spec.id}"`)
+  }
+  if (spec.from !== undefined && !SANDBOX_ID.test(spec.from)) {
+    throw new Error(`there is no snapshot called "${spec.from}": a snapshot is named as a box is`)
   }
   // A secret is held apart, never in the open, and is no way in for a key either.
   for (const key of Object.keys(spec.secrets ?? {})) {

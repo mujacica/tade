@@ -9,6 +9,7 @@ import type {
   SandboxProvider,
   SandboxSpec,
   SandboxTerminal,
+  SnapshotInfo,
   TerminalOptions,
 } from '@tade/sandboxes-core'
 import { NoneProvider } from '@tade/sandboxes-none'
@@ -76,6 +77,14 @@ export class HurtBoxes implements SandboxProvider {
     return box ? new HurtBox(this, box) : null
   }
 
+  snapshots(): Promise<SnapshotInfo[]> {
+    return this.inner.snapshots()
+  }
+
+  forget(snapshot: string): Promise<void> {
+    return this.inner.forget(snapshot)
+  }
+
   stateOf(id: string): SandboxInfo['state'] {
     return this.stopped.has(id) ? 'stopped' : 'running'
   }
@@ -134,6 +143,10 @@ class HurtBox implements Sandbox {
 
   write(path: string, bytes: Uint8Array | string, mode?: number): Promise<void> {
     return this.box.write(path, bytes, mode)
+  }
+
+  snapshot(id: string): Promise<SnapshotInfo> {
+    return this.box.snapshot(id)
   }
 
   pause(): Promise<void> {

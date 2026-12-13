@@ -526,6 +526,69 @@ export function testSandboxProvider(
       expect((await again.exec(['echo', 'twice'])).stdout).toBe('twice\n')
     })
 
+    it('is kept as a snapshot and made again from it, or says why it cannot', async (ctx) => {
+      skipUnlessReady(ctx)
+      const b = await box()
+      const sid = `snap-${process.pid}-${++made}`
+      const kind = provider.capabilities.snapshot
+      if (kind === 'none') {
+        await expect(b.snapshot(sid)).rejects.toThrow(provider.capabilities.why.snapshot)
+        await expect(provider.create(spec({ from: sid }))).rejects.toThrow(/no snapshot/)
+        return
+      }
+      // What an environment's install leaves: a cache in its home, dependencies in its workdir.
+      const home = b.info.user.home
+      const work = b.info.workdir
+      const wrote = await b.exec([
+        'sh',
+        '-c',
+        'mkdir -p "$0/.cache" "$1/deps" && echo cached > "$0/.cache/dep" && echo installed > "$1/deps/one"',
+        home,
+        work,
+      ])
+      expect(wrote.code).toBe(0)
+      if (kind === 'memory') {
+        expect(
+          (await b.exec(['sh', '-c', 'nohup sleep 600 >/dev/null 2>&1 & echo $! > "$0/pid"', home]))
+            .code,
+        ).toBe(0)
+      }
+      try {
+        const snap = await b.snapshot(sid)
+        expect(snap).toMatchObject({
+          id: sid,
+          provider: provider.name,
+          kind,
+          box: b.info.id,
+          task: 'suite/box',
+        })
+        // The box carries on after it is kept.
+        expect((await b.exec(['echo', 'on'])).stdout).toBe('on\n')
+        await expect(b.snapshot(sid)).rejects.toThrow()
+        // Listed by a provider made afresh, as a node started again would list it.
+        expect((await make().snapshots()).map((one) => one.id)).toContain(sid)
+        const again = await box({ from: sid })
+        const text = async (path: string) => new TextDecoder().decode(await again.read(path))
+        expect(await text(`${again.info.user.home}/.cache/dep`)).toBe('cached\n')
+        expect(await text(`${again.info.workdir}/deps/one`)).toBe('installed\n')
+        if (kind === 'memory') {
+          const alive = await again.exec([
+            'sh',
+            '-c',
+            'kill -0 "$(cat "$0/pid")"',
+            again.info.user.home,
+          ])
+          expect(alive.code).toBe(0)
+        }
+        await provider.forget(sid)
+        await provider.forget(sid)
+        expect((await provider.snapshots()).map((one) => one.id)).not.toContain(sid)
+        await expect(provider.create(spec({ from: sid }))).rejects.toThrow(/no snapshot/)
+      } finally {
+        await provider.forget(sid)
+      }
+    })
+
     it('ends a program that runs past its time, and says so', async (ctx) => {
       skipUnlessReady(ctx)
       const b = await box()

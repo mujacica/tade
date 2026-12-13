@@ -207,6 +207,9 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
           await node.allow(box, allow)
           return { box }
         }
+        default:
+          // A verb the protocol has and this node does not do yet is refused in words, never answered empty.
+          throw new Error(`this node does not do ${verb} yet`)
       }
     },
     // Linked again: what it tells its server unasked — its lanes' agents, and their tool calls.
