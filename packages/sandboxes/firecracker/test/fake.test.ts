@@ -287,4 +287,19 @@ describe('the firecracker provider, against a fake firecracker', () => {
     expect(await fc.reopen(b.info.id)).toBeNull()
     expect((await fc.list()).map((one) => one.id)).not.toContain(b.info.id)
   })
+
+  // The real-VM suite's leak: started again through a handle a provider made
+  // afresh reopened, then destroyed through the first, which remembered only
+  // the Firecracker it had started — the new one ran on, its folder gone.
+  onLinux('ends its Firecracker whichever handle on the box started it', async () => {
+    const fc = provider()
+    const b = await box(fc)
+    const again = (await provider().reopen(b.info.id)) as Sandbox
+    await again.restart()
+    const dir = fc.folderOf(b.info.id)
+    const now = JSON.parse(readFileSync(join(dir, 'box.json'), 'utf8')).pid
+    await b.destroy()
+    expect(existsSync(dir)).toBe(false)
+    expect(() => process.kill(now, 0)).toThrow()
+  })
 })

@@ -139,6 +139,9 @@ const END_MS = 3_000
 /** How long a client may take beyond what it ran, to reach the box and say so. */
 const REACH_MS = 30_000
 
+/** How long a guest asked to write out its disk (`sync`) is given before a restart goes on without it. */
+const SYNC_MS = 30_000
+
 /** The client a process on this machine runs to reach a box (`BoxProgram`). */
 export const CLIENT = fileURLToPath(new URL('./guest/client.mjs', import.meta.url))
 
@@ -783,21 +786,47 @@ export class FirecrackerBox implements Sandbox {
     if (!existsSync(join(this.dir, 'rootfs.ext4')))
       throw new Error(`${this.info.id} cannot be started again: its disk in ${this.dir} is gone`)
     for (const term of [...this.terminals]) term.close()
+    await this.flush()
     await this.end()
     await this.provider.boot(this)
     await this.answers(this.provider.startMs)
     this.info.state = 'running'
   }
 
+  /**
+   * Its guest asked to write out what it holds for its disk. Ending its
+   * Firecracker is pulling the plug: a file written a moment before is in the
+   * guest kernel's page cache, not yet on the disk, and a restart without this
+   * came back without it (the real-VM suite's "keeps what is on its own
+   * disk"). A paused box is resumed to be asked. One that does not answer is
+   * started again all the same, since a box that hangs is what a restart is
+   * for, and what it had not written is what it loses.
+   */
+  private async flush(): Promise<void> {
+    const state = await stateOf(this.api)
+    if (state === null || state === 'Not started') return
+    if (state === 'Paused') await call(this.api, 'PATCH', '/vm', { state: 'Resumed' })
+    await this.reach(
+      { op: 'run', argv: ['sync'], env: this.saved.env, cwd: '/' },
+      { timeoutMs: SYNC_MS },
+    )
+  }
+
   /** Its Firecracker ended, asked first and then killed, where it is still the one that holds it. */
   private async end(): Promise<void> {
-    const pid = this.saved.pid
-    if (pid === null || !holds(pid, this.info.id)) return
-    signal(pid, 'SIGTERM')
-    const until = Date.now() + END_MS
-    while (alive(pid) && Date.now() < until) await sleep(50)
-    if (alive(pid)) signal(pid, 'SIGKILL')
-    while (alive(pid)) await sleep(20)
+    // The pid its folder says as well as the one this object was made with:
+    // the box may have been started again through another handle on it (one
+    // a provider made afresh reopened), and ending only the pid this one
+    // remembers left that Firecracker running, its folder gone from under it.
+    const onDisk = (await readSaved(this.dir))?.pid ?? null
+    for (const pid of new Set([this.saved.pid, onDisk])) {
+      if (pid === null || !holds(pid, this.info.id)) continue
+      signal(pid, 'SIGTERM')
+      const until = Date.now() + END_MS
+      while (alive(pid) && Date.now() < until) await sleep(50)
+      if (alive(pid)) signal(pid, 'SIGKILL')
+      while (alive(pid)) await sleep(20)
+    }
     this.saved.pid = null
   }
 
@@ -824,9 +853,37 @@ async function stateHere(dir: string): Promise<SandboxInfo['state']> {
   return state === 'Running' ? 'running' : state === 'Paused' ? 'paused' : 'stopped'
 }
 
-/** The disk copied, sharing its blocks where the filesystem can (a reflink on XFS or btrfs). */
+/** How long copying a disk that cannot be reflinked may take. */
+const COPY_MS = 10 * 60_000
+
+/**
+ * The disk copied, sharing its blocks where the filesystem can (a reflink on
+ * XFS, btrfs or APFS), and otherwise **kept sparse**. The image is a 16 GiB
+ * file holding well under one, and Node's own fallback (`copyFile` without
+ * `_FORCE`) writes every hole out as zeros: on ipax's tmpfs `/tmp`, where the
+ * suite's boxes landed, each box took 16 GiB of memory and the third filled it
+ * (ENOSPC, and every box's disk writes failing with it). GNU `cp` asks the
+ * filesystem where the data is (SEEK_DATA) and copies only that; a node that
+ * runs Firecracker is Linux, so it has one.
+ */
 async function copyDisk(from: string, to: string): Promise<void> {
-  await copyFile(from, to, constants.COPYFILE_FICLONE)
+  try {
+    await copyFile(from, to, constants.COPYFILE_FICLONE_FORCE)
+  } catch (cause) {
+    // Not a filesystem that reflinks (or not one file system): copied below.
+    const code = (cause as NodeJS.ErrnoException).code
+    if (!['ENOTSUP', 'EOPNOTSUPP', 'ENOTTY', 'EXDEV', 'EINVAL'].includes(code ?? '')) throw cause
+    const copied = await collect(['cp', '--sparse=always', from, to], {
+      env: { PATH: process.env.PATH ?? '/usr/bin:/bin', LC_ALL: 'C' },
+      timeoutMs: COPY_MS,
+    })
+    if (copied.timedOut || copied.code !== 0) {
+      await rm(to, { force: true })
+      throw new Error(
+        `the disk ${from} could not be copied: ${copied.timedOut ? `cp did not finish in ${COPY_MS / 60_000} min` : lastLine(copied.stderr) || `cp failed (${copied.code})`}`,
+      )
+    }
+  }
   await chmod(to, 0o600)
 }
 

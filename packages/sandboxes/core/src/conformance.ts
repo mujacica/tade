@@ -1,10 +1,13 @@
 import { spawn } from 'node:child_process'
 import {
+  closeSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
+  readSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -52,17 +55,38 @@ const NODE_HOLD_SOCKET =
 
 let made = 0
 
-/** Every regular file under `at` whose bytes hold `text`; one gone while it is looked at is not. */
+/**
+ * Every regular file under `at` whose bytes hold `text`; one gone while it is
+ * looked at is not. Read a piece at a time, since what a provider keeps may
+ * be a VM's whole disk (16 GiB, past what one Buffer may hold), each piece
+ * beginning with the end of the last so a secret across the seam is found.
+ */
 function holding(at: string, text: string): string[] {
   const found: string[] = []
   const wanted = Buffer.from(text)
+  const piece = Buffer.alloc(8 * 1024 * 1024)
   for (const name of readdirSync(at, { recursive: true }) as string[]) {
     const path = join(at, name)
+    let fd: number | null = null
     try {
       if (!lstatSync(path).isFile()) continue
-      if (readFileSync(path).includes(wanted)) found.push(path)
+      fd = openSync(path, 'r')
+      let kept = 0
+      for (;;) {
+        const read = readSync(fd, piece, kept, piece.length - kept, null)
+        if (read === 0) break
+        const seen = piece.subarray(0, kept + read)
+        if (seen.includes(wanted)) {
+          found.push(path)
+          break
+        }
+        kept = Math.min(wanted.length - 1, seen.length)
+        seen.copy(piece, 0, seen.length - kept)
+      }
     } catch (cause) {
       if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') throw cause
+    } finally {
+      if (fd !== null) closeSync(fd)
     }
   }
   return found
