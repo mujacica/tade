@@ -9,10 +9,13 @@
 # in a commit, after checking it; FIRECRACKER_VERSION, KERNEL_KEY and KERNEL_SHA256 override them for one run.
 
 FIRECRACKER_RELEASE=v1.18.0
-# The guest kernel in Firecracker's CI bucket (s3://spec.ccfc.min) for that release, as
-# firecracker-ci/<v1.N>/x86_64/vmlinux-6.1.<patch>, and the sha256 of that object. Not yet checked by anybody.
-GUEST_KERNEL_KEY=
-GUEST_KERNEL_SHA256=
+# The guest kernel in Firecracker's CI bucket (s3://spec.ccfc.min), as firecracker-ci/<v1.N>/x86_64/vmlinux-6.1.<patch>,
+# and the sha256 of that object. The bucket has no folder past v1.15 (13 Dec 2026), so it is v1.15's 6.1 kernel:
+# checked on ipax against the MD5 the bucket gives as its ETag (44d1aea84475e5bed0dd4f27ddfca550, one part), and
+# booted there by Firecracker v1.18.0 through the whole sandbox conformance suite. Its config has vsock, ext4,
+# virtio-blk, devpts and cgroup pids, and neither FUSE nor 9p (a folder bridge would need a kernel of its own).
+GUEST_KERNEL_KEY=firecracker-ci/v1.15/x86_64/vmlinux-6.1.155
+GUEST_KERNEL_SHA256=e20e46d0c36c55c0d1014eb20576171b3f3d922260d9f792017aeff53af3d4f2
 
 LIB_ROOT=${LIB_ROOT:-/usr/local/lib}
 FC_LIB=${FC_LIB:-$LIB_ROOT/tade-firecracker}

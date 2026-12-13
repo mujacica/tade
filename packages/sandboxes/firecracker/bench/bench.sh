@@ -15,14 +15,18 @@
 # once beside it so the two days can be compared. The VM's disk is an ext4 image file on the host's XFS, where a
 # container's is overlayfs; its network is a tap NATed out, where a container's is Docker's bridge. Both run as
 # tade-server's uid with no passwd entry, as the spike's did, so `own-home.test.ts` fails in both alike.
+#
+# Where everything is may be said in the environment (KIT, OUT, WORK, FC, KERNEL, IMG, TAP, QUIET_USER), so a trial
+# by a user of its own — not tade-server, whose home it would otherwise write in — runs the same script.
 set -u
-KIT=/opt/tade-firecracker-bench
-OUT=/var/tmp/tade-firecracker-bench
-WORK=/var/lib/tade-server/fc-bench
-FC=/usr/local/lib/tade-firecracker/firecracker
-KERNEL=/usr/local/lib/tade-firecracker/vmlinux
-IMG=tade-gvisor-spike:1
-TAP=tap-tadefc
+KIT=${KIT:-/opt/tade-firecracker-bench}
+OUT=${OUT:-/var/tmp/tade-firecracker-bench}
+WORK=${WORK:-/var/lib/tade-server/fc-bench}
+FC=${FC:-/usr/local/lib/tade-firecracker/firecracker}
+KERNEL=${KERNEL:-/usr/local/lib/tade-firecracker/vmlinux}
+IMG=${IMG:-tade-gvisor-spike:1}
+TAP=${TAP:-tap-tadefc}
+QUIET_USER=${QUIET_USER:-tade}
 REPS=${REPS:-2}
 VCPUS=${VCPUS:-4}
 MEM_MIB=${MEM_MIB:-8192}
@@ -35,7 +39,7 @@ log() { echo "$(date -Is) $*" | tee -a "$OUT/progress.log"; }
 # suite or a typecheck. Waits up to 20 minutes, and records how long it waited (the spike's rule).
 quiet() {
   local waited=0
-  while pgrep -u tade -f '(^|/)node[^ ]* .*(vitest|scripts/coverage\.ts|tsc -p)' >/dev/null && [ "$waited" -lt 1200 ]; do
+  while pgrep -u "$QUIET_USER" -f '(^|/)node[^ ]* .*(vitest|scripts/coverage\.ts|tsc -p)' >/dev/null && [ "$waited" -lt 1200 ]; do
     sleep 15
     waited=$((waited + 15))
   done

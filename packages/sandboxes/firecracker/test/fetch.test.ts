@@ -119,11 +119,18 @@ describe.skipIf(process.platform === 'win32')('the Firecracker bench’s setup',
     expect(existsSync(join(lib, 'firecracker-v1.18.0/firecracker'))).toBe(false)
   })
 
+  it('pins one guest kernel by its key in the CI bucket and its sha256', () => {
+    expect(pinned('GUEST_KERNEL_KEY')).toMatch(
+      /^firecracker-ci\/v\d+\.\d+\/x86_64\/vmlinux-6\.1\.\d+$/,
+    )
+    expect(pinned('GUEST_KERNEL_SHA256')).toMatch(/^[0-9a-f]{64}$/)
+  })
+
   it('installs no guest kernel while none is pinned, rather than trusting the first download', () => {
-    expect(pinned('GUEST_KERNEL_SHA256')).toBe('') // until somebody checks one and writes it in
     serve(`${BUCKET}/${KEY}`, 'a kernel')
 
-    const ran = run('install_kernel', { KERNEL_KEY: KEY })
+    // As fetch.sh was before anybody checked one: nothing pinned.
+    const ran = run('GUEST_KERNEL_KEY= GUEST_KERNEL_SHA256=; install_kernel', { KERNEL_KEY: KEY })
     expect(ran.status).not.toBe(0)
     expect(ran.stderr).toContain('No guest kernel is pinned')
     expect(asked()).toEqual([])
