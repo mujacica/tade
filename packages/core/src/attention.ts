@@ -294,6 +294,12 @@ export function describeEvent(event: TadeEvent): string {
       return 'had its box paused while it was idle'
     case 'box_resumed':
       return 'had its box carried on'
+    case 'preview_opened':
+      return `offered port ${String(event.detail.port ?? '?')} in its box as a preview`
+    case 'preview_closed':
+      return 'had its preview taken down'
+    case 'recording_kept':
+      return 'kept a recording for its review'
     case 'node_lost':
       return `went quiet on node ${String(event.detail.node ?? '?')}, which is lost: its boxes start again elsewhere`
     case 'node_back':

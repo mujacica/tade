@@ -1258,6 +1258,55 @@ export class Nodes implements Lanes {
     return null
   }
 
+  /**
+   * A port on the loopback inside a task's box, carried both ways (`tade/1`'s
+   * `reach`): what a preview of it is served over, a connection at a time. A
+   * string is why not — no node holds the box, or the node's own words.
+   */
+  async reach(
+    task: string,
+    port: number,
+    bytes: (data: Uint8Array) => void,
+    ended: (why: string) => void,
+  ): Promise<TerminalSide | string> {
+    if (this.held.size === 0) return NO_NODE
+    const holding = await this.holdingBox(task).catch((cause: Error) => cause.message)
+    if (typeof holding === 'string') return `where ${task}'s box is could not be asked: ${holding}`
+    if (!holding) return `no node holds ${task}'s box, so nothing in it can be reached`
+    return holding.node.reach(boxFor(task), port, bytes, ended)
+  }
+
+  /**
+   * A file a task's agent made in its box, by its path inside the box's
+   * checkout, carried out in pieces (`tade/1`'s `take`) and held to the hash
+   * the node gave for it. Throws, in words, where no node holds the box or the
+   * file cannot be taken.
+   */
+  async take(task: string, path: string): Promise<Buffer> {
+    const node = await this.holding(task)
+    if (!node) throw new Error(`no node holds ${task}'s box, so nothing can be taken out of it`)
+    const box = boxFor(task)
+    const pieces: Buffer[] = []
+    let offset = 0
+    let size = 0
+    let sha = ''
+    do {
+      const piece = await node.ask('take', { box, path, offset })
+      if (piece.offset !== offset) throw new Error(`the node sent ${path} from the wrong place`)
+      size = piece.size
+      sha = piece.sha
+      const bytes = Buffer.from(piece.base64, 'base64')
+      if (bytes.length === 0 && offset < size)
+        throw new Error(`the node sent an empty piece of ${path}`)
+      pieces.push(bytes)
+      offset += bytes.length
+    } while (offset < size)
+    const whole = Buffer.concat(pieces)
+    if (createHash('sha256').update(whole).digest('hex') !== sha)
+      throw new Error(`${path} came out of ${task}'s box other than the node read it`)
+    return whole
+  }
+
   async open(
     lane: string,
     mode: 'watch' | 'take',

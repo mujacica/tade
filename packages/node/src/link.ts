@@ -240,6 +240,8 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
           return { tips: await node.mirror(NODE_BODIES.mirror.parse(body).from) }
         case 'seed':
           return node.seed(NODE_BODIES.seed.parse(body))
+        case 'take':
+          return node.take(NODE_BODIES.take.parse(body))
         default:
           // A verb the protocol has and this node does not do yet is refused in words, never answered empty.
           throw new Error(`this node does not do ${verb} yet`)

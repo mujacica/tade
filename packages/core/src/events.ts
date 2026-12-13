@@ -436,6 +436,24 @@ export const EventType = z.enum([
   /** A box paused for idleness carried on, because something needed it (`why`: launch, steer, run…). */
   'box_resumed',
   /**
+   * A port in a task's box offered as a preview, served behind the desk's
+   * sign-in at its own origin (`@tade/server`'s `Previews`, design §14.3 #9):
+   * its id (`preview`), the port (`port`), what its agent or person called it
+   * (`label`) and its address (`url`). Open until `preview_closed`, or until
+   * its task's box stops.
+   */
+  'preview_opened',
+  /** A preview taken down (`preview`), and why (`why`): asked to, or its box gone. */
+  'preview_closed',
+  /**
+   * Files a task's agent made in its box — a test's recording, its trace,
+   * its screenshots — taken out and kept with the task in the server's home
+   * (`@tade/server`'s `Recordings`): its id (`recording`), each file's name
+   * and size (`files`), and what it is of (`label`). Served behind the desk's
+   * sign-in, for its review to link.
+   */
+  'recording_kept',
+  /**
    * A Tade Server's node silent past `LOST_MS` (`@tade/server`'s `Fleet`,
    * design §11): which node (`node`), how long it had been silent
    * (`silentMs`), and the tasks whose boxes it held (`tasks`), which are
@@ -1098,6 +1116,10 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   box_stopped: 'routine',
   box_paused: 'trace',
   box_resumed: 'trace',
+  // Routine: read back on the task's page and its review, never announced.
+  preview_opened: 'routine',
+  preview_closed: 'routine',
+  recording_kept: 'routine',
   // Notable: work stopped where nobody was looking, and was moved.
   node_lost: 'notable',
   node_back: 'routine',

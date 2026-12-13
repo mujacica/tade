@@ -163,6 +163,26 @@ export interface BoxedAgents {
    * aborted, the line is stopped in the box, and it answers once it has.
    */
   run?(task: string, line: BoxedLine): Promise<BoxedRan>
+  /**
+   * A port in a task's box served as a preview, behind the desk's sign-in
+   * (`tade_preview`, `shown-from-box.ts`): its address. Throws, in words its
+   * agent reads, where none can be. Absent where whatever holds the boxes
+   * serves none, and then its agents are not lent the tool.
+   */
+  preview?(task: string, port: number, label?: string): Promise<{ url: string }>
+  /** The preview of a port in a task's box taken down; false where none was open. */
+  unpreview?(task: string, port: number): Promise<boolean>
+  /**
+   * Files a task's agent made in its box, by their paths inside its checkout,
+   * kept with the task (`tade_record`): their names, and where they play.
+   * Absent where whatever holds the boxes keeps none, and then its agents are
+   * not lent the tool.
+   */
+  keep?(
+    task: string,
+    paths: readonly string[],
+    label?: string,
+  ): Promise<{ files: string[]; at: string }>
 }
 
 /** A line to run in a box (`BoxedAgents.run`). */

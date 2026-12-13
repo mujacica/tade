@@ -129,6 +129,11 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   node_lost: 'written by the master about its nodes, whose own journal is where it already is',
   node_back: 'written by the master about its nodes, whose own journal is where it already is',
   node_drained: 'written by the master about its nodes, whose own journal is where it already is',
+  preview_opened:
+    'written by the master about a preview it serves at its own host, which no other journal serves',
+  preview_closed:
+    'written by the master about a preview it serves at its own host, which no other journal serves',
+  recording_kept: 'written by the master about files kept in its own home, which no node holds',
   reflected: 'trace: that this machine looked back over a task, which no other machine asks',
   tool_call: 'one per tool an agent calls: the volume of a lane, not its record',
   watch_checked: 'a look on a clock that found nothing; what one found is `watch_found`',

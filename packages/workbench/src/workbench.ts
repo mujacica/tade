@@ -162,6 +162,12 @@ import { settleRuns } from './run-files.ts'
 import { type KeptSchedule, type ScheduleScope, Schedules } from './schedules.ts'
 import { type Scratch, Scratches, scratchOf, type Untold } from './scratch.ts'
 import { recordSettled, type SettledReview, settlingIn } from './settling.ts'
+import {
+  PREVIEW_FROM_BOX,
+  PREVIEW_FROM_BOX_TOOL,
+  RECORD_FROM_BOX,
+  RECORD_FROM_BOX_TOOL,
+} from './shown-from-box.ts'
 import { continueRun as continueAgent } from './sleep.ts'
 import { takeTitle, taskSaid, titleForWork } from './task-said.ts'
 import {
@@ -2150,6 +2156,7 @@ export class Workbench {
     const tools = withReadForBox(
       extras.tools ? await readFile(extras.tools, 'utf8') : null,
       !!produces && !producesProblem(produces),
+      { preview: !!this.boxed?.preview, record: !!this.boxed?.keep },
     )
     const skills = await Promise.all((extras.skills ?? []).map((path) => carryPiece(path)))
     const extensions = await Promise.all((extras.extensions ?? []).map((path) => carryPiece(path)))
@@ -3627,14 +3634,21 @@ async function checkedOutAt(repo: string, branch: string): Promise<string | 'mai
  * and `tade_write` where its task produces a document: the extensions' tools,
  * and the ones of Tade's own its harness does not ship.
  */
-function withReadForBox(tools: string | null, writes: boolean): string {
+function withReadForBox(
+  tools: string | null,
+  writes: boolean,
+  shows: { preview: boolean; record: boolean } = { preview: false, record: false },
+): string {
   const listed: unknown = tools ? JSON.parse(tools) : []
   if (!Array.isArray(listed)) throw new Error('the extensions’ tool list is not a list')
-  const own = new Set<string>([READ_FOR_BOX, WRITE_FOR_BOX])
+  const own = new Set<string>([READ_FOR_BOX, WRITE_FOR_BOX, PREVIEW_FROM_BOX, RECORD_FROM_BOX])
   return JSON.stringify([
     ...listed.filter((one) => !own.has(one?.name)),
     READ_FOR_BOX_TOOL,
     ...(writes ? [WRITE_FOR_BOX_TOOL] : []),
+    // Lent only where whatever holds the boxes serves previews and keeps recordings.
+    ...(shows.preview ? [PREVIEW_FROM_BOX_TOOL] : []),
+    ...(shows.record ? [RECORD_FROM_BOX_TOOL] : []),
   ])
 }
 

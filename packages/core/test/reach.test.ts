@@ -151,6 +151,7 @@ describe('what no words reach', () => {
   it('refuses widening what a server’s boxes may reach, and anything added beside it', () => {
     // An agent's way out is every agent's: a page read must not open a tunnel.
     expect(settingReach('boxes.allow').reach).toBe('never')
+    expect(settingReach('boxes.previews').reach).toBe('never')
     expect(settingReach('boxes.something_next').reach).toBe('never')
   })
 
@@ -452,6 +453,8 @@ describe('the shape of the rule', () => {
     expect(byTier.never?.sort()).toEqual([
       'approvals.mode',
       'boxes.allow',
+      // Where what a box serves is published: where Tade sends something.
+      'boxes.previews',
       'extensions.sentry.brief',
       'extensions.sentry.brief_query',
       'extensions.sentry.enabled',

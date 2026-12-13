@@ -118,7 +118,7 @@ describe('a node reaching into its boxes', () => {
       relayPort,
     })
     try {
-      await node.start({
+      const box = await node.start({
         id: 'box-r',
         task: 'demo/preview',
         person: 'u_amir',
@@ -151,6 +151,30 @@ describe('a node reaching into its boxes', () => {
       if (typeof side === 'string') throw new Error(side)
       side.write(new TextEncoder().encode('GET / HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n'))
       await expect.poll(() => back, { timeout: 10_000 }).toContain('the dev server, asked GET /')
+
+      // A file a test made in it, taken out a piece at a time and whole.
+      const video = Buffer.alloc(100_000, 7)
+      await box.write(`${box.info.workdir}/test-results/video.webm`, video)
+      const pieces: Buffer[] = []
+      let offset = 0
+      let size = -1
+      while (size < 0 || offset < size) {
+        const piece = await node.take({ box: 'box-r', path: 'test-results/video.webm', offset })
+        size = piece.size
+        pieces.push(Buffer.from(piece.base64, 'base64'))
+        offset += pieces.at(-1)?.length ?? 0
+      }
+      expect(pieces.length).toBeGreaterThan(1)
+      expect(Buffer.concat(pieces)).toEqual(video)
+      await expect(node.take({ box: 'box-r', path: 'nothing.webm', offset: 0 })).rejects.toThrow(
+        /nothing.webm could not be read in box-r/,
+      )
+      await expect(
+        node.take({ box: 'box-r', path: 'test-results/video.webm', offset: 30_000 }),
+      ).rejects.toThrow(/was not begun/)
+      await expect(node.take({ box: 'box-gone', path: 'x', offset: 0 })).rejects.toThrow(
+        'there is no box box-gone on this node',
+      )
     } finally {
       await node.close()
     }

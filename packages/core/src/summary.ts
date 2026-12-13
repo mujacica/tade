@@ -156,6 +156,17 @@ export function summariseWork(
       case 'box_stopped':
         summary.notable.push('Its box was stopped.')
         break
+      case 'preview_opened':
+        summary.notable.push(
+          `It offered port ${String(event.detail.port ?? '?')} in its box as a preview${event.detail.label ? ` (${String(event.detail.label)})` : ''}.`,
+        )
+        break
+      case 'recording_kept':
+        summary.notable.push(
+          `It kept a recording${event.detail.label ? ` of ${String(event.detail.label)}` : ''} for its review.`,
+        )
+        break
+      case 'preview_closed':
       case 'box_paused':
       case 'box_resumed':
       case 'node_back':

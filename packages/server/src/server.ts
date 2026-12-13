@@ -1,7 +1,8 @@
+import { readFileSync, statSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import type { Server as NetServer } from 'node:net'
 import { join } from 'node:path'
-import { loadConfig } from '@tade/core/config-file'
+import { loadConfig, parseConfig } from '@tade/core/config-file'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
 import { HOOK_SOURCES, type HookSource } from '@tade/core/hooks'
@@ -37,6 +38,7 @@ import { Api, type HeldTasks } from './api.ts'
 import { AUDITED, type Audited, audited } from './audit.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
 import { Desk } from './desk.ts'
+import { taskOnDesk } from './desk-tasks.ts'
 import { canonicalText, Environments } from './environments.ts'
 import { blankedFor, eraseFiles, exportFiles } from './erasure.ts'
 import { Glances } from './glances.ts'
@@ -61,9 +63,12 @@ import { type Lanes, ServerBackend } from './link.ts'
 import { Looks } from './looks.ts'
 import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
+import { PREVIEW_LINES, Previews } from './previews.ts'
 import { Proving } from './proving.ts'
+import { Recordings } from './recordings.ts'
 import { finishedBefore, sweepTranscripts } from './retention.ts'
 import type { HeldSettings } from './settings.ts'
+import { shownRoute } from './shown.ts'
 import { localNode, SignIns } from './sign-in.ts'
 import { listen, type Queued } from './socket.ts'
 import { decideStart, type StartAsk } from './start-gate.ts'
@@ -250,6 +255,15 @@ export class Server {
   /** Each user's orchestrator's turns, said on their conversation and stopped from a device. */
   readonly turns: Turns
   /**
+   * Ports in tasks' boxes offered as previews, served at their own origins
+   * behind the desk's sign-in (`previews.ts`, design §14.3 #9).
+   */
+  readonly previews: Previews
+  /** What tasks' agents' tests recorded in their boxes, kept with the tasks (`recordings.ts`). */
+  readonly recordings: Recordings
+  /** `boxes.previews` as `config.yaml` said when it last changed (`previewsAt`). */
+  private previewsRead: { mtime: number; name: string } = { mtime: -1, name: '' }
+  /**
    * Where people talk to their Tade from outside it — Slack, and Linear next —
    * over the integrations handed to it (`surfaces.add`, design §8.1).
    */
@@ -363,6 +377,36 @@ export class Server {
     this.notes = new ServerNotes(parts.home, () => this.people)
     this.conversations = new Conversations(parts.home, (input) => this.append(input))
     this.turns = new Turns((input) => this.append(input), parts.trouble)
+    this.previews = new Previews({
+      domain: () => this.previewsAt(),
+      urlOf: (host) => previewUrl(this.link?.originNow ?? null, host),
+      lines: async () =>
+        (
+          await this.journal.range({
+            where: { types: [...PREVIEW_LINES] },
+            order: 'desc',
+            limit: 10_000,
+          })
+        ).reverse(),
+      append: (input) => this.append(input),
+      reach: (task, port, bytes, ended) => this.nodes.reach(task, port, bytes, ended),
+      mayRead: (user, task) => this.mayRead(user, task),
+      deskOf: (task) => taskOnDesk(this.link?.originNow ?? '', task),
+      trouble: parts.trouble,
+    })
+    this.recordings = new Recordings({
+      home: parts.home,
+      take: (task, path) => this.nodes.take(task, path),
+      append: (input) => this.append(input),
+      lines: async () =>
+        (
+          await this.journal.range({
+            where: { types: ['recording_kept'] },
+            order: 'desc',
+            limit: 10_000,
+          })
+        ).reverse(),
+    })
     this.surfaces = new Surfaces({
       append: (input) => this.append(input),
       subscribe: (listener, types) => this.journal.subscribe(listener, { types: [...types] }),
@@ -591,6 +635,47 @@ export class Server {
         detail: { ...swept, keep_days: keepDays },
       })
     return swept
+  }
+
+  /**
+   * Whether a person using the server now may read a task: a role that reads,
+   * and the task theirs (`TaskFile.for`, absent the owner's) — the rule the
+   * API reads a task by.
+   */
+  async mayRead(user: string, task: string): Promise<boolean> {
+    if (!this.team.may(user, 'read')) return false
+    const file = await readTaskFile(this.home, task)
+    return file !== null && (file.for ?? this.owner) === user
+  }
+
+  /**
+   * `boxes.previews` as the server's `config.yaml` says now: asked on every
+   * request a preview's host might be, so it is read again only when the
+   * file changed, and a file that does not parse keeps what was read before.
+   */
+  private previewsAt(): string {
+    const path = join(this.home, 'config.yaml')
+    let mtime: number
+    try {
+      mtime = statSync(path).mtimeMs
+    } catch (err) {
+      // A server with no config serves no previews; one it cannot read is said.
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return ''
+      throw err
+    }
+    if (mtime !== this.previewsRead.mtime) {
+      const read = parseConfig(readFileSync(path, 'utf8'), path)
+      this.previewsRead = {
+        mtime,
+        name: read.ok ? read.config.boxes.previews : this.previewsRead.name,
+      }
+    }
+    return this.previewsRead.name
+  }
+
+  /** Where a task's recording plays: its task's page on the desk, at the recording. */
+  recordingOnDesk(task: string, id: string): string {
+    return `${taskOnDesk(this.link?.originNow ?? '', task)}#recording-${id}`
   }
 
   /** The one user who owns it. */
@@ -963,9 +1048,27 @@ export class Server {
           }
           return true
         }
+        // What a task's box showed — its previews and recordings — for the desk's task page.
+        if (
+          await shownRoute(req, res, url, {
+            userOf: (asked) => {
+              const token = /^Bearer ([A-Za-z0-9_-]{32,128})$/.exec(
+                asked.headers.authorization ?? '',
+              )?.[1]
+              const user = token ? (this.link?.sessionOf(token)?.device.user ?? null) : null
+              return user !== null && this.team.may(user, 'read') ? user : null
+            },
+            mayRead: (user, task) => this.mayRead(user, task),
+            previews: this.previews,
+            recordings: this.recordings,
+          })
+        )
+          return true
         if (await api.route(req, res, url)) return true
         return desk ? desk.route(req, res, url) : false
       },
+      // A preview's host is its own origin, taken before any route of the desk's or the protocol's.
+      aside: this.previews,
       clock,
     })
     this.link = link
@@ -1512,6 +1615,7 @@ export class Server {
       if (this.compactionFirst) clearTimeout(this.compactionFirst)
       if (this.sweeping) clearInterval(this.sweeping)
       if (this.lostLook) clearInterval(this.lostLook)
+      this.previews.end()
       await this.link?.close()
       const listener = this.listener
       if (listener) await new Promise<void>((resolve) => listener.close(() => resolve()))
@@ -1545,4 +1649,16 @@ export function hookSourceOf(method: string | undefined, path: string): HookSour
   const named = path.slice('/hooks/'.length)
   if (named === 'slack/interactive' || named === 'slack/commands') return 'slack'
   return (HOOK_SOURCES as readonly string[]).includes(named) ? (named as HookSource) : null
+}
+
+/**
+ * A preview's address at `host`: served on the listener the server's own
+ * origin is, so `https://<host>/` behind a tunnel or Caddy, and the same
+ * scheme and port as the origin where it is served plainly (a server on this
+ * machine alone, or a test).
+ */
+export function previewUrl(origin: string | null, host: string): string {
+  const at = origin ? new URL(origin) : null
+  if (!at || at.protocol === 'https:') return `https://${host}/`
+  return `${at.protocol}//${host}${at.port ? `:${at.port}` : ''}/`
 }

@@ -116,6 +116,14 @@ export interface TerminalSide {
  * A node, as the server holds it while its socket is open (`node.ts`): its
  * verbs asked and answered, and its lanes' terminals carried both ways.
  */
+/** Hosts a server answers apart from everything else (`LinkServerOptions.aside`). */
+export interface AsideHosts {
+  /** Whether the request is for a host this answers: decided by its host alone. */
+  takes(req: IncomingMessage): boolean
+  request(req: IncomingMessage, res: ServerResponse): Promise<void>
+  upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void
+}
+
 export interface NodeSession {
   readonly device: string
   /** One verb, answered as that verb's answer, or thrown with the node's own words. */
@@ -340,6 +348,13 @@ export interface LinkServerOptions {
   peerOf?: (socket: object) => string | undefined
   /** Routes the backend serves beside these: the desk, approving, revoking. True where it answered. */
   route?: (req: IncomingMessage, res: ServerResponse, url: URL) => Promise<boolean>
+  /**
+   * What this server answers apart from everything else, by the request's
+   * host: a preview's own origin (`@tade/server`'s `Previews`). Asked before
+   * any route, the protocol's own included, and before any upgrade, so
+   * nothing of the desk's or the protocol's is ever served at a host it takes.
+   */
+  aside?: AsideHosts
   clock?: () => number
   helloMs?: number
   sessionMs?: number
@@ -613,6 +628,7 @@ export class LinkServer {
   // --- HTTP ---
 
   private async request(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (this.opts.aside?.takes(req)) return this.opts.aside.request(req, res)
     const url = new URL(req.url ?? '/', this.origin)
     const path = url.pathname
     const post = req.method === 'POST'
@@ -788,6 +804,7 @@ export class LinkServer {
   // --- the socket ---
 
   private upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
+    if (this.opts.aside?.takes(req)) return void this.opts.aside.upgrade(req, socket, head)
     const url = new URL(req.url ?? '/', this.origin)
     if (url.pathname !== LINK_PATH) return void socket.destroy()
     // A browser always says where its page came from; only the desk's own may open the socket.

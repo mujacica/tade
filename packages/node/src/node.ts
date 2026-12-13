@@ -44,10 +44,13 @@ import {
   type BoxHeld,
   type BoxRun,
   type BoxRunStop,
+  CARRY_CHUNK,
   type LaneDoing,
   type Lend,
   type NodeAnswer,
   type NodeReport,
+  TAKE_MOST,
+  type Take,
   ToolCall,
 } from '@tade/protocol/node'
 import {
@@ -322,6 +325,9 @@ export function unlike(was: BoxStart, now: BoxStart): string | null {
   return null
 }
 
+/** How much of a file taken out of a box (`take`) one answer carries: what fits `CARRY_CHUNK` as base64. */
+const TAKE_PIECE = (CARRY_CHUNK / 4) * 3
+
 /** How long a lane's agent's changes wait to be told its server together. */
 const TELL_MS = 100
 
@@ -467,6 +473,8 @@ export class NodeAgent {
    * with their lanes: watched and stopped like any other, and nothing more.
    */
   private readonly found = new Map<string, { box: Sandbox; lanes: SandboxDriver }>()
+  /** The file each box is having taken out of it (`take`), read whole, until its last piece goes. */
+  private readonly taking = new Map<string, { path: string; bytes: Buffer; sha: string }>()
   /** Every agent's lane, by its name: `<task>/agent`. */
   private readonly lanes = new Map<string, BoxLane>()
   /**
@@ -2671,6 +2679,45 @@ export class NodeAgent {
       await rm(made.file, { force: true })
     }
     return { size: made.size, sha: made.sha, offset: ask.offset, base64 }
+  }
+
+  /**
+   * A piece of a file its agent made in a box — a test's recording, its trace
+   * — from `offset`, by its path inside the box's checkout: read whole at
+   * offset 0, refused past `TAKE_MOST`, and held until its last piece is
+   * asked, or until another file of the same box is begun.
+   */
+  async take(ask: Take): Promise<NodeAnswer<'take'>> {
+    const held = this.boxes.get(ask.box)
+    if (!held) throw new Error(`there is no box ${ask.box} on this node`)
+    const at = `${this.cwdOf(held)}/${ask.path}`
+    let made = this.taking.get(ask.box)
+    if (ask.offset === 0 || made?.path !== ask.path) {
+      this.taking.delete(ask.box)
+      if (ask.offset !== 0) throw new Error(`${ask.path} was not begun: ask for it from offset 0`)
+      await this.awake(ask.box, 'take')
+      const bytes = Buffer.from(
+        await held.box.read(at).catch((cause: Error) => {
+          throw new Error(`${ask.path} could not be read in ${ask.box}: ${cause.message}`)
+        }),
+      )
+      if (bytes.length > TAKE_MOST)
+        throw new Error(
+          `${ask.path} is ${bytes.length} bytes, past the ${TAKE_MOST / 1024 ** 2} MiB a file taken out of a box may be`,
+        )
+      made = { path: ask.path, bytes, sha: createHash('sha256').update(bytes).digest('hex') }
+      this.taking.set(ask.box, made)
+    }
+    if (ask.offset > made.bytes.length || (ask.offset === made.bytes.length && ask.offset > 0))
+      throw new Error(`${ask.path} is ${made.bytes.length} bytes, not ${ask.offset}`)
+    const piece = made.bytes.subarray(ask.offset, ask.offset + TAKE_PIECE)
+    if (ask.offset + piece.length >= made.bytes.length) this.taking.delete(ask.box)
+    return {
+      size: made.bytes.length,
+      sha: made.sha,
+      offset: ask.offset,
+      base64: piece.toString('base64'),
+    }
   }
 
   /** The tips of this node's mirror of a repository, as a start names it; none where it holds none. */

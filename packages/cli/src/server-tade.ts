@@ -313,6 +313,26 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         carryBack: (task, branch, have, file) => server.nodes.carryBack(task, branch, have, file),
         // A project's own checks, run in the box its agent works in (`tade/1`'s `run`),
         // and stopped there when the run is (`run-stop`).
+        // What its agents show people: a port of the box as a preview, and
+        // what a test recorded there kept with the task (design §14.3 #9, §14.2).
+        preview: (task, port, label) =>
+          server.previews.offer({ task, port, ...(label ? { label } : {}), for: person }),
+        unpreview: async (task, port) => {
+          const one = (await server.previews.of(task)).find((open) => open.port === port)
+          return one ? server.previews.close(one.id, 'its agent took it down', task) : false
+        },
+        keep: async (task, paths, label) => {
+          const kept = await server.recordings.keep({
+            task,
+            paths,
+            ...(label ? { label } : {}),
+            for: person,
+          })
+          return {
+            files: kept.files.map((file) => file.name),
+            at: server.recordingOnDesk(task, kept.id),
+          }
+        },
         run: (task, line) =>
           server.nodes.run(
             task,

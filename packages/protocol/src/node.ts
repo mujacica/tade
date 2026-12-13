@@ -54,6 +54,7 @@ export const NODE_VERBS = [
   'bundle',
   'seed',
   'mirror',
+  'take',
 ] as const
 export type NodeVerb = (typeof NODE_VERBS)[number]
 
@@ -640,6 +641,22 @@ export const Bundle = z.strictObject({
   offset: z.int().min(0),
 })
 
+/** The most a file taken out of a box may be (`take`): a test's recording, never a disk. */
+export const TAKE_MOST = 64 * 1024 ** 2
+
+/**
+ * A file a task's agent made in its box — a test's video, trace or
+ * screenshot — taken out a piece at a time from `offset`: its path inside the
+ * box's checkout, relative and never out of it. The node reads it at offset 0
+ * and keeps it until its last piece is asked.
+ */
+export const Take = z.strictObject({
+  box: BoxId,
+  path: InsidePath,
+  offset: z.int().min(0).max(TAKE_MOST),
+})
+export type Take = z.infer<typeof Take>
+
 /** The tips of the node's mirror of a repository, as a start names it: what a seed may stop at. */
 export const Mirror = z.strictObject({ from: z.string().min(2).max(4_096) })
 
@@ -685,6 +702,7 @@ export const NODE_BODIES = {
   bundle: Bundle,
   seed: Seed,
   mirror: Mirror,
+  take: Take,
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 /** Each verb's answer, read by the server before it believes one. */
@@ -794,6 +812,13 @@ export const NODE_ANSWERS = {
   seed: z.strictObject({ have: z.int().min(0), done: z.boolean() }),
   mirror: z.strictObject({
     tips: z.array(z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/)).max(200),
+  }),
+  /** A piece of a file taken out of a box, from `offset`; `sha` is the whole file's. */
+  take: z.strictObject({
+    size: z.int().min(0).max(TAKE_MOST),
+    sha: Sha256,
+    offset: z.int().min(0),
+    base64: z.string().max(CARRY_CHUNK),
   }),
 } as const satisfies Record<NodeVerb, z.ZodType>
 
