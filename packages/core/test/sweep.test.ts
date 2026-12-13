@@ -3,6 +3,8 @@ import type { EventType, TadeEvent } from '../src/events.ts'
 import {
   diskLowSays,
   documentFoldersToPrune,
+  doneWorktreeKept,
+  finishedTasks,
   PRUNE_FROM_BYTES,
   pastKeeping,
   pruneOf,
@@ -151,6 +153,36 @@ describe('which conversations are archived', () => {
   it('not a task made again after it was removed', () => {
     const events = [event('task_removed', 'shop/again', 0), event('task_created', 'shop/again', 1)]
     expect(transcriptsToSettle(events, START + 90 * DAY, KEEP, ['shop'])).toEqual([])
+  })
+})
+
+describe('which finished tasks’ worktrees go', () => {
+  it('a task whose latest word is task_done, not one started, made or removed again since', () => {
+    const events = [
+      event('task_done', 'shop/done', 1),
+      event('task_done', 'shop/again', 1),
+      event('run_started', 'shop/again', 2),
+      event('task_done', 'shop/removed', 1),
+      event('task_removed', 'shop/removed', 2),
+      event('run_started', 'shop/working', 1),
+      event('task_removed', 'shop/remade', 1),
+      event('task_done', 'shop/remade', 2),
+    ]
+    expect([...finishedTasks(events)].sort()).toEqual(['shop/done', 'shop/remade'])
+  })
+
+  it('only with nothing in it that is not in the base, and says why one is kept', () => {
+    const look = { branch: 'tade/fix', dirty: 0, merged: true, base: 'main' }
+    expect(doneWorktreeKept(look)).toBeNull()
+    expect(doneWorktreeKept({ ...look, merged: false })).toBe('tade/fix is not merged into main')
+    expect(doneWorktreeKept({ ...look, dirty: 1 })).toBe('it has 1 change not committed')
+    expect(doneWorktreeKept({ ...look, dirty: 3, merged: false })).toBe(
+      'it has 3 changes not committed',
+    )
+    expect(doneWorktreeKept({ ...look, branch: null })).toBe('it is not on a branch')
+    expect(doneWorktreeKept(null, 'git status timed out')).toBe(
+      'git could not look at it: git status timed out',
+    )
   })
 })
 

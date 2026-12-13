@@ -76,9 +76,11 @@ export const EventType = z.enum([
    * One pass of the disk sweep (`@tade/workbench`'s `sweep.ts`) took something
    * away: per kind (`scratch`, `documents`, `transcripts`, `batch`, `saved`,
    * `worktrees`) how many and how many bytes, with the paths; `patches`, where
-   * unfinished work it found was saved first; and `trouble`, what it could not
-   * look at or left, in words. A pass that took nothing and
-   * met no trouble writes nothing, or the journal would grow to say it is not.
+   * unfinished work it found was saved first; `trouble`, what it could not
+   * look at or left, in words; and `kept`, each finished task whose worktree it
+   * kept and why (`{ task, because }`). A pass that took nothing, met no
+   * trouble and kept what the last line said it kept writes nothing, or the
+   * journal would grow to say it is not.
    */
   'disk_swept',
   /**

@@ -8,8 +8,11 @@ import {
   DOCUMENT_EVENTS,
   documentFoldersToPrune,
   documentsIn,
+  doneWorktreeKept,
   type EventFilter,
   type EventInput,
+  expandHome,
+  finishedTasks,
   pastKeeping,
   projectDir,
   pruneOf,
@@ -24,12 +27,13 @@ import {
   transcriptsToSettle,
 } from '@tade/core'
 import { ifMissing, type ScratchSession, type WorkerAdapter } from '@tade/harnesses-core'
-import { git } from '@tade/status'
+import { git, probeGit, resolveBase } from '@tade/status'
 import type { LaneRecord } from './registry.ts'
 import { taskGone } from './run-files.ts'
 import { mountsIn, remove, sizeOf } from './scratch.ts'
 import { heldAmong } from './scratch-holders.ts'
 import { saveUnfinished } from './scratch-save.ts'
+import { markSwept, readTaskFile } from './tasks.ts'
 
 // The disk sweep: what agents that are done leave on the disk, taken away by
 // rule, on every open and every few hours while a window is open.
@@ -59,10 +63,19 @@ import { saveUnfinished } from './scratch-save.ts'
 // - **Worktrees of removed tasks** left in `<home>/worktrees`, untouched for
 //   `disk.keep_days`: what is unfinished saved first, the branch kept. One of
 //   a project that is closed is left alone: closing is not forgetting.
+// - **Worktrees of finished tasks**, in a project that works in worktrees,
+//   untouched for as long: only once the journal says the task is done and
+//   it has not been started again, no agent of it is open, and git says it is
+//   on a branch merged into the base with nothing uncommitted
+//   (`doneWorktreeKept`) — so nothing is in it that is not in the base. The
+//   branch and the task file stay, the file marked (`TaskFile.swept`), and
+//   starting its agent again puts the worktree back (`worktreeBack`). One
+//   kept is said, with why (`kept`), whenever what is kept changes.
 //
-// Every pass that took something, or met something it could not look at,
-// writes one `disk_swept` line saying what and how much. Nothing here throws:
-// what went wrong is in `trouble`, and that line.
+// Every pass that took something, met something it could not look at, or
+// kept a finished task's worktree for a different reason than the last pass
+// said, writes one `disk_swept` line saying what and how much. Nothing here
+// throws: what went wrong is in `trouble`, and that line.
 
 /** The most paths a `disk_swept` line names of one kind; the counts are always whole. */
 const MOST_NAMED = 40
@@ -101,6 +114,8 @@ export interface Swept {
   trouble: string[]
   /** Where unfinished work it found was saved as patches. */
   patches: string[]
+  /** The finished tasks whose worktree it kept, and why. */
+  kept: { task: string; because: string }[]
 }
 
 /** One pass at a time, stopped when the workbench closes. */
@@ -145,7 +160,7 @@ export async function sweepDisk(
     ['transcripts', () => (events ? pass.transcripts(events) : undefined)],
     ['batch', () => pass.batches()],
     ['saved', () => pass.savedPatches()],
-    ['worktrees', () => pass.worktrees()],
+    ['worktrees', () => pass.worktrees(events)],
   ] as const) {
     if (ask.signal.aborted) {
       pass.trouble.push('Tade closed before the sweep was done')
@@ -169,6 +184,7 @@ class Pass {
     worktrees: none(),
   }
   private readonly patches: string[] = []
+  private readonly kept: { task: string; because: string }[] = []
   private readonly deps: SweepDeps
   private readonly ask: { apply: boolean; signal: AbortSignal }
   private readonly now: number
@@ -428,11 +444,13 @@ class Pass {
 
   // --- worktrees
 
-  async worktrees(): Promise<void> {
+  async worktrees(events: readonly TadeEvent[] | undefined): Promise<void> {
     const config = this.deps.config()
     const keep = config.disk.keep_days * DAY
     const root = join(this.deps.home, 'worktrees')
     const lanes = this.deps.lanes().filter((lane) => lane.alive || lane.lost)
+    // A journal that could not be read finishes nothing.
+    const finished = events ? finishedTasks(events) : new Set<string>()
     // The longest name first: `tade-web` before `tade` for `tade-web-fix`.
     const projects = Object.keys(config.projects).sort((a, b) => b.length - a.length)
     for (const name of await readdir(root).catch(ifMissing([]))) {
@@ -445,19 +463,21 @@ class Pass {
       const gone = await taskGone(this.deps.home, task).catch((err: unknown) =>
         this.troubled(`whether ${task} is still there could not be told`, err),
       )
-      if (gone !== true) continue
-      if (
-        lanes.some(
-          (lane) => lane.task === task || within(path, lane.spec.cwd) || path === lane.spec.cwd,
-        )
-      ) {
+      if (gone === undefined) continue
+      if (!gone && !finished.has(task)) continue
+      const open = lanes.some(
+        (lane) => lane.task === task || within(path, lane.spec.cwd) || path === lane.spec.cwd,
+      )
+      const checkout = config.projects[project] ? expandHome(config.projects[project].root) : null
+      if (!gone) {
+        await this.doneWorktree({ project, task, path, checkout, open, keep })
         continue
       }
+      if (open) continue
       const touched = await newestOf([path, join(path, '.git'), await gitIndexOf(path)])
       if (touched === null || this.now - touched < keep) continue
       const bytes = await sizeOf(path, this.ask.signal)
       if (this.ask.apply) {
-        const checkout = config.projects[project]?.root ?? null
         const work = await saveUnfinished({
           folder: path,
           to: savedDir(this.deps.home, task),
@@ -471,6 +491,76 @@ class Pass {
     }
   }
 
+  /**
+   * A finished task's worktree: taken only where there is nothing in it that
+   * is not in the base, its branch and task file kept; otherwise kept, and why.
+   */
+  private async doneWorktree(at: {
+    project: string
+    task: string
+    path: string
+    checkout: string | null
+    open: boolean
+    keep: number
+  }): Promise<void> {
+    const { project, task, path, checkout } = at
+    const file = await readTaskFile(this.deps.home, task)
+    if (!file || file.swept || checkout === null) return
+    // Only where the task works in a worktree of its own, as `worktreesAgain`
+    // reads it: a file that says nothing is one made in a worktree.
+    if (file.workspace === 'checkout') return
+    if (at.open) {
+      this.kept.push({ task, because: 'its agent is open' })
+      return
+    }
+    // Quiet for the keep first: one finished a minute ago may well be opened again.
+    const touched = await newestOf([path, join(path, '.git'), await gitIndexOf(path)])
+    if (touched === null || this.now - touched < at.keep) return
+    const base = await resolveBase(checkout)
+    if (base === null) {
+      this.kept.push({ task, because: `${project} has no base branch to compare it with` })
+      return
+    }
+    const looked = await probeGit(path, {
+      baseRef: base.ref,
+      taskBase: file.base,
+      task,
+      pr: false,
+    })
+    const snapshot = looked.snapshot
+    const because = doneWorktreeKept(
+      snapshot
+        ? {
+            branch: snapshot.branch,
+            dirty: snapshot.dirty.length,
+            // Nothing ahead of the base is contained in it; squashed in is merged too.
+            merged: snapshot.ahead === 0 || snapshot.mergedIntoBase,
+            base: base.ref,
+          }
+        : null,
+      looked.unread,
+    )
+    const branch = snapshot?.branch
+    if (because !== null || !branch) {
+      this.kept.push({ task, because: because ?? 'it is not on a branch' })
+      return
+    }
+    const bytes = await sizeOf(path, this.ask.signal)
+    if (this.ask.apply) {
+      // Never forced: anything git would call a change since the look keeps it.
+      const removed = await git(checkout, ['worktree', 'remove', path], GIT_MS)
+      if (!removed.ok) {
+        this.kept.push({
+          task,
+          because: `git would not remove it: ${removed.stderr.trim().split('\n')[0] ?? ''}`,
+        })
+        return
+      }
+      await markSwept(this.deps.home, task, { branch, worktree: path, at: new Date(this.now) })
+    }
+    this.took('worktrees', path, bytes)
+  }
+
   /** Away through git where it is one of the checkout's, so git forgets it too; the branch stays. */
   private async removeWorktree(path: string, checkout: string | null): Promise<void> {
     if (checkout) {
@@ -481,16 +571,38 @@ class Pass {
     if (checkout) await git(checkout, ['worktree', 'prune'], GIT_MS)
   }
 
+  /**
+   * Whether what is kept differs from what the last line said was: a finished
+   * task kept for the same reason is said once, not every few hours.
+   */
+  private async keptAnew(kept: readonly { task: string; because: string }[]): Promise<boolean> {
+    // Not read is said again, with why: one line too many, never one too few.
+    const lines = await this.deps.log
+      .read({ types: ['disk_swept'] })
+      .catch((err: unknown) => this.troubled('what the last sweep kept could not be read', err))
+    if (lines === undefined) return true
+    const said = lines.at(-1)?.detail.kept
+    return JSON.stringify(Array.isArray(said) ? said : []) !== JSON.stringify(kept)
+  }
+
   async finish(): Promise<Swept> {
+    const kept = this.kept.slice(0, MOST_NAMED)
+    // Asked first, so trouble reading the journal is in the line it writes.
+    const keptAnew = this.ask.apply && (await this.keptAnew(kept))
     const swept: Swept = {
       done: this.ask.apply,
       tallies: this.tallies,
       trouble: this.trouble.slice(0, MOST_TROUBLE),
       patches: this.patches,
+      kept,
     }
     const anything = Object.values(this.tallies).some((one) => one.count > 0)
-    if (this.ask.apply && (anything || this.trouble.length > 0)) {
-      const detail: Record<string, unknown> = { trouble: swept.trouble, patches: swept.patches }
+    if (this.ask.apply && (anything || this.trouble.length > 0 || keptAnew)) {
+      const detail: Record<string, unknown> = {
+        trouble: swept.trouble,
+        patches: swept.patches,
+        ...(kept.length > 0 ? { kept } : {}),
+      }
       for (const [kind, one] of Object.entries(this.tallies)) {
         if (one.count > 0) detail[kind] = one
       }

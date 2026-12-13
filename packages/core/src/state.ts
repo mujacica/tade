@@ -32,6 +32,12 @@ export interface ProbeBundle {
    * mends it, however busy its lane looks, so it is blocked.
    */
   refused?: string
+  /**
+   * The disk sweep took its worktree once it was done and merged, its branch
+   * kept (`TaskFile.swept`): no worktree is then what finished looks like,
+   * never one gone missing.
+   */
+  swept?: boolean
 }
 
 export interface Derived {
@@ -72,6 +78,9 @@ function mostRecent(agents: AgentSignal[]): AgentSignal | undefined {
  */
 export const IDLE_REASON = 'agent idle, waiting for input'
 
+/** A task whose worktree the disk sweep took, done and merged, its branch kept. */
+export const SWEPT_REASON = 'merged; worktree cleaned up'
+
 const d = (state: TaskState, reason: string, stalled = false): Derived => ({
   state,
   reason,
@@ -100,6 +109,7 @@ export function deriveState(b: ProbeBundle): Derived {
   // Terminal states first: nothing below can override a merge.
   if (git?.pr?.state === 'merged') return d('merged', 'review merged')
   if (git?.mergedIntoBase) return d('merged', `branch merged into ${git.baseRef ?? 'base'}`)
+  if (git === null && b.swept) return d('merged', SWEPT_REASON)
 
   if (b.parked) return d('parked', 'parked by you')
   if (b.refused) return d('blocked', b.refused)

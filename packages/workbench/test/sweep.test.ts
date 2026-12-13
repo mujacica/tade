@@ -27,6 +27,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
 import type { LaneRecord } from '../src/registry.ts'
 import { DiskSweeper, type SweepDeps, sweepDisk } from '../src/sweep.ts'
+import { createTask, readTaskFile, worktreeBack, worktreesAgain } from '../src/tasks.ts'
 
 // The disk sweep, on real folders: Claude Code's session folders laid out as
 // Claude Code lays them out, a real clone with work in it, a real worktree, a
@@ -337,6 +338,123 @@ describe('batch trees, saved patches and worktrees', () => {
     expect(readdirSync(savedDir(w.home, 'shop/fix')).some((one) => one.endsWith('.patch'))).toBe(
       true,
     )
+  })
+})
+
+describe('the worktrees of finished tasks', () => {
+  /** A task of `shop` in a worktree of its own, with a commit of its own, finished long ago. */
+  async function finished(w: ReturnType<typeof world>, slug: string) {
+    const task = await createTask({
+      home: w.home,
+      project: 'shop',
+      root: w.repo.root,
+      slug,
+      intent: `finish ${slug}`,
+      worktreeRoot: join(w.home, 'worktrees'),
+    })
+    w.repo.commit(`the ${slug} work`, { [`${slug}.ts`]: 'done\n' }, task.worktree)
+    w.said('run_started', task.id, 40)
+    w.said('task_done', task.id, 39)
+    return task
+  }
+  const old = (w: ReturnType<typeof world>, ...paths: string[]) => {
+    for (const one of [...paths, join(w.repo.root, '.git', 'worktrees')]) aged(one, 40)
+  }
+
+  it('takes one merged into the base with nothing uncommitted, keeping its branch and file, and is never made again', async () => {
+    const w = world()
+    const task = await finished(w, 'fix')
+    runGit(w.repo.root, 'merge', '-q', '--ff-only', 'tade/fix')
+    old(w, task.worktree)
+    const done = await w.sweep()
+    expect(done.trouble).toEqual([])
+    expect(done.tallies.worktrees.paths).toEqual([task.worktree])
+    expect(existsSync(task.worktree)).toBe(false)
+    expect(runGit(w.repo.root, 'worktree', 'list')).not.toContain('shop-fix')
+    expect(runGit(w.repo.root, 'branch', '--list', 'tade/fix')).toContain('tade/fix')
+    const file = await readTaskFile(w.home, task.id)
+    expect(file?.swept).toMatchObject({ branch: 'tade/fix', worktree: task.worktree })
+    expect(w.swept().at(-1)?.detail.worktrees).toMatchObject({ count: 1 })
+    // A restored home has the branch only on its remote: it is not made again all the same.
+    runGit(w.repo.root, 'branch', '-D', 'tade/fix')
+    expect(
+      await worktreesAgain({
+        home: w.home,
+        config: ConfigSchema.parse({ projects: { shop: { root: w.repo.root } } }),
+        log: w.deps.log as never,
+      }),
+    ).toEqual([])
+    expect(existsSync(task.worktree)).toBe(false)
+  })
+
+  it('puts it back from its branch when its agent is started again', async () => {
+    const w = world()
+    const task = await finished(w, 'again')
+    runGit(w.repo.root, 'merge', '-q', '--ff-only', 'tade/again')
+    old(w, task.worktree)
+    await w.sweep()
+    expect(existsSync(task.worktree)).toBe(false)
+    const config = ConfigSchema.parse({ projects: { shop: { root: w.repo.root } } })
+    expect(await worktreeBack(w.home, config, task.id, task.worktree)).toBe(true)
+    expect(runGit(task.worktree, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('tade/again')
+    expect(existsSync(join(task.worktree, 'again.ts'))).toBe(true)
+    expect((await readTaskFile(w.home, task.id))?.swept).toBeUndefined()
+    // Nothing to put back the second time, or for a task the sweep never took.
+    expect(await worktreeBack(w.home, config, task.id, task.worktree)).toBe(false)
+  })
+
+  it('keeps one unmerged, one with changes, one with its agent open or started again, and one finished lately; says why once', async () => {
+    const lanes = [{ task: 'shop/open', alive: true, lost: false, spec: { cwd: '/elsewhere' } }]
+    const w = world({ lanes: lanes as Partial<LaneRecord>[] })
+    const unmerged = await finished(w, 'unmerged')
+    const dirty = await finished(w, 'dirty')
+    runGit(w.repo.root, 'merge', '-q', '--ff-only', 'tade/dirty')
+    writeFileSync(join(dirty.worktree, 'notes.txt'), 'not committed\n')
+    const open = await finished(w, 'open')
+    const restarted = await finished(w, 'restarted')
+    w.said('run_started', restarted.id, 1)
+    const lately = await finished(w, 'lately')
+    old(w, unmerged.worktree, dirty.worktree, open.worktree, restarted.worktree)
+    const done = await w.sweep()
+    expect(done.tallies.worktrees.count).toBe(0)
+    for (const one of [unmerged, dirty, open, restarted, lately]) {
+      expect(existsSync(one.worktree)).toBe(true)
+    }
+    expect(done.kept).toEqual([
+      { task: 'shop/dirty', because: 'it has 1 change not committed' },
+      { task: 'shop/open', because: 'its agent is open' },
+      { task: 'shop/unmerged', because: 'tade/unmerged is not merged into main' },
+    ])
+    expect(w.swept().at(-1)?.detail.kept).toEqual(done.kept)
+    // The same reasons again are not said again.
+    const lines = w.swept().length
+    await w.sweep()
+    expect(w.swept().length).toBe(lines)
+  })
+
+  it('leaves a finished task that works in the checkout, and one of a closed project', async () => {
+    const w = world()
+    const task = await createTask({
+      home: w.home,
+      project: 'shop',
+      root: w.repo.root,
+      slug: 'shared',
+      intent: 'work beside the others',
+      worktreeRoot: join(w.home, 'worktrees'),
+      workspace: 'checkout',
+    })
+    w.said('task_done', task.id, 39)
+    // A folder in the worktrees named like the task, which is not its to lose.
+    const folder = join(w.home, 'worktrees', 'shop-shared')
+    mkdirSync(folder, { recursive: true })
+    aged(folder, 40)
+    const closed = join(w.home, 'worktrees', 'gone-fix')
+    mkdirSync(closed, { recursive: true })
+    aged(closed, 40)
+    const done = await w.sweep()
+    expect(existsSync(folder)).toBe(true)
+    expect(existsSync(closed)).toBe(true)
+    expect(done.kept).toEqual([])
   })
 })
 

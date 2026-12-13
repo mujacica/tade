@@ -55,6 +55,7 @@ interface Case {
   stalled?: boolean
   unread?: string
   refused?: string
+  swept?: boolean
 }
 
 const REFUSED = 'model calls refused: the anthropic route has no key on this node'
@@ -128,6 +129,27 @@ const cases: Case[] = [
     want: 'parked',
   },
   { name: 'worktree missing', git: null, want: 'failed', reason: /worktree missing/ },
+  // --- a finished task's worktree the disk sweep took, its branch merged and kept
+  {
+    name: 'a worktree the sweep took is merged, not missing',
+    git: null,
+    swept: true,
+    want: 'merged',
+    reason: /worktree cleaned up/,
+  },
+  {
+    name: 'merged beats parked for a swept one too',
+    git: null,
+    swept: true,
+    parked: true,
+    want: 'merged',
+  },
+  {
+    name: 'a swept mark says nothing once git can look again',
+    git: git({ dirty: files(1) }),
+    swept: true,
+    want: 'working',
+  },
   {
     name: 'worktree deleted under a live run',
     git: null,
@@ -484,6 +506,7 @@ describe('deriveState', () => {
       tests: c.tests ?? 'unknown',
       ...(c.unread !== undefined ? { unread: c.unread } : {}),
       ...(c.refused !== undefined ? { refused: c.refused } : {}),
+      ...(c.swept !== undefined ? { swept: c.swept } : {}),
     }
     const got = deriveState(bundle)
     expect(got.state).toBe(c.want)

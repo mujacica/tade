@@ -162,6 +162,58 @@ export function transcriptsToSettle(
   return out.sort((a, b) => a.at - b.at).map(({ task, because }) => ({ task, because }))
 }
 
+/**
+ * The tasks the journal says are finished now: whose latest word is a
+ * `task_done` — not started again since, not made again, not removed (a
+ * removed task's worktree is the other rule's).
+ */
+export function finishedTasks(events: readonly TadeEvent[]): Set<string> {
+  const last = new Map<string, TadeEvent>()
+  for (const event of events) {
+    if (!event.task) continue
+    if (
+      event.type === 'task_done' ||
+      event.type === 'run_started' ||
+      event.type === 'task_created' ||
+      event.type === 'task_removed'
+    ) {
+      last.set(event.task, event)
+    }
+  }
+  return new Set([...last].flatMap(([task, event]) => (event.type === 'task_done' ? [task] : [])))
+}
+
+/** What git said of a finished task's worktree, as far as taking it goes. */
+export interface DoneWorktreeLook {
+  /** The branch it is on; null where HEAD is not on one. */
+  branch: string | null
+  /** Paths changed and not committed, untracked ones included. */
+  dirty: number
+  /** Everything on its branch is in the base: nothing ahead of it, or squashed in (`mergedIntoBase`). */
+  merged: boolean
+  /** The base it was compared with. */
+  base: string
+}
+
+/**
+ * Why a finished task's worktree is kept, or null where it may go. **Only a
+ * worktree with nothing in it that is not already in the base**: on a branch,
+ * which is kept; nothing uncommitted, untracked included; and every commit's
+ * work in the base, so nothing is unpushed that the base does not hold. A
+ * look git could not make (`null`) keeps it. Whether the task is finished, in
+ * a worktree of its own, with no agent open and quiet for the keep, is asked
+ * before git is.
+ */
+export function doneWorktreeKept(look: DoneWorktreeLook | null, unread?: string): string | null {
+  if (look === null) return `git could not look at it${unread ? `: ${unread}` : ''}`
+  if (look.dirty > 0) {
+    return `it has ${look.dirty} change${look.dirty === 1 ? '' : 's'} not committed`
+  }
+  if (look.branch === null) return 'it is not on a branch'
+  if (!look.merged) return `${look.branch} is not merged into ${look.base}`
+  return null
+}
+
 /** One entry of a folder that keeps a bounded number of things: its path, and when it last changed. */
 export interface KeptEntry {
   path: string
@@ -243,7 +295,7 @@ export const SWEPT_KINDS = {
   transcripts: 'conversations of removed tasks',
   batch: 'batch trees',
   saved: 'saved patches',
-  worktrees: 'worktrees of removed tasks',
+  worktrees: 'worktrees of removed or finished tasks',
 } as const
 
 export type SweptKind = keyof typeof SWEPT_KINDS

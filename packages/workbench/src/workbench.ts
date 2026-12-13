@@ -179,6 +179,7 @@ import {
   type TaskWorktree,
   taskContextPath,
   taskFilePath,
+  worktreeBack,
   worktreesAgain,
 } from './tasks.ts'
 import {
@@ -1961,6 +1962,8 @@ export class Workbench {
       throw new Error(
         `${req.task} is operate work — status, steering, approving, scheduling, settings — which Tade does itself and no agent starts for; make a change task for code`,
       )
+    // A finished task whose worktree the disk sweep took opens again in it, put back from its branch.
+    await worktreeBack(this.home, this.config, req.task, req.cwd)
     if (this.boxed) return this.launchBoxed(this.boxed, req, over)
     const lane = `${req.task}/agent` as LaneId
     if (this.registry.get(lane)?.alive) {

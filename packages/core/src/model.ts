@@ -197,6 +197,16 @@ export const TaskFile = z.object({
   start: StartCondition.optional(),
   /** What its worktree runs before its first agent starts, as read when it was made. */
   setup: Setup.optional(),
+  /**
+   * The disk sweep took its worktree, the task being done, its branch merged
+   * into the base and its tree clean (`doneWorktreeKept`): the branch it was
+   * on, kept, and where it was. So status lists it as merged rather than as a
+   * worktree gone missing, `worktreesAgain` leaves it be, and starting its
+   * agent again puts it back from that branch (`worktreeBack`).
+   */
+  swept: z
+    .object({ at: z.coerce.date(), branch: z.string().min(1), worktree: z.string().min(1) })
+    .optional(),
 })
 export type TaskFile = z.infer<typeof TaskFile>
 

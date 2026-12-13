@@ -645,7 +645,8 @@ export async function worktreesAgain(tade: {
     )
     for (const folder of folders.sort()) {
       const file = await readTaskFile(tade.home, `${project}/${folder}`)
-      if (!file || file.workspace === 'checkout') continue
+      // One the disk sweep took once it was done and merged is not to make again.
+      if (!file || file.workspace === 'checkout' || file.swept) continue
       const id = file.id ?? `${project}/${folder}`
       // A restored home is outside input: only a name Tade could have made a
       // worktree for, and only a branch of Tade's own, is made again.
@@ -672,6 +673,50 @@ export async function worktreesAgain(tade: {
     }
   }
   return made
+}
+
+/** Write down that the disk sweep took a finished task's worktree (`TaskFile.swept`). */
+export async function markSwept(
+  home: string,
+  id: string,
+  swept: { branch: string; worktree: string; at: Date },
+): Promise<void> {
+  await updateTaskFile(taskFilePath(home, id), (file) => {
+    file.swept = { at: swept.at.toISOString(), branch: swept.branch, worktree: swept.worktree }
+  })
+}
+
+/**
+ * Put back the worktree the disk sweep took from a finished task, from the
+ * branch it kept, when its agent is started again in it: so a task that is
+ * done can always be opened again. False where there was nothing to put back.
+ */
+export async function worktreeBack(
+  home: string,
+  config: Config,
+  id: string,
+  cwd: string,
+): Promise<boolean> {
+  const file = await readTaskFile(home, id)
+  if (!file?.swept || resolve(file.swept.worktree) !== resolve(cwd) || existsSync(cwd)) {
+    return false
+  }
+  const configured = config.projects[file.project]
+  if (!configured)
+    throw new Error(`${id}'s worktree cannot be put back: ${file.project} is not open`)
+  const root = expandHome(configured.root)
+  await mkdir(join(cwd, '..'), { recursive: true })
+  const added = await git(root, ['worktree', 'add', cwd, file.swept.branch], 30_000)
+  if (!added.ok) {
+    throw new Error(
+      `${id}'s worktree could not be put back from ${file.swept.branch}: ${firstLine(added.stderr)}`,
+    )
+  }
+  await prepareWorktree({ root, worktree: cwd, configured: configured.prepare })
+  await updateTaskFile(taskFilePath(home, id), (task) => {
+    delete task.swept
+  })
+  return true
 }
 
 /**

@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { type Config, ConfigSchema, type Queued, queueStateOf } from '@tade/core'
@@ -305,6 +305,29 @@ describe('collectStatus', () => {
       const ws = await collectStatus(opts({ config: config({ app: r.root }), tadeHome: r.home }))
       expect(task(ws, 'app/deleted')).toMatchObject({ state: 'failed', reason: 'worktree missing' })
       expect(ws.warnings.some((w) => w.includes('worktree directory is missing'))).toBe(true)
+    })
+
+    it('a finished task whose worktree the disk sweep took is merged, with nothing to warn about', async () => {
+      const r = mkrepo()
+      const wt = r.addTask('swept', { project: 'app' })
+      r.commit('the work', undefined, wt)
+      r.git('merge', '-q', '--ff-only', 'tade/swept')
+      r.git('worktree', 'remove', wt)
+      const file = join(r.home, 'projects', 'app', 'tasks', 'swept', 'task.yaml')
+      writeFileSync(
+        file,
+        `${readFileSync(file, 'utf8')}swept:\n  at: 2026-12-13T10:00:00Z\n  branch: tade/swept\n  worktree: ${wt}\n`,
+      )
+      const ws = await collectStatus(opts({ config: config({ app: r.root }), tadeHome: r.home }))
+      expect(ws.warnings).toEqual([])
+      expect(task(ws, 'app/swept')).toMatchObject({
+        state: 'merged',
+        reason: 'merged; worktree cleaned up',
+        branch: 'tade/swept',
+        worktree: wt,
+        workspace: 'worktree',
+        git: null,
+      })
     })
 
     it('task.yaml with the wrong shape', async () => {

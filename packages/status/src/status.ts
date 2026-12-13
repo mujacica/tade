@@ -218,6 +218,7 @@ async function collect(opts: StatusOptions, warnings: string[]): Promise<Workspa
       tasks.push(await buildTask(ref, one, looks[i]!, opts, liveness, sessions, claimed, warnings))
     }
     tasks.push(...(await sharedTasks(ref, opts, liveness, warnings, { files, used })))
+    tasks.push(...(await sweptTasks(ref, opts, liveness, warnings, { files, used })))
     for (const [folder, file] of files) {
       if (used.has(folder) || file?.workspace === 'checkout') continue
       // A task whose worktree somebody took away by hand: its folder is all
@@ -544,6 +545,63 @@ async function sharedTasks(
       created: tf.created.toISOString(),
       ...derived,
       git: g.snapshot,
+      agents: agents.sort((a, b) => cmp(a.sessionId, b.sessionId)),
+      lanes: (await liveness.records?.(id)) ?? [],
+    })
+  }
+  return out
+}
+
+/**
+ * The finished tasks whose worktree the disk sweep took, their branch merged
+ * and kept (`TaskFile.swept`): still tasks, merged, with nothing to look at in
+ * git — never a worktree gone missing. One whose worktree is there again is
+ * the worktree's, and was claimed by it already.
+ */
+async function sweptTasks(
+  ref: ProjectRef,
+  opts: StatusOptions,
+  liveness: LivenessProbe,
+  warnings: string[],
+  own: { files: Map<string, TaskFile | null>; used: Set<string> },
+): Promise<Task[]> {
+  const out: Task[] = []
+  for (const [folder, tf] of own.files) {
+    if (own.used.has(folder) || !tf?.swept || tf.workspace === 'checkout') continue
+    const id = tf.id?.startsWith(`${ref.name}/`) ? tf.id : `${ref.name}/${folder}`
+    if (!TaskId.safeParse(id).success || taskFolder(id) !== folder) {
+      warnings.push(`${ref.name}: tasks/${folder} does not name a task`)
+      continue
+    }
+    own.used.add(folder)
+    const agents = await liveness.lanes(id)
+    const derived = deriveState({
+      now: opts.now,
+      parked: tf.parked,
+      git: null,
+      swept: true,
+      agents,
+      tests: 'unknown',
+    })
+    out.push({
+      id,
+      project: ref.name,
+      intent_spoken: tf.intent_spoken,
+      branch: tf.swept.branch,
+      ...(tf.title ? { title: tf.title } : {}),
+      ...(tf.links.length > 0 ? { links: tf.links } : {}),
+      ...(tf.by ? { by: tf.by } : {}),
+      ...(tf.parked ? { parked: true } : {}),
+      ...(tf.done ? { done: tf.done } : {}),
+      ...(tf.produces ? { produces: tf.produces } : {}),
+      ...(tf.effort ? { effort: tf.effort } : {}),
+      ...(tf.race ? { race: tf.race } : {}),
+      ...(tf.harness ? { harness: tf.harness } : {}),
+      workspace: 'worktree',
+      worktree: tf.swept.worktree,
+      created: tf.created.toISOString(),
+      ...derived,
+      git: null,
       agents: agents.sort((a, b) => cmp(a.sessionId, b.sessionId)),
       lanes: (await liveness.records?.(id)) ?? [],
     })

@@ -123,7 +123,12 @@ in step.
   closed projects, gzipped in place or deleted (`disk.transcripts`), **never `CONVERSATION_NAME` or a
   chat**; batch trees of closed projects or idle `disk.keep_days`; saved patches past that or past
   `disk.keep_saved`, never one under a day; `<home>/worktrees` entries of an open project whose task
-  file is gone, saved then `git worktree remove`d, the branch kept. Below `disk.warn_below_gb` or
+  file is gone, saved then `git worktree remove`d, the branch kept; and a **finished** task's
+  (`finishedTasks`: `task_done` its latest word), not in the checkout, no lane open, quiet the keep,
+  only on a branch with nothing ahead of the base or squashed in and nothing uncommitted
+  (`doneWorktreeKept`), removed unforced, its branch and file kept and marked `swept` — status
+  lists it `merged`, `worktreesAgain` skips it, `launchAgent` puts it back (`worktreeBack`). Why
+  one was kept goes in the line as `kept`, said again only when it changes. Below `disk.warn_below_gb` or
   `_percent` free the window tells the orchestrator once (`disk_low`, `diskLowSays`): the biggest
   folders, Tade's against a person's, and what a dry run could take. The suite points
   `CLAUDE_CODE_TMPDIR` at its own root (`test/own-tmp.ts`), so a test's sweep never sees yours.
