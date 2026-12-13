@@ -82,6 +82,7 @@ const DESK_MODULES = new Set([
   'for-you-view.js',
   'people-view.js',
   'settings-view.js',
+  'shown-view.js',
   'setup-flow.js',
   'setup-view.js',
 ])
@@ -685,7 +686,7 @@ export class Desk {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'no-store',
         'content-security-policy':
-          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; media-src blob:; frame-ancestors 'none'; base-uri 'none'",
         'x-content-type-options': 'nosniff',
         'referrer-policy': 'no-referrer',
       })

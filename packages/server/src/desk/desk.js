@@ -21,6 +21,7 @@ import { answerOf, creationIn, refusedBy, requestIn, textOf } from '/desk/passke
 import { joinPage, peoplePage, youPage } from '/desk/people-view.js'
 import { settingsScreen } from '/desk/settings-view.js'
 import { setupScreens } from '/desk/setup-view.js'
+import { shownCard } from '/desk/shown-view.js'
 
 const main = document.getElementById('main')
 const stateChip = document.getElementById('state')
@@ -521,11 +522,32 @@ async function deskPage(start = 'talk', task = null, returned = null) {
       form.requestSubmit()
     }
   })
+  // The desk's own HTTP routes, with a session minted for each ask.
+  const authed = {
+    get: async (path) => {
+      const token = await sessionOf(me)
+      const got = token
+        ? await fetch(path, { headers: { authorization: `Bearer ${token}` } })
+        : null
+      return got?.ok ? got.json() : null
+    },
+    post: async (path, body) => post(path, body, await sessionOf(me)),
+    /** A file fetched with the session, as a `blob:` address this page can play; null where it was not. */
+    blob: async (path) => {
+      const token = await sessionOf(me)
+      const got = token
+        ? await fetch(path, { headers: { authorization: `Bearer ${token}` } })
+        : null
+      return got?.ok ? URL.createObjectURL(await got.blob()) : null
+    },
+  }
+  // What an agent's box showed — its previews and recordings — under its conversation (`shown-view.js`).
+  const shownAt = h('div')
   const talk = h(
     'div',
     { class: 'desk' },
     h('div', { class: 'card' }, list),
-    h('div', { class: 'card' }, title, messages, form, said),
+    h('div', {}, h('div', { class: 'card' }, title, messages, form, said), shownAt),
   )
   const taskTable = h('tbody')
   const taskTableAt = h(
@@ -704,6 +726,11 @@ async function deskPage(start = 'talk', task = null, returned = null) {
   function choose(conversation) {
     open = conversation
     openSub?.close()
+    shownAt.replaceChildren(
+      ...(conversation.startsWith('agent:')
+        ? [shownCard({ h, authed, task: conversation.slice('agent:'.length) }).card]
+        : []),
+    )
     messages.replaceChildren()
     title.textContent = titleOf(conversation, user)
     drawList()

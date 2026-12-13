@@ -1128,6 +1128,19 @@ first.** What breaks quietly:
   `KEPT_BUILDS` are kept and older ones `forget-environment`ed. A start names the ready one for its
   base (`readyFor`); a node that made a plain box anyway is recorded (`from: 'plain'`). A project is
   set up only when its environment is `ready` (the wizard's `projects`).
+- **A box's dev server is previewed at its own origin, never the desk's** (`server/src/previews.ts`,
+  design §14.3 #9): `https://<id>.<boxes.previews>/`, a host `LinkServer` hands to `aside` before
+  any route or upgrade, so nothing of the desk's or the protocol's is served there. Entered from the
+  desk's session (`/v1/previews/enter`) by a one-time code spent at the host for a host-only,
+  `HttpOnly` cookie, taken out of what the box is sent; whether its person may still read the task
+  (`Server.mayRead`, the API's rule) is asked on **every** request. Carried by `reach` — a channel
+  like `attach`, the node running a dialer in the box through `program`, so every provider is
+  reached the same way and the relay's port never — through a kept-alive pool per preview, since
+  each connection is a process in the box. Open is a fold (`previewsOf`) over `preview_opened`,
+  `preview_closed` and `box_stopped`. **A test's recording is linked, never uploaded**
+  (`recordings.ts`): `take` carries the file out in pieces held to the node's hash, into the task's
+  folder; `recording_kept` lists it; the desk plays it from a `blob:` fetched with its session.
+  Both reach agents as `tade_preview` and `tade_record`, lent only where `BoxedAgents` offers them.
 - **The server's API and MCP server are the same verbs over HTTPS** (`packages/server/src/api.ts`,
   design §6.1, §14.2): `POST /api/v1/tasks` is the `add` verb through `ServerActs.act`, its
   `Idempotency-Key` the act's own key (so its receipts make the work once, and the task it made is

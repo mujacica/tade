@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import {
   createServer,
@@ -23,6 +24,8 @@ import { Server } from '../src/server.ts'
 // this machine, as the node's dialer does inside a box.
 
 const TASK = 'pay/ui'
+/** What the box's test recorded: more than one piece of `take`. */
+const VIDEO = Buffer.alloc(70_000, 9)
 let dev: HttpServer
 let devPort: number
 let server: Server
@@ -58,9 +61,20 @@ beforeAll(async () => {
   token = server.linked!.sessionFor(device.id).token
   const session: NodeSession = {
     device: 'd_node',
-    ask: (async (verb: NodeVerb) => {
+    ask: (async (verb: NodeVerb, body: unknown) => {
       if (verb === 'boxes')
         return { boxes: [{ box: boxFor(TASK), task: TASK, state: 'running', lanes: [] }] }
+      if (verb === 'take') {
+        const { path, offset } = body as { path: string; offset: number }
+        if (path !== 'test-results/checkout/video.webm')
+          throw new Error(`${path} could not be read`)
+        return {
+          size: VIDEO.length,
+          sha: createHash('sha256').update(VIDEO).digest('hex'),
+          offset,
+          base64: VIDEO.subarray(offset, offset + 30_000).toString('base64'),
+        }
+      }
       throw new Error(`not asked here: ${verb}`)
     }) as NodeSession['ask'],
     attach: async () => 'not here',
@@ -149,4 +163,39 @@ it('serves a task’s preview at its own host, entered from the desk, and nothin
   await expect
     .poll(async () => (await get(at.host, '/', { cookie })).status, { timeout: 5_000 })
     .toBe(404)
+})
+
+it('keeps what the box’s test recorded and plays it to whoever may read the task', async () => {
+  const kept = await server.recordings.keep({
+    task: TASK,
+    paths: ['test-results/checkout/video.webm'],
+    label: 'checkout',
+  })
+  expect(server.recordingOnDesk(TASK, kept.id)).toBe(
+    `http://127.0.0.1:${server.port}/desk/tasks/pay/ui#recording-${kept.id}`,
+  )
+  const desk = `http://127.0.0.1:${server.port}`
+  const bearer = { authorization: `Bearer ${token}` }
+  const shown = (await (
+    await fetch(`${desk}/v1/shown?task=${TASK}`, { headers: bearer })
+  ).json()) as {
+    recordings: { id: string; files: { name: string; bytes: number }[] }[]
+  }
+  expect(shown.recordings).toEqual([
+    expect.objectContaining({ id: kept.id, files: [{ name: 'video.webm', bytes: VIDEO.length }] }),
+  ])
+  const file = `${desk}/v1/recordings/${kept.id}/video.webm?task=${TASK}`
+  const played = await fetch(file, { headers: bearer })
+  expect(played.headers.get('content-type')).toBe('video/webm')
+  expect(played.headers.get('content-security-policy')).toContain('sandbox')
+  expect(Buffer.from(await played.arrayBuffer())).toEqual(VIDEO)
+  expect((await fetch(file)).status).toBe(401)
+  expect(
+    (await fetch(`${desk}/v1/recordings/${kept.id}/other.webm?task=${TASK}`, { headers: bearer }))
+      .status,
+  ).toBe(404)
+  // Nothing of a task this person may not read: it has nothing shown, and nothing plays.
+  expect(
+    await (await fetch(`${desk}/v1/shown?task=pay/someone-elses`, { headers: bearer })).json(),
+  ).toEqual({ previews: [], recordings: [] })
 })
