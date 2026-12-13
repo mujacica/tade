@@ -157,6 +157,37 @@ describe('a blueprint card on a platform', () => {
     expect(await lines(s, 'blueprint_applied')).toEqual([])
   })
 
+  it('is put to the owner on a platform held after it was proposed, once', async () => {
+    // The server's own surface layer, wired as `tade server` holds Slack: after the proposal.
+    const repo = mkrepo()
+    const s = await Server.open({
+      home: tmp('tade-blueprint-cards-late-'),
+      socket: false,
+      journal: { batch: { events: 64, ms: 1 } },
+    })
+    open.push(s)
+    s.holdProjects(() => ({ shop: { root: repo.root } }))
+    await s.linkIdentity('u_1', 'scripted:P1')
+    const one = await s.environments.propose('shop', 'test: make test\n', {
+      by: 'orchestrator',
+      why: 'before Slack was connected',
+    })
+    await until('the proposal journalled', async () =>
+      (await s.journal.read({ types: ['blueprint_proposed'] })).some(
+        (line) => line.detail.id === one.id,
+      ),
+    )
+    const platform = new ScriptedIntegration()
+    await s.surfaces.add(platform)
+    const receipt = await until('the card', () => platform.told.at(-1))
+    expect(receipt.at.place).toBe('D-P1')
+    expect(platform.messages(receipt.at)[0]?.text).toContain('before Slack was connected')
+    // A press on it works as on any card.
+    platform.press(receipt, platform.messages(receipt.at)[0]!.buttons[1]!.value, 'P1')
+    await until('dismissed', async () => (await lines(s, 'blueprint_dismissed')).length === 1)
+    expect(platform.told).toHaveLength(1)
+  })
+
   it('is not said again by a server that stopped and started', async () => {
     const { s, platform, restart } = await setUp()
     const one = await s.environments.propose('shop', 'test: make test\n', {

@@ -329,6 +329,11 @@ export interface SurfacesOptions {
    */
   blueprints?: {
     proposal(project: string, id: string): Promise<CardProposal | null>
+    /**
+     * Every proposal still waiting, in every project: what a platform held
+     * after it was proposed is put (`add`), as it would have been then.
+     */
+    waiting?(): Promise<CardProposal[]>
     apply(project: string, id: string, was: string, by: string, surface: string): Promise<unknown>
     dismiss(project: string, id: string, by: string): Promise<unknown>
   }
@@ -623,6 +628,7 @@ export class Surfaces {
     this.integrations.set(integration.name, integration)
     this.sayHeld(integration.name)
     this.idleLeftWorking(integration.name)
+    void this.blueprintsWaiting(integration)
     if (integration.capabilities.ingress !== 'socket') return
     const connection = await integration.connect(
       (envelope) => this.hear(envelope),
@@ -1623,14 +1629,7 @@ export class Surfaces {
         return
       }
       if (!one) return
-      const card = blueprintCard(one)
-      for (const integration of tellable) {
-        const to = this.linkedOn(owner, integration.name) as string
-        const at = { integration: integration.name, place: to, thread: cardKey(project, id) }
-        await this.queue(at, `the proposal for ${project}'s environment`, () =>
-          this.say(at, keyOn(integration.name), card, { user: owner, to }),
-        )
-      }
+      for (const integration of tellable) await this.blueprintTold(integration, one)
       return
     }
     const how = event.type === 'blueprint_applied' ? 'applied' : 'dismissed'
@@ -1648,6 +1647,45 @@ export class Surfaces {
         ),
       )
     }
+  }
+
+  /**
+   * A proposal's card said to the owner alone on one platform, under the key
+   * that keeps it said once (`cardKey`): a restart, or the platform held
+   * again, finds it said and says nothing.
+   */
+  private async blueprintTold(integration: Integration, one: CardProposal): Promise<void> {
+    const owner = this.ownerOf()
+    const to = this.linkedOn(owner, integration.name)
+    if (!integration.capabilities.tell || to === null) return
+    const at = { integration: integration.name, place: to, thread: cardKey(one.project, one.id) }
+    await this.queue(at, `the proposal for ${one.project}'s environment`, () =>
+      this.say(at, `${cardKey(one.project, one.id)}:${integration.name}`, blueprintCard(one), {
+        user: owner,
+        to,
+      }),
+    )
+  }
+
+  /**
+   * The proposals still waiting when a platform is held: one made before it
+   * was (Slack connected after an agent proposed) is put to the owner there
+   * as it would have been then, and one already said is not said again.
+   */
+  private async blueprintsWaiting(integration: Integration): Promise<void> {
+    const waiting = this.opts.blueprints?.waiting
+    if (!waiting || !integration.capabilities.tell) return
+    if (this.linkedOn(this.ownerOf(), integration.name) === null) return
+    let ones: CardProposal[]
+    try {
+      ones = await waiting()
+    } catch (cause) {
+      this.warn(
+        `the environments' proposals could not be read to put to the owner on ${integration.name}: ${words(cause)}`,
+      )
+      return
+    }
+    for (const one of ones) await this.blueprintTold(integration, one)
   }
 
   /**
