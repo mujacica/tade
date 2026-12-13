@@ -383,6 +383,73 @@ describe('a Sentry delivery', () => {
   })
 })
 
+describe('a Notion delivery', () => {
+  // As Notion's webhooks page shows one: `type`, `entity`, an `id` the same on
+  // every retry, and `attempt_number`, signed `X-Notion-Signature: sha256=…`
+  // under the subscription's verification token.
+  const PAGE = '153104cd-477e-809d-8dc4-ff2d96ae3090'
+  const event = (over: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      id: '367cba44-b6f3-4c92-81e7-6a2e9659efd4',
+      timestamp: '2026-10-17T11:59:58.000Z',
+      workspace_id: '13950b26-c203-4f3b-b97d-93ec06319565',
+      subscription_id: '29d75c0d-5546-4414-8459-7b7a92f1fc4b',
+      integration_id: '0ef104cd-477e-80e1-8571-00271ee2e7a1',
+      type: 'page.content_updated',
+      authors: [{ id: 'c7c11cca-1d73-471d-9b6e-bdef51470190', type: 'person' }],
+      attempt_number: 1,
+      entity: { id: PAGE, type: 'page' },
+      data: { parent: { id: '13950b26-c203-4f3b-b97d-93ec06319565', type: 'space' } },
+      ...over,
+    })
+  const signed = (body: string, secret = SECRET) =>
+    delivery(body, { 'X-Notion-Signature': `sha256=${hex(secret, body)}` })
+
+  it('verifies over the raw bytes, and names the page that changed and nothing else', () => {
+    const checked = ok(checkDelivery('notion', signed(event())))
+    expect(checked.event).toBe('page.content_updated')
+    expect(checked.address).toEqual({
+      source: 'notion',
+      event: 'page.content_updated',
+      where: null,
+      item: PAGE,
+    })
+  })
+
+  it('knows a retry by the event’s own id, which the signature covers', () => {
+    const first = ok(checkDelivery('notion', signed(event())))
+    const retry = ok(checkDelivery('notion', signed(event({ attempt_number: 2 }))))
+    expect(retry.kept).toBe(first.kept)
+    expect(ok(checkDelivery('notion', signed(event({ id: 'another' })))).kept).not.toBe(first.kept)
+  })
+
+  it('names a data source as one, and nothing for what is no document', () => {
+    const table = ok(
+      checkDelivery(
+        'notion',
+        signed(
+          event({ type: 'data_source.schema_updated', entity: { id: PAGE, type: 'data_source' } }),
+        ),
+      ),
+    )
+    expect(table.address?.item).toBe(`ds:${PAGE}`)
+    for (const entity of [
+      { id: PAGE, type: 'comment' },
+      { id: PAGE, type: 'database' },
+      { id: 'not-an-id', type: 'page' },
+    ]) {
+      expect(ok(checkDelivery('notion', signed(event({ entity })))).address?.item).toBeUndefined()
+    }
+  })
+
+  it('refuses one with no signature, another secret’s, or a bare token offered', () => {
+    expect(checkDelivery('notion', delivery(event(), {}))).toMatchObject({ why: 'unsigned' })
+    expect(checkDelivery('notion', signed(event(), 'guess'))).toMatchObject({ why: 'signature' })
+    const offered = JSON.stringify({ verification_token: `secret_${'a'.repeat(40)}` })
+    expect(checkDelivery('notion', delivery(offered, {}))).toMatchObject({ why: 'unsigned' })
+  })
+})
+
 describe('a delivery’s id, as it is written down', () => {
   it('is sixteen hex digits of a digest, the same for the same id, and nothing for none', () => {
     const one = deliveryDigest('72d3162e-cc78-11e3-81ab-4c9367dc0958')

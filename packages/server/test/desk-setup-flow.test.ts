@@ -25,7 +25,7 @@ const FACTS: SetupFacts = {
   models: [],
   sentry: { dsn: false, token: false },
   jev: false,
-  hooks: { github: false, slack: false, linear: false, sentry: false },
+  hooks: { github: false, slack: false, linear: false, sentry: false, notion: false },
 }
 
 describe('the screens', () => {

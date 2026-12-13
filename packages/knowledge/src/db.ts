@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 
 // `knowledge.db`: the graph and the full-text index in one SQLite file on the
 // master (design §5.2). **Derived and deletable**, like the journal's index:
@@ -23,8 +23,12 @@ export interface Database {
   close(): void
 }
 
-/** What the tables look like; a file of another shape is emptied. */
-export const SHAPE = 1
+/**
+ * What the tables look like; a file of another shape is emptied. 2: a
+ * document keeps when it was edited where it came from, its link and what of
+ * it could not be read, and the document sources their marks and reconciles.
+ */
+export const SHAPE = 2
 
 const TABLES = `
 CREATE TABLE IF NOT EXISTS indexed (
@@ -78,7 +82,21 @@ CREATE TABLE IF NOT EXISTS docs (
   title TEXT NOT NULL,
   source TEXT NOT NULL,
   owner TEXT,
-  at INTEGER NOT NULL
+  at INTEGER NOT NULL,
+  edited INTEGER,
+  url TEXT,
+  partial TEXT
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS docs_kind ON docs (kind, key);
+CREATE TABLE IF NOT EXISTS doc_marks (
+  source TEXT NOT NULL,
+  id TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (source, id)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS doc_sources (
+  source TEXT PRIMARY KEY,
+  reconciled INTEGER NOT NULL
 ) WITHOUT ROWID;
 CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(
   title, body, key UNINDEXED, tokenize = 'porter unicode61'
@@ -88,8 +106,13 @@ CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(
 const DROP = `
 DROP TABLE IF EXISTS indexed; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS symbols;
 DROP TABLE IF EXISTS imports; DROP TABLE IF EXISTS signals; DROP TABLE IF EXISTS docs;
-DROP TABLE IF EXISTS docs_fts;
+DROP TABLE IF EXISTS docs_fts; DROP TABLE IF EXISTS doc_marks; DROP TABLE IF EXISTS doc_sources;
 `
+
+/** Where a home keeps `knowledge.db`: beside its journal, derived and deletable like its index. */
+export function knowledgeDbPath(home: string): string {
+  return join(home, 'knowledge.db')
+}
 
 /** Opens `knowledge.db` (or `:memory:`), emptying it if another shape wrote it. */
 export function openKnowledgeDb(path: string): Database {

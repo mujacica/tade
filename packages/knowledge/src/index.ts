@@ -1,8 +1,27 @@
 // The knowledge layer (design §5.2, §6.5): mirrors, the graph with its edges
 // across repositories, pages with provenance, full-text search, `knowledge.git`
-// and two-way sync with a private GitHub repository.
+// and two-way sync with a private GitHub repository; documents copied from
+// elsewhere (Notion, §5.5), each with when it was fetched.
 
-export { type Database, openKnowledgeDb } from './db.ts'
+export { type Database, knowledgeDbPath, openKnowledgeDb } from './db.ts'
+export {
+  copiesOf,
+  copyOf,
+  type DocCopy,
+  type DocsReport,
+  docKey,
+  docSource,
+  fetchedSaid,
+  markChanged,
+  marked,
+  RECONCILE_EVERY_MS,
+  reconcileDue,
+  reconciledAt,
+  SETTLE_MS,
+  type SyncOptions,
+  staleDocSources,
+  syncDocuments,
+} from './documents.ts'
 export {
   extract,
   type Facts,

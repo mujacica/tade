@@ -346,6 +346,9 @@ importers:
       '@tade/extension-knowledge':
         specifier: workspace:*
         version: link:../extensions/knowledge
+      '@tade/extension-notion':
+        specifier: workspace:*
+        version: link:../extensions/notion
       '@tade/extensions-core':
         specifier: workspace:*
         version: link:../extensions/core
@@ -612,6 +615,24 @@ importers:
         specifier: workspace:*
         version: link:../../workbench
 
+  packages/extensions/notion:
+    dependencies:
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@tade/extensions-core':
+        specifier: workspace:*
+        version: link:../core
+      '@tade/integrations-core':
+        specifier: workspace:*
+        version: link:../../integrations/core
+      '@tade/integrations-notion':
+        specifier: workspace:*
+        version: link:../../integrations/notion
+      '@tade/knowledge':
+        specifier: workspace:*
+        version: link:../../knowledge
+
   packages/extensions/resources:
     dependencies:
       '@tade/core':
@@ -817,6 +838,12 @@ importers:
         specifier: workspace:*
         version: link:../../web
 
+  packages/integrations/notion:
+    dependencies:
+      '@tade/integrations-core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/integrations/scripted:
     dependencies:
       '@tade/integrations-core':
@@ -902,12 +929,19 @@ importers:
       '@tade/core':
         specifier: workspace:*
         version: link:../core
+      '@tade/integrations-core':
+        specifier: workspace:*
+        version: link:../integrations/core
       better-sqlite3:
         specifier: ^13.1.1
         version: 13.1.1
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
+    devDependencies:
+      '@tade/integrations-notion':
+        specifier: workspace:*
+        version: link:../integrations/notion
 
   packages/mcp/broker:
     dependencies:
