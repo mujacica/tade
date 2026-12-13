@@ -430,7 +430,7 @@ describe('a wait written while the window is looking', () => {
   }
 
   /**
-   * One agent at work, a design waiting on it and parked, and a check of the
+   * One agent at work, a design waiting on it and paused, and a check of the
    * day waiting on both — so finishing the first starts nothing by itself.
    */
   async function world(seen: ReturnType<typeof looks>) {
@@ -462,7 +462,9 @@ describe('a wait written while the window is looking', () => {
       ],
     })
     await until('early at work', () => client.runs().length === 1, SPAWNING_MS)
-    await client.parkTask('app/design', true)
+    // Paused, not parked: work waiting on parked work is held (`troubleWith`),
+    // and these are about a wait, which a pause leaves a wait.
+    await client.changeQueued({ task: 'app/design', change: 'pause', by: 'you' })
     // And the pass that started it over, which looks again on its way out.
     const from = seen.landed()
     await until('two more looks', () => seen.landed() >= from + 2)
@@ -475,7 +477,7 @@ describe('a wait written while the window is looking', () => {
     return window.queueTools()
   }
 
-  /** Queued work made and parked a moment ago, waiting on the first. */
+  /** Queued work made and paused a moment ago, waiting on the first. */
   async function hud() {
     await client.planTasks({
       project: 'app',
@@ -490,7 +492,7 @@ describe('a wait written while the window is looking', () => {
         },
       ],
     })
-    await client.parkTask('app/hud', true)
+    await client.changeQueued({ task: 'app/hud', change: 'pause', by: 'you' })
   }
 
   /** The workbench's own write, with a mark once it has been written. */
@@ -508,7 +510,7 @@ describe('a wait written while the window is looking', () => {
   it('answers with the wait it was given, not with the look that began before it', async () => {
     const seen = looks()
     const tools = await world(seen)
-    // Made, queued and parked moments before, while a look is under way.
+    // Made, queued and paused moments before, while a look is under way.
     seen.hold()
     await until('a look under way', () => seen.held() === 1)
     await hud()

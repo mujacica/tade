@@ -180,8 +180,11 @@ describe('a server restarted while its agent works in a box', () => {
       return (await after.tade.client.events({ types: ['box_reopened'], task })).length > 0
     })
     expect(await after.tade.client.events({ types: ['box_started'], task })).toHaveLength(1)
+    // Come back to by the bring-back (`reopenBoxes`), never "started" again by
+    // the queue: a box start counts as started, so the queue has only the one.
     const started = await after.tade.client.events({ types: ['queue_started'], task })
-    expect(started.at(-1)?.detail).toMatchObject({ reopened: true })
+    expect(started).toHaveLength(1)
+    expect(started[0]?.detail).not.toHaveProperty('reopened')
     expect(await after.tade.client.events({ types: ['queue_held'], task })).toEqual([])
     // The same box, the agent in it working still, and the work in it kept.
     expect(after.node.held()).toEqual([
