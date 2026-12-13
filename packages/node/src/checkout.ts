@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { runProgram } from '@tade/core'
 
@@ -10,9 +11,13 @@ import { runProgram } from '@tade/core'
 // where it works (`call`'s `cwd`) on a machine that is both, and lets the
 // node's supervision read what the agent's harness writes about it.
 //
-// **Plain, every time** — phase 1's: a clone of the repository, its branch
-// checked out, and nothing else. Blueprints, snapshots and warm mirrors are
-// phase 4's.
+// **From the node's warm mirror** (`Mirrors`, design §12.5: "clones never"):
+// a bare mirror of each repository the node has been asked for, fetched before
+// every checkout, so a clone is a copy on this disk rather than the network.
+// Its `origin` is then the repository itself again, so nothing in the box
+// knows of the mirror. **Or from the project's environment** (`environments.ts`):
+// its checkout with the dependencies installed, copied and moved onto the
+// task's branch (`onBranch`), which both share.
 //
 // **Never the repository's own files**: cloned with `--no-hardlinks`, so the
 // objects in the box are copies. A clone from a path on the same disk links
@@ -30,6 +35,9 @@ const CLONE_MS = 10 * 60_000
 
 /** How long anything else asked of git here may take. */
 const GIT_MS = 60_000
+
+/** How long a mirror's fetch may take before the mirror is used as it is, and that said. */
+export const FETCH_MS = 5 * 60_000
 
 /** Who a checkout's commits are by where it was given nobody and git finds nobody either. */
 const NOBODY = [
@@ -95,15 +103,70 @@ export async function uncommittedIn(dir: string): Promise<string | null> {
 /**
  * The repository checked out at `dir` on its branch: the branch as the
  * repository has it where it has one, made at `base` where it does not. What
- * was at `dir` is replaced. Thrown, in git's words, where it could not be.
+ * was at `dir` is replaced. Cloned from `mirror` where the node keeps one of
+ * `repo.from` (`Mirrors.warm`), and from `repo.from` itself otherwise; either
+ * way its `origin` is `repo.from`. Thrown, in git's words, where it could not be.
  */
-export async function checkOut(dir: string, repo: Checkout): Promise<void> {
+export async function checkOut(dir: string, repo: Checkout, mirror?: string): Promise<void> {
   await rm(dir, { recursive: true, force: true })
   await mkdir(dirname(dir), { recursive: true, mode: 0o700 })
   // `--` first: whatever `from` is, it is never read as an option.
-  await git(['clone', '--quiet', '--no-hardlinks', '--no-checkout', '--', repo.from, dir], {
+  await git(
+    ['clone', '--quiet', '--no-hardlinks', '--no-checkout', '--', mirror ?? repo.from, dir],
+    {
+      ms: CLONE_MS,
+    },
+  )
+  if (mirror) await git(['remote', 'set-url', 'origin', repo.from], { cwd: dir })
+  await onBranch(dir, repo)
+}
+
+/**
+ * A copy of an environment's checkout (`from`) made the task's at `dir`:
+ * copied whole — its installed dependencies are the point — sharing no file
+ * with it (a reflink where the disk can, a plain copy where it cannot, never a
+ * hard link, which a box could write through), its remote branches brought up
+ * to date from `mirror`, and moved onto the task's branch (`onBranch`).
+ */
+export async function copyCheckout(
+  from: string,
+  dir: string,
+  repo: Checkout,
+  mirror: string | null,
+): Promise<void> {
+  await rm(dir, { recursive: true, force: true })
+  await mkdir(dirname(dir), { recursive: true, mode: 0o700 })
+  const copied = await runProgram('cp', ['-a', '--reflink=auto', '--', from, dir], {
+    timeoutMs: CLONE_MS,
+  })
+  if (copied.code !== 0) {
+    // A `cp` with no `--reflink` (BSD's): a plain copy, which is all it would have made.
+    await rm(dir, { recursive: true, force: true })
+    const plain = await runProgram('cp', ['-a', '--', from, dir], { timeoutMs: CLONE_MS })
+    if (plain.code !== 0)
+      throw new Error(
+        `the environment's checkout could not be copied: ${plain.stderr.trim() || `cp exited ${plain.code}`}`,
+      )
+  }
+  await git(['remote', 'set-url', 'origin', repo.from], { cwd: dir })
+  const source = mirror ?? repo.from
+  // Its branches as they are now, not as they were when the environment was built.
+  await git(['fetch', '--quiet', '--prune', '--', source, '+refs/heads/*:refs/remotes/origin/*'], {
+    cwd: dir,
     ms: CLONE_MS,
   })
+  // What a task before wrote in the environment's hook is not this task's.
+  await rm(join(dir, '.git', 'hooks', 'commit-msg'), { force: true })
+  await onBranch(dir, repo)
+}
+
+/**
+ * A clone moved onto the task's branch — the repository's where it has one,
+ * made at `base` where it does not — with who its commits are by and what
+ * each ends with: what a checkout made fresh and one copied from an
+ * environment share.
+ */
+async function onBranch(dir: string, repo: Checkout): Promise<void> {
   // Nothing printed is no such branch; anything git could not do is thrown.
   const theirs =
     (
@@ -131,6 +194,75 @@ export async function checkOut(dir: string, repo: Checkout): Promise<void> {
     await writeFile(join(hooks, 'commit-msg'), trailersHook(repo.trailers), { mode: 0o755 })
     // Whatever the node's umask, it runs.
     await chmod(join(hooks, 'commit-msg'), 0o755)
+  }
+}
+
+/** A repository's mirror on the node: `<home>/m/<hash of where it is cloned from>.git`. */
+export function mirrorFolder(home: string, from: string): string {
+  return join(home, 'm', `${createHash('sha256').update(from).digest('hex').slice(0, 16)}.git`)
+}
+
+/**
+ * The node's warm mirrors (design §12.5): a bare mirror of every repository
+ * it has been asked to check out, made the first time and fetched before each
+ * use after, one fetch at a time per mirror. **A mirror that cannot be fetched
+ * still serves what it has** — a forge down, the machine offline — and that is
+ * said (`say`), never silent: a task's branch may then be older here than
+ * there. One that cannot even be made is thrown, and nothing is checked out.
+ */
+export class Mirrors {
+  private readonly home: string
+  private readonly say: (message: string) => void
+  private readonly fetchMs: number
+  /** What each mirror is doing now, so a second start waits on the first's fetch rather than beside it. */
+  private readonly busy = new Map<string, Promise<string>>()
+
+  constructor(opts: { home: string; say: (message: string) => void; fetchMs?: number }) {
+    this.home = opts.home
+    this.say = opts.say
+    this.fetchMs = opts.fetchMs ?? FETCH_MS
+  }
+
+  /** The mirror of `from`, as fresh as it can be made now. */
+  warm(from: string): Promise<string> {
+    const dir = mirrorFolder(this.home, from)
+    const was = this.busy.get(dir) ?? Promise.resolve(dir)
+    const now = was
+      .catch(() => dir)
+      .then(() => this.freshen(dir, from))
+      .finally(() => {
+        if (this.busy.get(dir) === now) this.busy.delete(dir)
+      })
+    this.busy.set(dir, now)
+    return now
+  }
+
+  private async freshen(dir: string, from: string): Promise<string> {
+    if (!existsSync(dir)) {
+      await mkdir(dirname(dir), { recursive: true, mode: 0o700 })
+      // Made beside it and renamed, so a clone cut off is never taken for a mirror.
+      const making = `${dir}.${process.pid}.new`
+      await rm(making, { recursive: true, force: true })
+      try {
+        await git(['clone', '--quiet', '--mirror', '--', from, making], { ms: CLONE_MS })
+        await rename(making, dir)
+      } catch (cause) {
+        await rm(making, { recursive: true, force: true }).catch((err: Error) => {
+          ;(cause as Error).message +=
+            ` (and what was begun of the mirror could not be removed: ${err.message})`
+        })
+        throw cause
+      }
+      return dir
+    }
+    try {
+      await git(['fetch', '--quiet', '--prune', 'origin'], { cwd: dir, ms: this.fetchMs })
+    } catch (cause) {
+      this.say(
+        `the mirror of ${from} could not be fetched, so what it held is used: ${(cause as Error).message}`,
+      )
+    }
+    return dir
   }
 }
 

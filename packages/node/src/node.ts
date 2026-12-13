@@ -50,7 +50,7 @@ import {
 import { ask } from '@tade/server/socket'
 import { type Carried, carriedOf, noReporter, type Reporter, type Span } from '@tade/telemetry'
 import type { ExtensionCall } from '@tade/workbench/workers'
-import { type Checkout, checkOut, checkoutFolder, uncommittedIn } from './checkout.ts'
+import { type Checkout, checkOut, checkoutFolder, Mirrors, uncommittedIn } from './checkout.ts'
 import { boxCode } from './code.ts'
 import { BOXED_HARNESSES, type BoxedHarness, boxedHarness } from './harnesses.ts'
 import { BoxLane } from './lanes.ts'
@@ -399,6 +399,8 @@ export class NodeAgent {
   private readonly feed: FeedServer
   private readonly epoch: Epoch
   private readonly boxes = new Map<string, Held>()
+  /** A bare mirror of every repository its boxes were checked out from (`Mirrors`). */
+  readonly mirrors: Mirrors
   /** The lines running in boxes that the server named (`run`'s `id`), by box and name: how `runStop` stops one. */
   private readonly running = new Map<string, AbortController>()
   /** What is kept of each box, written one at a time (`keep`). */
@@ -450,6 +452,7 @@ export class NodeAgent {
     this.index = parts.index
     this.epoch = parts.epoch
     this.feed = new FeedServer(parts.journal)
+    this.mirrors = new Mirrors({ home: opts.home, say: (message) => this.say(message) })
     // The node's subscriptions, the only thing that refreshes one: each call
     // through a subscription's route is handed a current access token.
     const subscriptions = new Subscriptions({
@@ -1108,7 +1111,11 @@ export class NodeAgent {
       supervision = await Supervision.open(this.supervisionFor(spec, harness, port))
       if (spec.repo && checkout) {
         const cloning = span.inside({ name: 'check out the repository', op: 'git.clone' })
-        await checkOut(checkout, spec.repo).finally(() => cloning.end())
+        const repo = spec.repo
+        await this.mirrors
+          .warm(repo.from)
+          .then((mirror) => checkOut(checkout, repo, mirror))
+          .finally(() => cloning.end())
       }
       box = await this.boxIn(
         spec,
