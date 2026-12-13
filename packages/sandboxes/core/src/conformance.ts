@@ -139,6 +139,7 @@ export function testSandboxProvider(
       const lacking: string[] = []
       if (caps.boundary === 'none') lacking.push('boundary')
       if (caps.snapshot === 'none') lacking.push('snapshot')
+      if (caps.share === 'none') lacking.push('share')
       if (!caps.pause) lacking.push('pause')
       if (caps.nested === 'none') lacking.push('nested')
       if (!caps.limits) lacking.push('limits')
@@ -312,6 +313,14 @@ export function testSandboxProvider(
 
     it('is shown the folders shared with it at the same path, and nothing beside them', async (ctx) => {
       skipUnlessReady(ctx)
+      if (provider.capabilities.share === 'none') {
+        await expect(box({ shared: [{ path: host }] })).rejects.toThrow(
+          provider.capabilities.why.share,
+        )
+        ctx.skip(
+          `${name} shows a box no folder of this machine: ${provider.capabilities.why.share}`,
+        )
+      }
       // As a node shares a box's supervision: a folder it writes into, with
       // the channel's socket listening there after the box is made, and one
       // it only reads.
@@ -508,18 +517,25 @@ export function testSandboxProvider(
       skipUnlessReady(ctx)
       const shared = join(host, `restart-${++made}`)
       mkdirSync(shared)
-      const b = await box({ shared: [{ path: shared, writable: true }] })
+      // A provider that shows no folder keeps what is on its own disk instead.
+      const live = provider.capabilities.share === 'live'
+      const b = await box(live ? { shared: [{ path: shared, writable: true }] } : {})
       if (!provider.capabilities.restart) {
         await expect(b.restart()).rejects.toThrow(provider.capabilities.why.restart)
         return
       }
-      expect((await b.exec(['sh', '-c', `echo uncommitted > "$0/work.txt"`, shared])).code).toBe(0)
+      const kept = live ? shared : b.info.workdir
+      expect((await b.exec(['sh', '-c', `echo uncommitted > "$0/work.txt"`, kept])).code).toBe(0)
       // Found again by a provider made afresh, as a node that restarted would, and started again.
       const again = (await make().reopen(b.info.id)) as Sandbox
       await again.restart()
       expect(again.info.state).toBe('running')
       expect((await again.exec(['echo', 'back'])).stdout).toBe('back\n')
-      expect(readFileSync(join(shared, 'work.txt'), 'utf8')).toBe('uncommitted\n')
+      expect(
+        live
+          ? readFileSync(join(shared, 'work.txt'), 'utf8')
+          : new TextDecoder().decode(await again.read(join(kept, 'work.txt'))),
+      ).toBe('uncommitted\n')
       expect((await provider.list()).find((one) => one.id === b.info.id)?.state).toBe('running')
       // And again, from running: what is started again need not have stopped first.
       await again.restart()

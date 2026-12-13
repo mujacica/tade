@@ -42,6 +42,15 @@ export interface SandboxCapabilities {
    * makes one again from those folders where it cannot.
    */
   restart: boolean
+  /**
+   * Whether a folder of the node's can be shown to a box live, at the same
+   * path (`SandboxSpec.shared`) — what it writes there seen there at once, and
+   * a Unix socket made there after the box reached from inside (`live`) — or
+   * not at all (`none`), where a spec that asks for one is refused. A node
+   * runs its agents' supervision through such folders, so it runs no agent on
+   * a provider that cannot.
+   */
+  share: 'live' | 'none'
   /** Whether containers can run inside a box. */
   nested: 'none' | 'restricted' | 'full'
   /**

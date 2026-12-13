@@ -131,6 +131,12 @@ export const FLOOR: Record<string, number> = {
   // and the gvisor provider 87.8 against 32.2 (`MOVES`). The floors are the
   // lower: CI's runners have no runsc, and macOS never will.
   'packages/sandboxes/core': 91,
+  // firecracker (phase 4): 84.2 when it came in, against the fake Firecracker
+  // in its tests (`fixtures/fake-firecracker.mjs`), which plays the guest with
+  // the provider's own guest agent. Its conformance suite runs only on a
+  // machine with KVM and Firecracker (`MOVES`); the guest's files run in other
+  // processes and are plain JavaScript, which this does not count.
+  'packages/sandboxes/firecracker': 83,
   'packages/sandboxes/gvisor': 31,
   // none: 89.7 when it came in (91 was mismeasured), 97.6 with its own tests,
   // where ending what a box left running is read from a /proc it is handed.
@@ -240,6 +246,8 @@ export const FLOOR: Record<string, number> = {
 export const MOVES: Record<string, string> = {
   'packages/sandboxes/core':
     'its conformance cases make boxes only where a provider can, and gVisor runs only on Linux with runsc',
+  'packages/sandboxes/firecracker':
+    'its conformance suite runs only where Firecracker can make a microVM, with KVM',
   'packages/sandboxes/gvisor':
     'its conformance suite, limits and hang-up tests run only where rootless runsc can make a box',
   'packages/harnesses/claude': 'its live-lane tests run only where Claude Code is installed',

@@ -72,6 +72,7 @@ export class NoneProvider implements SandboxProvider {
     snapshot: 'filesystem',
     pause: false,
     restart: true,
+    share: 'live',
     nested: 'none',
     egress: 'node-proxy',
     limits: false,

@@ -235,6 +235,7 @@ export class GvisorProvider implements SandboxProvider {
       snapshot: 'filesystem',
       pause: true,
       restart: true,
+      share: 'live',
       nested: 'none',
       egress: 'node-proxy',
       limits: this.cgroup.ok,
