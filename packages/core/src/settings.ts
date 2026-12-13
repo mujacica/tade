@@ -299,6 +299,33 @@ export function settingsOf(
           ],
         },
         {
+          // A Tade Server's (`boxes.ts`): read at each box's placing, so it
+          // holds at once. `never` to the orchestrator with the rest of
+          // `boxes`: it spends money your own machines would not.
+          path: 'boxes.burst.allowed',
+          title: 'Let a server’s boxes burst to hosted nodes',
+          means:
+            'whether a box may go to a hosted node billed by use when every node on your own hardware is full or unfit, up to the monthly budget below. Off, a box waits for one of yours',
+          short: 'a box may go to a node billed by use when all of yours are full',
+          value: String(config.boxes.burst.allowed),
+          fallback: 'false',
+          type: { kind: 'flag' },
+          live: true,
+          keywords: ['burst', 'hosted', 'cloud', 'node', 'nodes', 'box', 'boxes', 'spend'],
+        },
+        {
+          path: 'boxes.burst.month_usd',
+          title: 'Hosted burst budget a month',
+          means:
+            'the most hosted nodes may cost in a UTC month, in dollars; once it is spent no box goes to one until the month turns',
+          short: 'dollars hosted nodes may cost in a UTC month',
+          value: String(config.boxes.burst.month_usd),
+          fallback: '0',
+          type: { kind: 'number', unit: 'dollars a month', from: 0 },
+          live: true,
+          keywords: ['burst', 'budget', 'hosted', 'cloud', 'money', 'dollars', 'box', 'boxes'],
+        },
+        {
           path: 'agents.instructions',
           title: 'Rules for every agent',
           means: 'told to each agent as it starts, in your words',

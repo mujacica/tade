@@ -188,6 +188,23 @@ describe('what there is to change', () => {
     expect(() => config({ boxes: { allow: ['https://github.com'] } })).toThrow()
   })
 
+  it('lets a person allow a server’s boxes to burst, and say what it may cost a month', () => {
+    // Set only by editing config.yaml before they had rows. Off and nought by
+    // default: bursting spends money your own machines would not.
+    const allowed = find('boxes.burst.allowed')
+    const budget = find('boxes.burst.month_usd')
+    expect(allowed.value).toBe('false')
+    expect(budget.value).toBe('0')
+    expect(budget.type).toMatchObject({ kind: 'number', decimals: true, from: 0 })
+    const file: Record<string, unknown> = {}
+    applySetting(file, allowed.path, parseSetting(allowed, 'true'))
+    applySetting(file, budget.path, parseSetting(budget, '12.50'))
+    expect(config(file).boxes.burst).toEqual({ allowed: true, month_usd: 12.5 })
+    expect(find('boxes.burst.month_usd', file).value).toBe('12.5')
+    // Back to nought is taken, which a row that floors at one could not do.
+    expect(parseSetting(budget, '0')).toBe(0)
+  })
+
   it('offers only values the schema would accept', () => {
     const driver = find('workspace.driver')
     expect(driver.type).toEqual({ kind: 'choice', options: ['pty', 'tmux'] })
