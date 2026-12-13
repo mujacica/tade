@@ -146,6 +146,8 @@ export function settingsScreen({ h, read, write }) {
         typed.delete(row.path)
         await load()
       } catch (error) {
+        // Kept like a saved change's answer, so a word typed to find draws it again.
+        told.set(row.path, error.message)
         answer.textContent = error.message
         save.disabled = !changed()
       }

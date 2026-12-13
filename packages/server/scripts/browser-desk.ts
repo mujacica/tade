@@ -1006,6 +1006,21 @@ async function main(): Promise<void> {
           throw new Error('typing a word to find wiped what was typed in a row')
         if (await page.isDisabled(settingsSave))
           throw new Error('what was typed in a row is kept but no longer offered to save')
+        // A write refused is said under its row, and stays there through a word typed to find.
+        const allowSaid = `.setting:has(${boxesAllow}) .said`
+        await page.fill(boxesAllow, 'https://github.com')
+        await once(
+          () => page.click(settingsSave),
+          () =>
+            page.waitForSelector(`${allowSaid}:has-text("a tunnel is a host name")`, {
+              timeout: WAIT,
+            }),
+        )
+        await page.fill('input[aria-label="Find a setting"]', 'boxes allow')
+        await page.waitForSelector(boxesAllow, { timeout: WAIT })
+        if (!((await page.textContent(allowSaid)) ?? '').includes('a tunnel is a host name'))
+          throw new Error('typing a word to find wiped what a refused write said under its row')
+        await page.fill(boxesAllow, 'github.com:443 registry.npmjs.org:443')
         await once(
           () => page.click(settingsSave),
           () =>
