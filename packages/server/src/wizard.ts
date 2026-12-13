@@ -2,7 +2,7 @@ import { HOOK_SECRETS } from '@tade/core'
 import { LINEAR_AGENT } from '@tade/core/linear-agent'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import { linearAgentInstallUrl, linearAgentMakeUrl } from '@tade/integrations-linear'
-import type { SetupFacts } from './setup.ts'
+import type { ProjectEnvironment, SetupFacts } from './setup.ts'
 import { isQuickTunnel } from './tunnel.ts'
 
 // The guided Setup the desk walks a new owner through (the plan Amir approved
@@ -83,6 +83,41 @@ export interface Wizard {
   }
   apps: WizardApp[]
   extras: { dsn: boolean; token: boolean; jev: boolean }
+  /**
+   * Each project and its environment: **a project is not set up until its
+   * tests ran green in a build** (design §14.3), so `set` counts only the
+   * ready ones, and each other one says what it waits on.
+   */
+  projects: { list: WizardProject[]; set: number; of: number }
+}
+
+/** A project as the wizard draws it: its environment, and what is next for it in words. */
+export interface WizardProject extends ProjectEnvironment {
+  set: boolean
+  /** What it waits on, in a line. */
+  summary: string
+}
+
+/** A project's environment in a line, as the checklist says it. Pure. */
+export function projectSaid(one: ProjectEnvironment): string {
+  const waiting =
+    one.proposals === 1 ? 'a proposal waits for you' : `${one.proposals} proposals wait for you`
+  switch (one.state) {
+    case 'none':
+      return 'No environment yet: its agents start in a plain box'
+    case 'proposed':
+      return `Not set up: ${waiting} to apply`
+    case 'unbuilt':
+      return 'Not set up: its environment is applied and waits to be built'
+    case 'building':
+      return 'Not set up: its environment is being built and its tests run'
+    case 'failed':
+      return `Not set up: its environment stopped at ${one.where ?? 'a step'}${one.proposals ? `, and ${waiting}` : ''}`
+    case 'ready':
+      return one.proposals
+        ? `Set up, its tests passing; ${waiting}`
+        : 'Set up: its tests pass in its environment'
+  }
 }
 
 export const isLoopback = (origin: string) =>
@@ -215,7 +250,17 @@ export function wizardOf(facts: SetupFacts): Wizard {
     },
     apps,
     extras,
+    projects: projectsOf(facts.environments ?? []),
   }
+}
+
+function projectsOf(environments: readonly ProjectEnvironment[]): Wizard['projects'] {
+  const list = environments.map((one) => ({
+    ...one,
+    set: one.state === 'ready',
+    summary: projectSaid(one),
+  }))
+  return { list, set: list.filter((one) => one.set).length, of: list.length }
 }
 
 function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {

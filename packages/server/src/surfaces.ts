@@ -21,6 +21,14 @@ import {
 import type { ConversationId } from '@tade/protocol/frames'
 import type { LaneDoing } from '@tade/protocol/node'
 import type { Acted } from './acting.ts'
+import {
+  BLUEPRINT_PRESS,
+  blueprintCard,
+  type CardProposal,
+  cardKey,
+  pressOf,
+  settledCard,
+} from './blueprint-card.ts'
 import type { Conversations } from './conversations.ts'
 import type { People } from './home.ts'
 import { insightOf } from './insight.ts'
@@ -281,6 +289,16 @@ export interface SurfacesOptions {
    * when its agent's turn ends and when it is done, until one is found.
    */
   reviewOf?(task: string): Promise<Review | null>
+  /**
+   * The projects' environments, for the blueprint cards said to the owner
+   * alone (`blueprint-card.ts`): a proposal as it stands, and the owner's
+   * Apply and Dismiss. None and no card is said.
+   */
+  blueprints?: {
+    proposal(project: string, id: string): Promise<CardProposal | null>
+    apply(project: string, id: string, was: string, by: string, surface: string): Promise<unknown>
+    dismiss(project: string, id: string, by: string): Promise<unknown>
+  }
   trouble(message: string): void
   clock?: () => number
   /** How a try again is waited, for a test that counts rather than sleeps; it ends early on `signal`. */
@@ -520,6 +538,9 @@ export class Surfaces {
         'task_done',
         'box_started',
         'box_stopped',
+        'blueprint_proposed',
+        'blueprint_applied',
+        'blueprint_dismissed',
       ],
     )
     this.undo = this.opts.doings((task, now) => this.heardDoing(task, now))
@@ -886,6 +907,11 @@ export class Surfaces {
         ? [envelope.text, envelope.about].filter((one) => one.trim() !== '').join('\n\n')
         : envelope.text
       this.turn(user, integration, envelope, text, `${integration.name}:${envelope.id}`)
+      return
+    }
+    // A press on a blueprint card: only the owner's counts, and anybody else's is told so.
+    if (envelope.kind === 'press' && envelope.value.startsWith(BLUEPRINT_PRESS)) {
+      void this.blueprintPress(integration, envelope, user)
       return
     }
     if (user === null) return
@@ -1458,6 +1484,100 @@ export class Surfaces {
     return `${head} Projects with work on this server, newest first: ${projects.map((one) => `\`${one}\``).join(', ')}.`
   }
 
+  /**
+   * A blueprint proposed, said to the owner alone as a card on every platform
+   * that can (`Integration.tell`) and where they are linked, once per
+   * proposal and platform; or one applied or dismissed, wherever that was,
+   * and its card edited to say so, without its buttons.
+   */
+  private async blueprintLine(event: TadeEvent): Promise<void> {
+    const blueprints = this.opts.blueprints
+    const { project, id } = event.detail
+    if (!blueprints || typeof project !== 'string' || typeof id !== 'string') return
+    const owner = this.ownerOf()
+    const keyOn = (name: string) => `${cardKey(project, id)}:${name}`
+    if (event.type === 'blueprint_proposed') {
+      const tellable = [...this.integrations.values()].filter(
+        (one) => one.capabilities.tell && this.linkedOn(owner, one.name) !== null,
+      )
+      if (tellable.length === 0) return
+      let one: CardProposal | null
+      try {
+        one = await blueprints.proposal(project, id)
+      } catch (cause) {
+        this.warn(
+          `the proposal for ${project}'s environment could not be read to put to the owner: ${words(cause)}`,
+        )
+        return
+      }
+      if (!one) return
+      const card = blueprintCard(one)
+      for (const integration of tellable) {
+        const to = this.linkedOn(owner, integration.name) as string
+        const at = { integration: integration.name, place: to, thread: cardKey(project, id) }
+        await this.queue(at, `the proposal for ${project}'s environment`, () =>
+          this.say(at, keyOn(integration.name), card, { user: owner, to }),
+        )
+      }
+      return
+    }
+    const how = event.type === 'blueprint_applied' ? 'applied' : 'dismissed'
+    const byId = typeof event.detail.by === 'string' ? event.detail.by : null
+    const by = byId ? (this.opts.people().users.find((one) => one.id === byId)?.name ?? byId) : null
+    for (const integration of this.integrations.values()) {
+      const receipt = this.posted.get(keyOn(integration.name))
+      if (!receipt) continue
+      await this.queue(receipt.at, `that ${project}'s environment was ${how}`, () =>
+        this.say(
+          receipt.at,
+          `${keyOn(integration.name)}:${how}`,
+          { text: settledCard(project, how, by), replaces: receipt },
+          { user: owner },
+        ),
+      )
+    }
+  }
+
+  /**
+   * A press on a blueprint card: the owner's Apply or Dismiss, straight to
+   * the environments with no model between — the card it was on is edited by
+   * the line that writes (`blueprintLine`). Anybody else's press, or one the
+   * environments refuse (the card drawn against a blueprint that changed),
+   * is said where it was pressed, in words.
+   */
+  private async blueprintPress(
+    integration: Integration,
+    press: Extract<Envelope, { kind: 'press' }>,
+    user: string | null,
+  ): Promise<void> {
+    const named = pressOf(press.action, press.value)
+    const blueprints = this.opts.blueprints
+    if (!named || !blueprints) return
+    const owner = this.ownerOf()
+    const refuse = (text: string) =>
+      this.queue(press.at, `why a press on ${named.project}'s environment did nothing`, () =>
+        this.say(
+          press.at,
+          `${cardKey(named.project, named.id)}:refused:${press.id}`,
+          { text },
+          { user: user ?? owner },
+        ),
+      )
+    if (user !== owner)
+      return refuse(
+        'Only the owner of this Tade Server applies or dismisses what its agents’ boxes are made from.',
+      )
+    try {
+      if (named.how === 'apply')
+        await blueprints.apply(named.project, named.id, named.was, user, integration.name)
+      else await blueprints.dismiss(named.project, named.id, user)
+    } catch (cause) {
+      return refuse(
+        `${named.project}'s environment was not ${named.how === 'apply' ? 'applied' : 'dismissed'}: ${words(cause)}`,
+      )
+    }
+  }
+
   private ownerOf(): string {
     return this.opts.people().users.find((one) => one.role === 'owner')?.id ?? 'u_1'
   }
@@ -1598,6 +1718,14 @@ export class Surfaces {
   // --- what the journal says ---
 
   private heardLine(event: TadeEvent): void {
+    if (
+      event.type === 'blueprint_proposed' ||
+      event.type === 'blueprint_applied' ||
+      event.type === 'blueprint_dismissed'
+    ) {
+      void this.blueprintLine(event)
+      return
+    }
     const user = event.for ?? this.ownerOf()
     if (
       event.type === 'said' &&

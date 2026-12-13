@@ -116,6 +116,9 @@ export interface DeskOptions {
     | 'serves'
     | 'orchestrator'
     | 'offered'
+    | 'environments'
+    | 'projects'
+    | 'setupAgent'
   >
   /** The proposals waiting on the owner, and their answer from here (`Surfaces.waiting`, `answer`). */
   /**

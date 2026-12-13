@@ -1044,6 +1044,9 @@ importers:
       '@tade/sandboxes-core':
         specifier: workspace:*
         version: link:../sandboxes/core
+      '@tade/sandboxes-firecracker':
+        specifier: workspace:*
+        version: link:../sandboxes/firecracker
       '@tade/sandboxes-gvisor':
         specifier: workspace:*
         version: link:../sandboxes/gvisor
@@ -1142,6 +1145,18 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/sandboxes/firecracker:
+    dependencies:
+      '@lydell/node-pty':
+        specifier: 1.2.0-beta.18
+        version: 1.2.0-beta.18
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@tade/sandboxes-core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/sandboxes/gvisor:
     dependencies:

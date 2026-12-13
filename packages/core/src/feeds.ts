@@ -89,6 +89,9 @@ export const FEED_TYPES: readonly EventType[] = [
   'box_started',
   'box_reopened',
   'box_stopped',
+  'box_paused',
+  'box_resumed',
+  'environment_built',
   'plan_said',
   'check_ran',
   'commit_seen',
@@ -138,6 +141,12 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   home_migrated:
     'a local Tade’s home brought into this server, which only this server’s journal says',
   web_refused: 'a stranger at this machine’s door',
+  blueprint_proposed:
+    'written by the server that keeps the blueprints, whose journal is the one its desk reads',
+  blueprint_applied:
+    'a person’s act on the server that keeps the blueprints, said in its own journal',
+  blueprint_dismissed:
+    'a person’s act on the server that keeps the blueprints, said in its own journal',
   web_proved: 'the person proving it is them at this machine’s door, every few hours',
   web_pushed: 'a notification this machine sent, which the person has already seen',
   remote_linked:

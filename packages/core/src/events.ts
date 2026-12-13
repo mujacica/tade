@@ -427,6 +427,40 @@ export const EventType = z.enum([
   /** A task's box stopped and gone, on the node that held it (`node`, `box`). */
   'box_stopped',
   /**
+   * A box stopped where it is because its agents had all ended their turn and
+   * nothing had touched it for a while (`@tade/node`'s idle pause): its box
+   * (`box`) and how long it was idle (`idleMs`). Nothing in it is lost; it is
+   * resumed (`box_resumed`) as soon as anything needs it.
+   */
+  'box_paused',
+  /** A box paused for idleness carried on, because something needed it (`why`: launch, steer, run…). */
+  'box_resumed',
+  /**
+   * A project's environment built on a node (`tade/1`'s `prepare`, design
+   * §14.2): its hash (`environment`), whether its tests passed and it was kept
+   * (`ok`), where it stopped where it did not (`failed`: `install <n>`,
+   * `test`, `box`), its exit `code`, `timedOut`, the provider and the kind of
+   * snapshot kept (`kind`), and how long it took (`ms`). Never what the lines
+   * printed: that is in the answer to whoever asked.
+   */
+  'environment_built',
+  /**
+   * A blueprint proposed for a project's environment (design §14.2): its
+   * project (`project`), the proposal's id (`id`), who proposed it (`by`: an
+   * agent's task, the orchestrator, or the repository's own `tade.env.yaml`),
+   * and why, in their words (`why`). Never the blueprint itself: that is the
+   * proposal's file in the server's home (`blueprint-store.ts`).
+   */
+  'blueprint_proposed',
+  /**
+   * A person applied a proposed blueprint (an Apply card): its project, the
+   * proposal (`id`), who (`by`) and where (`surface`). From here its
+   * environment is built.
+   */
+  'blueprint_applied',
+  /** A person set a proposed blueprint aside without applying it: its project, `id`, `by`. */
+  'blueprint_dismissed',
+  /**
    * How much of a plan's windows was used as a turn ended, as the service told
    * the harness: each window's length, share used and reset, and when it said.
    *
@@ -994,6 +1028,12 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   box_started: 'routine',
   box_reopened: 'routine',
   box_stopped: 'routine',
+  box_paused: 'trace',
+  box_resumed: 'trace',
+  environment_built: 'notable',
+  blueprint_proposed: 'notable',
+  blueprint_applied: 'notable',
+  blueprint_dismissed: 'routine',
   // Routine, for the reason `usage` is: it is read back to answer how full a
   // plan ran, and a reading dropped under backpressure is one nobody has.
   plan_said: 'routine',
