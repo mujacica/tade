@@ -1,10 +1,13 @@
 import {
   type Answered,
+  acceptBaseline,
   answer,
   answerId,
+  DEFAULT_ROUTE,
   type Drafter,
   type DraftTier,
   decide,
+  type EvalReport,
   evalReport,
   evalRunsFile,
   evalsFile,
@@ -16,15 +19,17 @@ import {
   proposalsFile,
   proposalsIn,
   propose,
+  readEvalBaselines,
   readEvalRuns,
   readEvalSet,
   recordOf,
   replyOf,
   reportText,
+  routeOf,
   runEvals,
 } from '@tade/answers'
 import type { Note } from '@tade/core/memory'
-import type { TadeExtension, ToolContext } from '@tade/extensions-core'
+import type { Finding, TadeExtension, ToolContext } from '@tade/extensions-core'
 import type { Judge } from '@tade/judges-core'
 import { type Database, indexNotes } from '@tade/knowledge'
 
@@ -111,6 +116,8 @@ async function ask(
   scope: readonly string[],
   user: string,
   ctx: Pick<ToolContext, 'signal' | 'now' | 'progress' | 'settings'>,
+  /** Models other than the settings', for an eval run on another route. */
+  route?: Partial<Record<DraftTier, string>>,
 ): Promise<Answered> {
   refreshNotes(parts, user, ctx.now())
   const gathered = gather(parts.db(), { question, scope, as: user })
@@ -120,7 +127,7 @@ async function ask(
     ['cheap', 'cheap_model'],
     ['dear', 'dear_model'],
   ] as const) {
-    const said = ctx.settings[key]
+    const said = route?.[tier] ?? ctx.settings[key]
     if (typeof said === 'string' && said.trim() !== '') models[tier] = said.trim()
   }
   return answer({
@@ -129,6 +136,92 @@ async function ask(
     judge: parts.judge(),
     signal: ctx.signal,
   })
+}
+
+/**
+ * The routes a project's evals run on: the server's own, then each the person
+ * listed in `eval_routes` as `<cheap>→<dear>` (or `->`), either side `default`
+ * for the setting's model. One that does not read is said, never run.
+ */
+export function evalRoutes(settings: Readonly<Record<string, unknown>>): {
+  routes: { name: string; models: Partial<Record<DraftTier, string>> }[]
+  unread: string[]
+} {
+  const routes: { name: string; models: Partial<Record<DraftTier, string>> }[] = [
+    { name: DEFAULT_ROUTE, models: {} },
+  ]
+  const unread: string[] = []
+  const listed = Array.isArray(settings.eval_routes) ? settings.eval_routes : []
+  for (const one of listed) {
+    const parts = typeof one === 'string' ? one.split(/→|->/).map((s) => s.trim()) : []
+    if (parts.length !== 2 || parts.some((s) => s === '')) {
+      unread.push(String(one))
+      continue
+    }
+    const pick = (s: string) => (s === DEFAULT_ROUTE ? undefined : s)
+    const models = { cheap: pick(parts[0] ?? ''), dear: pick(parts[1] ?? '') }
+    const named = Object.fromEntries(Object.entries(models).filter(([, v]) => v)) as Partial<
+      Record<DraftTier, string>
+    >
+    const name = routeOf(named)
+    if (!routes.some((r) => r.name === name)) routes.push({ name, models: named })
+  }
+  return { routes, unread }
+}
+
+/**
+ * Run a project's eval set on each route and report each against its
+ * baseline. Null for a project with no questions; a string for a set that
+ * does not read.
+ */
+async function evalProject(
+  parts: KnowledgeParts,
+  project: string,
+  routes: readonly { name: string; models: Partial<Record<DraftTier, string>> }[],
+  ctx: Pick<ToolContext, 'signal' | 'now' | 'progress' | 'settings'>,
+): Promise<EvalReport[] | string | null> {
+  const dir = parts.projectDir(project)
+  const set = await readEvalSet(evalsFile(dir))
+  if (!set.ok) return set.why
+  if (set.questions.length === 0) return null
+  const user = parts.user()
+  const file = evalRunsFile(dir)
+  for (const route of routes) {
+    ctx.progress(`asking ${set.questions.length} questions on ${route.name}`)
+    await runEvals(set.questions, (q) => ask(parts, q.ask, q.scope, user, ctx, route.models), {
+      file,
+      now: ctx.now,
+      route: route.name,
+    })
+  }
+  const runs = await readEvalRuns(file)
+  const baselines = await readEvalBaselines(file)
+  return routes
+    .map((route) => evalReport(runs, { baselines, route: route.name }))
+    .filter((one): one is EvalReport => one !== null)
+}
+
+/** What a weekly look found: a question that passed at the baseline and fails now, and a route under its baseline. */
+export function evalFindings(project: string, reports: readonly EvalReport[]): Finding[] {
+  const found: Finding[] = []
+  for (const r of reports) {
+    const on = r.route === DEFAULT_ROUTE ? '' : ` on ${r.route}`
+    for (const id of r.regressed) {
+      found.push({
+        key: `${r.route}:${r.run}:${id}`,
+        title: `${project}'s eval question ${id} passed at the baseline and fails now${on}`,
+        detail: reportText(project, r),
+      })
+    }
+    if (r.below && r.baseline) {
+      found.push({
+        key: `${r.route}:${r.run}:below`,
+        title: `${project}'s answers${on} pass ${r.passed} of ${r.of}, under the baseline's ${r.baseline.passed} of ${r.baseline.of}`,
+        detail: reportText(project, r),
+      })
+    }
+  }
+  return found
 }
 
 export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
@@ -155,6 +248,50 @@ export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
         reach: {
           reach: 'never',
           because: 'which model your questions are sent to is yours to choose',
+        },
+      },
+      {
+        key: 'eval_routes',
+        kind: 'list',
+        means:
+          'Other routes the weekly evals also ask every question on, each as cheap→dear model names (either may be default), each scored against its own baseline.',
+        reach: {
+          reach: 'never',
+          because: 'which model your questions are sent to is yours to choose',
+        },
+      },
+    ],
+    watches: [
+      {
+        id: 'evals',
+        title: 'Answer evals, weekly',
+        means:
+          "asks a project's eval questions again every week on each route and says which passed at the baseline and fail now",
+        every: '7d',
+        // On by itself, because writing a project's evals.yaml is the asking:
+        // a project with no questions is looked at for nothing and spends
+        // nothing, and one with them spends what its answers cost, weekly.
+        standing: true,
+        offers: 'ask',
+        network: true,
+        about: 'machine',
+        most: 10,
+        check: async (ctx) => {
+          const { routes, unread } = evalRoutes(ctx.settings)
+          const looked = await evalProject(parts, ctx.watching.name, routes, {
+            ...ctx,
+            progress: () => {},
+          })
+          if (typeof looked === 'string') throw new Error(looked)
+          if (looked === null)
+            return { found: [], said: `no eval questions are written for ${ctx.watching.name}` }
+          const found = evalFindings(ctx.watching.name, looked)
+          return unread.length
+            ? {
+                found,
+                said: `eval_routes that do not read, and were not run: ${unread.join(', ')}`,
+              }
+            : { found }
         },
       },
     ],
@@ -368,12 +505,16 @@ export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
       {
         name: 'knowledge_evals',
         description:
-          "A project's eval set of questions (evals.yaml in its folder on the server): how the last run did against the run before it, or — with run — ask every question again now and score each with no model: answered, citing the paths it must, saying what it must. Running costs what the answers cost.",
+          "A project's eval set of questions (evals.yaml in its folder on the server): how the last run on each route did against its baseline — the run a person pinned, or the run before — or, with run, ask every question again now on the server's route and each in eval_routes, and score each with no model: answered, citing the paths it must, saying what it must. Running costs what the answers cost. With accept, pin that run as its route's baseline — only when the person says so. They run by themselves weekly.",
         parameters: {
           type: 'object',
           properties: {
             project: str('the project whose questions they are'),
             run: { type: 'boolean', description: 'ask them all again now' },
+            accept: {
+              type: 'number',
+              description: 'pin this run (its number, as a report says it) as its route’s baseline',
+            },
           },
           required: ['project'],
           additionalProperties: false,
@@ -383,19 +524,30 @@ export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
         async run(input, ctx) {
           const project = words(input, 'project')
           const dir = parts.projectDir(project)
-          if (input.run === true) {
-            const set = await readEvalSet(evalsFile(dir))
-            if (!set.ok) return { text: set.why }
-            if (set.questions.length === 0)
-              return { text: `${project} has no eval questions: write them in ${evalsFile(dir)}.` }
-            const user = parts.user()
-            await runEvals(set.questions, (q) => ask(parts, q.ask, q.scope, user, ctx), {
-              file: evalRunsFile(dir),
-              now: ctx.now,
-            })
+          const { routes, unread } = evalRoutes(ctx.settings)
+          if (typeof input.accept === 'number') {
+            const pinned = await acceptBaseline(evalRunsFile(dir), input.accept, ctx.now())
+            if (!pinned.ok) throw new Error(pinned.why)
           }
-          const report = evalReport(await readEvalRuns(evalRunsFile(dir)))
-          return { text: reportText(project, report), data: report }
+          if (input.run === true) {
+            const ran = await evalProject(parts, project, routes, ctx)
+            if (typeof ran === 'string') return { text: ran }
+            if (ran === null)
+              return { text: `${project} has no eval questions: write them in ${evalsFile(dir)}.` }
+          }
+          const runs = await readEvalRuns(evalRunsFile(dir))
+          const baselines = await readEvalBaselines(evalRunsFile(dir))
+          const reports = routes.map((route) => evalReport(runs, { baselines, route: route.name }))
+          const said = reports.filter((one): one is EvalReport => one !== null)
+          const text = said.length
+            ? said.map((one) => `${reportText(project, one)} (run ${one.run})`).join('\n')
+            : reportText(project, null)
+          return {
+            text: unread.length
+              ? `${text}\neval_routes that do not read, and were not run: ${unread.join(', ')}`
+              : text,
+            data: said,
+          }
         },
       },
     ],

@@ -4,12 +4,15 @@ import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import type { Answered } from '../src/answer.ts'
 import {
+  acceptBaseline,
   evalReport,
   evalRunsFile,
   evalsFile,
+  readEvalBaselines,
   readEvalRuns,
   readEvalSet,
   reportText,
+  routeOf,
   runEvals,
   score,
 } from '../src/evals.ts'
@@ -199,8 +202,61 @@ describe('an eval set of questions per project', () => {
       regressed: ['unknown'],
       fixed: [],
     })
-    expect(reportText('payments', report)).toMatch(/1 of 2 questions passed \(baseline 2 of 2\)/)
+    expect(reportText('payments', report)).toMatch(
+      /1 of 2 questions passed \(the run before 2 of 2\)/,
+    )
     expect(reportText('payments', report)).toMatch(/Passed before and fail now: unknown/)
     expect(reportText('payments', null)).toBe('payments has no eval runs yet.')
+  })
+
+  it('scores a run against the baseline a person pinned for its route, and never against another route', async () => {
+    const dir = tmp()
+    await writeFile(evalsFile(dir), set)
+    const read = await readEvalSet(evalsFile(dir))
+    if (!read.ok) throw new Error(read.why)
+    const file = evalRunsFile(dir)
+    let clock = 1_000
+    const research: Answered = {
+      kind: 'research',
+      question: 'q',
+      why: 'nothing known',
+      draft: null,
+      unindexed: [],
+      steps: [],
+      usd: 0,
+      whole: true,
+    }
+    const good = async (q: { id: string }) => (q.id === 'unknown' ? research : answered())
+    const bad = async (q: { id: string }) =>
+      q.id === 'unknown' ? research : answered({ body: 'It posts [1].' })
+    // Run 1, both pass: pinned. Run 2 fails one; run 3 on the same route fails one again.
+    const [first] = await runEvals(read.questions, good, { file, now: () => clock++ })
+    expect(await acceptBaseline(file, first?.run ?? 0, 5_000)).toEqual({
+      ok: true,
+      route: 'default',
+    })
+    await runEvals(read.questions, bad, { file, now: () => clock++ })
+    await runEvals(read.questions, bad, { file, now: () => clock++ })
+    // A cheaper route, run once: it has no baseline of its own.
+    const cheap = routeOf({ cheap: 'glm-5.3-flash' })
+    expect(cheap).toBe('glm-5.3-flash→default')
+    await runEvals(read.questions, bad, { file, now: () => clock++, route: cheap })
+    const runs = await readEvalRuns(file)
+    const baselines = await readEvalBaselines(file)
+    const ours = evalReport(runs, { baselines, route: 'default' })
+    // Against the pinned run, not the run before (which failed the same one).
+    expect(ours).toMatchObject({
+      passed: 1,
+      of: 2,
+      baseline: { run: first?.run, passed: 2, pinned: true },
+      below: true,
+      regressed: ['payments-ledger'],
+    })
+    expect(reportText('payments', ours)).toMatch(/pinned baseline 2 of 2/)
+    expect(reportText('payments', ours)).toMatch(/under the baseline/)
+    const theirs = evalReport(runs, { baselines })
+    expect(theirs).toMatchObject({ route: cheap, baseline: null, below: false })
+    expect(reportText('payments', theirs)).toMatch(/^payments on glm-5\.3-flash→default: 1 of 2/)
+    expect(await acceptBaseline(file, 42, 6_000)).toMatchObject({ ok: false })
   })
 })
