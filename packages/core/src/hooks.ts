@@ -38,11 +38,12 @@ import { type Due, dueNow, intervalOf, type When } from './schedule.ts'
  * Linear's, which ring intake's watches; Slack's, which is the server's Slack
  * integration and rings no watch; Sentry's, whose issues and Seer's findings
  * ring its watches (Tade Server design §8.6); and Notion's, whose changed
- * pages ring the documents watch (§5.5). Not the intake sources' list
- * (`INTAKE_SOURCES`): Slack is a place people talk to the server, and Notion a
+ * pages ring the documents watch (§5.5); and Jira's, which is the server's
+ * Jira integration and, like Slack's, rings no watch. Not the intake sources' list
+ * (`INTAKE_SOURCES`): Slack and Jira are places people talk to the server, and Notion a
  * place its documents are, not sources of intake.
  */
-export const HOOK_SOURCES = ['github', 'slack', 'linear', 'sentry', 'notion'] as const
+export const HOOK_SOURCES = ['github', 'slack', 'linear', 'sentry', 'notion', 'jira'] as const
 export type HookSource = (typeof HOOK_SOURCES)[number]
 
 /**
@@ -114,6 +115,13 @@ export const HOOK_SECRETS: Readonly<
     means:
       'the verification token of the Notion webhook subscription that sends to /hooks/notion, which Notion signs every delivery with: a page changed only makes the documents watch fetch it now',
     offered: true,
+  },
+  jira: {
+    extension: 'intake',
+    key: 'jira_webhook_secret',
+    env: 'JIRA_WEBHOOK_SECRET',
+    means:
+      'the secret of the Jira webhook (Jira › System › WebHooks) that sends comments and issue updates to /hooks/jira, read by Tade Server’s Jira: a delivery is checked with it before anything of it is read',
   },
 }
 

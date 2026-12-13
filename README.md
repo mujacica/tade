@@ -237,6 +237,21 @@ tade web on                         # serve the away view behind Caddy
 tade web pair                       # a code to scan with your phone
 ```
 
+### A Tade Server on your own cloud
+
+A machine of yours — 4 GB of memory, Ubuntu 24.04 — becomes a Tade Server with one line, run as
+root; it prints every command before it runs it, and opens no port:
+
+```sh
+curl -fsSL https://tade.sh/server | sh -s -- --mode personal --quick-tunnel
+```
+
+On a cloud, paste [`examples/cloud/cloud-init.yaml`](examples/cloud/cloud-init.yaml) as the
+machine's user-data, or apply the Terraform for
+[Hetzner](examples/cloud/terraform/hetzner/main.tf) or [AWS](examples/cloud/terraform/aws/main.tf);
+each lets in ssh from where you say and nothing else. The setup link it leaves in
+`/var/lib/tade-server/setup-url` opens the desk, which gives it a name of yours.
+
 ### Linking a Tade Server
 
 ```sh

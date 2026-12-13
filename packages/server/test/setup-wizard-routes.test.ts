@@ -217,7 +217,14 @@ describe('step 3, a tunnel made on the desk', () => {
       models: [],
       sentry: { dsn: false, token: false },
       jev: false,
-      hooks: { github: false, slack: false, linear: false, sentry: false, notion: false },
+      hooks: {
+        github: false,
+        slack: false,
+        linear: false,
+        sentry: false,
+        notion: false,
+        jira: false,
+      },
       tunnel: 'tade.example.com',
     }
     const address = (origin: string) =>

@@ -1,5 +1,14 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import {
+  EMAIL,
+  FakeJira,
+  HOST,
+  PERSON as JIRA_PERSON,
+  SITE,
+  TADE,
+  TOKEN,
+} from '@tade/integrations-jira/fake'
 import { CLIENT_ID, CLIENT_SECRET, FakeLinear, ORG, PERSON } from '@tade/integrations-linear/fake'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -87,5 +96,37 @@ describe('the server’s integration credentials', () => {
     } finally {
       await linear.close()
     }
+  })
+
+  it('reads Jira’s account from the config, the environment winning, and asks the fake site with it', async () => {
+    const names = INTEGRATION_ENV.jira
+    const path = configWith(
+      `extensions:\n  intake:\n    jira_site: ${SITE}\n    jira_email: ${EMAIL}\n    jira_account_id: ${TADE}\n    jira_api_token: ${TOKEN}\n`,
+    )
+    const env = await integrationEnv(path, {})
+    expect(env).toEqual({
+      [names.site]: SITE,
+      [names.email]: EMAIL,
+      [names.account]: TADE,
+      [names.token]: TOKEN,
+    })
+    const fake = new FakeJira()
+    const made = integrationsFrom(env, { fetch: fake.fetch })
+    expect(made.said).toEqual([])
+    const jira = made.made.find((one) => one.name === 'jira')
+    expect(await jira?.who(`${HOST}:${JIRA_PERSON}`)).toMatchObject({ name: 'Amir' })
+    expect(await integrationEnv(path, { [names.token]: 'from-the-unit' })).toMatchObject({
+      [names.token]: 'from-the-unit',
+    })
+  })
+
+  it('says which of Jira’s four are missing, rather than start it without them, and nothing where none is set', () => {
+    const names = INTEGRATION_ENV.jira
+    const half = integrationsFrom({ [names.site]: SITE, [names.token]: TOKEN })
+    expect(half.made.map((one) => one.name)).not.toContain('jira')
+    expect(half.said).toEqual([
+      `jira was not started: Jira’s account needs ${names.email}, ${names.account} as well`,
+    ])
+    expect(integrationsFrom({}).said).toEqual([])
   })
 })

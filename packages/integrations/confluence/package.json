@@ -1,0 +1,15 @@
+{
+  "name": "@tade/integrations-confluence",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./fake": "./src/fake.ts",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@tade/integrations-core": "workspace:*"
+  }
+}

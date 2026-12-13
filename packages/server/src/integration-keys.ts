@@ -1,4 +1,5 @@
 import { findSecret, loadConfig } from '@tade/core'
+import { JIRA_ACCOUNT } from '@tade/core/jira-account'
 import { LINEAR_AGENT } from '@tade/core/linear-agent'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import { INTEGRATION_ENV } from './integrations.ts'
@@ -34,6 +35,12 @@ const KEPT: ReadonlyArray<{
     extension: 'intake',
     key: LINEAR_AGENT[which].key,
     variables: LINEAR_AGENT[which].env,
+  })),
+  ...(['site', 'email', 'account', 'token'] as const).map((which) => ({
+    variable: INTEGRATION_ENV.jira[which],
+    extension: 'intake',
+    key: JIRA_ACCOUNT[which].key,
+    variables: JIRA_ACCOUNT[which].env,
   })),
 ]
 

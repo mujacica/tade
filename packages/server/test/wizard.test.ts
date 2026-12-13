@@ -15,7 +15,7 @@ const FRESH: SetupFacts = {
   models: [],
   sentry: { dsn: false, token: false },
   jev: false,
-  hooks: { github: false, slack: false, linear: false, sentry: false, notion: false },
+  hooks: { github: false, slack: false, linear: false, sentry: false, notion: false, jira: false },
 }
 
 const NAMED = 'https://next.tade.example'

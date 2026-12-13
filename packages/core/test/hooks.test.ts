@@ -93,10 +93,10 @@ describe('which schedule a delivery rings', () => {
 describe('the secrets and the sources', () => {
   it('has a secret and a variable for every source a delivery may come from, each its own', () => {
     for (const source of HOOK_SOURCES) {
-      // An intake source's secret, and the server's Slack's, are the intake
-      // extension's keys; Sentry's is its own.
+      // An intake source's secret, and the server's Slack's and Jira's, are
+      // the intake extension's keys; Sentry's is its own.
       if (HOOK_SECRETS[source].extension === 'intake') {
-        expect([...INTAKE_SOURCES, 'slack']).toContain(source)
+        expect([...INTAKE_SOURCES, 'slack', 'jira']).toContain(source)
       } else expect(HOOK_SECRETS[source].extension).toBe(source)
       expect(HOOK_SECRETS[source].key).toMatch(/^[a-z_]+$/)
       expect(HOOK_SECRETS[source].env).toMatch(/^[A-Z_]+$/)
@@ -189,7 +189,7 @@ describe('a delivery’s line, read back', () => {
     expect(
       rungFrom({ type: 'watch_checked', detail: { source: 'github', verified: true } }),
     ).toBeNull()
-    expect(rungFrom({ type: 'hook_rung', detail: { source: 'jira', verified: true } })).toBeNull()
+    expect(rungFrom({ type: 'hook_rung', detail: { source: 'gitlab', verified: true } })).toBeNull()
     expect(rungFrom({ type: 'hook_rung', detail: { source: 'github' } })).toBeNull()
   })
 })
