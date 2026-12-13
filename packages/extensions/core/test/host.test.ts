@@ -1310,7 +1310,9 @@ describe('a watch’s doorbell', () => {
   it('refuses one that could never ring it, and says which way', () => {
     const problem = (doorbell: unknown, over: Partial<ExtensionWatch> = {}) =>
       shapeProblem(watch({ doorbell: doorbell as ExtensionWatch['doorbell'], ...over }))
-    expect(problem({ source: 'jira', events: ['issue'] })).toMatch(/jira, which has no door here/)
+    expect(problem({ source: 'gitlab', events: ['issue'] })).toMatch(
+      /gitlab, which has no door here/,
+    )
     expect(problem({ source: 'github', events: [] })).toMatch(/no kind of delivery rings/)
     expect(problem({ source: 'github', events: ['issues'] }, { network: false })).toMatch(
       /never leaves this machine/,

@@ -1,3 +1,8 @@
+import { vmStatUsed } from '@tade/core/machine-memory'
+
+/** `vm_stat`'s used memory, kept in core so a node's report reads a Mac the same way. */
+export { vmStatUsed }
+
 // What the machine itself is doing — how busy its processors are, how much of
 // its memory is used, how much room its disk has left — beside what Tade is
 // using of it (`usage.ts`). Tade's own share means little without the whole:
@@ -87,28 +92,6 @@ export function cpuBusy(
   if (all <= 0) return null
   const busy = Math.max(0, Math.min(all, after.busy - before.busy))
   return (busy / all) * 100
-}
-
-/**
- * Memory used, out of what `vm_stat` prints, as Activity Monitor counts it:
- * what apps hold (anonymous pages, less the purgeable), what the kernel wired
- * down, and what the compressor occupies. Null where the page size or any of
- * those is missing — a macOS that prints something else says nothing rather
- * than a wrong figure.
- */
-export function vmStatUsed(text: string): number | null {
-  const page = /page size of (\d+) bytes/.exec(text)
-  if (!page) return null
-  const pages = (label: string): number | null => {
-    const found = new RegExp(`^${label}:\\s+(\\d+)\\.?$`, 'm').exec(text)
-    return found ? Number(found[1]) : null
-  }
-  const wired = pages('Pages wired down')
-  const compressor = pages('Pages occupied by compressor')
-  const anonymous = pages('Anonymous pages')
-  const purgeable = pages('Pages purgeable') ?? 0
-  if (wired === null || compressor === null || anonymous === null) return null
-  return (Math.max(0, anonymous - purgeable) + wired + compressor) * Number(page[1])
 }
 
 /** The volume with the least room for its size, of every one asked; null where none could be. */

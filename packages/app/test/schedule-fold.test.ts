@@ -178,7 +178,7 @@ describe('a watch’s doorbell, folded', () => {
 
   it('reads a line it cannot place as nothing', () => {
     const fold = folded([
-      line('hook_rung', 1, { source: 'jira', verified: true, woke: ['review'] }),
+      line('hook_rung', 1, { source: 'gitlab', verified: true, woke: ['review'] }),
     ])
     expect(fold.watchedOf('review').bell).toBeUndefined()
   })

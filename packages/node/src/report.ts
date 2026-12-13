@@ -1,7 +1,9 @@
 import { access, rm, statfs, writeFile } from 'node:fs/promises'
-import { availableParallelism, freemem, loadavg } from 'node:os'
+import { availableParallelism, freemem, loadavg, totalmem } from 'node:os'
 import { join } from 'node:path'
+import { runProgram } from '@tade/core'
 import { machineOf } from '@tade/core/machine-id'
+import { memoryFreeOf } from '@tade/core/machine-memory'
 import type { NodeReport } from '@tade/protocol/node'
 
 // What a node tells its master every `REPORT_MS` (design §11): its provider
@@ -61,6 +63,14 @@ export async function reportOf(home: string, facts: ReportFacts): Promise<NodeRe
   // a disk taken for empty would keep every box off a node that has room.
   const fs = await statfs(home)
   const disk = fs.bavail * fs.bsize
+  // On a Mac `freemem` is near none on purpose, and the router would refuse
+  // every box for "too little memory free": `vm_stat` says what is in use.
+  const vmStat =
+    process.platform === 'darwin'
+      ? await runProgram('vm_stat', [], { timeoutMs: 2_000 }).then((read) =>
+          read.code === 0 ? read.stdout : null,
+        )
+      : null
   return {
     provider: facts.provider,
     labels: [...facts.labels],
@@ -68,7 +78,7 @@ export async function reportOf(home: string, facts: ReportFacts): Promise<NodeRe
     boxes: facts.boxes,
     load: Math.round((loadavg()[0] ?? 0) * 100) / 100,
     cpus: availableParallelism(),
-    memoryFree: freemem(),
+    memoryFree: memoryFreeOf(process.platform, totalmem(), freemem(), vmStat),
     diskFree: disk,
     environments: [...facts.environments].slice(0, 200),
     mirrors: [...facts.mirrors].slice(0, 200),

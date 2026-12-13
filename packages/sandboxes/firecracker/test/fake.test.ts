@@ -96,6 +96,13 @@ afterAll(async () => {
   rmSync(base, { recursive: true, force: true })
 })
 
+// The guest agent is the VM's own program, and Linux's: it reads `/proc` and
+// gives a terminal with util-linux's `script -qefc`. Run on the host here, it
+// is proved only where the host is Linux, as the guest always is — a Mac's
+// BSD `script` refuses those options — and so is every test that makes a box
+// with it, which each later one goes on from.
+const onLinux = it.skipIf(process.platform !== 'linux')
+
 describe('the firecracker provider, against a fake firecracker', () => {
   it('says why it cannot make boxes, in which of three ways', async () => {
     expect(await provider().probe()).toEqual({ ok: true, detail: 'Firecracker v1.99.0-fake' })
@@ -113,7 +120,7 @@ describe('the firecracker provider, against a fake firecracker', () => {
     })
   })
 
-  it('boots a box with no network, its limits, its own disk and its way out', async () => {
+  onLinux('boots a box with no network, its limits, its own disk and its way out', async () => {
     const fc = provider({ limits: { cpus: 1.5, memoryBytes: 2 * 1024 ** 3, pids: 99 } })
     const b = await box(fc)
     const dir = fc.folderOf(b.info.id)
@@ -146,38 +153,44 @@ describe('the firecracker provider, against a fake firecracker', () => {
     expect(out.stdout).toBe('egress heard ping\n')
   })
 
-  it('runs a program with the spec’s environment, its secrets, stdin, a deadline and bytes in and out', async () => {
-    const b = await box(provider())
-    const said = await b.exec(['sh', '-c', 'echo "$SAID|$HELD|$ADDED|$(pwd)"; cat'], {
-      env: { ADDED: 'by the call' },
-      stdin: 'fed\n',
-    })
-    expect(said).toEqual({
-      code: 0,
-      stdout: `from the spec|in memory|by the call|${b.info.workdir}\nfed\n`,
-      stderr: '',
-      timedOut: false,
-    })
-    expect((await b.exec(['sh', '-c', 'echo out; echo err >&2; exit 7'])).code).toBe(7)
-    const late = await b.exec(['sleep', '5'], { timeoutMs: 300 })
-    expect(late).toMatchObject({ code: null, timedOut: true })
-    const bytes = new Uint8Array([0, 255, 10, 13, 128, 7])
-    await b.write(join(b.info.workdir, 'deep', 'bin'), bytes, 0o640)
-    expect(await b.read(join(b.info.workdir, 'deep', 'bin'))).toEqual(bytes)
-    expect(statSync(join(b.info.workdir, 'deep', 'bin')).mode & 0o777).toBe(0o640)
-    await expect(b.read(join(b.info.workdir, 'nothing'))).rejects.toThrow(/cannot be read/)
-  })
+  onLinux(
+    'runs a program with the spec’s environment, its secrets, stdin, a deadline and bytes in and out',
+    async () => {
+      const b = await box(provider())
+      const said = await b.exec(['sh', '-c', 'echo "$SAID|$HELD|$ADDED|$(pwd)"; cat'], {
+        env: { ADDED: 'by the call' },
+        stdin: 'fed\n',
+      })
+      expect(said).toEqual({
+        code: 0,
+        stdout: `from the spec|in memory|by the call|${b.info.workdir}\nfed\n`,
+        stderr: '',
+        timedOut: false,
+      })
+      expect((await b.exec(['sh', '-c', 'echo out; echo err >&2; exit 7'])).code).toBe(7)
+      const late = await b.exec(['sleep', '5'], { timeoutMs: 300 })
+      expect(late).toMatchObject({ code: null, timedOut: true })
+      const bytes = new Uint8Array([0, 255, 10, 13, 128, 7])
+      await b.write(join(b.info.workdir, 'deep', 'bin'), bytes, 0o640)
+      expect(await b.read(join(b.info.workdir, 'deep', 'bin'))).toEqual(bytes)
+      expect(statSync(join(b.info.workdir, 'deep', 'bin')).mode & 0o777).toBe(0o640)
+      await expect(b.read(join(b.info.workdir, 'nothing'))).rejects.toThrow(/cannot be read/)
+    },
+  )
 
-  it('hands over the line that runs a program, without its secrets for a terminal', async () => {
-    const b = await box(provider())
-    const piped = b.program(['sh', '-c', 'echo "$HELD"'])
-    expect(JSON.stringify(piped.env)).toContain('in memory')
-    expect(piped.args.join(' ')).not.toContain('in memory')
-    const typed = b.program(['sh'], { terminal: true })
-    expect(JSON.stringify(typed.env)).not.toContain('in memory')
-  })
+  onLinux(
+    'hands over the line that runs a program, without its secrets for a terminal',
+    async () => {
+      const b = await box(provider())
+      const piped = b.program(['sh', '-c', 'echo "$HELD"'])
+      expect(JSON.stringify(piped.env)).toContain('in memory')
+      expect(piped.args.join(' ')).not.toContain('in memory')
+      const typed = b.program(['sh'], { terminal: true })
+      expect(JSON.stringify(typed.env)).not.toContain('in memory')
+    },
+  )
 
-  it('runs a program on a terminal that follows its size', async () => {
+  onLinux('runs a program on a terminal that follows its size', async () => {
     const b = await box(provider())
     const term = b.terminal(['sh'], { cols: 91, rows: 27 })
     let shown = ''
@@ -201,13 +214,13 @@ describe('the firecracker provider, against a fake firecracker', () => {
     await ended
   })
 
-  it('refuses to show a box a folder of this machine, and says why', async () => {
+  onLinux('refuses to show a box a folder of this machine, and says why', async () => {
     await expect(box(provider(), { shared: [{ path: base }] })).rejects.toThrow(
       /no virtio-fs or 9p/,
     )
   })
 
-  it('pauses and resumes, and is listed and found again as it is', async () => {
+  onLinux('pauses and resumes, and is listed and found again as it is', async () => {
     const fc = provider()
     const b = await box(fc)
     await b.pause()
@@ -219,7 +232,7 @@ describe('the firecracker provider, against a fake firecracker', () => {
     expect(await provider().reopen('nobody-here')).toBeNull()
   })
 
-  it('keeps a memory snapshot of a box, and makes another from it', async () => {
+  onLinux('keeps a memory snapshot of a box, and makes another from it', async () => {
     const fc = provider()
     const b = await box(fc)
     const snap = await b.snapshot('fake-snap')
@@ -257,7 +270,7 @@ describe('the firecracker provider, against a fake firecracker', () => {
     await expect(box(fc, { from: 'fake-snap' })).rejects.toThrow(/no snapshot/)
   })
 
-  it('starts a box again from its disk, and is gone once destroyed', async () => {
+  onLinux('starts a box again from its disk, and is gone once destroyed', async () => {
     const fc = provider()
     const b = await box(fc)
     const dir = fc.folderOf(b.info.id)
