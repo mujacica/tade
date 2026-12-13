@@ -20,6 +20,7 @@ import {
   Found,
   forgetRunFiles,
   type HarnessAccount,
+  type HarnessLeftovers,
   type HarnessModel,
   type HarnessProbe,
   type HarnessSession,
@@ -69,6 +70,7 @@ import {
   answerOn,
   historyOn,
   recordFor,
+  sessionFoldersOf,
   sessionIdFor,
   spentIn,
   spentOn,
@@ -278,6 +280,16 @@ export class GrokAdapter implements WorkerAdapter {
   }
   /** The status line this account had of its own, run in front of; read when its folder is readied. */
   private theirStatusLine: string | null = null
+
+  /**
+   * What it leaves on the disk, for the sweep to find: a task's session
+   * folders under its own sessions folder (`records`), and no temporary
+   * folders (`why.scratch`).
+   */
+  readonly leftovers: HarnessLeftovers = {
+    scratches: async () => [],
+    conversationFiles: (task) => sessionFoldersOf(task, this.opts.grokHome),
+  }
 
   constructor(opts: GrokAdapterOptions) {
     const home = opts.home ?? homedir()

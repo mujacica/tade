@@ -7,6 +7,7 @@ import {
   type HistoryLine,
   type HistoryPage,
   historyIn,
+  ifMissing,
   momentOf,
   type ToolAnswer,
 } from '@tade/harnesses-core'
@@ -181,6 +182,24 @@ export async function sessionFileFor(
     if (header?.id === id && header.cwd === real) return file
   }
   return null
+}
+
+/**
+ * Every file a task's conversation is kept in under `root`, in each working
+ * directory's folder, for the disk sweep (`HarnessLeftovers`): pi names a
+ * session `<when>_<session id>.jsonl`, and the id is the task's. One the sweep
+ * already compressed is named too, so a later `delete` can take it.
+ */
+export async function sessionFilesOf(task: string, root: string): Promise<string[]> {
+  const id = sessionIdFor(task)
+  const ends = [`_${id}.jsonl`, `_${id}.jsonl.gz`]
+  const out: string[] = []
+  for (const dir of await readdir(root).catch(ifMissing([] as string[]))) {
+    for (const name of await readdir(join(root, dir)).catch(ifMissing([] as string[]))) {
+      if (ends.some((end) => name.endsWith(end))) out.push(join(root, dir, name))
+    }
+  }
+  return out
 }
 
 /** How far into a session pi reads for its header (`MAX_SESSION_HEADER_SCAN_BYTES`). */

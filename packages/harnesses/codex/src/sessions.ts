@@ -9,6 +9,7 @@ import {
   type HistoryLine,
   type HistoryPage,
   historyIn,
+  ifMissing,
   jsonOf,
   momentOf,
   NO_HISTORY,
@@ -92,6 +93,35 @@ export async function rolloutFor(thread: string, codexHome: string): Promise<str
     }
   }
   return null
+}
+
+/**
+ * Every file a task's thread is kept in, in any day's folder, for the disk
+ * sweep (`HarnessLeftovers`): none where Tade wrote down no thread for it. One
+ * the sweep already compressed is named too, so a later `delete` can take it.
+ */
+export async function rolloutsOf(
+  task: string,
+  stateDir: string,
+  codexHome: string,
+): Promise<string[]> {
+  const thread = await threadOf(task, stateDir)
+  if (!thread) return []
+  const root = join(codexHome, 'sessions')
+  const ends = [`-${thread}.jsonl`, `-${thread}.jsonl.gz`]
+  const out: string[] = []
+  const inside = (dir: string) => readdir(dir).catch(ifMissing([] as string[]))
+  for (const year of await inside(root)) {
+    for (const month of await inside(join(root, year))) {
+      for (const day of await inside(join(root, year, month))) {
+        const dir = join(root, year, month, day)
+        for (const file of await inside(dir)) {
+          if (ends.some((end) => file.endsWith(end))) out.push(join(dir, file))
+        }
+      }
+    }
+  }
+  return out
 }
 
 async function sorted(dir: string): Promise<string[]> {

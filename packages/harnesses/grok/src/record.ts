@@ -61,6 +61,23 @@ export async function sessionFolder(id: string, home: string): Promise<string | 
   return null
 }
 
+/**
+ * Every folder a task's session is kept in, under any working directory's, for
+ * the disk sweep (`HarnessLeftovers`): the one Grok carries on is the first
+ * `sessionFolder` finds, but a task that worked in more than one has more.
+ */
+export async function sessionFoldersOf(task: string, home: string): Promise<string[]> {
+  const id = sessionIdFor(task)
+  const root = join(home, 'sessions')
+  const out: string[] = []
+  for (const dir of await readdir(root).catch(ifMissing([] as string[]))) {
+    const folder = join(root, dir, id)
+    const said = await stat(folder).catch(ifMissing(null))
+    if (said?.isDirectory()) out.push(folder)
+  }
+  return out
+}
+
 /** A task's session folder, wherever Grok filed it. Null when it has none. */
 export function folderFor(task: string, home: string): Promise<string | null> {
   return sessionFolder(sessionIdFor(task), home)

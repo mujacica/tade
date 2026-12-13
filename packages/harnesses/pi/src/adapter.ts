@@ -21,6 +21,7 @@ import {
   type ConversationRecord,
   endHeadless,
   Found,
+  type HarnessLeftovers,
   type HarnessModel,
   type HarnessProbe,
   type HarnessSession,
@@ -71,6 +72,7 @@ import {
   historyOfTask,
   type SessionsAt,
   sessionFileFor,
+  sessionFilesOf,
   sessionsRoot,
   usageOfTask,
 } from './sessions.ts'
@@ -378,6 +380,16 @@ export class PiAdapter implements WorkerAdapter {
   /** Where a headless run's session is kept, so it can be measured (`conversation.ts`). */
   readonly conversation: ConversationRecord = {
     recordFor: (task) => piRecordFor(task, join(this.opts.runDir, 'sessions')),
+  }
+
+  /**
+   * What it leaves on the disk, for the sweep to find: a task's sessions under
+   * its own sessions folder (`records`), and no temporary folders (`why.scratch`).
+   */
+  readonly leftovers: HarnessLeftovers = {
+    scratches: async () => [],
+    conversationFiles: (task) =>
+      sessionFilesOf(task, this.opts.sessionsRoot ?? sessionsRoot(this.opts.env)),
   }
   private readonly opts: Required<
     Omit<

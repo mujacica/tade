@@ -949,7 +949,8 @@ export interface WorkerAdapter {
    * What this harness leaves on the disk past an agent, for the disk sweep to
    * find (`@tade/workbench`'s `sweep.ts`): every session's temporary folder,
    * and the files a task's conversation is kept in. Absent where it leaves
-   * nothing Tade can name; present wherever `capabilities.scratch` is.
+   * nothing Tade can name — a harness whose conversations are rows in a
+   * database of its own, not files — and present wherever `capabilities.scratch` is.
    */
   readonly leftovers?: HarnessLeftovers
   /**
@@ -1092,7 +1093,8 @@ export interface ScratchSession {
 
 export interface HarnessLeftovers {
   /**
-   * Every session's temporary folder on this machine, live ones included —
+   * Every session's temporary folder on this machine, live ones included,
+   * and none where `capabilities.scratch` is false —
    * which of them may go is the sweep's to decide, and `live` is one of the
    * things it decides by. Throws where the place they are kept could not be
    * read: nothing found is never what a look that failed says.

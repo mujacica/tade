@@ -20,6 +20,7 @@ import {
   Found,
   forgetRunFiles,
   type HarnessAccount,
+  type HarnessLeftovers,
   type HarnessModel,
   type HarnessProbe,
   type HarnessSession,
@@ -73,6 +74,7 @@ import {
   limitsIn,
   rememberThread,
   rolloutFor,
+  rolloutsOf,
   spentIn,
   spentOn,
   threadFile,
@@ -351,6 +353,15 @@ export class CodexAdapter implements WorkerAdapter {
     account: HarnessAccount | undefined
   }
   private planLimits: PlanLimits | null = null
+
+  /**
+   * What it leaves on the disk, for the sweep to find: a task's rollouts under
+   * its own sessions folder (`records`), and no temporary folders (`why.scratch`).
+   */
+  readonly leftovers: HarnessLeftovers = {
+    scratches: async () => [],
+    conversationFiles: (task) => rolloutsOf(task, this.opts.runDir, this.opts.codexHome),
+  }
 
   constructor(opts: CodexAdapterOptions) {
     const home = opts.home ?? homedir()
