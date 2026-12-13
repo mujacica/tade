@@ -1,10 +1,12 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   type Check,
   hungFor,
   OUT_OF_DISK,
+  planFor,
   ranOutOfDisk,
+  readChecks,
   SLEPT,
   sleptThrough,
 } from '@tade/checks-core'
@@ -206,6 +208,25 @@ describe('the local runner', () => {
     const tests = runs.find((run) => run.check === 'tests')
     expect(tests?.state).toBe('skipped')
     expect(tests?.summary).toContain('types')
+  })
+
+  // ef747a0: the hook failed on tsc in 2.5 s, and the related run behind it
+  // then held the checkout for its whole 40 minutes over a tree with its answer.
+  it('does not start a related run behind a commit hook that failed', async () => {
+    const root = tmp('tade-local-')
+    mkdirSync(join(root, '.githooks'), { recursive: true })
+    writeFileSync(join(root, '.githooks', 'pre-commit'), 'exit 1\n')
+    writeFileSync(
+      join(root, 'package.json'),
+      JSON.stringify({ scripts: { 'test:related': 'echo ran' } }),
+    )
+    const read = await readChecks({ name: 'demo', root })
+    const runs = await runIn(root, planFor(read.checks, { related: true }))
+    expect(runs.map((run) => [run.check, run.state])).toEqual([
+      ['pre-commit', 'failed'],
+      ['related', 'skipped'],
+    ])
+    expect(runs.at(-1)?.summary).toContain('pre-commit')
   })
 
   // What the check itself can see of its own scheduling priority. Asked of the

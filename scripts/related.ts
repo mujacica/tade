@@ -1,9 +1,9 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, globSync } from 'node:fs'
+import { existsSync, globSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import config from '../vitest.config.ts'
-import { STANDS_ASIDE, standsAside } from './related-aside.ts'
+import { STANDS_ASIDE, standsAside, tookFrom } from './related-aside.ts'
 import { Graph, testsReaching, workspaceAt } from './related-graph.ts'
 import { testsReading } from './related-reads.ts'
 
@@ -39,7 +39,8 @@ import { testsReading } from './related-reads.ts'
 //  - A file every test runs under — the vitest config, its setup files and
 //    what they import, a manifest, the lockfile, a tsconfig, the temp root
 //    `globalSetup` gives every test — touches every test. That, and a change
-//    that reaches more than half the suite, is the full checks' question, so
+//    that reaches more than half the suite — its files, or the time they took
+//    when they last ran — is the full checks' question, so
 //    nothing runs: the script says why and exits 77 (`related-aside.ts`),
 //    which Tade records as the related tests standing aside, never passing.
 //  - The rest of what `globalSetup` imports decides whether a run waits for the
@@ -53,6 +54,20 @@ import { testsReading } from './related-reads.ts'
 //    not named by the test, so changing it runs no test for that reason.
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
+
+/** What each test took when it last ran here: vitest's results cache, unreadable or absent read as none. */
+function tookHere(): Map<string, number> {
+  const texts = globSync('node_modules/.vite/vitest/*/results.json', { cwd: ROOT }).flatMap(
+    (file) => {
+      try {
+        return [readFileSync(join(ROOT, file), 'utf8')]
+      } catch {
+        return []
+      }
+    },
+  )
+  return tookFrom(texts)
+}
 
 /** Paths every test runs under: touching one is touching all of them. */
 const EVERYTHING = [
@@ -132,7 +147,7 @@ if (all === undefined) {
   found = `${importing.length} of ${tests.length} test files import what changed, and ${reading.size} more read it or its folder as text.`
 }
 
-const aside = standsAside({ all, related, named: paths, tests: tests.length })
+const aside = standsAside({ all, related, named: paths, tests, took: tookHere() })
 const said = [
   aside
     ? ''

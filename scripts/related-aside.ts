@@ -14,6 +14,14 @@
 // Only what the changed paths reach counts: a test file named among them is
 // one somebody asked for by name. Narrowing a red batch hands this script the
 // failing tests, and those always run, however many there are.
+//
+// Half is weighed by time as well as by files, because the files are not
+// alike: at 849843b3 a change to checks-core's `read.ts` reached 344 of 1,091
+// test files, under a third, and they were 87% of what the suite took — the
+// window, the CLI and the orchestrator, every one spawning real git and PTYs —
+// so the related run held the batch's tree for over half an hour. What each
+// file took is vitest's own record of its last run (`tookFrom`), and where
+// there is none the files are counted alone, as they always were.
 
 /** automake's and meson's "skipped", which Tade reads as a related run that stood aside (`stoodAside`). */
 export { STANDS_ASIDE } from '../packages/checks/core/src/related.ts'
@@ -29,8 +37,10 @@ export interface Selection {
   related: readonly string[]
   /** The paths the change is about, as named. */
   named: readonly string[]
-  /** How many test files the suite has. */
-  tests: number
+  /** Every test file the suite has. */
+  tests: readonly string[]
+  /** What each test file took when it last ran, in ms, where that is recorded. */
+  took?: ReadonlyMap<string, number>
 }
 
 /**
@@ -43,7 +53,68 @@ export function standsAside(selection: Selection): string | null {
     return `${selection.all} is something every test runs under, so every test is related: ${judge}`
   }
   const named = new Set(selection.named)
-  const reached = selection.related.filter((test) => !named.has(test)).length
-  if (selection.tests === 0 || reached <= selection.tests * MOST) return null
-  return `${reached} of ${selection.tests} test files are reached through what changed, more than half the suite: ${judge}`
+  const reached = selection.related.filter((test) => !named.has(test))
+  const suite = selection.tests.length
+  if (suite === 0) return null
+  const files = `${reached.length} of ${suite} test files are reached through what changed`
+  if (reached.length > suite * MOST) return `${files}, more than half the suite: ${judge}`
+  const share = timeShare(reached, selection.tests, selection.took)
+  if (share === null || share <= MOST) return null
+  return `${files}, and they took ${Math.floor(share * 100)}% of the suite's time when they last ran, more than half of it: ${judge}`
+}
+
+/**
+ * The share of the suite's time `reached` took, or null where nothing is
+ * recorded. A file with no record of its own is weighed at the mean of the
+ * ones that have one: a new test is neither free nor the whole suite.
+ */
+export function timeShare(
+  reached: readonly string[],
+  suite: readonly string[],
+  took: ReadonlyMap<string, number> | undefined,
+): number | null {
+  const known = suite.flatMap((test) => {
+    const ms = took?.get(test)
+    return ms !== undefined && Number.isFinite(ms) && ms >= 0 ? [ms] : []
+  })
+  const total = known.reduce((sum, ms) => sum + ms, 0)
+  if (known.length === 0 || total <= 0) return null
+  const mean = total / known.length
+  const weight = (test: string) => {
+    const ms = took?.get(test)
+    return ms !== undefined && Number.isFinite(ms) && ms >= 0 ? ms : mean
+  }
+  const all = suite.reduce((sum, test) => sum + weight(test), 0)
+  const inSuite = new Set(suite)
+  const part = reached.filter((test) => inSuite.has(test)).reduce((sum, t) => sum + weight(t), 0)
+  return part / all
+}
+
+/**
+ * What each test file took when it last ran, from vitest's own results cache
+ * (`<cacheDir>/vitest/<project>/results.json`, `{ projects: { [name]: { files:
+ * { [path]: { duration } } } } }`). Anything not in that shape is no record,
+ * never a guess: an empty map, and the files are counted alone.
+ */
+export function tookFrom(texts: readonly string[]): Map<string, number> {
+  const took = new Map<string, number>()
+  for (const text of texts) {
+    let json: unknown
+    try {
+      json = JSON.parse(text)
+    } catch {
+      continue
+    }
+    const projects = (json as { projects?: unknown } | null)?.projects
+    if (typeof projects !== 'object' || projects === null) continue
+    for (const project of Object.values(projects)) {
+      const files = (project as { files?: unknown } | null)?.files
+      if (typeof files !== 'object' || files === null) continue
+      for (const [path, result] of Object.entries(files)) {
+        const ms = (result as { duration?: unknown } | null)?.duration
+        if (typeof ms === 'number' && Number.isFinite(ms) && ms >= 0) took.set(path, ms)
+      }
+    }
+  }
+  return took
 }

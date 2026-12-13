@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { STANDS_ASIDE, standsAside } from '../scripts/related-aside.ts'
+import { STANDS_ASIDE, standsAside, timeShare, tookFrom } from '../scripts/related-aside.ts'
 
 // When the tests a change touches are most of the suite, `pnpm test:related`
 // stands aside for the full checks rather than run them under the related name
@@ -13,28 +13,94 @@ const tests = (n: number, from = 0) =>
 
 describe('the related tests stand aside', () => {
   it('for a file every test runs under', () => {
-    const said = standsAside({ all: 'pnpm-lock.yaml', related: tests(10), named: [], tests: 10 })
+    const said = standsAside({
+      all: 'pnpm-lock.yaml',
+      related: tests(10),
+      named: [],
+      tests: tests(10),
+    })
     expect(said).toMatch(/^pnpm-lock\.yaml is something every test runs under/)
     expect(said).toContain('the full checks judge this change')
   })
 
   it('for a change that reaches more than half the suite, and not for half', () => {
     const named = ['packages/core/src/index.ts']
-    expect(standsAside({ all: undefined, related: tests(51), named, tests: 100 })).toBe(
+    expect(standsAside({ all: undefined, related: tests(51), named, tests: tests(100) })).toBe(
       '51 of 100 test files are reached through what changed, more than half the suite: the related tests stand aside, and the full checks judge this change (pnpm check).',
     )
-    expect(standsAside({ all: undefined, related: tests(50), named, tests: 100 })).toBeNull()
+    expect(standsAside({ all: undefined, related: tests(50), named, tests: tests(100) })).toBeNull()
   })
 
   it('never for the tests somebody named, which is how a red batch is narrowed', () => {
     // 80 failing tests handed back by name, and three more that read one of them.
     const failing = tests(80)
     const related = [...failing, ...tests(3, 80)]
-    expect(standsAside({ all: undefined, related, named: failing, tests: 100 })).toBeNull()
+    expect(standsAside({ all: undefined, related, named: failing, tests: tests(100) })).toBeNull()
+  })
+
+  // 849843b3: 344 of 1,091 files, and 87% of the suite's time. Here: a third
+  // of the files, which took nine tenths of it.
+  it('for a third of the files that took most of the suite’s time', () => {
+    const suite = tests(90)
+    const heavy = suite.slice(0, 30)
+    const took = new Map(suite.map((test) => [test, heavy.includes(test) ? 9_000 : 500]))
+    const named = ['packages/checks/core/src/read.ts']
+    expect(standsAside({ all: undefined, related: heavy, named, tests: suite, took })).toBe(
+      "30 of 90 test files are reached through what changed, and they took 90% of the suite's time when they last ran, more than half of it: the related tests stand aside, and the full checks judge this change (pnpm check).",
+    )
+    // The same third, when it is the quick end, runs.
+    const light = suite.slice(30, 60)
+    expect(standsAside({ all: undefined, related: light, named, tests: suite, took })).toBeNull()
+    // And with no record of time, the files alone decide, as they always did.
+    expect(standsAside({ all: undefined, related: heavy, named, tests: suite })).toBeNull()
+  })
+
+  it('never weighs the tests somebody named, whatever they took', () => {
+    const suite = tests(10)
+    const took = new Map(suite.map((test, i) => [test, i === 0 ? 100_000 : 10]))
+    const first = suite.slice(0, 1)
+    expect(
+      standsAside({ all: undefined, related: first, named: first, tests: suite, took }),
+    ).toBeNull()
   })
 
   it('never for a suite with no tests in it', () => {
-    expect(standsAside({ all: undefined, related: [], named: ['a.ts'], tests: 0 })).toBeNull()
+    expect(standsAside({ all: undefined, related: [], named: ['a.ts'], tests: [] })).toBeNull()
+  })
+})
+
+describe('what the tests took', () => {
+  it('weighs a file with no record at the mean of those with one', () => {
+    const took = new Map([
+      ['a', 100],
+      ['b', 300],
+    ])
+    // c weighs 200: a, b and c are 600, and c is a third of it.
+    expect(timeShare(['c'], ['a', 'b', 'c'], took)).toBeCloseTo(1 / 3)
+  })
+
+  it('is no answer where nothing is recorded, rather than nought', () => {
+    expect(timeShare(['a'], ['a', 'b'], undefined)).toBeNull()
+    expect(timeShare(['a'], ['a', 'b'], new Map())).toBeNull()
+    expect(timeShare(['a'], ['a', 'b'], new Map([['a', 0]]))).toBeNull()
+  })
+
+  it('reads vitest’s results cache, and nothing that is not in its shape', () => {
+    const cache = JSON.stringify({
+      version: 1,
+      projects: {
+        '': {
+          files: {
+            'test/a.test.ts': { failed: false, duration: 1200.5 },
+            'test/b.test.ts': { failed: true, duration: 'slow' },
+            'test/c.test.ts': null,
+          },
+        },
+      },
+    })
+    expect([...tookFrom([cache, '{ not json', 'null', '{"projects":3}'])]).toEqual([
+      ['test/a.test.ts', 1200.5],
+    ])
   })
 })
 

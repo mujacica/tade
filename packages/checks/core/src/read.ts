@@ -1,7 +1,7 @@
 import { withChoices } from './choice.ts'
 import type { Reading } from './ci.ts'
 import { readWorkflows } from './ci.ts'
-import { readHooks } from './hooks.ts'
+import { HOOK_ID, readHooks } from './hooks.ts'
 import type { Check, ProjectRef } from './port.ts'
 import { type RelatedReading, readRelated } from './related.ts'
 
@@ -91,7 +91,12 @@ function withRelated(read: ChecksRead, related: RelatedReading): ChecksRead {
   const taken = new Set(read.checks.map((one) => one.id))
   let id = check.id
   for (let n = 2; taken.has(id); n++) id = `${check.id}-${n}`
-  return { ...read, checks: [...read.checks, { ...check, id }], problems }
+  // A related run is the hook and this, and a tree the hook already failed has
+  // its answer: the tests behind it are up to forty minutes of the checkout
+  // held for nothing. Only where the hook ran — one off, or not in this run,
+  // is never a need that failed (`run.ts`, `inOrder`).
+  const needs = taken.has(HOOK_ID) ? { needs: [...(check.needs ?? []), HOOK_ID] } : {}
+  return { ...read, checks: [...read.checks, { ...check, id, ...needs }], problems }
 }
 
 /** The one line in Tade's own config, for a project whose CI and hook say nothing. */
