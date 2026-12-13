@@ -387,8 +387,11 @@ export const EventType = z.enum([
   'turn_done',
   'failed',
   /**
-   * An agent whose turn the machine cut off — a laptop that slept mid-reply —
-   * was told to carry on where it stopped, and how long the machine was away.
+   * An agent whose turn the machine cut off was told to carry on where it
+   * stopped, and what cut it: a laptop that slept mid-reply, and for how long
+   * (`detail.slept`, `workbench/src/sleep.ts`), or a boxed agent's node that
+   * restarted under it (`detail.restarted: 'node'`, `node/src/supervised.ts`).
+   * `cutOffBy` (`core/src/sleep.ts`) reads either as words.
    *
    * The one record that a gap in an agent's transcript was the machine and
    * not the agent. Nothing else can say it afterwards: the harness's own
