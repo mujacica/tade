@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { ROUTES } from '@tade/egress'
 import { makeScriptedIndex } from '@tade/journal-index-scripted'
 import { NODE_ANSWERS } from '@tade/protocol/node'
+import type { SandboxCapabilities } from '@tade/sandboxes-core'
+import { NoneProvider } from '@tade/sandboxes-none'
 import { describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { nodeHandler } from '../src/link.ts'
@@ -195,6 +197,51 @@ describe('a project’s environment on a node', () => {
         route: 'anthropic',
       })
       expect(none).not.toHaveProperty('from')
+    } finally {
+      await node.close()
+    }
+  })
+
+  it('is refused, as an agent is, on a provider that cannot show a box a folder live', async () => {
+    const home = join(tmp('tade-env-'), 'node')
+    const node = await NodeAgent.open({
+      home,
+      name: 'unshared',
+      provider: (root) => {
+        const none = new NoneProvider({ root })
+        const capabilities: SandboxCapabilities = {
+          ...none.capabilities,
+          share: 'none',
+          why: { ...none.capabilities.why, share: 'this test’s boxes are shown no folder' },
+        }
+        return Object.assign(none, { capabilities })
+      },
+      secret: () => undefined,
+      routes: ROUTES,
+      makeIndex: makeScriptedIndex,
+      relayPort: await freePort(),
+    })
+    const repo = aProject()
+    try {
+      const answer = await nodeHandler(node).ask('prepare', {
+        environment: hashOf('unshared'),
+        task: 'api/setup',
+        repo: { from: repo.root, branch: 'tade/setup', base: repo.head() },
+        install: [],
+        test: 'true',
+        ms: 60_000,
+      })
+      expect(answer).toMatchObject({ ok: false, failed: 'box' })
+      expect(NODE_ANSWERS.prepare.parse(answer).output).toMatch(/shown no folder/)
+      await expect(
+        node.start({
+          id: 'box-unshared',
+          task: 'api/unshared',
+          person: null,
+          harness: 'claude-code',
+          route: { kind: 'anthropic' },
+        }),
+      ).rejects.toThrow(/cannot run an agent: .*shown no folder/)
     } finally {
       await node.close()
     }

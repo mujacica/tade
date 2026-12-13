@@ -184,6 +184,17 @@ export class Environments {
       })
       return { environment: ask.environment, ...answer, held: answer.held ?? null, ms }
     }
+    // The install runs in the checkout, which the box is shown live: a
+    // provider that cannot show one cannot build an environment, and says why.
+    if (provider.capabilities.share !== 'live')
+      return said({
+        ok: false,
+        failed: 'box',
+        code: null,
+        timedOut: false,
+        output: `${provider.name} cannot show a box its checkout: ${provider.capabilities.why.share ?? 'it says it cannot'}`,
+        cut: 0,
+      })
     try {
       await rm(building, { recursive: true, force: true })
       await mkdir(building, { recursive: true, mode: 0o700 })

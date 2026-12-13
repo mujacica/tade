@@ -63,7 +63,7 @@ import { BoxLane } from './lanes.ts'
 import { type AskedRoute, workingRoute } from './link.ts'
 import { ranOutput } from './output.ts'
 import { Pieces } from './pieces.ts'
-import { openProvider } from './providers.ts'
+import { canRunAgents, openProvider } from './providers.ts'
 
 export { ranOutput } from './output.ts'
 
@@ -1277,7 +1277,12 @@ export class NodeAgent {
   private async making(spec: BoxStart, span: Span): Promise<Sandbox> {
     const adopted = await this.adopting(spec)
     if (adopted) return adopted
-    // Before anything is made: a harness that cannot take this route never gets a box.
+    // Before anything is made: a provider that cannot show a box folders live
+    // cannot supervise an agent in it, and says so rather than making a box
+    // whose agent could never report.
+    const cannot = canRunAgents(this.provider)
+    if (cannot) throw new Error(cannot)
+    // Nor does a harness that cannot take this route get a box.
     const harness = boxedHarness(spec.harness, spec.route.kind, this.opts.harnesses)
     // Nor does one whose every model call would be refused.
     const wanting = this.wantingOf(spec)
