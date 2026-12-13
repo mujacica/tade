@@ -562,10 +562,24 @@ export class Nodes implements Lanes {
     span: Span,
   ): Promise<{ node: string; box: string; lane: string }> {
     const found = await this.holdingBox(agent.task)
-    if (!found)
+    if (!found) {
+      // Every node linked answered and none holds it: the box is gone, so the
+      // journal stops calling it up (`boxStep`) — otherwise each Tade opening
+      // here takes it up again and says it missing, on every restart, for
+      // ever. With no node linked nobody looked, and nothing is written; a
+      // node that could not answer threw above (`holdingBox`).
+      if (this.held.size > 0)
+        await this.append({
+          type: 'box_stopped',
+          task: agent.task,
+          actor: 'system',
+          ...(agent.person ? { for: agent.person } : {}),
+          detail: { box: boxFor(agent.task), why: 'no node holds its box' },
+        })
       throw new Error(
         `no node holds ${agent.task}'s box, and its conversation went with it: start it with what it is to do`,
       )
+    }
     const still = await this.stillWorking(found, agent)
     if (still) return still
     const { node, held } = found
