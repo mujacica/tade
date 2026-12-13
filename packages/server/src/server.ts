@@ -193,6 +193,9 @@ export class Server {
    * (`holdReviews`); none held is none found, and nothing is linked.
    */
   private reviews: ((task: string) => Promise<Review | null>) | null = null
+  private intake:
+    | ((ask: { item: string; start: boolean }) => Promise<Record<string, unknown>>)
+    | null = null
   /**
    * How each user's own Tade answers for its tasks and projects (`holdTasks`),
    * for the API and for the platform's command (`/tade-next projects`) alike.
@@ -395,6 +398,7 @@ export class Server {
           },
           take: async (given) => ({ taken: await server.take(given) }),
           link: async (ask) => server.linkIdentity(ask.user ?? server.owner, ask.identity),
+          intakeApprove: async (ask) => server.approveIntake(ask),
           ownerLink: async () => {
             if (server.desk === null)
               throw new Error(
@@ -685,6 +689,29 @@ export class Server {
     return () => {
       if (this.hooks === hooks) this.hooks = null
     }
+  }
+
+  /**
+   * A user's own Tade approves a request from outside, asked over the local
+   * socket (`tade server intake approve`): only the server's own Unix user
+   * reaches it, and no device does (`LOCAL_ONLY_ACTS`). Returns the way to let go.
+   */
+  holdIntake(
+    approve: (ask: { item: string; start: boolean }) => Promise<Record<string, unknown>>,
+  ): () => void {
+    this.intake = approve
+    return () => {
+      if (this.intake === approve) this.intake = null
+    }
+  }
+
+  /** Approve one request from outside through the Tade that holds intake; a server with none says so. */
+  approveIntake(ask: { item: string; start: boolean }): Promise<Record<string, unknown>> {
+    if (this.intake === null)
+      return Promise.reject(
+        new Error('no Tade is holding this server’s intake yet: try again in a moment'),
+      )
+    return this.intake(ask)
   }
 
   /**

@@ -159,8 +159,9 @@ export const ACTING_IS_NOT_YOU_SHORT = 'every paired device acts as you'
  */
 export const LOCAL_ONLY_ACTS =
   'Publishing a persona, granting an account and adding an extension or a tool server are acts at ' +
-  'this machine and have no route at all. A device can read what has been handed over, approve a ' +
-  'request a grant here already allowed, follow what the work does, and, with your passkey for ' +
+  'this machine and have no route at all, and so is approving a request from outside, which is ' +
+  '`tade server intake approve` at the server. A device can read what has been handed over, ' +
+  'follow what the work does, and, with your passkey for ' +
   'that press and all of it shown first, publish a workflow or turn on a tool that is here ' +
   'already.'
 

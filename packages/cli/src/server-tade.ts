@@ -16,7 +16,7 @@ import { routeFor } from '@tade/server/nodes'
 import { journalFor } from '@tade/server/user-journal'
 import { makeCollector } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
-import { Workbench } from '@tade/workbench'
+import { approveIntake, Workbench } from '@tade/workbench'
 import type { BoxedAgents, BoxedDoing } from '@tade/workbench/boxed'
 import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
@@ -463,6 +463,19 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     const unrung = hooks ? server.holdHooks(hooks) : () => {}
     // A task's pull request, off the forge, for the surfaces to link where it
     // was asked for (§8.2): Slack's plan, Linear's session.
+    // A request from outside, approved at the machine over the server's socket
+    // (`tade server intake approve`): the grant is read from the file as it is
+    // now, and the source is asked again by the queue as it starts.
+    const unintaken = server.holdIntake(async (ask) => {
+      const now = await loadConfig(configPath)
+      const acted = await approveIntake(client, {
+        item: ask.item,
+        start: ask.start,
+        by: 'you',
+        config: now.ok ? now.config : config,
+      })
+      return { said: acted.said, tasks: [...acted.tasks] }
+    })
     const unreviewed = server.holdReviews((task) => reviewOfTask(extensions, task))
     // How its tasks stand and which projects it has, for the API and the MCP
     // server (§6.1): what its last look derived (`deriveState`), never a guess.
@@ -502,6 +515,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unglanced()
         unrung()
         unreviewed()
+        unintaken()
         untasked()
         unanswered()
       },

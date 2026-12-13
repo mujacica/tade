@@ -306,6 +306,32 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
     })
 
   server
+    .command('intake')
+    .description('Requests that came from outside — a GitHub issue, a Linear one')
+    .command('approve <item>')
+    .description(
+      'Approve a request from outside, as the window’s Approve did: the park comes off, the grant is read again now, and the queue asks its source again as it starts. <item> is the id the desk shows (`github:acme/app#12`). Asked of the running server over its socket, so only its own Unix user can — no paired device does',
+    )
+    .option(...homeOption)
+    .option('--start', 'also start the work now, where it waits on nothing')
+    .action(async (item: string, opts: { home?: string; start?: boolean }) => {
+      const { serverHome } = await import('@tade/server')
+      const { ask } = await import('@tade/server/socket')
+      const { socketPath } = await import('@tade/server/home')
+      try {
+        const answered = await ask(
+          socketPath(opts.home ?? serverHome()),
+          { op: 'intake-approve', ask: { item, ...(opts.start ? { start: true } : {}) } },
+          30_000,
+        )
+        io.out(String(answered.said))
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+      }
+    })
+
+  server
     .command('owner-link')
     .description(
       'A one-time link, good for fifteen minutes, that makes the owner a new passkey at the server’s current name — after its address moved, a passkey made at the old one no longer signs in. Asked of the running server over its socket, so only its own Unix user (or root) on this machine can; the passkeys made before are kept',

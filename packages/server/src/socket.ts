@@ -58,6 +58,12 @@ const Link = z.strictObject({
   user: z.string().regex(USER_ID).optional(),
 })
 
+/** A request from outside, approved by the person at this machine (`tade server intake approve`). */
+const IntakeApprove = z.strictObject({
+  item: z.string().min(1).max(400),
+  start: z.boolean().optional(),
+})
+
 export const SocketRequest = z.discriminatedUnion('op', [
   z.strictObject({ id: z.int(), op: z.literal('hello') }),
   z.strictObject({ id: z.int(), op: z.literal('enrol'), ask: Enrol }),
@@ -67,6 +73,7 @@ export const SocketRequest = z.discriminatedUnion('op', [
   // A one-time link that makes the owner a passkey at the server's current
   // name (`owner-link.ts`): reaching this socket is being on the machine.
   z.strictObject({ id: z.int(), op: z.literal('owner-link') }),
+  z.strictObject({ id: z.int(), op: z.literal('intake-approve'), ask: IntakeApprove }),
 ])
 export type SocketRequest = z.infer<typeof SocketRequest>
 
@@ -88,6 +95,8 @@ export interface SocketAnswers {
   link?(ask: z.infer<typeof Link>): Promise<Record<string, unknown>>
   /** The owner's one-time link to a new passkey: its `url` and `until`. None where there is no desk. */
   ownerLink?(): Promise<Record<string, unknown>>
+  /** A request from outside approved, as a person at this machine would. None where nothing holds intake. */
+  intakeApprove?(ask: { item: string; start: boolean }): Promise<Record<string, unknown>>
 }
 
 /** Listen at a path, a stale socket there taken away first: the caller holds the home, so nobody else is listening. */
@@ -165,7 +174,9 @@ async function answer(line: string, answers: SocketAnswers): Promise<Record<stri
               ? await linkOf(answers, request.ask)
               : request.op === 'owner-link'
                 ? await ownerLinkOf(answers)
-                : await answers.take(request.given)
+                : request.op === 'intake-approve'
+                  ? await intakeApproveOf(answers, request.ask)
+                  : await answers.take(request.given)
     return { id: request.id, ok: true, ...out }
   } catch (cause) {
     return {
@@ -179,6 +190,11 @@ async function answer(line: string, answers: SocketAnswers): Promise<Record<stri
 function linkOf(answers: SocketAnswers, ask: z.infer<typeof Link>) {
   if (!answers.link) throw new Error('this socket links nobody')
   return answers.link(ask)
+}
+
+function intakeApproveOf(answers: SocketAnswers, ask: z.infer<typeof IntakeApprove>) {
+  if (!answers.intakeApprove) throw new Error('this socket approves no requests')
+  return answers.intakeApprove({ item: ask.item, start: ask.start === true })
 }
 
 function ownerLinkOf(answers: SocketAnswers) {
