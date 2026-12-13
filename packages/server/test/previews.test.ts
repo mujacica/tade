@@ -230,6 +230,22 @@ describe('a preview', () => {
     expect(heard?.url).toBe('/@vite/client')
     expect(heard?.headers.cookie).toBeUndefined()
     socket.destroy()
+    // The preview's own origin is the loopback's to the box, as its host is; any other is sent as it came.
+    const own = new URL(one.url).origin
+    for (const [origin, sent] of [
+      [own, `http://localhost:${devPort}`],
+      ['https://elsewhere.example', 'https://elsewhere.example'],
+    ] as const) {
+      const from = connect(frontPort, '127.0.0.1')
+      let back = ''
+      from.on('data', (data) => (back += data.toString()))
+      from.write(
+        `GET /@vite/client HTTP/1.1\r\nhost: ${new URL(one.url).host}\r\norigin: ${origin}\r\ncookie: ${cookie}\r\nconnection: Upgrade\r\nupgrade: websocket\r\n\r\n`,
+      )
+      await expect.poll(() => back).toContain('101 Switching Protocols')
+      expect(heard?.headers.origin).toBe(sent)
+      from.destroy()
+    }
     // And refuses one that was not entered.
     const stranger = connect(frontPort, '127.0.0.1')
     let told = ''

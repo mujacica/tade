@@ -40,7 +40,8 @@ import type { AsideHosts, TerminalSide } from '@tade/protocol/serve'
 // pool per preview, because a dev server's page is hundreds of requests and
 // each new connection is a process started in the box. The box is sent
 // `Host: localhost:<port>`, which is what a dev server checks its host
-// against, and is told the real one in `X-Forwarded-Host`.
+// against, and is told the real one in `X-Forwarded-Host`; an `Origin` that is
+// the preview's own is sent as the loopback's too, and any other as it came.
 //
 // **What is open is a fold over the journal** (`previewsOf`): `preview_opened`
 // until `preview_closed`, or until its task's box stops — the port's server
@@ -579,6 +580,13 @@ function forwarded(
   headers.host = `localhost:${one.port}`
   headers['x-forwarded-host'] = req.headers.host ?? one.host
   headers['x-forwarded-proto'] = secure ? 'https' : 'http'
+  // A dev server that checks Origin against its host (webpack-dev-server's
+  // socket, Next's `allowedDevOrigins`) is told the preview's own origin as
+  // the loopback's, as its host is; any other origin is sent as it came, so
+  // the check still refuses a page that is not the preview's.
+  const own = `${secure ? 'https' : 'http'}://${req.headers.host ?? one.host}`.toLowerCase()
+  if (typeof req.headers.origin === 'string' && req.headers.origin.toLowerCase() === own)
+    headers.origin = `http://localhost:${one.port}`
   if (upgrade) {
     headers.connection = 'Upgrade'
     headers.upgrade = String(req.headers.upgrade ?? 'websocket')
