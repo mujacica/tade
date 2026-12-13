@@ -213,6 +213,11 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
           await node.allow(box, allow)
           return { box }
         }
+        case 'budget': {
+          const { box, budgetUsd } = NODE_BODIES.budget.parse(body)
+          await node.budget(box, budgetUsd)
+          return { box, budgetUsd }
+        }
         case 'prepare':
           return node.environments.prepare(NODE_BODIES.prepare.parse(body))
         case 'environments':

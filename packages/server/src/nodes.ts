@@ -1145,6 +1145,19 @@ export class Nodes implements Lanes {
     return (await this.holdingBox(task))?.held.workdir ?? null
   }
 
+  /**
+   * What a task's running agent may now spend in its whole life, handed to
+   * the box on whichever node holds it (`tade/1`'s `budget`, design §12.4's
+   * "+$10"): its proxy holds the agent's next call to it, the box not started
+   * again. Throws where no node holds the task's box, or the node refused —
+   * one older than the verb keeps the budget the box was started with.
+   */
+  async budget(task: string, budgetUsd: number): Promise<void> {
+    const node = await this.holding(task)
+    if (!node) throw new Error(`no node holds ${task}'s box, so its budget cannot be changed`)
+    await node.ask('budget', { box: boxFor(task), budgetUsd })
+  }
+
   /** Words said to a task's agent in its box, into its turn by its harness (`steer`). */
   async steer(task: string, message: string): Promise<void> {
     const node = await this.holding(task)

@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import http from 'node:http'
 import { type AddressInfo, createServer } from 'node:net'
 import { join } from 'node:path'
-import { ROUTES, withUpstreams } from '@tade/egress'
+import { EgressProxy, ROUTES, withUpstreams } from '@tade/egress'
 import { makeScriptedIndex } from '@tade/journal-index-scripted'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { checkoutFolder } from '../src/checkout.ts'
 import {
@@ -372,6 +372,35 @@ describe('a node recovering its boxes', () => {
       )
       expect(fake.made).toEqual([spec.id])
     } finally {
+      await done(again)
+    }
+  })
+
+  it('hands a box it holds a raised budget, from the server or a start, and keeps it', async () => {
+    const { home, fake, spec, port, node } = await started('budget-1')
+    const socket = egressSocket(home, spec.id)
+    await node.close()
+    const again = await nodeOn(home, fake, port)
+    const [file] = readdirSync(join(home, 'started'))
+    const kept = () => JSON.parse(readFileSync(join(home, 'started', file as string), 'utf8'))
+    const told = vi.spyOn(EgressProxy.prototype, 'budgeting')
+    try {
+      // The +$10 of design §12.4, asked by the server while the agent works.
+      await again.budget(spec.id, 20)
+      expect(told).toHaveBeenLastCalledWith(socket, 20)
+      expect(kept().start.budgetUsd).toBe(20)
+      // A start that says a budget hands it over too; one that says none leaves it.
+      await again.start({ ...spec, budgetUsd: 30 })
+      expect(told).toHaveBeenLastCalledWith(socket, 30)
+      await again.start(spec)
+      expect(told).toHaveBeenCalledTimes(2)
+      expect(kept().start.budgetUsd).toBe(30)
+      await expect(again.budget('no-such-box', 10)).rejects.toThrow(
+        'there is no box no-such-box on this node',
+      )
+      expect(fake.made).toEqual([spec.id])
+    } finally {
+      told.mockRestore()
       await done(again)
     }
   })

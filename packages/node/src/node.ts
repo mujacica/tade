@@ -1508,8 +1508,10 @@ export class NodeAgent {
     let why: string | null
     if (held) {
       why = unlike(held.start, spec)
-      if (why === null || unlike(held.start, { ...spec, route: held.start.route }) === null)
+      if (why === null || unlike(held.start, { ...spec, route: held.start.route }) === null) {
         await this.allowedNow(held, spec.allow)
+        await this.budgetedNow(held, spec.budgetUsd)
+      }
       if (why === null) return this.recovered(held)
       // Another route and nothing else: moved onto it where it is, its work and conversations kept.
       if (unlike(held.start, { ...spec, route: held.start.route }) === null) {
@@ -1557,6 +1559,31 @@ export class NodeAgent {
     const held = this.boxes.get(box)
     if (!held) throw new Error(`there is no box ${box} on this node`)
     await this.allowedNow(held, allow)
+  }
+
+  /**
+   * A box held here handed what its task's agent may now spend in its whole
+   * life (`tade/1`'s `budget`, design §12.4's "+$10"): its way out told where
+   * it is, so the agent's next call is held to it without the box started
+   * again, and kept, so a node started again takes it back with it. Throws
+   * where this node holds no such box.
+   */
+  async budget(box: string, budgetUsd: number): Promise<void> {
+    const held = this.boxes.get(box)
+    if (!held) throw new Error(`there is no box ${box} on this node`)
+    await this.budgetedNow(held, budgetUsd)
+  }
+
+  /**
+   * A held box handed a budget where it is not what it was started with: a
+   * start of a box already held (a budget said on it is the one that holds
+   * now), or the server's `budget`. None said leaves it as it is.
+   */
+  private async budgetedNow(held: Held, budgetUsd: number | undefined): Promise<void> {
+    if (budgetUsd === undefined || held.start.budgetUsd === budgetUsd) return
+    held.start = { ...held.start, budgetUsd }
+    this.proxy.budgeting(held.socket, budgetUsd)
+    await this.keep(held.start.id)
   }
 
   /**
