@@ -110,6 +110,12 @@ export interface TerminalSide {
   write(bytes: Uint8Array): void
   resize(cols: number, rows: number): void
   close(): void
+  /**
+   * Hold what comes back until `resume`, because the far end reads slower
+   * than it comes; absent where nothing can be held, which then is not.
+   */
+  pause?(): void
+  resume?(): void
 }
 
 /**
@@ -1082,6 +1088,12 @@ class Peer {
       close: () => {
         if (!this.nodeLanes.delete(channel)) return
         this.out({ t: 'detach', channel })
+      },
+      pause: () => {
+        if (this.nodeLanes.has(channel)) this.out({ t: 'pause', channel })
+      },
+      resume: () => {
+        if (this.nodeLanes.has(channel)) this.out({ t: 'resume', channel })
       },
     }
   }

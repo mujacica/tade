@@ -9,6 +9,7 @@ import {
   type Preview,
   Previews,
   previewsOf,
+  ReachedSocket,
   withoutCookie,
 } from '../src/previews.ts'
 
@@ -271,6 +272,42 @@ describe('a preview', () => {
     const failed = await get(one.host, '/', cookie)
     expect(failed.status).toBe(502)
     expect(failed.body).toContain('nothing listens on port 1025 in the box')
+  })
+})
+
+describe('a connection into a box', () => {
+  it('holds back what the box sends while nobody reads it, and lets it go once read', () => {
+    const told: string[] = []
+    const stream = new ReachedSocket()
+    // Full before the side is even handed over: it is told at once.
+    stream.came(Buffer.alloc(stream.readableHighWaterMark))
+    expect(told).toEqual([])
+    stream.carried({
+      write: () => {},
+      resize: () => {},
+      close: () => {},
+      pause: () => told.push('pause'),
+      resume: () => told.push('resume'),
+    })
+    expect(told).toEqual(['pause'])
+    // What was already on its way is kept, and the side is not told twice.
+    stream.came(Buffer.alloc(1_000))
+    expect(told).toEqual(['pause'])
+    // Read, and it goes on; read while it is going on, and nothing more is said.
+    expect(stream.read()?.length).toBe(stream.readableHighWaterMark + 1_000)
+    expect(told).toEqual(['pause', 'resume'])
+    stream.came(Buffer.alloc(10))
+    stream.read()
+    expect(told).toEqual(['pause', 'resume'])
+    stream.destroy()
+  })
+
+  it('carries a side that cannot hold back as it is', () => {
+    const stream = new ReachedSocket()
+    stream.carried({ write: () => {}, resize: () => {}, close: () => {} })
+    stream.came(Buffer.alloc(stream.readableHighWaterMark * 2))
+    expect(stream.read()?.length).toBe(stream.readableHighWaterMark * 2)
+    stream.destroy()
   })
 })
 

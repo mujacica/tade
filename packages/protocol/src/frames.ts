@@ -518,6 +518,15 @@ export const ServerFrame = z.discriminatedUnion('t', [
     box: BoxId,
     port: z.int().min(1).max(65_535),
   }),
+  /**
+   * Send nothing more on this channel until `resume`: whoever the server
+   * carries it to reads slower than the node sends — a preview's download to
+   * a slow browser — and what the server is sent meanwhile it holds in memory.
+   * A node that does not know it ignores it and sends as before.
+   */
+  z.strictObject({ t: z.literal('pause'), channel: z.int().min(1).max(255) }),
+  /** Send on this channel again, after `pause`. */
+  z.strictObject({ t: z.literal('resume'), channel: z.int().min(1).max(255) }),
   /** What the server did with a node's `give` of the same id. */
   z.strictObject({ t: z.literal('taken'), id: Id, taken: FeedTaken }),
   /** What the server's Tade answered a node's `call` of the same id with. */

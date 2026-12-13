@@ -50,7 +50,8 @@ const SAID_MOST = 300
  * A port on the loopback inside `box`, carried both ways: `bytes` is handed
  * what it sends, `ended` why it closed. A string is why it was not opened —
  * nothing listens there, the box would not run the dialer, or it took past
- * `ms`. Closing the side ends the dialer, and with it the connection.
+ * `ms`. Closing the side ends the dialer, and with it the connection;
+ * pausing it holds back what the port sends until it is resumed.
  */
 export function reachIn(
   box: Sandbox,
@@ -82,6 +83,10 @@ export function reachIn(
         if (!child.stdin.writableEnded && !child.stdin.destroyed) child.stdin.write(data)
       },
       resize: () => {},
+      // Read no more of the dialer: its pipe fills, its writes wait, and so
+      // does its read of the connection — the port's server is held back by TCP.
+      pause: () => child.stdout.pause(),
+      resume: () => child.stdout.resume(),
       close: () => {
         if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM')
       },
