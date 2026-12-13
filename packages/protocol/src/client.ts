@@ -133,6 +133,12 @@ export interface NodeTerminal {
   write(bytes: Uint8Array): void
   resize(cols: number, rows: number): void
   close(): void
+  /**
+   * Send nothing more until `resume`: the server's far end reads slower than
+   * this sends (`pause`). Absent where it cannot hold back, which then does not.
+   */
+  pause?(): void
+  resume?(): void
 }
 
 /**
@@ -949,6 +955,12 @@ export class LinkClient {
       case 'resize':
         this.carried.get(frame.channel)?.resize(frame.cols, frame.rows)
         return
+      case 'pause':
+        this.carried.get(frame.channel)?.pause?.()
+        return
+      case 'resume':
+        this.carried.get(frame.channel)?.resume?.()
+        return
     }
   }
 
@@ -1087,6 +1099,8 @@ export class LinkClient {
         open_ = false
         side.close()
       },
+      pause: () => side.pause?.(),
+      resume: () => side.resume?.(),
     })
     this.raw({ t: 'attached', channel, refused: null })
   }

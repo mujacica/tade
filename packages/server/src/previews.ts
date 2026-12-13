@@ -40,7 +40,8 @@ import type { AsideHosts, TerminalSide } from '@tade/protocol/serve'
 // pool per preview, because a dev server's page is hundreds of requests and
 // each new connection is a process started in the box. The box is sent
 // `Host: localhost:<port>`, which is what a dev server checks its host
-// against, and is told the real one in `X-Forwarded-Host`.
+// against, and is told the real one in `X-Forwarded-Host`; an `Origin` that is
+// the preview's own is sent as the loopback's too, and any other as it came.
 //
 // **What is open is a fold over the journal** (`previewsOf`): `preview_opened`
 // until `preview_closed`, or until its task's box stops — the port's server
@@ -413,11 +414,11 @@ export class Previews implements AsideHosts {
     const side = await this.opts.reach(
       one.task,
       one.port,
-      (data) => stream.push(Buffer.from(data)),
+      (data) => stream.came(Buffer.from(data)),
       () => stream.push(null),
     )
     if (typeof side === 'string') return side
-    stream.side = side
+    stream.carried(side)
     return stream
   }
 
@@ -470,11 +471,35 @@ class ReachAgent extends Agent {
  * A connection into a box as a stream an HTTP client takes for a socket: what
  * it is handed by `reach` is pushed in, what is written goes to it, and the
  * socket calls a client makes of a TCP one are taken and do nothing.
+ *
+ * **What comes back is held back at the node, not here**: once the buffer
+ * is full — the browser reads slower than the box sends — the side is paused,
+ * and resumed when the browser has read it, so a large download through a
+ * preview is never in the server's memory whole.
  */
-class ReachedSocket extends Duplex {
-  side: TerminalSide | null = null
+export class ReachedSocket extends Duplex {
+  private side: TerminalSide | null = null
+  /** Whether the side was told to hold back, and not yet to go on. */
+  private held = false
 
-  override _read(): void {}
+  /** What came back from the box, and the side held back once the buffer is full. */
+  came(data: Buffer): void {
+    if (this.push(data) || this.held) return
+    this.held = true
+    this.side?.pause?.()
+  }
+
+  /** The side it is carried over, opened: told at once if it is to hold back already. */
+  carried(side: TerminalSide): void {
+    this.side = side
+    if (this.held) side.pause?.()
+  }
+
+  override _read(): void {
+    if (!this.held) return
+    this.held = false
+    this.side?.resume?.()
+  }
 
   override _write(
     chunk: Buffer,
@@ -555,6 +580,13 @@ function forwarded(
   headers.host = `localhost:${one.port}`
   headers['x-forwarded-host'] = req.headers.host ?? one.host
   headers['x-forwarded-proto'] = secure ? 'https' : 'http'
+  // A dev server that checks Origin against its host (webpack-dev-server's
+  // socket, Next's `allowedDevOrigins`) is told the preview's own origin as
+  // the loopback's, as its host is; any other origin is sent as it came, so
+  // the check still refuses a page that is not the preview's.
+  const own = `${secure ? 'https' : 'http'}://${req.headers.host ?? one.host}`.toLowerCase()
+  if (typeof req.headers.origin === 'string' && req.headers.origin.toLowerCase() === own)
+    headers.origin = `http://localhost:${one.port}`
   if (upgrade) {
     headers.connection = 'Upgrade'
     headers.upgrade = String(req.headers.upgrade ?? 'websocket')

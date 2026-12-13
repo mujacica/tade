@@ -9,6 +9,7 @@ import {
   type Preview,
   Previews,
   previewsOf,
+  ReachedSocket,
   withoutCookie,
 } from '../src/previews.ts'
 
@@ -229,6 +230,22 @@ describe('a preview', () => {
     expect(heard?.url).toBe('/@vite/client')
     expect(heard?.headers.cookie).toBeUndefined()
     socket.destroy()
+    // The preview's own origin is the loopback's to the box, as its host is; any other is sent as it came.
+    const own = new URL(one.url).origin
+    for (const [origin, sent] of [
+      [own, `http://localhost:${devPort}`],
+      ['https://elsewhere.example', 'https://elsewhere.example'],
+    ] as const) {
+      const from = connect(frontPort, '127.0.0.1')
+      let back = ''
+      from.on('data', (data) => (back += data.toString()))
+      from.write(
+        `GET /@vite/client HTTP/1.1\r\nhost: ${new URL(one.url).host}\r\norigin: ${origin}\r\ncookie: ${cookie}\r\nconnection: Upgrade\r\nupgrade: websocket\r\n\r\n`,
+      )
+      await expect.poll(() => back).toContain('101 Switching Protocols')
+      expect(heard?.headers.origin).toBe(sent)
+      from.destroy()
+    }
     // And refuses one that was not entered.
     const stranger = connect(frontPort, '127.0.0.1')
     let told = ''
@@ -271,6 +288,42 @@ describe('a preview', () => {
     const failed = await get(one.host, '/', cookie)
     expect(failed.status).toBe(502)
     expect(failed.body).toContain('nothing listens on port 1025 in the box')
+  })
+})
+
+describe('a connection into a box', () => {
+  it('holds back what the box sends while nobody reads it, and lets it go once read', () => {
+    const told: string[] = []
+    const stream = new ReachedSocket()
+    // Full before the side is even handed over: it is told at once.
+    stream.came(Buffer.alloc(stream.readableHighWaterMark))
+    expect(told).toEqual([])
+    stream.carried({
+      write: () => {},
+      resize: () => {},
+      close: () => {},
+      pause: () => told.push('pause'),
+      resume: () => told.push('resume'),
+    })
+    expect(told).toEqual(['pause'])
+    // What was already on its way is kept, and the side is not told twice.
+    stream.came(Buffer.alloc(1_000))
+    expect(told).toEqual(['pause'])
+    // Read, and it goes on; read while it is going on, and nothing more is said.
+    expect(stream.read()?.length).toBe(stream.readableHighWaterMark + 1_000)
+    expect(told).toEqual(['pause', 'resume'])
+    stream.came(Buffer.alloc(10))
+    stream.read()
+    expect(told).toEqual(['pause', 'resume'])
+    stream.destroy()
+  })
+
+  it('carries a side that cannot hold back as it is', () => {
+    const stream = new ReachedSocket()
+    stream.carried({ write: () => {}, resize: () => {}, close: () => {} })
+    stream.came(Buffer.alloc(stream.readableHighWaterMark * 2))
+    expect(stream.read()?.length).toBe(stream.readableHighWaterMark * 2)
+    stream.destroy()
   })
 })
 

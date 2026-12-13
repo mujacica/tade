@@ -1555,6 +1555,7 @@ export function clientConformance(name: string, make: ClientMaker): void {
 
     it('as a node, carries a port in a box both ways, in frames the server takes', async () => {
       const got: number[] = []
+      const held: string[] = []
       let close: ((why: string) => void) | null = null
       let send: ((data: Uint8Array) => void) | null = null
       const { device } = await linked({
@@ -1564,7 +1565,13 @@ export function clientConformance(name: string, make: ClientMaker): void {
           if (port !== 5173) return `nothing listens on port ${port} in ${box}`
           send = bytes
           close = ended
-          return { write: (data) => got.push(data.length), resize: () => {}, close: () => {} }
+          return {
+            write: (data) => got.push(data.length),
+            resize: () => {},
+            close: () => {},
+            pause: () => held.push('pause'),
+            resume: () => held.push('resume'),
+          }
         },
       })
       const session = server.backend.nodes.get(device)
@@ -1583,6 +1590,11 @@ export function clientConformance(name: string, make: ClientMaker): void {
       // More than a frame from the node arrives whole, the socket kept.
       ;(send as unknown as (data: Uint8Array) => void)(new Uint8Array(200_000))
       await until(() => back === 200_000, 'every byte the port sent')
+      // Held back at the node while the far end reads slower, and let go again.
+      side.pause?.()
+      side.resume?.()
+      await until(() => held.length === 2, 'the node told to hold back and go on')
+      expect(held).toEqual(['pause', 'resume'])
       ;(close as unknown as (why: string) => void)('the connection closed')
       await until(() => ended === 'the connection closed', 'the port closing')
       expect(

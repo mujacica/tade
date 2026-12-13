@@ -83,6 +83,73 @@ describe('reaching a port inside a box', () => {
     await expect.poll(() => ended, { timeout: 10_000 }).toBe('the connection closed')
   })
 
+  it('holds back what the port sends while paused, and carries all of it once resumed', async () => {
+    const total = 32 * 1024 * 1024
+    let blocked = false
+    let finished = false
+    const big = createServer((_req, res) => {
+      res.on('finish', () => (finished = true))
+      res.writeHead(200, { 'content-length': String(total) })
+      const chunk = Buffer.alloc(1024 * 1024, 7)
+      let written = 0
+      const more = () => {
+        while (written < total) {
+          written += chunk.length
+          if (!res.write(chunk)) {
+            blocked = true
+            return void res.once('drain', more)
+          }
+        }
+        res.end()
+      }
+      more()
+    })
+    await new Promise<void>((resolve) => big.listen(0, '127.0.0.1', resolve))
+    try {
+      const box = await aBox('reach-5')
+      let back = 0
+      let ended: string | null = null
+      const side = (await reachIn(
+        box,
+        (big.address() as AddressInfo).port,
+        (data) => (back += data.length),
+        (why) => (ended = why),
+      )) as NodeTerminal
+      side.pause?.()
+      side.write(new TextEncoder().encode('GET / HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n'))
+      // The dev server is made to wait, with most of its answer not yet carried.
+      await expect.poll(() => blocked, { timeout: 10_000 }).toBe(true)
+      // Nothing more is carried while paused: not a byte across a whole other
+      // connection into the box made and answered, which takes long enough to
+      // carry megabytes of the rest were it not held back.
+      const roundTrip = async () => {
+        let other: string | null = null
+        const asked = (await reachIn(
+          box,
+          port,
+          () => {},
+          (why) => (other = why),
+        )) as NodeTerminal
+        asked.write(
+          new TextEncoder().encode('GET / HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n'),
+        )
+        await expect.poll(() => other, { timeout: 10_000 }).toBe('the connection closed')
+      }
+      await roundTrip()
+      const carried = back
+      await roundTrip()
+      expect(back).toBe(carried)
+      expect(finished).toBe(false)
+      expect(back).toBeLessThan(total)
+      side.resume?.()
+      await expect.poll(() => ended, { timeout: 30_000 }).toBe('the connection closed')
+      expect(back).toBeGreaterThan(total)
+    } finally {
+      big.closeAllConnections()
+      await new Promise((resolve) => big.close(resolve))
+    }
+  })
+
   it('says nothing listens, in words, rather than opening', async () => {
     const box = await aBox('reach-3')
     const nothing = await freePort()
