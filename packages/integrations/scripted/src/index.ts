@@ -74,6 +74,8 @@ export class ScriptedIntegration implements Integration {
   ])
   /** People on it from another organisation, in a conversation shared with it (`ExternalPerson.outside`). */
   readonly outside = new Set<string>()
+  /** The address the platform verified for somebody, where a test gave one (`ExternalPerson.email`). */
+  readonly emails = new Map<string, string>()
   /** What Tade answered each command, as only its giver sees it: by the command's id. */
   readonly answers: { id: string; to: string; text: string }[] = []
   /** Tade's own messages, by conversation. */
@@ -346,9 +348,15 @@ export class ScriptedIntegration implements Integration {
 
   async who(externalId: string): Promise<ExternalPerson | null> {
     const name = this.people.get(externalId)
+    const email = this.emails.get(externalId)
     return name === undefined
       ? null
-      : { id: externalId, name, outside: this.outside.has(externalId) }
+      : {
+          id: externalId,
+          name,
+          outside: this.outside.has(externalId),
+          ...(email !== undefined ? { email } : {}),
+        }
   }
 
   async heard(

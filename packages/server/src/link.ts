@@ -12,7 +12,14 @@ import {
   TURN_TYPE,
 } from '@tade/protocol/frames'
 import type { Glance } from '@tade/protocol/glance'
-import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from '@tade/protocol/node'
+import type {
+  Called,
+  FeedBatch,
+  FeedTaken,
+  LaneDoing,
+  NodeReport,
+  ToolCall,
+} from '@tade/protocol/node'
 import type {
   Asker,
   BackendCapabilities,
@@ -84,7 +91,8 @@ export function readingOf(
     case 'usage':
       return { where: { types: ['usage'] }, keep: () => true }
     case 'nodes':
-      return 'there are no nodes on this server yet: they arrive in phase 5'
+      // What happened to the nodes: lost, back, drained. Where a task's box went is its own stream's.
+      return { where: { types: ['node_lost', 'node_back', 'node_drained'] }, keep: () => true }
     case 'conversations':
       return {
         where: { types: CONVERSATION_TYPES },
@@ -228,6 +236,11 @@ export class ServerBackend implements LinkBackend {
   /** A node's word on one of its lanes' agents, kept as the last one (`Nodes.told`). */
   doing(node: { device: string; name: string }, lane: string, now: LaneDoing | null): void {
     this.opts.nodes?.told(node.device, lane, now)
+  }
+
+  /** What a node is and how full it is, as it reported it (`Nodes.reported`). */
+  reported(node: { device: string; name: string }, report: NodeReport): void {
+    void this.opts.nodes?.reported(node.device, node.name, report)
   }
 
   epoch(): string {

@@ -119,7 +119,7 @@ const MOVE = `mutation IssueStarted($id: String!, $input: IssueUpdateInput!) {
 const VIEWER = `query Viewer { viewer { id organization { id } } }`
 
 const USER = `query User($id: ID!) {
-  users(filter: { id: { eq: $id } }, first: 1) { nodes { id name displayName } }
+  users(filter: { id: { eq: $id } }, first: 1) { nodes { id name displayName email } }
 }`
 
 const obj = (value: unknown): Record<string, unknown> | null =>
@@ -382,6 +382,13 @@ export class LinearIntegration implements Integration {
       [one.displayName, one.name].find(
         (said): said is string => typeof said === 'string' && said.trim() !== '',
       ) ?? null
-    return { id: `${self.organization}:${user}`, name, outside: false }
+    // Linear signs people in by their address, so the one it holds is verified.
+    const email = typeof one.email === 'string' ? one.email.trim() : ''
+    return {
+      id: `${self.organization}:${user}`,
+      name,
+      outside: false,
+      ...(email !== '' ? { email } : {}),
+    }
   }
 }

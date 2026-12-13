@@ -88,16 +88,59 @@ const Queued = z.strictObject({
 })
 export type Queued = z.infer<typeof Queued>
 
+/**
+ * Who uses the server, as its owner asks on its machine (`tade server people
+ * …`, `tade server mode …`): reaching this socket is being the server's Unix
+ * user, so every one of these is the owner's act — who asks is never read out
+ * of the request.
+ */
+export const PeopleAsk = z.discriminatedUnion('do', [
+  z.strictObject({ do: z.literal('list') }),
+  z.strictObject({
+    do: z.literal('invite'),
+    role: z.enum(['admin', 'member', 'viewer']),
+    name: z.string().min(1).max(200).optional(),
+    email: z.string().min(3).max(254).optional(),
+  }),
+  z.strictObject({ do: z.literal('withdraw'), invite: z.string().regex(/^i_[0-9a-f]{8}$/) }),
+  z.strictObject({
+    do: z.literal('role'),
+    user: z.string().regex(USER_ID),
+    role: z.enum(['admin', 'member', 'viewer']),
+  }),
+  z.strictObject({ do: z.literal('disable'), user: z.string().regex(USER_ID) }),
+  z.strictObject({ do: z.literal('enable'), user: z.string().regex(USER_ID) }),
+  z.strictObject({
+    do: z.literal('unlink'),
+    user: z.string().regex(USER_ID),
+    identity: z.string().regex(IDENTITY),
+  }),
+  z.strictObject({ do: z.literal('mode'), mode: z.enum(['personal', 'team']) }),
+])
+export type PeopleAsk = z.infer<typeof PeopleAsk>
+
 export const SocketRequest = z.discriminatedUnion('op', [
   z.strictObject({ id: z.int(), op: z.literal('hello') }),
   z.strictObject({ id: z.int(), op: z.literal('enrol'), ask: Enrol }),
   z.strictObject({ id: z.int(), op: z.literal('append'), event: Appended }),
   z.strictObject({ id: z.int(), op: z.literal('take'), given: Given }),
   z.strictObject({ id: z.int(), op: z.literal('link'), ask: Link }),
+  z.strictObject({ id: z.int(), op: z.literal('people'), ask: PeopleAsk }),
   // A one-time link that makes the owner a passkey at the server's current
   // name (`owner-link.ts`): reaching this socket is being on the machine.
   z.strictObject({ id: z.int(), op: z.literal('owner-link') }),
   z.strictObject({ id: z.int(), op: z.literal('queue'), ask: Queued }),
+  // A one-time token a node joins with (`tade node --join`), and the nodes as
+  // they stand, drained or taken back into use: reaching this socket is being
+  // on the machine, as the owner.
+  z.strictObject({ id: z.int(), op: z.literal('join-token') }),
+  z.strictObject({ id: z.int(), op: z.literal('nodes') }),
+  z.strictObject({
+    id: z.int(),
+    op: z.literal('drain'),
+    node: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+    draining: z.boolean(),
+  }),
 ])
 export type SocketRequest = z.infer<typeof SocketRequest>
 
@@ -117,10 +160,39 @@ export interface SocketAnswers {
   enrol(ask: z.infer<typeof Enrol>): Promise<Record<string, unknown>>
   /** Somebody on a platform, linked to a user: whether they already were. None where nobody is linked here. */
   link?(ask: z.infer<typeof Link>): Promise<Record<string, unknown>>
+  /** Who uses the server, read or changed as its owner. None where nobody is kept here. */
+  people?(ask: PeopleAsk): Promise<Record<string, unknown>>
   /** The owner's one-time link to a new passkey: its `url` and `until`. None where there is no desk. */
   ownerLink?(): Promise<Record<string, unknown>>
   /** A change to the owner's queued work, by their Tade here: what it now waits on and is told, for `after` and `retell`. None where nothing holds a queue. */
   queue?(ask: Queued): Promise<Record<string, unknown>>
+  /** A one-time token a node may join with: its `token` and `until`. None where no node can link. */
+  joinToken?(): Promise<Record<string, unknown>>
+  /** The nodes as they stand (`nodes`). None where the server holds none. */
+  nodes?(): Promise<Record<string, unknown>>
+  /** A node drained, or taken back into use. None where the server holds none. */
+  drain?(node: string, draining: boolean): Promise<Record<string, unknown>>
+}
+
+/** What the socket answers about nodes, or a refusal in words where nothing here holds them. */
+function nodesOf(
+  answers: SocketAnswers,
+  request:
+    | { op: 'join-token' }
+    | { op: 'nodes' }
+    | { op: 'drain'; node: string; draining: boolean },
+): Promise<Record<string, unknown>> {
+  const none = 'this server takes no nodes (--no-listen)'
+  if (request.op === 'join-token') {
+    if (!answers.joinToken) throw new Error(none)
+    return answers.joinToken()
+  }
+  if (request.op === 'nodes') {
+    if (!answers.nodes) throw new Error(none)
+    return answers.nodes()
+  }
+  if (!answers.drain) throw new Error(none)
+  return answers.drain(request.node, request.draining)
 }
 
 /** Listen at a path, a stale socket there taken away first: the caller holds the home, so nobody else is listening. */
@@ -196,11 +268,17 @@ async function answer(line: string, answers: SocketAnswers): Promise<Record<stri
             ? await answers.enrol(request.ask)
             : request.op === 'link'
               ? await linkOf(answers, request.ask)
-              : request.op === 'owner-link'
-                ? await ownerLinkOf(answers)
-                : request.op === 'queue'
-                  ? await queueOf(answers, request.ask)
-                  : await answers.take(request.given)
+              : request.op === 'people'
+                ? await peopleOf(answers, request.ask)
+                : request.op === 'owner-link'
+                  ? await ownerLinkOf(answers)
+                  : request.op === 'queue'
+                    ? await queueOf(answers, request.ask)
+                    : request.op === 'join-token' ||
+                        request.op === 'nodes' ||
+                        request.op === 'drain'
+                      ? await nodesOf(answers, request)
+                      : await answers.take(request.given)
     return { id: request.id, ok: true, ...out }
   } catch (cause) {
     return {
@@ -214,6 +292,11 @@ async function answer(line: string, answers: SocketAnswers): Promise<Record<stri
 function linkOf(answers: SocketAnswers, ask: z.infer<typeof Link>) {
   if (!answers.link) throw new Error('this socket links nobody')
   return answers.link(ask)
+}
+
+function peopleOf(answers: SocketAnswers, ask: PeopleAsk) {
+  if (!answers.people) throw new Error('this socket keeps nobody')
+  return answers.people(ask)
 }
 
 function ownerLinkOf(answers: SocketAnswers) {

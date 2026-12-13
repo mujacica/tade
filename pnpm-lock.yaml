@@ -185,6 +185,34 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
+  packages/answers:
+    dependencies:
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../core
+      '@tade/extension-jev':
+        specifier: workspace:*
+        version: link:../extensions/jev
+      '@tade/judges-core':
+        specifier: workspace:*
+        version: link:../judges/core
+      '@tade/knowledge':
+        specifier: workspace:*
+        version: link:../knowledge
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@tade/judge-scripted':
+        specifier: workspace:*
+        version: link:../judges/scripted
+
   packages/app:
     dependencies:
       '@earendil-works/pi-tui':
@@ -300,6 +328,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@tade/answers':
+        specifier: workspace:*
+        version: link:../answers
       '@tade/app':
         specifier: workspace:*
         version: link:../app
@@ -312,6 +343,12 @@ importers:
       '@tade/extension-intake':
         specifier: workspace:*
         version: link:../extensions/intake
+      '@tade/extension-knowledge':
+        specifier: workspace:*
+        version: link:../extensions/knowledge
+      '@tade/extension-notion':
+        specifier: workspace:*
+        version: link:../extensions/notion
       '@tade/extensions-core':
         specifier: workspace:*
         version: link:../extensions/core
@@ -327,6 +364,12 @@ importers:
       '@tade/harnesses-pi':
         specifier: workspace:*
         version: link:../harnesses/pi
+      '@tade/judges-core':
+        specifier: workspace:*
+        version: link:../judges/core
+      '@tade/knowledge':
+        specifier: workspace:*
+        version: link:../knowledge
       '@tade/mcp-broker':
         specifier: workspace:*
         version: link:../mcp/broker
@@ -547,6 +590,49 @@ importers:
         specifier: ^2.9.1
         version: 2.9.1
 
+  packages/extensions/knowledge:
+    dependencies:
+      '@tade/answers':
+        specifier: workspace:*
+        version: link:../../answers
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@tade/extensions-core':
+        specifier: workspace:*
+        version: link:../core
+      '@tade/judges-core':
+        specifier: workspace:*
+        version: link:../../judges/core
+      '@tade/knowledge':
+        specifier: workspace:*
+        version: link:../../knowledge
+    devDependencies:
+      '@tade/judge-scripted':
+        specifier: workspace:*
+        version: link:../../judges/scripted
+      '@tade/workbench':
+        specifier: workspace:*
+        version: link:../../workbench
+
+  packages/extensions/notion:
+    dependencies:
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@tade/extensions-core':
+        specifier: workspace:*
+        version: link:../core
+      '@tade/integrations-core':
+        specifier: workspace:*
+        version: link:../../integrations/core
+      '@tade/integrations-notion':
+        specifier: workspace:*
+        version: link:../../integrations/notion
+      '@tade/knowledge':
+        specifier: workspace:*
+        version: link:../../knowledge
+
   packages/extensions/resources:
     dependencies:
       '@tade/core':
@@ -752,6 +838,12 @@ importers:
         specifier: workspace:*
         version: link:../../web
 
+  packages/integrations/notion:
+    dependencies:
+      '@tade/integrations-core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/integrations/scripted:
     dependencies:
       '@tade/integrations-core':
@@ -831,6 +923,25 @@ importers:
       '@tade/judges-core':
         specifier: workspace:*
         version: link:../core
+
+  packages/knowledge:
+    dependencies:
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../core
+      '@tade/integrations-core':
+        specifier: workspace:*
+        version: link:../integrations/core
+      better-sqlite3:
+        specifier: ^13.1.1
+        version: 13.1.1
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+    devDependencies:
+      '@tade/integrations-notion':
+        specifier: workspace:*
+        version: link:../integrations/notion
 
   packages/mcp/broker:
     dependencies:
@@ -933,6 +1044,9 @@ importers:
       '@tade/sandboxes-core':
         specifier: workspace:*
         version: link:../sandboxes/core
+      '@tade/sandboxes-firecracker':
+        specifier: workspace:*
+        version: link:../sandboxes/firecracker
       '@tade/sandboxes-gvisor':
         specifier: workspace:*
         version: link:../sandboxes/gvisor
@@ -1032,6 +1146,18 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
+  packages/sandboxes/firecracker:
+    dependencies:
+      '@lydell/node-pty':
+        specifier: 1.2.0-beta.18
+        version: 1.2.0-beta.18
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@tade/sandboxes-core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/sandboxes/gvisor:
     dependencies:
       '@lydell/node-pty':
@@ -1058,6 +1184,9 @@ importers:
       '@tade/core':
         specifier: workspace:*
         version: link:../core
+      '@tade/egress':
+        specifier: workspace:*
+        version: link:../egress
       '@tade/forges-core':
         specifier: workspace:*
         version: link:../forges/core

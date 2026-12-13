@@ -54,6 +54,19 @@ export const BoxesConfigSchema = z
      * the list it was started with, so a change reaches the next box started.
      */
     allow: z.array(Tunnel).max(TUNNELS_MOST).default([]),
+    /**
+     * Whether a node whose provider is hosted and billed by use (a cloud
+     * sandbox, not your own hardware) may take a box, and how much it may cost
+     * in a UTC month (design §11: "hosted burst only if allowed, every own node
+     * is full, and the budget allows"). Never, unless a person says: it spends
+     * money your own machines would not. Read at each box's start.
+     */
+    burst: z
+      .strictObject({
+        allowed: z.boolean().default(false),
+        month_usd: z.number().min(0).max(100_000).default(0),
+      })
+      .prefault({}),
   })
   .prefault({})
 

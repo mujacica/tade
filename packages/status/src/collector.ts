@@ -45,6 +45,13 @@ export interface StatusAsk {
    * read off the same sample rather than a `ps` of its own.
    */
   window?: number
+  /**
+   * Whose tasks the look reads, on a Tade Server with users (design §4): a
+   * user's own Tade reads the tasks filed as theirs (`TaskFile.for`), and the
+   * owner's also those filed as nobody's, as every local Tade's are. Every
+   * task where absent.
+   */
+  whose?: { user: string; owner: boolean }
 }
 
 /**

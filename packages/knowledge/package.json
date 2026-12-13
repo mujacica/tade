@@ -1,0 +1,20 @@
+{
+  "name": "@tade/knowledge",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@tade/core": "workspace:*",
+    "@tade/integrations-core": "workspace:*",
+    "better-sqlite3": "^13.1.1",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@tade/integrations-notion": "workspace:*"
+  }
+}

@@ -83,3 +83,39 @@ it('says a Slack token of the wrong kind, and links somebody on Slack to the own
   run.child.kill('SIGTERM')
   expect(await run.exited).toBe(0)
 })
+
+it('switches a server to team, invites somebody, lists them, and back to personal', async () => {
+  const home = tmp('tade-server-')
+  const run = tade(['server', 'run', '--no-listen', '--no-orchestrator'], home)
+  await until('its socket', () => existsSync(socketPath(home)), run)
+
+  const early = tade(['server', 'people', 'invite', 'member'], home)
+  expect(await early.exited).not.toBe(0)
+  expect(early.err()).toContain('this server is personal')
+
+  const team = tade(['server', 'mode', 'team'], home)
+  expect(await team.exited).toBe(0)
+  expect(team.out()).toContain('This server is a team’s now')
+
+  const invited = tade(['server', 'people', 'invite', 'viewer', '--name', 'Bea'], home)
+  expect(await invited.exited).toBe(0)
+  expect(invited.out()).toContain('there is no desk to join at')
+  expect(invited.out()).toMatch(/tade server people withdraw i_[0-9a-f]{8}/)
+
+  const listed = tade(['server', 'people', 'list'], home)
+  expect(await listed.exited).toBe(0)
+  expect(listed.out()).toContain('This server is a team’s.')
+  expect(listed.out()).toMatch(/u_1 {2}owner/)
+  expect(listed.out()).toMatch(/invited as viewer \(Bea\) by u_1/)
+
+  const wrong = tade(['server', 'people', 'role', 'u_1', 'boss'], home)
+  expect(await wrong.exited).not.toBe(0)
+  expect(wrong.err()).toContain('a role is admin, member or viewer')
+
+  const personal = tade(['server', 'mode', 'personal'], home)
+  expect(await personal.exited).toBe(0)
+  expect(personal.out()).toContain('This server is personal now')
+
+  run.child.kill('SIGTERM')
+  expect(await run.exited).toBe(0)
+})

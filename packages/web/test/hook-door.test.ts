@@ -264,6 +264,52 @@ describe('a window that cannot answer the door', () => {
   })
 })
 
+describe('a secret a source offers before the door holds one', () => {
+  const TOKEN = `secret_${'Ab3'.repeat(15)}`
+  const offering = async () => {
+    const offered: { source: HookSource; token: string }[] = []
+    const at = await door({
+      secret: () => null,
+      offered: (source, token) => offered.push({ source, token }),
+    })
+    return { at, offered }
+  }
+
+  it('is held for the owner, and written down only as having come', async () => {
+    const { at, offered } = await offering()
+    const got = await at.deliver(JSON.stringify({ verification_token: TOKEN }), {}, 'notion')
+    expect(got.status).toBe(200)
+    expect(offered).toEqual([{ source: 'notion', token: TOKEN }])
+    expect(at.rungs()).toEqual([
+      { source: 'notion', delivery: '', verified: false, why: 'offered its secret' },
+    ])
+    expect(JSON.stringify(at.told)).not.toContain(TOKEN)
+    expect(at.woke).toEqual([])
+  })
+
+  it('is the path nobody built for anything but exactly that shape, or a source that never offers', async () => {
+    const { at, offered } = await offering()
+    for (const body of [
+      JSON.stringify({ verification_token: TOKEN, type: 'page.created' }),
+      JSON.stringify({ verification_token: 'secret_short' }),
+      JSON.stringify({ verification_token: `${TOKEN}; rm` }),
+      'not json',
+      'x'.repeat(4096),
+    ]) {
+      expect((await at.deliver(body, {}, 'notion')).text).toBe('no_such')
+    }
+    expect(
+      (await at.deliver(JSON.stringify({ verification_token: TOKEN }), {}, 'sentry')).text,
+    ).toBe('no_such')
+    expect(offered).toEqual([])
+    // A window that keeps no offered secret answers it as no door at all.
+    const plain = await door({ secret: () => null })
+    expect(
+      (await plain.deliver(JSON.stringify({ verification_token: TOKEN }), {}, 'notion')).text,
+    ).toBe('no_such')
+  })
+})
+
 describe('what does not open the door', () => {
   it('is a source with no secret, a blank one, and a window that wired none', async () => {
     expect((await (await door()).deliver(ISSUE, {}, 'linear')).text).toBe('no_such')

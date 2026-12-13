@@ -8,6 +8,7 @@ import {
   refusedLine,
   spentIn,
 } from '../src/budget.ts'
+import { Ledger } from '../src/ledger.ts'
 
 let seq = 0
 function usage(over: {
@@ -147,5 +148,48 @@ describe('the budget', () => {
       '2026-12-10T00:00:00.000Z',
     )
     expect(new Date(monthStart(NOW)).toISOString()).toBe('2026-12-01T00:00:00.000Z')
+  })
+})
+
+describe('a budget across two nodes', () => {
+  // Each node's proxy folds its own journal; the master — which hears every
+  // node's usage — hands each one what the others spent (`Ledger`). Without
+  // it Bea could spend $40 a day on each node.
+  const NOW = Date.parse('2026-12-09T15:00:00.000Z')
+  const onA = (task: string) => usage({ task, for: 'u_bea', detail: { node: 'a' } })
+  const onB = (task: string) => usage({ task, for: 'u_bea', detail: { node: 'b' } })
+  // $2 a line: 18 lines on a is $36, 3 on b is $6.
+  const a = Array.from({ length: 18 }, (_, i) => onA(`tade/a${i}`))
+  const b = Array.from({ length: 3 }, (_, i) => onB(`tade/b${i}`))
+
+  it('refuses on b what b alone would allow, once a and b together pass the person’s day', () => {
+    const who = { task: 'tade/b0', person: 'u_bea' }
+    // Alone, b has seen $6 of Bea's $40.
+    expect(budgetFor(b, who, NOW).ok).toBe(true)
+    const master = new Ledger()
+    master.take([...a, ...b], NOW)
+    const answer = budgetFor(b, who, NOW, undefined, master.elsewhere('b', NOW))
+    expect(answer).toMatchObject({ ok: false, level: 'person', spentUsd: 42, limitUsd: 40 })
+  })
+
+  it('counts nothing twice: a node’s own lines are never in what it is handed', () => {
+    const master = new Ledger()
+    master.take([...a, ...b], NOW)
+    expect(master.elsewhere('a', NOW).persons.u_bea?.usd).toBe(6)
+    expect(master.elsewhere('b', NOW).persons.u_bea?.usd).toBe(36)
+  })
+
+  it('holds the month across nodes too', () => {
+    const who = { task: 'tade/b0', person: null }
+    const master = new Ledger()
+    master.take([...a, ...b], NOW)
+    const answer = budgetFor(
+      b,
+      who,
+      NOW,
+      { taskUsd: 10, personDayUsd: 40, orgMonthUsd: 40 },
+      master.elsewhere('b', NOW),
+    )
+    expect(answer).toMatchObject({ ok: false, level: 'org', spentUsd: 42 })
   })
 })

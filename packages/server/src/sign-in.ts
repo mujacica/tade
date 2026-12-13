@@ -84,17 +84,20 @@ export class SignIns {
   }
 
   /**
-   * A sign-in begun on this machine's node: the link for the owner to open,
+   * A sign-in begun on this machine's node: the link for the person to open,
    * the one-time code to enter there for a device sign-in, and the handle to
-   * finish it with.
+   * finish it with. `person` is whose seat it is: null for the owner's, kept
+   * as `subscription`; a team member's own, kept as `subscription:<id>` and
+   * used only for work they asked for (design §7.1, §7.3).
    */
   async begin(
     user: string,
     harness: string,
+    person: string | null = null,
   ): Promise<{ handle: string; link: string; code?: string }> {
     const node = await this.node()
     if (typeof node !== 'function') throw new Error(node ?? NO_NODE)
-    const begun = await node('sign-in', { harness, person: null }, SIGN_IN_ASK_MS)
+    const begun = await node('sign-in', { harness, person }, SIGN_IN_ASK_MS)
     this.forget()
     const handle = randomBytes(18).toString('base64url')
     this.held.set(handle, { box: begun.id, user, until: this.clock() + HELD_MS })

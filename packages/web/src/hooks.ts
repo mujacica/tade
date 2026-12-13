@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
-import { type HookAddress, type HookSource, sentryItem } from '@tade/core'
+import { type HookAddress, type HookSource, notionItem, sentryItem } from '@tade/core'
 
 // What one webhook delivery is, checked before anything in it is believed: the
 // signature over its raw bytes, the window its source allows, and the address
@@ -32,6 +32,14 @@ import { type HookAddress, type HookSource, sentryItem } from '@tade/core'
 //   names no project a look could be picked by (`where: null`, so it rings
 //   every Sentry watch, each reading its own projects); a Seer delivery names
 //   the issue Seer finished with (`sentryItem`), which no poll can see.
+// - **Notion**: `X-Notion-Signature: sha256=<hex>`, an HMAC-SHA256 of the raw
+//   body under the subscription's verification token, as Notion's webhooks
+//   page says. No timestamp is signed, so no window: the body's own `id`
+//   (signed, and the same on every retry, which only changes
+//   `attempt_number`) is what a repeat is known by. It names the page or data
+//   source that changed (`notionItem`) and nowhere a look is picked by.
+//   Before any secret is held, Notion delivers the token itself, unsigned —
+//   that one shape is the door's (`hooked.ts`), never a check here.
 //
 // **Nothing is parsed until the signature has verified.** A body nobody signed
 // is bytes: parsing a stranger's megabytes is the one thing worth not doing for
@@ -244,6 +252,27 @@ const CHECKS: Readonly<Record<HookSource, (delivery: HookDelivery) => HookChecke
         where: null,
         ...(item === null ? {} : { item }),
       },
+      answer: {},
+    }
+  },
+
+  notion(delivery) {
+    const sent = delivery.header('x-notion-signature')
+    if (sent === null || !sent.startsWith('sha256=')) return no('unsigned')
+    if (!same(sent.slice('sha256='.length), signed(delivery.secret, delivery.raw))) {
+      return no('signature')
+    }
+    const body = objectOf(jsonOf(delivery.raw))
+    if (body === null) return no('unreadable', true)
+    const event = wordOf(body.type)
+    const id = typeof body.id === 'string' ? body.id.slice(0, 100) : ''
+    const item = notionItem(body.entity)
+    return {
+      ok: true,
+      delivery: id,
+      kept: id === '' ? bodyKept(delivery.raw) : `notion ${id}`,
+      event,
+      address: { source: 'notion', event, where: null, ...(item === null ? {} : { item }) },
       answer: {},
     }
   },

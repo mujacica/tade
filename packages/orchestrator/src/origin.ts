@@ -320,6 +320,8 @@ export function reachOfTool(tool: string): Reaching {
  * unchanged rather than a comment promising it.
  */
 export function allowTool(tool: string, arm: Arm): Allowed {
+  const role = roleRefuses(reachOfTool(tool), arm, `\`${tool}\``)
+  if (role) return role
   // An owner device's turn is answered exactly as a local one (`Arm`'s owner
   // variant has the argument): no table is asked, so none can be got wrong.
   if (!narrowedArm(arm)) return { ok: true }
@@ -327,6 +329,31 @@ export function allowTool(tool: string, arm: Arm): Allowed {
   if (reaching.kind === 'local')
     return { ok: false, said: needsYouHere(`\`${tool}\`: ${reaching.because},`) }
   return { ok: true }
+}
+
+/**
+ * What a user's role on a team's Tade Server refuses, before anything else is
+ * asked (design §4.2: the orchestrator is gated by the user's role); null
+ * where it refuses nothing. Read off the arm, which the server built from
+ * `people.yaml` for this turn: an admin and the owner reach what the keyboard
+ * does; a member reaches everything but what is everybody's — a setting, a
+ * project, a key, a watch, a model (`GRANTS`); a viewer only reads, which is
+ * the narrowed arm's table.
+ */
+export function roleRefuses(reaching: Reaching, arm: Arm, what: string): Allowed | null {
+  if (arm.how !== 'owner' || arm.role === undefined || arm.role === 'admin') return null
+  if (reaching.kind === 'read') return null
+  if (arm.role === 'viewer')
+    return {
+      ok: false,
+      said: `${what} is refused: a viewer on this Tade Server only reads. Ask an admin to make you a member.`,
+    }
+  if (reaching.because === GRANTS)
+    return {
+      ok: false,
+      said: `${what} is refused: ${reaching.because}, and on this Tade Server that is an admin’s. Ask one.`,
+    }
+  return null
 }
 
 /** The local half of the table, written once: every method that is never remote. */
@@ -434,11 +461,14 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
 
 /** Gate 2: whether this call may go through to the window. */
 export function allowMethod(method: string, arm: Arm): Allowed {
-  if (!narrowedArm(arm)) return { ok: true }
-  const reaching = REMOTE_METHODS[method] ?? {
+  const known = REMOTE_METHODS[method] ?? {
     kind: 'local',
     because: 'it is not something a paired device may reach',
   }
+  const role = roleRefuses(known, arm, `\`${method}\``)
+  if (role) return role
+  if (!narrowedArm(arm)) return { ok: true }
+  const reaching = known
   if (reaching.kind === 'local') {
     return { ok: false, said: needsYouHere(`\`${method}\`: ${reaching.because},`) }
   }

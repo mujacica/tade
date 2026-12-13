@@ -4,4 +4,5 @@
 export * from './collect.ts'
 export * from './kept.ts'
 export * from './port.ts'
+export * from './snapshot.ts'
 export * from './stoppable.ts'
