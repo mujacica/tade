@@ -263,6 +263,9 @@ export function ableOn(task: AbleFacts): { can: Can[]; cannot: Cannot[] } {
   // again there; a stopped one takes it at its next start.
   if (offers !== undefined && !offers.accounts) no('account', `one account in ${offers.harness}`)
   else yes('account', running ? 'restart' : 'now')
+  // A budget is held only by a server's box: offered in the menu only there
+  // (`awayMenuOf`), and refused in words by the workbench anywhere else.
+  yes('budget')
 
   return { can, cannot }
 }

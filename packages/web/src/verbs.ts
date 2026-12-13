@@ -9,6 +9,7 @@ import {
   projectOf,
   QUEUE_ASKS,
   type QueueAsk,
+  RAISE_USD,
   type WebActing,
 } from './acting.ts'
 import type { Scope } from './surface.ts'
@@ -149,6 +150,8 @@ const DoneBody = z.strictObject({
 const StopBody = z.strictObject({ ...Every, confirm: z.literal(true) })
 
 const StartBody = z.strictObject({ ...Every })
+
+const BudgetBody = z.strictObject({ ...Every })
 
 const RemoveBody = z.strictObject({ ...Every, confirm: z.literal(true) })
 
@@ -823,6 +826,33 @@ export const ACCOUNT: Verb = {
 }
 
 /**
+ * A person's "+$10" (design §12.4): a task's budget raised one step, handed to
+ * its running agent's box where one holds it.
+ *
+ * `agents`, beside `start`: both let an agent spend more. **The body names no
+ * amount**, so a device can only ever ask for the one step, and two presses
+ * are two steps while the same press sent again is one (its key).
+ */
+export const RAISE_BUDGET: Verb = {
+  name: 'budget',
+  needs: 'agents',
+  about: 'let a task’s agent spend $10 more in its whole life',
+  on: 'task',
+  read(body) {
+    const got = BudgetBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const call = got.data
+    return onTaskOf(
+      'budget',
+      call,
+      `raise=${RAISE_USD}`,
+      `raised its budget by $${RAISE_USD}`,
+      (acting, from) => acting.budget({ task: call.task, was: call.was }, from),
+    )
+  },
+}
+
+/**
  * Move one piece of queued work in its project's queue.
  *
  * `steer`, as `queue` is: an order is only ever a preference among what is
@@ -1101,6 +1131,7 @@ export const VERBS: readonly Verb[] = [
   MODEL,
   THINKING,
   ACCOUNT,
+  RAISE_BUDGET,
   PLACE,
   ADD,
   QUEUES,

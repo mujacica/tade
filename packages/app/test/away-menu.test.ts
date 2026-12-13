@@ -26,6 +26,7 @@ const EXTRAS: MenuExtras = {
     { id: '', label: '● its own sign-in', note: 'now' },
     { id: 'work', label: '  work' },
   ],
+  budgetUsd: null,
 }
 
 /** A running agent's window menu. */
@@ -100,6 +101,20 @@ describe('an agent’s menu, from away', () => {
     expect(off.stop).toBe('not running')
     expect(off.model).toBe('not running')
     expect(off.thinking).toBe('not running')
+  })
+
+  it('offers the "+$10" only where a box holds it to a budget, saying what it may spend now', () => {
+    expect(awayMenuOf(running(), EXTRAS).some((one) => one.id === 'budget')).toBe(false)
+    const items = awayMenuOf(running(), { ...EXTRAS, budgetUsd: 11.5 })
+    expect(items.at(-1)).toEqual({
+      id: 'budget',
+      label: 'Let it spend $10 more',
+      off: null,
+      note: 'It may spend $11.50 in all now',
+      danger: false,
+      divider: false,
+      act: { kind: 'verb', verb: 'budget' },
+    })
   })
 
   it('carries queued work’s own menu through the queue’s choices', () => {

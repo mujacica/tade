@@ -282,6 +282,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             ...(agent.told ? { told: agent.told } : {}),
           }),
         steer: (task, message) => server.nodes.steer(task, message),
+        budget: (task, budgetUsd) => server.nodes.budget(task, budgetUsd),
         answer: (task, id, picks, by) =>
           server.nodes.answer(
             task,

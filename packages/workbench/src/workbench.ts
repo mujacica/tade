@@ -128,6 +128,7 @@ import {
 import { answerAgentTool } from './agent-tools.ts'
 import { type WorkSource, workCan, workOptions } from './agent-work.ts'
 import { recordAuthored } from './authored.ts'
+import { budgetOf, raiseBudget } from './box-budget.ts'
 import {
   type BoxedAgents,
   type BoxedDoing,
@@ -3045,6 +3046,22 @@ export class Workbench {
       detail: { harness: req.harness, by: 'you' },
     })
     return { harness: req.harness, restarted: running }
+  }
+
+  /**
+   * What a task's agent may spend in its whole life, where a box holds it to
+   * that (`box-budget.ts`); null where nothing here holds an agent to a budget.
+   */
+  budgetOf(task: string): Promise<number | null> {
+    return budgetOf(this.home, this.boxed, task)
+  }
+
+  /**
+   * A person's "+$10" (design §12.4): a task's budget raised by `by` dollars,
+   * handed to its running agent's box and kept in its task file. Throws why not.
+   */
+  raiseBudget(task: string, by: number): Promise<{ budgetUsd: number; running: boolean }> {
+    return raiseBudget(this.home, this.boxed, task, by)
   }
 
   /**

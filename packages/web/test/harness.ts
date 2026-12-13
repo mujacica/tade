@@ -62,6 +62,7 @@ export function actingStub(over: Partial<WebActing> = {}): WebActing {
     model: no('model'),
     thinking: no('thinking'),
     account: no('account'),
+    budget: no('budget'),
     place: no('place'),
     add: no('add'),
     queues: no('queues'),

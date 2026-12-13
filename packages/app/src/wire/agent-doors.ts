@@ -1,5 +1,5 @@
 import type { Asker } from '@tade/core'
-import { type AgentMenuIn, inTime, MENU_MS, NotOffered } from '@tade/web'
+import { type AgentMenuIn, inTime, MENU_MS, NotOffered, RAISE_USD } from '@tade/web'
 import { awayMenuOf, type MenuExtras } from '../away-menu.ts'
 import { shownName } from '../model.ts'
 import {
@@ -35,6 +35,8 @@ export interface AgentMenuDoors {
   thinking(task: string, level: string, by: Asker): Promise<string>
   /** Run it as another account (`''` its own sign-in): what came of it, in words. */
   account(task: string, account: string, by: Asker): Promise<string>
+  /** Let it spend `RAISE_USD` more in its whole life (design §12.4): what came of it, in words. */
+  budget(task: string, by: Asker): Promise<string>
   /** Its menu, as the window's row would draw it, for a device. Null where there is no such task. */
   menu(task: string): Promise<AgentMenuIn | null>
 }
@@ -105,6 +107,14 @@ export function agentMenuDoors(wire: Wiring, parts: AgentMenuParts): AgentMenuDo
         done.restarted ? ', started again there' : ' from its next start'
       }`
       await wire.live?.refresh()
+      said(`${by}: ${task} ${words}`)
+      return words
+    },
+    budget: async (task, by) => {
+      const raised = await client.raiseBudget(task, RAISE_USD)
+      const words = `may spend $${raised.budgetUsd.toFixed(2)} in all${
+        raised.running ? ', its running agent from its next call' : ' from its next start'
+      }`
       said(`${by}: ${task} ${words}`)
       return words
     },
@@ -191,7 +201,12 @@ async function menuFor(wire: Wiring, task: string): Promise<AgentMenuIn | null> 
       wire.note(err)
       return null
     })
-  const [models, accounts] = await Promise.all([
+  // What it may spend, where a box holds it to that: the "+$10" is offered only there.
+  const budget = client.budgetOf(task).catch((err: unknown) => {
+    wire.note(err)
+    return null
+  })
+  const [models, accounts, budgetUsd] = await Promise.all([
     asking === null
       ? null
       : inTime(asking, LISTS_MS, {
@@ -200,6 +215,7 @@ async function menuFor(wire: Wiring, task: string): Promise<AgentMenuIn | null> 
           why: 'its harness took too long to say which models it runs',
         }),
     inTime(reading, LISTS_MS, null),
+    inTime(budget, LISTS_MS, null),
   ])
   const title = pane ? shownName(pane) : task.slice(task.indexOf('/') + 1)
   return {
@@ -209,6 +225,7 @@ async function menuFor(wire: Wiring, task: string): Promise<AgentMenuIn | null> 
       thinking: vitals?.thinking ?? null,
       levels: thinkingMenuItems(vitals?.thinking ?? null, offers?.levels),
       accounts,
+      budgetUsd,
     }),
   }
 }
@@ -230,5 +247,6 @@ function extrasOf(title: string, offers: MenuExtras['offers'], running: boolean)
     thinking: null,
     levels: [],
     accounts: [],
+    budgetUsd: null,
   }
 }

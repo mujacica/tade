@@ -25,23 +25,24 @@ import { type ActingDeps, after, onTask } from './web-acting.ts'
 // | `rename` | nothing past `was`: the same name twice is one name | `renameAgent`, its `task_named` line by the device |
 // | `model`, `thinking` | the lane is running | `setAgentModel`/`setAgentThinking`, which ask its harness |
 // | `account` | nothing past `was`: the door compares with where it is | `setAgentAccount` |
+// | `budget` | nothing past `was`: the workbench asks whether a box holds it | `raiseBudget` |
 //
 // **Who may ask is the gate's**: every paired device is the person's own and
 // may ask for all six, under the origin and the passkey. Nothing here
 // widens that.
 
-/** The six verbs this file carries out, as `WebActing` declares them. */
+/** The seven verbs this file carries out, as `WebActing` declares them. */
 export type AgentActing = Pick<
   WebActing,
-  'start' | 'remove' | 'rename' | 'model' | 'thinking' | 'account'
+  'start' | 'remove' | 'rename' | 'model' | 'thinking' | 'account' | 'budget'
 >
 
-/** What the six need beyond `ActingDeps`: the window's doors for its agent menu. */
+/** What the seven need beyond `ActingDeps`: the window's doors for its agent menu. */
 export interface AgentActingDeps extends ActingDeps {
   menus: () => AgentMenuDoors
 }
 
-/** The six verbs over one window's doors, one act per task at a time. */
+/** The seven verbs over one window's doors, one act per task at a time. */
 export function agentActing(deps: AgentActingDeps): AgentActing {
   const busy = new Set<string>()
   // `async`, so a refusal from `onTask` is always a rejection and never a throw
@@ -129,6 +130,11 @@ export function agentActing(deps: AgentActingDeps): AgentActing {
       alone(call, async (facts) => {
         const said = await menus().account(call.task, call.account, byOf(from))
         return { did: true, rev: afterNow(deps, call.task, facts), said: `it ${said}` }
+      }),
+    budget: (call, from) =>
+      alone(call, async (facts) => {
+        const said = await menus().budget(call.task, byOf(from))
+        return { did: true, rev: after(facts), said: `it ${said}` }
       }),
   }
 }

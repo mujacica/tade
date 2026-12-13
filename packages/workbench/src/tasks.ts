@@ -976,6 +976,13 @@ export async function setTaskHarness(home: string, id: string, harness: string):
   })
 }
 
+/** What a task's agent may spend in its whole life, in dollars (`TaskFile.budget`). */
+export async function setTaskBudget(home: string, id: string, usd: number): Promise<void> {
+  await updateTaskFile(taskFilePath(home, id), (file) => {
+    file.budget = usd
+  })
+}
+
 /** Run a task's agent as an account from its next start on; `null` for its harness's usual one. */
 export async function setTaskAccount(
   home: string,

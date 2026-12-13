@@ -607,6 +607,7 @@ describe('the sentences', () => {
       model: 'switch its model',
       thinking: 'change how hard it thinks',
       account: 'another account',
+      budget: 'let it spend $10 more',
       place: 'move it up or down',
       add: 'put work in a queue in your own words',
       queues: 'pause a whole queue',

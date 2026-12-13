@@ -125,6 +125,11 @@ export interface BoxedAgents {
   holds?(task: string): Promise<boolean>
   /** Words said to a task's agent, into its turn. */
   steer?(task: string, message: string): Promise<void>
+  /**
+   * What a task's running agent may now spend in its whole life, handed to
+   * its box's proxy (design §12.4's "+$10"). Throws where nothing holds its box.
+   */
+  budget?(task: string, budgetUsd: number): Promise<void>
   /** What a task's agent has up in its lane, answered by the options picked, as `by`'s. */
   answer?(task: string, id: string, picks: InLanePicks, by: string): Promise<void>
   /** A task's agent as its node last told it; null where none told. */

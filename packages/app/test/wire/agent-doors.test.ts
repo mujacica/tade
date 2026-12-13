@@ -43,6 +43,10 @@ function windowOf() {
             ownName: null,
           })
         },
+        raiseBudget: (_task: string, by: number) => {
+          called.push(`budget +${by}`)
+          return Promise.resolve({ budgetUsd: 20, running: true })
+        },
         setAgentHarness: (req: { harness: string }) => {
           called.push(`harness ${req.harness}`)
           return Promise.resolve({ harness: req.harness, restarted: false })
@@ -91,6 +95,13 @@ describe('an agent’s menu doors, asked by name', () => {
     await made.doors.account(TASK, '', 'device 00112233445566aa')
     expect(made.called).toEqual(['account work', 'account null'])
   })
+
+  it('raises its budget by the one step, saying what it may spend now', async () => {
+    const made = windowOf()
+    const said = await made.doors.budget(TASK, 'device 00112233445566aa')
+    expect(said).toBe('may spend $20.00 in all, its running agent from its next call')
+    expect(made.called).toEqual(['budget +10'])
+  })
 })
 
 describe('an agent’s menu, asked while its lists are slow', () => {
@@ -109,6 +120,8 @@ describe('an agent’s menu, asked while its lists are slow', () => {
           agentHarness: () => Promise.reject(new Error('not asked here')),
           // A harness asked who it is signed in as that never says.
           accounts: () => new Promise(() => {}),
+          // Not boxed: nothing holds it to a budget.
+          budgetOf: () => Promise.resolve(null),
         },
       },
       live: {
