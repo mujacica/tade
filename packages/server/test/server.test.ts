@@ -185,6 +185,27 @@ describe('writing', () => {
     expect(asked).toHaveLength(1)
   })
 
+  it('hands a park to the owner’s own Tade, and to nobody else', async () => {
+    const s = await server()
+    const path = socketPath(s.home)
+    const park = { task: 'pay/fix', parked: false }
+    await expect(ask(path, { op: 'park', ask: park })).rejects.toThrow(/not running/)
+    const asked: unknown[] = []
+    const unheld = s.holdPark(s.owner, async (one) => {
+      asked.push(one)
+      return { was: true }
+    })
+    expect(await ask(path, { op: 'park', ask: park })).toMatchObject({ ok: true, was: true })
+    expect(asked).toEqual([park])
+    // Who asked is the socket's to say, never the request's.
+    await expect(
+      ask(path, { op: 'park', ask: { ...park, by: 'orchestrator' } } as never),
+    ).rejects.toThrow()
+    unheld()
+    await expect(ask(path, { op: 'park', ask: park })).rejects.toThrow(/not running/)
+    expect(asked).toHaveLength(1)
+  })
+
   it('says nobody is listening where no server runs', async () => {
     const home = tmp('tade-server-')
     await expect(ask(socketPath(home), { op: 'hello' })).rejects.toBeInstanceOf(NotRunning)

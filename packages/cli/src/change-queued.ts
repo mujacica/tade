@@ -1,5 +1,5 @@
 import { AGENT_STARTS, type QueueChange, type StartCondition } from '@tade/core'
-import type { Queued } from '@tade/server/socket'
+import type { Parked, Queued } from '@tade/server/socket'
 import { readTaskFile, type Workbench } from '@tade/workbench'
 
 // A change to queued work written down as yours from the shell: what
@@ -37,4 +37,18 @@ export async function changeAsYou(tade: Workbench, ask: Queued): Promise<StartCo
     by: 'you',
     ...(PRESSED.has(ask.change) ? { door: 'cli' as const } : {}),
   })
+}
+
+/**
+ * A task set aside or picked back up as yours from the CLI — here, or by your
+ * Tade on a server asked over its socket — through the one door that writes a
+ * park (`parkTask`), so the journal says it was you. Any task, started or not:
+ * a started one is what no queue change reaches (`queued` refuses it). Answers
+ * whether it was parked before, so the command can say when nothing moved.
+ */
+export async function parkAsYou(tade: Workbench, ask: Parked): Promise<{ was: boolean }> {
+  if (!(await readTaskFile(tade.home, ask.task)))
+    throw new Error(`there is no task called ${ask.task}`)
+  const result = await tade.parkTask(ask.task, ask.parked, { by: 'you' })
+  return { was: result.was }
 }

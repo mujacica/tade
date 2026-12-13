@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { joined, type QueueChange, type StartCondition, tadeHome } from '@tade/core'
-import type { Queued } from '@tade/server/socket'
+import type { Asked, Queued } from '@tade/server/socket'
 import type { HomeBusyError } from '@tade/workbench'
 import type { Command } from 'commander'
 import { changeAsYou } from '../change-queued.ts'
@@ -43,22 +43,27 @@ const ON_THE_SERVER = 'Your Tade on the server acts on it the next time it looks
 const THERE = 'Change it there — in its queue, or by asking the orchestrator (tade_queue_change)'
 
 /**
- * Where the home is held: a Tade Server's own Tade is asked over its socket,
- * and anything else — a window, or a server that is not answering — is said.
+ * Where the home is held: a Tade Server's own Tade is asked over its socket —
+ * here, and by `tade task park|unpark` — and anything else, a window or a
+ * server that is not answering, is `null` for the caller to say.
  */
-async function onTheServer(ask: Queued): Promise<{ start: StartCondition | null } | null> {
+export async function askTheServer(request: Asked): Promise<Record<string, unknown> | null> {
   const { socketPath } = await import('@tade/server/home')
   const { ask: askServer, NotRunning } = await import('@tade/server/socket')
   const path = socketPath(tadeHome())
   if (!existsSync(path)) return null
   try {
     // Every wait is checked against every task there is, so it is given time.
-    const answered = await askServer(path, { op: 'queue', ask }, 30_000)
-    return { start: (answered.start ?? null) as StartCondition | null }
+    return await askServer(path, request, 30_000)
   } catch (err) {
     if (err instanceof NotRunning) return null
     throw err
   }
+}
+
+async function onTheServer(ask: Queued): Promise<{ start: StartCondition | null } | null> {
+  const answered = await askTheServer({ op: 'queue', ask })
+  return answered ? { start: (answered.start ?? null) as StartCondition | null } : null
 }
 
 export function registerQueue(program: Command, io: Io, setExit: (code: number) => void): void {

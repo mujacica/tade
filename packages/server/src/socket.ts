@@ -88,6 +88,19 @@ const Queued = z.strictObject({
 })
 export type Queued = z.infer<typeof Queued>
 
+/**
+ * A task of the owner's set aside or picked back up (`tade task park|unpark`
+ * on the server's machine): the owner at the shell, like `Queued`, so it is
+ * written as theirs by the owner's own Tade on the server through the one park
+ * door (`parkTask`). Any task, started or not — a started one is the case no
+ * queue change reaches. Who asked is never read out of the request.
+ */
+const Parked = z.strictObject({
+  task: z.string().max(400),
+  parked: z.boolean(),
+})
+export type Parked = z.infer<typeof Parked>
+
 export const SocketRequest = z.discriminatedUnion('op', [
   z.strictObject({ id: z.int(), op: z.literal('hello') }),
   z.strictObject({ id: z.int(), op: z.literal('enrol'), ask: Enrol }),
@@ -98,6 +111,7 @@ export const SocketRequest = z.discriminatedUnion('op', [
   // name (`owner-link.ts`): reaching this socket is being on the machine.
   z.strictObject({ id: z.int(), op: z.literal('owner-link') }),
   z.strictObject({ id: z.int(), op: z.literal('queue'), ask: Queued }),
+  z.strictObject({ id: z.int(), op: z.literal('park'), ask: Parked }),
 ])
 export type SocketRequest = z.infer<typeof SocketRequest>
 
@@ -121,6 +135,8 @@ export interface SocketAnswers {
   ownerLink?(): Promise<Record<string, unknown>>
   /** A change to the owner's queued work, by their Tade here: what it now waits on and is told, for `after` and `retell`. None where nothing holds a queue. */
   queue?(ask: Queued): Promise<Record<string, unknown>>
+  /** One of the owner's tasks parked or picked back up, by their Tade here. None where nothing holds their tasks. */
+  park?(ask: Parked): Promise<Record<string, unknown>>
 }
 
 /** Listen at a path, a stale socket there taken away first: the caller holds the home, so nobody else is listening. */
@@ -200,7 +216,9 @@ async function answer(line: string, answers: SocketAnswers): Promise<Record<stri
                 ? await ownerLinkOf(answers)
                 : request.op === 'queue'
                   ? await queueOf(answers, request.ask)
-                  : await answers.take(request.given)
+                  : request.op === 'park'
+                    ? await parkOf(answers, request.ask)
+                    : await answers.take(request.given)
     return { id: request.id, ok: true, ...out }
   } catch (cause) {
     return {
@@ -225,6 +243,11 @@ function ownerLinkOf(answers: SocketAnswers) {
 function queueOf(answers: SocketAnswers, ask: Queued) {
   if (!answers.queue) throw new Error('this socket changes no queue')
   return answers.queue(ask)
+}
+
+function parkOf(answers: SocketAnswers, ask: Parked) {
+  if (!answers.park) throw new Error('this socket parks nothing')
+  return answers.park(ask)
 }
 
 /** What asking a server that is not running answers with: named, so a command can say to start one. */

@@ -5,11 +5,11 @@ import { fileURLToPath } from 'node:url'
 import type { PlannedAgent } from '@tade/core'
 import { socketPath } from '@tade/server/home'
 import { listen } from '@tade/server/socket'
-import { lockHome, Workbench } from '@tade/workbench'
+import { lockHome, readTaskFile, Workbench } from '@tade/workbench'
 import { readJournal } from '@tade/workbench/events'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
-import { changeAsYou } from '../src/change-queued.ts'
+import { changeAsYou, parkAsYou } from '../src/change-queued.ts'
 
 const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
 
@@ -225,6 +225,87 @@ describe('tade queue', () => {
         by: 'you',
         after: [{ task: 'app/refund-back', why: '' }],
       },
+    ])
+  })
+  // Parking is any task's, not only queued work's: a task started once and then
+  // parked is the one no `tade queue` change reaches, so this is how it is
+  // picked back up from the shell.
+  const parks = async () =>
+    (await readJournal(home, { types: ['state_change'] })).map((event) => ({
+      task: event.task,
+      ...event.detail,
+    }))
+  const isParked = async (task: string) => (await readTaskFile(home, task))?.parked === true
+
+  it('parks a task and picks it back up as yours, started or not', async () => {
+    // Started once: `tade queue` refuses it as not queued any more.
+    const client = await Workbench.open({ home, sessionsRoot: tmp('tade-sessions-') })
+    try {
+      await client.log.append({ type: 'run_started', task: 'app/charge-once', detail: {} })
+    } finally {
+      await client.close()
+    }
+    const refused = await tade('queue', 'start', 'app/charge-once')
+    expect(refused.stderr).toBe('app/charge-once has started, so it is not queued any more')
+    const parked = await tade('task', 'park', 'app/charge-once')
+    expect(parked.stderr).toBe('')
+    expect(parked.stdout).toBe('app/charge-once is parked.')
+    expect(await isParked('app/charge-once')).toBe(true)
+    expect((await tade('task', 'park', 'app/charge-once')).stdout).toBe(
+      'app/charge-once was parked already.',
+    )
+    const back = await tade('task', 'unpark', 'app/charge-once')
+    expect(back.code).toBe(0)
+    expect(back.stdout).toBe('app/charge-once is picked back up.')
+    expect(await isParked('app/charge-once')).toBe(false)
+    const gone = await tade('task', 'unpark', 'app/nope')
+    expect(gone.code).toBe(1)
+    expect(gone.stderr).toBe('there is no task called app/nope')
+    expect(await parks()).toEqual([
+      { task: 'app/charge-once', state: 'parked', by: 'you' },
+      { task: 'app/charge-once', state: 'parked', by: 'you' },
+      { task: 'app/charge-once', state: 'resumed', by: 'you' },
+    ])
+  })
+
+  it('says where to park while a window holds the home, and asks a server over its socket', async () => {
+    const window = await lockHome(home)
+    try {
+      const r = await tade('task', 'unpark', 'app/refund-back')
+      expect(r.code).toBe(1)
+      expect(r.stderr).toContain('by asking the orchestrator (tade_resume)')
+    } finally {
+      await window.release()
+    }
+    const held = await Workbench.open({ home, sessionsRoot: tmp('tade-sessions-') })
+    const path = socketPath(home)
+    mkdirSync(dirname(path), { recursive: true })
+    const nothing = async () => ({})
+    const socket = await listen(path, {
+      hello: nothing,
+      append: nothing,
+      take: nothing,
+      enrol: nothing,
+      park: (ask) => parkAsYou(held, ask),
+    })
+    try {
+      const parked = await tade('task', 'park', 'app/refund-back')
+      expect(parked.stderr).toBe('')
+      expect(parked.stdout).toBe('app/refund-back is parked by your Tade on the server.')
+      expect(await isParked('app/refund-back')).toBe(true)
+      const back = await tade('task', 'unpark', 'app/refund-back')
+      expect(back.stdout).toBe('app/refund-back is picked back up by your Tade on the server.')
+      const gone = await tade('task', 'park', 'app/nope')
+      expect(gone.code).toBe(1)
+      expect(gone.stderr).toBe('there is no task called app/nope')
+    } finally {
+      await new Promise((resolve) => socket.close(resolve))
+      await held.close()
+    }
+    expect(await isParked('app/refund-back')).toBe(false)
+    expect(await parks()).toEqual([
+      { task: 'app/refund-back', state: 'parked', by: 'you' },
+      { task: 'app/refund-back', state: 'resumed', by: 'you' },
     ])
   })
 })

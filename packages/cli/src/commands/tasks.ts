@@ -22,8 +22,10 @@ import {
 } from '@tade/workbench/task-requests'
 import type { Command } from 'commander'
 import { approve, typed } from '../approve.ts'
+import { parkAsYou } from '../change-queued.ts'
 import { Exit, type Io } from '../io.ts'
 import { withWorkbench } from '../with-workbench.ts'
+import { askTheServer } from './queue.ts'
 
 // Tasks and the agents working on them. Thin over the workbench: parse, call,
 // format.
@@ -32,7 +34,7 @@ import { withWorkbench } from '../with-workbench.ts'
 const QUEUED = 'is queued, ready now: a window starts it by the queue’s rule.'
 
 export function registerTasks(program: Command, io: Io, setExit: (code: number) => void): void {
-  const task = program.command('task').description('Create and remove tasks')
+  const task = program.command('task').description('Create, park and remove tasks')
 
   task
     .command('create')
@@ -92,6 +94,49 @@ export function registerTasks(program: Command, io: Io, setExit: (code: number) 
         )
       },
     )
+
+  // Parking from the shell: the one park door (`parkTask`), as yours, on any
+  // task — a started one included, which no `tade queue` change reaches
+  // because it is not queued any more. With a window open it is refused and
+  // says to ask there; a Tade Server holding the home is asked over its socket,
+  // as `tade queue` asks it.
+  for (const [verb, parked, description, done, already] of [
+    [
+      'park',
+      true,
+      'Set a task aside: nothing is lost, nothing starts it, and `tade task unpark` picks it back up',
+      'is parked',
+      'was parked already',
+    ],
+    [
+      'unpark',
+      false,
+      'Pick a parked task back up, so it counts as work again and queued work can start by its rule',
+      'is picked back up',
+      'was not parked',
+    ],
+  ] as const) {
+    task
+      .command(`${verb} <task>`)
+      .description(description)
+      .action((id: string) => {
+        const said = (was: boolean, where: string) =>
+          io.out(`${id} ${was === parked ? already : done}${where}.`)
+        return withWorkbench(
+          io,
+          setExit,
+          async (client) => said((await parkAsYou(client, { task: id, parked })).was, ''),
+          async (busy) => {
+            const there = await askTheServer({ op: 'park', ask: { task: id, parked } })
+            if (!there)
+              throw new Error(
+                `${busy.message}. ${verb === 'park' ? 'Park' : 'Pick up'} it there — in the window, or by asking the orchestrator (${verb === 'park' ? 'tade_park' : 'tade_resume'}) — or close it first.`,
+              )
+            said(there.was === true, ' by your Tade on the server')
+          },
+        )
+      })
+  }
 
   task
     .command('remove')

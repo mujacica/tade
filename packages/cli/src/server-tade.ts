@@ -21,7 +21,7 @@ import { makeCollector } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
 import { Workbench } from '@tade/workbench'
 import type { BoxedAgents, BoxedDoing } from '@tade/workbench/boxed'
-import { changeAsYou } from './change-queued.ts'
+import { changeAsYou, parkAsYou } from './change-queued.ts'
 import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
 import { asTheApp } from './server-github.ts'
@@ -529,6 +529,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     const unqueued = server.holdQueue(user, async (ask) => ({
       start: await changeAsYou(client, ask),
     }))
+    // And `tade task park|unpark`, the same way: the one park door, as theirs.
+    const unparked = server.holdPark(user, (ask) => parkAsYou(client, ask))
     const untasked = server.holdTasks(user, {
       projects: () => standing.projects(),
       standing: (task) => {
@@ -576,6 +578,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         untasked()
         unsettled()
         unqueued()
+        unparked()
         unanswered()
       },
     })

@@ -57,7 +57,7 @@ import { ServerNotes } from './notes.ts'
 import { Proving } from './proving.ts'
 import type { HeldSettings } from './settings.ts'
 import { localNode, SignIns } from './sign-in.ts'
-import { listen, type Queued } from './socket.ts'
+import { listen, type Parked, type Queued } from './socket.ts'
 import { type Review, SURFACE_TYPES, Surfaces, TURN_SURFACE_TYPES } from './surfaces.ts'
 import { Turns } from './turns.ts'
 
@@ -279,6 +279,8 @@ export class Server {
    */
   private readonly settingsHeld = new Map<string, HeldSettings>()
   private readonly queuesHeld = new Map<string, (ask: Queued) => Promise<Record<string, unknown>>>()
+  /** How each user's own Tade parks their tasks (`holdPark`), for the owner's `tade task park`. */
+  private readonly parksHeld = new Map<string, (ask: Parked) => Promise<Record<string, unknown>>>()
   /** The port devices reach it on, once it listens. */
   port: number | null = null
   private readonly lock: HomeLock
@@ -477,6 +479,7 @@ export class Server {
           take: async (given) => ({ taken: await server.take(given) }),
           link: async (ask) => server.linkIdentity(ask.user ?? server.owner, ask.identity),
           queue: (ask) => server.changeQueued(server.owner, ask),
+          park: (ask) => server.parkAsked(server.owner, ask),
           ownerLink: async () => {
             if (server.desk === null)
               throw new Error(
@@ -835,6 +838,30 @@ export class Server {
   }
 
   /**
+   * A user's own Tade parks their tasks or picks them back up, asked over the
+   * socket — `tade task park|unpark` by the owner at the shell, as `holdQueue`
+   * is `tade queue`. Answers the way to let go.
+   */
+  holdPark(user: string, park: (ask: Parked) => Promise<Record<string, unknown>>): () => void {
+    this.parksHeld.set(user, park)
+    return () => {
+      if (this.parksHeld.get(user) === park) this.parksHeld.delete(user)
+    }
+  }
+
+  /** A user's task parked or picked back up, by their own Tade here; refused in words where it is not running. */
+  parkAsked(user: string, ask: Parked): Promise<Record<string, unknown>> {
+    const park = this.parksHeld.get(user)
+    if (!park)
+      return Promise.reject(
+        new Error(
+          'your Tade on the server is not running, so nothing can park or pick up its tasks until it is',
+        ),
+      )
+    return park(ask)
+  }
+
+  /**
    * Somebody on a platform is a user from now on (`people.yaml`): asked over
    * the local socket, so only whoever is already the server's Unix user — who
    * can read its whole home — links anybody (`tade server people link`).
@@ -912,7 +939,10 @@ export class Server {
   /**
    * What of a node's lines its server must hear as its own: a box's model
    * calls refused for want of a credential — the first for its task, never a
-   * retry — and their mending; and its agent's own lines (`AGENT_SAID`) — its
+   * retry — and their mending; that its agent was told to carry on after the
+   * node restarted under it mid-turn (`agent_continued`, `supervised.ts`), which
+   * is how anybody here hears why it went quiet and started again; and its
+   * agent's own lines (`AGENT_SAID`) — its
    * turns, what it asked, that it finished — and what it spent (`AGENT_SPENT`).
    * Everything a person's Tade reads or follows is this journal's own, never a
    * node's copy, so a refusal kept
@@ -928,7 +958,8 @@ export class Server {
       if (!event?.task || typeof event.detail !== 'object' || event.detail === null) continue
       const wanted = event.type === 'egress_refused' ? refusalOf(event) : null
       const said = agentOwn(event.type)
-      if (!said && event.type !== 'egress_mended' && (!wanted || wanted.again)) continue
+      const told = event.type === 'egress_mended' || event.type === 'agent_continued'
+      if (!said && !told && (!wanted || wanted.again)) continue
       await this.hear(given.node, event)
     }
   }
