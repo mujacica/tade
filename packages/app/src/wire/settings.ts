@@ -6,6 +6,9 @@ import {
   copiedHosts,
   copiesUnreadSays,
   extensionsGroup,
+  findSecret,
+  GITHUB_APP,
+  GITHUB_APP_IN,
   HARNESS_CHOICES,
   heldSays,
   loadConfig,
@@ -16,6 +19,7 @@ import {
   parseSetting,
   providerBeside,
   refusedSays,
+  secretPath,
   type SettingGroup,
   settingsOf,
   type ThinkingLevel,
@@ -300,6 +304,29 @@ export class Settings implements Subject {
       placeholder: one.placeholder,
       variables: one.variables,
     }))
+    // The GitHub App's private key is intake's setting, and a window that does
+    // not load intake (a local Tade) would otherwise not list it, while
+    // Connect GitHub still writes it and the review watches read it.
+    const appPath = secretPath(GITHUB_APP_IN, GITHUB_APP.key.key)
+    if (!secrets.some((one) => one.path === appPath)) {
+      const settings = this.wire.opts.config.extensions[GITHUB_APP_IN]
+      const held = findSecret({
+        settings,
+        key: GITHUB_APP.key.key,
+        env: process.env,
+        variables: [GITHUB_APP.key.env],
+      })
+      const text = settings?.[GITHUB_APP.key.key]
+      secrets.push({
+        path: appPath,
+        title: 'GitHub App private key',
+        means: GITHUB_APP.key.means,
+        value: typeof text === 'string' ? text : '',
+        from: held?.from ?? null,
+        placeholder: '',
+        variables: [GITHUB_APP.key.env],
+      })
+    }
     // What each harness can be told to think at, as it declares it: a level
     // one of them does not have is never offered for it.
     const levels: Record<string, readonly ThinkingLevel[]> = {}
