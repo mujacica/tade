@@ -30,6 +30,11 @@ export const ANSWER_ACTIONS = {
   correct: { title: 'Correct this', tool: 'knowledge_correct' },
 } as const
 
+/** What an answer says of what its asker may not read: how much, never what. */
+function withheldWords(n: number): string {
+  return `${n === 1 ? 'One thing' : `${n} things`} you may not read on this server ${n === 1 ? 'was' : 'were'} left out.`
+}
+
 /** An answer as it is posted, under its id so *Correct this* can name it. */
 export function replyOf(answered: Answered, id: string): string {
   const cost = money(answered.usd, answered.whole)
@@ -40,7 +45,8 @@ export function replyOf(answered: Answered, id: string): string {
     const never = answered.unindexed.length
       ? `\nNever indexed: ${answered.unindexed.join(', ')}.`
       : ''
-    return `Not answered from what Tade knows: ${answered.why}.${never}\nThis wants research — a read-only agent that reads the repositories and writes what it finds (up to $1.50). · ${cost}`
+    const kept = answered.withheld ? `\n${withheldWords(answered.withheld)}` : ''
+    return `Not answered from what Tade knows: ${answered.why}.${never}${kept}\nThis wants research — a read-only agent that reads the repositories and writes what it finds (up to $1.50). · ${cost}`
   }
   const lines = [answered.body.trim(), '']
   if (answered.sources.length > 0) {
@@ -60,6 +66,7 @@ export function replyOf(answered: Answered, id: string): string {
     )
   if (answered.unindexed.length > 0)
     lines.push(`Not read, never indexed: ${answered.unindexed.join(', ')}.`)
+  if (answered.withheld) lines.push(withheldWords(answered.withheld))
   const confidence =
     answered.confidence === 'unchecked'
       ? `not checked${answered.why ? ` — ${answered.why}` : ''}`

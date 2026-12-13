@@ -132,6 +132,75 @@ describe('gathering, with no model', () => {
     expect(asOwner.excerpts.some((e) => e.kind === 'note')).toBe(true)
   })
 
+  it('gathers only what its asker may read, and counts what it left out without naming it', async () => {
+    const { db } = await world()
+    putDoc(
+      db,
+      {
+        key: 'page:ledger',
+        kind: 'page',
+        title: 'Ledger entries',
+        body: 'ledger entries are written in one transaction',
+        source: 'acme/ledger@abc:src/server.ts#1',
+      },
+      1,
+    )
+    putDoc(
+      db,
+      {
+        key: 'note:shared:ledger:1:u_1',
+        kind: 'note',
+        title: 'Note on ledger',
+        body: 'ledger entries are audited weekly',
+        source: 'note:1',
+      },
+      1,
+    )
+    putDoc(
+      db,
+      {
+        key: 'note:shared:*:2:u_1',
+        kind: 'note',
+        title: 'Note',
+        body: 'ledger entries go through review',
+        source: 'note:2',
+      },
+      1,
+    )
+    const all = gather(db, { question: 'ledger entries', scope: SCOPE })
+    expect(all.withheld).toBe(0)
+    const narrowed = gather(db, {
+      question: 'ledger entries',
+      scope: SCOPE,
+      readable: { repo: (repo) => repo !== 'acme/ledger', project: (p) => p !== 'ledger' },
+    })
+    const cited = narrowed.excerpts.flatMap((e) => e.cites).join(' ')
+    expect(cited).not.toMatch(/acme\/ledger/)
+    expect(narrowed.edges).toBe(0)
+    expect(narrowed.heads).not.toHaveProperty('acme/ledger')
+    // The organisation's note is everybody's; the ledger project's is not.
+    expect(narrowed.excerpts.some((e) => e.cites[0] === 'note:2')).toBe(true)
+    expect(narrowed.excerpts.some((e) => e.cites[0] === 'note:1')).toBe(false)
+    // One repository in scope, the page and the project note: counted, never named.
+    expect(narrowed.withheld).toBe(3)
+    const reply = replyOf(
+      {
+        kind: 'research',
+        question: 'q',
+        why: 'nothing here',
+        draft: null,
+        unindexed: [],
+        withheld: narrowed.withheld,
+        steps: [],
+        usd: 0,
+        whole: true,
+      },
+      'a1',
+    )
+    expect(reply).toMatch(/3 things you may not read on this server were left out/)
+    expect(reply).not.toMatch(/ledger/)
+  })
+
   it('looks for the words that matter, and the ones that read as code', () => {
     expect(termsOf('How does payments integrate with ledger over the queue?')).toEqual([
       'payments',

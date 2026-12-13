@@ -1,5 +1,7 @@
 import { rm } from 'node:fs/promises'
 import type { Server as NetServer } from 'node:net'
+import { join } from 'node:path'
+import { loadConfig } from '@tade/core/config-file'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
 import { HOOK_SOURCES, type HookSource } from '@tade/core/hooks'
@@ -32,12 +34,16 @@ import { type HomeLock, lockHome } from '@tade/workbench/lock'
 import { readTaskFile } from '@tade/workbench/tasks'
 import { ServerActs, type Standing } from './acting.ts'
 import { Api, type HeldTasks } from './api.ts'
+import { AUDITED, type Audited, audited } from './audit.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
 import { Desk } from './desk.ts'
 import { canonicalText, Environments } from './environments.ts'
+import { blankedFor, eraseFiles, exportFiles } from './erasure.ts'
 import { Glances } from './glances.ts'
+import { governAsk } from './govern-asks.ts'
 import { actRefusal, steerRefusal } from './grants.ts'
 import {
+  bumpEpoch,
   ensurePeople,
   ensureServerFile,
   indexPath,
@@ -56,6 +62,7 @@ import { Looks } from './looks.ts'
 import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
 import { Proving } from './proving.ts'
+import { finishedBefore, sweepTranscripts } from './retention.ts'
 import type { HeldSettings } from './settings.ts'
 import { localNode, SignIns } from './sign-in.ts'
 import { listen, type Queued } from './socket.ts'
@@ -464,6 +471,128 @@ export class Server {
     return decided.refused
   }
 
+  /**
+   * The audit (design §13.1): the journal's lines that changed who may do
+   * what, what the server let somebody do, and what it forgot, oldest first,
+   * by whom or about whom where asked. Read through the index, a page at a time.
+   */
+  async audit(ask: { after?: number; user?: string; limit?: number } = {}): Promise<Audited[]> {
+    const limit = Math.min(Math.max(1, ask.limit ?? 200), 5_000)
+    const page = (where: { for?: string; actor?: string }) =>
+      this.journal.range({
+        where: { types: AUDITED, ...where },
+        order: 'asc',
+        ...(ask.after !== undefined ? { after: ask.after } : {}),
+        limit,
+      })
+    const lines = ask.user
+      ? [...(await page({ for: ask.user })), ...(await page({ actor: ask.user }))]
+      : await page({})
+    const seen = new Set<number>()
+    return audited(lines.filter((one) => !seen.has(one.seq) && seen.add(one.seq))).slice(0, limit)
+  }
+
+  /** The journal's chain walked again and held to what its segments say: what an audit trusts. */
+  verifyChain(): ReturnType<Journal['files']['verifyChain']> {
+    return this.journal.files.verifyChain()
+  }
+
+  /**
+   * Everything of `user`'s written out to `to` (design §6.3 *Export*): asked
+   * by themselves or whoever may manage people (`by`). Every line for them or
+   * by them, their folder and their tasks' files; `user_exported` says how
+   * much, never where.
+   */
+  async exportUser(
+    by: string,
+    user: string,
+    to: string,
+  ): Promise<{ lines: number; files: number }> {
+    if (by !== user && !this.team.may(by, 'manage'))
+      throw new Error(`${by} may not export anybody else's`)
+    if (!this.people.users.some((one) => one.id === user))
+      throw new Error(`${user} does not use this server`)
+    const lines: TadeEvent[] = []
+    for (const where of [{ for: user }, { actor: user }] as const) {
+      let after = 0
+      for (;;) {
+        const page = await this.journal.range({ where, order: 'asc', after, limit: 5_000 })
+        lines.push(...page)
+        if (page.length < 5_000) break
+        after = page.at(-1)!.seq
+      }
+    }
+    const seen = new Set<number>()
+    const theirs = lines
+      .filter((one) => !seen.has(one.seq) && seen.add(one.seq))
+      .sort((a, b) => a.seq - b.seq)
+    const done = await exportFiles(this.home, this.people, user, theirs, to)
+    await this.append({ type: 'user_exported', actor: by, for: user, detail: done })
+    return done
+  }
+
+  /**
+   * A user taken off, erased (design §6.3 *Erasure*, team mode only): their
+   * words blanked in every segment of the journal and in every task's files,
+   * their folder and devices gone, a new epoch begun so every copy of the
+   * journal starts its streams again, and then their entry in people.yaml.
+   * `user_erased` says what was rewritten — each segment's sha256 before and
+   * after, and the chain — so the chain stays auditable. Never a setting.
+   */
+  erase(by: string, user: string): Promise<Record<string, unknown>> {
+    return this.team.erase(by, user, async () => {
+      const redacted = await this.journal.redact((event) => blankedFor(user, event))
+      const files = await eraseFiles(this.home, user)
+      let devices = 0
+      for (const device of this.link?.devicesOf(user) ?? []) {
+        if (device.revoked) continue
+        if (await this.link?.revoke(device.id)) devices++
+      }
+      this.identityNow = await bumpEpoch(this.home)
+      return {
+        blanked: redacted.segments.reduce((sum, one) => sum + one.edited, 0),
+        segments: redacted.segments,
+        ...(redacted.chain ? { chain: redacted.chain } : {}),
+        messages: files.messages,
+        tasks: files.tasks,
+        folder: files.folder,
+        devices,
+        epoch: this.identityNow.epoch.id,
+      }
+    })
+  }
+
+  /**
+   * The words of tasks finished `transcripts.keep_days` ago or more, deleted
+   * (design §6.3 *Retention*), and `retention_swept` saying how many where
+   * any went. Run at the start and twice a day after (`retentionEvery`).
+   */
+  async sweepRetention(now: number = Date.now()): Promise<{ tasks: number; files: number }> {
+    const loaded = await loadConfig(join(this.home, 'config.yaml'))
+    const keepDays = loaded.ok ? loaded.config.transcripts.keep_days : 90
+    const done: TadeEvent[] = []
+    let after = 0
+    for (;;) {
+      const page = await this.journal.range({
+        where: { types: ['task_done'] },
+        order: 'asc',
+        after,
+        limit: 5_000,
+      })
+      done.push(...page)
+      if (page.length < 5_000) break
+      after = page.at(-1)!.seq
+    }
+    const swept = await sweepTranscripts(this.home, finishedBefore(done, now, keepDays))
+    if (swept.files > 0)
+      await this.append({
+        type: 'retention_swept',
+        actor: 'system',
+        detail: { ...swept, keep_days: keepDays },
+      })
+    return swept
+  }
+
   /** The one user who owns it. */
   get owner(): string {
     return this.people.users.find((one) => one.role === 'owner')!.id
@@ -584,6 +713,7 @@ export class Server {
           link: async (ask) => server.linkIdentity(ask.user ?? server.owner, ask.identity),
           // Who uses the server, as its owner asks on its machine (`tade server people`, `mode`).
           people: (ask) => peopleAsk(server, ask),
+          govern: (ask) => governAsk(server, ask),
           queue: (ask) => server.changeQueued(server.owner, ask),
           joinToken: async () => {
             const link = server.link
@@ -1304,7 +1434,28 @@ export class Server {
           ),
       )
     }
-    this.sweeping = setInterval(run, 60 * 60_000)
+    // And what holds words past its time (`transcripts.keep_days`), let go of in the same look.
+    const retain = () => {
+      void this.sweepRetention().catch((cause: unknown) =>
+        this.journal
+          .append({
+            type: 'warning',
+            actor: 'system',
+            detail: {
+              message: `finished tasks' transcripts could not be let go of: ${words(cause)}`,
+            },
+          })
+          .catch((also: unknown) =>
+            this.trouble(
+              `finished tasks' transcripts could not be let go of (${words(cause)}), and the journal would not take a warning saying so: ${words(also)}`,
+            ),
+          ),
+      )
+    }
+    this.sweeping = setInterval(() => {
+      run()
+      retain()
+    }, 60 * 60_000)
     this.sweeping.unref()
     // A node silent past a minute is lost, and its tasks start again elsewhere (design §11).
     this.lostLook = setInterval(() => {

@@ -3,6 +3,7 @@ import { Exit, type Io } from '../io.ts'
 import { notifier, takeNotifySocket } from '../notify.ts'
 import { endSoon, hangingUp, onSignals } from '../quitting.ts'
 import { version } from '../version.ts'
+import { registerServerGovern } from './server-govern.ts'
 import { registerServerPeople } from './server-people.ts'
 
 // `tade server` — Tade Server (design §3, §6.1): `tade serve` grown up, in a
@@ -459,6 +460,7 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
       'Who uses the server, their roles and invitations, and who they are on Slack, Linear and GitHub',
     )
   registerServerPeople(server, people, io, setExit)
+  registerServerGovern(server, io, setExit)
   people
     .command('link <integration> <id>')
     .description(

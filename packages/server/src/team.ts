@@ -1,5 +1,6 @@
 import type { EventInput } from '@tade/core/event-input'
-import { openProject, setChannel, setGrant } from './grants.ts'
+import { erasable } from './erasure.ts'
+import { openProject, setChannel, setGrant, withoutUser } from './grants.ts'
 import {
   IDENTITY,
   type Level,
@@ -217,6 +218,33 @@ export class Team {
         detail: { what: 'channel', channel, projects: projects === null ? null : [...projects] },
       })
       this.told()
+    })
+  }
+
+  /**
+   * Somebody taken off, erased (design §6.3): checked (`erasable`), then
+   * `forget` does what forgets them — the journal and the files, the epoch —
+   * then `user_erased` is written with what `forget` answered, and their
+   * entry goes from people.yaml and from every grant. In order with every
+   * other change, so nobody is put back halfway through. The line is written
+   * before the entry goes, since a line is only ever `for` somebody the
+   * server has.
+   */
+  erase(
+    by: string,
+    user: string,
+    forget: () => Promise<Record<string, unknown>>,
+  ): Promise<Record<string, unknown>> {
+    return this.serial(async () => {
+      erasable(this.opts.people(), this.mode, by, user)
+      const did = await forget()
+      // Written while the id is still somebody's, which a line `for` must be; their entry goes next.
+      await this.opts.append({ type: 'user_erased', actor: by, for: user, detail: did })
+      const people = withoutUser(this.opts.people(), user)
+      await this.write({ ...people, users: people.users.filter((one) => one.id !== user) })
+      this.offered.delete(user)
+      this.told()
+      return did
     })
   }
 

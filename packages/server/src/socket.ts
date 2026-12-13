@@ -5,7 +5,7 @@ import { EventType, Urgency } from '@tade/core/events'
 import { QUEUE_CHANGES } from '@tade/core/queue'
 import { Given } from '@tade/journal'
 import { z } from 'zod'
-import { ACTOR, IDENTITY, USER_ID } from './home.ts'
+import { ACTOR, IDENTITY, PROJECT, USER_ID } from './home.ts'
 
 // Where other processes on the server's machine hand the one writer a line
 // (design §6.3: "other processes never append"). A Unix socket in the home's
@@ -119,6 +119,43 @@ export const PeopleAsk = z.discriminatedUnion('do', [
 ])
 export type PeopleAsk = z.infer<typeof PeopleAsk>
 
+/**
+ * A team's governance, as its owner asks on its machine (`tade server grant`,
+ * `audit`, `export`, `erase`, `retention`): reaching this socket is being the
+ * server's Unix user, so each is the owner's act — who asks is never read out
+ * of the request. Erasing asks `yes`, because it cannot be undone.
+ */
+export const GovernAsk = z.discriminatedUnion('do', [
+  z.strictObject({
+    do: z.literal('grant'),
+    project: z.string().regex(PROJECT),
+    user: z.string().regex(USER_ID),
+    level: z.enum(['read', 'start', 'none']),
+  }),
+  z.strictObject({ do: z.literal('open'), project: z.string().regex(PROJECT) }),
+  z.strictObject({
+    do: z.literal('channel'),
+    channel: z.string().regex(IDENTITY),
+    projects: z.array(z.string().regex(PROJECT)).max(200).nullable(),
+  }),
+  z.strictObject({ do: z.literal('grants') }),
+  z.strictObject({
+    do: z.literal('audit'),
+    after: z.int().nonnegative().optional(),
+    user: z.string().regex(USER_ID).optional(),
+    limit: z.int().positive().max(5_000).optional(),
+  }),
+  z.strictObject({ do: z.literal('verify') }),
+  z.strictObject({
+    do: z.literal('export'),
+    user: z.string().regex(USER_ID),
+    to: z.string().min(1).max(4_000),
+  }),
+  z.strictObject({ do: z.literal('erase'), user: z.string().regex(USER_ID), yes: z.literal(true) }),
+  z.strictObject({ do: z.literal('retention') }),
+])
+export type GovernAsk = z.infer<typeof GovernAsk>
+
 export const SocketRequest = z.discriminatedUnion('op', [
   z.strictObject({ id: z.int(), op: z.literal('hello') }),
   z.strictObject({ id: z.int(), op: z.literal('enrol'), ask: Enrol }),
@@ -126,6 +163,7 @@ export const SocketRequest = z.discriminatedUnion('op', [
   z.strictObject({ id: z.int(), op: z.literal('take'), given: Given }),
   z.strictObject({ id: z.int(), op: z.literal('link'), ask: Link }),
   z.strictObject({ id: z.int(), op: z.literal('people'), ask: PeopleAsk }),
+  z.strictObject({ id: z.int(), op: z.literal('govern'), ask: GovernAsk }),
   // A one-time link that makes the owner a passkey at the server's current
   // name (`owner-link.ts`): reaching this socket is being on the machine.
   z.strictObject({ id: z.int(), op: z.literal('owner-link') }),
@@ -162,6 +200,8 @@ export interface SocketAnswers {
   link?(ask: z.infer<typeof Link>): Promise<Record<string, unknown>>
   /** Who uses the server, read or changed as its owner. None where nobody is kept here. */
   people?(ask: PeopleAsk): Promise<Record<string, unknown>>
+  /** Grants, the audit, export, erasure and retention, as the owner asks. None where nobody is kept here. */
+  govern?(ask: GovernAsk): Promise<Record<string, unknown>>
   /** The owner's one-time link to a new passkey: its `url` and `until`. None where there is no desk. */
   ownerLink?(): Promise<Record<string, unknown>>
   /** A change to the owner's queued work, by their Tade here: what it now waits on and is told, for `after` and `retell`. None where nothing holds a queue. */
@@ -270,15 +310,17 @@ async function answer(line: string, answers: SocketAnswers): Promise<Record<stri
               ? await linkOf(answers, request.ask)
               : request.op === 'people'
                 ? await peopleOf(answers, request.ask)
-                : request.op === 'owner-link'
-                  ? await ownerLinkOf(answers)
-                  : request.op === 'queue'
-                    ? await queueOf(answers, request.ask)
-                    : request.op === 'join-token' ||
-                        request.op === 'nodes' ||
-                        request.op === 'drain'
-                      ? await nodesOf(answers, request)
-                      : await answers.take(request.given)
+                : request.op === 'govern'
+                  ? await governOf(answers, request.ask)
+                  : request.op === 'owner-link'
+                    ? await ownerLinkOf(answers)
+                    : request.op === 'queue'
+                      ? await queueOf(answers, request.ask)
+                      : request.op === 'join-token' ||
+                          request.op === 'nodes' ||
+                          request.op === 'drain'
+                        ? await nodesOf(answers, request)
+                        : await answers.take(request.given)
     return { id: request.id, ok: true, ...out }
   } catch (cause) {
     return {
@@ -297,6 +339,11 @@ function linkOf(answers: SocketAnswers, ask: z.infer<typeof Link>) {
 function peopleOf(answers: SocketAnswers, ask: PeopleAsk) {
   if (!answers.people) throw new Error('this socket keeps nobody')
   return answers.people(ask)
+}
+
+function governOf(answers: SocketAnswers, ask: GovernAsk) {
+  if (!answers.govern) throw new Error('this socket keeps nobody')
+  return answers.govern(ask)
 }
 
 function ownerLinkOf(answers: SocketAnswers) {

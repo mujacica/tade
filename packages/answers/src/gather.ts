@@ -49,6 +49,26 @@ export interface Gathered {
   edges: number
   /** How many excerpts did not fit the bound, by kind: said, never silently dropped. */
   cut: Partial<Record<ExcerptKind, number>>
+  /**
+   * How many repositories in scope, and excerpts, were left out because the
+   * asker may not read them (`GatherOptions.readable`): counted, never named,
+   * since a name is itself what they may not see.
+   */
+  withheld: number
+}
+
+/**
+ * What the asker may read (design §13.1: in a team, an answer cites only what
+ * its asker may see). Absent, everything in the index is theirs to read, as on
+ * a personal server.
+ */
+export interface Readable {
+  /** A repository (`owner/name`). */
+  repo(repo: string): boolean
+  /** A project, for the notes scoped to it or to one of its tasks. */
+  project(project: string): boolean
+  /** A document's source system (`notion`); true unless said. */
+  documents?(system: string): boolean
 }
 
 export interface GatherOptions {
@@ -61,6 +81,31 @@ export interface GatherOptions {
   chars?: number
   /** The commits to read at, by repository; each one's latest indexed unless said. */
   heads?: ReadonlyMap<string, string>
+  /** What the asker may read; everything where unsaid. */
+  readable?: Readable
+}
+
+/** The repository a citation is of (`owner/name@sha:path`), or null for a citation of no repository. */
+function repoOfCite(cite: string): string | null {
+  const at = cite.indexOf('@')
+  if (at <= 0) return null
+  const repo = cite.slice(0, at)
+  return /^[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*$/.test(repo) ? repo : null
+}
+
+/** Whether the asker may read a hit: its repository, its project, or its source. */
+function mayReadHit(hit: Hit, readable: Readable): boolean {
+  if (hit.kind === 'note') {
+    // `note:<shared|u:id>:<scope>:…`: a note scoped to a project or one of its tasks needs that project.
+    const scope = hit.key.split(':')[2] ?? '*'
+    return scope === '*' || readable.project(scope.split('/')[0] ?? scope)
+  }
+  if (hit.kind === 'document') {
+    const system = hit.source.slice(0, Math.max(0, hit.source.indexOf(':')))
+    return readable.documents?.(system) ?? true
+  }
+  const repo = repoOfCite(hit.source)
+  return repo === null || readable.repo(repo)
 }
 
 /** About 30k tokens (design §5.4), at four characters to a token. */
@@ -142,7 +187,10 @@ function hitsFor(db: Database, terms: readonly string[], as: string | undefined)
 
 /** Everything the knowledge layer holds about a question, numbered, bounded, told first. */
 export function gather(db: Database, opts: GatherOptions): Gathered {
-  const scope = [...new Set(opts.scope ?? [])]
+  const readable = opts.readable
+  const asked = [...new Set(opts.scope ?? [])]
+  const scope = readable ? asked.filter((repo) => readable.repo(repo)) : asked
+  let withheld = asked.length - scope.length
   const heads = new Map<string, string>()
   const unindexed: string[] = []
   for (const repo of scope) {
@@ -152,11 +200,18 @@ export function gather(db: Database, opts: GatherOptions): Gathered {
   }
   const inScope = (edge: Edge) =>
     scope.length < 2 || (scope.includes(edge.from) && scope.includes(edge.to))
-  const edges = heads.size > 0 ? edgesAcross(db, heads).filter(inScope) : []
+  const edges =
+    heads.size > 0
+      ? edgesAcross(db, heads)
+          .filter(inScope)
+          .filter((edge) => !readable || (readable.repo(edge.from) && readable.repo(edge.to)))
+      : []
 
   type Candidate = Omit<Excerpt, 'n'>
   const candidates: Candidate[] = []
-  const hits = hitsFor(db, termsOf(opts.question), opts.as)
+  const found = hitsFor(db, termsOf(opts.question), opts.as)
+  const hits = readable ? found.filter((hit) => mayReadHit(hit, readable)) : found
+  withheld += found.length - hits.length
   for (const hit of hits.filter((h) => h.kind === 'note')) {
     candidates.push({ kind: 'note', cites: [hit.source], title: hit.title, text: bodyOf(db, hit) })
   }
@@ -214,6 +269,7 @@ export function gather(db: Database, opts: GatherOptions): Gathered {
     integration: scope.length === 2,
     edges: edges.length,
     cut,
+    withheld,
   }
 }
 

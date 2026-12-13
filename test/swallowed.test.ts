@@ -326,13 +326,13 @@ const ALLOWED: Record<string, number> = {
   'packages/harnesses/pi/src/sessions.ts': 7,
   'packages/harnesses/pi/src/tade.ts': 6,
   // A server's journal (`@tade/journal`). The queue that orders a node's
-  // batches, and the chain one compaction waits on: what one threw is its
-  // caller's, on the promise `take` or `compact` handed back. A follower's
+  // batches, and the chain one compaction or erasure waits on: what one threw
+  // is its caller's, on the promise `take`, `compact` or `redact` handed back. A follower's
   // listener that throws is its own trouble and must never stall the one
   // writer. And a line that is not JSON is null, never a throw, which is the
   // rule for every parser of what is on disk (`eventOf`).
   'packages/journal/src/held.ts': 1,
-  'packages/journal/src/journal.ts': 2,
+  'packages/journal/src/journal.ts': 3,
   'packages/journal/src/segments.ts': 1,
   // The one queue every call to the index waits its turn on: what a call threw
   // is its caller's, on the promise it was handed.
@@ -363,8 +363,13 @@ const ALLOWED: Record<string, number> = {
   'packages/server/src/conversations.ts': 2,
   'packages/server/src/desk.ts': 1,
   'packages/server/src/desk/desk.js': 2,
+  // Erasure leaves a thread line that is not JSON as it is: nobody's words it
+  // knows how to find. Retention skips a task id no folder could have, so
+  // nothing of it is on the disk. Every other failure in both throws.
+  'packages/server/src/erasure.ts': 1,
   'packages/server/src/link.ts': 1,
   'packages/server/src/nodes.ts': 1,
+  'packages/server/src/retention.ts': 1,
   'packages/server/src/team.ts': 1,
   'packages/status/src/adoption.ts': 5,
   'packages/status/src/forges.ts': 2,

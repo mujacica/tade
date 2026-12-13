@@ -83,6 +83,8 @@ export type Answered = Spent &
         told: number
         model: string
         unindexed: string[]
+        /** What was left out because the asker may not read it: a count, never a name. */
+        withheld?: number
       }
     | {
         /** Not answered here: an agent should read for it (design §5.4 step 5). */
@@ -92,6 +94,7 @@ export type Answered = Spent &
         /** The last draft, where there was one, for the research to start from. */
         draft: string | null
         unindexed: string[]
+        withheld?: number
       }
     | {
         /** Going further would spend past what an answer may without asking. */
@@ -134,6 +137,7 @@ export async function answer(opts: AnswerOptions): Promise<Answered> {
     why,
     draft,
     unindexed: gathered.unindexed,
+    ...(gathered.withheld ? { withheld: gathered.withheld } : {}),
   })
 
   if (gathered.excerpts.length === 0) {
@@ -244,5 +248,6 @@ export async function answer(opts: AnswerOptions): Promise<Answered> {
     told: gathered.excerpts.filter((e) => e.kind === 'note' && cited.includes(e.n)).length,
     model: final.model,
     unindexed: gathered.unindexed,
+    ...(gathered.withheld ? { withheld: gathered.withheld } : {}),
   }
 }

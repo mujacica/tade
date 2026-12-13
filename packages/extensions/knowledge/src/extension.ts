@@ -19,6 +19,7 @@ import {
   proposalsFile,
   proposalsIn,
   propose,
+  type Readable,
   readEvalBaselines,
   readEvalRuns,
   readEvalSet,
@@ -60,6 +61,12 @@ export interface KnowledgeParts {
   judge(): Judge | null
   /** The user an orchestrator's call is on behalf of: in personal mode, the owner. */
   user(): string
+  /**
+   * What `user` may read of the index now (design §13.1): on a team's server,
+   * the repositories and projects their grants and their forge account reach.
+   * Null, or absent, is everything — a personal server, or the owner.
+   */
+  readable?(user: string): Promise<Readable | null>
   notes: {
     /** A user's own notes, live and retired. */
     personal(user: string): { all(): Note[] }
@@ -120,7 +127,13 @@ async function ask(
   route?: Partial<Record<DraftTier, string>>,
 ): Promise<Answered> {
   refreshNotes(parts, user, ctx.now())
-  const gathered = gather(parts.db(), { question, scope, as: user })
+  const readable = (await parts.readable?.(user)) ?? null
+  const gathered = gather(parts.db(), {
+    question,
+    scope,
+    as: user,
+    ...(readable ? { readable } : {}),
+  })
   ctx.progress(`read ${gathered.excerpts.length} excerpts; drafting`)
   const models: Partial<Record<DraftTier, string>> = {}
   for (const [tier, key] of [
