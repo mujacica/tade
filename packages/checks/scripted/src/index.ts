@@ -117,18 +117,46 @@ export function makeScriptedRunner(options: ScriptedRunnerOptions = {}): Runner 
           by: ctx.by,
         })
       }
+      // A check whose need did not pass is skipped, as the real runners do.
+      const skip = (check: Check, why: string): CheckLog => {
+        const at = new Date(now()).toISOString()
+        const run: CheckLog = {
+          id: `${ctx.commit.slice(0, 7)}:${check.id}:scripted:${++counter}`,
+          check: check.id,
+          commit: ctx.commit,
+          state: 'skipped',
+          where: { kind: 'here', runner: 'scripted', host: options.host ?? 'here' },
+          required: check.required,
+          startedAt: at,
+          finishedAt: at,
+          code: null,
+          summary: why,
+          by: ctx.by,
+          tail: '',
+        }
+        ctx.onRun(run)
+        return run
+      }
       while (queue.length > 0) {
-        const next = queue.shift()
-        if (!next) break
-        if (next.alone || parallel === 1) {
-          done.push(await runOne(next, ctx))
-          continue
+        const batch: Check[] = []
+        while (queue.length > 0 && batch.length < parallel) {
+          const next = queue[0]
+          if (!next) break
+          if (next.alone && batch.length > 0) break
+          // Never beside what it needs: whether that passed is not known yet.
+          if (batch.some((going) => next.needs?.includes(going.id))) break
+          queue.shift()
+          const failedNeed = (next.needs ?? []).find((need) =>
+            done.some((run) => run.check === need && run.state !== 'passed'),
+          )
+          if (failedNeed) {
+            done.push(skip(next, `${failedNeed} did not pass, so this was not run`))
+            continue
+          }
+          batch.push(next)
+          if (next.alone) break
         }
-        const batch: Check[] = [next]
-        while (batch.length < parallel && queue[0] && !queue[0].alone) {
-          const one = queue.shift()
-          if (one) batch.push(one)
-        }
+        if (batch.length === 0) continue
         done.push(...(await Promise.all(batch.map((check) => runOne(check, ctx)))))
       }
       return done

@@ -1,4 +1,4 @@
-import type { Check } from '@tade/checks-core'
+import type { Check, RunContext } from '@tade/checks-core'
 import { testRunner } from '@tade/checks-core/conformance'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -52,5 +52,52 @@ describe('a runner that answers from a table', () => {
       { commit: 'abc', changed: [] },
     )
     expect(plan.map((one) => one.id)).toEqual(['types', 'tests'])
+  })
+})
+
+describe('what a check needs', () => {
+  const ctx = (seen: string[]): RunContext => ({
+    commit: 'abc1234def',
+    by: 'test',
+    signal: new AbortController().signal,
+    onRun: (run) => {
+      seen.push(`${run.check} ${run.state}`)
+    },
+    onOutput: () => {},
+  })
+
+  it('waits for a need with room beside it, and skips what it failed', async () => {
+    const runner = makeScriptedRunner({
+      parallel: 2,
+      answers: { types: { state: 'failed', ms: 20 } },
+    })
+    const seen: string[] = []
+    const runs = await runner.run(
+      { name: 'demo', root: tmp('tade-scripted-') },
+      [check('types'), check('tests', { needs: ['types'] })],
+      ctx(seen),
+    )
+    expect(runs.map((run) => [run.check, run.state])).toEqual([
+      ['types', 'failed'],
+      ['tests', 'skipped'],
+    ])
+    expect(runs[1]?.summary).toContain('types')
+    expect(seen).not.toContain('tests running')
+  })
+
+  it('runs what it needs first, then it, when the need passed', async () => {
+    const runner = makeScriptedRunner({ parallel: 2, answers: { types: { ms: 20 } } })
+    const seen: string[] = []
+    await runner.run(
+      { name: 'demo', root: tmp('tade-scripted-') },
+      [check('types'), check('tests', { needs: ['types'] })],
+      ctx(seen),
+    )
+    expect(seen.filter((line) => !line.endsWith('queued'))).toEqual([
+      'types running',
+      'types passed',
+      'tests running',
+      'tests passed',
+    ])
   })
 })
