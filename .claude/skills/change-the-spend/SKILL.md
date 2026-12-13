@@ -20,6 +20,8 @@ arithmetic over the same tokens, in no total of money and no budget, and nobody'
 |---|---|
 | `packages/core/src/spend.ts` | the fold: `spendFrom`, `Spend`, `noSpend`, `usdExact` / `usdEstimated` / `usdListed`, `usdOnPlan` / `tokensOnPlanUnrated` / `onPlanOf`, `hasCost`, `pricedOf`, `modelIdentity`, `modelIn`, `modelDetail`, `modelsSaid`, `modelLastRunOn`, `UNRECORDED`, `HARNESS_FACTS`, `isMoney`, `runFactsOf`, `runFactsFrom`, `accountBucket` |
 | `packages/core/src/budget.ts` | what may be spent in a day: `BudgetSchema` (a project's and the machine's), `checkBudget`, `startBudget` — the two a start is held to — and `packages/workbench/src/budget.ts`'s `guardBudget`, which asks it before every agent starts |
+| `packages/core/src/cache.ts`, `estimate.ts`, `give-up.ts` | a Tade Server's cost rails (design §12): `cacheFrom` (cache-read share, prefix changes, misses, over the proxy's `prefix` on each `usage` row), `estimateFrom` (what a task will likely cost, said in its plan message), `GIVE_UP` / `giveUpOf` / `giveUpReplay` (the call and minutes caps the proxy refuses past, and the replay that tunes them) — all three read by `tade server cost` (`server/src/cost.ts`) |
+| `packages/core/src/model.ts` `TASK_BUDGET_USD`, `taskBudgetUsd` | what a task may spend in its whole life: its kind's (change $10, research $1.50) or its file's `budget`, carried to the node's proxy as `BoxStart.budgetUsd` |
 | `packages/core/src/prices.ts` | what a model costs where nobody will say: `PRICES`, `PRICES_TAKEN`, `priceFor`, `priceKey`, `estimateUsd`, `pricesFrom` — and `config.prices`, the override |
 | `packages/core/src/runtime.ts` | how long: `runtimeFrom`, `RUNTIME_EVENTS`, `Runtime`, `workedOf`, `runtimeSays`, `workedSays`, `duration` |
 | `packages/core/src/limits.ts` | a plan: `LimitsSupport`, `PlanPays`, `PlanWindow`, `PlanStanding`, `planStandings`, `tightestPlan`, `planShown`, `nextPlan`, `PLAN_WARM`/`PLAN_TIGHT`/`planPressure`, `planReport`, `planTooTight`, `resetsIn`, `planLabel`, `windowLabel`, `windowUsed`, `cannotTell`, and `planPeaksFrom` / `PlanPeak` — the fullest each window was seen, read back out of `plan_said` for `tade spend` |
@@ -442,6 +444,15 @@ either, warned at 80%, never a run cut off half way.
   surface that says a project's budget says the machine's beside it — the orchestrator's posture
   (`describePosture`), `tade spend`'s total (today only: a day's budget against a week reads as over),
   and the dry run (`budgetFrom`), which must never say "nothing holds a start" while the machine's does.
+
+## A server's rails are refused calls, never stopped processes
+
+On a Tade Server the egress proxy is where a task is held to what it may spend and how long it may go
+on (`egress/src/proxy.ts`): past its budget (`taskBudgetUsd`), its calls cap or its minutes worked
+(`GIVE_UP`), a call is answered with a 400 the harness stops on and words telling the agent to commit,
+push and say where it got to. Each is a fold over the `usage` rows the proxy itself wrote, never a
+tally. **A cap is tuned by `giveUpReplay`, never by feel**: it says how many finished tasks a cap would
+have stopped and how many of those landed anyway — a cap that stops landed work is too low.
 
 ## A replay's ceiling
 
