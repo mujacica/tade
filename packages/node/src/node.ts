@@ -37,8 +37,6 @@ import {
   type LaneDoing,
   type Lend,
   type NodeAnswer,
-  RUN_OUTPUT_BYTES,
-  RUN_OUTPUT_MOST,
   ToolCall,
 } from '@tade/protocol/node'
 import {
@@ -50,12 +48,24 @@ import {
 import { ask } from '@tade/server/socket'
 import { type Carried, carriedOf, noReporter, type Reporter, type Span } from '@tade/telemetry'
 import type { ExtensionCall } from '@tade/workbench/workers'
-import { type Checkout, checkOut, checkoutFolder, Mirrors, uncommittedIn } from './checkout.ts'
+import {
+  type Checkout,
+  checkOut,
+  checkoutFolder,
+  copyCheckout,
+  Mirrors,
+  uncommittedIn,
+} from './checkout.ts'
 import { boxCode } from './code.ts'
+import { Environments } from './environments.ts'
 import { BOXED_HARNESSES, type BoxedHarness, boxedHarness } from './harnesses.ts'
 import { BoxLane } from './lanes.ts'
 import { type AskedRoute, workingRoute } from './link.ts'
+import { ranOutput } from './output.ts'
 import { openProvider } from './providers.ts'
+
+export { ranOutput } from './output.ts'
+
 import { BATCH_BYTES } from './push.ts'
 import {
   codeIn,
@@ -209,6 +219,12 @@ export interface BoxStart {
   /** The task's repository, checked out in the box on its branch as its agent's working folder (`checkout.ts`). */
   repo?: Checkout
   /**
+   * The project's environment to make the box from (`environments.ts`): its
+   * snapshot, and a copy of its checkout as the task's. One this node does not
+   * hold, or cannot use, is a box made plain, and that is said (`madeFrom`).
+   */
+  environment?: string
+  /**
    * The server's trace this start is part of (`BoxStart.trace` on the wire),
    * read again with `carriedOf` before anything goes on with it: a master is
    * trusted to ask, not to be well formed. Never kept with the box.
@@ -242,22 +258,6 @@ interface NodeFile {
  * machine's own and older than the type stripping this repository runs on.
  */
 const RELAY = createRequire(import.meta.url).resolve('@tade/egress/relay')
-
-/**
- * What a line printed, as its answer carries it (`run`): standard output and
- * then standard error — a box's `exec` keeps them apart, so how they were
- * interleaved is lost — cut from the front to its end, which is where a
- * failure is said, until it fits a frame once written as JSON.
- */
-export function ranOutput(stdout: string, stderr: string): { output: string; cut: number } {
-  const whole =
-    stderr === '' ? stdout : stdout === '' ? stderr : `${stdout.replace(/\n?$/, '\n')}${stderr}`
-  let output = whole.length > RUN_OUTPUT_MOST ? whole.slice(-RUN_OUTPUT_MOST) : whole
-  while (Buffer.byteLength(JSON.stringify(output)) > RUN_OUTPUT_BYTES) {
-    output = output.slice(Math.ceil(output.length / 8))
-  }
-  return { output, cut: whole.length - output.length }
-}
 
 /**
  * Where a box with no boundary keeps its lanes' tmux socket: `<home>/t/<hash>`,
@@ -401,6 +401,10 @@ export class NodeAgent {
   private readonly boxes = new Map<string, Held>()
   /** A bare mirror of every repository its boxes were checked out from (`Mirrors`). */
   readonly mirrors: Mirrors
+  /** The projects' environments this node has built (`prepare`). */
+  readonly environments: Environments
+  /** Whether each box made in this node's life from a start naming an environment was made from it. */
+  private readonly madeFroms = new Map<string, 'environment' | 'plain'>()
   /** The lines running in boxes that the server named (`run`'s `id`), by box and name: how `runStop` stops one. */
   private readonly running = new Map<string, AbortController>()
   /** What is kept of each box, written one at a time (`keep`). */
@@ -469,6 +473,20 @@ export class NodeAgent {
       limits: opts.limits,
       ...(opts.report ? { report: opts.report } : {}),
       ...opts.tunnels,
+    })
+    this.environments = new Environments({
+      home: opts.home,
+      provider: parts.provider,
+      proxy: this.proxy,
+      mirrors: this.mirrors,
+      relay: (box, port) => this.relay(box, port),
+      port: opts.relayPort ?? RELAY_PORT,
+      socket: (box) => ({
+        socket: egressSocket(opts.home, box),
+        folder: egressFolder(opts.home, box),
+      }),
+      write: (line) => this.write(line),
+      actor: `node:${opts.name}`,
     })
   }
 
@@ -953,6 +971,48 @@ export class NodeAgent {
     }
   }
 
+  /**
+   * What of the environment a start names this node can make its box from:
+   * its snapshot and its checkout, each null where it cannot. Null where it
+   * names none, or this node holds none it can use — another provider's, or
+   * one its provider can no longer make a box from — which is said.
+   */
+  private async usableEnvironment(
+    spec: BoxStart,
+  ): Promise<{ snapshot: string | null; copy: string | null } | null> {
+    if (!spec.environment) return null
+    const held = await this.environments.find(spec.environment).catch((cause: Error) => {
+      this.say(`${spec.id}: its environment could not be read: ${cause.message}`)
+      return null
+    })
+    const short = spec.environment.slice(0, 12)
+    if (!held) {
+      this.say(
+        `${spec.id} named environment ${short}, which this node does not hold, so it was made plain`,
+      )
+      return null
+    }
+    if (held.provider !== this.provider.name) {
+      this.say(
+        `${spec.id} named environment ${short}, which was built with ${held.provider}, not ${this.provider.name}, so it was made plain`,
+      )
+      return null
+    }
+    const snapshot =
+      held.snapshot && this.provider.capabilities.snapshot !== 'none' ? held.snapshot : null
+    const copy = spec.repo ? this.environments.checkoutOf(spec.environment) : null
+    return { snapshot, copy: copy && existsSync(copy) ? copy : null }
+  }
+
+  /**
+   * Whether a box made in this node's life from a start that named an
+   * environment was made from it; null where it named none, or the box was
+   * made by a node before this one.
+   */
+  madeFrom(id: string): 'environment' | 'plain' | null {
+    return this.madeFroms.get(id) ?? null
+  }
+
   /** Where a box's agents work, or null where this node holds no such box (`cwdOf`). */
   workdirOf(id: string): string | null {
     const held = this.boxes.get(id)
@@ -1109,19 +1169,44 @@ export class NodeAgent {
       await mkdir(carried, { recursive: true, mode: 0o700 })
       // Before the box, which is shown its folder as it is made.
       supervision = await Supervision.open(this.supervisionFor(spec, harness, port))
+      const environment = await this.usableEnvironment(spec)
       if (spec.repo && checkout) {
         const cloning = span.inside({ name: 'check out the repository', op: 'git.clone' })
         const repo = spec.repo
-        await this.mirrors
-          .warm(repo.from)
-          .then((mirror) => checkOut(checkout, repo, mirror))
-          .finally(() => cloning.end())
+        try {
+          const mirror = await this.mirrors.warm(repo.from)
+          if (environment?.copy) {
+            await copyCheckout(environment.copy, checkout, repo, mirror).catch(
+              async (cause: Error) => {
+                environment.copy = null
+                this.say(
+                  `${spec.id}: its environment's checkout could not be copied, so it was checked out plain: ${cause.message}`,
+                )
+                await checkOut(checkout, repo, mirror)
+              },
+            )
+          } else await checkOut(checkout, repo, mirror)
+        } finally {
+          cloning.end()
+        }
       }
-      box = await this.boxIn(
-        spec,
-        { socket, port, supervision, lanesFolder, carried, checkout },
-        span,
-      )
+      const parts = { socket, port, supervision, lanesFolder, carried, checkout }
+      if (environment?.snapshot) {
+        try {
+          box = await this.boxIn(spec, { ...parts, from: environment.snapshot }, span)
+        } catch (cause) {
+          environment.snapshot = null
+          this.say(
+            `${spec.id} could not be made from its environment's snapshot, so it was made fresh: ${(cause as Error).message}`,
+          )
+        }
+      }
+      box ??= await this.boxIn(spec, parts, span)
+      if (spec.environment)
+        this.madeFroms.set(
+          spec.id,
+          environment && (environment.snapshot || environment.copy) ? 'environment' : 'plain',
+        )
       return box
     } catch (cause) {
       // Whatever was begun is taken down; what failed is the error, and a
@@ -1163,16 +1248,19 @@ export class NodeAgent {
       lanesFolder: string
       carried: string
       checkout: string | null
+      /** A snapshot to make it from (`SandboxSpec.from`): only as it is first made. */
+      from?: string
     },
     span?: Span,
   ): Promise<Sandbox> {
-    const { socket, port, supervision, lanesFolder, carried, checkout } = parts
+    const { socket, port, supervision, lanesFolder, carried, checkout, from } = parts
     const harness = boxedHarness(spec.harness, spec.route.kind, this.opts.harnesses)
     const creating = span?.inside({ name: 'create the sandbox', op: 'sandbox.provider' })
     const box = await this.provider
       .create({
         id: spec.id,
         task: spec.task,
+        ...(from ? { from } : {}),
         env: {
           ...spec.env,
           ...harness.env(spec.route),

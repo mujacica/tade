@@ -142,6 +142,7 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
             ...(start.approvals ? { approvals: start.approvals } : {}),
             ...(start.allow ? { allow: start.allow } : {}),
             ...(start.repo ? { repo: start.repo } : {}),
+            ...(start.environment ? { environment: start.environment } : {}),
             // The server's trace, gone on with where the box is made.
             ...(start.trace ? { trace: start.trace } : {}),
           })
@@ -150,6 +151,9 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
             provider: node.provider.name,
             boundary: node.provider.capabilities.boundary,
             ...(node.workdirOf(start.box) ? { workdir: node.workdirOf(start.box) as string } : {}),
+            ...(start.environment && node.madeFrom(start.box)
+              ? { from: node.madeFrom(start.box) as 'environment' | 'plain' }
+              : {}),
           }
         }
         case 'launch': {
@@ -206,6 +210,15 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
           const { box, allow } = NODE_BODIES.allow.parse(body)
           await node.allow(box, allow)
           return { box }
+        }
+        case 'prepare':
+          return node.environments.prepare(NODE_BODIES.prepare.parse(body))
+        case 'environments':
+          return { environments: await node.environments.held() }
+        case 'forget-environment': {
+          const { environment } = NODE_BODIES['forget-environment'].parse(body)
+          await node.environments.forget(environment)
+          return { environment }
         }
         default:
           // A verb the protocol has and this node does not do yet is refused in words, never answered empty.
