@@ -9,7 +9,7 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "1.9.1",
+    "@earendil-works/pi-coding-agent": "1.10.0",
     "@tade/core": "workspace:*",
     "@tade/harnesses-core": "workspace:*"
   },
