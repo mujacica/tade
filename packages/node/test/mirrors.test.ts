@@ -1,8 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { ROUTES, withUpstreams } from '@tade/egress'
+import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
-import { checkOut, copyCheckout, Mirrors, mirrorFolder } from '../src/checkout.ts'
+import { checkOut, copyCheckout, Mirrors, mirrorCredential, mirrorFolder } from '../src/checkout.ts'
 
 // A node's warm mirrors (design §12.5): a repository is cloned over the
 // network once, and every checkout after is a copy on this disk — fetched
@@ -105,5 +108,98 @@ describe('a checkout copied from an environment’s', () => {
     )
     // The environment's own checkout is untouched by the task's.
     expect(runGit(envCheckout, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('tade/setup')
+  })
+})
+
+// A private repository over https: the mirror is cloned and fetched with the
+// token the box's proxy attaches on the same forge's git route, handed to git
+// in its environment and written nowhere. The forge here is a server that
+// refuses everything and writes down what each request was sent with.
+
+const servers: Array<() => void> = []
+afterEach(() => {
+  for (const close of servers.splice(0)) close()
+})
+
+async function forge(): Promise<{ url: string; sent: Array<string | null> }> {
+  const sent: Array<string | null> = []
+  const server = createServer((req, res) => {
+    sent.push(req.headers.authorization ?? null)
+    res.writeHead(401, { 'www-authenticate': 'Basic realm="forge"' }).end()
+  })
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  servers.push(() => server.close())
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, sent }
+}
+
+const basic = (token: string) =>
+  `Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`
+
+describe('a node’s mirror of a private repository', () => {
+  it('is cloned with the git route’s token, and nothing of it is kept in the mirror', async () => {
+    const at = await forge()
+    const routes = withUpstreams(ROUTES, { github: at.url })
+    const secrets: Record<string, string> = { github: 'ghs_token' }
+    const home = tmp('tade-node-')
+    const from = `${at.url}/acme/private.git`
+    const mirrors = new Mirrors({
+      home,
+      say: () => {},
+      credential: (repo) => mirrorCredential(repo, routes, (name) => secrets[name]),
+    })
+    await expect(mirrors.warm(from)).rejects.toThrow(/git clone failed/)
+    expect(at.sent.length).toBeGreaterThan(0)
+    expect(at.sent.every((one) => one === basic('ghs_token'))).toBe(true)
+    // A clone refused leaves nothing behind that could hold the token.
+    expect(existsSync(mirrorFolder(home, from))).toBe(false)
+  })
+
+  it('is fetched with it too, and with the token as it is now', async () => {
+    const at = await forge()
+    const routes = withUpstreams(ROUTES, { github: at.url })
+    const secrets: Record<string, string> = { github: 'first' }
+    const home = tmp('tade-node-')
+    const from = `${at.url}/acme/private.git`
+    // A mirror made before, whose origin is the forge.
+    const dir = mirrorFolder(home, from)
+    runGit(home, 'clone', '--quiet', '--mirror', mkrepo().root, dir)
+    runGit(dir, 'remote', 'set-url', 'origin', from)
+    const said: string[] = []
+    const mirrors = new Mirrors({
+      home,
+      say: (m) => said.push(m),
+      credential: (repo) => mirrorCredential(repo, routes, (name) => secrets[name]),
+    })
+    secrets.github = 'replaced'
+    expect(await mirrors.warm(from)).toBe(dir)
+    expect(at.sent.length).toBeGreaterThan(0)
+    expect(at.sent.every((one) => one === basic('replaced'))).toBe(true)
+    expect(said.join('\n')).toMatch(/could not be fetched/)
+    expect(readFileSync(join(dir, 'config'), 'utf8')).not.toMatch(/replaced|extraHeader/i)
+  })
+
+  it('is given no token for an address no git route is for, nor where the node holds none', async () => {
+    const routes = withUpstreams(ROUTES, { github: 'https://forge.example' })
+    const secrets: Record<string, string> = { github: 'ghs_token' }
+    const held = (name: string) => secrets[name]
+    expect(mirrorCredential('https://forge.example/acme/x.git', routes, held)).toEqual({
+      upstream: 'https://forge.example',
+      user: 'x-access-token',
+      secret: 'ghs_token',
+    })
+    // A host that only starts like the forge's is another host.
+    expect(mirrorCredential('https://forge.example.evil/acme/x.git', routes, held)).toBeUndefined()
+    expect(mirrorCredential('/srv/repos/x', routes, held)).toBeUndefined()
+    expect(mirrorCredential('https://forge.example/acme/x.git', routes, () => undefined)).toBe(
+      undefined,
+    )
+  })
+
+  it('sends nothing to a forge it holds no token for', async () => {
+    const at = await forge()
+    const mirrors = new Mirrors({ home: tmp('tade-node-'), say: () => {} })
+    await expect(mirrors.warm(`${at.url}/acme/public.git`)).rejects.toThrow(/git clone failed/)
+    expect(at.sent.length).toBeGreaterThan(0)
+    expect(at.sent.every((one) => one === null)).toBe(true)
   })
 })
