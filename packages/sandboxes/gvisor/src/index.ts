@@ -140,6 +140,18 @@ const LOG_KEPT = 256 * 1024
  */
 const FEED = 'exec 3< <(printf %s "$TADE_BOX_PROCESS"); unset TADE_BOX_PROCESS; exec "$@"'
 
+/**
+ * A box's PATH with the Node Tade runs on first. `/usr` is the host's, shown
+ * to every box, and Ubuntu's own `nodejs` there (`/usr/bin/node` 22.22.1 on
+ * ipax) is built without type stripping: with the Node's `bin` last, `node`
+ * and pnpm's `#!/usr/bin/env node` in a box were that one, and every `.ts` a
+ * project's checks ran failed with `Unknown file extension ".ts"`.
+ */
+export function nodeFirst(path: string, bin: string | null): string {
+  if (!bin) return path
+  return [bin, ...path.split(':').filter((one) => one !== bin)].join(':')
+}
+
 /** One process's spec, as `runsc exec --process` reads it. */
 function processSpec(one: {
   terminal: boolean
@@ -238,6 +250,14 @@ export class GvisorProvider implements SandboxProvider {
   private image(): HostImage {
     this.imageMade ??= hostImage(join(this.root, 'image'))
     return this.imageMade
+  }
+
+  /** The `bin` of the Node the image shows its boxes from outside `/usr` (`hostImage`), or null. */
+  nodeBin(): string | null {
+    const node = this.image().binds.find(
+      (b) => !b.source.startsWith('/usr') && !b.source.startsWith('/etc'),
+    )
+    return node ? `${node.source}/bin` : null
   }
 
   private run(
@@ -347,18 +367,8 @@ export class GvisorProvider implements SandboxProvider {
 
   private async make(spec: SandboxSpec, boxDir: string): Promise<Sandbox> {
     const image = this.image()
-    const nodeBin = image.binds.find(
-      (b) => !b.source.startsWith('/usr') && !b.source.startsWith('/etc'),
-    )
-    const env = {
-      ...baseEnv({
-        home: '/root',
-        user: 'root',
-        provider: this.name,
-        path: `/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin${nodeBin ? `:${nodeBin.source}/bin` : ''}`,
-      }),
-      ...spec.env,
-    }
+    const base = baseEnv({ home: '/root', user: 'root', provider: this.name })
+    const env = { ...base, PATH: nodeFirst(base.PATH as string, this.nodeBin()), ...spec.env }
     // What the node shares with this box, at the same path: their mount
     // points made in the image (`makeMountPoint`), and written down first, so
     // a box going meanwhile never takes out one this box is about to use.
@@ -685,6 +695,10 @@ class GvisorBox implements Sandbox {
   ): Record<string, string> {
     return {
       ...this.saved.env,
+      // A box an older node made kept its PATH with the Node last.
+      ...(this.saved.env.PATH
+        ? { PATH: nodeFirst(this.saved.env.PATH, this.provider.nodeBin()) }
+        : {}),
       ...(opts.secrets ? this.secrets : {}),
       ...(opts.terminal ? { TERM: 'xterm-256color' } : {}),
       ...added,

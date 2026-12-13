@@ -145,3 +145,45 @@ describe('a gVisor box’s secrets', () => {
     expect(specs().at(-1)?.env.join('\n')).not.toContain(TOKEN)
   })
 })
+
+describe('a gVisor box’s PATH', () => {
+  // ipax's /usr/bin/node is Ubuntu's 22.22.1, built without type stripping,
+  // and /usr is every box's: the Node Tade runs on has to come first, or a
+  // project's checks run their `.ts` on the one that cannot.
+  const shown = () =>
+    new GvisorProvider({
+      root,
+      runsc,
+      cgroup: 'off',
+      platform: 'systrap',
+      image: {
+        root: join(dir, 'image'),
+        binds: [{ source: '/usr' }, { source: '/opt/tade/node' }],
+      },
+    })
+  const pathOf = () =>
+    specs()
+      .at(-1)
+      ?.env.find((one) => one.startsWith('PATH='))
+
+  it('puts the Node the box is shown before the host’s /usr', async () => {
+    const box = await shown().create({ id: 'path-1', task: 'suite/path', env: {}, egress: null })
+    await box.exec(['node', '--version'])
+    expect(pathOf()).toBe(
+      'PATH=/opt/tade/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+    )
+  })
+
+  it('puts it first for a box an older node made with it last', async () => {
+    await shown().create({ id: 'path-2', task: 'suite/path', env: {}, egress: null })
+    const at = join(root, 'boxes', 'path-2', 'box.json')
+    const saved = JSON.parse(readFileSync(at, 'utf8'))
+    saved.env.PATH =
+      '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/opt/tade/node/bin'
+    writeFileSync(at, JSON.stringify(saved))
+    await (await shown().reopen('path-2'))?.exec(['node', '--version'])
+    expect(pathOf()).toBe(
+      'PATH=/opt/tade/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+    )
+  })
+})
