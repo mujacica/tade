@@ -81,6 +81,29 @@ export const TASK_KIND_MEANS: Readonly<Record<TaskKind, string>> = {
     'research that starts from an error: Sentry’s tools and Seer first, read-only, ending in a document that proposes the change',
 }
 
+/**
+ * What a task of each kind may spend in its whole life unless its file says
+ * otherwise (design §12.4, approved): a change $10, research and an
+ * investigation $1.50, an answer $0.10 — past which the answer flow asks
+ * first (`@tade/answers`) — and an operation nothing, because it is verbs.
+ * On a server the egress proxy refuses a box's calls past it.
+ */
+export const TASK_BUDGET_USD: Readonly<Record<TaskKind, number>> = {
+  change: 10,
+  operate: 0,
+  answer: 0.1,
+  research: 1.5,
+  investigate: 1.5,
+}
+
+/** What a task may spend: its own `budget`, or its kind's. */
+export function taskBudgetUsd(file: {
+  kind?: TaskKind | undefined
+  budget?: number | undefined
+}): number {
+  return file.budget ?? TASK_BUDGET_USD[file.kind ?? 'change']
+}
+
 /** Kinds no agent starts for: Tade does them itself, on the master. */
 export function agentless(kind: TaskKind | undefined): boolean {
   return kind === 'operate' || kind === 'answer'
@@ -205,6 +228,12 @@ export const TaskFile = z.object({
     .string()
     .regex(/^u_[a-z0-9]{1,32}$/)
     .optional(),
+  /**
+   * What its agent may spend in its whole life, in dollars, where it is not
+   * its kind's (`TASK_BUDGET_USD`): a server's egress proxy refuses its model
+   * calls past it (design §12.4). Raised by a person, never by its agent.
+   */
+  budget: z.number().positive().max(1_000).optional(),
   /** How it counts as finished; `said` unless chosen. */
   done: z.enum(DONE_RULES).optional(),
   /**

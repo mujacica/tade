@@ -198,6 +198,44 @@ describe('a model route to Anthropic', () => {
     }
   })
 
+  it('writes each call’s prefix hash, and says a call that missed the cache behind the same prefix', async () => {
+    const r = rig({ anthropic: fake.url })
+    const box = r.box()
+    await r.proxy.open(box)
+    try {
+      // Cached: the second call reads the first's cache, which is no miss.
+      const cached = JSON.stringify(cachedRequest('claude-sonnet-5-5', false))
+      await ask(box.socket, 'POST', '/anthropic/v1/messages', cached)
+      await ask(box.socket, 'POST', '/anthropic/v1/messages', cached)
+      expect(r.lines.some((l) => l.type === 'warning')).toBe(false)
+      // The same instructions with the mark stripped, as a gateway that drops
+      // cache_control would send them: twice, and the second reads nothing.
+      const stripped = cachedRequest('claude-sonnet-5-5', false, 'Another careful agent. ')
+      delete (stripped.system[0] as { cache_control?: unknown }).cache_control
+      await ask(box.socket, 'POST', '/anthropic/v1/messages', stripped)
+      r.tick(30_000)
+      await ask(box.socket, 'POST', '/anthropic/v1/messages', stripped)
+      const rows = usageLines(r.lines)
+      expect(rows).toHaveLength(4)
+      const prefixes = rows.map((row) => row.detail?.prefix)
+      expect(prefixes.every((p) => typeof p === 'string' && /^[0-9a-f]{16}$/.test(p))).toBe(true)
+      expect(prefixes[0]).toBe(prefixes[1])
+      expect(prefixes[2]).toBe(prefixes[3])
+      expect(prefixes[0]).not.toBe(prefixes[2])
+      const warnings = r.lines.filter((l) => l.type === 'warning')
+      expect(warnings).toHaveLength(1)
+      expect(warnings[0]).toMatchObject({
+        task: 'tade/egress-test',
+        detail: { route: 'anthropic', prefix: prefixes[2] },
+      })
+      expect(String(warnings[0]?.detail?.message)).toMatch(
+        /read nothing from the cache.*30s before/,
+      )
+    } finally {
+      await r.proxy.close(box.socket)
+    }
+  })
+
   it('refuses a call once the task’s budget is spent, as a 400 the harness stops on', async () => {
     const r = rig(
       { anthropic: fake.url },
@@ -218,6 +256,27 @@ describe('a model route to Anthropic', () => {
       expect(fake.heard.length).toBe(before)
       expect(r.lines.find((l) => l.type === 'egress_refused')).toMatchObject({
         detail: { why: 'budget', level: 'task' },
+      })
+    } finally {
+      await r.proxy.close(box.socket)
+    }
+  })
+
+  it('holds a box to its own task budget, a research task’s $1.50 rather than the node’s $10', async () => {
+    const r = rig({ anthropic: fake.url })
+    // A first call costs a fraction of a cent at Sonnet's list: under $10, over a budget of a tenth of a cent.
+    const box = r.box({ task: 'tade/research-test', taskUsd: 0.001 })
+    await r.proxy.open(box)
+    try {
+      // Words of its own, so the first call writes the cache rather than reading another test's.
+      const body = cachedRequest('claude-sonnet-5-5', false, 'A research agent reads. ')
+      expect((await ask(box.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(200)
+      const refused = await ask(box.socket, 'POST', '/anthropic/v1/messages', body)
+      expect(refused.status).toBe(400)
+      expect(refused.body).toMatch(/this task's budget of \$0\.00 is spent/)
+      expect(r.lines.find((l) => l.type === 'egress_refused')).toMatchObject({
+        task: 'tade/research-test',
+        detail: { level: 'task', limitUsd: 0.001 },
       })
     } finally {
       await r.proxy.close(box.socket)

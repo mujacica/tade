@@ -207,6 +207,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             ...(agent.told ? { told: agent.told } : {}),
             ...(made ? { repo: made.repo } : {}),
             ...(allow.length ? { allow } : {}),
+            ...(agent.budgetUsd !== undefined ? { budgetUsd: agent.budgetUsd } : {}),
           })
         },
         stop: (task) => server.nodes.stop(task, person),

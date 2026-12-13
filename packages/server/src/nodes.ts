@@ -123,6 +123,8 @@ export interface AgentStart {
   told?: (workdir: string | null) => Promise<BoxExtras>
   /** The task's repository, checked out in its box on its branch. */
   repo?: NonNullable<BoxStart['repo']>
+  /** What its agent may spend in its whole life (`BoxStart.budgetUsd`); the node's own limit unless said. */
+  budgetUsd?: number
 }
 
 /**
@@ -470,6 +472,7 @@ export class Nodes implements Lanes {
       // Only where there is one, so a node older than the field is asked nothing it would refuse.
       ...(agent.allow?.length ? { allow: [...agent.allow] } : {}),
       ...(agent.repo ? { repo: agent.repo } : {}),
+      ...(agent.budgetUsd !== undefined ? { budgetUsd: agent.budgetUsd } : {}),
     }
     // A clone of a repository takes as long as its history.
     const ms = agent.repo ? CLONE_MS : undefined

@@ -10,6 +10,7 @@ import https from 'node:https'
 import type { Socket } from 'node:net'
 import { brotliDecompressSync, gunzipSync, inflateSync, zstdDecompressSync } from 'node:zlib'
 import type { EventInput, TadeEvent } from '@tade/core'
+import { type CacheCall, cacheCallOf, cacheMissOf } from '@tade/core/cache'
 import { modelDetail } from '@tade/core/spend'
 import { type Carried, carriedOf, noReporter, type Reporter, type Work } from '@tade/telemetry'
 import { type BudgetLimits, budgetFor, DEFAULT_LIMITS, refusalBody, refusedLine } from './budget.ts'
@@ -23,6 +24,7 @@ import {
 } from './credentials.ts'
 import { happyEyeballs, interleave, isPublic } from './dial.ts'
 import { judgePush, type PushParse, readPush, refusedReport } from './git.ts'
+import { prefixOf } from './prefix.ts'
 import { type GitRoute, type ModelRoute, ROUTES, type Route, usageShapeFor } from './routes.ts'
 import { HELLO_MOST, helloAllowed, readHello } from './sni.ts'
 import { usageReader, usedNothing } from './usage.ts'
@@ -64,6 +66,8 @@ export interface BoxEgress {
   routes: readonly string[]
   /** `host:port` a tunnel may go to. */
   allow: readonly string[]
+  /** What the task may spend in its whole life, where it is not the proxy's `limits.taskUsd`: its kind's or its own. */
+  taskUsd?: number
   /**
    * The box's trace now — its making, then its latest launch, as its node
    * has it — asked at each call, which goes on with it: the proxy is the
@@ -356,7 +360,7 @@ export class EgressProxy {
     )
     const done =
       route.kind === 'model'
-        ? this.model(box, name, route, rest, req, res)
+        ? this.model(box, name, route, rest, req, res, span)
         : this.git(box, route, rest, req, res)
     done
       .catch((cause: Error) => {
@@ -379,6 +383,7 @@ export class EgressProxy {
     rest: string,
     req: IncomingMessage,
     res: ServerResponse,
+    span?: { about(attributes: Record<string, string | number | boolean>): void },
   ): Promise<void> {
     const body = await readBody(req, BODY_MOST)
     if (body === null) {
@@ -391,11 +396,16 @@ export class EgressProxy {
       )
       return
     }
+    // What was written before this call: the budget folds it, and a cache
+    // miss is read against it once the call is answered.
+    const before = await this.opts.events()
     const budget = budgetFor(
-      await this.opts.events(),
+      before,
       { task: box.task, person: box.person },
       this.now(),
-      this.opts.limits ?? DEFAULT_LIMITS,
+      box.taskUsd === undefined
+        ? (this.opts.limits ?? DEFAULT_LIMITS)
+        : { ...(this.opts.limits ?? DEFAULT_LIMITS), taskUsd: box.taskUsd },
     )
     if (!budget.ok) {
       this.boundedRecord(box, `budget ${budget.level}`, refusedLine(box.task, box.person, budget))
@@ -444,6 +454,10 @@ export class EgressProxy {
     const up = new URL(route.upstream + rest)
     const started = this.now()
     const sent = createHash('sha256').update(body).digest('hex')
+    // The stable prefix's hash (design §12.5): on the span, so an alert can
+    // see it change mid-task, and on the usage row, which `cacheFrom` folds.
+    const prefix = prefixOf(usageShapeFor(route, up.pathname), body)
+    if (prefix) span?.about({ 'app.prefix.hash': prefix })
     await new Promise<void>((resolve, reject) => {
       const out = (up.protocol === 'https:' ? https : http).request(
         up,
@@ -504,7 +518,7 @@ export class EgressProxy {
             if (used) {
               const cached =
                 String(upRes.headers['x-openrouter-cache'] ?? '').toUpperCase() === 'HIT'
-              this.opts.record({
+              const line: EventInput = {
                 type: 'usage',
                 task: box.task,
                 actor: `agent:${box.task}`,
@@ -529,8 +543,11 @@ export class EgressProxy {
                   ...(cached && usedNothing(used) ? { responseCached: true } : {}),
                   ms: this.now() - started,
                   requestSha256: sent,
+                  ...(prefix ? { prefix } : {}),
                 },
-              })
+              }
+              this.opts.record(line)
+              if (prefix) this.missed(box, name, before, line)
             }
             resolve()
           })
@@ -538,6 +555,50 @@ export class EgressProxy {
       )
       out.on('error', reject)
       out.end(body)
+    })
+  }
+
+  /**
+   * Says a call that read nothing from the cache behind an identical prefix a
+   * moment before (`cacheMissOf`): the cache should have held, and a task
+   * that pays for its whole prompt every turn costs several times what it
+   * should. Read against the rows the budget already read, after the call is
+   * answered and never in its way.
+   */
+  private missed(
+    box: BoxEgress,
+    name: string,
+    before: readonly TadeEvent[],
+    line: EventInput,
+  ): void {
+    const call = cacheCallOf({
+      seq: 0,
+      ts: new Date(this.now()).toISOString(),
+      urgency: 'routine',
+      lane: null,
+      run: null,
+      ...line,
+    } as TadeEvent)
+    if (!call) return
+    const earlier: CacheCall[] = []
+    for (const event of before) {
+      if (event.type !== 'usage' || event.task !== box.task) continue
+      const one = cacheCallOf(event)
+      if (one) earlier.push(one)
+    }
+    const behind = cacheMissOf(earlier, call)
+    if (!behind) return
+    const seconds = Math.max(0, Math.round((call.at - behind.at) / 1000))
+    this.boundedRecord(box, 'cache missed', {
+      type: 'warning',
+      task: box.task,
+      actor: `agent:${box.task}`,
+      for: box.person,
+      detail: {
+        message: `tade egress: a call on the ${name} route read nothing from the cache, though a call with the same model, instructions and tools went ${seconds}s before it, so the whole prompt was paid for again`,
+        route: name,
+        prefix: call.prefix,
+      },
     })
   }
 

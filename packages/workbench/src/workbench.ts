@@ -64,6 +64,7 @@ import {
   type TaskKind,
   THINKING_LEVELS,
   type ThinkingLevel,
+  taskBudgetUsd,
   type Unsubscribe,
   workspaceFor,
 } from '@tade/core'
@@ -2032,7 +2033,7 @@ export class Workbench {
       return over ? { ...record, over } : record
     }
     const project = req.task.split('/')[0] ?? ''
-    const { role } = await this.taskRoute(req.task)
+    const { role, kind, budget } = await this.taskRoute(req.task)
     const route = resolveRoute(this.config, { ...(project ? { project } : {}), role })
     const model = req.model ?? (await this.modelFor(req.task, harness, this.adapterFor(harness)))
     // Its harness's own provider under the route, never another harness's.
@@ -2046,6 +2047,8 @@ export class Workbench {
       ...(model ? { model: model.id } : {}),
       told,
       ...(repo ? { repo } : {}),
+      // What its box's proxy lets it spend: its own, or its kind's (design §12.4).
+      budgetUsd: taskBudgetUsd({ kind, budget }),
     })
     const at = Date.now()
     this.inBoxes.set(req.task, boxedHandle(req.task, where.lane, harness, at))
@@ -2572,23 +2575,31 @@ export class Workbench {
    * changes code — and its kind. Unreadable is `act`, which is every task
    * before roles.
    */
-  private async taskRoute(
-    task: string,
-  ): Promise<{ harness: string | null; role: RouteRole; kind: TaskKind | undefined }> {
+  private async taskRoute(task: string): Promise<{
+    harness: string | null
+    role: RouteRole
+    kind: TaskKind | undefined
+    budget: number | undefined
+  }> {
     try {
       const file = parseYaml(await readFile(taskFilePath(this.home, task), 'utf8')) as {
         harness?: unknown
         produces?: unknown
         kind?: unknown
+        budget?: unknown
       } | null
       return {
+        budget:
+          typeof file?.budget === 'number' && Number.isFinite(file.budget) && file.budget > 0
+            ? file.budget
+            : undefined,
         harness: typeof file?.harness === 'string' ? file.harness : null,
         // Research reads and writes a document, as a plan does.
         role: typeof file?.produces === 'string' || readOnly(kindOf(file?.kind)) ? 'plan' : 'act',
         kind: kindOf(file?.kind),
       }
     } catch {
-      return { harness: null, role: 'act', kind: undefined }
+      return { harness: null, role: 'act', kind: undefined, budget: undefined }
     }
   }
 

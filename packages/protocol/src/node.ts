@@ -166,6 +166,13 @@ export const BoxStart = z.strictObject({
     .optional(),
   /** The server's trace this start is part of, which the node's making of the box goes on with. */
   trace: BoxTrace.optional(),
+  /**
+   * What the task's agent may spend in its whole life, in dollars (design
+   * §12.4): its own budget, or its kind's — a change $10, research $1.50. The
+   * node's proxy refuses the box's model calls past it; the node's own task
+   * limit where it is not said.
+   */
+  budgetUsd: z.number().positive().max(1_000).optional(),
 })
 export type BoxStart = z.infer<typeof BoxStart>
 
