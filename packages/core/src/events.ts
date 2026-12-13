@@ -913,6 +913,32 @@ export const EventType = z.enum([
    * them.
    */
   'identity_linked',
+  /**
+   * Tade Server: an identity taken off a user (`for`, `integration`,
+   * `external`), by themselves or whoever manages them (`actor`).
+   */
+  'identity_unlinked',
+  /**
+   * Tade Server, team mode: an invitation made (`invite`: its id, `role`),
+   * by `actor`. Never its secret, and never who it is for: that is
+   * personal data, kept in `people.yaml` alone.
+   */
+  'user_invited',
+  /** Tade Server: an invitation taken back before anybody took it up (`invite`). */
+  'invite_withdrawn',
+  /** Tade Server: somebody took an invitation up and is a user (`for`, `role`, `invite`). */
+  'user_joined',
+  /** Tade Server: a user's role changed (`for`, `from`, `to`), by `actor`. */
+  'role_changed',
+  /** Tade Server: a user taken off the server (`for`), their records kept; by `actor`. */
+  'user_disabled',
+  /** Tade Server: a user put back on the server (`for`), by `actor`. */
+  'user_enabled',
+  /**
+   * Tade Server: switched between personal and team (`from`, `to`), and who
+   * the switch took off or put back (`off`, `back`: user ids).
+   */
+  'mode_changed',
   // the workbench itself
   'tade_opened',
   'tade_closing',
@@ -1161,6 +1187,15 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   surface_held: 'routine',
   // Notable: who may start work from a platform changed.
   identity_linked: 'notable',
+  // Notable, every one: who may use the server changed, which an audit asks first.
+  identity_unlinked: 'notable',
+  user_invited: 'notable',
+  invite_withdrawn: 'notable',
+  user_joined: 'notable',
+  role_changed: 'notable',
+  user_disabled: 'notable',
+  user_enabled: 'notable',
+  mode_changed: 'notable',
   tade_opened: 'notable',
   tade_closing: 'notable',
   warning: 'notable',
@@ -1210,6 +1245,11 @@ export interface EventFilter {
   types?: readonly ReadableEventType[]
   /** Only events at least this urgent. */
   minUrgency?: Urgency
+  /**
+   * Only one user's lines (`TadeEvent.for`), on a server with users: what a
+   * member's own Tade reads of the server's one journal (design §6.3).
+   */
+  for?: string
   limit?: number
 }
 
@@ -1219,5 +1259,6 @@ export function matchesFilter(e: TadeEvent, f: EventFilter): boolean {
   if (f.lane !== undefined && e.lane !== f.lane) return false
   if (f.types && !f.types.some((type) => typeNow(type) === typeNow(e.type))) return false
   if (f.minUrgency && URGENCY_RANK[e.urgency] > URGENCY_RANK[f.minUrgency]) return false
+  if (f.for !== undefined && e.for !== f.for) return false
   return true
 }

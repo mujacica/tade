@@ -177,6 +177,14 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
     'a reply, an end or a proposal a server has still to say on Slack, read back only by that server',
   identity_linked:
     'who somebody on Slack is on a server, which only that server’s people.yaml says',
+  identity_unlinked: 'who somebody on a platform is on a server, which only its people.yaml says',
+  user_invited: 'who may use a server, which only that server’s people.yaml says',
+  invite_withdrawn: 'who may use a server, which only that server’s people.yaml says',
+  user_joined: 'who uses a server, which only that server’s people.yaml says',
+  role_changed: 'what somebody may do on a server, which only that server’s people.yaml says',
+  user_disabled: 'who uses a server, which only that server’s people.yaml says',
+  user_enabled: 'who uses a server, which only that server’s people.yaml says',
+  mode_changed: 'whether a server is personal or a team’s, which only its server.json says',
 }
 
 const TRAVELS: ReadonlySet<string> = new Set(FEED_TYPES)

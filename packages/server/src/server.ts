@@ -42,7 +42,6 @@ import {
   indexPath,
   isActor,
   journalDir,
-  linkIdentity,
   machinesDir,
   makeHome,
   type People,
@@ -60,6 +59,8 @@ import type { HeldSettings } from './settings.ts'
 import { localNode, SignIns } from './sign-in.ts'
 import { listen, type Queued } from './socket.ts'
 import { type Review, SURFACE_TYPES, Surfaces, TURN_SURFACE_TYPES } from './surfaces.ts'
+import { Team } from './team.ts'
+import { peopleAsk } from './team-asks.ts'
 import { Turns } from './turns.ts'
 
 // `tade server`'s core: a Tade home with people in it, held by one process.
@@ -214,7 +215,12 @@ const BOX_LINES = ['box_started', 'box_reopened', 'box_stopped', 'task_removed']
 
 export class Server {
   readonly home: string
-  readonly identity: ServerFile
+  private identityNow: ServerFile
+  /**
+   * Who uses it and in which mode, changed (`team.ts`): invitations, roles,
+   * linked accounts, and `tade server mode` (design §7.1, §7.2).
+   */
+  readonly team: Team
   readonly journal: Journal
   readonly feeds: HeldFeeds
   readonly notes: ServerNotes
@@ -308,7 +314,7 @@ export class Server {
     report: Reporter
   }) {
     this.home = parts.home
-    this.identity = parts.identity
+    this.identityNow = parts.identity
     this.people = parts.people
     this.journal = parts.journal
     this.feeds = parts.feeds
@@ -321,6 +327,21 @@ export class Server {
       report: parts.report,
       // What the nodes spent, heard as this journal's own lines: each node is handed the others'.
       usage: (after) => this.journal.read({ types: ['usage'], since: after }),
+    })
+    // A team's boxes have walls: no node running `none` takes one (design §7.1).
+    this.nodes.boundaryFrom(() => (this.identityNow.mode === 'team' ? 'userspace-kernel' : 'none'))
+    this.team = new Team({
+      home: parts.home,
+      people: () => this.people,
+      setPeople: (people) => {
+        this.people = people
+      },
+      identity: () => this.identityNow,
+      setIdentity: (file) => {
+        this.identityNow = file
+      },
+      append: (input) => this.append(input),
+      unbounded: () => this.nodes.unbounded(),
     })
     this.lending = new Lending({ node: () => this.localNodeAsk() })
     this.environments = new Environments({
@@ -348,6 +369,9 @@ export class Server {
             }),
       was: (user, task) => this.acts?.nowOf(user, task)?.task ?? null,
       people: () => this.people,
+      mode: () => this.identityNow.mode,
+      redeemLink: (code, identity) => this.team.redeem(code, identity),
+      offerLink: (identity, email, name) => this.team.offer(identity, email, name),
       doings: (listener) =>
         this.nodes.onTold((lane, now) => {
           if (lane.endsWith('/agent')) listener(lane.slice(0, -'/agent'.length), now)
@@ -382,6 +406,11 @@ export class Server {
       },
       trouble: parts.trouble,
     })
+  }
+
+  /** Which server this is, its journal's epoch, and its mode as it is now. */
+  get identity(): ServerFile {
+    return this.identityNow
   }
 
   /** The protocol's server end, once it listens. */
@@ -517,6 +546,8 @@ export class Server {
           },
           take: async (given) => ({ taken: await server.take(given) }),
           link: async (ask) => server.linkIdentity(ask.user ?? server.owner, ask.identity),
+          // Who uses the server, as its owner asks on its machine (`tade server people`, `mode`).
+          people: (ask) => peopleAsk(server, ask),
           queue: (ask) => server.changeQueued(server.owner, ask),
           joinToken: async () => {
             const link = server.link
@@ -589,7 +620,6 @@ export class Server {
     // checked by the desk once it is up, held to exactly that act.
     const proving = new Proving({
       desk: () => this.desk,
-      owner: () => this.owner,
       clock,
       noted: (what) =>
         note(what.proved ? 'web_proved' : 'web_denied', {
@@ -818,6 +848,9 @@ export class Server {
           return this.environmentSetup(project)
         },
       },
+      // Whose a passkey may be, and who uses the server: its people pages (design §7.1).
+      team: this.team,
+      people: () => this.users,
       // The server's own settings, where its user's Tade runs: the window's rows and one write.
       settings: (user) => this.settingsHeld.get(user) ?? null,
       // What somebody nobody linked asked, put to the owner here as well as in their DM.
@@ -964,19 +997,8 @@ export class Server {
    * the local socket, so only whoever is already the server's Unix user — who
    * can read its whole home — links anybody (`tade server people link`).
    */
-  async linkIdentity(user: string, identity: string): Promise<{ already: boolean }> {
-    const linked = await linkIdentity(this.home, this.people, user, identity)
-    this.people = linked.people
-    if (!linked.already) {
-      const colon = identity.indexOf(':')
-      await this.journal.append({
-        type: 'identity_linked',
-        actor: 'system',
-        for: user,
-        detail: { integration: identity.slice(0, colon), external: identity.slice(colon + 1) },
-      })
-    }
-    return { already: linked.already }
+  linkIdentity(user: string, identity: string): Promise<{ already: boolean }> {
+    return this.team.link(user, identity)
   }
 
   /**

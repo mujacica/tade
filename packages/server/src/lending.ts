@@ -69,31 +69,54 @@ export interface LendingOptions {
 
 export class Lending {
   private readonly opts: LendingOptions
-  /** The key the harness is handed, checked on every call before it goes to the node. */
-  private readonly key = randomBytes(24).toString('base64url')
+  /**
+   * The key each person's harness is handed — the owner's under `''` — checked
+   * on every call before it goes to the node, and what says which person's
+   * way out a call is carried to: one person's orchestrator never rides on
+   * another's lent key (design §7.3: a member's own key is for their own work).
+   */
+  private readonly keys = new Map<string, string>()
   private carrier: Promise<{ base: string }> | null = null
   /** The carrier's server, once it listens: what closing closes. */
   private listening: http.Server | null = null
-  /** The node's socket the carrier goes to; none until something is lent. */
-  private socket: string | null = null
-  /** What the last lend came to, for the checklist: a route, or why there was none. */
-  private last: { harness: string; route: RouteKind } | { harness: string; why: string } | null =
-    null
+  /** The node's socket each key's calls go to; none until something is lent. */
+  private readonly sockets = new Map<string, string>()
+  /** What each person's last lend came to, for the checklist: a route, or why there was none. */
+  private readonly last = new Map<
+    string,
+    { harness: string; route: RouteKind } | { harness: string; why: string }
+  >()
 
   constructor(opts: LendingOptions) {
     this.opts = opts
   }
 
+  /** The key a person's harness is handed: minted once, kept while this server runs. */
+  private keyOf(person: string | null): string {
+    const who = person ?? ''
+    let key = this.keys.get(who)
+    if (!key) {
+      key = randomBytes(24).toString('base64url')
+      this.keys.set(who, key)
+    }
+    return key
+  }
+
   /**
-   * The node's way to a model for an orchestrator on `harness`, or why there
-   * is none, in words the owner can act on. Asked at every start of the
-   * orchestrator, so a key kept in Setup › Models since is the one it runs on.
+   * The node's way to a model for an orchestrator on `harness`, working for
+   * `person` (null for the owner), or why there is none, in words the person
+   * can act on: their own key where they keep one, the organisation's
+   * otherwise (`keyFor`), and never a subscription. Asked at every start of
+   * the orchestrator, so a key kept in Setup › Models since is the one it runs on.
    */
-  async lend(harness: string): Promise<Lent | string> {
-    const lent = await this.ask(harness).catch((cause: unknown) =>
+  async lend(harness: string, person: string | null = null): Promise<Lent | string> {
+    const lent = await this.ask(harness, person).catch((cause: unknown) =>
       cause instanceof Error ? cause.message : String(cause),
     )
-    this.last = typeof lent === 'string' ? { harness, why: lent } : { harness, route: lent.route }
+    this.last.set(
+      person ?? '',
+      typeof lent === 'string' ? { harness, why: lent } : { harness, route: lent.route },
+    )
     return lent
   }
 
@@ -102,62 +125,73 @@ export class Lending {
    * orchestrator's — an answer's draft (`@tade/extension-knowledge`) — and
    * so not what the checklist says the orchestrator runs on.
    */
-  async borrow(harness: string): Promise<Lent | string> {
-    return this.ask(harness).catch((cause: unknown) =>
+  async borrow(harness: string, person: string | null = null): Promise<Lent | string> {
+    return this.ask(harness, person).catch((cause: unknown) =>
       cause instanceof Error ? cause.message : String(cause),
     )
   }
 
-  private async ask(harness: string): Promise<Lent> {
+  private async ask(harness: string, person: string | null): Promise<Lent> {
     const node = await this.opts.node()
     if (typeof node !== 'function')
       throw new Error(node ?? 'no node on this machine is linked to this server')
     const { base } = await this.open()
-    const answer = await node('lend', { harness, person: null, base, key: this.key }, LEND_MS)
+    const key = this.keyOf(person)
+    const answer = await node('lend', { harness, person, base, key }, LEND_MS)
     if (!(this.opts.reachable ?? existsSync)(answer.socket))
       throw new Error(
         `the node lent a way out at ${answer.socket}, which is not on this machine: the node that holds your keys must run beside the server`,
       )
-    this.socket = answer.socket
+    this.sockets.set(key, answer.socket)
     return { route: answer.route, env: answer.env }
   }
 
   /**
-   * What the checklist's models step says of the orchestrator: what it runs
-   * on, or why it has nothing to run on; null before it was ever started.
+   * What the checklist's models step says of a person's orchestrator: what
+   * it runs on, or why it has nothing to run on; null before it was ever started.
    */
-  said(): string | null {
-    const last = this.last
+  said(person: string | null = null): string | null {
+    const last = this.last.get(person ?? '')
     if (!last) return null
-    if ('route' in last) return `your orchestrator runs on ${this.runsOn()}`
+    if ('route' in last) return `your orchestrator runs on ${this.runsOn(person)}`
     return `your orchestrator (${last.harness}) has no way to a model: ${last.why}`
   }
 
-  /** What the orchestrator's last start was lent, as Setup › Models names it; null where nothing was. */
-  runsOn(): string | null {
-    const last = this.last
+  /** What a person's orchestrator's last start was lent, as Setup › Models names it; null where nothing was. */
+  runsOn(person: string | null = null): string | null {
+    const last = this.last.get(person ?? '')
     return last && 'route' in last ? `your ${TITLES[last.route]}` : null
   }
 
   /**
-   * A turn's failure, said so the owner can act on it where it was for want
+   * A turn's failure, said so the person can act on it where it was for want
    * of a sign-in; anything else as it was.
    */
-  plainly(text: string): string {
+  plainly(text: string, person: string | null = null): string {
     if (!NO_SIGN_IN.test(text)) return text
-    const why = this.last && 'why' in this.last ? ` (${this.last.why})` : ''
-    return `Your orchestrator has no sign-in: finish Setup › Models on the desk with an Anthropic or OpenRouter key${why}.`
+    const last = this.last.get(person ?? '')
+    const why = last && 'why' in last ? ` (${last.why})` : ''
+    return person === null
+      ? `Your orchestrator has no sign-in: finish Setup › Models on the desk with an Anthropic or OpenRouter key${why}.`
+      : `Your orchestrator has no sign-in: keep your own Anthropic or OpenRouter key in Setup › Models on the desk, or ask an admin for the team's${why}.`
   }
 
-  /** Whether the orchestrator's last start had a way to a model lent it. */
+  /** Whether the owner's orchestrator's last start had a way to a model lent it. */
   get lent(): boolean {
-    return this.last !== null && 'route' in this.last
+    return this.lentTo(null)
+  }
+
+  /** Whether a person's orchestrator's last start had a way to a model lent it. */
+  lentTo(person: string | null): boolean {
+    const last = this.last.get(person ?? '')
+    return last !== undefined && 'route' in last
   }
 
   async close(): Promise<void> {
     const server = this.listening
     this.listening = null
     this.carrier = null
+    this.sockets.clear()
     if (!server) return
     await new Promise<void>((resolve) => {
       server.close(() => resolve())
@@ -189,11 +223,12 @@ export class Lending {
 
   /** A call, carried to the node's socket byte for byte, where it carries this server's key. */
   private carry(req: IncomingMessage, res: ServerResponse): void {
-    if (!this.ours(req)) {
+    const key = this.ours(req)
+    if (key === null) {
       refuse(res, 401, 'authentication_error', 'tade: that is not the key this server lent')
       return
     }
-    const socket = this.socket
+    const socket = this.sockets.get(key)
     if (!socket) {
       refuse(res, 503, 'api_error', 'tade: nothing is lent to carry this to')
       return
@@ -220,17 +255,26 @@ export class Lending {
     req.on('error', () => out.destroy())
   }
 
-  /** Whether a call carries the key: as `x-api-key`, or as a bearer, which is how OpenRouter's route takes it. */
-  private ours(req: IncomingMessage): boolean {
+  /**
+   * The key a call carries, where it is one this server lent: as `x-api-key`,
+   * or as a bearer, which is how OpenRouter's route takes it. Null for none.
+   */
+  private ours(req: IncomingMessage): string | null {
     const bearer = /^Bearer (.+)$/.exec(String(req.headers.authorization ?? ''))?.[1]
     const said = [req.headers['x-api-key'], bearer].filter(
       (one): one is string => typeof one === 'string',
     )
-    const want = Buffer.from(this.key)
-    return said.some((one) => {
-      const got = Buffer.from(one)
-      return got.length === want.length && timingSafeEqual(got, want)
-    })
+    for (const want of this.keys.values()) {
+      const wanted = Buffer.from(want)
+      if (
+        said.some((one) => {
+          const got = Buffer.from(one)
+          return got.length === wanted.length && timingSafeEqual(got, wanted)
+        })
+      )
+        return want
+    }
+    return null
   }
 }
 

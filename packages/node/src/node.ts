@@ -22,6 +22,7 @@ import {
   boxEnv,
   EgressProxy,
   type Elsewhere,
+  keyFor,
   proxyEnv,
   RELAY_PORT,
   ROUTES,
@@ -2172,7 +2173,9 @@ export class NodeAgent {
     const routes = this.opts.routes ?? ROUTES
     const route = can.find((kind) => {
       const credential = routes[kind]?.credential
-      return typeof credential === 'string' && this.opts.secret(credential) !== undefined
+      return (
+        typeof credential === 'string' && keyFor(credential, person, this.opts.secret) !== undefined
+      )
     })
     if (!route)
       throw new Error(

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { createServer, type Server as HttpServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -236,7 +236,7 @@ describe('step 3, a tunnel made on the desk', () => {
 })
 
 describe('step 5, a subscription signed in to in a box', () => {
-  it('says so where there is no node to sign in from, and in team mode', async () => {
+  it('says so where there is no node to sign in from', async () => {
     const nobody = await desk()
     for (const path of [
       '/v1/setup/models/sign-in',
@@ -247,16 +247,44 @@ describe('step 5, a subscription signed in to in a box', () => {
         status: 409,
         json: { why: 'the server knows of no node on this machine to sign in from' },
       })
+  })
+
+  it('signs a team member in to their own seat, kept as theirs, and nobody else on a personal server', async () => {
     const node = fakeNode()
+    const roles: Record<string, 'owner' | 'member' | 'viewer'> = {
+      u_1: 'owner',
+      u_2: 'member',
+      u_3: 'viewer',
+    }
+    let who = 'u_2'
     const team = await desk({
       mode: () => 'team',
+      signedIn: () => who,
+      roleOf: (user) => roles[user] ?? null,
       signIns: new SignIns({ node: async () => node.ask }),
     })
+    expect((await team.post('/v1/setup/models/sign-in', PROVED)).status).toBe(200)
+    // A member's seat is theirs (`subscription:u_2`), never the owner's.
+    expect(node.bodies.at(-1)).toEqual({ harness: 'claude-code', person: 'u_2' })
+    who = 'u_1'
+    expect((await team.post('/v1/setup/models/sign-in', PROVED)).status).toBe(200)
+    expect(node.bodies.at(-1)).toEqual({ harness: 'claude-code', person: null })
+    who = 'u_3'
     expect(await team.post('/v1/setup/models/sign-in', PROVED)).toEqual({
-      status: 409,
-      json: { why: 'team mode takes keys only: a subscription is one person’s' },
+      status: 403,
+      json: { why: 'a viewer reads, and sets nothing up' },
     })
-    expect(node.asked).toEqual([])
+    // On a personal server only its owner signs in.
+    const personal = await desk({
+      signedIn: () => 'u_2',
+      roleOf: (user) => roles[user] ?? null,
+      signIns: new SignIns({ node: async () => node.ask }),
+    })
+    expect(await personal.post('/v1/setup/models/sign-in', PROVED)).toEqual({
+      status: 403,
+      json: { why: 'a personal server signs in its owner alone' },
+    })
+    expect(node.asked.filter((verb) => verb === 'sign-in')).toHaveLength(2)
   })
 
   it('begins with the passkey, carries the code back once, and writes it down without the token', async () => {
@@ -320,5 +348,100 @@ describe('step 5, a subscription signed in to in a box', () => {
         detail: { path: 'node.subscription.openai', was: '', now: 'set', by: 'desk' },
       },
     ])
+  })
+})
+
+describe('step 5, a person’s own key on a team’s server', () => {
+  const KEY = 'sk-ant-api03-FAKE-own-key-0123456789'
+  const taken: typeof fetch = async () => new Response('{}', { status: 200 })
+  const roles: Record<string, 'owner' | 'admin' | 'member'> = {
+    u_1: 'owner',
+    u_2: 'member',
+    u_4: 'admin',
+  }
+
+  it('keeps a member’s own key as theirs, and refuses them the team’s', async () => {
+    let who = 'u_2'
+    const team = await desk({
+      mode: () => 'team',
+      fetch: taken,
+      signedIn: () => who,
+      roleOf: (user) => roles[user] ?? null,
+    })
+    // The node's home, where its keys are kept, as a node on this machine has one.
+    mkdirSync(join(team.home, 'node'), { recursive: true })
+    const keys = () => readFileSync(join(team.home, 'node', 'keys.env'), 'utf8')
+    expect(
+      await team.post('/v1/setup/models', {
+        ...PROVED,
+        route: 'anthropic',
+        value: KEY,
+        mine: true,
+      }),
+    ).toEqual({ status: 200, json: { kept: true, tried: true } })
+    expect(keys()).toBe(`TADE_NODE_KEY_ANTHROPIC_U_2=${KEY}\n`)
+    // Written down by name, never the key.
+    expect(team.lines.at(-1)).toMatchObject({
+      type: 'config_changed',
+      actor: 'u_2',
+      detail: { path: 'node.anthropic:u_2', was: '', now: 'set' },
+    })
+    expect(JSON.stringify(team.lines)).not.toContain(KEY)
+    expect(
+      await team.post('/v1/setup/models', { ...PROVED, route: 'anthropic', value: KEY }),
+    ).toEqual({
+      status: 403,
+      json: {
+        why: 'a member keeps only their own key and their own seat: the server’s setup is an admin’s',
+      },
+    })
+    // An admin keeps the team's; nobody keeps a team subscription.
+    who = 'u_4'
+    expect(
+      (await team.post('/v1/setup/models', { ...PROVED, route: 'anthropic', value: KEY })).status,
+    ).toBe(200)
+    expect(keys()).toContain(`TADE_NODE_KEY_ANTHROPIC=${KEY}`)
+    expect(
+      (
+        await team.post('/v1/setup/models', {
+          ...PROVED,
+          route: 'subscription',
+          value: 'sk-ant-oat01-FAKE-token-0123456789abcdefghij',
+        })
+      ).status,
+    ).toBe(409)
+    // The owner's key is the server's own.
+    who = 'u_1'
+    expect(
+      (
+        await team.post('/v1/setup/models', {
+          ...PROVED,
+          route: 'anthropic',
+          value: KEY,
+          mine: true,
+        })
+      ).status,
+    ).toBe(409)
+    // Taken away again by its person.
+    who = 'u_2'
+    expect(
+      await team.post('/v1/setup/models', { ...PROVED, route: 'anthropic', value: '', mine: true }),
+    ).toEqual({ status: 200, json: { kept: false } })
+    expect(keys()).not.toContain('ANTHROPIC_U_2')
+  })
+
+  it('keeps nobody’s own key on a personal server', async () => {
+    const personal = await desk({ fetch: taken })
+    expect(
+      await personal.post('/v1/setup/models', {
+        ...PROVED,
+        route: 'anthropic',
+        value: KEY,
+        mine: true,
+      }),
+    ).toEqual({
+      status: 409,
+      json: { why: 'a personal server keeps its owner’s keys alone: leave out mine' },
+    })
   })
 })

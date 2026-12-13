@@ -23,6 +23,7 @@ import {
   refusedLine,
 } from './budget.ts'
 import {
+  keyFor,
   noKey,
   noSubscription,
   refusedKey,
@@ -454,7 +455,7 @@ export class EgressProxy {
     const plan = typeof route.credential !== 'string'
     let attached: Attached | undefined
     if (typeof route.credential === 'string') {
-      const key = this.opts.secret(route.credential)
+      const key = keyFor(route.credential, box.person, this.opts.secret)
       attached = key ? { token: key } : undefined
     } else {
       try {

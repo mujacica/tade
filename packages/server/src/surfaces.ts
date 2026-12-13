@@ -32,6 +32,7 @@ import {
 import type { Conversations } from './conversations.ts'
 import type { People } from './home.ts'
 import { insightOf } from './insight.ts'
+import { type Mode, whoIs as userOfIdentity } from './people.ts'
 import type { Turns } from './turns.ts'
 
 // Where a person talks to their Tade from somewhere that is not Tade's own —
@@ -44,8 +45,8 @@ import type { Turns } from './turns.ts'
 // from (`Conversations.say`, keyed by the platform's own id for it, so a
 // redelivery is said once), and acknowledged at once (Slack's session status).
 // **Somebody nobody linked** who asks Tade for something (a DM, or a mention)
-// is somebody else asking the owner's Tade, and in personal mode (design §7.1;
-// team mode is phase 6) that is a **proposal**: said in the thread, the owner
+// is somebody else asking the owner's Tade, and in personal mode (design §7.1)
+// that is a **proposal**: said in the thread, the owner
 // named so the platform tells them, with Take it on and Decline, and nothing
 // runs until the owner presses one. Their yes is the owner's turn, on that
 // thread, with the other person's words beside it as material; anybody else's
@@ -55,7 +56,13 @@ import type { Turns } from './turns.ts'
 // proposal's line carries the platform's id for it (`asked`), so a yes after a
 // restart reads it again from the platform that keeps it (`Integration.heard`),
 // and where that cannot be done, or it is gone, the owner is told and nothing
-// runs on what Tade no longer has.
+// runs on what Tade no longer has. **On a team's server** nobody unlinked
+// proposes anything: they are told once how to link their account, and where
+// the platform verified an address that is one user's, that user is offered
+// the link to confirm on the desk (`offerLink`). **A link code said back**
+// (`link BCDF-GHJK`, in a DM, a mention or the command) links the platform's
+// own author to whoever minted it signed in (`redeemLink`): the person proves
+// both ends, and the words name nobody.
 //
 // **The platform's command** (`/tade-next status|budget|link|projects`) is a
 // verb, never a message (§8.1): answered from the journal, without anybody's
@@ -124,10 +131,17 @@ export const PLAN_EDIT_MS = 30_000
 export const QUIET_LOOK_MS = 60_000
 export const QUIET_MARGIN_MS = 5 * 60_000
 
-/** Turns an envelope into the user it is, or null for somebody no user is linked to. */
-export function whoIs(people: People, integration: string, author: string): string | null {
-  const identity = `${integration}:${author}`
-  return people.users.find((one) => one.linked?.includes(identity))?.id ?? null
+/**
+ * Turns an envelope into the user it is, or null for somebody no user using
+ * the server now is linked to (`people.ts`): the owner alone in personal mode.
+ */
+export function whoIs(
+  people: People,
+  integration: string,
+  author: string,
+  mode: Mode = 'personal',
+): string | null {
+  return userOfIdentity(people, integration, author, mode)
 }
 
 /** A key a verb takes, from anything: the away view's keys are 8–64 of `[A-Za-z0-9_-]`. */
@@ -267,6 +281,25 @@ export interface SurfacesOptions {
   /** Where a task stands for its user now, to act with: its `was`, or null where nothing holds it. */
   was(user: string, task: string): string | null
   people(): People
+  /**
+   * Personal or team (`server.json`): in personal mode somebody nobody linked
+   * who asks for something is a proposal for the owner; in team mode they are
+   * told how to link their account, and nothing runs (design §7.1, §7.2).
+   * Personal unless said.
+   */
+  mode?(): Mode
+  /**
+   * A link code said back on a platform, with the platform's own id for who
+   * said it (`<integration>:<id>`): linked to the user it was minted for
+   * (`LinkCodes`), answering what to tell them — or thrown, in words.
+   */
+  redeemLink?(code: string, identity: string): Promise<string>
+  /**
+   * Somebody nobody linked whose address the platform verified is a user's
+   * (`emailMatch`): offered to that user to confirm once, on the desk. Never
+   * a link by itself.
+   */
+  offerLink?(identity: string, email: string, name: string | null): Promise<boolean>
   /** Every agent's doing as its node tells it, and its end (null). */
   doings(listener: (task: string, now: LaneDoing | null) => void): () => void
   /** Lines of the journal, to read what happened to a task: its usage, its start. */
@@ -884,10 +917,16 @@ export class Surfaces {
   private hear(envelope: Envelope): void {
     const integration = this.integrations.get(envelope.at.integration)
     if (!integration) return
-    const user = whoIs(this.opts.people(), integration.name, envelope.author.id)
+    const mode = this.opts.mode?.() ?? 'personal'
+    const user = whoIs(this.opts.people(), integration.name, envelope.author.id, mode)
     const surface = surfaceOf(envelope.at)
     const task = this.threads.get(surface)
     if (envelope.kind === 'command') {
+      const code = /^\s*link\s+(\S+)\s*$/i.exec(envelope.text)?.[1]
+      if (code !== undefined) {
+        void this.linkWith(integration, envelope, code)
+        return
+      }
       void this.command(integration, envelope, user)
       return
     }
@@ -897,9 +936,19 @@ export class Surfaces {
         return
       }
       if (!envelope.direct && !this.talking.has(surface)) return
+      // `link BCDF-GHJK`, said by the platform's own author: whatever they are linked to now.
+      const code = LINK_SAID.exec(envelope.text.trim())?.[1]
+      if (code !== undefined) {
+        void this.linkWith(integration, envelope, code)
+        return
+      }
       if (user === null) {
-        if (envelope.direct) void this.propose(integration, envelope)
-        else this.tellHowToLink(integration, envelope)
+        // A team's server takes nobody's request it cannot name (design §7.2).
+        if (envelope.direct && mode === 'personal') void this.propose(integration, envelope)
+        else {
+          this.tellHowToLink(integration, envelope)
+          if (mode === 'team') void this.offerByEmail(integration, envelope)
+        }
         return
       }
       // What it is about goes with the words, as material beside them: a Linear issue.
@@ -968,6 +1017,69 @@ export class Surfaces {
         { user: this.ownerOf() },
       ),
     )
+  }
+
+  /**
+   * A link code said back by its person on a platform (`link BCDF-GHJK`, or
+   * the command's `link BCDF-GHJK`): the platform's own author linked to the
+   * user it was minted for, and told so where they said it. Somebody of
+   * another organisation, or whom the platform cannot say, is linked to
+   * nobody (design §7.2). The code names nobody: the platform does.
+   */
+  private async linkWith(
+    integration: Integration,
+    envelope: Envelope,
+    code: string,
+  ): Promise<void> {
+    let text: string
+    try {
+      const redeem = this.opts.redeemLink
+      if (!redeem) throw new Error('this server links nobody by a code')
+      const person = await integration.who(envelope.author.id)
+      if (person === null || person.outside)
+        throw new Error(
+          `${integration.name} does not say you are of this organisation, so this account is linked to nobody here`,
+        )
+      text = await redeem(code.toUpperCase(), `${integration.name}:${envelope.author.id}`)
+    } catch (cause) {
+      text = `This account was not linked: ${words(cause)}`
+    }
+    if (envelope.kind === 'command') {
+      await this.attempt(envelope.at, 'the answer to a link code', () =>
+        integration.answer(envelope, { text }),
+      )
+      return
+    }
+    await this.queue(envelope.at, 'the answer to a link code', () =>
+      this.say(
+        envelope.at,
+        `linked:${integration.name}:${envelope.id}`,
+        { text },
+        {
+          user: this.ownerOf(),
+        },
+      ),
+    )
+  }
+
+  /**
+   * Somebody nobody linked, on a team's server, whose address the platform
+   * verified: where it is one user's, that user is offered to confirm the
+   * link once on the desk. Nothing is said here that would tell a stranger
+   * whose address it is.
+   */
+  private async offerByEmail(integration: Integration, envelope: Envelope): Promise<void> {
+    const offer = this.opts.offerLink
+    if (!offer) return
+    try {
+      const person = await integration.who(envelope.author.id)
+      if (person === null || person.outside || !person.email) return
+      await offer(`${integration.name}:${envelope.author.id}`, person.email, person.name)
+    } catch (cause) {
+      this.warn(
+        `whether ${integration.name} ${envelope.author.id} is somebody on this server by their address could not be asked: ${words(cause)}`,
+      )
+    }
   }
 
   /**
@@ -2087,10 +2199,17 @@ const PROPOSALS_MOST = 500
 
 const NOTHING_STARTED = 'I don’t know who you are on this Tade Server yet, so nothing was started.'
 
-/** How somebody on a platform links their account: only on the server, by whoever holds it. */
+/**
+ * How somebody on a platform links their account: with a link code they take
+ * signed in to the server's desk, said back here — or, for its owner, on the
+ * server, by whoever holds it.
+ */
 function linkHow(integration: string, author: string): string {
-  return `If you are its owner, link this account by running this on the server, as its user: \`tade server people link ${integration} ${author}\`.`
+  return `If you use this Tade Server, sign in to its desk, take a link code under Linked accounts, and say \`link <code>\` here. If you are its owner, you can instead run this on the server, as its user: \`tade server people link ${integration} ${author}\`.`
 }
+
+/** A link code said back in a message, after a mention of the app where it is one. */
+const LINK_SAID = /^(?:<@[A-Z0-9]+>\s*)?link\s+([B-DF-HJ-NP-TV-XZ]{4}-[B-DF-HJ-NP-TV-XZ]{4})$/i
 
 const STANDING: Record<Standing, string> = {
   queued: 'waiting to start',

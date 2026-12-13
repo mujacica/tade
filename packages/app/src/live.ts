@@ -1087,6 +1087,8 @@ export class Live {
             now: this.now(),
             home: this.opts.home,
             tadeHome: this.opts.tadeHome,
+            // A user's own Tade on a server with users reads their tasks alone.
+            ...(this.opts.client.scope ? { whose: { ...this.opts.client.scope } } : {}),
             pr: false,
             // Every beat, and held a while by whoever looks (`PORTS_MS`): a dev server's link.
             ports: true,

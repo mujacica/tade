@@ -1,7 +1,7 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Heart, Said } from '@tade/app/heart'
-import { type Config, InLane, loadConfig, type TaskId, type Unclosed } from '@tade/core'
+import { type Arm, type Config, InLane, loadConfig, type TaskId, type Unclosed } from '@tade/core'
 import { expandHome, projectDir, taskDir } from '@tade/core/home'
 import { intakeExtension } from '@tade/extension-intake'
 import { notionExtension } from '@tade/extension-notion'
@@ -15,12 +15,14 @@ import {
 import type { ConversationId } from '@tade/protocol/frames'
 import type { LaneDoing } from '@tade/protocol/node'
 import type { Server } from '@tade/server'
+import type { Role } from '@tade/server/home'
 import { routeFor } from '@tade/server/nodes'
 import { journalFor } from '@tade/server/user-journal'
 import { makeCollector } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
 import { Workbench } from '@tade/workbench'
 import type { BoxedAgents, BoxedDoing } from '@tade/workbench/boxed'
+import { parse } from 'yaml'
 import { changeAsYou } from './change-queued.ts'
 import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
@@ -84,8 +86,17 @@ import { standingOf } from './server-standing.ts'
 // only by starting an agent. A harness that cannot is refused at the start, in
 // the harness's own words, and the conversation says so.
 //
-// Phase 1 is personal: one user, the owner, and one Tade. The design's one
-// orchestrator per user in team mode is this, once per user (phase 6).
+// **One per user** (§4.2, §7.1). Personal mode is one user, the owner, and
+// one Tade. A team's server opens this once for every user using it
+// (`server-tades.ts`): each with its own conversation, its own queue and
+// schedules, its tasks filed as theirs (`TaskFile.for`, `Workbench.scope`), its
+// look reading only those, and — but for the owner's — reading only the
+// journal's lines that are theirs. What is the server's and not a person's —
+// its doorbells, its reviews off the forge, its projects' repositories, its
+// burst budget — is the owner's Tade's alone. **Its turns are armed with its
+// user's role** (`Arm` `role`, read off `people.yaml` at each turn, never from
+// the words): a member's Tade may not change what is everybody's, and a
+// viewer's only reads.
 
 /** What is said of a part of the window a server's Tade does not have. */
 const WITHOUT = 'is not done by a Tade Server, which has no screen of its own: ask from the desk'
@@ -202,7 +213,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
   const client = await Workbench.open({
     home,
     held: {
-      journal: journalFor(server, user),
+      // The owner reads the whole journal; anybody else the lines that are theirs.
+      journal: journalFor(server, user, user === server.owner),
       // Its schedules and watches are this user's alone, and what they make is
       // parked for this user's orchestrator (design §3): the owner's Tade also
       // runs those that name nobody, as every one carried over from a laptop does.
@@ -340,10 +352,11 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       without: WITHOUT,
       ownTools: false,
       // Its way to a model, lent at every start by this machine's node: what
-      // the owner kept in Setup › Models (`Lending`). Where there is none, its
+      // the owner kept in Setup › Models (`Lending`), or for anybody else
+      // their own key or seat first. Where there is none, its
       // harness's own sign-in, and why there was none is in the checklist.
       env: async (now) => {
-        const lent = await server.lending.lend(now.orchestrator.harness)
+        const lent = await server.lending.lend(now.orchestrator.harness, person)
         return typeof lent === 'string' ? undefined : { ...process.env, ...lent.env }
       },
     })
@@ -354,11 +367,11 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // it runs on something already.
     let lendingAgain: Promise<boolean> | null = null
     const lendAgain = (): Promise<boolean> => {
-      if (server.lending.lent) return Promise.resolve(false)
+      if (server.lending.lentTo(person)) return Promise.resolve(false)
       lendingAgain ??= (async () => {
         const now = await loadConfig(configPath)
         const harness = (now.ok ? now.config : config).orchestrator.harness
-        if (typeof (await server.lending.lend(harness)) === 'string') return false
+        if (typeof (await server.lending.lend(harness, person)) === 'string') return false
         await tools.restart()
         return true
       })().finally(() => {
@@ -394,14 +407,14 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       // Claude Code's "Not logged in · Please run /login" is said as what to
       // do about it, by the server; and its node asked again, since a key kept
       // since is something to run on.
-      const plain = server.lending.plainly(line.text)
+      const plain = server.lending.plainly(line.text, person)
       if (plain !== line.text) {
         void lendAgain()
           .then((again) =>
             again
               ? server.conversations.reply(
                   conversation,
-                  `Your orchestrator now runs on ${server.lending.runsOn() ?? 'what Setup › Models keeps'}: say that again.`,
+                  `Your orchestrator now runs on ${server.lending.runsOn(person) ?? 'what Setup › Models keeps'}: say that again.`,
                   { author: 'system', for: user, surface },
                 )
               : undefined,
@@ -492,8 +505,16 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       // `said` line is already the conversation's, so it is not written twice.
       const device = typeof event.detail.device === 'string' ? event.detail.device : surface
       heart.orchestrator.remoteSaid(text, device)
+      // Armed with whatever this user may do now, read at the turn (`armOf`).
+      const arm = armOf(server.team.user(user)?.role ?? null, device)
       void ready
-        .then(() => heart.orchestrator.askRemote(text, { how: 'owner', device, theirs: true }))
+        .then(() => {
+          if (arm === null)
+            throw new Error(
+              'you do not use this Tade Server now, so nothing you say here runs: ask its owner',
+            )
+          return heart.orchestrator.askRemote(text, arm)
+        })
         .catch((err: unknown) =>
           said({
             kind: 'problem',
@@ -527,11 +548,15 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // The doorbells (§8.6): a Sentry issue or Seer's finding — or an intake
     // source's delivery — wakes this Tade's matching watches, whose looks read
     // the source themselves and park what they find for its orchestrator.
-    const hooks = heart.away.serverHooks()
+    // The server's, not a person's: held by the owner's Tade alone.
+    const owner = user === server.owner
+    const hooks = owner ? heart.away.serverHooks() : null
     const unrung = hooks ? server.holdHooks(hooks) : () => {}
     // A task's pull request, off the forge, for the surfaces to link where it
     // was asked for (§8.2): Slack's plan, Linear's session.
-    const unreviewed = server.holdReviews((task) => reviewOfTask(extensions, task))
+    const unreviewed = owner
+      ? server.holdReviews((task) => reviewOfTask(extensions, task))
+      : () => {}
     // How its tasks stand and which projects it has, for the API and the MCP
     // server (§6.1): what its last look derived (`deriveState`), never a guess.
     // The owner's `tade queue` on this machine, asked over the server's socket
@@ -579,19 +604,22 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     })
     // The tools its boxed agents call, run here as a host agent's are. A test
     // that scripts the boxes has no node to call them over.
+    // Each user's Tade answers its own tasks' agents; the owner's, any other.
     const unanswered = opts.agents
       ? () => {}
-      : server.nodes.answerCalls((call, signal) =>
-          client.answerAgentTool({
-            run: call.run,
-            task: call.task as TaskId,
-            cwd: call.cwd,
-            tool: call.tool,
-            input: call.input,
-            callId: call.callId,
-            // Its agent gave it up: what the tool started here stops.
-            ...(signal ? { signal } : {}),
-          }),
+      : server.nodes.answerCalls(
+          (call, signal) =>
+            client.answerAgentTool({
+              run: call.run,
+              task: call.task as TaskId,
+              cwd: call.cwd,
+              tool: call.tool,
+              input: call.input,
+              callId: call.callId,
+              // Its agent gave it up: what the tool started here stops.
+              ...(signal ? { signal } : {}),
+            }),
+          owner ? null : (task) => isFor(home, task, user),
         )
     closings.unshift({
       name: 'what the server hands it',
@@ -630,5 +658,30 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         `${left.name} did not close after your Tade failed to open${left.error === undefined ? '' : `: ${left.error instanceof Error ? left.error.message : String(left.error)}`}`,
       )
     throw cause
+  }
+}
+
+/**
+ * How a user's turn is armed (design §4.2, §7.1): the owner's as the keyboard
+ * is; anybody else's with their role, which the tool host's gates read
+ * (`roleRefuses`); null for somebody who does not use the server now, whose
+ * words run nothing.
+ */
+export function armOf(role: Role | null, device: string): Arm | null {
+  if (role === null) return null
+  return role === 'owner'
+    ? { how: 'owner', device, theirs: true }
+    : { how: 'owner', device, theirs: true, role }
+}
+
+/** Whether a task's file says it is this user's (`TaskFile.for`): read at the call, as a tool is. */
+function isFor(home: string, task: string, user: string): boolean {
+  try {
+    const text = readFileSync(join(taskDir(home, task), 'task.yaml'), 'utf8')
+    return (parse(text) as { for?: unknown } | null)?.for === user
+  } catch (err) {
+    // No task file is no task of theirs; one that cannot be read is said, by throwing.
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false
+    throw err
   }
 }

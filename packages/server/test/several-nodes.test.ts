@@ -241,3 +241,56 @@ describe('a server with several nodes', () => {
     })
   })
 })
+
+describe('a team’s server', () => {
+  it('places no box on a node with no walls, and names it as what keeps the server from being a team’s', async () => {
+    const w = world()
+    const bare = w.fake('bare', {
+      provider: { name: 'none', boundary: 'none', billing: 'own-hardware' },
+    })
+    const walled = w.fake('walled', { load: 7 })
+    bare.link()
+    walled.link()
+    await bare.report()
+    await walled.report()
+    expect(w.nodes.unbounded()).toEqual(['bare'])
+    // Personal: the least busy, walls or none.
+    expect((await w.nodes.start(start('shop/one'))).node).toBe('d_bare')
+    w.nodes.boundaryFrom(() => 'userspace-kernel')
+    expect((await w.nodes.start(start('shop/two'))).node).toBe('d_walled')
+  })
+
+  it('answers a boxed agent’s tools by the Tade whose task it is, and the owner’s any other', async () => {
+    const w = world()
+    const a = w.fake('a')
+    a.link()
+    const doing = (task: string) => ({
+      task,
+      run: `r-${task.split('/')[1]}`,
+      startedAt: 0,
+      turn: 'running' as const,
+      inLane: null,
+      did: [],
+      ends: [],
+    })
+    w.nodes.told('d_a', agentLane('shop/beas'), doing('shop/beas'))
+    w.nodes.told('d_a', agentLane('shop/owners'), doing('shop/owners'))
+    w.nodes.answerCalls(async () => 'the owner’s Tade')
+    w.nodes.answerCalls(
+      async () => 'Bea’s Tade',
+      (task) => task === 'shop/beas',
+    )
+    const call = (task: string) =>
+      w.nodes.call('d_a', {
+        lane: agentLane(task),
+        task,
+        run: `r-${task.split('/')[1]}`,
+        cwd: '/w',
+        tool: 'tade_status',
+        input: {},
+        callId: 'c1',
+      })
+    expect(await call('shop/beas')).toEqual({ ok: true, text: 'Bea’s Tade' })
+    expect(await call('shop/owners')).toEqual({ ok: true, text: 'the owner’s Tade' })
+  })
+})

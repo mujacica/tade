@@ -272,7 +272,7 @@ attached to the decision it governs. Load the matching one rather than working f
 - **A tool fails by throwing.** Anything else reaches the model as an empty answer that looks like
   success.
 - **There is no server on a machine you did not make one**: a public name is the away view behind
-  Caddy and nothing else (`listeners.ts`). **Every paired device is yours** (`origin.ts`): no grants or
+  Caddy and nothing else (`listeners.ts`). **A paired device is its person's** (`origin.ts`): a role, no
   scopes; an act asks a trusted origin, a session not paired in the clear and a passkey off the door.
 - **No Tade links another**: local Tade reaches only a Tade Server, and only over `tade/1`
   (`tade server link`).

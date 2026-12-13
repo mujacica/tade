@@ -3,6 +3,7 @@ import { Exit, type Io } from '../io.ts'
 import { notifier, takeNotifySocket } from '../notify.ts'
 import { endSoon, hangingUp, onSignals } from '../quitting.ts'
 import { version } from '../version.ts'
+import { registerServerPeople } from './server-people.ts'
 
 // `tade server` — Tade Server (design §3, §6.1): `tade serve` grown up, in a
 // home of its own. Today's parts are the core: the journal in sealed segments
@@ -129,15 +130,19 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
         // The owner's Tade (`server-tade.ts`): its orchestrator, queue, plans and
         // schedules. A server that holds its home without one still serves
         // everything else, and says why it has none.
+        // On a team's server, every user using it has a Tade of their own
+        // (`server-tades.ts`), opened and closed as people come and go.
+        let tades: import('../server-tades.ts').ServerTades | null = null
         let yours: import('../server-tade.ts').ServerTade | null = null
         if (opts.orchestrator) {
           try {
-            const { openServerTade } = await import('../server-tade.ts')
-            yours = await openServerTade({
+            const { ServerTades } = await import('../server-tades.ts')
+            tades = await ServerTades.open({
               server: running,
               trouble: (said) => io.err(said),
               report,
             })
+            yours = tades.owner
           } catch (err) {
             io.err(
               `the owner’s Tade did not start: ${why(err)}. The server holds its home without it, and a verb only parks.`,
@@ -209,9 +214,12 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
           unlisten()
           stopReporting()
           await notify.stopping()
-          await yours?.close().catch((err: unknown) => {
-            io.err(`the owner’s Tade did not close cleanly: ${why(err)}`)
-          })
+          for (const left of (await tades
+            ?.close()
+            .catch((err: unknown) => [{ name: 'the users’ Tades', error: err }])) ?? [])
+            io.err(
+              `a Tade on the server did not close cleanly: ${left.name}${left.error === undefined ? '' : `: ${why(left.error)}`}`,
+            )
           await running.close().catch((err: unknown) => {
             io.err(`the server did not close cleanly: ${why(err)}`)
             setExit(Exit.error)
@@ -445,9 +453,13 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
       })
   }
 
-  server
+  const people = server
     .command('people')
-    .description('Who uses the server, and who they are on Slack and the rest')
+    .description(
+      'Who uses the server, their roles and invitations, and who they are on Slack, Linear and GitHub',
+    )
+  registerServerPeople(server, people, io, setExit)
+  people
     .command('link <integration> <id>')
     .description(
       'Link somebody on a platform to a user of the server: `tade server people link slack T0123:U0456`. Their DMs and mentions are that user’s turns from then on. Asked of the running server over its socket, so only its own Unix user can',

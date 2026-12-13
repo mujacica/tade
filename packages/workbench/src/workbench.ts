@@ -397,6 +397,12 @@ export class Workbench {
   /** Whose subscription each sign-in said it is when last asked (`accounts`), by harness and name. */
   private readonly identities = new Map<string, string>()
   private readonly lock: HomeLock
+  /**
+   * Whose this Tade is, on a server with users (`held.user`): the tasks it
+   * makes are filed as theirs and its look reads only theirs. Null anywhere
+   * else, where every task in the home is this one's.
+   */
+  readonly scope: ScheduleScope | null
   private readonly version: string
   /** One adapter per harness there is, the same ones the supervisor answers runs with. */
   private readonly adapters: Record<string, WorkerAdapter>
@@ -494,6 +500,7 @@ export class Workbench {
     this.lock = opts.lock
     this.memory = Memory.open(opts.home)
     this.kept = Schedules.open(opts.home, opts.scope ?? null)
+    this.scope = opts.scope ?? null
     this.extensions = opts.extensions ?? null
   }
 
@@ -1378,6 +1385,8 @@ export class Workbench {
       harness: req.harness,
       prepare: configured?.prepare,
       workspace,
+      // On a server with users, filed as whose it is unless that is its owner.
+      ...(this.scope && !this.scope.owner ? { for: this.scope.user } : {}),
     })
     await this.log.append({
       type: 'task_created',
@@ -3179,7 +3188,7 @@ export class Workbench {
 
   /** The tasks in a project waiting on their review to be merged or closed (`settled`), unfinished. */
   settling(project: string): Promise<string[]> {
-    return settlingIn(this.home, this.log, project)
+    return settlingIn(this.home, this.log, project, this.scope)
   }
 
   /** Write down that a task's review was merged or closed, once (`recordSettled`). */

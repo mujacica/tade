@@ -7,7 +7,14 @@ import { NO_NODE } from '@tade/core'
 import type { EventInput } from '@tade/core/event-input'
 import { makeBundle, pieceOf, receive, tipsOf } from '@tade/core/git-bundle'
 import { elsewhereThan, machineOf } from '@tade/core/machine-id'
-import { type NodeSeen, type Placed, place, type Want } from '@tade/core/router'
+import {
+  BOUNDARIES,
+  type Boundary,
+  type NodeSeen,
+  type Placed,
+  place,
+  type Want,
+} from '@tade/core/router'
 import { Ledger } from '@tade/egress'
 import {
   type BoxExtras,
@@ -205,7 +212,12 @@ export class Nodes implements Lanes {
    */
   private readonly lanesTold = new Map<string, Told>()
   private readonly hearing = new Set<(lane: string, now: LaneDoing | null) => void>()
-  private answering: AnswerTool | null = null
+  /**
+   * Who answers boxed agents' tools: each user's own Tade, for the tasks that
+   * are theirs (`owns`); one that says nothing of whose answers the rest.
+   */
+  private readonly answering: { answer: AnswerTool; owns: ((task: string) => boolean) | null }[] =
+    []
   private readonly joining = new Set<(device: string) => void>()
   /** Each claimer, and whose Tade it answers for: null for the owner's (`claim`). */
   private readonly claimers = new Map<Claimer, string | null>()
@@ -223,6 +235,8 @@ export class Nodes implements Lanes {
   private readonly startsKept = new Map<string, AgentStart>()
   /** Whether a hosted node may take a box, and its month's budget (`boxes.burst`), as the owner's config says now. */
   private burstLimit: (() => { allowed: boolean; monthUsd: number }) | null = null
+  /** The weakest walls a box may have now: a team's server's never `none` (`boundaryFrom`). */
+  private boundaryNow: () => Boundary = () => 'none'
   /** Tasks started again elsewhere because their node was lost, by task: the lost node's device. */
   private readonly movedFrom = new Map<string, string>()
 
@@ -381,11 +395,22 @@ export class Nodes implements Lanes {
    * Who answers the tools boxed agents call: the server's Tade, which holds
    * the extensions and their keys. Returns the way to stop answering.
    */
-  answerCalls(answer: AnswerTool): () => void {
-    this.answering = answer
+  answerCalls(answer: AnswerTool, owns: ((task: string) => boolean) | null = null): () => void {
+    const held = { answer, owns }
+    this.answering.push(held)
     return () => {
-      if (this.answering === answer) this.answering = null
+      const at = this.answering.indexOf(held)
+      if (at >= 0) this.answering.splice(at, 1)
     }
+  }
+
+  /** Whose Tade answers a task's agent's tools: the one that owns it, else one that owns everything. */
+  private answererOf(task: string): AnswerTool | null {
+    return (
+      this.answering.find((one) => one.owns?.(task) === true)?.answer ??
+      this.answering.find((one) => one.owns === null)?.answer ??
+      null
+    )
   }
 
   /**
@@ -402,10 +427,12 @@ export class Nodes implements Lanes {
         ok: false,
         text: `this server was never told that ${call.run} runs on ${call.lane}, so it runs no tool for it`,
       }
-    if (!this.answering)
-      return { ok: false, text: 'no Tade on this server answers its agents’ tools yet' }
     try {
-      return { ok: true, text: await this.answering(call, signal) }
+      // Whose Tade answers is asked inside: a task file nobody could read is a failed call in words.
+      const answering = this.answererOf(call.task)
+      if (!answering)
+        return { ok: false, text: 'no Tade on this server answers its agents’ tools yet' }
+      return { ok: true, text: await answering(call, signal) }
     } catch (cause) {
       return { ok: false, text: cause instanceof Error ? cause.message : String(cause) }
     }
@@ -515,7 +542,30 @@ export class Nodes implements Lanes {
           leftUsd: spent.unpriced > 0 ? null : limit.monthUsd - spent.usd,
         }
       : undefined
-    return place({ ...want, ...(burst ? { burst } : {}) }, this.seenNow(), now)
+    // The mode's floor, never below what the start itself asked for.
+    const floor = this.boundaryNow()
+    const boundary = strongerOf(want.boundary ?? 'none', floor)
+    return place({ ...want, boundary, ...(burst ? { burst } : {}) }, this.seenNow(), now)
+  }
+
+  /**
+   * Where the weakest walls a box may have are read from at each placing: a
+   * team's server says `userspace-kernel`, so no node running `none` takes
+   * one (design §7.1). `none` until something says.
+   */
+  boundaryFrom(floor: () => Boundary): void {
+    this.boundaryNow = floor
+  }
+
+  /**
+   * The linked nodes whose boxes have no walls, by name: those that say
+   * `none`, and those that have not said, which cannot be shown otherwise.
+   * What a server must be rid of before it is a team's.
+   */
+  unbounded(): string[] {
+    return this.seenNow()
+      .filter((node) => node.provider.boundary === 'none')
+      .map((node) => node.name)
   }
 
   /**
@@ -1229,4 +1279,9 @@ export class Nodes implements Lanes {
       ? `no node said it holds ${lane}, and ${missed.length} could not say (${missed.join('; ')})`
       : `no node holds a lane ${lane}`
   }
+}
+
+/** The stronger of two walls, in the router's order. */
+function strongerOf(a: Boundary, b: Boundary): Boundary {
+  return BOUNDARIES.indexOf(a) >= BOUNDARIES.indexOf(b) ? a : b
 }

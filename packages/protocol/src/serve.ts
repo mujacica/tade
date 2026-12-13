@@ -487,18 +487,24 @@ export class LinkServer {
    * comes of it, the code is gone. Its fingerprint, for the act the approval
    * must be bound to; null where there was no such code.
    */
-  claim(
-    code: string,
-  ): { fingerprint: string; finish: (approved: boolean) => Promise<Device | null> } | null {
+  claim(code: string): {
+    fingerprint: string
+    /**
+     * The approval decided: the device enrolled for whoever approved it —
+     * `by`, the user whose passkey proved the approval, since every device is
+     * one user's (design §8.4) — or nobody's where it was not approved.
+     */
+    finish: (approved: boolean, by?: string) => Promise<Device | null>
+  } | null {
     const one = this.pendingCodes.get(code)
     this.pendingCodes.delete(code)
     if (!one || this.clock() >= one.until) return null
     this.deciding.set(one.polls, one.until)
     return {
       fingerprint: one.fingerprint,
-      finish: async (yes) => {
+      finish: async (yes, by) => {
         try {
-          return await this.decide(one, yes)
+          return await this.decide(by === undefined ? one : { ...one, user: by }, yes)
         } finally {
           this.deciding.delete(one.polls)
         }

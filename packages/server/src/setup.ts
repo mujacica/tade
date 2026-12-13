@@ -569,14 +569,30 @@ export interface SetupOptions {
   /** The owner's signed-in session, or null. */
   signedIn: (req: IncomingMessage) => string | null
   /** A challenge for the owner's passkey, set for exactly one act; null where there is no passkey. */
-  challengeFor: (act: string) => { ceremony: string; options: Record<string, unknown> } | null
+  challengeFor: (
+    act: string,
+    user?: string,
+  ) => { ceremony: string; options: Record<string, unknown> } | null
   /** The owner's passkey used for exactly this act: null where it holds, or why not. */
-  proveFor: (ceremony: string, assertion: unknown, act: string) => Promise<string | null>
+  proveFor: (
+    ceremony: string,
+    assertion: unknown,
+    act: string,
+    user?: string,
+  ) => Promise<string | null>
   /** Whether the owner has a passkey held to the name the server serves now. */
   passkey: () => boolean
   /** The names the owner's passkeys are held to, where a line says. */
   passkeysAt?: () => readonly string[]
   mode: () => 'personal' | 'team'
+  /**
+   * What the signed-in user is on this server (`people.yaml`), or null for
+   * somebody who is not using it now. Where none is given, whoever is signed
+   * in is the owner, as on a personal server. An owner or an admin sets the
+   * server up; a member keeps only their own key and seat (design §7.1, §7.3);
+   * a viewer nothing.
+   */
+  roleOf?: (user: string) => 'owner' | 'admin' | 'member' | 'viewer' | null
   /** What signs the owner in to a subscription inside a box on this machine's node; none and the step says so. */
   signIns?: SignIns | null
   /** What the server's orchestrator runs on, or why nothing (`Lending.said`); unsaid unless given. */
@@ -825,21 +841,37 @@ export class Setup {
     }
     if (method !== 'POST') return false
     const body = await bodyOf(req)
+    const role = this.opts.roleOf ? this.opts.roleOf(user) : 'owner'
+    if (role === null) return deny(res, 403, 'you do not use this server now')
+    // Setting the server up is an owner's or an admin's; a member keeps only
+    // their own key and their own seat, and a viewer nothing (design §7.1).
+    const own =
+      /^\/v1\/setup\/models(\/challenge|\/sign-in(\/code|\/state)?)?$/.test(path) &&
+      (path !== '/v1/setup/models' || body?.mine === true)
+    if (role !== 'owner' && role !== 'admin' && !(role === 'member' && own))
+      return deny(
+        res,
+        403,
+        role === 'member'
+          ? 'a member keeps only their own key and their own seat: the server’s setup is an admin’s'
+          : 'a viewer reads, and sets nothing up',
+      )
 
     const challenge =
       /^\/v1\/setup\/(address|github|models|sentry|jev|hooks|restart|environments)\/challenge$/.exec(
         path,
       )
     if (challenge) {
-      const asked = this.opts.challengeFor(`setup ${challenge[1]}`)
-      if (asked === null) return deny(res, 409, 'the owner has no passkey yet')
+      // The signed-in person's own passkey: a member proves their own key or seat.
+      const asked = this.opts.challengeFor(`setup ${challenge[1]}`, user)
+      if (asked === null) return deny(res, 409, 'you have no passkey yet')
       send(res, 200, asked)
       return true
     }
     const proved = async (step: SetupStepId | 'restart' | 'environments'): Promise<boolean> => {
       const ceremony = body?.ceremony
       if (typeof ceremony !== 'string') return false
-      return (await this.opts.proveFor(ceremony, body?.assertion, `setup ${step}`)) === null
+      return (await this.opts.proveFor(ceremony, body?.assertion, `setup ${step}`, user)) === null
     }
 
     if (path === '/v1/setup/environments/setup') {
@@ -996,8 +1028,13 @@ export class Setup {
       const nodeHome = this.opts.nodeHome
       if (signIns === null || nodeHome === null)
         return deny(res, 409, 'the server knows of no node on this machine to sign in from')
-      if (this.opts.mode() !== 'personal')
-        return deny(res, 409, 'team mode takes keys only: a subscription is one person’s')
+      // Whose seat: the owner's is the server's own (`subscription`), which a
+      // team's work never runs on but the owner's; anybody else's is theirs
+      // alone (`subscription:<id>`), used only for work they asked for (§7.3).
+      // A personal server has one user, so only its owner signs in.
+      const person = role === 'owner' ? null : user
+      if (this.opts.mode() === 'personal' && person !== null)
+        return deny(res, 403, 'a personal server signs in its owner alone')
       try {
         if (path === '/v1/setup/models/sign-in') {
           // The owner's act, approved as it begins; the code finishes it, by the handle minted here.
@@ -1009,7 +1046,7 @@ export class Setup {
             return deny(res, 400, 'malformed')
           if (!(harness in SIGN_INS))
             return deny(res, 400, `there is no sign-in for ${harness} on the desk`)
-          send(res, 200, await signIns.begin(user, harness))
+          send(res, 200, await signIns.begin(user, harness, person))
           return true
         }
         const handle = typeof body?.handle === 'string' ? body.handle : ''
@@ -1041,10 +1078,27 @@ export class Setup {
       if (typeof route !== 'string' || !(route in MODEL_ROUTES))
         return deny(res, 400, 'no such route')
       const one = MODEL_ROUTES[route as ModelRoute]
+      // A person's own key (BYOK) or seat, kept as `<route>:<id>` and used
+      // before the team's for work they asked for (`keyFor`); a team's own
+      // key unsuffixed. Only on a team's server, and never the owner's, whose
+      // key is the server's own. A team keeps no subscription of its own: a
+      // subscription is one person's.
+      const mine = body?.mine === true
+      if (mine && this.opts.mode() !== 'team')
+        return deny(res, 409, 'a personal server keeps its owner’s keys alone: leave out mine')
+      if (mine && role === 'owner')
+        return deny(res, 409, 'the owner’s key is the server’s own: leave out mine')
+      if (!mine && route === 'subscription' && this.opts.mode() === 'team')
+        return deny(
+          res,
+          409,
+          'a team’s server keeps no subscription of its own: a subscription is one person’s, kept as theirs with mine',
+        )
+      const name = mine ? `${route}:${user}` : route
       const value = typeof body?.value === 'string' ? body.value.trim() : ''
       if (value === '') {
-        writeNodeKey(keysPath(nodeHome), route, undefined)
-        await this.noted(`node.${route}`, 'set', '', user)
+        writeNodeKey(keysPath(nodeHome), name, undefined)
+        await this.noted(`node.${name}`, 'set', '', user)
         send(res, 200, { kept: false })
         return true
       }
@@ -1053,9 +1107,9 @@ export class Setup {
         const why = await this.tried(one.tried, value)
         if (why !== null) return deny(res, 422, why)
       }
-      const before = readNodeKeys(keysPath(nodeHome)).has(keyVariable(route)) ? 'set' : ''
-      writeNodeKey(keysPath(nodeHome), route, value)
-      await this.noted(`node.${route}`, before, 'set', user)
+      const before = readNodeKeys(keysPath(nodeHome)).has(keyVariable(name)) ? 'set' : ''
+      writeNodeKey(keysPath(nodeHome), name, value)
+      await this.noted(`node.${name}`, before, 'set', user)
       send(res, 200, { kept: true, tried: one.tried !== null })
       return true
     }

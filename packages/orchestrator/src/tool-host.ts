@@ -711,10 +711,12 @@ export class ToolHost {
       // never registered, and a second process of the same agent are all
       // judged here by the same table.
       const arm = this.armOf()
-      if (arm.how === 'remote') {
+      // A narrowed turn, and a turn of a user whose role on a team's server
+      // holds something back (`roleRefuses`): judged by the same tables.
+      if (arm.how === 'remote' || (arm.how === 'owner' && arm.role !== undefined)) {
         const allowed = allowMethod(method, arm)
         if (!allowed.ok) {
-          this.opts.remote?.refused(arm, method, allowed.said)
+          if (arm.how === 'remote') this.opts.remote?.refused(arm, method, allowed.said)
           throw new Error(allowed.said)
         }
       }
@@ -738,10 +740,10 @@ export class ToolHost {
   async act(method: string, params: Record<string, unknown>, arm: Arm): Promise<unknown> {
     const handler = this.methods[method]
     if (!handler) throw new Error(`no such method: ${method}`)
-    if (arm.how === 'remote') {
+    if (arm.how === 'remote' || (arm.how === 'owner' && arm.role !== undefined)) {
       const allowed = allowMethod(method, arm)
       if (!allowed.ok) {
-        this.opts.remote?.refused(arm, method, allowed.said)
+        if (arm.how === 'remote') this.opts.remote?.refused(arm, method, allowed.said)
         throw new OutOfReach(allowed.said)
       }
     }
