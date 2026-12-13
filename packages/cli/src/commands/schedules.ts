@@ -4,10 +4,11 @@ import { taskOrigin } from '@tade/core/model'
 import { printable } from '@tade/core/printable'
 import { defaultClock, describeWhen, runsOf, scheduleEnded } from '@tade/core/schedule'
 import { describeLook, watchedFrom } from '@tade/core/watch-looks'
+import { serverHomeSays } from '@tade/status/server-home'
 import { readJournal } from '@tade/workbench/events'
 import { readSchedules } from '@tade/workbench/schedules'
 import type { Command } from 'commander'
-import type { Io } from '../io.ts'
+import { Exit, type Io } from '../io.ts'
 
 // What runs on a clock.
 //
@@ -15,13 +16,21 @@ import type { Io } from '../io.ts'
 // the workbench: asking when something next runs must work with a window open.
 // Changing a schedule is the window's, or the orchestrator's, to do.
 
-export function registerSchedules(program: Command, io: Io): void {
+export function registerSchedules(program: Command, io: Io, setExit: (code: number) => void): void {
   program
     .command('schedules')
     .description('What runs on a clock: when each runs next, what it does, and who made it')
     .option('--json', 'machine-readable output')
     .action(async (opts: { json?: boolean }) => {
       const home = tadeHome()
+      // A server's `events.jsonl` is one nobody writes (`server-home.ts`), and
+      // what last fired out of it makes every next run a wrong one.
+      const server = await serverHomeSays(home, 'tade schedules')
+      if (server !== null) {
+        io.err(server)
+        setExit(Exit.error)
+        return
+      }
       const kept = readSchedules(home)
       const fired = await readJournal(home, { types: ['schedule_fired'] })
       const watching = await readJournal(home, { types: ['watch_checked', 'watch_found'] })

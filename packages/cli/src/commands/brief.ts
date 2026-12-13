@@ -13,6 +13,7 @@ import {
 } from '@tade/core'
 import { loadExtensions, proposedSkills } from '@tade/orchestrator'
 import { collectStatus } from '@tade/status'
+import { serverHomeSays } from '@tade/status/server-home'
 import { Speaker } from '@tade/voice-tts'
 import { readJournal } from '@tade/workbench/events'
 import { laneLivenessFromFile } from '@tade/workbench/lane-liveness'
@@ -41,6 +42,14 @@ export function registerBrief(program: Command, io: Io, setExit: (code: number) 
       // What is waiting on a human comes out of the journal, so the brief is
       // the same whether a window is open or not.
       const home = tadeHome()
+      // A server's `events.jsonl` is one nobody writes (`server-home.ts`), and
+      // its agents work in boxes no status here can see.
+      const server = await serverHomeSays(home, 'tade brief')
+      if (server !== null) {
+        io.err(server)
+        setExit(Exit.error)
+        return
+      }
       const journal = await readJournal(home)
       const waiting = waitingOn(journal)
       // What was found about the person's machines this week — a sign-in

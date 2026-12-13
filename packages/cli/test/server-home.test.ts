@@ -12,8 +12,9 @@ const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
 // home that file is a personal journal left there before the server took the
 // home over, and nobody writes it: the server's own journal is in segments
 // under `journal/`. `tade status` drew ipax's thirty-nine tasks `queued` from
-// it; these would have said nothing was spent, nothing happened and an agent
-// that ran did nothing. Each says whose home it is and what reads it instead.
+// it; these would have said nothing was spent, nothing happened, an agent
+// that ran did nothing, and every schedule, document and statistic as of
+// whenever the personal Tade stopped writing it. Each says whose home it is and what reads it instead.
 
 describe('a question asked of a Tade Server’s home', () => {
   it.each([
@@ -22,6 +23,15 @@ describe('a question asked of a Tade Server’s home', () => {
     ['summary', ['summary', 'app/refunds', '--json']],
     ['spend', ['spend']],
     ['spend', ['spend', '--json']],
+    ['stats', ['stats', '--json']],
+    ['schedules', ['schedules', '--json']],
+    ['documents', ['documents', '--json']],
+    ['documents read', ['documents', 'read', 'app/refunds']],
+    ['documents cleanup', ['documents', 'cleanup']],
+    ['brief', ['brief', '--no-pr']],
+    ['skills', ['skills']],
+    ['eval show', ['eval', 'show', '--json']],
+    ['templates dry-run', ['templates', 'dry-run', 'mine']],
   ])('`tade %s` refuses rather than answer from the stale journal (%j)', async (command, args) => {
     const home = tmp('tade-cli-server-home-')
     const log = await EventLog.open({ path: join(home, 'events.jsonl'), indexPath: null })

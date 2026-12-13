@@ -19,6 +19,7 @@ import {
   templateDirs,
   templateProblems,
 } from '@tade/core'
+import { serverHomeSays } from '@tade/status/server-home'
 import { dryRunTemplate, type TemplateDeps } from '@tade/workbench'
 import { readJournal } from '@tade/workbench/events'
 import type { Command } from 'commander'
@@ -57,6 +58,14 @@ const DEPS = async (
     return null
   }
   const home = tadeHome()
+  // What it would make is weighed against the journal, and a server's
+  // `events.jsonl` is one nobody writes (`server-home.ts`).
+  const server = await serverHomeSays(home, 'tade templates dry-run')
+  if (server !== null) {
+    io.err(server)
+    setExit(Exit.error)
+    return null
+  }
   return { home, config: cfg.config, events: (filter) => readJournal(home, filter) }
 }
 

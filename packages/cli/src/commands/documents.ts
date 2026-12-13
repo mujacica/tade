@@ -12,6 +12,7 @@ import {
   tadeHome,
   waitingDocuments,
 } from '@tade/core'
+import { serverHomeSays } from '@tade/status/server-home'
 import { cleanupDocuments, deleteDocument, documentOf } from '@tade/workbench'
 import { readJournal } from '@tade/workbench/events'
 import type { Command } from 'commander'
@@ -34,6 +35,19 @@ import { withWorkbench } from '../with-workbench.ts'
 /** Where to go instead while a window holds the home. */
 const THERE = 'Ask the orchestrator there (tade_document_delete, tade_documents_cleanup)'
 
+/**
+ * Whether `asked` may read this home's journal, said where it may not. A
+ * server's `events.jsonl` is one nobody writes (`server-home.ts`), and which
+ * documents are waiting, where one is and which would go are all read off it.
+ */
+async function readable(io: Io, setExit: (n: number) => void, asked: string): Promise<boolean> {
+  const server = await serverHomeSays(tadeHome(), asked)
+  if (server === null) return true
+  io.err(server)
+  setExit(Exit.error)
+  return false
+}
+
 export function registerDocuments(program: Command, io: Io, setExit: (n: number) => void): void {
   const documents = program
     .command('documents')
@@ -43,6 +57,7 @@ export function registerDocuments(program: Command, io: Io, setExit: (n: number)
     .option('--all', 'include the ones already decided about, and the deleted')
     .option('--json', 'machine-readable output')
     .action(async (opts: { all?: boolean; json?: boolean }) => {
+      if (!(await readable(io, setExit, 'tade documents'))) return
       const every = documentsIn(await readJournal(tadeHome(), { types: [...DOCUMENT_EVENTS] }))
       const shown = opts.all ? every : waitingDocuments(every, Date.now())
       if (opts.json) {
@@ -71,6 +86,7 @@ export function registerDocuments(program: Command, io: Io, setExit: (n: number)
     .command('read <task>')
     .description('Print the document a task produced, finished or still being written')
     .action(async (task: string) => {
+      if (!(await readable(io, setExit, 'tade documents read'))) return
       const home = tadeHome()
       const kept = documentsIn(await readJournal(home, { types: [...DOCUMENT_EVENTS] })).filter(
         (one) => one.task === task,
@@ -129,6 +145,7 @@ export function registerDocuments(program: Command, io: Io, setExit: (n: number)
     )
     .option('--apply', 'delete them, rather than only saying which')
     .action(async (opts: { apply?: boolean }) => {
+      if (!(await readable(io, setExit, 'tade documents cleanup'))) return
       const loaded = await loadConfig(defaultConfigPath())
       const keepDays = loaded.ok ? loaded.config.documents.keep_days : 30
       // Asked before the home is opened, because opening it runs the same

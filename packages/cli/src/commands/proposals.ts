@@ -19,6 +19,7 @@ import {
 } from '@tade/core'
 import type { LoadedExtension } from '@tade/extensions-core'
 import { activeSkills, brokerFor, loadExtensions, writtenTools } from '@tade/orchestrator'
+import { serverHomeSays } from '@tade/status/server-home'
 import { recordAuthored } from '@tade/workbench'
 import { readJournal } from '@tade/workbench/events'
 import { heldBy } from '@tade/workbench/lock'
@@ -295,6 +296,14 @@ export function registerSkills(program: Command, io: Io, setExit: (code: number)
     .description('What is active, proposed and turned down')
     .option('-c, --config <path>', 'config file path', defaultConfigPath())
     .action(async (opts: { config: string }) => {
+      // Which lessons are dormant is read off what was worked on, and a
+      // server's `events.jsonl` is one nobody writes (`server-home.ts`).
+      const server = await serverHomeSays(tadeHome(), 'tade skills')
+      if (server !== null) {
+        io.err(server)
+        setExit(Exit.error)
+        return
+      }
       const dirs = skillDirs(SKILLS.root())
       const show = (label: string, found: string[]) =>
         io.out(`${label.padEnd(10)}${found.length > 0 ? found.join(', ') : '—'}`)

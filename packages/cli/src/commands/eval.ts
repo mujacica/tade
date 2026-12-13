@@ -9,6 +9,7 @@ import {
   tadeHome,
 } from '@tade/core'
 import { loadExtensions } from '@tade/orchestrator'
+import { serverHomeSays } from '@tade/status/server-home'
 import { REPLAY_READS, replaysOnDisk, startReplay } from '@tade/workbench'
 import { readJournal } from '@tade/workbench/events'
 import type { Command } from 'commander'
@@ -176,6 +177,13 @@ export function registerEval(program: Command, io: Io, setExit: (code: number) =
           return
         }
         const home = tadeHome()
+        // A server's `events.jsonl` is one nobody writes (`server-home.ts`).
+        const server = await serverHomeSays(home, 'tade eval show')
+        if (server !== null) {
+          io.err(server)
+          setExit(Exit.error)
+          return
+        }
         const all = await replaysOnDisk({
           home,
           config: cfg.config,

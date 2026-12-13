@@ -24,6 +24,7 @@ import {
   worthSaid,
 } from '@tade/core'
 import { loadExtensions } from '@tade/orchestrator'
+import { serverHomeSays } from '@tade/status/server-home'
 import { readJournal } from '@tade/workbench/events'
 import type { Command } from 'commander'
 import { Exit, type Io } from '../io.ts'
@@ -62,8 +63,15 @@ export function registerStats(program: Command, io: Io, setExit: (code: number) 
       }
       const days = opts.days === undefined ? 0 : Math.max(1, Number(opts.days) || 1)
       const since = days === 0 ? 0 : startOfToday(Date.now()) - (days - 1) * 86_400_000
-      const cfg = await loadConfig(opts.config)
       const home = tadeHome()
+      // A server's `events.jsonl` is one nobody writes (`server-home.ts`).
+      const server = await serverHomeSays(home, 'tade stats')
+      if (server !== null) {
+        io.err(server)
+        setExit(Exit.error)
+        return
+      }
+      const cfg = await loadConfig(opts.config)
       const events = await readJournal(home, { types: [...EVALUATION_EVENTS] })
       // What each task cost over every run, whenever it ran: a task made this
       // week may have been started again on an older run's id.
