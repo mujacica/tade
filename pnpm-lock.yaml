@@ -832,6 +832,18 @@ importers:
         specifier: workspace:*
         version: link:../core
 
+  packages/knowledge:
+    dependencies:
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../core
+      better-sqlite3:
+        specifier: ^13.1.1
+        version: 13.1.1
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+
   packages/mcp/broker:
     dependencies:
       '@tade/core':
