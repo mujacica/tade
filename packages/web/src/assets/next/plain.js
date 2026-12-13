@@ -22,7 +22,7 @@ export const PLAIN_WORDS = {
   chats: { name: 'Chats', said: 'Other chats: open, closed, and brought back' },
   folders: { name: 'Open or close a project', said: 'A folder on this machine, as a project' },
   evaluations: { name: 'Races and evaluations', said: 'Which harness and model lands work' },
-  intake: { name: 'Requests from outside', said: 'To read: they are approved at the machine' },
+  intake: { name: 'Requests from outside', said: 'To read: they are approved at the server' },
 }
 
 export const PLAIN_VIEWS = Object.keys(PLAIN_WORDS)

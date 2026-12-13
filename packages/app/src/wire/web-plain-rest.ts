@@ -500,14 +500,12 @@ const STATE_TONE: Readonly<Record<string, 'bad' | 'warn' | ''>> = {
 }
 
 /**
- * Approving a request from outside is the machine's own act (`LOCAL_ONLY_ACTS`), so the
- * page's press asks Tade for it in words, which the person's own message may.
+ * Approving a request from outside is an act at the server (`LOCAL_ONLY_ACTS`): the press is
+ * off and says the command. It is not offered as words for Tade, who has no way to approve.
  */
 function approveByTade(one: IntakeShown['intake'][number]) {
-  const title = one.title === '' ? one.externalId : one.title
   return pressOf('intake', 'Approve', '', {
-    off: 'A request from outside is approved at the machine',
-    tade: `approve the request from outside ${one.item} (“${title}”, from ${one.source} ${one.externalId})`,
+    off: `A request from outside is approved at the server: tade server intake approve ${one.item}`,
   })
 }
 

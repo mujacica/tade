@@ -169,6 +169,12 @@ export const GovernAsk = z.discriminatedUnion('do', [
 ])
 export type GovernAsk = z.infer<typeof GovernAsk>
 
+/** A request from outside, approved by the person at this machine (`tade server intake approve`). */
+const IntakeApprove = z.strictObject({
+  item: z.string().min(1).max(400),
+  start: z.boolean().optional(),
+})
+
 export const SocketRequest = z.discriminatedUnion('op', [
   z.strictObject({ id: z.int(), op: z.literal('hello') }),
   z.strictObject({ id: z.int(), op: z.literal('enrol'), ask: Enrol }),
@@ -193,6 +199,7 @@ export const SocketRequest = z.discriminatedUnion('op', [
     node: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
     draining: z.boolean(),
   }),
+  z.strictObject({ id: z.int(), op: z.literal('intake-approve'), ask: IntakeApprove }),
 ])
 export type SocketRequest = z.infer<typeof SocketRequest>
 
@@ -228,6 +235,8 @@ export interface SocketAnswers {
   nodes?(): Promise<Record<string, unknown>>
   /** A node drained, or taken back into use. None where the server holds none. */
   drain?(node: string, draining: boolean): Promise<Record<string, unknown>>
+  /** A request from outside approved, as a person at this machine would. None where nothing holds intake. */
+  intakeApprove?(ask: { item: string; start: boolean }): Promise<Record<string, unknown>>
 }
 
 /** What the socket answers about nodes, or a refusal in words where nothing here holds them. */
@@ -334,11 +343,13 @@ async function answer(line: string, answers: SocketAnswers): Promise<Record<stri
                       ? await queueOf(answers, request.ask)
                       : request.op === 'park'
                         ? await parkOf(answers, request.ask)
-                        : request.op === 'join-token' ||
-                            request.op === 'nodes' ||
-                            request.op === 'drain'
-                          ? await nodesOf(answers, request)
-                          : await answers.take(request.given)
+                        : request.op === 'intake-approve'
+                          ? await intakeApproveOf(answers, request.ask)
+                          : request.op === 'join-token' ||
+                              request.op === 'nodes' ||
+                              request.op === 'drain'
+                            ? await nodesOf(answers, request)
+                            : await answers.take(request.given)
     return { id: request.id, ok: true, ...out }
   } catch (cause) {
     return {
@@ -362,6 +373,11 @@ function peopleOf(answers: SocketAnswers, ask: PeopleAsk) {
 function governOf(answers: SocketAnswers, ask: GovernAsk) {
   if (!answers.govern) throw new Error('this socket keeps nobody')
   return answers.govern(ask)
+}
+
+function intakeApproveOf(answers: SocketAnswers, ask: z.infer<typeof IntakeApprove>) {
+  if (!answers.intakeApprove) throw new Error('this socket approves no requests')
+  return answers.intakeApprove({ item: ask.item, start: ask.start === true })
 }
 
 function ownerLinkOf(answers: SocketAnswers) {

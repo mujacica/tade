@@ -22,7 +22,7 @@ import { routeFor } from '@tade/server/nodes'
 import { journalFor } from '@tade/server/user-journal'
 import { makeCollector } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
-import { Workbench } from '@tade/workbench'
+import { approveIntake, Workbench } from '@tade/workbench'
 import type { BoxedAgents, BoxedDoing } from '@tade/workbench/boxed'
 import { parse } from 'yaml'
 import { changeAsYou, parkAsYou } from './change-queued.ts'
@@ -618,6 +618,21 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     const unrung = hooks ? server.holdHooks(hooks) : () => {}
     // A task's pull request, off the forge, for the surfaces to link where it
     // was asked for (§8.2): Slack's plan, Linear's session.
+    // A request from outside, approved at the machine over the server's socket
+    // (`tade server intake approve`): the grant is read from the file as it is
+    // now, and the source is asked again by the queue as it starts.
+    const unintaken = owner
+      ? server.holdIntake(async (ask) => {
+          const now = await loadConfig(configPath)
+          const acted = await approveIntake(client, {
+            item: ask.item,
+            start: ask.start,
+            by: 'you',
+            config: now.ok ? now.config : config,
+          })
+          return { said: acted.said, tasks: [...acted.tasks] }
+        })
+      : () => {}
     const unreviewed = owner
       ? server.holdReviews((task) => reviewOfTask(extensions, task))
       : () => {}
@@ -721,6 +736,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unpeeked()
         unrung()
         unreviewed()
+        unintaken()
         untasked()
         unprojected()
         unset()

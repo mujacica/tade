@@ -664,13 +664,14 @@ describe('the sentences', () => {
       'granting an account',
       'adding an extension or a tool server',
       'no route at all',
+      'approving a request from outside',
+      'tade server intake approve',
     ]) {
       expect(LOCAL_ONLY_ACTS, never).toContain(never)
     }
     // And what a device *can* do, in the same breath: a page that
     // only listed refusals would read as a surface nobody finished.
     for (const can of [
-      'approve a request',
       'follow what the work does',
       'with your passkey for that press and all of it shown first',
     ]) {
