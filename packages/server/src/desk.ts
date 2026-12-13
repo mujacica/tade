@@ -8,7 +8,13 @@ import { LinkAsk } from '@tade/protocol/frames'
 import { bodyOf, type LinkServer, send } from '@tade/protocol/serve'
 import { Challenges } from '@tade/web/passkeys'
 import { ALGORITHMS, type Credential, userIdOf, verifyMade, verifyProved } from '@tade/web/webauthn'
-import { taskOfDeskPath } from './desk-tasks.ts'
+import {
+  type DoneLine,
+  HISTORY_LINES,
+  historyAskOf,
+  historyOf,
+  taskOfDeskPath,
+} from './desk-tasks.ts'
 import { userDir } from './home.ts'
 import { OwnerLinks } from './owner-link.ts'
 import type { Proving } from './proving.ts'
@@ -98,6 +104,11 @@ export interface DeskOptions {
     waiting(user: string): Waiting[]
     answer(user: string, id: string, yes: boolean): Promise<string | null>
   }
+  /**
+   * The journal's `task_done` lines, newest first, at most `limit` of them: what
+   * the history (`/v1/history`, `desk-tasks.ts`) is folded from. None where not given.
+   */
+  finished?: (limit: number) => Promise<readonly DoneLine[]>
   /** Told of what happened, for the journal. */
   noted?: (what: {
     type: 'web_paired' | 'web_denied' | 'web_proved'
@@ -255,6 +266,7 @@ export class Desk {
     if (this.setup !== null && path.startsWith('/v1/setup')) return this.setup.route(req, res, url)
     if (method === 'GET') {
       if (path === '/v1/devices') return this.devices(req, res)
+      if (path === '/v1/history') return this.history(req, res, url)
       return path === '/v1/proposals' ? this.waiting(req, res) : this.page(path, res)
     }
     if (method !== 'POST') return false
@@ -520,6 +532,18 @@ export class Desk {
     const user = this.signedIn(req)
     if (user === null) return deny(res, 401, 'not signed in')
     send(res, 200, this.opts.proposals?.waiting(user) ?? [])
+    return true
+  }
+
+  /**
+   * The finished tasks a signed-in desk lists, newest first, inside the
+   * projects and with the words its address asks (`historyOf`) — the same work
+   * the `tasks` stream carries to any signed-in device.
+   */
+  private async history(req: IncomingMessage, res: ServerResponse, url: URL): Promise<true> {
+    if (this.signedIn(req) === null) return deny(res, 401, 'not signed in')
+    const lines = (await this.opts.finished?.(HISTORY_LINES)) ?? []
+    send(res, 200, historyOf(lines, historyAskOf(url.searchParams)))
     return true
   }
 

@@ -669,6 +669,9 @@ export class Server {
         waiting: (user) => this.surfaces.waiting(user),
         answer: (user, id, yes) => this.surfaces.answer(user, id, yes),
       },
+      // The history: every task the journal says is finished, newest first.
+      finished: (limit) =>
+        this.journal.range({ where: { types: ['task_done'] }, order: 'desc', limit }),
       noted: (what) => note(what.type, what.detail),
     })
     this.desk = desk
