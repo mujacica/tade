@@ -272,8 +272,9 @@ describe('writing', () => {
 
   // On ipax five boxed agents read as working for a day: their turns, the
   // question one asked and the `task_done` another said were only in the
-  // node's copy, so neither a person's Tade nor the queue behind them heard.
-  it('hears a boxed agent’s turns and its finish as its own, by the agent, and nothing per tool', async () => {
+  // node's copy, so neither a person's Tade nor the queue behind them heard —
+  // and what they spent was in no total the server's Spend or `budget` showed.
+  it('hears a boxed agent’s turns, what it spent and its finish as its own, by the agent, and nothing per tool', async () => {
     const s = await server()
     const node = await Journal.open({
       dir: join(tmp('tade-node-'), 'journal'),
@@ -295,8 +296,18 @@ describe('writing', () => {
     })) as Given
     expect(await s.take(given)).toMatchObject({ took: 6 })
     const heard = await s.journal.read({ task: 'pay/fix' })
-    expect(heard.map((one) => one.type)).toEqual(['turn_started', 'turn_done', 'task_done'])
-    expect(heard[2]).toMatchObject({
+    expect(heard.map((one) => one.type)).toEqual([
+      'turn_started',
+      'usage',
+      'turn_done',
+      'task_done',
+    ])
+    expect(heard[1]).toMatchObject({
+      actor: 'agent:pay/fix',
+      run: 'r_1',
+      detail: { usd: 0.1, node: 'ipax', nodeSeq: 4 },
+    })
+    expect(heard[3]).toMatchObject({
       actor: 'agent:pay/fix',
       run: 'r_1',
       detail: { by: 'agent', summary: 'fixed', node: 'ipax', nodeSeq: 6 },

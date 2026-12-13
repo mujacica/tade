@@ -151,8 +151,8 @@ const words = (cause: unknown) => (cause instanceof Error ? cause.message : Stri
  * failed — and that it finished, which the queue's waits, close when
  * done and a person's Tade read. Not `run_started`, which `box_started` is
  * here, nor `run_exited`, which the server's Tade writes itself when the node
- * says its agent ended; not `usage`, which is a question of what is counted
- * where; and never a line per tool it called.
+ * says its agent ended; not `usage`, which is heard beside them (`AGENT_SPENT`)
+ * but never caught up; and never a line per tool it called.
  */
 const AGENT_SAID: ReadonlySet<TadeEvent['type']> = new Set<TadeEvent['type']>([
   'turn_started',
@@ -163,6 +163,20 @@ const AGENT_SAID: ReadonlySet<TadeEvent['type']> = new Set<TadeEvent['type']>([
   'failed',
   'task_done',
 ])
+
+/**
+ * What a boxed agent spent — and the server's orchestrator on a way the node
+ * lent it — which the node's egress proxy, or a subscription's own figure,
+ * writes there and nowhere else (`supervised.ts`: spend is counted once). The
+ * server's Spend, `/tade-next budget` and a task's cost in its thread fold
+ * this journal's own lines, so a line kept only in the node's copy was money
+ * no total showed. Heard as it is taken, by the agent, like `AGENT_SAID`; never
+ * caught up (`catchUp`), which would date what was spent long ago as today's.
+ */
+const AGENT_SPENT: TadeEvent['type'] = 'usage'
+
+/** Whether a node's line is the agent's own, heard as the agent's (`hear`). */
+const agentOwn = (type: TadeEvent['type']) => AGENT_SAID.has(type) || type === AGENT_SPENT
 
 /** The lines that say whether a task's box is up (`catchUp`). */
 const BOX_LINES = ['box_started', 'box_reopened', 'box_stopped', 'task_removed'] as const
@@ -863,8 +877,9 @@ export class Server {
    * What of a node's lines its server must hear as its own: a box's model
    * calls refused for want of a credential — the first for its task, never a
    * retry — and their mending; and its agent's own lines (`AGENT_SAID`) — its
-   * turns, what it asked, that it finished. Everything a person's Tade reads
-   * or follows is this journal's own, never a node's copy, so a refusal kept
+   * turns, what it asked, that it finished — and what it spent (`AGENT_SPENT`).
+   * Everything a person's Tade reads or follows is this journal's own, never a
+   * node's copy, so a refusal kept
    * only there was how five agents on ipax failed every call for two hours
    * with nobody told, and turns and `task_done` kept only there were how five
    * read as working for a day after all of them had stopped, one finished,
@@ -876,7 +891,7 @@ export class Server {
       const event = JSON.parse(line) as TadeEvent
       if (!event?.task || typeof event.detail !== 'object' || event.detail === null) continue
       const wanted = event.type === 'egress_refused' ? refusalOf(event) : null
-      const said = AGENT_SAID.has(event.type)
+      const said = agentOwn(event.type)
       if (!said && event.type !== 'egress_mended' && (!wanted || wanted.again)) continue
       await this.hear(given.node, event)
     }
@@ -889,7 +904,7 @@ export class Server {
    * `caughtUp` reads to know it was heard.
    */
   private async hear(node: string, event: TadeEvent): Promise<void> {
-    const said = AGENT_SAID.has(event.type)
+    const said = agentOwn(event.type)
     const actor =
       said && event.actor === `agent:${event.task}` && isActor(event.actor)
         ? event.actor
