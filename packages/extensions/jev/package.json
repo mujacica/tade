@@ -5,7 +5,8 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./cascade": "./src/cascade.ts"
   },
   "dependencies": {
     "@tade/core": "workspace:*",
