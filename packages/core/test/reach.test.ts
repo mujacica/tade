@@ -397,6 +397,9 @@ describe('the shape of the rule', () => {
       'boxes',
       'budget',
       'checks',
+      // `asked`: what Tade takes off the disk and when it warns — the
+      // person's own words name it, like `documents` and `journal`.
+      'disk',
       'documents',
       'drivers',
       'extensions',

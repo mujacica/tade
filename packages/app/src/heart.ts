@@ -42,6 +42,7 @@ import {
   why,
   wiringFor,
 } from './wire/context.ts'
+import { DiskWatch } from './wire/disk.ts'
 import { Earlier } from './wire/earlier.ts'
 import { type Tellable, tellNow, tellOrKeep } from './wire/handed.ts'
 import { requireHighlighter } from './wire/highlighter.ts'
@@ -426,6 +427,8 @@ export class Heart {
   readonly batches: Batches
   /** Work that has stopped moving, said once it is found (`stalls.ts`). */
   readonly stalls: Stalls
+  /** What agents that are done left on the disk, swept; and the disk, watched. */
+  readonly disk: DiskWatch
   /** The tasks a terminal asked for while this holds the journal: `tade task create` beside it. */
   readonly taskRequests: TaskRequests
   /**
@@ -549,6 +552,7 @@ export class Heart {
     this.intake = new Intake(this.wire)
     this.batches = new Batches(this.wire, () => this.told)
     this.stalls = new Stalls(this.wire, { comingBack: () => this.agents.comingBack() })
+    this.disk = new DiskWatch(this.wire, () => this.told)
     this.projects = new Projects(this.wire, {
       ...face.projects,
       useConfig: (loaded) => this.settings.use(loaded),
@@ -817,6 +821,7 @@ export class Heart {
         void this.orchestrator.reflect(tasks)
         void this.batches.beat()
         this.stalls.beat(this.now())
+        this.disk.beat()
         void this.sync.beat()
         this.inventory.beat()
         this.away.beat()

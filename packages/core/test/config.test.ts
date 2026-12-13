@@ -525,6 +525,30 @@ describe('how long decided documents are kept', () => {
   })
 })
 
+describe('what the disk sweep takes, and when the disk is said to be low', () => {
+  it('warns under 50 GB or 5% free, archives conversations after thirty days, keeps the rest thirty', () => {
+    const r = parseConfig('')
+    expect(r.ok && r.config.disk).toEqual({
+      warn_below_gb: 50,
+      warn_below_percent: 5,
+      transcripts: 'archive',
+      transcripts_days: 30,
+      keep_days: 30,
+      keep_saved: 20,
+    })
+  })
+
+  it('takes delete or keep for conversations, and refuses anything else', () => {
+    const r = parseConfig('disk:\n  transcripts: delete\n  warn_below_gb: 12.5\n')
+    expect(r.ok && r.config.disk.transcripts).toBe('delete')
+    expect(r.ok && r.config.disk.warn_below_gb).toBe(12.5)
+    const bad = parseConfig('disk:\n  transcripts: shred\n')
+    expect(!bad.ok && bad.issues[0]?.path).toBe('disk.transcripts')
+    const over = parseConfig('disk:\n  warn_below_percent: 101\n')
+    expect(!over.ok && over.issues[0]?.path).toBe('disk.warn_below_percent')
+  })
+})
+
 describe('how long a note about gone work is still told', () => {
   it('keeps telling it three days unless told otherwise', () => {
     const r = parseConfig('')

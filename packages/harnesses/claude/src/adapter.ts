@@ -24,6 +24,7 @@ import {
   Found,
   forgetRunFiles,
   type HarnessAccount,
+  type HarnessLeftovers,
   type HarnessModel,
   type HarnessProbe,
   type HarnessSession,
@@ -96,6 +97,7 @@ import {
 } from './headless.ts'
 import { formInLane, permissionInLane, pressesFor, refuses } from './in-lane.ts'
 import { optionsOf } from './installed.ts'
+import { conversationFilesOf, scratchesIn } from './leftovers.ts'
 import { signedInUntil } from './login.ts'
 import { type AnsweredAway, type Missed, takeAnswered, takeMissed } from './missed.ts'
 import { answerFor, effectOfTool, isPrompt, promptOutput, WORKSPACE_ENV } from './prompt.ts'
@@ -497,6 +499,12 @@ export class ClaudeAdapter implements WorkerAdapter {
   /** Where a task's record is kept, so it can be measured (`conversation.ts`). */
   readonly conversation: ConversationRecord = {
     recordFor: (task, cwd) => recordFor(this.filed(task), cwd, this.opts.configDir),
+  }
+
+  /** What it leaves on the disk, for the sweep to find (`leftovers.ts`). */
+  readonly leftovers: HarnessLeftovers = {
+    scratches: () => scratchesIn(this.opts.env, this.opts.configDir),
+    conversationFiles: (task) => conversationFilesOf(this.filed(task), this.opts.configDir),
   }
 
   constructor(opts: ClaudeAdapterOptions) {

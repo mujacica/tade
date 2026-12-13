@@ -48,6 +48,8 @@ import { basename, dirname, join } from 'node:path'
 //   gone: two `sshd`s and an ssh master were found under pid 1 an hour after
 //   their suite and its root had gone. What names a path
 //   under the root has nothing left to do there once the run has ended.
+// - **And Claude Code's** (`CLAUDE_CODE_TMPDIR`), which an older one does not
+//   read `TMPDIR` for either (`POINTED`).
 // - **And Tade's runtime folder** (`TADE_RUNTIME_DIR`, `runtimeDir`), where a
 //   home's sockets go. On Linux that is `XDG_RUNTIME_DIR` otherwise, outside
 //   the root, and `systemctl --user` reads that one to find the user's
@@ -436,8 +438,15 @@ export function leftSaid(left: readonly string[], dirs: readonly string[]): stri
   ].join('\n')
 }
 
-/** What `ownTmp` points at the root: the temp folder, tmux's, and Tade's runtime folder. */
-export const POINTED = ['TMPDIR', 'TMUX_TMPDIR', 'TADE_RUNTIME_DIR'] as const
+/**
+ * What `ownTmp` points at the root: the temp folder, tmux's, Tade's runtime
+ * folder, and Claude Code's. Claude Code before 2.1.334 put a session's folder
+ * in `/tmp` whatever `TMPDIR` said, so every live test left one in the
+ * machine's `/tmp/claude-<uid>` — 1,298 of them by 13 December 2026 — and the
+ * disk sweep a test's window runs would have looked there too, at the
+ * person's own sessions.
+ */
+export const POINTED = ['TMPDIR', 'TMUX_TMPDIR', 'TADE_RUNTIME_DIR', 'CLAUDE_CODE_TMPDIR'] as const
 
 export interface OwnTmp {
   /** This run's root. Each of `POINTED` points at it until `done`. */

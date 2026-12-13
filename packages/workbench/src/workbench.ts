@@ -157,6 +157,7 @@ import { type KeptSchedule, type ScheduleScope, Schedules } from './schedules.ts
 import { type Scratch, Scratches, scratchOf, type Untold } from './scratch.ts'
 import { recordSettled, type SettledReview, settlingIn } from './settling.ts'
 import { continueRun as continueAgent } from './sleep.ts'
+import { DiskSweeper, type Swept } from './sweep.ts'
 import { takeTitle, taskSaid, titleForWork } from './task-said.ts'
 import {
   aloneOn,
@@ -408,6 +409,7 @@ export class Workbench {
   private readonly pastGuard = new Set<string>()
   /** The temporary folders of removed tasks, settled one after another (`scratch.ts`). */
   private readonly scratches: Scratches
+  private readonly sweeper: DiskSweeper
   /** The look at commits still going, which a second caller joins (`lookAtCommits`). */
   private lookingAtCommits: Promise<void> | null = null
   /** The look at check runs still going, which a second caller joins (`lookAtChecks`). */
@@ -483,6 +485,13 @@ export class Workbench {
       home: opts.home,
       log: opts.log,
       lanes: () => opts.registry.list(),
+    })
+    this.sweeper = new DiskSweeper({
+      home: opts.home,
+      config: () => this.config,
+      log: opts.log,
+      lanes: () => opts.registry.list(),
+      adapters: () => Object.values(this.adapters),
     })
     this.workers = opts.workers
     this.config = opts.config
@@ -1810,6 +1819,14 @@ export class Workbench {
   }
 
   /** Every removed task's temporary folder, done with: for a test to wait on. */
+  /**
+   * Take away what agents that are done left on the disk, or with `apply`
+   * false only say what would go (`sweep.ts`). One pass at a time; never throws.
+   */
+  sweepDisk(apply: boolean): Promise<Swept> {
+    return this.sweeper.sweep(apply)
+  }
+
   scratchSettled(): Promise<void> {
     return this.scratches.settled()
   }
@@ -3526,6 +3543,7 @@ export class Workbench {
     await step(() => this.registry.detach())
     // Stopped rather than waited for, and what was not done is written down.
     await step(() => this.scratches.close())
+    await step(() => this.sweeper.close())
     await step(() => this.log.close())
     await step(() => this.lock.release())
     if (trouble.length > 0) throw trouble[0]

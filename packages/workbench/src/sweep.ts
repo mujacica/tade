@@ -1,0 +1,580 @@
+import { createReadStream, createWriteStream } from 'node:fs'
+import { lstat, readdir, readFile, rm, utimes } from 'node:fs/promises'
+import { isAbsolute, join, relative, resolve } from 'node:path'
+import { pipeline } from 'node:stream/promises'
+import { createGzip } from 'node:zlib'
+import {
+  type Config,
+  DOCUMENT_EVENTS,
+  documentFoldersToPrune,
+  documentsIn,
+  type EventFilter,
+  type EventInput,
+  pastKeeping,
+  projectDir,
+  pruneOf,
+  readsAsText,
+  SCRATCH_IDLE_MS,
+  type SweptKind,
+  type SweptTally,
+  savedDir,
+  type TadeEvent,
+  type TaskId,
+  taskDocumentsDir,
+  transcriptsToSettle,
+} from '@tade/core'
+import { ifMissing, type ScratchSession, type WorkerAdapter } from '@tade/harnesses-core'
+import { git } from '@tade/status'
+import type { LaneRecord } from './registry.ts'
+import { taskGone } from './run-files.ts'
+import { mountsIn, remove, sizeOf } from './scratch.ts'
+import { heldAmong } from './scratch-holders.ts'
+import { saveUnfinished } from './scratch-save.ts'
+
+// The disk sweep: what agents that are done leave on the disk, taken away by
+// rule, on every open and every few hours while a window is open.
+//
+// Six kinds, each a rule in core's `sweep.ts` and each first a list of what it
+// may never take:
+//
+// - **Temporary folders** a harness gave a session (`HarnessLeftovers`) that
+//   no live agent owns and nothing has touched for a day. Removing a task
+//   already settles its own (`scratch.ts`); this is everything that path never
+//   reached — chats, subagents, test runs, and folders it kept because a
+//   process was still running then. A folder is kept while any of these says
+//   it is somebody's: a lane of Tade's that is alive or lost, the harness's own
+//   record of its open sessions, the session named on any process's command
+//   line or in its environment, or a file open inside it (`heldAmong`). A look
+//   that could not be had takes nothing. What is unfinished in one is saved as
+//   patches first, as at removal.
+// - **Pictures and films in decided documents**, keeping the text and one
+//   picture (`documentFoldersToPrune`, `pruneOf`).
+// - **Conversations of tasks removed** `disk.transcripts_days` ago, or of a
+//   closed project: compressed where they are, or deleted
+//   (`disk.transcripts`). Never the orchestrator's, never a chat's.
+// - **Batch trees** of closed projects, or nothing ran in for
+//   `disk.keep_days`: a clone of the project, made again by the next batch.
+// - **Saved patches** past `disk.keep_days`, or past the newest
+//   `disk.keep_saved` in a folder.
+// - **Worktrees of removed tasks** left in `<home>/worktrees`, untouched for
+//   `disk.keep_days`: what is unfinished saved first, the branch kept. One of
+//   a project that is closed is left alone: closing is not forgetting.
+//
+// Every pass that took something, or met something it could not look at,
+// writes one `disk_swept` line saying what and how much. Nothing here throws:
+// what went wrong is in `trouble`, and that line.
+
+/** The most paths a `disk_swept` line names of one kind; the counts are always whole. */
+const MOST_NAMED = 40
+/** The most sentences of trouble a line carries. */
+const MOST_TROUBLE = 20
+/** A text file read for the picture it names, at most. */
+const MOST_READ = 1024 * 1024
+/** How long a git step of removing a worktree may take. */
+const GIT_MS = 60_000
+
+const DAY = 86_400_000
+
+export interface SweepDeps {
+  home: string
+  /** The config as it is now: a setting changed applies at the next pass. */
+  config(): Config
+  log: {
+    read(filter: EventFilter): Promise<TadeEvent[]>
+    append(input: EventInput): Promise<unknown>
+  }
+  lanes(): readonly LaneRecord[]
+  adapters(): readonly WorkerAdapter[]
+  now?(): Date
+}
+
+/** What a pass took of one kind, or would take. */
+export interface SweptOf extends SweptTally {
+  paths: string[]
+}
+
+export interface Swept {
+  /** Whether it took them, or only looked. */
+  done: boolean
+  tallies: Record<SweptKind, SweptOf>
+  /** What it could not look at, or left, in words. */
+  trouble: string[]
+  /** Where unfinished work it found was saved as patches. */
+  patches: string[]
+}
+
+/** One pass at a time, stopped when the workbench closes. */
+export class DiskSweeper {
+  private readonly deps: SweepDeps
+  private readonly over = new AbortController()
+  private going: Promise<Swept> | null = null
+
+  constructor(deps: SweepDeps) {
+    this.deps = deps
+  }
+
+  /** One pass, or the one already under way where one is: two never walk the disk at once. */
+  sweep(apply: boolean): Promise<Swept> {
+    if (this.going) return this.going
+    const going = sweepDisk(this.deps, { apply, signal: this.over.signal })
+    this.going = going
+    void going.finally(() => {
+      if (this.going === going) this.going = null
+    })
+    return going
+  }
+
+  async close(): Promise<void> {
+    this.over.abort()
+    await this.going
+  }
+}
+
+/** One whole pass. Never throws. */
+export async function sweepDisk(
+  deps: SweepDeps,
+  ask: { apply: boolean; signal: AbortSignal },
+): Promise<Swept> {
+  const pass = new Pass(deps, ask)
+  const events = await deps.log
+    .read({ types: [...DOCUMENT_EVENTS] })
+    .catch((err: unknown) => pass.troubled('the journal could not be read', err))
+  for (const [kind, step] of [
+    ['scratch', () => pass.scratch(events ?? [])],
+    ['documents', () => (events ? pass.documents(events) : undefined)],
+    ['transcripts', () => (events ? pass.transcripts(events) : undefined)],
+    ['batch', () => pass.batches()],
+    ['saved', () => pass.savedPatches()],
+    ['worktrees', () => pass.worktrees()],
+  ] as const) {
+    if (ask.signal.aborted) {
+      pass.trouble.push('Tade closed before the sweep was done')
+      break
+    }
+    await Promise.resolve()
+      .then(step)
+      .catch((err: unknown) => pass.troubled(`the ${kind} sweep stopped`, err))
+  }
+  return pass.finish()
+}
+
+class Pass {
+  readonly trouble: string[] = []
+  private readonly tallies: Record<SweptKind, SweptOf> = {
+    scratch: none(),
+    documents: none(),
+    transcripts: none(),
+    batch: none(),
+    saved: none(),
+    worktrees: none(),
+  }
+  private readonly patches: string[] = []
+  private readonly deps: SweepDeps
+  private readonly ask: { apply: boolean; signal: AbortSignal }
+  private readonly now: number
+
+  constructor(deps: SweepDeps, ask: { apply: boolean; signal: AbortSignal }) {
+    this.deps = deps
+    this.ask = ask
+    this.now = (deps.now?.() ?? new Date()).getTime()
+  }
+
+  troubled(what: string, err: unknown): undefined {
+    this.trouble.push(`${what}: ${err instanceof Error ? err.message : String(err)}`)
+    return undefined
+  }
+
+  private took(kind: SweptKind, path: string, bytes: number): void {
+    const one = this.tallies[kind]
+    one.count += 1
+    one.bytes += bytes
+    if (one.paths.length < MOST_NAMED) one.paths.push(path)
+  }
+
+  /** The tasks with a lane that is alive, or lost and to be reopened. */
+  private liveTasks(): Set<string> {
+    return new Set(
+      this.deps
+        .lanes()
+        .filter((lane) => lane.alive || lane.lost)
+        .map((lane) => lane.task),
+    )
+  }
+
+  // --- temporary folders
+
+  async scratch(events: readonly TadeEvent[]): Promise<void> {
+    const adapters = this.deps.adapters().filter((one) => one.capabilities.scratch)
+    const sessions = new Map<string, ScratchSession>()
+    for (const adapter of adapters) {
+      if (!adapter.leftovers) continue
+      // One harness that could not say which of its sessions are open is
+      // every folder unknown: the same folders are listed by each account.
+      const listed = await adapter.leftovers.scratches().catch((err: unknown) => {
+        this.troubled(`${adapter.id}’s temporary folders could not be listed`, err)
+        return null
+      })
+      if (listed === null) return
+      for (const one of listed) {
+        const was = sessions.get(one.folder)
+        sessions.set(one.folder, was ? { ...one, live: was.live || one.live } : one)
+      }
+    }
+    const keys = new Map<string, string>()
+    for (const task of new Set(events.flatMap((event) => (event.task ? [event.task] : [])))) {
+      for (const adapter of adapters) keys.set(adapter.conversationKey(task as TaskId), task)
+    }
+    const live = new Set<string>()
+    for (const task of this.liveTasks()) {
+      for (const adapter of this.deps.adapters()) live.add(adapter.conversationKey(task as TaskId))
+    }
+    const idle = [...sessions.values()].filter(
+      (one) => !one.live && !live.has(one.session) && this.now - one.touched >= SCRATCH_IDLE_MS,
+    )
+    if (idle.length === 0) return
+    const looked = await heldAmong(
+      idle.map((one) => one.folder),
+      this.ask.signal,
+    )
+    if ('unknown' in looked) {
+      this.trouble.push(
+        `no temporary folder was taken: whether anything uses them could not be told (${looked.unknown})`,
+      )
+      return
+    }
+    const mounts = await mountsIn(this.ask.signal)
+    let kept = 0
+    for (const one of idle) {
+      if (this.ask.signal.aborted) return
+      if (looked.held.has(one.folder)) continue
+      if (mounts.some((at) => at.startsWith(`${one.folder}/`))) continue
+      const task = keys.get(one.session) ?? null
+      const left = await this.settleFolder(one.folder, task).catch((err: unknown) => {
+        kept += 1
+        if (kept <= 3) this.troubled(`${one.folder} was kept`, err)
+        return null
+      })
+      if (left !== null) this.took('scratch', one.folder, left)
+    }
+    if (kept > 3)
+      this.trouble.push(`${kept - 3} more temporary folders were kept for reasons like these`)
+  }
+
+  /** Save what is unfinished in a folder, then take it away; its size. */
+  private async settleFolder(folder: string, task: string | null): Promise<number> {
+    const bytes = await sizeOf(folder, this.ask.signal)
+    if (!this.ask.apply) return bytes
+    const project = task?.split('/')[0]
+    const root = project ? (this.deps.config().projects[project]?.root ?? null) : null
+    const work = await saveUnfinished({
+      folder,
+      to: task
+        ? savedDir(this.deps.home, task)
+        : join(this.deps.home, 'saved', folder.split('/').at(-1) ?? 'session'),
+      root,
+      signal: this.ask.signal,
+    })
+    if (work.at) this.patches.push(work.at)
+    await remove(folder, this.ask.signal)
+    return bytes
+  }
+
+  // --- documents
+
+  async documents(events: readonly TadeEvent[]): Promise<void> {
+    const keep = this.deps.config().documents.keep_days * DAY
+    const produced = documentsIn(events)
+    for (const { task } of documentFoldersToPrune(events, this.now, keep)) {
+      if (this.ask.signal.aborted) return
+      const folder = taskDocumentsDir(this.deps.home, task)
+      const files = await filesIn(folder)
+      // What a task named as its document is never a picture to prune, whatever it is.
+      const theirs = new Set(
+        produced.filter((one) => one.task === task).map((one) => relative(folder, one.path)),
+      )
+      const texts: string[] = []
+      for (const one of files) {
+        if (!readsAsText(one.path) || one.bytes > MOST_READ) continue
+        texts.push(await readFile(join(folder, one.path), 'utf8'))
+      }
+      const { take } = pruneOf(
+        files.filter((one) => !theirs.has(one.path)),
+        texts,
+      )
+      for (const one of take) {
+        const path = join(folder, one.path)
+        if (this.ask.apply) await rm(path, { force: true })
+        this.took('documents', path, one.bytes)
+      }
+    }
+  }
+
+  // --- conversations
+
+  async transcripts(events: readonly TadeEvent[]): Promise<void> {
+    const config = this.deps.config()
+    const how = config.disk.transcripts
+    if (how === 'keep') return
+    const settle = transcriptsToSettle(
+      events,
+      this.now,
+      config.disk.transcripts_days * DAY,
+      Object.keys(config.projects),
+    )
+    const live = this.liveTasks()
+    const keepers = this.deps.adapters().filter((one) => one.leftovers)
+    for (const { task } of settle) {
+      if (this.ask.signal.aborted || live.has(task)) continue
+      for (const adapter of keepers) {
+        const roots = (adapter.records?.() ?? []).map((one) => resolve(one))
+        for (const path of (await adapter.leftovers?.conversationFiles(task as TaskId)) ?? []) {
+          // Only ever inside the harness's own folders: a path anywhere else is not one to touch.
+          if (!roots.some((root) => within(root, path))) {
+            this.trouble.push(`${path} is not in ${adapter.id}’s own folders, so it was left`)
+            continue
+          }
+          const freed = how === 'delete' ? await this.deleted(path) : await this.archived(path)
+          if (freed > 0) this.took('transcripts', path, freed)
+        }
+      }
+    }
+  }
+
+  private async deleted(path: string): Promise<number> {
+    const bytes = await sizeOf(path, this.ask.signal)
+    if (this.ask.apply) await rm(path, { recursive: true, force: true })
+    return bytes
+  }
+
+  /** Every file at or under `path` compressed where it is; what that saved. */
+  private async archived(path: string): Promise<number> {
+    let freed = 0
+    const there = await lstat(path).catch(ifMissing(null))
+    if (there === null) return 0
+    const files = there.isDirectory()
+      ? (await filesIn(path)).map((one) => ({ ...one, path: join(path, one.path) }))
+      : there.isFile()
+        ? [{ path, bytes: there.size }]
+        : []
+    for (const one of files) {
+      if (one.path.endsWith('.gz')) continue
+      if (!this.ask.apply) {
+        // What compressing a conversation saves, about: it is text, and repeats itself.
+        freed += Math.round(one.bytes * 0.85)
+        continue
+      }
+      freed += await gzipped(one.path).then(
+        (now) => one.bytes - now,
+        (err: unknown) => {
+          this.troubled(`${one.path} could not be compressed`, err)
+          return 0
+        },
+      )
+    }
+    return freed
+  }
+
+  // --- batch trees
+
+  async batches(): Promise<void> {
+    const config = this.deps.config()
+    const keep = config.disk.keep_days * DAY
+    for (const project of await readdir(join(this.deps.home, 'projects')).catch(ifMissing([]))) {
+      if (this.ask.signal.aborted) return
+      const dir = join(projectDir(this.deps.home, project), 'batch')
+      const touched = await newestOf([
+        dir,
+        join(dir, '.git', 'index'),
+        join(dir, '.git', 'HEAD'),
+        join(dir, '.git', 'FETCH_HEAD'),
+      ])
+      if (touched === null) continue
+      const open = project in config.projects
+      if (open && this.now - touched < keep) continue
+      const bytes = await sizeOf(dir, this.ask.signal)
+      if (this.ask.apply) await remove(dir, this.ask.signal)
+      this.took('batch', dir, bytes)
+    }
+  }
+
+  // --- saved patches
+
+  async savedPatches(): Promise<void> {
+    const config = this.deps.config()
+    const parents = [join(this.deps.home, 'saved')]
+    for (const project of await readdir(join(this.deps.home, 'projects')).catch(ifMissing([]))) {
+      parents.push(join(projectDir(this.deps.home, project), 'saved'))
+    }
+    for (const parent of parents) {
+      const entries: { path: string; touched: number }[] = []
+      for (const name of await readdir(parent).catch(ifMissing([]))) {
+        const path = join(parent, name)
+        const stat = await lstat(path).catch(ifMissing(null))
+        if (stat?.isDirectory()) entries.push({ path, touched: stat.mtimeMs })
+      }
+      for (const one of pastKeeping(
+        entries,
+        this.now,
+        config.disk.keep_days * DAY,
+        config.disk.keep_saved,
+      )) {
+        if (this.ask.signal.aborted) return
+        const bytes = await sizeOf(one.path, this.ask.signal)
+        if (this.ask.apply) await rm(one.path, { recursive: true, force: true })
+        this.took('saved', one.path, bytes)
+      }
+    }
+  }
+
+  // --- worktrees
+
+  async worktrees(): Promise<void> {
+    const config = this.deps.config()
+    const keep = config.disk.keep_days * DAY
+    const root = join(this.deps.home, 'worktrees')
+    const lanes = this.deps.lanes().filter((lane) => lane.alive || lane.lost)
+    // The longest name first: `tade-web` before `tade` for `tade-web-fix`.
+    const projects = Object.keys(config.projects).sort((a, b) => b.length - a.length)
+    for (const name of await readdir(root).catch(ifMissing([]))) {
+      if (this.ask.signal.aborted) return
+      const project = projects.find((one) => name.startsWith(`${one}-`))
+      // A closed project's worktrees, or one Tade cannot name a task for: never taken unasked.
+      if (!project) continue
+      const task = `${project}/${name.slice(project.length + 1)}`
+      const path = join(root, name)
+      const gone = await taskGone(this.deps.home, task).catch((err: unknown) =>
+        this.troubled(`whether ${task} is still there could not be told`, err),
+      )
+      if (gone !== true) continue
+      if (
+        lanes.some(
+          (lane) => lane.task === task || within(path, lane.spec.cwd) || path === lane.spec.cwd,
+        )
+      ) {
+        continue
+      }
+      const touched = await newestOf([path, join(path, '.git'), await gitIndexOf(path)])
+      if (touched === null || this.now - touched < keep) continue
+      const bytes = await sizeOf(path, this.ask.signal)
+      if (this.ask.apply) {
+        const checkout = config.projects[project]?.root ?? null
+        const work = await saveUnfinished({
+          folder: path,
+          to: savedDir(this.deps.home, task),
+          root: checkout,
+          signal: this.ask.signal,
+        })
+        if (work.at) this.patches.push(work.at)
+        await this.removeWorktree(path, checkout)
+      }
+      this.took('worktrees', path, bytes)
+    }
+  }
+
+  /** Away through git where it is one of the checkout's, so git forgets it too; the branch stays. */
+  private async removeWorktree(path: string, checkout: string | null): Promise<void> {
+    if (checkout) {
+      const gone = await git(checkout, ['worktree', 'remove', '--force', path], GIT_MS)
+      if (gone.ok) return
+    }
+    await remove(path, this.ask.signal)
+    if (checkout) await git(checkout, ['worktree', 'prune'], GIT_MS)
+  }
+
+  async finish(): Promise<Swept> {
+    const swept: Swept = {
+      done: this.ask.apply,
+      tallies: this.tallies,
+      trouble: this.trouble.slice(0, MOST_TROUBLE),
+      patches: this.patches,
+    }
+    const anything = Object.values(this.tallies).some((one) => one.count > 0)
+    if (this.ask.apply && (anything || this.trouble.length > 0)) {
+      const detail: Record<string, unknown> = { trouble: swept.trouble, patches: swept.patches }
+      for (const [kind, one] of Object.entries(this.tallies)) {
+        if (one.count > 0) detail[kind] = one
+      }
+      await this.deps.log
+        .append({ type: 'disk_swept', detail })
+        .catch((err: unknown) =>
+          this.troubled('what the sweep took could not be written down', err),
+        )
+    }
+    return swept
+  }
+}
+
+function none(): SweptOf {
+  return { count: 0, bytes: 0, paths: [] }
+}
+
+/** Whether `path` is inside `dir`, by the names alone. */
+function within(dir: string, path: string): boolean {
+  const inside = relative(resolve(dir), resolve(path))
+  return inside !== '' && !inside.startsWith('..') && !isAbsolute(inside)
+}
+
+/** Every plain file under a folder, never through a link: where under it, and its size. */
+async function filesIn(folder: string): Promise<{ path: string; bytes: number }[]> {
+  const out: { path: string; bytes: number }[] = []
+  const walk = async (dir: string) => {
+    for (const one of await readdir(dir, { withFileTypes: true }).catch(ifMissing([]))) {
+      const path = join(dir, one.name)
+      if (one.isDirectory()) await walk(path)
+      else if (one.isFile()) {
+        const stat = await lstat(path).catch(ifMissing(null))
+        if (stat) out.push({ path: relative(folder, path), bytes: stat.size })
+      }
+    }
+  }
+  await walk(folder)
+  return out
+}
+
+/** The newest change among paths that are there; null where none is. */
+async function newestOf(paths: readonly (string | null)[]): Promise<number | null> {
+  let newest: number | null = null
+  for (const path of paths) {
+    if (path === null) continue
+    const stat = await lstat(path).catch(ifMissing(null))
+    if (stat) newest = Math.max(newest ?? 0, stat.mtimeMs)
+  }
+  return newest
+}
+
+/** A linked worktree's index, in its checkout's `.git`, which is what work in it changes. */
+async function gitIndexOf(worktree: string): Promise<string | null> {
+  const text = await readFile(join(worktree, '.git'), 'utf8').catch(
+    (err: NodeJS.ErrnoException) => {
+      // A folder (a clone of its own) or nothing at all: the folder's own times say it.
+      if (err.code === 'EISDIR' || err.code === 'ENOENT') return ''
+      throw err
+    },
+  )
+  const dir = /^gitdir: (.+)$/m.exec(text)?.[1]?.trim()
+  return dir ? join(resolve(worktree, dir), 'index') : null
+}
+
+/** Compress a file where it is, keeping its time; the size it is now. */
+async function gzipped(path: string): Promise<number> {
+  const before = await lstat(path)
+  const to = `${path}.gz`
+  await pipeline(
+    createReadStream(path),
+    createGzip(),
+    createWriteStream(to, { flags: 'wx' }),
+  ).catch(async (err: NodeJS.ErrnoException) => {
+    // Half a copy is no copy; one somebody else made is theirs.
+    if (err.code !== 'EEXIST') {
+      await rm(to, { force: true }).catch((cause: unknown) => {
+        throw new Error(
+          `${err.message}; and the half-written ${to} could not be taken away: ${cause instanceof Error ? cause.message : String(cause)}`,
+        )
+      })
+    }
+    throw err
+  })
+  await utimes(to, before.atime, before.mtime)
+  await rm(path)
+  return (await lstat(to)).size
+}

@@ -67,6 +67,7 @@ describe('a suite run has a temp root of its own', () => {
     expect(tmpdir()).toBe(root)
     expect(process.env.TMUX_TMPDIR).toBe(root)
     expect(process.env.TADE_RUNTIME_DIR).toBe(root)
+    expect(process.env.CLAUDE_CODE_TMPDIR).toBe(root)
     // test/own-home.ts made this file's home before any test ran.
     expect(realpathSync(process.env.HOME ?? '')).toContain(realpathSync(root))
     const child = execFileSync(
@@ -87,6 +88,7 @@ describe('a suite run has a temp root of its own', () => {
       TMPDIR: own.root,
       TMUX_TMPDIR: own.root,
       TADE_RUNTIME_DIR: own.root,
+      CLAUDE_CODE_TMPDIR: own.root,
       // Where what it makes outside the root is written down: in the root.
       [MADE_ENV]: join(realpathSync(own.root), '.made-outside'),
     })

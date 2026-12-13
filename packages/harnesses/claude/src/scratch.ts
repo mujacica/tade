@@ -29,7 +29,7 @@ export function filedAs(cwd: string): string {
 }
 
 /** Where Claude Code may keep every session's folders, as `env` has it: now, and before 2.1.334. */
-function basesIn(env: Readonly<Record<string, string | undefined>>): string[] {
+export function basesIn(env: Readonly<Record<string, string | undefined>>): string[] {
   if (env.CLAUDE_CODE_TMPDIR) return [env.CLAUDE_CODE_TMPDIR]
   return [env.TMPDIR || env.TMP || env.TEMP || '/tmp', '/tmp']
 }

@@ -789,6 +789,36 @@ export const ConfigSchema = z
      * however old it gets: only a person deletes that.
      */
     documents: z.strictObject({ keep_days: z.int().positive().default(30) }).prefault({}),
+    /**
+     * What Tade takes off the disk after agents that are done, and when it
+     * says the disk is running out (`@tade/workbench`'s `sweep.ts`, the
+     * window's `wire/disk.ts`). Every pass writes what went in the journal
+     * (`disk_swept`), and nothing a live agent has, a document nobody decided
+     * about or a person's own repository is ever in it.
+     */
+    disk: z
+      .strictObject({
+        /** Say so when the disk under Tade's home or a project has less free than this. */
+        warn_below_gb: z.number().positive().default(50),
+        /** …or less than this share of it free, whichever comes first. */
+        warn_below_percent: z.number().positive().max(100).default(5),
+        /**
+         * What becomes of the conversation of a task removed this long ago, or
+         * of a project that was closed: `archive` compresses it where it is,
+         * `delete` takes it away, `keep` leaves it. The orchestrator's own
+         * conversation, and a chat's, are never either.
+         */
+        transcripts: z.enum(['archive', 'delete', 'keep']).default('archive'),
+        transcripts_days: z.int().positive().default(30),
+        /**
+         * How long a batch tree nothing ran in, a removed task's worktree and
+         * the patches saved off a removed agent are kept.
+         */
+        keep_days: z.int().positive().default(30),
+        /** The most saved patches kept in one folder, the newest first, past a day old. */
+        keep_saved: z.int().positive().default(20),
+      })
+      .prefault({}),
     /** How long a note about work that is gone is still told to anybody (`notesToRetire`). */
     notes: NotesConfigSchema,
     /**

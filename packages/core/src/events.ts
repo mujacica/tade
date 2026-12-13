@@ -73,6 +73,23 @@ export const EventType = z.enum([
    */
   'scratch_kept',
   /**
+   * One pass of the disk sweep (`@tade/workbench`'s `sweep.ts`) took something
+   * away: per kind (`scratch`, `documents`, `transcripts`, `batch`, `saved`,
+   * `worktrees`) how many and how many bytes, with the paths; `patches`, where
+   * unfinished work it found was saved first; and `trouble`, what it could not
+   * look at or left, in words. A pass that took nothing and
+   * met no trouble writes nothing, or the journal would grow to say it is not.
+   */
+  'disk_swept',
+  /**
+   * The disk Tade's home or a project is on has less free than
+   * `disk.warn_below_gb` or `disk.warn_below_percent`: which (`path`), what is
+   * free (`free`, `size`, bytes), the biggest of Tade's own folders on it
+   * (`top`), and what the sweep could still take (`could`). Written once
+   * when it drops below and again only after it has recovered.
+   */
+  'disk_low',
+  /**
    * The work went to another machine of the person's,
    * written on the task here: `to` (the machine, by its name here), `as` (its
    * id there), `how` (`queued`, started there instead of here; or `running`,
@@ -906,6 +923,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   scratch_saved: 'notable',
   scratch_deleted: 'routine',
   scratch_kept: 'notable',
+  // A sweep is for the record; a disk running out is somebody's to act on.
+  disk_swept: 'routine',
+  disk_low: 'notable',
   task_moved: 'notable',
   task_taken: 'notable',
   task_handing: 'notable',

@@ -1,0 +1,145 @@
+import { mkdirSync, utimesSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { ConfigSchema, type TadeEvent } from '@tade/core'
+import { Workbench } from '@tade/workbench'
+import { afterEach, describe, expect, it } from 'vitest'
+import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
+import { type AppState, initialState } from '../../src/model.ts'
+import type { Wiring } from '../../src/wire/context.ts'
+import { biggest, DISK_LOOK_MS, DiskWatch, SWEEP_EVERY_MS } from '../../src/wire/disk.ts'
+
+// The disk, looked after from the window: the sweep as it opens and every few
+// hours, and the orchestrator told once when a disk is low — against a real
+// workbench, a real home and the machine's real free space, with the line set
+// where this disk is always under it.
+
+const opened: Workbench[] = []
+afterEach(async () => {
+  for (const one of opened.splice(0)) await one.close().catch(() => {})
+})
+
+async function world(disk: { warn_below_percent?: number; warn_below_gb?: number }) {
+  const repo = mkrepo()
+  const config = ConfigSchema.parse({ projects: { shop: { root: repo.root } }, disk })
+  writeFileSync(join(repo.home, 'config.yaml'), `projects:\n  shop:\n    root: ${repo.root}\n`)
+  const client = await Workbench.open({ home: repo.home })
+  opened.push(client)
+  let now = 1_000_000
+  let state: AppState = initialState()
+  const told: string[] = []
+  const wire = {
+    opts: { config, home: repo.home, client },
+    get state() {
+      return state
+    },
+    put: (next: AppState) => {
+      state = next
+    },
+    now: () => now,
+    draw: () => {},
+  } as unknown as Wiring
+  const watch = new DiskWatch(wire, () => ({
+    started: true,
+    tell: async (text: string) => {
+      told.push(text)
+    },
+    note: () => {},
+  }))
+  const lines = async (type: TadeEvent['type']) => client.events({ types: [type] })
+  return {
+    repo,
+    watch,
+    told,
+    lines,
+    later: (ms: number) => {
+      now += ms
+    },
+  }
+}
+
+describe('the disk watch', () => {
+  it('tells the orchestrator once when the disk is low, with what is biggest and whose', async () => {
+    const w = await world({ warn_below_percent: 100 })
+    // A batch tree of a project that was closed: the sweep's to take.
+    const batch = join(w.repo.home, 'projects', 'gone', 'batch')
+    mkdirSync(join(batch, '.git'), { recursive: true })
+    writeFileSync(join(batch, 'big'), 'x'.repeat(200_000))
+    await w.watch.look()
+    expect(w.told).toHaveLength(1)
+    const [said] = w.told
+    expect(said).toContain('is running out')
+    expect(said).toContain('Tade could clean up')
+    expect(said).toContain('1 batch trees')
+    expect(said).toContain(batch)
+    const [line] = await w.lines('disk_low')
+    expect(line?.detail.path).toBe(w.repo.home)
+    // Still low at the next look: nothing new to say.
+    await w.watch.look()
+    expect(w.told).toHaveLength(1)
+  })
+
+  it('says nothing about a disk with room', async () => {
+    const w = await world({ warn_below_gb: 0.000001, warn_below_percent: 0.000001 })
+    await w.watch.look()
+    expect(w.told).toEqual([])
+    expect(await w.lines('disk_low')).toEqual([])
+  })
+
+  it('sweeps as the window opens and every few hours, and only looks between', async () => {
+    const w = await world({ warn_below_gb: 0.000001, warn_below_percent: 0.000001 })
+    const old = (name: string) => {
+      const dir = join(w.repo.home, 'projects', 'shop', 'saved', name)
+      mkdirSync(dir, { recursive: true })
+      const then = new Date(Date.now() - 60 * 86_400_000)
+      utimesSync(dir, then, then)
+      return dir
+    }
+    const first = old('first')
+    w.watch.beat()
+    await until(async () => (await w.lines('disk_swept')).length === 1)
+    const [line] = await w.lines('disk_swept')
+    expect(line?.detail.saved).toMatchObject({ count: 1, paths: [first] })
+    expect(line?.detail.patches).toEqual([])
+    // Between sweeps a beat only looks at the free space, and takes nothing.
+    const second = old('second')
+    for (const step of [DISK_LOOK_MS, DISK_LOOK_MS]) {
+      w.later(step)
+      await until(async () => {
+        w.watch.beat()
+        return true
+      })
+    }
+    expect(await w.lines('disk_swept')).toHaveLength(1)
+    w.later(SWEEP_EVERY_MS)
+    await until(async () => {
+      w.watch.beat()
+      return (await w.lines('disk_swept')).length === 2
+    })
+    expect((await w.lines('disk_swept'))[1]?.detail.saved).toMatchObject({ paths: [second] })
+  })
+})
+
+describe('the biggest of Tade’s folders', () => {
+  it('are measured biggest first, each said to be Tade’s to clean or a person’s', async () => {
+    const repo = mkrepo()
+    const documents = join(repo.home, 'projects', 'shop', 'documents', 'research')
+    const saved = join(repo.home, 'projects', 'shop', 'saved', 'gone')
+    mkdirSync(documents, { recursive: true })
+    mkdirSync(saved, { recursive: true })
+    writeFileSync(join(documents, 'film.mp4'), 'x'.repeat(400_000))
+    writeFileSync(join(saved, 'a.patch'), 'x'.repeat(100_000))
+    const top = await biggest(repo.home)
+    expect(top.map((one) => [one.path, one.whose])).toEqual([
+      [join(repo.home, 'projects', 'shop', 'documents'), 'person'],
+      [join(repo.home, 'projects', 'shop', 'saved'), 'tade'],
+    ])
+  })
+})
+
+async function until(check: () => Promise<boolean>): Promise<void> {
+  const deadline = Date.now() + 60_000
+  while (!(await check())) {
+    if (Date.now() > deadline) throw new Error('timed out')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+}

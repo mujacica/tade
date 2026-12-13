@@ -946,6 +946,13 @@ export interface WorkerAdapter {
    */
   readonly conversation?: ConversationRecord
   /**
+   * What this harness leaves on the disk past an agent, for the disk sweep to
+   * find (`@tade/workbench`'s `sweep.ts`): every session's temporary folder,
+   * and the files a task's conversation is kept in. Absent where it leaves
+   * nothing Tade can name; present wherever `capabilities.scratch` is.
+   */
+  readonly leftovers?: HarnessLeftovers
+  /**
    * Take away what this harness wrote for each of these runs so that a line
    * could launch it — settings, instructions, the pictures it was pointed at —
    * and never a conversation, which is a task's and not a run's. Asked only of
@@ -1069,6 +1076,35 @@ export interface WorkerAdapter {
 export interface ConversationRecord {
   /** Where a task's record is on this machine for `cwd`, whether or not there is one yet. */
   recordFor(task: TaskId, cwd: string): Promise<string>
+}
+
+/** A temporary folder a harness gave one session, as the disk sweep sees it. */
+export interface ScratchSession {
+  /** The folder, by its real path: one session's alone, never a parent others share. */
+  folder: string
+  /** The session it is named for, as `conversationKey` answers for a task's. */
+  session: string
+  /** The newest moment anything near its top changed, in ms. */
+  touched: number
+  /** The harness's own records say a process of its is in this session now. */
+  live: boolean
+}
+
+export interface HarnessLeftovers {
+  /**
+   * Every session's temporary folder on this machine, live ones included —
+   * which of them may go is the sweep's to decide, and `live` is one of the
+   * things it decides by. Throws where the place they are kept could not be
+   * read: nothing found is never what a look that failed says.
+   */
+  scratches(): Promise<ScratchSession[]>
+  /**
+   * The files and folders a task's conversation is kept in, on this machine,
+   * wherever it worked: none where there are none. Only ever inside the
+   * harness's own folders (`records`), so archiving or deleting what this names
+   * can never reach a project.
+   */
+  conversationFiles(task: TaskId): Promise<string[]>
 }
 
 export class WorkerNotFoundError extends Error {

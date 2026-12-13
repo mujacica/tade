@@ -272,15 +272,26 @@ async function guardItself(one: Scratch): Promise<void> {
 
 /** No disk is mounted inside it: deleting would go on into that disk. */
 async function guardMounts(folder: string, signal: AbortSignal): Promise<void> {
+  if ((await mountsIn(signal)).some((at) => at.startsWith(`${folder}/`))) {
+    throw new Error('a disk is mounted inside it')
+  }
+}
+
+/** Where every disk is mounted, as `mount` lists them; thrown where it could not. */
+export async function mountsIn(signal: AbortSignal): Promise<string[]> {
   const ran = await run('mount', [], signal)
   if (ran.code !== 0) throw new Error(`what is mounted could not be listed: ${said(ran)}`)
-  if (ran.stdout.includes(` on ${folder}/`)) throw new Error('a disk is mounted inside it')
+  return ran.stdout.split('\n').flatMap((line) => {
+    // Linux says `on /x type ext4 (…)`, macOS `on /x (apfs, …)`.
+    const at = / on (.+?) type \S+ \(/.exec(line)?.[1] ?? / on (.+?) \(/.exec(line)?.[1]
+    return at ? [at] : []
+  })
 }
 
 // --- the folder itself
 
 /** How much of the disk it takes. */
-async function sizeOf(folder: string, signal: AbortSignal): Promise<number> {
+export async function sizeOf(folder: string, signal: AbortSignal): Promise<number> {
   const ran = await run('du', ['-sk', folder], signal)
   const blocks = /^(\d+)\s/.exec(ran.stdout)?.[1]
   if (ran.code !== 0 || blocks === undefined) {
@@ -294,7 +305,7 @@ async function sizeOf(folder: string, signal: AbortSignal): Promise<number> {
  * agent made read-only — a Go module cache is — are opened first where the
  * first try could not go into them.
  */
-async function remove(folder: string, signal: AbortSignal): Promise<void> {
+export async function remove(folder: string, signal: AbortSignal): Promise<void> {
   let ran = await run('rm', ['-rf', '--', folder], signal)
   if (ran.code !== 0 && !signal.aborted) {
     await run('find', ['-P', folder, '-type', 'd', '-exec', 'chmod', 'u+rwx', '{}', '+'], signal)

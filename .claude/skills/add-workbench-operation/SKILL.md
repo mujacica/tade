@@ -18,6 +18,7 @@ in step.
 | `packages/workbench/src/tasks.ts` | the task file: what a task is, what it is called, what it produces |
 | `packages/workbench/src/memory.ts` | notes — the one thing Tade is told rather than derives |
 | `packages/workbench/src/notes.ts` | retiring a note, and the cleanup that retires what needs no judgement |
+| `packages/workbench/src/sweep.ts` | the disk sweep: what agents that are done left, taken by core's `sweep.ts` rules |
 | `packages/orchestrator/src/tool-host.ts` | only if an orchestrator tool needs to call it |
 | `packages/workbench/src/ignore.ts` | only if the operation writes a new kind of file into a project |
 
@@ -109,7 +110,23 @@ in step.
   **Whatever cannot be told keeps the folder**: a process with the task's name in its environment or
   a file open there (`scratch-holders.ts`), a checkout git cannot read, a disk mounted in it, patches
   past `MOST_BYTES`. `scratch_saved` is written before anything is deleted, `scratch_deleted` and
-  `scratch_kept` after; saved and kept are said to the person. Old folders are never swept.
+  `scratch_kept` after; saved and kept are said to the person.
+- **The disk sweep takes what agents that are done left behind** (`sweep.ts`, rules in core's
+  `sweep.ts`, `Workbench.sweepDisk`), on open and every six hours from the window (`wire/disk.ts`),
+  one pass at a time, every take one `disk_swept` line. Six kinds, each first what it may never take:
+  session temp folders a harness lists (`HarnessLeftovers.scratches`) idle a day, kept while a lane is
+  alive or lost, the harness's own record says open, or any process names the session or has a file
+  in it (`heldAmong`, one `ps` and one `lsof`; a look that fails takes none), unfinished work saved
+  first; big non-text files of a documents folder whose every document `documentsToCompact` would take
+  or was deleted that long ago, keeping text and the picture the text names (`pruneOf`); conversations
+  (`conversationFiles`, only under `records()`) of tasks removed `disk.transcripts_days` ago or of
+  closed projects, gzipped in place or deleted (`disk.transcripts`), **never `CONVERSATION_NAME` or a
+  chat**; batch trees of closed projects or idle `disk.keep_days`; saved patches past that or past
+  `disk.keep_saved`, never one under a day; `<home>/worktrees` entries of an open project whose task
+  file is gone, saved then `git worktree remove`d, the branch kept. Below `disk.warn_below_gb` or
+  `_percent` free the window tells the orchestrator once (`disk_low`, `diskLowSays`): the biggest
+  folders, Tade's against a person's, and what a dry run could take. The suite points
+  `CLAUDE_CODE_TMPDIR` at its own root (`test/own-tmp.ts`), so a test's sweep never sees yours.
 - Every mutation of lane state is persisted by the registry and appended to the journal, in that
   order.
 - Don't log raw lane output as events. Output stays in the driver's scrollback and is sampled as

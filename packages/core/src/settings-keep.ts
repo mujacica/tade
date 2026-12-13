@@ -65,6 +65,72 @@ export function keepGroup(config: Config): SettingGroup {
         keywords: ['notes', 'remember', 'retire', 'duplicate', 'cleanup', 'clean up', 'keep'],
       },
       {
+        path: 'disk.warn_below_gb',
+        title: 'Warn when free space is below',
+        means:
+          'gigabytes; when the disk under Tade’s home or a project has less free, the orchestrator is told what is taking it and what Tade could clean itself',
+        value: String(config.disk.warn_below_gb),
+        fallback: '50 GB',
+        type: { kind: 'number', unit: 'GB', decimals: true } as const,
+        live: true,
+        keywords: ['disk', 'space', 'free', 'full', 'storage', 'warn'],
+      },
+      {
+        path: 'disk.warn_below_percent',
+        title: 'Warn when free share is below',
+        means:
+          'percent of the disk; the same warning, for a disk small enough that the gigabytes would never say it',
+        value: String(config.disk.warn_below_percent),
+        fallback: '5%',
+        type: { kind: 'number', unit: '%', decimals: true } as const,
+        live: true,
+        keywords: ['disk', 'space', 'free', 'full', 'percent'],
+      },
+      {
+        path: 'disk.transcripts',
+        title: 'Conversations of removed tasks',
+        means:
+          'archive compresses the conversation of a task removed a while ago, or of a closed project, where it is; delete takes it away; keep leaves it — the orchestrator’s and a chat’s are never touched',
+        value: config.disk.transcripts,
+        fallback: 'archive',
+        type: { kind: 'choice', options: ['archive', 'delete', 'keep'] } as const,
+        live: true,
+        keywords: ['transcripts', 'conversations', 'sessions', 'archive', 'compress', 'disk'],
+      },
+      {
+        path: 'disk.transcripts_days',
+        title: 'Keep conversations of removed tasks',
+        means:
+          'days after its task was removed, or its project closed, before a conversation is archived or deleted',
+        value: String(config.disk.transcripts_days),
+        fallback: '30 days',
+        type: { kind: 'number', unit: 'days' } as const,
+        live: true,
+        keywords: ['transcripts', 'conversations', 'keep', 'disk'],
+      },
+      {
+        path: 'disk.keep_days',
+        title: 'Keep batch trees, saved patches and old worktrees',
+        means:
+          'days; a batch tree nothing ran in, a removed task’s worktree and the patches saved off a removed agent are taken away after this long — unfinished work in a worktree is saved as patches first',
+        value: String(config.disk.keep_days),
+        fallback: '30 days',
+        type: { kind: 'number', unit: 'days' } as const,
+        live: true,
+        keywords: ['batch', 'worktrees', 'saved', 'patches', 'cleanup', 'disk', 'keep'],
+      },
+      {
+        path: 'disk.keep_saved',
+        title: 'Saved patches kept',
+        means:
+          'the most patch folders kept per project, newest first; one less than a day old is always kept',
+        value: String(config.disk.keep_saved),
+        fallback: '20',
+        type: { kind: 'number', unit: 'folders' } as const,
+        live: true,
+        keywords: ['saved', 'patches', 'unfinished', 'disk', 'keep'],
+      },
+      {
         path: 'drivers.pty.scrollback',
         title: 'Lane scrollback',
         means:

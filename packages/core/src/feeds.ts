@@ -154,6 +154,8 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   scratch_saved: 'patches kept in this machine’s home, at a path on its disk',
   scratch_deleted: 'a temporary folder gone from this machine’s disk',
   scratch_kept: 'a temporary folder left on this machine’s disk',
+  disk_swept: 'what was taken off this machine’s disk, at paths on it',
+  disk_low: 'this machine’s free space, and the folders on its disk',
   person_present: 'a cursor for what the person missed at this machine',
   said_back:
     'a server’s reply in a conversation, whose words are in that server’s own file and travel by tade/1',
