@@ -206,6 +206,49 @@ describe('a conversation on a platform', () => {
     expect(platform2.messages(at).filter((one) => one.text.startsWith('On it — '))).toHaveLength(1)
   })
 
+  it('says in the plan what the task will likely cost, from the tasks of its kind that finished before it', async () => {
+    const s = await server()
+    // Three earlier change tasks in pay, which cost $0.50, $1.00 and $2.00.
+    for (const [name, usd] of [
+      ['pay/a', 0.5],
+      ['pay/b', 1],
+      ['pay/c', 2],
+    ] as const) {
+      await s.append({ type: 'task_created', actor: 'system', for: 'u_1', task: name, detail: {} })
+      await s.append({
+        type: 'usage',
+        actor: `agent:${name}`,
+        for: 'u_1',
+        task: name,
+        detail: { model: 'claude-sonnet-5-5', input: 1_000, output: 100, usd, priced: 'exact' },
+      })
+      await s.append({ type: 'task_done', actor: 'system', for: 'u_1', task: name, detail: {} })
+    }
+    ownersTade(s, async () => {
+      await s.append({
+        type: 'task_created',
+        actor: 'orchestrator:u_1',
+        for: 'u_1',
+        task: 'pay/fix-refund',
+        detail: { intent_spoken: 'fix the refund webhook', by: 'orchestrator' },
+      })
+      return 'On it.'
+    })
+    await s.linkIdentity('u_1', 'scripted:P1')
+    const platform = new ScriptedIntegration()
+    await s.surfaces.add(platform)
+    const at = platform.direct('fix the refund webhook')
+    await until('the plan and the answer', () => platform.shown(at).length === 2)
+    await s.surfaces.settled()
+    const plan = platform.messages(at).find((one) => one.text.startsWith('On it — '))
+    // Each earlier task took moments, so the time it reads is a minute.
+    expect(plan?.text).toContain(
+      'Estimate: S · est. $0.75–$1.50 · 1 min (from the last 3 change tasks in pay)',
+    )
+    const [attached] = await lines(s, 'conversation_attached')
+    expect(String(attached?.detail.estimate)).toMatch(/^S · est\. \$0\.75–\$1\.50/)
+  })
+
   it('keeps somebody else’s words in a task’s thread as material, and acts on none of them', async () => {
     const s = await server()
     ownersTade(s, async () => {

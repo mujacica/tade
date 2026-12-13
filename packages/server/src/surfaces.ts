@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
+import { estimateFrom, estimateSays, taskCostsFrom } from '@tade/core/estimate'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
 import { InLane } from '@tade/core/in-lane'
+import { agentless, TASK_KINDS, type TaskKind } from '@tade/core/model'
 import { spendFrom } from '@tade/core/spend'
 import {
   type Connection,
@@ -185,6 +187,8 @@ interface Attached {
   looking: Promise<void> | null
   /** Whether its node last said its agent's turn is running. */
   running: boolean
+  /** What it will likely cost and take, said once when it was made (`estimateSays`); null for none. */
+  estimate: string | null
 }
 
 /** A reply waiting to be tried again, as its `surface_held` line has it. */
@@ -403,13 +407,15 @@ export class Surfaces {
         if (task) task.plan = receipt
       }
       if (event.type === 'conversation_attached' && event.task && event.for) {
-        this.attach(
+        const task = this.attach(
           event.task,
           event.for,
           at,
           typeof d.intent === 'string' ? d.intent : '',
           Date.parse(event.ts),
         )
+        // What it said when the task was made, so the plan message reads the same after a restart.
+        if (typeof d.estimate === 'string') task.estimate = d.estimate
       }
     }
     for (const task of this.done) {
@@ -492,6 +498,7 @@ export class Surfaces {
       turns: 0,
       looking: null,
       running: false,
+      estimate: null,
     }
     this.tasks.set(task, one)
     this.threads.set(surfaceOf(at), task)
@@ -1672,6 +1679,7 @@ export class Surfaces {
     const intent = typeof event.detail.intent_spoken === 'string' ? event.detail.intent_spoken : ''
     const task = this.attach(event.task!, user, at, intent, Date.parse(event.ts))
     void this.queue(at, `${task.task}'s plan`, async () => {
+      task.estimate = await this.estimateOf(event)
       await this.opts.append({
         type: 'conversation_attached',
         actor: `integration:${at.integration}`,
@@ -1682,10 +1690,38 @@ export class Surfaces {
           place: at.place,
           thread: at.thread,
           intent: intent.slice(0, 500),
+          ...(task.estimate ? { estimate: task.estimate } : {}),
         },
       })
       await this.planNow(task)
     })
+  }
+
+  /**
+   * What a task will likely cost and take (design §12.4, §14.1), read from
+   * what the tasks of its kind that finished before it came to: said in its
+   * plan message before it starts. None for a kind no agent works on, where
+   * the journal cannot be read for it — which is said — or where nothing asks.
+   */
+  private async estimateOf(made: TadeEvent): Promise<string | null> {
+    const kind: TaskKind = (TASK_KINDS as readonly unknown[]).includes(made.detail.kind)
+      ? (made.detail.kind as TaskKind)
+      : 'change'
+    const recent = this.opts.recent
+    if (agentless(kind) || !recent || !made.task) return null
+    try {
+      const before = (await recent(['task_created', 'task_done'])).filter((e) => e.seq < made.seq)
+      const finished = [
+        ...new Set(before.filter((e) => e.type === 'task_done' && e.task).map((e) => e.task)),
+      ].slice(0, ESTIMATE_READS) as string[]
+      const usage = await Promise.all(finished.map((task) => this.opts.lines(['usage'], task)))
+      const costs = taskCostsFrom([...before, ...usage.flat()])
+      const project = made.task.slice(0, Math.max(0, made.task.indexOf('/')))
+      return estimateSays(estimateFrom(costs, { project, kind }))
+    } catch (cause) {
+      this.warn(`${made.task} was not estimated: ${words(cause)}`)
+      return null
+    }
   }
 
   private heardDoing(name: string, now: LaneDoing | null): void {
@@ -1860,6 +1896,9 @@ export class Surfaces {
 
 const DAY_MS = 86_400_000
 
+/** How many of the newest finished tasks an estimate asks the journal for the usage of. */
+const ESTIMATE_READS = 60
+
 /** The lines that say a task's agent is up in its box (`statusOf`). */
 const UP = ['box_started', 'box_reopened'] as const satisfies readonly TadeEvent['type'][]
 
@@ -1929,6 +1968,7 @@ function planOf(
     ...(intent
       ? [`> ${intent.length > 280 ? `${intent.slice(0, 279)}…` : intent.replace(/\n+/g, ' ')}`]
       : []),
+    ...(task.estimate ? [`Estimate: ${task.estimate}`] : []),
     `Status: ${STANDING[task.standing]}${task.step && task.standing === 'working' ? ` — ${task.step}` : ''}`,
     ...(task.review ? [`Pull request: ${task.review.url}`] : []),
   ].join('\n')
