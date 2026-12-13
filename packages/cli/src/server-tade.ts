@@ -623,6 +623,28 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         if (!facts || !row) return null
         return { state: row.state, reason: row.reason, finished: facts.finished.has(task) }
       },
+      // A question through the API or the MCP server: this Tade's own knowledge_ask,
+      // as its orchestrator calls it, answered for this user (design §6.1).
+      ...(extensions.specs('orchestrator').some((one) => one.name === 'knowledge_ask')
+        ? {
+            ask: async (question: {
+              question: string
+              repos: readonly string[]
+              project?: string
+            }) => {
+              const answered = await extensions.call(
+                'knowledge_ask',
+                {
+                  question: question.question,
+                  ...(question.repos.length > 0 ? { repos: [...question.repos] } : {}),
+                  ...(question.project ? { project: question.project } : {}),
+                },
+                { caller: { kind: 'orchestrator' } },
+              )
+              return { text: answered.text, data: answered.data }
+            },
+          }
+        : {}),
     })
     // Its Settings, for the desk's: the rows its own page draws and the one
     // write they go through (`config_changed` included), so a setting changed

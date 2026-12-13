@@ -18,6 +18,7 @@
     "@tade/integrations-slack": "workspace:*",
     "@tade/journal": "workspace:*",
     "@tade/journal-index-core": "workspace:*",
+    "@tade/knowledge": "workspace:*",
     "@tade/protocol": "workspace:*",
     "@tade/telemetry": "workspace:*",
     "@tade/web": "workspace:*",

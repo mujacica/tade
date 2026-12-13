@@ -351,3 +351,56 @@ describe('knowledge_evals', () => {
     ).rejects.toThrow('there is no eval run 7')
   })
 })
+
+describe('the mirrors watch', () => {
+  const look = (rang?: string[]) => ({
+    project: 'payments',
+    input: {},
+    since: null,
+    turnedOn: '2026-12-13T08:00:00.000Z',
+    ...(rang ? { rang } : {}),
+  })
+
+  it('is on by itself, rung by a push to the repository, and keeps the layer through what the server hands it', async () => {
+    const asked: unknown[] = []
+    const { host } = await parts(
+      {
+        keep: async (project, l) => {
+          asked.push({ project: project.name, pushed: l.pushed, sync: l.settings.sync_repo })
+          return {
+            found: [{ key: 'sync:x', title: 'An edit to notes/organisation.md was not taken in' }],
+          }
+        },
+      },
+      { knowledge: { sync_repo: 'acme/knowledge' } },
+    )
+    expect(host.watches().find((one) => one.id === 'knowledge.mirrors')).toMatchObject({
+      standing: true,
+      every: '10m',
+      doorbell: { source: 'github', events: ['push'] },
+    })
+    const rung = await host.look('knowledge.mirrors', look(['acme/payments']))
+    expect(rung.found.map((one) => one.key)).toEqual(['sync:x'])
+    await host.look('knowledge.mirrors', look())
+    expect(asked).toEqual([
+      { project: 'payments', pushed: true, sync: 'acme/knowledge' },
+      { project: 'payments', pushed: false, sync: 'acme/knowledge' },
+    ])
+  })
+
+  it('says nothing keeps the layer where the server hands it no way to, and throws what keeping could not do', async () => {
+    const { host } = await parts()
+    expect(await host.look('knowledge.mirrors', look())).toMatchObject({
+      found: [],
+      said: 'nothing keeps the knowledge layer here',
+    })
+    const failing = await parts({
+      keep: async () => {
+        throw new Error('the server has no room left for the mirror')
+      },
+    })
+    await expect(failing.host.look('knowledge.mirrors', look())).rejects.toThrow(
+      /no room left for the mirror/,
+    )
+  })
+})

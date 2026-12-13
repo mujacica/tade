@@ -1245,6 +1245,9 @@ importers:
       '@tade/journal-index-core':
         specifier: workspace:*
         version: link:../journal-index/core
+      '@tade/knowledge':
+        specifier: workspace:*
+        version: link:../knowledge
       '@tade/protocol':
         specifier: workspace:*
         version: link:../protocol

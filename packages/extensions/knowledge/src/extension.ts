@@ -85,6 +85,18 @@ export interface KnowledgeParts {
   answersFile(user: string): string
   /** A project's own folder in the server's home, where its eval set is. */
   projectDir(project: string): string
+  /**
+   * Keep the knowledge layer up with one project's repository (design §5.2,
+   * §8.3): fetch its mirror where a push rang or ten minutes passed, index its
+   * new commit, write its pages again where what they cite changed — and,
+   * where `sync_repo` names one, sync with that private repository (§6.5).
+   * Answers what a person should hear of, and why nothing was found where
+   * that is a standing fact. Absent where nothing keeps the layer here.
+   */
+  keep?(
+    project: { name: string; root: string },
+    look: { pushed: boolean; settings: Readonly<Record<string, unknown>>; now: number },
+  ): Promise<{ found: Finding[]; said?: string }>
 }
 
 const str = (description: string) => ({ type: 'string', description })
@@ -264,6 +276,16 @@ export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
         },
       },
       {
+        key: 'sync_repo',
+        kind: 'string',
+        means:
+          'A private GitHub repository (owner/name) the server keeps its pages, notes, personas and templates in, two ways: an edit there becomes a note, a retirement, a draft or a proposal. Off unless said; stopped, and said, if it is ever public.',
+        reach: {
+          reach: 'never',
+          because: 'where Tade sends your notes and pages is yours to choose',
+        },
+      },
+      {
         key: 'eval_routes',
         kind: 'list',
         means:
@@ -275,6 +297,36 @@ export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
       },
     ],
     watches: [
+      {
+        id: 'mirrors',
+        title: 'Repositories known, at each push',
+        means:
+          "fetches this project's repository into the server's mirror at every push to it and every ten minutes, indexes the new commit and writes its pages again where what they cite changed — and, where sync_repo names one, syncs notes, pages, personas and templates with it",
+        every: '10m',
+        // On by itself: it reads the project's own repository with the
+        // server's own credential, uses no model and tells nobody anything;
+        // syncing anywhere is the sync_repo setting, which is off unless said.
+        standing: true,
+        offers: 'ask',
+        network: true,
+        about: 'repository',
+        doorbell: { source: 'github', events: ['push'] },
+        most: 10,
+        check: async (ctx) => {
+          if (!parts.keep) return { found: [], said: 'nothing keeps the knowledge layer here' }
+          const rang = ctx.rang ?? []
+          const kept = await parts.keep(ctx.watching, {
+            pushed: rang.length > 0,
+            settings: ctx.settings,
+            now: ctx.now(),
+          })
+          return {
+            found: kept.found,
+            read: rang,
+            ...(kept.said !== undefined ? { said: kept.said } : {}),
+          }
+        },
+      },
       {
         id: 'evals',
         title: 'Answer evals, weekly',

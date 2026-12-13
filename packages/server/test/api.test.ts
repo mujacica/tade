@@ -264,7 +264,12 @@ it('is an MCP server whose tools are the API’s routes, for a session, from no 
     name: string
     inputSchema: { properties: { project?: { enum?: string[] } } }
   }> = listed.result.tools
-  expect(tools.map((one) => one.name)).toEqual(['task_create', 'task_status', 'task_say'])
+  expect(tools.map((one) => one.name)).toEqual([
+    'task_create',
+    'task_status',
+    'knowledge_ask',
+    'task_say',
+  ])
   expect(tools[0]?.inputSchema.properties.project?.enum).toEqual(['pay'])
 
   const made = await json(
@@ -357,4 +362,75 @@ it('on a team, reads each person their own tasks alone, and lets nobody who may 
   expect((await read('pay/beas', beaToken)).status).toBe(403)
   const fromOff = await post(tasks, beaToken, work, { 'idempotency-key': 'v-0000000002' })
   expect(fromOff.status).toBe(403)
+})
+
+it('answers knowledge_ask through the person’s own Tade, on the API and as an MCP tool, and refuses in words what it cannot', async () => {
+  const { server, url, token } = await open()
+  const ask = `${url}/api/v1/knowledge/ask`
+  const question = {
+    question: 'how does payments talk to ledger?',
+    repos: ['acme/payments', 'acme/ledger'],
+  }
+  // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field
+  const json = async (res: Response): Promise<any> => res.json()
+
+  // Nobody's Tade running: nothing to answer with.
+  const early = await post(ask, token, question)
+  expect(early.status).toBe(503)
+  expect(await json(early)).toEqual({ why: NOT_RUNNING })
+
+  // A Tade with no knowledge layer: said, not an empty answer.
+  const without = server.holdTasks('u_1', { projects: () => ['pay'], standing: () => null })
+  const off = await post(ask, token, question)
+  expect(off.status).toBe(503)
+  expect((await json(off)).why).toMatch(/no knowledge layer/)
+  without()
+
+  const asked: unknown[] = []
+  server.holdTasks('u_1', {
+    projects: () => ['pay'],
+    standing: () => null,
+    ask: async (q) => {
+      asked.push(q)
+      return {
+        text: 'payments POSTs /v2/entries (acme/payments@abc1234:src/ledger.ts#41)',
+        data: { id: 'a_1', kind: 'answered', usd: 0.005, whole: true },
+      }
+    },
+  })
+  expect((await post(ask, token, { question: '' })).status).toBe(400)
+  expect((await post(ask, token, { ...question, repos: ['../etc'] })).status).toBe(400)
+  const answered = await post(ask, token, { ...question, project: 'pay' })
+  expect(answered.status).toBe(200)
+  expect(await json(answered)).toEqual({
+    answer: 'payments POSTs /v2/entries (acme/payments@abc1234:src/ledger.ts#41)',
+    id: 'a_1',
+    kind: 'answered',
+    usd: 0.005,
+    whole: true,
+  })
+  expect(asked).toEqual([{ ...question, project: 'pay' }])
+
+  const viaMcp = await json(
+    await post(`${url}/mcp`, token, {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'knowledge_ask', arguments: { question: 'where are refunds settled?' } },
+    }),
+  )
+  expect(viaMcp.result).toMatchObject({ isError: false, structuredContent: { id: 'a_1' } })
+  expect(asked[1]).toEqual({ question: 'where are refunds settled?', repos: [] })
+
+  // Its Tade could not ask: the reason, as an error, never an empty answer.
+  server.holdTasks('u_1', {
+    projects: () => ['pay'],
+    standing: () => null,
+    ask: async () => {
+      throw new Error('no model is lent for drafts here')
+    },
+  })
+  const failed = await post(ask, token, question)
+  expect(failed.status).toBe(500)
+  expect((await json(failed)).why).toBe('no model is lent for drafts here')
 })

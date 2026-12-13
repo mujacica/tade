@@ -75,7 +75,7 @@ it('carries an MCP client’s lines to the server as this machine, and its answe
     expect(byId.get(1)).toMatchObject({ result: { serverInfo: { name: 'tade' } } })
     expect(
       (byId.get(2) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name),
-    ).toEqual(['task_create', 'task_status', 'task_say'])
+    ).toEqual(['task_create', 'task_status', 'knowledge_ask', 'task_say'])
     expect(byId.get(null)).toMatchObject({ error: { code: -32700 } })
     // The notification was taken and answered with nothing.
     expect(out).toHaveLength(3)
