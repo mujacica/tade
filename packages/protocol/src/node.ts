@@ -49,6 +49,11 @@ export const NODE_VERBS = [
   'forget-environment',
   'carry',
   'has',
+  'drain',
+  'ledger',
+  'bundle',
+  'seed',
+  'mirror',
 ] as const
 export type NodeVerb = (typeof NODE_VERBS)[number]
 
@@ -564,6 +569,96 @@ export type Carry = z.infer<typeof Carry>
 /** Which of these pieces the node keeps already, so only the others are carried. */
 export const Has = z.strictObject({ shas: z.array(Sha256).max(200) })
 
+// --- several nodes (design §11, phase 5) ---
+//
+// A node tells its master what it is and how full it is every 10 s
+// (`report`, a client frame, `NodeReport`); the master places boxes by it
+// (`@tade/core`'s `place`), and a node silent for a minute is lost. The master
+// asks a node to drain or not (`drain`), hands it what was spent on every
+// other node (`ledger`), and moves work to and from a node on another machine
+// as git bundles in pieces: a project's repository into the node's mirror
+// before a box there is checked out from it (`mirror`, then `seed`), and a
+// box's branch back out of its checkout after a turn (`bundle`).
+
+const Label = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,39}$/)
+
+/** What a node is and how full it is, told every 10 s. */
+export const NodeReport = z.strictObject({
+  provider: z.strictObject({
+    name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
+    boundary: z.enum(['none', 'namespaces', 'userspace-kernel', 'vm']),
+    billing: z.enum(['own-hardware', 'provisioned', 'active-cpu']),
+  }),
+  labels: z.array(Label).max(32),
+  /** The boxes it holds, each with its task and whether an agent works in it. */
+  boxes: z.array(z.strictObject({ box: BoxId, task: Task, working: z.boolean() })).max(256),
+  maxBoxes: z.int().min(0).max(256),
+  load: z.number().min(0).max(100_000),
+  cpus: z.int().min(1).max(4_096),
+  memoryFree: z.number().int().min(0),
+  diskFree: z.number().int().min(0),
+  environments: z.array(z.string().max(80)).max(200),
+  /** The repositories it holds a mirror of, as a start names them (`BoxStart.repo.from`). */
+  mirrors: z.array(z.string().max(4_096)).max(200),
+  /** A hash of its machine's id: whether a path of the master's is one it can read. Null where it cannot say. */
+  machine: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .nullable(),
+  version: z.string().max(40),
+  draining: z.boolean(),
+})
+export type NodeReport = z.infer<typeof NodeReport>
+
+/** Drained (no new box placed on it; its boxes work on) or taken back into use. Kept in its home across a restart. */
+export const Drain = z.strictObject({ draining: z.boolean() })
+
+const Spent = z.strictObject({ usd: z.number().min(0), unpriced: z.int().min(0) })
+
+/**
+ * What was spent on every node but this one (`@tade/egress`'s `Elsewhere`):
+ * today's by person, the month's in all, and which UTC day and month those
+ * are. Added to the node's own journal by its proxy's budget, so a person's
+ * day and the month hold across every node.
+ */
+export const Ledger = z.strictObject({
+  day: z.int().min(0),
+  month: z.int().min(0),
+  persons: z.record(z.string().regex(/^u_[a-z0-9]{1,32}$/), Spent),
+  org: Spent,
+})
+
+/**
+ * A box's branch, as a bundle of what the master lacks of it (`have`: the
+ * commits the master holds there), a piece at a time from `offset`. The node
+ * makes the bundle at offset 0 and keeps it until its last piece is asked.
+ */
+export const Bundle = z.strictObject({
+  box: BoxId,
+  branch: z.string().regex(/^tade\/[a-z0-9][a-z0-9._-]{0,99}$/),
+  have: z.array(z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/)).max(200),
+  offset: z.int().min(0),
+})
+
+/** The tips of the node's mirror of a repository, as a start names it: what a seed may stop at. */
+export const Mirror = z.strictObject({ from: z.string().min(2).max(4_096) })
+
+/**
+ * A piece of a bundle of a project's repository for the node's mirror of it
+ * (`from`, as a start names the repository): fetched into the mirror once its
+ * last piece is in and its sha256 holds.
+ */
+export const Seed = z.strictObject({
+  from: z.string().min(2).max(4_096),
+  sha: Sha256,
+  total: z
+    .int()
+    .min(1)
+    .max(2 * 1024 ** 3),
+  offset: z.int().min(0),
+  base64: z.string().min(1).max(CARRY_CHUNK),
+})
+
 /** Each verb's body, read by the node before it does anything. */
 export const NODE_BODIES = {
   start: BoxStart,
@@ -585,6 +680,11 @@ export const NODE_BODIES = {
   'forget-environment': ForgetEnvironment,
   carry: Carry,
   has: Has,
+  drain: Drain,
+  ledger: Ledger,
+  bundle: Bundle,
+  seed: Seed,
+  mirror: Mirror,
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 /** Each verb's answer, read by the server before it believes one. */
@@ -682,6 +782,19 @@ export const NODE_ANSWERS = {
   'forget-environment': z.strictObject({ environment: EnvironmentHash }),
   carry: z.strictObject({ sha: Sha256, have: z.int().min(0) }),
   has: z.strictObject({ has: z.array(Sha256) }),
+  drain: z.strictObject({ draining: z.boolean() }),
+  ledger: z.strictObject({}),
+  /** Nothing to carry (`size` 0) where the master has the branch's tip already. */
+  bundle: z.strictObject({
+    size: z.int().min(0),
+    sha: z.union([Sha256, z.literal('')]),
+    offset: z.int().min(0),
+    base64: z.string().max(CARRY_CHUNK),
+  }),
+  seed: z.strictObject({ have: z.int().min(0), done: z.boolean() }),
+  mirror: z.strictObject({
+    tips: z.array(z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/)).max(200),
+  }),
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 export type NodeAnswer<V extends NodeVerb> = z.infer<(typeof NODE_ANSWERS)[V]>

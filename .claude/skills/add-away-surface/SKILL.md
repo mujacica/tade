@@ -1102,6 +1102,21 @@ first.** What breaks quietly:
   where `packExtras` refuses, every skill and extension goes as a sha256 piece — `has`, then `carry`
   in base64 chunks of `CARRY_CHUNK` — and the launch names them (`BoxExtras.stored`); what is not a
   piece and still does not fit is refused in words. The node keeps a piece once.
+- **Several nodes: placed by a pure rule over what they reported** (`core/src/router.ts` `place`,
+  `server/src/fleet.ts`). A node reports every `REPORT_MS` (`report` frame, `NodeReport`); the
+  server keeps the last one and nothing else, and `box_started` says why it chose that node
+  (`placed`). **Lost is silence, never a dropped socket**: `LOST_MS` with no report →
+  `node_lost`, and its tasks start again on another node from the branch last brought back, told so
+  in their prompt (the session is not carried); its next report → `node_back`, and the moved box is
+  stopped there. **Drained** is a file on the node (`DRAIN_FILE`), so it outlives the restart an
+  upgrade is. **Hosted burst** is the owner's (`boxes.burst`, `never` for the orchestrator) and only
+  when no own node fits and its month has money left. **Budgets are the master's**: each report is
+  answered with `ledger`, what every *other* node spent (`egress/src/ledger.ts`), and the proxy adds
+  it (`budgetFor`'s `elsewhere`). **A box whose checkout is on another machine** (`machine-id.ts`)
+  is brought back as a `bundle` in pieces, sha256-checked, fast-forward only, and a repository that
+  is a path on the master is `seed`ed into the node's mirror, never fetched there. A node set up by
+  a script joins with a one-time token (`tade server node-token`, `POST /v1/devices/join`, held in
+  memory). A box pushes only `refs/heads/tade/<name>` and under it — its own branch (`egress/src/git.ts`).
 - **A project's environment is a blueprint a person applied** (`core/src/blueprint.ts`, the store
   `blueprint-store.ts`, the server's `Environments`, `server/src/environments.ts`). An agent or the
   orchestrator only *proposes* (`environment_propose`, `cli/src/server-environment.ts`; a

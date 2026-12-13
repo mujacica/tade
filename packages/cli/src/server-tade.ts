@@ -184,11 +184,21 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
   // to — its agent working on after the server restarted — as well.
   // Its projects as the config said when it was last read: at the start, and again at every box start.
   let projectsNow = config.projects
+  // Whether a hosted node may take a box, and its month's budget: the owner's, as last read.
+  let burstNow = config.boxes.burst
   const allowNow = async (): Promise<readonly string[]> => {
     const now = await loadConfig(configPath)
-    if (now.ok) projectsNow = now.config.projects
+    if (now.ok) {
+      projectsNow = now.config.projects
+      burstNow = now.config.boxes.burst
+    }
     return (now.ok ? now.config : config).boxes.allow
   }
+  // The owner's config says whether boxes may burst to a hosted node; read at each placing.
+  const stopBurst =
+    user === server.owner
+      ? server.nodes.burstFrom(() => ({ allowed: burstNow.allowed, monthUsd: burstNow.month_usd }))
+      : () => {}
   const client = await Workbench.open({
     home,
     held: {
@@ -280,6 +290,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
           })
         },
         workdirOf: (task) => server.nodes.workdirOf(task),
+        // From a node on another machine, whose checkout is not on this disk: over the link.
+        carryBack: (task, branch, have, file) => server.nodes.carryBack(task, branch, have, file),
         // A project's own checks, run in the box its agent works in (`tade/1`'s `run`),
         // and stopped there when the run is (`run-stop`).
         run: (task, line) =>
@@ -370,6 +382,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       return existsSync(taskDir(home, task))
     }, person)
     closings.unshift({ name: 'its claim on boxes', close: async () => unclaimed() })
+    closings.unshift({ name: 'its word on bursting', close: async () => stopBurst() })
     // What the orchestrator answers, and what Tade itself notices or could
     // not do, said back into the conversation the person spoke in — each as
     // whose it is, as local Tade's line draws them: the orchestrator's reply is

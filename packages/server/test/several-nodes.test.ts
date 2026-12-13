@@ -1,0 +1,243 @@
+import type { TadeEvent } from '@tade/core'
+import type { NodeReport } from '@tade/protocol/node'
+import type { NodeSession } from '@tade/protocol/serve'
+import { describe, expect, it } from 'vitest'
+import { agentLane, boxFor, Nodes } from '../src/nodes.ts'
+
+// Phase 5 (design §11): a server with more than one node places each box by
+// the router over what its nodes last reported, takes a node silent for a
+// minute as lost and starts its tasks again on another, puts right what a
+// lost node still holds when it comes back, drains a node, bursts to a hosted
+// one only when the owner allows it, and hands each node what the others spent.
+
+const MINUTE = 60_000
+
+interface Fake {
+  name: string
+  asked: { verb: string; body: Record<string, unknown> }[]
+  boxes: Map<string, string>
+  session: NodeSession
+  link(): void
+  report(over?: Partial<NodeReport>): Promise<void>
+}
+
+function world() {
+  let now = Date.parse('2026-12-13T12:00:00Z')
+  const lines: { type: string; task?: string | null; detail?: Record<string, unknown> }[] = []
+  let usage: TadeEvent[] = []
+  const nodes = new Nodes({
+    append: async (input) => lines.push(input),
+    clock: () => now,
+    machine: null,
+    usage: async (after) => usage.filter((event) => event.seq > after),
+  })
+  const fake = (name: string, base: Partial<NodeReport> = {}): Fake => {
+    const asked: Fake['asked'] = []
+    const boxes = new Map<string, string>()
+    const session: NodeSession = {
+      device: `d_${name}`,
+      ask: (async (verb: string, body: Record<string, unknown>) => {
+        asked.push({ verb, body })
+        if (verb === 'boxes')
+          return {
+            boxes: [...boxes].map(([box, task]) => ({
+              box,
+              task,
+              state: 'running',
+              lanes: [{ lane: agentLane(task), alive: true }],
+            })),
+          }
+        if (verb === 'start') {
+          boxes.set(body.box as string, body.task as string)
+          return { box: body.box, provider: 'gvisor', boundary: 'userspace-kernel' }
+        }
+        if (verb === 'stop') {
+          boxes.delete(body.box as string)
+          return { box: body.box }
+        }
+        if (verb === 'launch') return { lane: body.lane }
+        if (verb === 'drain') return { draining: body.draining }
+        return {}
+      }) as NodeSession['ask'],
+      attach: async () => 'not here',
+    }
+    const one: Fake = {
+      name,
+      asked,
+      boxes,
+      session,
+      link: () => {
+        nodes.join({} as never, session)
+      },
+      report: (over = {}) =>
+        nodes.reported(session.device, name, {
+          provider: { name: 'gvisor', boundary: 'userspace-kernel', billing: 'own-hardware' },
+          labels: [],
+          boxes: [...boxes].map(([box, task]) => ({ box, task, working: true })),
+          maxBoxes: 4,
+          load: 0,
+          cpus: 8,
+          memoryFree: 16 * 1024 ** 3,
+          diskFree: 100 * 1024 ** 3,
+          environments: [],
+          mirrors: [],
+          machine: null,
+          version: '0.5.0',
+          draining: false,
+          ...base,
+          ...over,
+        }),
+    }
+    return one
+  }
+  return {
+    nodes,
+    lines,
+    fake,
+    tick: (ms: number) => {
+      now += ms
+    },
+    spend: (events: TadeEvent[]) => {
+      usage = [...usage, ...events]
+    },
+  }
+}
+
+const start = (task: string, prompt = 'fix it') => ({
+  task,
+  person: null,
+  harness: 'pi',
+  route: 'anthropic' as const,
+  prompt,
+})
+
+describe('a server with several nodes', () => {
+  it('places a box on the least busy node that fits, and says why', async () => {
+    const w = world()
+    const a = w.fake('a', { load: 7 })
+    const b = w.fake('b')
+    a.link()
+    b.link()
+    await a.report()
+    await b.report()
+    const where = await w.nodes.start(start('shop/one'))
+    expect(where.node).toBe('d_b')
+    const started = w.lines.find((line) => line.type === 'box_started')
+    expect(started?.detail).toMatchObject({ node: 'd_b', placed: 'b is the least busy that fits' })
+  })
+
+  it('places nothing on a drained node, and says so where nothing fits', async () => {
+    const w = world()
+    const a = w.fake('a')
+    a.link()
+    await a.report()
+    await w.nodes.drain('a', true)
+    expect(a.asked.map((one) => one.verb)).toContain('drain')
+    expect(w.lines.map((line) => line.type)).toContain('node_drained')
+    expect(w.nodes.nowhere()).toMatch(
+      /waiting for room on a node — no node can take it: a is draining/,
+    )
+    await expect(w.nodes.start(start('shop/two'))).rejects.toThrow('a is draining')
+    await w.nodes.drain('a', false)
+    expect(w.nodes.nowhere()).toBeNull()
+  })
+
+  it('takes a node silent for a minute as lost, starts its task on another, and stops it there when it comes back', async () => {
+    const w = world()
+    const a = w.fake('a')
+    const b = w.fake('b', { load: 7 })
+    a.link()
+    b.link()
+    await a.report()
+    await b.report()
+    expect((await w.nodes.start(start('shop/fix', 'make the refund test pass'))).node).toBe('d_a')
+    await a.report()
+    // a goes quiet; b keeps reporting.
+    w.tick(30_000)
+    await b.report()
+    expect(await w.nodes.sweepLost()).toEqual([])
+    w.tick(31_000)
+    await b.report()
+    expect(await w.nodes.sweepLost()).toEqual(['shop/fix'])
+
+    const lost = w.lines.find((line) => line.type === 'node_lost')
+    expect(lost?.detail).toMatchObject({ node: 'a', tasks: ['shop/fix'] })
+    const moved = w.lines.filter((line) => line.type === 'box_started').at(-1)
+    expect(moved?.detail).toMatchObject({ node: 'd_b', movedFrom: 'a' })
+    const launched = b.asked.find((one) => one.verb === 'launch')
+    expect(launched?.body.prompt).toMatch(/^The node your box was on, a, went silent/)
+    expect(launched?.body.prompt).toContain('make the refund test pass')
+    // Lost once: a second look finds nothing new.
+    expect(await w.nodes.sweepLost()).toEqual([])
+
+    // a comes back, still holding the box: stopped there, so the task has one agent.
+    await a.report()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(w.lines.map((line) => line.type)).toContain('node_back')
+    expect(a.asked).toContainEqual({ verb: 'stop', body: { box: boxFor('shop/fix') } })
+    expect(a.boxes.size).toBe(0)
+    expect(b.boxes.has(boxFor('shop/fix'))).toBe(true)
+  })
+
+  it('says, rather than guesses, where a lost node held a task this server did not start', async () => {
+    const w = world()
+    const a = w.fake('a')
+    const b = w.fake('b')
+    a.link()
+    b.link()
+    a.boxes.set(boxFor('shop/old'), 'shop/old')
+    await a.report()
+    w.tick(MINUTE)
+    await b.report()
+    expect(await w.nodes.sweepLost()).toEqual([])
+    const warned = w.lines.find((line) => line.type === 'warning')
+    expect(String(warned?.detail?.message)).toMatch(/shop\/old's box was on a, which is lost/)
+  })
+
+  it('bursts to a hosted node only when the owner allows it and its month has money left', async () => {
+    const w = world()
+    const home = w.fake('home', { maxBoxes: 1 })
+    const cloud = w.fake('cloud', {
+      provider: { name: 'hosted', boundary: 'vm', billing: 'active-cpu' },
+    })
+    home.link()
+    cloud.link()
+    await home.report()
+    await cloud.report()
+    await w.nodes.start(start('shop/a'))
+    await home.report()
+    await expect(w.nodes.start(start('shop/b'))).rejects.toThrow(/nodes.burst.allowed/)
+    w.nodes.burstFrom(() => ({ allowed: true, monthUsd: 20 }))
+    expect((await w.nodes.start(start('shop/b'))).node).toBe('d_cloud')
+  })
+
+  it('hands each node what every other node spent, so a person’s day holds across them', async () => {
+    const w = world()
+    const a = w.fake('a')
+    const b = w.fake('b')
+    a.link()
+    b.link()
+    const at = '2026-12-13T11:00:00Z'
+    const line = (seq: number, node: string, usd: number) =>
+      ({
+        seq,
+        ts: at,
+        type: 'usage',
+        urgency: 'routine',
+        task: 'shop/x',
+        lane: null,
+        run: null,
+        actor: 'agent:shop/x',
+        for: 'u_bea',
+        detail: { node, model: 'unpriced/model', input: 1, output: 1, providerUsd: usd },
+      }) as unknown as TadeEvent
+    w.spend([line(1, 'a', 35), line(2, 'b', 3)])
+    await b.report()
+    const ledger = b.asked.find((one) => one.verb === 'ledger')
+    expect(ledger?.body).toMatchObject({ persons: { u_bea: { usd: 35 } }, org: { usd: 35 } })
+    await a.report()
+    expect(a.asked.find((one) => one.verb === 'ledger')?.body).toMatchObject({
+      persons: { u_bea: { usd: 3 } },
+    })
+  })
+})

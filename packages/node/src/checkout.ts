@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { runProgram } from '@tade/core'
 
@@ -237,7 +237,80 @@ export class Mirrors {
     return now
   }
 
+  /** Where each repository a mirror is of is written beside it: what `held` lists. */
+  private static fromFile(dir: string): string {
+    return `${dir}.from`
+  }
+
+  /** Beside a mirror its master seeded over `tade/1`: never fetched here (`freshened`). */
+  private static seededFile(dir: string): string {
+    return `${dir}.seeded`
+  }
+
+  /** The repositories this node holds a mirror of, as a start names them. */
+  async held(): Promise<string[]> {
+    const root = join(this.home, 'm')
+    const absent = (err: NodeJS.ErrnoException) => {
+      // No mirror made yet, or one put away while this looked: nothing held. Anything else is thrown.
+      if (err.code === 'ENOENT') return null
+      throw err
+    }
+    const names = (await readdir(root).catch(absent)) ?? []
+    const out: string[] = []
+    for (const name of names) {
+      if (!name.endsWith('.git.from')) continue
+      const from = await readFile(join(root, name), 'utf8').catch(absent)
+      if (from && existsSync(join(root, name.slice(0, -'.from'.length)))) out.push(from)
+    }
+    return out
+  }
+
+  /**
+   * A bundle of `from` fetched into its mirror — made from it where there is
+   * none — by a master whose repository is a path this machine cannot read
+   * (`tade/1`'s `seed`). A mirror seeded so is fetched from nothing after:
+   * its master seeds it again before each start.
+   */
+  seeded(from: string, bundle: string): Promise<string> {
+    const dir = mirrorFolder(this.home, from)
+    const was = this.busy.get(dir) ?? Promise.resolve(dir)
+    const now = was
+      .catch(() => dir)
+      .then(async () => {
+        if (!existsSync(dir)) {
+          await mkdir(dirname(dir), { recursive: true, mode: 0o700 })
+          await git(['init', '--quiet', '--bare', dir], { ms: GIT_MS })
+        }
+        await git(['bundle', 'verify', '--quiet', bundle], { cwd: dir, ms: GIT_MS })
+        await git(['fetch', '--quiet', '--no-tags', bundle, '+refs/heads/*:refs/heads/*'], {
+          cwd: dir,
+          ms: CLONE_MS,
+        })
+        // Its `origin` is where a start names it from, as a mirror cloned there has.
+        await git(['config', 'remote.origin.url', from], { cwd: dir, ms: GIT_MS })
+        await writeFile(Mirrors.fromFile(dir), from, { mode: 0o600 })
+        await writeFile(Mirrors.seededFile(dir), '', { mode: 0o600 })
+        return dir
+      })
+      .finally(() => {
+        if (this.busy.get(dir) === now) this.busy.delete(dir)
+      })
+    this.busy.set(dir, now)
+    return now
+  }
+
   private async freshen(dir: string, from: string): Promise<string> {
+    const made = await this.freshened(dir, from)
+    await writeFile(Mirrors.fromFile(dir), from, { mode: 0o600 })
+    return made
+  }
+
+  private async freshened(dir: string, from: string): Promise<string> {
+    // A mirror its master seeded is of a path only the master can read: it is
+    // seeded again before each start, and fetching it here could only fail.
+    // Marked when seeded, never guessed from the path, because a repository on
+    // this machine that went missing must still be said (`could not be fetched`).
+    if (existsSync(Mirrors.seededFile(dir)) && existsSync(dir)) return dir
     if (!existsSync(dir)) {
       await mkdir(dirname(dir), { recursive: true, mode: 0o700 })
       // Made beside it and renamed, so a clone cut off is never taken for a mirror.

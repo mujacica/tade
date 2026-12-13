@@ -146,6 +146,9 @@ export interface ServerOptions {
   report?: Reporter
 }
 
+/** How often the nodes are looked over for one silent past `LOST_MS`. */
+const LOOK_LOST_MS = 10_000
+
 const words = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
 
 /**
@@ -289,7 +292,12 @@ export class Server {
     this.lock = parts.lock
     this.trouble = parts.trouble
     this.report = parts.report
-    this.nodes = new Nodes({ append: (input) => this.append(input), report: parts.report })
+    this.nodes = new Nodes({
+      append: (input) => this.append(input),
+      report: parts.report,
+      // What the nodes spent, heard as this journal's own lines: each node is handed the others'.
+      usage: (after) => this.journal.read({ types: ['usage'], since: after }),
+    })
     this.lending = new Lending({ node: () => this.localNodeAsk() })
     this.environments = new Environments({
       home: parts.home,
@@ -486,6 +494,17 @@ export class Server {
           take: async (given) => ({ taken: await server.take(given) }),
           link: async (ask) => server.linkIdentity(ask.user ?? server.owner, ask.identity),
           queue: (ask) => server.changeQueued(server.owner, ask),
+          joinToken: async () => {
+            const link = server.link
+            if (link === null)
+              throw new Error('this server takes no devices (--no-listen), so no node can join it')
+            return link.mintJoinToken()
+          },
+          nodes: async () => ({ nodes: server.nodes.nodes() }),
+          drain: async (node, draining) => {
+            await server.nodes.drain(node, draining)
+            return { node, draining }
+          },
           ownerLink: async () => {
             if (server.desk === null)
               throw new Error(
@@ -1151,9 +1170,19 @@ export class Server {
     }
     this.sweeping = setInterval(run, 60 * 60_000)
     this.sweeping.unref()
+    // A node silent past a minute is lost, and its tasks start again elsewhere (design §11).
+    this.lostLook = setInterval(() => {
+      void this.nodes
+        .sweepLost()
+        .catch((cause: unknown) =>
+          this.trouble(`the nodes could not be looked over for one lost: ${words(cause)}`),
+        )
+    }, LOOK_LOST_MS)
+    this.lostLook.unref()
   }
 
   private sweeping: NodeJS.Timeout | null = null
+  private lostLook: NodeJS.Timeout | null = null
 
   /**
    * The environments looked at hourly (`Environments.look`): proposals written
@@ -1193,6 +1222,7 @@ export class Server {
       if (this.environmentsFirst) clearTimeout(this.environmentsFirst)
       if (this.compactionFirst) clearTimeout(this.compactionFirst)
       if (this.sweeping) clearInterval(this.sweeping)
+      if (this.lostLook) clearInterval(this.lostLook)
       await this.link?.close()
       const listener = this.listener
       if (listener) await new Promise<void>((resolve) => listener.close(() => resolve()))

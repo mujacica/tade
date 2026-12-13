@@ -1184,6 +1184,9 @@ importers:
       '@tade/core':
         specifier: workspace:*
         version: link:../core
+      '@tade/egress':
+        specifier: workspace:*
+        version: link:../egress
       '@tade/forges-core':
         specifier: workspace:*
         version: link:../forges/core

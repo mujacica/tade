@@ -6,6 +6,14 @@ import { join } from 'node:path'
 import type { EventInput, InLanePicks, LaneId, TadeEvent } from '@tade/core'
 import { CHAIN_START, type Epoch, isEpoch } from '@tade/core/feeds'
 import { FIRST_CONVERSATION } from '@tade/core/fresh'
+import {
+  Assembly,
+  alsoFailed,
+  BUNDLE_MOST,
+  makeBundle,
+  pieceOf,
+  tipsOf,
+} from '@tade/core/git-bundle'
 import { SandboxDriver } from '@tade/drivers-sandbox'
 import {
   allowFor,
@@ -13,6 +21,7 @@ import {
   type BudgetLimits,
   boxEnv,
   EgressProxy,
+  type Elsewhere,
   proxyEnv,
   RELAY_PORT,
   ROUTES,
@@ -37,6 +46,7 @@ import {
   type LaneDoing,
   type Lend,
   type NodeAnswer,
+  type NodeReport,
   ToolCall,
 } from '@tade/protocol/node'
 import {
@@ -54,6 +64,7 @@ import {
   checkoutFolder,
   copyCheckout,
   Mirrors,
+  mirrorFolder,
   uncommittedIn,
 } from './checkout.ts'
 import { boxCode } from './code.ts'
@@ -64,6 +75,7 @@ import { type AskedRoute, workingRoute } from './link.ts'
 import { ranOutput } from './output.ts'
 import { Pieces } from './pieces.ts'
 import { canRunAgents, openProvider } from './providers.ts'
+import { drainingIn, MAX_BOXES, REPORT_MS, reportOf, setDraining } from './report.ts'
 
 export { ranOutput } from './output.ts'
 
@@ -188,6 +200,14 @@ export interface NodeOptions {
   signInTakenMs?: number
   /** How long a sign-in's program has to give what it signed in to; `SIGN_IN_TOKEN_MS` unless said. */
   signInTokenMs?: number
+  /** What it is labelled, for work that wants a label (`Want.labels`, design §11): none unless said. */
+  labels?: readonly string[]
+  /** The most boxes it holds at once (`MAX_BOXES` unless said): the router's room. */
+  maxBoxes?: number
+  /** The Tade it runs, as its reports say: what an upgrade is read from. */
+  version?: string
+  /** How often it reports to its master (`REPORT_MS` unless a test says). */
+  reportMs?: number
   /** For tests of the egress proxy: how a tunnel's name resolves and what counts as public. */
   tunnels?: Pick<ConstructorParameters<typeof EgressProxy>[0], 'lookup' | 'reachable' | 'connect'>
 }
@@ -461,6 +481,16 @@ export class NodeAgent {
   private cursor = { after: 0, h: CHAIN_START }
   /** What this node may say to its server unasked, while it is linked (`linked`). */
   private uplink: NodeUplink | null = null
+  /** The report to its master, every `REPORT_MS` while linked. */
+  private reporting: ReturnType<typeof setInterval> | null = null
+  /** Whether it takes new boxes: read from its home when it opens, kept there when it changes (`drain`). */
+  private drained = false
+  /** What every other node spent, as its master last said (`ledger`): added to its proxy's budget. */
+  private spentElsewhere: Elsewhere | null = null
+  /** Each box's branch being carried back to its master as a bundle (`bundle`), by box. */
+  private readonly bundles = new Map<string, { file: string; size: number; sha: string }>()
+  /** A repository's bundle being put together for its mirror (`seed`), by where a start names it from. */
+  private readonly seeding = new Map<string, Assembly>()
   /** Lanes whose agent changed, to be told the server together a moment later (`changed`). */
   private readonly changing = new Set<string>()
   private telling: ReturnType<typeof setTimeout> | null = null
@@ -502,6 +532,7 @@ export class NodeAgent {
       record: (line) => this.write(line),
       events: () => this.journal.read({ types: ['usage'] }),
       limits: opts.limits,
+      elsewhere: () => this.spentElsewhere,
       ...(opts.report ? { report: opts.report } : {}),
       ...opts.tunnels,
     })
@@ -553,6 +584,7 @@ export class NodeAgent {
         ? openProvider(opts.provider, { root, startMs: opts.boxStartMs })
         : opts.provider(root)
     const node = new NodeAgent(opts, { provider, journal, index, epoch: file.epoch })
+    node.drained = await drainingIn(opts.home)
     await node.findAgain()
     node.lookForIdle()
     // Pieces nobody asked for in a month go; one that cannot is said, and starts nothing less.
@@ -1798,6 +1830,11 @@ export class NodeAgent {
   linked(up: NodeUplink): void {
     this.uplink = up
     for (const name of this.lanes.keys()) this.tell(name)
+    // What it is and how full, now and every while: what places boxes on it, and says it is alive.
+    void this.sendReport()
+    if (this.reporting) clearInterval(this.reporting)
+    this.reporting = setInterval(() => void this.sendReport(), this.opts.reportMs ?? REPORT_MS)
+    this.reporting.unref?.()
   }
 
   /** A lane's agent as its supervision has it now; null where nothing runs on it. */
@@ -2518,9 +2555,154 @@ export class NodeAgent {
    * closed. A lane is held by the tmux in its box (§6.2), so its agent goes
    * on working, and the node opened again finds it (`findAgain`).
    */
+  // --- several nodes (design §11) ---
+
+  /** What this node is and how full it is now (`NodeReport`), as its master is told it. */
+  async report(): Promise<NodeReport> {
+    const held = this.held()
+    return reportOf(this.opts.home, {
+      provider: {
+        name: this.provider.name,
+        boundary: this.provider.capabilities.boundary,
+        billing: this.provider.capabilities.billing,
+      },
+      labels: this.opts.labels ?? [],
+      maxBoxes: this.opts.maxBoxes ?? MAX_BOXES,
+      boxes: held.map((box) => ({
+        box: box.box,
+        task: box.task,
+        working: box.lanes.some((lane) => lane.alive),
+      })),
+      environments: (await this.environments.held()).map((one) => one.environment),
+      mirrors: await this.mirrors.held(),
+      version: this.opts.version ?? '0.0.0',
+      draining: this.drained,
+    })
+  }
+
+  /** The report sent, where linked; one that cannot be made is said, and the next is tried all the same. */
+  private async sendReport(): Promise<void> {
+    const up = this.uplink
+    if (!up) return
+    try {
+      up.report(await this.report())
+    } catch (cause) {
+      this.say(`what this node is could not be told its server: ${(cause as Error).message}`)
+    }
+  }
+
+  /** Whether this node takes new boxes. */
+  get draining(): boolean {
+    return this.drained
+  }
+
+  /**
+   * Drained — no new box is placed on it, and the boxes it holds work on — or
+   * taken back into use. Kept in its home (`DRAIN_FILE`), so a node drained
+   * for an upgrade and started again stays drained until somebody undrains it,
+   * and told its master at once.
+   */
+  async drain(draining: boolean): Promise<void> {
+    await setDraining(this.opts.home, draining)
+    this.drained = draining
+    void this.sendReport()
+  }
+
+  /** What every other node spent, as its master says it now: added to this node's budget. */
+  ledger(elsewhere: Elsewhere): void {
+    this.spentElsewhere = elsewhere
+  }
+
+  /**
+   * A piece of a box's branch as a bundle of what its master lacks of it
+   * (`have`), from `offset`: made at offset 0, kept until its last piece is
+   * asked, and gone then. Nothing to carry is a size of 0.
+   */
+  async bundle(ask: { box: string; branch: string; have: string[]; offset: number }): Promise<{
+    size: number
+    sha: string
+    offset: number
+    base64: string
+  }> {
+    const workdir = this.workdirOf(ask.box)
+    if (!workdir) throw new Error(`${ask.box} has no checkout on this node to carry a branch from`)
+    let made = this.bundles.get(ask.box)
+    if (ask.offset === 0 || !made) {
+      if (made) await rm(made.file, { force: true })
+      this.bundles.delete(ask.box)
+      const file = join(this.opts.home, 'e', `${ask.box}.bundle`)
+      const bundled = await makeBundle(workdir, [`refs/heads/${ask.branch}`], ask.have, file)
+      if (!bundled.file) return { size: 0, sha: '', offset: 0, base64: '' }
+      made = { file: bundled.file, size: bundled.size, sha: bundled.sha256 }
+      this.bundles.set(ask.box, made)
+    }
+    if (ask.offset >= made.size)
+      throw new Error(`${ask.box}'s bundle is ${made.size} bytes, not ${ask.offset}`)
+    const base64 = await pieceOf(made.file, ask.offset)
+    const last = ask.offset + Buffer.byteLength(base64, 'base64') >= made.size
+    if (last) {
+      this.bundles.delete(ask.box)
+      await rm(made.file, { force: true })
+    }
+    return { size: made.size, sha: made.sha, offset: ask.offset, base64 }
+  }
+
+  /** The tips of this node's mirror of a repository, as a start names it; none where it holds none. */
+  async mirror(from: string): Promise<string[]> {
+    const dir = mirrorFolder(this.opts.home, from)
+    if (!existsSync(dir)) return []
+    return tipsOf(dir, 'refs/heads/')
+  }
+
+  /**
+   * A piece of a bundle of a repository for this node's mirror of it, which
+   * is fetched into the mirror once its last piece is in and its hash holds:
+   * how a node on another machine is handed a repository whose path is only
+   * on its master's (`Mirrors.seeded`).
+   */
+  async seed(ask: {
+    from: string
+    sha: string
+    total: number
+    offset: number
+    base64: string
+  }): Promise<{
+    have: number
+    done: boolean
+  }> {
+    if (ask.total > BUNDLE_MOST) throw new Error('that repository is too large to carry')
+    let assembly = this.seeding.get(ask.from)
+    if (ask.offset === 0 || !assembly || assembly.sha256 !== ask.sha) {
+      await assembly?.abandon()
+      const name = createHash('sha256').update(ask.from).digest('hex').slice(0, 16)
+      assembly = new Assembly(join(this.opts.home, 'e', `seed-${name}.bundle`), ask.total, ask.sha)
+      this.seeding.set(ask.from, assembly)
+    }
+    try {
+      await assembly.add(ask.offset, ask.base64)
+      if (assembly.received < ask.total) return { have: assembly.received, done: false }
+      const file = await assembly.done()
+      this.seeding.delete(ask.from)
+      try {
+        await this.mirrors.seeded(ask.from, file)
+      } finally {
+        await rm(file, { force: true })
+      }
+      return { have: ask.total, done: true }
+    } catch (cause) {
+      this.seeding.delete(ask.from)
+      await assembly.abandon().catch((also: unknown) => {
+        throw alsoFailed(cause, also)
+      })
+      throw cause
+    }
+  }
+
   async close(): Promise<void> {
     // Nothing more said to its server: what it would tell is told again by the node started next.
     this.uplink = null
+    if (this.reporting) clearInterval(this.reporting)
+    this.reporting = null
     if (this.idleLook) clearInterval(this.idleLook)
     this.idleLook = null
     if (this.telling) clearTimeout(this.telling)

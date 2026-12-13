@@ -1,5 +1,7 @@
+import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { chmod, lstat, mkdir, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readRunsWithoutTails, type Shell } from '@tade/checks-core'
 import {
@@ -69,6 +71,7 @@ import {
   type Unsubscribe,
   workspaceFor,
 } from '@tade/core'
+import { tipsOf } from '@tade/core/git-bundle'
 import type {
   LaneScreen,
   Piece,
@@ -2190,9 +2193,41 @@ export class Workbench {
       if (cause.code === 'ENOENT' || cause.code === 'ENOTDIR') return null
       throw cause
     })
-    if (!found)
-      return left('its box’s checkout is not on this machine, so it cannot be fetched from here')
-    if (!found.isDirectory()) return left(`${from} is not a repository's own folder`)
+    let carried: string | null = null
+    if (!found) {
+      // On another machine: carried over the link as a bundle of what this repository lacks.
+      if (!this.boxed.carryBack)
+        return left('its box’s checkout is not on this machine, so it cannot be fetched from here')
+      const file = join(tmpdir(), `tade-back-${randomBytes(8).toString('hex')}.bundle`)
+      try {
+        carried = await this.boxed.carryBack(task, branch, await tipsOf(repo, 'refs/heads/'), file)
+      } catch (cause) {
+        await rm(file, { force: true })
+        return left(
+          `it could not be carried from its node: ${cause instanceof Error ? cause.message : String(cause)}`,
+        )
+      }
+      if (!carried) return null
+    } else if (!found.isDirectory()) return left(`${from} is not a repository's own folder`)
+    try {
+      return await this.fetchInto(repo, branch, carried ?? from, left)
+    } finally {
+      if (carried) await rm(carried, { force: true })
+    }
+  }
+
+  /**
+   * `fetchFromBox`'s fetch of the task's branch from `from` — the box's own
+   * `.git`, or a bundle carried from a node on another machine — into the
+   * task's worktree where the branch is checked out there, or the repository's
+   * branch, only ever as a fast-forward.
+   */
+  private async fetchInto(
+    repo: string,
+    branch: string,
+    from: string,
+    left: (why: string) => string,
+  ): Promise<string | null> {
     const fetch = ['fetch', '--quiet', '--no-tags', '--no-recurse-submodules']
     const said = (ran: { stderr: string }) => ran.stderr.trim().split('\n').slice(-2).join(' ')
     const at = await checkedOutAt(repo, branch)

@@ -144,6 +144,18 @@ export interface BoxedAgents {
    */
   workdirOf?(task: string): Promise<string | null>
   /**
+   * A task's branch carried out of its box as a git bundle of the commits
+   * `have` lacks, into `file`, where its box's checkout is on another machine
+   * than this one (`Nodes.carryBack`, over `tade/1`): its path, or null where
+   * there is nothing new. Throws, in words, where it cannot be carried.
+   */
+  carryBack?(
+    task: string,
+    branch: string,
+    have: readonly string[],
+    file: string,
+  ): Promise<string | null>
+  /**
    * A line run to its end in a task's box, in its checkout, by whatever holds
    * the box — inside it, as its user — and how it ended: how a project's own
    * checks are run for an agent in a box, rather than its code run here.

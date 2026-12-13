@@ -158,6 +158,13 @@ export function summariseWork(
         break
       case 'box_paused':
       case 'box_resumed':
+      case 'node_back':
+      case 'node_drained':
+        break
+      case 'node_lost':
+        summary.notable.push(
+          `Its node, ${String(event.detail.node ?? 'unnamed')}, went quiet and was taken as lost.`,
+        )
         break
       case 'environment_built':
         summary.notable.push(

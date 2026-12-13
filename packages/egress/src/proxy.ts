@@ -14,7 +14,14 @@ import { type CacheCall, cacheCallOf, cacheMissOf } from '@tade/core/cache'
 import { callsSoFar, GIVE_UP, type GiveUpCaps, giveUpOf, giveUpSays } from '@tade/core/give-up'
 import { modelDetail } from '@tade/core/spend'
 import { type Carried, carriedOf, noReporter, type Reporter, type Work } from '@tade/telemetry'
-import { type BudgetLimits, budgetFor, DEFAULT_LIMITS, refusalBody, refusedLine } from './budget.ts'
+import {
+  type BudgetLimits,
+  budgetFor,
+  DEFAULT_LIMITS,
+  type Elsewhere,
+  refusalBody,
+  refusedLine,
+} from './budget.ts'
 import {
   noKey,
   noSubscription,
@@ -97,6 +104,12 @@ export interface ProxyOptions {
   /** Every `usage` row there is, which the budget folds: the node's journal, read when a call is asked for. */
   events: () => readonly TadeEvent[] | Promise<readonly TadeEvent[]>
   limits?: BudgetLimits
+  /**
+   * What every other node spent, as the master last said (`Elsewhere`): added
+   * to a person's day and the month. None where this node is the only one,
+   * or its master has said nothing yet.
+   */
+  elsewhere?: () => Elsewhere | null
   /** Where a task is stopped for going on too long (design §12.6): `GIVE_UP` unless said. */
   giveUp?: GiveUpCaps
   now?: () => number
@@ -411,6 +424,7 @@ export class EgressProxy {
       box.taskUsd === undefined
         ? (this.opts.limits ?? DEFAULT_LIMITS)
         : { ...(this.opts.limits ?? DEFAULT_LIMITS), taskUsd: box.taskUsd },
+      this.opts.elsewhere?.() ?? null,
     )
     if (!budget.ok) {
       this.boundedRecord(box, `budget ${budget.level}`, refusedLine(box.task, box.person, budget))

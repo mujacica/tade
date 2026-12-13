@@ -436,6 +436,17 @@ export const EventType = z.enum([
   /** A box paused for idleness carried on, because something needed it (`why`: launch, steer, run…). */
   'box_resumed',
   /**
+   * A Tade Server's node silent past `LOST_MS` (`@tade/server`'s `Fleet`,
+   * design §11): which node (`node`), how long it had been silent
+   * (`silentMs`), and the tasks whose boxes it held (`tasks`), which are
+   * started again elsewhere from what was brought back of their branch.
+   */
+  'node_lost',
+  /** A node that was lost reporting again (`node`, `lostMs`, `boxes`): what it still holds is put right. */
+  'node_back',
+  /** A node drained, or taken back into use (`node`, `draining`): a drained node takes no new box. */
+  'node_drained',
+  /**
    * A project's environment built on a node (`tade/1`'s `prepare`, design
    * §14.2): its hash (`environment`), whether its tests passed and it was kept
    * (`ok`), where it stopped where it did not (`failed`: `install <n>`,
@@ -1030,6 +1041,10 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   box_stopped: 'routine',
   box_paused: 'trace',
   box_resumed: 'trace',
+  // Notable: work stopped where nobody was looking, and was moved.
+  node_lost: 'notable',
+  node_back: 'routine',
+  node_drained: 'routine',
   environment_built: 'notable',
   blueprint_proposed: 'notable',
   blueprint_applied: 'notable',

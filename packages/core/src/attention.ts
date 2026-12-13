@@ -294,6 +294,14 @@ export function describeEvent(event: TadeEvent): string {
       return 'had its box paused while it was idle'
     case 'box_resumed':
       return 'had its box carried on'
+    case 'node_lost':
+      return `went quiet on node ${String(event.detail.node ?? '?')}, which is lost: its boxes start again elsewhere`
+    case 'node_back':
+      return `is back on node ${String(event.detail.node ?? '?')}`
+    case 'node_drained':
+      return event.detail.draining === true
+        ? `is draining node ${String(event.detail.node ?? '?')}: it takes no new box`
+        : `takes boxes on node ${String(event.detail.node ?? '?')} again`
     case 'environment_built':
       return event.detail.ok === true
         ? 'had its environment built, its tests passing'

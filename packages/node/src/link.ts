@@ -226,6 +226,20 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
           return node.pieces.carry(NODE_BODIES.carry.parse(body))
         case 'has':
           return { has: await node.pieces.has(NODE_BODIES.has.parse(body).shas) }
+        case 'drain': {
+          const { draining } = NODE_BODIES.drain.parse(body)
+          await node.drain(draining)
+          return { draining }
+        }
+        case 'ledger':
+          node.ledger(NODE_BODIES.ledger.parse(body))
+          return {}
+        case 'bundle':
+          return node.bundle(NODE_BODIES.bundle.parse(body))
+        case 'mirror':
+          return { tips: await node.mirror(NODE_BODIES.mirror.parse(body).from) }
+        case 'seed':
+          return node.seed(NODE_BODIES.seed.parse(body))
         default:
           // A verb the protocol has and this node does not do yet is refused in words, never answered empty.
           throw new Error(`this node does not do ${verb} yet`)

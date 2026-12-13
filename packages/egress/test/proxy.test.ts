@@ -1101,15 +1101,13 @@ describe('the git route, against real git', () => {
 
   it('pushes the task’s own branch, force included', async () => {
     repo.commit('work', { 'a.txt': 'one\n' })
-    expect((await tryGit('push', url, 'HEAD:refs/heads/tade/tade/x/work')).ok).toBe(true)
+    expect((await tryGit('push', url, 'HEAD:refs/heads/tade/x')).ok).toBe(true)
     runGit(repo.root, 'commit', '--amend', '-qm', 'rewritten')
-    expect((await tryGit('push', '--force', url, 'HEAD:refs/heads/tade/tade/x/work')).ok).toBe(true)
+    expect((await tryGit('push', '--force', url, 'HEAD:refs/heads/tade/x')).ok).toBe(true)
     expect(
-      execFileSync(
-        'git',
-        ['-C', repo.remote as string, 'log', '-1', '--format=%s', 'tade/tade/x/work'],
-        { encoding: 'utf8' },
-      ).trim(),
+      execFileSync('git', ['-C', repo.remote as string, 'log', '-1', '--format=%s', 'tade/x'], {
+        encoding: 'utf8',
+      }).trim(),
     ).toBe('rewritten')
   })
 
@@ -1120,7 +1118,7 @@ describe('the git route, against real git', () => {
     const main = await tryGit('push', url, 'HEAD:refs/heads/main')
     expect(main.ok).toBe(false)
     expect(main.said).toMatch(
-      /\[remote rejected\] HEAD -> main \(only refs\/heads\/tade\/tade\/x\/\* may be pushed\)/,
+      /\[remote rejected\] HEAD -> main \(only refs\/heads\/tade\/x and refs\/heads\/tade\/x\/\* may be pushed\)/,
     )
     expect(main.said).toMatch(/refused before it reached the forge/)
     expect(
@@ -1128,10 +1126,8 @@ describe('the git route, against real git', () => {
         encoding: 'utf8',
       }).trim(),
     ).toBe(before)
-    expect((await tryGit('push', url, 'HEAD:refs/heads/tade/tade/y/work')).said).toMatch(
-      /remote rejected/,
-    )
-    expect((await tryGit('push', url, ':refs/heads/tade/tade/x/work')).said).toMatch(
+    expect((await tryGit('push', url, 'HEAD:refs/heads/tade/y')).said).toMatch(/remote rejected/)
+    expect((await tryGit('push', url, ':refs/heads/tade/x')).said).toMatch(
       /deleting a branch is not allowed/,
     )
     expect(r.lines.map((l) => l.detail?.why)).toEqual(['push'])
