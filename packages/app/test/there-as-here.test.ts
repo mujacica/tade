@@ -223,4 +223,71 @@ describe('an agent on a linked server, drawn frame against frame with the same a
     expect(remote.rows.slice(1)).toEqual(local.rows.slice(1))
     expect(controls(remote, laneOf(task, 'there'))).toEqual(controls(local))
   })
+
+  it('draws its CHANGES, FILES, GIT and NOTES as its peek said them, as the same agent here draws its own', () => {
+    const task = 'tade/door'
+    const checkout: Pick<Frame, 'changes' | 'base' | 'files' | 'fileMarks' | 'where' | 'notes'> = {
+      changes: [{ path: 'src/door.ts', mark: 'M', added: 4, removed: 2 }],
+      base: 'main',
+      files: [
+        { path: 'src', name: 'src', depth: 0, folder: true, open: true },
+        { path: 'src/door.ts', name: 'door.ts', depth: 1, folder: false, open: false },
+        { path: 'README.md', name: 'README.md', depth: 0, folder: false, open: false },
+      ],
+      fileMarks: { 'src/door.ts': 'M' },
+      where: {
+        repo: '~/src/tade',
+        branch: 'tade/door',
+        base: 'main',
+        worktree: null,
+        path: '~/src/tade',
+        shownPath: '~/src/tade',
+        links: [{ title: 'the door', url: 'https://example.com/issues/7' }],
+      },
+      notes: [{ text: 'the door opens inward', at: '2026-12-13T09:00:00.000Z', scope: 'tade' }],
+    }
+    const local = drawnHere(task, checkout)
+    const remote = drawnThere(task, TERMINAL, {
+      remoteHere: {
+        machine: MACHINE,
+        project: 'tade',
+        task,
+        changes: checkout.changes ?? null,
+        base: checkout.base ?? null,
+        files: checkout.files ?? null,
+        marks: checkout.fileMarks ?? {},
+        where: checkout.where ?? null,
+        notes: checkout.notes ?? [],
+        retired: [],
+      },
+    })
+    expect(remote.rows.join('\n')).toContain('door.ts')
+    expect(remote.rows.slice(1)).toEqual(local.rows.slice(1))
+    // Every press on them is the same press, carried back: none of them this machine's own file.
+    expect(controls(remote, laneOf(task, TERMINAL))).toEqual(controls(local))
+    expect(
+      controls(remote).some((hit) => hit.target.kind === 'file' || hit.target.kind === 'change'),
+    ).toBe(false)
+  })
+
+  it('draws a peek about another agent there as not looked at yet, never under the one in front', () => {
+    const task = 'tade/door'
+    const local = drawnHere(task)
+    const remote = drawnThere(task, TERMINAL, {
+      remoteHere: {
+        machine: MACHINE,
+        project: 'tade',
+        task: 'tade/asking',
+        changes: [{ path: 'src/asking.ts', mark: 'M', added: 1, removed: 0 }],
+        base: null,
+        files: null,
+        marks: {},
+        where: null,
+        notes: [],
+        retired: [],
+      },
+    })
+    expect(remote.rows.join('\n')).not.toContain('asking.ts')
+    expect(remote.rows.slice(1)).toEqual(local.rows.slice(1))
+  })
 })

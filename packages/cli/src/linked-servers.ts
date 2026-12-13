@@ -50,7 +50,9 @@ import { LOST } from './server-attach.ts'
 // line about the project comes, after a press on it, and at most every
 // `LOOK_EVERY_MS` otherwise, since a schedule's changes are on no task's line.
 // One look per project at a time; what moved while it was out is looked at
-// once more after it. `terminal` is the command that takes
+// once more after it. **What a project's checkout and notes hold** is asked
+// (`peek`) by the window, only while it stands in the project, of a server
+// whose welcome says `peeks`. `terminal` is the command that takes
 // a lane's keyboard there (`tade server attach`), run in a lane by the window.
 
 /** The stream the window reads of each server. */
@@ -404,6 +406,12 @@ export function linkedServers(
         throw new Error(`${name} is not a linked server here`)
       if (one.link !== 'live') throw new Error(`${name} is not linked right now`)
       await one.client.interrupt(one.conversation, turn)
+    },
+    async peek(name, ask) {
+      const one = all.find((server) => server.name === name)
+      if (!one?.client) throw new Error(`${name} is not a linked server here`)
+      if (one.link !== 'live') throw new Error(`${name} is not linked right now`)
+      return one.client.peek({ ...ask, open: ask.open === null ? null : [...ask.open] })
     },
     async forget(name): Promise<ServerForgot> {
       const one = all.find((server) => server.name === name)

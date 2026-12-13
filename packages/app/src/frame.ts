@@ -309,6 +309,24 @@ export interface NoteShown {
   retired?: { by: string; at: string; because: string }
 }
 
+/**
+ * What a server said its project's checkout and notes hold (`peek`): CHANGES,
+ * FILES, GIT and NOTES, for the agent `task` there or the project's own
+ * checkout. A list is null where it was not read, never empty for that.
+ */
+export interface HereThere {
+  machine: string
+  project: string
+  task: string | null
+  changes: readonly Change[] | null
+  base: string | null
+  files: readonly FileEntry[] | null
+  marks: Readonly<Record<string, string>>
+  where: NonNullable<Frame['where']> | null
+  notes: readonly NoteShown[]
+  retired: readonly NoteShown[]
+}
+
 /** A file the task has changed, as git sees it. */
 export interface Change {
   path: string
@@ -451,6 +469,12 @@ export interface Frame {
    * server last said — read only while you look (`wire/server-agent.ts`).
    */
   remoteScreen?: RemoteScreen
+  /**
+   * What a project's checkout and notes hold on the server you are standing
+   * in, for the agent in front there or the project's own checkout, as its
+   * newest peek said — asked only while you stand there (`wire/server-here.ts`).
+   */
+  remoteHere?: HereThere
   /** Each linked server's orchestrator, a tab beside this one's (`talk-tab.ts`). */
   talkTabs?: readonly TalkTab[]
   /** That machine's conversation, while its orchestrator's tab is in front (`wire/server-talk.ts`). */

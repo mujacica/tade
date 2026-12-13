@@ -3,7 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { recordForgotten } from '@tade/workbench/servers-forgotten'
 import { describe, expect, it } from 'vitest'
-import type { ServerActed, ServerHeld, ServerSource, ServerTerminal } from '../../src/servers.ts'
+import type {
+  PeekAskThere,
+  PeekThere,
+  ServerActed,
+  ServerHeld,
+  ServerSource,
+  ServerTerminal,
+} from '../../src/servers.ts'
 import { type FakeTerminal, pressRow, screenOf, until, windowUnderTest } from './harness.ts'
 
 // A Tade Server this machine is linked to, in the window's project list
@@ -52,9 +59,28 @@ interface Asked {
 /** Why the scripted server has no terminals, where a test does not give it one. */
 const NO_TERMINALS = 'this server takes no nodes, and nothing else here runs lanes'
 
+/** What a server that has read nothing of a project's checkout says of it: every list not read. */
+const UNREAD = (ask: PeekAskThere): PeekThere => ({
+  project: ask.project,
+  task: ask.task,
+  where: null,
+  base: null,
+  changes: null,
+  changesMore: 0,
+  files: null,
+  filesMore: 0,
+  marks: {},
+  notes: [],
+  notesMore: 0,
+  retired: [],
+  retiredMore: 0,
+  unread: null,
+})
+
 function source(
   held: readonly ServerHeld[],
   terminal: ServerTerminal | string = NO_TERMINALS,
+  peeks: (ask: PeekAskThere) => PeekThere = UNREAD,
 ): ServerSource & {
   opened: number
   closed: number
@@ -63,6 +89,7 @@ function source(
   stopped: { server: string; turn: number }[]
   lanes: string[]
   forgot: string[]
+  peeked: PeekAskThere[]
 } {
   // What is held, less what was forgotten: a new array only when that changes, as the CLI's is.
   let shown = held
@@ -74,6 +101,7 @@ function source(
     stopped: [],
     lanes: [],
     forgot: [],
+    peeked: [],
     // As the CLI's does once it has read its copy: what is held moved.
     open(changed) {
       this.opened++
@@ -101,6 +129,10 @@ function source(
     terminal(_server, lane) {
       this.lanes.push(lane)
       return terminal
+    },
+    async peek(_server, ask) {
+      this.peeked.push(ask)
+      return peeks(ask)
     },
     async close() {
       this.closed++
@@ -651,6 +683,69 @@ describe('a linked server in the project list', () => {
       rows().some((row) => row.includes('next: note done there')),
     )
     expect(rows().some((row) => row.includes('not linked right now'))).toBe(false)
+  })
+
+  it('draws CHANGES, GIT and NOTES there as its peek said them, and a press on one is that machine’s', async () => {
+    terminal.rows = 60
+    const servers = source([STANDING], NO_TERMINALS, (ask) => ({
+      ...UNREAD(ask),
+      where: {
+        repo: '~/src/shop',
+        branch: ask.task === null ? 'main' : 'tade/refund',
+        base: null,
+        worktree: null,
+        path: '~/src/shop',
+        links: [],
+      },
+      changes: [
+        {
+          path: ask.task === null ? 'src/checkout.ts' : 'src/refund.ts',
+          mark: 'M',
+          added: 3,
+          removed: 1,
+        },
+      ],
+      files:
+        ask.open === null
+          ? null
+          : [
+              { path: 'src', name: 'src', depth: 0, folder: true, open: false },
+              { path: 'LEDGER.md', name: 'LEDGER.md', depth: 0, folder: false, open: false },
+            ],
+      marks: { 'src/refund.ts': 'M' },
+      notes: [{ text: 'refunds go to finance', at: at(9), scope: 'shop', cut: 0 }],
+    }))
+    await wired.start({ linkedServers: servers })
+    await until(said('the server along the top'), () => top().includes('next'), 20_000)
+    wired.click(top().indexOf('next') + 1, 0)
+    await until(said('its projects in the menu'), () =>
+      rows()
+        .slice(1)
+        .some((row) => row.includes('shop')),
+    )
+    const project = wired.find('shop')
+    wired.click(project.col + 1, project.row)
+    // The project's own checkout, with no agent in front: its changes, its branch and its notes.
+    await until(said('the project’s checkout as the server said it'), () =>
+      wired.sidebar().includes('checkout.ts'),
+    )
+    // FILES is open, with no folder opened in it: the tree's top, as the server listed it.
+    expect(servers.peeked[0]).toEqual({ project: 'shop', task: null, open: [] })
+    expect(wired.sidebar()).toContain('LEDGER.md')
+    expect(wired.sidebar()).toContain('main')
+    // Its notes, folded as they are here until opened.
+    expect(wired.sidebar()).toContain('NOTES (1)')
+    // The agent in front: what its own checkout holds, asked about it, never the project's drawn under it.
+    pressRow(wired, 'refund')
+    await until(said('the agent’s checkout'), () => wired.sidebar().includes('refund.ts'))
+    expect(servers.peeked.some((one) => one.task === 'shop/refund')).toBe(true)
+    expect(wired.sidebar()).not.toContain('checkout.ts')
+    // A changed file there is that machine's: said, never this machine's file of that name opened.
+    const change = wired.find('refund.ts')
+    wired.click(change.col + 1, change.row)
+    await until(said('that it is the server’s'), () =>
+      rows().some((row) => row.includes('that is next’s')),
+    )
   })
 
   /** Its agent there, opened from its row: its lane, a terminal here, where the server has them. */

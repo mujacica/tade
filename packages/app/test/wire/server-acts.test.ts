@@ -37,6 +37,7 @@ function source(
     say: () => Promise.reject(new Error('not asked here')),
     interrupt: () => Promise.reject(new Error('not asked here')),
     terminal: () => 'not asked here',
+    peek: () => Promise.reject(new Error('not asked here')),
     forget: () => Promise.reject(new Error('not asked here')),
     async forgotten() {},
     async close() {},

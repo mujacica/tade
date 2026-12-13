@@ -3,7 +3,7 @@ import type { Server as HttpServer, IncomingMessage, ServerResponse } from 'node
 import { createServer } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { type WebSocket, WebSocketServer } from 'ws'
-import { NO_GLANCES, NO_LOOKS, NO_TURNS, SESSION_REFUSED } from './client.ts'
+import { NO_GLANCES, NO_LOOKS, NO_PEEKS, NO_TURNS, SESSION_REFUSED } from './client.ts'
 import {
   BYE_CODE,
   type Bye,
@@ -47,6 +47,7 @@ import {
   type ToolCall,
 } from './node.ts'
 import { fitCalled } from './packed.ts'
+import type { PeekAsk, PeekNow } from './peek.ts'
 import type { ProjectStanding } from './standing.ts'
 
 // The server end of `tade/1`: the HTTP before a session, the one WebSocket per
@@ -133,7 +134,7 @@ export interface NodeSession {
 export const NO_PROOFS =
   'this server sets no passkey ceremony for an act, so one that asks for the passkey on the press is not done here'
 
-export { NO_GLANCES, NO_LOOKS, NO_TURNS }
+export { NO_GLANCES, NO_LOOKS, NO_PEEKS, NO_TURNS }
 
 /** What a backend says it lacks, by capability. */
 const caps = (backend: LinkBackend): Partial<Record<Capability, string>> => backend.capabilities.why
@@ -163,6 +164,8 @@ export interface BackendCapabilities {
   looks?: boolean
   /** Whether it says what waits on the person and how each project's queue stands (`LinkBackend.glance`). */
   glances?: boolean
+  /** Whether it says what a project's checkout and notes hold (`LinkBackend.peek`). */
+  peeks?: boolean
   /** A sentence for each it lacks (R3). */
   why: Partial<Record<Capability, string>>
 }
@@ -217,6 +220,13 @@ export interface LinkBackend {
    * a frame by whoever answers (`fitGlance`).
    */
   glance?(asker: Asker): Promise<Glance | string>
+  /**
+   * What one of this user's projects' checkout and notes hold for the agent
+   * named, or the project's own checkout — CHANGES, FILES, GIT and NOTES — or
+   * why not, in words. Only where `capabilities.peeks`; cut to fit a frame by
+   * whoever answers (`fitPeek`).
+   */
+  peek?(asker: Asker, ask: PeekAsk): Promise<PeekNow | string>
   /**
    * Run one verb. `proof` is the person's passkey for exactly this act, where
    * its verb asks for one: a backend runs such a verb only with it, held to the
@@ -877,6 +887,7 @@ class Peer {
         turns: caps.turns === true && this.backend.interrupt !== undefined,
         looks: caps.looks === true && this.backend.look !== undefined,
         glances: caps.glances === true && this.backend.glance !== undefined,
+        peeks: caps.peeks === true && this.backend.peek !== undefined,
         renew: true,
       },
       why: {
@@ -888,6 +899,8 @@ class Peer {
                   ? 'only a device linked as a node is asked to run boxes'
                   : 'this server takes no nodes',
             }),
+        // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
+        ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
         ...caps.why,
       },
     })
@@ -1055,6 +1068,14 @@ class Peer {
         if (typeof glanced === 'string')
           return this.out({ t: 'refused', id: frame.id, why: glanced.slice(0, 300) || 'not said' })
         return this.out({ t: 'glanced', id: frame.id, glance: glanced })
+      }
+      case 'peek': {
+        if (!this.backend.capabilities.peeks || !this.backend.peek)
+          return this.out({ t: 'refused', id: frame.id, why: caps(this.backend).peeks ?? NO_PEEKS })
+        const peeked = await this.backend.peek(this.asker, frame.ask)
+        if (typeof peeked === 'string')
+          return this.out({ t: 'refused', id: frame.id, why: peeked.slice(0, 300) || 'not said' })
+        return this.out({ t: 'peeked', id: frame.id, peek: peeked })
       }
       case 'act': {
         if (!this.backend.capabilities.acts)

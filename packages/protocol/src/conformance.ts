@@ -97,6 +97,13 @@ export interface ServerUnderTest {
    */
   waiting?(): Promise<string>
   /**
+   * A project of the person's whose checkout and notes the server says, as
+   * the server names it, once there is one with a note. Absent on a server
+   * that says nothing of a project's checkout, which must then refuse a
+   * `peek` in words rather than end the socket.
+   */
+  peeking?(): Promise<string>
+  /**
    * The acts this server asks the person's passkey for on the very press, and
    * the person pressing it. Absent on a server that sets no ceremonies, which
    * must then refuse a `prove` in words.
@@ -685,6 +692,29 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(glanced.glance.projects.map((one) => one.name)).toContain(row?.project)
     })
 
+    it('says what a project of yours holds in its checkout and notes, and refuses one it has not', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const ask = (project: string) => ({ project, task: null, open: null })
+      if (!server.peeking) {
+        expect(welcome.caps.peeks).not.toBe(true)
+        raw.send({ t: 'peek', id: 'k1', ask: ask('demo') })
+        expect((await raw.next('refused', (frame) => frame.id === 'k1')).why).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.peeks).toBe(true)
+      const project = await server.peeking()
+      raw.send({ t: 'peek', id: 'k2', ask: ask(project) })
+      // Read against the schema by the socket: about what was asked, notes and all.
+      const peeked = await raw.next('peeked', (frame) => frame.id === 'k2')
+      expect(peeked.peek.project).toBe(project)
+      expect(peeked.peek.task).toBeNull()
+      expect(peeked.peek.notes.length).toBeGreaterThan(0)
+      raw.send({ t: 'peek', id: 'k3', ask: ask('no-such-project') })
+      expect((await raw.next('refused', (frame) => frame.id === 'k3')).why).toBeTruthy()
+    })
+
     it('runs an act once per key, and refuses a stale `was` by its target', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -1114,6 +1144,7 @@ export type ClientUnderTest = Pick<
   | 'interrupt'
   | 'look'
   | 'glance'
+  | 'peek'
   | 'act'
   | 'prove'
   | 'actPressedAt'
@@ -1351,6 +1382,34 @@ export function clientConformance(name: string, make: ClientMaker): void {
         queueMore: 0,
       }
       expect(await client.glance()).toMatchObject({ tasks: [{ task: 'demo/asks', rev: 'r1' }] })
+    })
+
+    it('asks what a project there holds in its checkout and notes, and says why where it is not said', async () => {
+      await linked()
+      server.backend.peeked.set('demo', {
+        project: 'demo',
+        task: null,
+        where: null,
+        base: null,
+        changes: [{ path: 'src/a.ts', mark: 'M', added: 2, removed: 1 }],
+        changesMore: 0,
+        files: null,
+        filesMore: 0,
+        marks: { 'src/a.ts': 'M' },
+        notes: [{ text: 'keep it small', cut: 0, at: '2026-12-13T09:00:00.000Z' }],
+        notesMore: 0,
+        retired: [],
+        retiredMore: 0,
+        unread: null,
+      })
+      expect(await client.peek({ project: 'demo', task: 'demo/one', open: null })).toMatchObject({
+        task: 'demo/one',
+        changes: [{ path: 'src/a.ts', mark: 'M' }],
+        notes: [{ text: 'keep it small' }],
+      })
+      await expect(client.peek({ project: 'elsewhere', task: null, open: null })).rejects.toThrow(
+        /no project/,
+      )
     })
 
     it('acts, and a repeat of the key is the first answer', async () => {

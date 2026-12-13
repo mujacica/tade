@@ -1,5 +1,7 @@
 import type { AgentMark, QueueState, TadeEvent } from '@tade/core'
 import { printable, printableLines, refusalOf, refusedReason } from '@tade/core/pure'
+import type { FileEntry } from './files.ts'
+import type { Change, NoteShown } from './frame.ts'
 import type { ScheduleThere } from './machine-there.ts'
 import {
   type Machine,
@@ -259,8 +261,56 @@ export interface ServerSource {
    * the command to run in a lane of this window's, or why there is none.
    */
   terminal(server: string, lane: string): ServerTerminal | string
+  /**
+   * What a project's checkout and notes hold on the server named, for the
+   * agent in front there or the project's own checkout (`peek`): rejects with
+   * why where it does not say, or nothing could be asked.
+   */
+  peek(server: string, ask: PeekAskThere): Promise<PeekThere>
   close(): Promise<void>
 }
+
+/** What a window asks a server of one project's checkout and notes (`@tade/protocol`'s `PeekAsk`). */
+export interface PeekAskThere {
+  project: string
+  /** The agent in front there, by its id there; null for the project's own checkout. */
+  task: string | null
+  /** The folders opened in FILES; null where FILES is shut. */
+  open: readonly string[] | null
+}
+
+/**
+ * What a server says a project's checkout and notes hold, as a `peek` answers
+ * it (`@tade/protocol`'s `PeekNow`): CHANGES, FILES, GIT and NOTES, each list
+ * null where it was not read, with how many rows it left out and what it
+ * could not read, in words.
+ */
+export interface PeekThere {
+  project: string
+  task: string | null
+  where: {
+    repo: string
+    branch: string | null
+    base: string | null
+    worktree: string | null
+    path: string
+    links: readonly { title: string; url: string }[]
+  } | null
+  base: string | null
+  changes: readonly Change[] | null
+  changesMore: number
+  files: readonly FileEntry[] | null
+  filesMore: number
+  marks: Readonly<Record<string, string>>
+  notes: readonly NoteThere[]
+  notesMore: number
+  retired: readonly NoteThere[]
+  retiredMore: number
+  unread: string | null
+}
+
+/** A note as a peek carries it: word for word as far as it was sent, with how much was not. */
+export type NoteThere = NoteShown & { cut: number }
 
 /** A command that is a lane on a server, run in a lane here. */
 export interface ServerTerminal {

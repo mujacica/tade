@@ -22,6 +22,8 @@ import { type MenuItem, projectsMenuItems, remoteProjectMenuItems } from '../pan
 import { forgetServerPanel } from '../panels/small/state.ts'
 import {
   forgotSays,
+  type PeekAskThere,
+  type PeekThere,
   type ServerHeld,
   type ServerSource,
   type ServerTerminal,
@@ -42,6 +44,7 @@ import {
   type ServerPress,
 } from './server-acts.ts'
 import { ServerAgents, type ThereDoor } from './server-agent.ts'
+import { ServerHere } from './server-here.ts'
 import { ServerTalks } from './server-talk.ts'
 import { MACHINE } from './web-panel.ts'
 
@@ -185,6 +188,8 @@ export class Servers implements Subject {
   private agents: ServerAgents | null = null
   /** Each server's orchestrator, talked to on its tab (`server-talk.ts`), where the window has one. */
   private talks: ServerTalks | null = null
+  /** What a project's checkout and notes hold there, while you stand in it (`server-here.ts`). */
+  private here: ServerHere | null = null
 
   constructor(deps: ServersDeps) {
     this.deps = deps
@@ -200,6 +205,7 @@ export class Servers implements Subject {
     return {
       machines: there === undefined ? machines : withoutHidden(machines, there),
       ...this.agents?.facts(),
+      ...this.here?.facts(),
       ...talks,
     }
   }
@@ -276,9 +282,16 @@ export class Servers implements Subject {
     return this.talks?.interrupt() ?? false
   }
 
-  /** What is that server's while you stand in one of its projects (`ServerAgents.elsewhere`). */
+  /** What is that server's while you stand in one of its projects (`ServerAgents.elsewhere`, `ServerHere.elsewhere`). */
   elsewhere(): Actions {
-    return this.agents?.elsewhere() ?? {}
+    return { ...this.agents?.elsewhere(), ...this.here?.elsewhere() }
+  }
+
+  /** What a project's checkout and notes hold on a linked server (`peek`): null for any other machine. */
+  serverPeek(machine: string, ask: PeekAskThere): Promise<PeekThere> | null {
+    const source = this.deps.linkedServers
+    if (!source || !this.isServer(machine)) return null
+    return source.peek(machine, ask)
   }
 
   /** What an agent there may be asked from here: looked at, typed into, told, stopped, parked. */
@@ -314,6 +327,12 @@ export class Servers implements Subject {
   /** Hand it what opens an agent there, which reaches the servers through it. */
   withAgents(make: (servers: Servers) => ServerAgents): this {
     this.agents = make(this)
+    return this
+  }
+
+  /** Hand it what reads a project's checkout and notes there, which reaches the servers through it. */
+  withHere(make: (servers: Servers) => ServerHere): this {
+    this.here = make(this)
     return this
   }
 
@@ -580,6 +599,13 @@ export function serversFor(
           serverAct: (machine, verb, body) => servers.serverAct(machine, verb, body),
           serverNote: (machine, project, words) => servers.serverNote(machine, project, words),
           serverPress: (machine, press) => servers.serverPress(machine, press),
+        }),
+    )
+    .withHere(
+      (servers) =>
+        new ServerHere(wire, {
+          machines: () => servers.machines(),
+          peek: (machine, ask) => servers.serverPeek(machine, ask),
         }),
     )
     .withTalks(

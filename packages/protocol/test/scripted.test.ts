@@ -79,6 +79,25 @@ serverConformance('scripted', async () => {
       }
       return 'demo/run'
     },
+    peeking: async () => {
+      server.backend.peeked.set('demo', {
+        project: 'demo',
+        task: null,
+        where: null,
+        base: null,
+        changes: [],
+        changesMore: 0,
+        files: null,
+        filesMore: 0,
+        marks: {},
+        notes: [{ text: 'ship on fridays', cut: 0, at: '2026-12-13T09:00:00.000Z' }],
+        notesMore: 0,
+        retired: [],
+        retiredMore: 0,
+        unread: null,
+      })
+      return 'demo'
+    },
     standing: async () => {
       server.backend.standings.set('demo', {
         project: 'demo',

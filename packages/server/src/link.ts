@@ -13,6 +13,7 @@ import {
 } from '@tade/protocol/frames'
 import type { Glance } from '@tade/protocol/glance'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from '@tade/protocol/node'
+import type { PeekAsk, PeekNow } from '@tade/protocol/peek'
 import type {
   Asker,
   BackendCapabilities,
@@ -26,7 +27,7 @@ import type { ProjectStanding } from '@tade/protocol/standing'
 import type { ServerActs } from './acting.ts'
 import { CONVERSATION_TYPES, type Conversations, conversationOf, partsOf } from './conversations.ts'
 import { type Glances, NOBODY_GLANCING } from './glances.ts'
-import { type Looks, NOBODY_LOOKING } from './looks.ts'
+import { type Looks, NOBODY_LOOKING, NOBODY_PEEKING } from './looks.ts'
 import { NO_NODE, type Nodes } from './nodes.ts'
 import type { Proving } from './proving.ts'
 import { NOBODY_THINKING, type Turns } from './turns.ts'
@@ -153,7 +154,7 @@ export interface ServerBackendOptions {
   proving?: Proving
   /** Each user's orchestrator's turns, as their Tade tells them (`turns.ts`). */
   turns?: Turns
-  /** Each user's projects' queued work, schedules and checks, as their Tade reads them (`looks.ts`). */
+  /** Each user's projects' queued work, schedules and checks — and checkouts and notes — as their Tade reads them (`looks.ts`). */
   looks?: Looks
   /** What waits on each user and how their queues stand, as their Tade reads it (`glances.ts`). */
   glances?: Glances
@@ -190,6 +191,7 @@ export class ServerBackend implements LinkBackend {
       turns: this.opts.turns !== undefined,
       looks: this.opts.looks !== undefined,
       glances: this.opts.glances !== undefined,
+      peeks: this.opts.looks !== undefined,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
     }
   }
@@ -314,6 +316,11 @@ export class ServerBackend implements LinkBackend {
   async look(asker: Asker, project: string): Promise<ProjectStanding | string> {
     if (!this.opts.looks) return NOBODY_LOOKING
     return this.opts.looks.look(asker.user, project)
+  }
+
+  async peek(asker: Asker, ask: PeekAsk): Promise<PeekNow | string> {
+    if (!this.opts.looks) return NOBODY_PEEKING
+    return this.opts.looks.peek(asker.user, ask)
   }
 
   async glance(asker: Asker): Promise<Glance | string> {

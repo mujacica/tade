@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Heart, Said } from '@tade/app/heart'
-import { type Config, InLane, loadConfig, type TaskId, type Unclosed } from '@tade/core'
+import { hereOf } from '@tade/app/wire/here'
+import { type Config, expandHome, InLane, loadConfig, type TaskId, type Unclosed } from '@tade/core'
 import { projectDir, taskDir } from '@tade/core/home'
 import { intakeExtension } from '@tade/extension-intake'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
@@ -25,6 +26,7 @@ import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
 import { asTheApp } from './server-github.ts'
 import { glanceOf } from './server-glance.ts'
+import { peeker } from './server-peek.ts'
 import { reviewOfTask } from './server-reviews.ts'
 import { standingOf } from './server-standing.ts'
 
@@ -478,6 +480,39 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // And what waits on the person and how each queue stands — the Desk's
     // "For you" and a project's queue — off the away view's own projection.
     const unglanced = server.glances.hold(user, async () => glanceOf(heart.away.own()))
+    // And what a project's checkout and notes hold for the agent in front of a
+    // window there — CHANGES, FILES, GIT and NOTES — by this Tade's own side's
+    // rule (`hereOf`), an agent's checkout read in its box (`server-peek.ts`).
+    const unpeeked = server.looks.holdPeek(
+      user,
+      peeker({
+        projects: () => standing.projects(),
+        here: (ask) => {
+          const live = heart.live
+          const root = heart.wire.opts.config.projects[ask.project]?.root
+          if (!live) return null
+          return hereOf(
+            {
+              panes: heart.state.panes,
+              focused: ask.task,
+              project: ask.project,
+              expanded: ask.open ?? [],
+            },
+            live,
+            root ? expandHome(root) : null,
+            { files: ask.open !== null },
+          )
+        },
+        notes: (project) => heart.live?.notes(project) ?? [],
+        retired: (project) => heart.live?.retiredNotes(project) ?? [],
+        // Every agent this Tade starts is in a box on the server's nodes (`held.agents`).
+        boxes: true,
+        inBox: (task) => client.inBox(task),
+        baseOf: (task) => heart.live?.baseOf(task) ?? null,
+        links: (task) => heart.live?.factsOf(task)?.links ?? [],
+        now: () => Date.now(),
+      }),
+    )
     // The doorbells (§8.6): a Sentry issue or Seer's finding — or an intake
     // source's delivery — wakes this Tade's matching watches, whose looks read
     // the source themselves and park what they find for its orchestrator.
@@ -535,6 +570,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unheld()
         unlooked()
         unglanced()
+        unpeeked()
         unrung()
         unreviewed()
         untasked()

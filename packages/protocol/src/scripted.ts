@@ -10,6 +10,7 @@ import {
 } from './frames.ts'
 import type { Glance } from './glance.ts'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from './node.ts'
+import type { PeekAsk, PeekNow } from './peek.ts'
 import {
   type Asker,
   type DeviceLine,
@@ -81,12 +82,15 @@ export class ScriptedBackend implements LinkBackend {
     turns: true,
     looks: true,
     glances: true,
+    peeks: true,
     why: {},
   }
   /** Where each project stands past its tasks, as a test sets it: what `look` answers. */
   readonly standings = new Map<string, ProjectStanding>()
   /** What waits on the person, as a test sets it: what `glance` answers. Null is a Tade not running. */
   glanced: Glance | null = null
+  /** What each project's checkout and notes hold, as a test sets it: what `peek` answers, about whichever agent it asked. */
+  readonly peeked = new Map<string, PeekNow>()
   /** The nodes linked in now, by device: what a test asks of each. */
   readonly nodes = new Map<string, NodeSession>()
   private epochId = randomBytes(6).toString('hex')
@@ -273,6 +277,11 @@ export class ScriptedBackend implements LinkBackend {
 
   async glance(_asker: Asker): Promise<Glance | string> {
     return this.glanced ?? 'nothing is running here that could say what waits on you'
+  }
+
+  async peek(_asker: Asker, ask: PeekAsk): Promise<PeekNow | string> {
+    const peeked = this.peeked.get(ask.project)
+    return peeked ? { ...peeked, task: ask.task } : `there is no project called ${ask.project} here`
   }
 
   async interrupt(

@@ -152,6 +152,15 @@ export function seenThere(
     frame.remoteScreen?.task === focused
       ? frame.remoteScreen
       : null
+  // What its checkout and notes hold, as that machine's newest peek said it
+  // about exactly what is in front of you (`wire/server-here.ts`): an answer
+  // about another agent, or none yet, is `…`, as one here is before git answers.
+  const here =
+    frame.remoteHere?.machine === place.machine &&
+    frame.remoteHere.project === place.project &&
+    frame.remoteHere.task === focused
+      ? frame.remoteHere
+      : null
   const seenFrame: Frame = {
     ...frame,
     ...(read === null ? {} : { screen: screenText(read), paneScreen: undefined }),
@@ -161,13 +170,13 @@ export function seenThere(
       : side?.spent
         ? { tokens: 0, usd: 0, hasCost: false, byTask: side.spent }
         : undefined,
-    changes: side?.changes ?? null,
-    base: side?.base ?? null,
-    files: side?.files ?? null,
-    fileMarks: side?.marks ?? {},
-    where: side?.where ?? null,
-    notes: side?.notes ?? [],
-    retiredNotes: side?.retired ?? [],
+    changes: here?.changes ?? side?.changes ?? null,
+    base: here?.base ?? side?.base ?? null,
+    files: here?.files ?? side?.files ?? null,
+    fileMarks: here?.marks ?? side?.marks ?? {},
+    where: here?.where ?? side?.where ?? null,
+    notes: here?.notes ?? side?.notes ?? [],
+    retiredNotes: here?.retired ?? side?.retired ?? [],
     schedules: side?.schedules ?? [],
     lists: [],
     actions:
@@ -493,11 +502,39 @@ function targetMoved(target: Target, move: (id: string) => string, out: boolean)
 const OPEN_HERE = 'intake-open:'
 const OPEN_THERE = 'remote-request:'
 
+/**
+ * What a press on a file, a change, the branch or a note there is for: a word
+ * in the strip (`wire/server-here.ts`), never this machine's own file, branch
+ * or note of the same name — the paths, the branch and the notes drawn there
+ * are that machine's, and a click here would open or change this one's. The
+ * target rides in the name, so what the pointer is on comes back exactly.
+ */
+export const THERE_ONLY = 'there-only:'
+
+/** Whether a target names something of a checkout's or a note's, which only its own machine opens. */
+function onlyThere(target: Target): boolean {
+  switch (target.kind) {
+    case 'file':
+    case 'change':
+    case 'branch':
+    case 'note':
+    case 'place':
+      return true
+    case 'menu':
+      return ['file', 'change', 'branch', 'note'].includes(target.subject.kind)
+    case 'action':
+      return target.name === 'open-path' || target.name.startsWith('forget-note:')
+    default:
+      return false
+  }
+}
+
 /** A target drawn from a project there, carried to that machine: what a press on it is for. */
 export function thereTarget(target: Target, machine: string): Target {
   if (target.kind === 'action' && target.name.startsWith(OPEN_HERE)) {
     return { ...target, name: `${OPEN_THERE}${machine} ${target.name.slice(OPEN_HERE.length)}` }
   }
+  if (onlyThere(target)) return { kind: 'action', name: `${THERE_ONLY}${JSON.stringify(target)}` }
   return targetMoved(target, (id) => carried(id, machine), true)
 }
 
@@ -506,6 +543,10 @@ export function hereTarget(target: Target, machine: string): Target {
   const opened = `${OPEN_THERE}${machine} `
   if (target.kind === 'action' && target.name.startsWith(opened)) {
     return { ...target, name: `${OPEN_HERE}${target.name.slice(opened.length)}` }
+  }
+  // Only `thereTarget` names one, out of a target it was handed: always one to read back.
+  if (target.kind === 'action' && target.name.startsWith(THERE_ONLY)) {
+    return JSON.parse(target.name.slice(THERE_ONLY.length)) as Target
   }
   return targetMoved(target, (id) => uncarried(id, machine), false)
 }
@@ -533,7 +574,8 @@ export function carriedTo(drawn: Drawn, machine: string): Drawn {
  * What a machine's projection says of one of its projects, as the side would
  * have answered it: its agents and its queued work by their ids there, and its
  * schedules — and of its checkout and its notes nothing, which is unknown and
- * drawn as not looked at, never as empty.
+ * drawn as not looked at, never as empty, until that machine's peek about
+ * what is in front of you says them (`HereThere`, read in `seenThere`).
  */
 function fromProjection(
   machine: Machine,

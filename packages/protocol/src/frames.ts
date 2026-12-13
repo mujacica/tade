@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { Glance } from './glance.ts'
 import { Called, FeedBatch, FeedTaken, LaneDoing, LaneName, NODE_VERBS, ToolCall } from './node.ts'
+import { PeekAsk, PeekNow } from './peek.ts'
 import { ProjectName, ProjectStanding } from './standing.ts'
 
 // `tade/1`, defined once (design §8.4): the frames a server and every client —
@@ -163,6 +164,8 @@ export const CAPABILITIES = [
   'glances',
   /** It moves a session's end on an open socket (`renew`), rather than ending the socket with it. */
   'renew',
+  /** It says what a project's checkout and notes hold for the agent in front: CHANGES, FILES, GIT, NOTES (`peek`). */
+  'peeks',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 const Caps = z.partialRecord(z.enum(CAPABILITIES), z.boolean())
@@ -263,6 +266,12 @@ export const ClientFrame = z.discriminatedUnion('t', [
    * server whose welcome says `glances`.
    */
   z.strictObject({ t: z.literal('glance'), id: Id }),
+  /**
+   * What a project's checkout and notes hold for the agent in front of you
+   * there, or the project's own checkout with none (`peek.ts`): answered by
+   * `peeked`, or `refused` in words. Only to a server whose welcome says `peeks`.
+   */
+  z.strictObject({ t: z.literal('peek'), id: Id, ask: PeekAsk }),
   /**
    * One of the away view's verbs (`@tade/web`'s `verbs.ts`); `body` is that
    * verb's own strict body, with its target, `was` and `key` inside.
@@ -424,7 +433,7 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('caught'), sub: Id, at: Cursor }),
   /** The cursor was of another epoch: forget what the stream held; it starts again from its start. */
   z.strictObject({ t: z.literal('resync'), sub: Id, epoch: z.string() }),
-  /** A `sub`, `say`, `interrupt`, `look`, `glance`, `open`, `prove`, `give` or `call` that was not done, and why, in words. */
+  /** A `sub`, `say`, `interrupt`, `look`, `glance`, `peek`, `open`, `prove`, `give` or `call` that was not done, and why, in words. */
   z.strictObject({ t: z.literal('refused'), id: Id, why: z.string().min(1).max(300) }),
   /** A say was taken: the journal's line for it, or the first answer again. */
   z.strictObject({ t: z.literal('said'), id: Id, at: Cursor, again: z.boolean() }),
@@ -434,6 +443,8 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('looked'), id: Id, standing: ProjectStanding }),
   /** What waits on the person and how each project's queue stands, as a `glance` asked. */
   z.strictObject({ t: z.literal('glanced'), id: Id, glance: Glance }),
+  /** What the project's checkout and notes a `peek` named hold now. */
+  z.strictObject({ t: z.literal('peeked'), id: Id, peek: PeekNow }),
   z.strictObject({
     t: z.literal('acted'),
     id: Id,

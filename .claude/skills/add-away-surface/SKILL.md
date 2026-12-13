@@ -1046,7 +1046,18 @@ first.** What breaks quietly:
   and cut to a frame by `fitGlance`, which counts what it cut. The server desk's For you, Projects
   and a project's screen draw it (`desk/for-you.js`, pure; `for-you-view.js`), asking again on a
   `tasks` line; the port's order is in the `the-server-desk-has-the-desk-s-look-but` document.
-- **`turns`, `looks` and `glances` are capabilities in the welcome**, and a client sends none of
+- **What a project's checkout and notes hold is asked too** (`peek` → `peeked`,
+  `protocol/src/peek.ts`): CHANGES, FILES, GIT and NOTES for the agent in front there, or the project's
+  own checkout, read by the server's Tade with its own side's rule (`hereOf`, `cli/src/server-peek.ts`)
+  and held per user beside its look (`Looks.holdPeek`), checked against the schema and cut to a frame
+  by `fitPeek`. **A boxed agent's checkout is read in its box** — one line through `Workbench.inBox`,
+  everything quoted, kept `BOX_LOOK_MS` — and its side is never asked about it, since git run on a
+  box's tree here would run what its `.git` names. A box no node holds is `unread`, its lists null.
+  The window asks only while it stands there (`wire/server-here.ts`, every `PEEK_EVERY_MS` and when
+  the agent or the folders move), `seenThere` draws only an answer about what is in front of you, and
+  a press on a file, change, branch, path or note there is `THERE_ONLY` (`side.ts`), said in words and
+  never this machine's file of that name. Held frame against frame by `there-as-here.test.ts`.
+- **`turns`, `looks`, `glances` and `peeks` are capabilities in the welcome**, and a client sends none of
   those frames to a server that does not say it — an older one ends the socket on a frame it cannot parse.
 - **A verb with `proof` runs only with the person's press for exactly that act** (`prove` →
   `challenge`, then `act` with `proof`; the server's `proving.ts` over the desk's passkeys, always

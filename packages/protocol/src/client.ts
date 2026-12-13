@@ -12,6 +12,7 @@ import type {
 } from './frames.ts'
 import type { Glance } from './glance.ts'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, NodeVerb, ToolCall } from './node.ts'
+import type { PeekAsk, PeekNow } from './peek.ts'
 import type { ProjectStanding } from './standing.ts'
 
 /**
@@ -68,6 +69,9 @@ export const NO_LOOKS =
 
 /** Why a server is not asked what waits on the person: its welcome does not say `glances`. */
 export const NO_GLANCES = 'this server does not say what waits on you or how its queues stand'
+
+/** Why a project's checkout and notes are not asked where a server's welcome does not say `peeks`. */
+export const NO_PEEKS = 'this server does not say what a project’s checkout and notes hold'
 
 /** The constructor of a WebSocket, as the platform has it. */
 export type SocketMaker = new (url: string) => WebSocket
@@ -353,6 +357,22 @@ export class LinkClient {
     if (answer.t === 'looked') return answer.standing
     if (answer.t === 'refused') throw new Error(answer.why)
     throw new Error(`the server answered a look with ${answer.t}`)
+  }
+
+  /**
+   * What a project's checkout and notes hold on the server, for the agent in
+   * front of you there or the project's own checkout (`peek.ts`). Rejects with
+   * why where it does not say, and without asking a server whose welcome does
+   * not say `peeks`.
+   */
+  async peek(ask: PeekAsk): Promise<PeekNow> {
+    const welcome = this.welcomed
+    if (welcome !== null && welcome.caps.peeks !== true)
+      throw new Error(welcome.why.peeks ?? NO_PEEKS)
+    const answer = await this.request({ t: 'peek', id: this.id('k'), ask })
+    if (answer.t === 'peeked') return answer.peek
+    if (answer.t === 'refused') throw new Error(answer.why)
+    throw new Error(`the server answered a peek with ${answer.t}`)
   }
 
   /**
@@ -848,6 +868,7 @@ export class LinkClient {
       case 'interrupted':
       case 'looked':
       case 'glanced':
+      case 'peeked':
       case 'acted':
       case 'challenge':
         this.answered(frame.id, frame)

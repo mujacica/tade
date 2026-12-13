@@ -239,6 +239,32 @@ serverConformance('Tade Server', async () => {
       )
       return 'pay'
     },
+    // The person's Tade, saying what pay's checkout and notes hold: one note.
+    peeking: async () => {
+      server.looks.holdPeek('u_1', async (ask) =>
+        ask.project !== 'pay'
+          ? `there is no project called ${ask.project} here`
+          : {
+              project: ask.project,
+              task: ask.task,
+              where: null,
+              base: null,
+              changes: null,
+              changesMore: 0,
+              files: null,
+              filesMore: 0,
+              marks: {},
+              notes: [
+                { text: 'refunds go out on fridays', cut: 0, at: '2026-12-13T09:00:00.000Z' },
+              ],
+              notesMore: 0,
+              retired: [],
+              retiredMore: 0,
+              unread: null,
+            },
+      )
+      return 'pay'
+    },
     // The person's Tade, saying what waits on them: one task in pay asks a question.
     waiting: async () => {
       server.glances.hold('u_1', async () => ({
