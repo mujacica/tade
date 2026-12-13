@@ -25,6 +25,7 @@ import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
 import { asTheApp } from './server-github.ts'
 import { glanceOf } from './server-glance.ts'
+import { serverKnowledge } from './server-knowledge.ts'
 import { reviewOfTask } from './server-reviews.ts'
 import { standingOf } from './server-standing.ts'
 
@@ -153,13 +154,15 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
   const mcp = brokerFor({ config, home, safe, onWarning: trouble })
   // Intake is a server's alone (design §16): its GitHub and Linear doors, and
   // the `/tade` command answered as the App, run here and in no local Tade.
+  // So are knowledge and answers (§5), over the server's own index and notes.
+  const knowledge = serverKnowledge({ server, user, config })
   const extensions = await loadExtensions({
     config,
     home,
     safe,
     configPath,
     mcp,
-    also: [intakeExtension],
+    also: [intakeExtension, knowledge.extension],
   })
   let forExtensions: ExtensionWorkbench | null = null
   // The owner's agents are filed as nobody's in particular; anybody else's are theirs.
@@ -278,6 +281,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         ...closings,
         { name: 'the MCP servers', close: () => mcp.close() },
         { name: 'the status child', close: () => looking.close() },
+        { name: 'the knowledge index', close: async () => knowledge.close() },
       ],
       last: { name: 'the workbench', close: () => client.close() },
       meanwhile: [],

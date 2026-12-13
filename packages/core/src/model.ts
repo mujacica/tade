@@ -57,11 +57,39 @@ export type LaneId = z.infer<typeof LaneId>
  * agent, ending in a branch; **operate** is status, steering, stopping,
  * approving, scheduling or settings, done on the master by its verbs and never
  * by an agent. Absent is `change`, which is what every task before this was.
- * *answer* and *research* arrive with the knowledge layer (phase 3), and are
- * not offered before what runs them exists.
+ *
+ * Phase 3 adds the three that answer rather than change: **answer** is
+ * answered on the master from the knowledge layer (`@tade/answers`) and never
+ * gets an agent either; **research** is a read-only agent that reads across
+ * repositories, documents and notes and ends in a document; **investigate** is
+ * research that starts from an error — Sentry's tools and Seer first — and
+ * ends in a proposed change.
  */
-export const TASK_KINDS = ['change', 'operate'] as const
+export const TASK_KINDS = ['change', 'operate', 'answer', 'research', 'investigate'] as const
 export type TaskKind = (typeof TASK_KINDS)[number]
+
+/** Each kind in the words the orchestrator is offered them in. */
+export const TASK_KIND_MEANS: Readonly<Record<TaskKind, string>> = {
+  change: 'work on code, which its agent does, ending in a branch',
+  operate:
+    'status, steering, stopping, approving, scheduling or settings, which you do with your own tools and never an agent — a record of it, with nothing started',
+  answer:
+    'a question answered from what the knowledge layer holds (knowledge_ask), on the server, with no agent — a record of it',
+  research:
+    'a read-only agent that reads across repositories, documents and notes, changes no code and ends in a document (name it in produces)',
+  investigate:
+    'research that starts from an error: Sentry’s tools and Seer first, read-only, ending in a document that proposes the change',
+}
+
+/** Kinds no agent starts for: Tade does them itself, on the master. */
+export function agentless(kind: TaskKind | undefined): boolean {
+  return kind === 'operate' || kind === 'answer'
+}
+
+/** Kinds whose agent reads and never changes code. */
+export function readOnly(kind: TaskKind | undefined): boolean {
+  return kind === 'research' || kind === 'investigate'
+}
 
 export const DONE_RULES = ['said', 'idle', 'committed', 'merged', 'settled', 'manual'] as const
 export type DoneRule = (typeof DONE_RULES)[number]

@@ -18,6 +18,8 @@ export interface TaskSaid {
   merges: boolean
   /** Its done rule is `settled`: it finishes when the review it opened is merged or closed. */
   settles: boolean
+  /** Its work is reading (`research`, `investigate`), which commits and pushes nothing. */
+  reads: 'research' | 'investigate' | null
 }
 
 const NONE: TaskSaid = {
@@ -28,6 +30,7 @@ const NONE: TaskSaid = {
   replay: false,
   merges: false,
   settles: false,
+  reads: null,
 }
 
 /** What a task's file says: what was asked, and the name a person chose, if any. */
@@ -43,6 +46,7 @@ export async function taskSaid(home: string, task?: string): Promise<TaskSaid> {
       replay?: unknown
       merges?: unknown
       done?: unknown
+      kind?: unknown
     } | null
     return {
       intent: typeof file?.intent_spoken === 'string' ? file.intent_spoken : '',
@@ -52,6 +56,7 @@ export async function taskSaid(home: string, task?: string): Promise<TaskSaid> {
       replay: typeof file?.replay === 'string',
       merges: typeof file?.merges === 'string',
       settles: file?.done === 'settled',
+      reads: file?.kind === 'research' || file?.kind === 'investigate' ? file.kind : null,
     }
   } catch {
     // No task file: an agent opened on a worktree Tade did not make.

@@ -121,6 +121,13 @@ export const FLOOR: Record<string, number> = {
   // `knowledge.git` and the two-way sync, each driven against real git and a
   // real SQLite. Measured 92 lines / 82 branches; the floor sits a little under.
   'packages/knowledge': 88,
+  // Answers on it (server phase 3, design §5.4): the gathering, the citations,
+  // the cascade with Jev's grounding check, proposed notes and the eval sets,
+  // against two real indexed repositories, a scripted judge and a fake model.
+  // Measured 95.5 lines; what is left is the Messages drafter's refusals that
+  // carry no body. The server-held extension over it measured 98.6.
+  'packages/answers': 92,
+  'packages/extensions/knowledge': 95,
   // The node agent (server phase 1): 84.3 when it came in, with gVisor or
   // without, its boxes on the provider that contains nothing. What is not
   // reached is a master that answers a push with something unreadable.
