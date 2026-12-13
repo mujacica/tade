@@ -147,7 +147,7 @@ export function stallsOf(facts: StallFacts, now: number): Stalls {
   const found = [
     ...queueStalled(facts, queue, states, now),
     ...slotsHeldIdle(facts, states, now),
-    ...waitsNeverEnd(facts, queue),
+    ...waitsNeverEnd(facts, queue, states),
   ]
   const unread: string[] = []
   for (const branch of facts.unpushed ?? []) {
@@ -265,8 +265,16 @@ function neverEnds(task: string, facts: StallFacts, queue: QueueFacts): string |
   return null
 }
 
-/** Queued work waiting, directly or through other queued work, on a task that can never finish. */
-function waitsNeverEnd(facts: StallFacts, queue: QueueFacts): Stall[] {
+/**
+ * Queued work waiting, directly or through other queued work, on a task that
+ * can never finish — less what the queue already holds on that task. A piece
+ * waiting directly on a parked one is held (`troubleWith`), and its
+ * `queue_held` is the word for it, one per piece with an answer each; counting
+ * it here too told ipax of the same seventeen pieces twice at once. What is
+ * left is what no hold names: work waiting through others, a wait somebody
+ * chose to keep before the task was parked, and a rule that can never be met.
+ */
+function waitsNeverEnd(facts: StallFacts, queue: QueueFacts, states: Standing): Stall[] {
   const byTask = new Map(facts.queued.map((item) => [item.task, item]))
   const behind = new Map<string, { why: string; tasks: Set<string> }>()
   for (const item of facts.queued) {
@@ -279,6 +287,8 @@ function waitsNeverEnd(facts: StallFacts, queue: QueueFacts): Stall[] {
         seen.add(dep.task)
         const why = neverEnds(dep.task, facts, queue)
         if (why) {
+          const state = states.get(item.task)
+          if (task === item.task && state?.kind === 'held' && state.on === dep.task) continue
           const one = behind.get(dep.task) ?? { why, tasks: new Set<string>() }
           one.tasks.add(item.task)
           behind.set(dep.task, one)

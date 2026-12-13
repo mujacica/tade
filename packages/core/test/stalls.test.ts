@@ -208,18 +208,42 @@ describe('waits that can never end', () => {
     })
     const look = stallsOf(world, T)
     expect(keys(look)).toEqual(['waits_never_end:shop/held'])
-    expect(look.found[0]?.tasks).toEqual(['shop/held', 'shop/a', 'shop/b', 'shop/c'])
+    // shop/a waits on it directly, so the queue holds it and its hold says so:
+    // this finding is for the work no hold names.
+    expect(look.found[0]?.tasks).toEqual(['shop/held', 'shop/b', 'shop/c'])
     expect(look.found[0]?.says).toContain(
-      '3 queued tasks wait, directly or through others, on shop/held, which is parked',
+      '2 queued tasks wait, directly or through others, on shop/held, which is parked',
     )
     expect(look.found[0]?.says).toContain('Pick shop/held up again')
   })
 
+  it('leaves work the queue holds on a parked task to its hold, so it is told once', () => {
+    // Seventeen pieces waiting directly on one parked task, as on ipax: each
+    // is held, each hold is told, and nothing is told about them a second time.
+    const direct = Array.from({ length: 17 }, (_, i) => queued(`shop/w${i}`, ['shop/held']))
+    expect(keys(stallsOf(facts({ queued: direct, states: { 'shop/held': 'parked' } }), T))).toEqual(
+      [],
+    )
+    // A wait somebody chose to keep before the task was parked holds nothing,
+    // so no hold says it, and this does.
+    const kept = facts({
+      queued: [queued('shop/a', ['shop/held'])],
+      states: { 'shop/held': 'parked' },
+      events: [line('queue_changed', 'shop/a', T - HOUR, { change: 'wait' })],
+    })
+    expect(stallsOf(kept, T).found.map((one) => one.tasks)).toEqual([['shop/held', 'shop/a']])
+  })
+
   it('is queued parked work in the middle of a chain, and never work that is itself set aside', () => {
     const world = facts({
-      queued: [queued('shop/mid', [], true), queued('shop/end', ['shop/mid'])],
+      queued: [
+        queued('shop/mid', [], true),
+        queued('shop/end', ['shop/mid']),
+        queued('shop/last', ['shop/end']),
+      ],
+      states: { 'shop/mid': 'parked' },
     })
-    expect(stallsOf(world, T).found.map((one) => one.tasks)).toEqual([['shop/mid', 'shop/end']])
+    expect(stallsOf(world, T).found.map((one) => one.tasks)).toEqual([['shop/mid', 'shop/last']])
   })
 
   it('is a wait on a task whose rule is settled where nothing is ever pushed', () => {
@@ -275,11 +299,10 @@ describe('finished work on no remote', () => {
 })
 
 describe('said once per occurrence', () => {
-  const stuck = facts({
-    queued: [queued('shop/a', ['shop/held'])],
-    states: { 'shop/held': 'parked' },
-  })
-  const moving = facts({ queued: [queued('shop/a', ['shop/held'])] })
+  // shop/b waits through shop/a, which the queue holds: no hold names shop/b.
+  const chain = [queued('shop/a', ['shop/held']), queued('shop/b', ['shop/a'])]
+  const stuck = facts({ queued: chain, states: { 'shop/held': 'parked' } })
+  const moving = facts({ queued: chain, states: { 'shop/held': 'working' } })
 
   /** The journal as it would be once each line to write had been written. */
   const written = (events: TadeEvent[], said: ReturnType<typeof stallsToTell>): TadeEvent[] => [

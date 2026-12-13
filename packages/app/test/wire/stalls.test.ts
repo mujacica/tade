@@ -6,6 +6,8 @@ import { type FakeTerminal, until, windowUnderTest } from './harness.ts'
 // on a task somebody parked can never start, and that is found, written down
 // once as a `stall_found` line, and told the orchestrator once — with the next
 // thing said, since it has been waiting already — however many beats go by.
+// What waits on it directly is held, and its hold says so; the finding is for
+// what waits behind that, which no hold names.
 
 describe('the window, and work that has stopped moving', () => {
   let terminal: FakeTerminal
@@ -19,7 +21,7 @@ describe('the window, and work that has stopped moving', () => {
     // Planned while no window is open, so nothing starts; then the first set aside.
     await client.planTasks({
       project: 'app',
-      said: 'refunds, then receipts',
+      said: 'refunds, then receipts, then the mail',
       agents: [
         {
           name: 'first',
@@ -34,6 +36,13 @@ describe('the window, and work that has stopped moving', () => {
           prompt: 'send receipts',
           after: [{ agent: 'first', why: 'needs the refund' }],
           touches: ['receipts.ts'],
+        },
+        {
+          name: 'mail',
+          said: 'then the mail',
+          prompt: 'mail them',
+          after: [{ agent: 'receipts', why: 'mails the receipts' }],
+          touches: ['mail.ts'],
         },
       ],
     })
@@ -62,7 +71,7 @@ describe('the window, and work that has stopped moving', () => {
         kind: 'waits_never_end',
         key: 'waits_never_end:app/first',
         project: 'app',
-        tasks: ['app/first', 'app/receipts'],
+        tasks: ['app/first', 'app/mail'],
       },
     })
     expect(String(line?.detail.says)).toContain('on app/first, which is parked')
