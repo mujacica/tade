@@ -820,7 +820,7 @@ export class FirecrackerBox implements Sandbox {
     // remembers left that Firecracker running, its folder gone from under it.
     const onDisk = (await readSaved(this.dir))?.pid ?? null
     for (const pid of new Set([this.saved.pid, onDisk])) {
-      if (pid === null || !holds(pid, this.info.id)) continue
+      if (pid === null || !(await holds(pid, this.info.id))) continue
       signal(pid, 'SIGTERM')
       const until = Date.now() + END_MS
       while (alive(pid) && Date.now() < until) await sleep(50)
@@ -867,6 +867,14 @@ const COPY_MS = 10 * 60_000
  * runs Firecracker is Linux, so it has one.
  */
 async function copyDisk(from: string, to: string): Promise<void> {
+  // Elsewhere than Linux — only ever the fake Firecracker, since KVM is
+  // Linux's — Node's own: libuv forces a clone only on Linux (ENOSYS
+  // elsewhere), and macOS's `cp` has no --sparse. APFS clones the file anyway.
+  if (process.platform !== 'linux') {
+    await copyFile(from, to, constants.COPYFILE_FICLONE)
+    await chmod(to, 0o600)
+    return
+  }
   try {
     await copyFile(from, to, constants.COPYFILE_FICLONE_FORCE)
   } catch (cause) {
@@ -888,7 +896,16 @@ async function copyDisk(from: string, to: string): Promise<void> {
 }
 
 /** Whether `pid` is still the Firecracker holding box `id`: its command line names it. */
-function holds(pid: number, id: string): boolean {
+async function holds(pid: number, id: string): Promise<boolean> {
+  if (!PROC) {
+    // No /proc (only ever the fake Firecracker, on a Mac): `ps` says its command line.
+    const said = await collect(['ps', '-o', 'command=', '-p', String(pid)], {
+      env: { PATH: process.env.PATH ?? '/usr/bin:/bin' },
+      timeoutMs: 10_000,
+    })
+    if (said.timedOut) throw new Error(`ps did not say what ${pid} is in 10 s`)
+    return said.code === 0 && said.stdout.trim().split(/\s+/).includes(id)
+  }
   try {
     return readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').includes(id)
   } catch (cause) {
@@ -898,9 +915,14 @@ function holds(pid: number, id: string): boolean {
   }
 }
 
+/** Whether this machine has a /proc to read a process's command line and state in. */
+const PROC = existsSync('/proc/self/stat')
+
 function alive(pid: number): boolean {
   try {
     process.kill(pid, 0)
+    // A zombie answers `kill -0` too; without /proc, Node reaps its own children, so one is not left as one.
+    if (!PROC) return true
     return !readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1]?.startsWith('Z')
   } catch (cause) {
     if (isMissing(cause) || (cause as NodeJS.ErrnoException).code === 'ESRCH') return false

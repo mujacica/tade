@@ -96,11 +96,12 @@ afterAll(async () => {
   rmSync(base, { recursive: true, force: true })
 })
 
-// The guest agent is the VM's own program, and Linux's: it reads `/proc` and
-// gives a terminal with util-linux's `script -qefc`. Run on the host here, it
-// is proved only where the host is Linux, as the guest always is — a Mac's
-// BSD `script` refuses those options — and so is every test that makes a box
-// with it, which each later one goes on from.
+// The guest agent is the VM's own program, run on the host here, so what it
+// asks of the guest's userland is the host's. Two things are Linux's alone,
+// as the guest always is: a terminal from util-linux's `script -qefc` (a
+// Mac's BSD `script` refuses those options) and a deadline kept by GNU
+// `timeout`. Those cases are proved only where the host is Linux; everything
+// else runs on a Mac too.
 const onLinux = it.skipIf(process.platform !== 'linux')
 
 describe('the firecracker provider, against a fake firecracker', () => {
@@ -120,7 +121,7 @@ describe('the firecracker provider, against a fake firecracker', () => {
     })
   })
 
-  onLinux('boots a box with no network, its limits, its own disk and its way out', async () => {
+  it('boots a box with no network, its limits, its own disk and its way out', async () => {
     const fc = provider({ limits: { cpus: 1.5, memoryBytes: 2 * 1024 ** 3, pids: 99 } })
     const b = await box(fc)
     const dir = fc.folderOf(b.info.id)
@@ -149,46 +150,45 @@ describe('the firecracker provider, against a fake firecracker', () => {
     expect(statSync(join(dir, 'box.json')).mode & 0o777).toBe(0o600)
     expect(readFileSync(join(dir, 'box.json'), 'utf8')).not.toContain('in memory')
 
-    const out = await b.exec(['node', '-e', ASK_SOCKET, b.info.egress as string])
+    // The host's own Node: the fake's guest is this machine, whose `node` may be nowhere on a box's PATH.
+    const out = await b.exec([process.execPath, '-e', ASK_SOCKET, b.info.egress as string])
     expect(out.stdout).toBe('egress heard ping\n')
   })
 
-  onLinux(
-    'runs a program with the spec’s environment, its secrets, stdin, a deadline and bytes in and out',
-    async () => {
-      const b = await box(provider())
-      const said = await b.exec(['sh', '-c', 'echo "$SAID|$HELD|$ADDED|$(pwd)"; cat'], {
-        env: { ADDED: 'by the call' },
-        stdin: 'fed\n',
-      })
-      expect(said).toEqual({
-        code: 0,
-        stdout: `from the spec|in memory|by the call|${b.info.workdir}\nfed\n`,
-        stderr: '',
-        timedOut: false,
-      })
-      expect((await b.exec(['sh', '-c', 'echo out; echo err >&2; exit 7'])).code).toBe(7)
-      const late = await b.exec(['sleep', '5'], { timeoutMs: 300 })
-      expect(late).toMatchObject({ code: null, timedOut: true })
-      const bytes = new Uint8Array([0, 255, 10, 13, 128, 7])
-      await b.write(join(b.info.workdir, 'deep', 'bin'), bytes, 0o640)
-      expect(await b.read(join(b.info.workdir, 'deep', 'bin'))).toEqual(bytes)
-      expect(statSync(join(b.info.workdir, 'deep', 'bin')).mode & 0o777).toBe(0o640)
-      await expect(b.read(join(b.info.workdir, 'nothing'))).rejects.toThrow(/cannot be read/)
-    },
-  )
+  it('runs a program with the spec’s environment, its secrets, stdin and bytes in and out', async () => {
+    const b = await box(provider())
+    const said = await b.exec(['sh', '-c', 'echo "$SAID|$HELD|$ADDED|$(pwd)"; cat'], {
+      env: { ADDED: 'by the call' },
+      stdin: 'fed\n',
+    })
+    expect(said).toEqual({
+      code: 0,
+      stdout: `from the spec|in memory|by the call|${b.info.workdir}\nfed\n`,
+      stderr: '',
+      timedOut: false,
+    })
+    expect((await b.exec(['sh', '-c', 'echo out; echo err >&2; exit 7'])).code).toBe(7)
+    const bytes = new Uint8Array([0, 255, 10, 13, 128, 7])
+    await b.write(join(b.info.workdir, 'deep', 'bin'), bytes, 0o640)
+    expect(await b.read(join(b.info.workdir, 'deep', 'bin'))).toEqual(bytes)
+    expect(statSync(join(b.info.workdir, 'deep', 'bin')).mode & 0o777).toBe(0o640)
+    await expect(b.read(join(b.info.workdir, 'nothing'))).rejects.toThrow(/cannot be read/)
+  })
 
-  onLinux(
-    'hands over the line that runs a program, without its secrets for a terminal',
-    async () => {
-      const b = await box(provider())
-      const piped = b.program(['sh', '-c', 'echo "$HELD"'])
-      expect(JSON.stringify(piped.env)).toContain('in memory')
-      expect(piped.args.join(' ')).not.toContain('in memory')
-      const typed = b.program(['sh'], { terminal: true })
-      expect(JSON.stringify(typed.env)).not.toContain('in memory')
-    },
-  )
+  onLinux('ends a program that runs past its deadline, and says so', async () => {
+    const b = await box(provider())
+    const late = await b.exec(['sleep', '5'], { timeoutMs: 300 })
+    expect(late).toMatchObject({ code: null, timedOut: true })
+  })
+
+  it('hands over the line that runs a program, without its secrets for a terminal', async () => {
+    const b = await box(provider())
+    const piped = b.program(['sh', '-c', 'echo "$HELD"'])
+    expect(JSON.stringify(piped.env)).toContain('in memory')
+    expect(piped.args.join(' ')).not.toContain('in memory')
+    const typed = b.program(['sh'], { terminal: true })
+    expect(JSON.stringify(typed.env)).not.toContain('in memory')
+  })
 
   onLinux('runs a program on a terminal that follows its size', async () => {
     const b = await box(provider())
@@ -214,13 +214,13 @@ describe('the firecracker provider, against a fake firecracker', () => {
     await ended
   })
 
-  onLinux('refuses to show a box a folder of this machine, and says why', async () => {
+  it('refuses to show a box a folder of this machine, and says why', async () => {
     await expect(box(provider(), { shared: [{ path: base }] })).rejects.toThrow(
       /no virtio-fs or 9p/,
     )
   })
 
-  onLinux('pauses and resumes, and is listed and found again as it is', async () => {
+  it('pauses and resumes, and is listed and found again as it is', async () => {
     const fc = provider()
     const b = await box(fc)
     await b.pause()
@@ -230,9 +230,54 @@ describe('the firecracker provider, against a fake firecracker', () => {
     const again = (await provider().reopen(b.info.id, { HELD: 'given again' })) as Sandbox
     expect((await again.exec(['sh', '-c', 'echo $HELD'])).stdout).toBe('given again\n')
     expect(await provider().reopen('nobody-here')).toBeNull()
+    // Paused and then started again: it is resumed to write its disk out first, and comes back running.
+    await again.pause()
+    await again.restart()
+    expect((await again.exec(['echo', 'back'])).stdout).toBe('back\n')
   })
 
-  onLinux('keeps a memory snapshot of a box, and makes another from it', async () => {
+  it('says in words what went wrong, rather than a box that is not there', async () => {
+    const script = (name: string, body: string) => {
+      const path = join(base, name)
+      writeFileSync(path, `#!/bin/sh\n${body}\n`)
+      chmodSync(path, 0o755)
+      return path
+    }
+    expect(
+      await provider({
+        firecracker: script('fc-broken', 'echo "no such CPU" >&2; exit 3'),
+      }).probe(),
+    ).toEqual({ ok: false, why: 'failed', reason: 'no such CPU' })
+    if (process.getuid?.() !== 0) {
+      const locked = join(base, 'kvm-locked')
+      writeFileSync(locked, '')
+      chmodSync(locked, 0o000)
+      expect(await provider({ kvm: locked }).probe()).toMatchObject({
+        why: 'failed',
+        reason: expect.stringContaining('group kvm'),
+      })
+    }
+    // A Firecracker that ends as it starts: its log's last line is the reason, and nothing is left behind.
+    const dies = provider({ firecracker: script('fc-dies', 'echo "cannot open /dev/kvm"; exit 1') })
+    await expect(box(dies)).rejects.toThrow(
+      /firecracker ended as it started \(1\): cannot open \/dev\/kvm/,
+    )
+    expect(await dies.list()).toEqual([])
+
+    const fresh = provider({ root: join(base, 'nothing-yet') })
+    expect(await fresh.list()).toEqual([])
+    expect(await fresh.snapshots()).toEqual([])
+    expect(await fresh.readSnapshot('../escape')).toBeNull()
+    await fresh.forget('../escape')
+
+    const fc = provider()
+    const b = await box(fc)
+    await expect(box(fc, { id: b.info.id })).rejects.toThrow(/already a box called/)
+    rmSync(join(fc.folderOf(b.info.id), 'rootfs.ext4'))
+    await expect(b.restart()).rejects.toThrow(/its disk .* is gone/)
+  })
+
+  it('keeps a memory snapshot of a box, and makes another from it', async () => {
     const fc = provider()
     const b = await box(fc)
     const snap = await b.snapshot('fake-snap')
@@ -270,7 +315,7 @@ describe('the firecracker provider, against a fake firecracker', () => {
     await expect(box(fc, { from: 'fake-snap' })).rejects.toThrow(/no snapshot/)
   })
 
-  onLinux('starts a box again from its disk, and is gone once destroyed', async () => {
+  it('starts a box again from its disk, and is gone once destroyed', async () => {
     const fc = provider()
     const b = await box(fc)
     const dir = fc.folderOf(b.info.id)
@@ -291,7 +336,7 @@ describe('the firecracker provider, against a fake firecracker', () => {
   // The real-VM suite's leak: started again through a handle a provider made
   // afresh reopened, then destroyed through the first, which remembered only
   // the Firecracker it had started — the new one ran on, its folder gone.
-  onLinux('ends its Firecracker whichever handle on the box started it', async () => {
+  it('ends its Firecracker whichever handle on the box started it', async () => {
     const fc = provider()
     const b = await box(fc)
     const again = (await provider().reopen(b.info.id)) as Sandbox
