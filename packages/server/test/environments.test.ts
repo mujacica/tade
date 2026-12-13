@@ -122,6 +122,8 @@ describe('a project’s environment', () => {
       install: ['pnpm install'],
       test: 'pnpm test',
       repo: { from: w.repo.root, base: w.repo.head() },
+      // An hour, where the blueprint does not say.
+      ms: 60 * 60_000,
     })
     const state = await w.environments.stateOf('shop')
     expect(state).toMatchObject({ state: 'ready', environment: w.asked[0]?.environment })
@@ -134,6 +136,24 @@ describe('a project’s environment', () => {
     // Built already: nothing is asked again.
     expect(await w.environments.build('shop')).toBeNull()
     expect(w.asked).toHaveLength(1)
+  })
+
+  it('is given as long to build as its blueprint says', async () => {
+    const w = world()
+    const proposal = await w.environments.propose(
+      'shop',
+      `${BLUEPRINT}limits: { minutes: 150 }\n`,
+      {
+        by: 'shop/setup',
+        why: 'its install is slow',
+      },
+    )
+    const { was } = await w.environments.proposals('shop')
+    await w.environments.apply('shop', proposal.id, was, 'u_owner', 'desk')
+    await w.environments.build('shop')
+    expect(w.asked[0]?.ms).toBe(150 * 60_000)
+    // Minutes alone are no box limits.
+    expect(w.asked[0]).not.toHaveProperty('limits')
   })
 
   it('is applied only where what the person was shown still stands', async () => {
