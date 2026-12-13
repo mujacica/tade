@@ -4,6 +4,7 @@ import type { Heart, Said } from '@tade/app/heart'
 import { type Config, InLane, loadConfig, type TaskId, type Unclosed } from '@tade/core'
 import { projectDir, taskDir } from '@tade/core/home'
 import { intakeExtension } from '@tade/extension-intake'
+import { notionExtension } from '@tade/extension-notion'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import {
   brokerFor,
@@ -154,7 +155,9 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
   const mcp = brokerFor({ config, home, safe, onWarning: trouble })
   // Intake is a server's alone (design §16): its GitHub and Linear doors, and
   // the `/tade` command answered as the App, run here and in no local Tade.
-  // So are knowledge and answers (§5), over the server's own index and notes.
+  // So are knowledge and answers (§5), over the server's own index and notes,
+  // and Notion (§5.5): its documents go into the server's knowledge layer, and
+  // its door is the server's.
   const knowledge = serverKnowledge({ server, user, config })
   const extensions = await loadExtensions({
     config,
@@ -162,7 +165,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     safe,
     configPath,
     mcp,
-    also: [intakeExtension, knowledge.extension],
+    also: [intakeExtension, knowledge.extension, notionExtension],
   })
   let forExtensions: ExtensionWorkbench | null = null
   // The owner's agents are filed as nobody's in particular; anybody else's are theirs.

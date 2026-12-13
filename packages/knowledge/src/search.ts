@@ -21,6 +21,12 @@ export interface Doc {
   source: string
   /** The user it belongs to, for a personal note; null for what everybody who may search may read. */
   owner?: string | null
+  /** When it was last edited where it came from, in ms, for a document copied from elsewhere. */
+  edited?: number | null
+  /** Where a person opens it, for a document copied from elsewhere. */
+  url?: string | null
+  /** What of it could not be read, said rather than dropped. */
+  partial?: string | null
 }
 
 export interface Hit {
@@ -32,6 +38,15 @@ export interface Hit {
   snippet: string
   /** Lower is better (FTS5's bm25). */
   rank: number
+  /**
+   * When this copy was put in the index, in ms: for a document copied from
+   * elsewhere, when it was **fetched**, which every answer citing it says —
+   * a copy is only as fresh as its fetch (design §18, Notion's missed webhooks).
+   */
+  fetched: number
+  /** When it was last edited where it came from, in ms; null where that is not a thing it has. */
+  edited: number | null
+  url: string | null
 }
 
 /** Puts a document in the index, replacing the one under its key. */
@@ -39,8 +54,19 @@ export function putDoc(db: Database, doc: Doc, now: number): void {
   const put = db.transaction(() => {
     db.prepare('DELETE FROM docs_fts WHERE key = ?').run(doc.key)
     db.prepare(
-      'INSERT OR REPLACE INTO docs (key, kind, title, source, owner, at) VALUES (?, ?, ?, ?, ?, ?)',
-    ).run(doc.key, doc.kind, doc.title, doc.source, doc.owner ?? null, now)
+      `INSERT OR REPLACE INTO docs (key, kind, title, source, owner, at, edited, url, partial)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      doc.key,
+      doc.kind,
+      doc.title,
+      doc.source,
+      doc.owner ?? null,
+      now,
+      doc.edited ?? null,
+      doc.url ?? null,
+      doc.partial ?? null,
+    )
     db.prepare('INSERT INTO docs_fts (title, body, key) VALUES (?, ?, ?)').run(
       doc.title,
       doc.body,
@@ -95,6 +121,7 @@ export function search(db: Database, text: string, opts: SearchOptions = {}): Hi
   const rows = db
     .prepare(
       `SELECT d.key AS key, d.kind AS kind, d.title AS title, d.source AS source,
+              d.at AS fetched, d.edited AS edited, d.url AS url,
               snippet(docs_fts, 1, '[', ']', '…', 24) AS snippet, bm25(docs_fts, 4.0, 1.0) AS rank
          FROM docs_fts JOIN docs d ON d.key = docs_fts.key
         WHERE docs_fts MATCH ? AND d.kind IN (${marks}) AND (d.owner IS NULL OR d.owner = ?)

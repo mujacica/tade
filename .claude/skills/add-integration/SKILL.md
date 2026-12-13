@@ -97,12 +97,34 @@ of their own — Slack's presses to `/hooks/slack/interactive` and its command t
 as forms — has them routed to its source (`hookSourceOf`) and read by the same door, and the fake posts
 each where the manifest says, so the suite's Events API run proves the path as well as the body.
 
+## Documents: a place that holds words, not a conversation
+
+Notion (§5.5) is no conversation, so it is not an `Integration`: it is a **`DocumentSource`**
+(`integrations/core/src/documents.ts`, its suite `testDocumentSource` in `documents-conformance.ts`) —
+`list` everything shared with its edit time, `fetch` one as Markdown (null is gone), `save` only when a
+person asked. `packages/integrations/notion` is the first, with `fake.ts`, the fake Notion.
+
+- **The knowledge layer keeps the copies** (`packages/knowledge/src/documents.ts`, in `knowledge.db`):
+  a delivery only *marks* a document (`markChanged`), and a reconcile every `RECONCILE_EVERY_MS` lists
+  everything and fetches what is behind — webhooks carrying ids, batched and at-most-once, are never
+  the record. **Every copy keeps when it was fetched** and every answer says it (`fetchedSaid`).
+- **A listing that could not finish removes nothing**: a copy goes only when `fetch` says null. A
+  fetch that failed keeps the old copy, its old fetched time and its mark.
+- **The door reads what a delivery names** (`notionItem` in `core/src/hooks.ts`, as `sentryItem`),
+  never the source. A source that hands its secret over unsigned before one is held (Notion's
+  verification token: `HOOK_SECRETS[...].offered`) is answered by the door for exactly that shape, held
+  in the server's memory and shown on the owner's Setup page — never written, never the secret until
+  a person pastes it.
+- **The watch is the clock** (`extensions/notion`, `documents`: standing, `30m`, rung by the door); it
+  finds nothing to act on, and looks one at a time per home since it stands in every project.
+
 ## Not built yet
 
 Credentials come from the environment (`INTEGRATION_ENV`), and Slack's tokens from the home's config
 where it names none (`integration-keys.ts`), written by the desk's step 8, as Linear's agent app is
 (`LINEAR_AGENT`, `core/src/linear-agent.ts`). Linear starts work only by a delegation or a mention: a label or a
 state *transition* starting it (§8.2) is not built, nor is Linear's `previousComments` or `guidance`
-beyond what `promptContext` carries. Team mode's rules for a stranger (§7.1: members within their
+beyond what `promptContext` carries. Notion's *Save to Notion* button under an answer waits for `knowledge_ask` (only `notion_save`, the
+orchestrator's, exists), and an agent's own Notion OAuth (§5.5's "optional later") is not built. Team mode's rules for a stranger (§7.1: members within their
 projects and channels) are phase 6, and Linear cannot read a message again yet (`why.reread`), so a
 proposal there pressed yes after a restart is said gone.
