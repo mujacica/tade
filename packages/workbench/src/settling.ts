@@ -27,6 +27,8 @@ export async function settlingIn(
   home: string,
   log: Pick<EventStore, 'read'>,
   project: string,
+  /** Whose Tade asks, on a server with users: only its own tasks (`Workbench.scope`). */
+  scope: { user: string; owner: boolean } | null = null,
 ): Promise<string[]> {
   // A project nothing was ever made in has no folder: no tasks, rather than a
   // failed look. Anything else is one, and throws.
@@ -39,7 +41,9 @@ export async function settlingIn(
   const waiting: string[] = []
   for (const folder of folders.sort()) {
     const file = await readTaskFile(home, `${project}/${folder}`)
-    if (file?.done === 'settled') waiting.push(file.id ?? `${project}/${folder}`)
+    if (file?.done !== 'settled') continue
+    if (scope && (file.for === undefined ? !scope.owner : file.for !== scope.user)) continue
+    waiting.push(file.id ?? `${project}/${folder}`)
   }
   if (waiting.length === 0) return []
   const finished = new Set(

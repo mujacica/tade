@@ -6,6 +6,14 @@ import { join } from 'node:path'
 import type { EventInput, InLanePicks, LaneId, TadeEvent } from '@tade/core'
 import { CHAIN_START, type Epoch, isEpoch } from '@tade/core/feeds'
 import { FIRST_CONVERSATION } from '@tade/core/fresh'
+import {
+  Assembly,
+  alsoFailed,
+  BUNDLE_MOST,
+  makeBundle,
+  pieceOf,
+  tipsOf,
+} from '@tade/core/git-bundle'
 import { SandboxDriver } from '@tade/drivers-sandbox'
 import {
   allowFor,
@@ -13,6 +21,8 @@ import {
   type BudgetLimits,
   boxEnv,
   EgressProxy,
+  type Elsewhere,
+  keyFor,
   proxyEnv,
   RELAY_PORT,
   ROUTES,
@@ -34,11 +44,13 @@ import {
   type BoxHeld,
   type BoxRun,
   type BoxRunStop,
+  CARRY_CHUNK,
   type LaneDoing,
   type Lend,
   type NodeAnswer,
-  RUN_OUTPUT_BYTES,
-  RUN_OUTPUT_MOST,
+  type NodeReport,
+  TAKE_MOST,
+  type Take,
   ToolCall,
 } from '@tade/protocol/node'
 import {
@@ -50,12 +62,28 @@ import {
 import { ask } from '@tade/server/socket'
 import { type Carried, carriedOf, noReporter, type Reporter, type Span } from '@tade/telemetry'
 import type { ExtensionCall } from '@tade/workbench/workers'
-import { type Checkout, checkOut, checkoutFolder, uncommittedIn } from './checkout.ts'
+import {
+  type Checkout,
+  checkOut,
+  checkoutFolder,
+  copyCheckout,
+  Mirrors,
+  mirrorFolder,
+  uncommittedIn,
+} from './checkout.ts'
 import { boxCode } from './code.ts'
+import { Environments } from './environments.ts'
 import { BOXED_HARNESSES, type BoxedHarness, boxedHarness } from './harnesses.ts'
 import { BoxLane } from './lanes.ts'
 import { type AskedRoute, workingRoute } from './link.ts'
-import { openProvider } from './providers.ts'
+import { ranOutput } from './output.ts'
+import { Pieces } from './pieces.ts'
+import { canRunAgents, openProvider } from './providers.ts'
+import { reachIn } from './reach.ts'
+import { drainingIn, MAX_BOXES, REPORT_MS, reportOf, setDraining } from './report.ts'
+
+export { ranOutput } from './output.ts'
+
 import { BATCH_BYTES } from './push.ts'
 import {
   codeIn,
@@ -149,6 +177,14 @@ export interface NodeOptions {
   makeIndex?: () => JournalIndex
   /** Where a box's relay listens inside it. */
   relayPort?: number
+  /**
+   * How long a box whose agents have all ended their turn, and which nothing
+   * has needed, is left running before it is paused (`pauseIdle`); `IDLE_PAUSE_MS`
+   * unless said, and 0 never. Only where the provider can pause a box.
+   */
+  idlePauseMs?: number
+  /** The clock idleness is read by; the machine's unless a test hands its own. */
+  now?: () => number
   /** How long a box is given to answer before it is started again (`answers`); `ANSWER_MS` unless a test says. */
   answerMs?: number
   /** Where the node says what went wrong that it could not write down. */
@@ -169,6 +205,14 @@ export interface NodeOptions {
   signInTakenMs?: number
   /** How long a sign-in's program has to give what it signed in to; `SIGN_IN_TOKEN_MS` unless said. */
   signInTokenMs?: number
+  /** What it is labelled, for work that wants a label (`Want.labels`, design §11): none unless said. */
+  labels?: readonly string[]
+  /** The most boxes it holds at once (`MAX_BOXES` unless said): the router's room. */
+  maxBoxes?: number
+  /** The Tade it runs, as its reports say: what an upgrade is read from. */
+  version?: string
+  /** How often it reports to its master (`REPORT_MS` unless a test says). */
+  reportMs?: number
   /** For tests of the egress proxy: how a tunnel's name resolves and what counts as public. */
   tunnels?: Pick<ConstructorParameters<typeof EgressProxy>[0], 'lookup' | 'reachable' | 'connect'>
 }
@@ -208,6 +252,16 @@ export interface BoxStart {
   allow?: readonly string[]
   /** The task's repository, checked out in the box on its branch as its agent's working folder (`checkout.ts`). */
   repo?: Checkout
+  /** What its agent may spend in its whole life, in dollars (`BoxStart.budgetUsd` on the wire); the node's own task limit unless said. */
+  budgetUsd?: number
+  /** The minutes its agent may work before its calls are refused (`BoxStart.capMinutes` on the wire). */
+  capMinutes?: number
+  /**
+   * The project's environment to make the box from (`environments.ts`): its
+   * snapshot, and a copy of its checkout as the task's. One this node does not
+   * hold, or cannot use, is a box made plain, and that is said (`madeFrom`).
+   */
+  environment?: string
   /**
    * The server's trace this start is part of (`BoxStart.trace` on the wire),
    * read again with `carriedOf` before anything goes on with it: a master is
@@ -244,22 +298,6 @@ interface NodeFile {
 const RELAY = createRequire(import.meta.url).resolve('@tade/egress/relay')
 
 /**
- * What a line printed, as its answer carries it (`run`): standard output and
- * then standard error — a box's `exec` keeps them apart, so how they were
- * interleaved is lost — cut from the front to its end, which is where a
- * failure is said, until it fits a frame once written as JSON.
- */
-export function ranOutput(stdout: string, stderr: string): { output: string; cut: number } {
-  const whole =
-    stderr === '' ? stdout : stdout === '' ? stderr : `${stdout.replace(/\n?$/, '\n')}${stderr}`
-  let output = whole.length > RUN_OUTPUT_MOST ? whole.slice(-RUN_OUTPUT_MOST) : whole
-  while (Buffer.byteLength(JSON.stringify(output)) > RUN_OUTPUT_BYTES) {
-    output = output.slice(Math.ceil(output.length / 8))
-  }
-  return { output, cut: whole.length - output.length }
-}
-
-/**
  * Where a box with no boundary keeps its lanes' tmux socket: `<home>/t/<hash>`,
  * the node's own and that box's alone. Its home is deep in the node's
  * (`<home>/boxes/<box>/home`), too deep for a socket under a long home or a
@@ -286,6 +324,9 @@ export function unlike(was: BoxStart, now: BoxStart): string | null {
   if (now.repo && !was.repo) return 'was made without a checkout of its repository'
   return null
 }
+
+/** How much of a file taken out of a box (`take`) one answer carries: what fits `CARRY_CHUNK` as base64. */
+const TAKE_PIECE = (CARRY_CHUNK / 4) * 3
 
 /** How long a lane's agent's changes wait to be told its server together. */
 const TELL_MS = 100
@@ -359,6 +400,15 @@ function withoutToken(start: BoxStart): BoxStart {
 export const ANSWER_MS = 10_000
 
 /**
+ * How long a box is left idle before it is paused (`pauseIdle`): a quarter
+ * of an hour — longer than a person takes to read what an agent ended its
+ * turn with and answer, so a conversation going on is not paused under it,
+ * while a box nobody came back to stops taking memory and CPU from those
+ * working (a box's limits are reserved whether it works or not, design §10.6).
+ */
+export const IDLE_PAUSE_MS = 15 * 60_000
+
+/**
  * How long a stopped box's uncommitted work is kept in `<home>/set-aside/`
  * (`dropCheckout`) before it is removed, and said: a month — long past the
  * six hours a box no task claims is left before it is stopped
@@ -399,6 +449,20 @@ export class NodeAgent {
   private readonly feed: FeedServer
   private readonly epoch: Epoch
   private readonly boxes = new Map<string, Held>()
+  /** A bare mirror of every repository its boxes were checked out from (`Mirrors`). */
+  readonly mirrors: Mirrors
+  /** What its agents are carried that was too big for a launch, by hash (`carry`). */
+  readonly pieces: Pieces
+  /** The projects' environments this node has built (`prepare`). */
+  readonly environments: Environments
+  /** When each box held was last needed (`touch`): what idleness is read from. */
+  private readonly touched = new Map<string, number>()
+  /** Boxes this node paused for idleness, so only those are carried on by it (`awake`). */
+  private readonly pausedIdle = new Set<string>()
+  /** The look for idle boxes, every while (`pauseIdle`); none where nothing is paused. */
+  private idleLook: ReturnType<typeof setInterval> | null = null
+  /** Whether each box made in this node's life from a start naming an environment was made from it. */
+  private readonly madeFroms = new Map<string, 'environment' | 'plain'>()
   /** The lines running in boxes that the server named (`run`'s `id`), by box and name: how `runStop` stops one. */
   private readonly running = new Map<string, AbortController>()
   /** What is kept of each box, written one at a time (`keep`). */
@@ -409,6 +473,8 @@ export class NodeAgent {
    * with their lanes: watched and stopped like any other, and nothing more.
    */
   private readonly found = new Map<string, { box: Sandbox; lanes: SandboxDriver }>()
+  /** The file each box is having taken out of it (`take`), read whole, until its last piece goes. */
+  private readonly taking = new Map<string, { path: string; bytes: Buffer; sha: string }>()
   /** Every agent's lane, by its name: `<task>/agent`. */
   private readonly lanes = new Map<string, BoxLane>()
   /**
@@ -425,6 +491,16 @@ export class NodeAgent {
   private cursor = { after: 0, h: CHAIN_START }
   /** What this node may say to its server unasked, while it is linked (`linked`). */
   private uplink: NodeUplink | null = null
+  /** The report to its master, every `REPORT_MS` while linked. */
+  private reporting: ReturnType<typeof setInterval> | null = null
+  /** Whether it takes new boxes: read from its home when it opens, kept there when it changes (`drain`). */
+  private drained = false
+  /** What every other node spent, as its master last said (`ledger`): added to its proxy's budget. */
+  private spentElsewhere: Elsewhere | null = null
+  /** Each box's branch being carried back to its master as a bundle (`bundle`), by box. */
+  private readonly bundles = new Map<string, { file: string; size: number; sha: string }>()
+  /** A repository's bundle being put together for its mirror (`seed`), by where a start names it from. */
+  private readonly seeding = new Map<string, Assembly>()
   /** Lanes whose agent changed, to be told the server together a moment later (`changed`). */
   private readonly changing = new Set<string>()
   private telling: ReturnType<typeof setTimeout> | null = null
@@ -450,6 +526,8 @@ export class NodeAgent {
     this.index = parts.index
     this.epoch = parts.epoch
     this.feed = new FeedServer(parts.journal)
+    this.mirrors = new Mirrors({ home: opts.home, say: (message) => this.say(message) })
+    this.pieces = new Pieces(opts.home)
     // The node's subscriptions, the only thing that refreshes one: each call
     // through a subscription's route is handed a current access token.
     const subscriptions = new Subscriptions({
@@ -464,8 +542,23 @@ export class NodeAgent {
       record: (line) => this.write(line),
       events: () => this.journal.read({ types: ['usage'] }),
       limits: opts.limits,
+      elsewhere: () => this.spentElsewhere,
       ...(opts.report ? { report: opts.report } : {}),
       ...opts.tunnels,
+    })
+    this.environments = new Environments({
+      home: opts.home,
+      provider: parts.provider,
+      proxy: this.proxy,
+      mirrors: this.mirrors,
+      relay: (box, port) => this.relay(box, port),
+      port: opts.relayPort ?? RELAY_PORT,
+      socket: (box) => ({
+        socket: egressSocket(opts.home, box),
+        folder: egressFolder(opts.home, box),
+      }),
+      write: (line) => this.write(line),
+      actor: `node:${opts.name}`,
     })
   }
 
@@ -501,7 +594,15 @@ export class NodeAgent {
         ? openProvider(opts.provider, { root, startMs: opts.boxStartMs })
         : opts.provider(root)
     const node = new NodeAgent(opts, { provider, journal, index, epoch: file.epoch })
+    node.drained = await drainingIn(opts.home)
     await node.findAgain()
+    node.lookForIdle()
+    // Pieces nobody asked for in a month go; one that cannot is said, and starts nothing less.
+    await node.pieces
+      .sweep(Date.now())
+      .catch((cause: Error) =>
+        node.say(`old carried pieces could not be removed: ${cause.message}`),
+      )
     return node
   }
 
@@ -644,6 +745,16 @@ export class NodeAgent {
    * what was tried and why it failed, in words that follow its id.
    */
   private async restarted(box: Sandbox, why: string): Promise<string | null> {
+    // A box paused — for idleness, by this node or one before it — is carried
+    // on where it is: starting it again would end what is running in it.
+    if (box.info.state === 'paused' && this.provider.capabilities.pause) {
+      const resumed = await box.resume().then(
+        () => null,
+        (cause: Error) => cause.message,
+      )
+      this.pausedIdle.delete(box.info.id)
+      if (resumed === null && (await this.answers(box)) === null) return null
+    }
     const { restart, why: whyNot } = this.provider.capabilities
     if (!restart)
       return `${why}, and ${this.provider.name} cannot start a box again: ${whyNot.restart ?? 'it declares it cannot'}`
@@ -924,6 +1035,8 @@ export class NodeAgent {
       routes: routesFor(spec.route, Object.values(spec.git ?? {})),
       allow: allowFor(spec.route, spec.allow),
       trace: () => this.traces.get(spec.id) ?? null,
+      ...(spec.budgetUsd !== undefined ? { taskUsd: spec.budgetUsd } : {}),
+      ...(spec.capMinutes !== undefined ? { capMinutes: spec.capMinutes } : {}),
     }
   }
 
@@ -948,6 +1061,137 @@ export class NodeAgent {
       changed: (run) => this.changed(run),
       ...(this.opts.report ? { report: this.opts.report } : {}),
     }
+  }
+
+  /**
+   * What of the environment a start names this node can make its box from:
+   * its snapshot and its checkout, each null where it cannot. Null where it
+   * names none, or this node holds none it can use — another provider's, or
+   * one its provider can no longer make a box from — which is said.
+   */
+  private async usableEnvironment(
+    spec: BoxStart,
+  ): Promise<{ snapshot: string | null; copy: string | null } | null> {
+    if (!spec.environment) return null
+    const held = await this.environments.find(spec.environment).catch((cause: Error) => {
+      this.say(`${spec.id}: its environment could not be read: ${cause.message}`)
+      return null
+    })
+    const short = spec.environment.slice(0, 12)
+    if (!held) {
+      this.say(
+        `${spec.id} named environment ${short}, which this node does not hold, so it was made plain`,
+      )
+      return null
+    }
+    if (held.provider !== this.provider.name) {
+      this.say(
+        `${spec.id} named environment ${short}, which was built with ${held.provider}, not ${this.provider.name}, so it was made plain`,
+      )
+      return null
+    }
+    const snapshot =
+      held.snapshot && this.provider.capabilities.snapshot !== 'none' ? held.snapshot : null
+    const copy = spec.repo ? this.environments.checkoutOf(spec.environment) : null
+    return { snapshot, copy: copy && existsSync(copy) ? copy : null }
+  }
+
+  /** A box needed now: its idleness counted from here. */
+  private touch(id: string): void {
+    this.touched.set(id, (this.opts.now ?? Date.now)())
+  }
+
+  /**
+   * A box this node paused for idleness carried on, because something needs
+   * it (`why`), and said; a box it did not pause is left to `recovered`.
+   * Touched either way, so it is not paused again under what needs it.
+   */
+  private async awake(id: string, why: string): Promise<void> {
+    this.touch(id)
+    if (!this.pausedIdle.has(id)) return
+    const held = this.boxes.get(id)
+    this.pausedIdle.delete(id)
+    if (!held) return
+    await held.box.resume()
+    this.write({
+      type: 'box_resumed',
+      actor: `node:${this.name}`,
+      task: held.start.task,
+      detail: { box: id, why },
+    })
+  }
+
+  /**
+   * Every box held whose agents have all ended their turn, that runs no line
+   * (`run`), whose lanes nobody has open, and that nothing has needed for
+   * `idlePauseMs`, paused where it is (design §17 phase 4, "idle pause"): its
+   * processes stop, its memory stays, and anything that needs it carries it on
+   * first (`awake`). Answers the boxes paused. Asked every while by the node
+   * itself (`lookForIdle`), and by a test with the time it is.
+   */
+  async pauseIdle(now = (this.opts.now ?? Date.now)()): Promise<string[]> {
+    const after = this.opts.idlePauseMs ?? IDLE_PAUSE_MS
+    if (after <= 0 || !this.provider.capabilities.pause) return []
+    const paused: string[] = []
+    for (const [id, held] of this.boxes) {
+      if (this.pausedIdle.has(id)) continue
+      const since = this.touched.get(id)
+      // A box taken back after a restart is counted from when it was found.
+      if (since === undefined) {
+        this.touched.set(id, now)
+        continue
+      }
+      const idle = now - since
+      if (idle < after) continue
+      if ([...this.running.keys()].some((key) => key.startsWith(`${id}/`))) continue
+      const lanes = [...this.lanes].filter(([, lane]) => lane.box === id)
+      if (lanes.some(([, lane]) => lane.watched)) continue
+      const working = lanes.some(([name]) => {
+        const run = this.runs.get(name)
+        return run !== undefined && held.supervision.reading(run)?.turn !== 'idle'
+      })
+      if (working) continue
+      try {
+        await held.box.pause()
+      } catch (cause) {
+        this.say(`${id} was idle and could not be paused: ${(cause as Error).message}`)
+        this.touch(id)
+        continue
+      }
+      this.pausedIdle.add(id)
+      paused.push(id)
+      this.write({
+        type: 'box_paused',
+        actor: `node:${this.name}`,
+        task: held.start.task,
+        detail: { box: id, idleMs: idle },
+      })
+    }
+    return paused
+  }
+
+  /** The look for idle boxes started, a few times within each `idlePauseMs`; none where nothing would be paused. */
+  private lookForIdle(): void {
+    const after = this.opts.idlePauseMs ?? IDLE_PAUSE_MS
+    if (after <= 0 || !this.provider.capabilities.pause) return
+    this.idleLook = setInterval(
+      () => {
+        this.pauseIdle().catch((cause: Error) =>
+          this.say(`the look for idle boxes failed: ${cause.message}`),
+        )
+      },
+      Math.max(1_000, Math.min(60_000, Math.floor(after / 4))),
+    )
+    this.idleLook.unref?.()
+  }
+
+  /**
+   * Whether a box made in this node's life from a start that named an
+   * environment was made from it; null where it named none, or the box was
+   * made by a node before this one.
+   */
+  madeFrom(id: string): 'environment' | 'plain' | null {
+    return this.madeFroms.get(id) ?? null
   }
 
   /** Where a box's agents work, or null where this node holds no such box (`cwdOf`). */
@@ -1081,7 +1325,12 @@ export class NodeAgent {
   private async making(spec: BoxStart, span: Span): Promise<Sandbox> {
     const adopted = await this.adopting(spec)
     if (adopted) return adopted
-    // Before anything is made: a harness that cannot take this route never gets a box.
+    // Before anything is made: a provider that cannot show a box folders live
+    // cannot supervise an agent in it, and says so rather than making a box
+    // whose agent could never report.
+    const cannot = canRunAgents(this.provider)
+    if (cannot) throw new Error(cannot)
+    // Nor does a harness that cannot take this route get a box.
     const harness = boxedHarness(spec.harness, spec.route.kind, this.opts.harnesses)
     // Nor does one whose every model call would be refused.
     const wanting = this.wantingOf(spec)
@@ -1106,15 +1355,44 @@ export class NodeAgent {
       await mkdir(carried, { recursive: true, mode: 0o700 })
       // Before the box, which is shown its folder as it is made.
       supervision = await Supervision.open(this.supervisionFor(spec, harness, port))
+      const environment = await this.usableEnvironment(spec)
       if (spec.repo && checkout) {
         const cloning = span.inside({ name: 'check out the repository', op: 'git.clone' })
-        await checkOut(checkout, spec.repo).finally(() => cloning.end())
+        const repo = spec.repo
+        try {
+          const mirror = await this.mirrors.warm(repo.from)
+          if (environment?.copy) {
+            await copyCheckout(environment.copy, checkout, repo, mirror).catch(
+              async (cause: Error) => {
+                environment.copy = null
+                this.say(
+                  `${spec.id}: its environment's checkout could not be copied, so it was checked out plain: ${cause.message}`,
+                )
+                await checkOut(checkout, repo, mirror)
+              },
+            )
+          } else await checkOut(checkout, repo, mirror)
+        } finally {
+          cloning.end()
+        }
       }
-      box = await this.boxIn(
-        spec,
-        { socket, port, supervision, lanesFolder, carried, checkout },
-        span,
-      )
+      const parts = { socket, port, supervision, lanesFolder, carried, checkout }
+      if (environment?.snapshot) {
+        try {
+          box = await this.boxIn(spec, { ...parts, from: environment.snapshot }, span)
+        } catch (cause) {
+          environment.snapshot = null
+          this.say(
+            `${spec.id} could not be made from its environment's snapshot, so it was made fresh: ${(cause as Error).message}`,
+          )
+        }
+      }
+      box ??= await this.boxIn(spec, parts, span)
+      if (spec.environment)
+        this.madeFroms.set(
+          spec.id,
+          environment && (environment.snapshot || environment.copy) ? 'environment' : 'plain',
+        )
       return box
     } catch (cause) {
       // Whatever was begun is taken down; what failed is the error, and a
@@ -1156,16 +1434,19 @@ export class NodeAgent {
       lanesFolder: string
       carried: string
       checkout: string | null
+      /** A snapshot to make it from (`SandboxSpec.from`): only as it is first made. */
+      from?: string
     },
     span?: Span,
   ): Promise<Sandbox> {
-    const { socket, port, supervision, lanesFolder, carried, checkout } = parts
+    const { socket, port, supervision, lanesFolder, carried, checkout, from } = parts
     const harness = boxedHarness(spec.harness, spec.route.kind, this.opts.harnesses)
     const creating = span?.inside({ name: 'create the sandbox', op: 'sandbox.provider' })
     const box = await this.provider
       .create({
         id: spec.id,
         task: spec.task,
+        ...(from ? { from } : {}),
         env: {
           ...spec.env,
           ...harness.env(spec.route),
@@ -1202,6 +1483,7 @@ export class NodeAgent {
       supervision,
       lanes: this.lanesOf(box),
     })
+    this.touch(spec.id)
     await this.keep(spec.id)
     return box
   }
@@ -1398,6 +1680,7 @@ export class NodeAgent {
   private async launchingIn(opts: Omit<LaunchOptions, 'trace'>): Promise<BoxLane> {
     const found = this.boxes.get(opts.box)
     if (!found) throw new Error(`there is no box called ${opts.box} on this node`)
+    await this.awake(opts.box, 'launch')
     // Its box made to work first: one stopped or wedged since it was started is brought back.
     await this.recovered(found)
     let held = this.boxes.get(opts.box) as Held
@@ -1418,11 +1701,13 @@ export class NodeAgent {
     const wanting = this.wantingOf(held.start)
     if (wanting) this.wanted(held.start, wanting, 'launched')
     const cwd = this.cwdOf(held)
+    // What was too big for the launch, read in from what was carried before it.
+    const extras = opts.extras ? await this.pieces.resolve(opts.extras) : undefined
     const { run, launch } = await held.supervision.launch({
       cwd,
       ...(opts.prompt ? { prompt: opts.prompt } : {}),
       ...(opts.model ? { model: opts.model } : {}),
-      ...(opts.extras ? { extras: opts.extras } : {}),
+      ...(extras ? { extras } : {}),
     })
     const id = opts.lane as LaneId
     try {
@@ -1465,6 +1750,7 @@ export class NodeAgent {
     const run = this.runs.get(lane)
     const held = found ? this.boxes.get(found.box) : undefined
     if (!found || !run || !held) throw new Error(`there is no lane ${lane} on this node`)
+    await this.awake(found.box, 'decide')
     await held.supervision.decide(run, request, decision)
   }
 
@@ -1481,6 +1767,7 @@ export class NodeAgent {
   /** Words said to a lane's agent, into its turn, by its harness's own adapter — on Claude Code, typed into its lane. */
   async steer(lane: string, message: string): Promise<void> {
     const { run, held } = this.runOn(lane)
+    await this.awake(held.start.id, 'steer')
     await held.supervision.steer(run, message)
   }
 
@@ -1496,6 +1783,7 @@ export class NodeAgent {
   async run(request: BoxRun): Promise<NodeAnswer<'run'>> {
     const held = this.boxes.get(request.box)
     if (!held) throw new Error(`this node holds no box ${request.box} to run anything in`)
+    await this.awake(request.box, 'run')
     const key = request.id ? `${request.box}/${request.id}` : null
     if (key && this.running.has(key)) {
       throw new Error(`a line called ${request.id} is already running in ${request.box}`)
@@ -1520,6 +1808,7 @@ export class NodeAgent {
       }
     } finally {
       if (key) this.running.delete(key)
+      this.touch(request.box)
     }
   }
 
@@ -1539,6 +1828,7 @@ export class NodeAgent {
   /** What a lane's agent has up in its lane, answered by the options picked, as `by`'s, through its harness's keys. */
   async answer(lane: string, id: string, picks: InLanePicks, by: string): Promise<void> {
     const { held } = this.runOn(lane)
+    await this.awake(held.start.id, 'answer')
     await held.supervision.answerInLane(id, picks, by)
   }
 
@@ -1550,6 +1840,11 @@ export class NodeAgent {
   linked(up: NodeUplink): void {
     this.uplink = up
     for (const name of this.lanes.keys()) this.tell(name)
+    // What it is and how full, now and every while: what places boxes on it, and says it is alive.
+    void this.sendReport()
+    if (this.reporting) clearInterval(this.reporting)
+    this.reporting = setInterval(() => void this.sendReport(), this.opts.reportMs ?? REPORT_MS)
+    this.reporting.unref?.()
   }
 
   /** A lane's agent as its supervision has it now; null where nothing runs on it. */
@@ -1590,6 +1885,8 @@ export class NodeAgent {
   private changed(run: RunId): void {
     const name = [...this.runs].find(([, one]) => one === run)?.[0]
     if (!name) return
+    const box = this.lanes.get(name)?.box
+    if (box) this.touch(box)
     this.changing.add(name)
     this.telling ??= setTimeout(() => {
       this.telling = null
@@ -1645,7 +1942,30 @@ export class NodeAgent {
   ): Promise<NodeTerminal | string> {
     const found = this.lanes.get(lane)
     if (!found) return `there is no lane ${lane} on this node`
+    await this.awake(found.box, 'attach')
     return found.open(mode, bytes, ended)
+  }
+
+  /**
+   * A port on the loopback inside one of its boxes, carried both ways for
+   * somebody at the far end (a preview, `reach.ts`); a string is why not.
+   * Never the port the box's relay listens on: that is its way out, through
+   * the proxy that attaches its route's credential, and nobody outside the box
+   * may make calls on it.
+   */
+  async reach(
+    id: string,
+    port: number,
+    bytes: (data: Uint8Array) => void,
+    ended: (why: string) => void,
+  ): Promise<NodeTerminal | string> {
+    const held = this.boxes.get(id)
+    const box = held?.box ?? this.found.get(id)?.box
+    if (!box) return `there is no box ${id} on this node`
+    if (port === (held?.port ?? this.opts.relayPort ?? RELAY_PORT))
+      return `port ${port} is ${id}'s way out, which nothing outside it may reach`
+    await this.awake(id, 'reach')
+    return reachIn(box, port, bytes, ended)
   }
 
   /** Every box this node holds — started here, or found again — and its lanes. */
@@ -1658,7 +1978,7 @@ export class NodeAgent {
       ...[...this.boxes.entries()].map(([id, one]) => ({
         box: id,
         task: one.start.task,
-        state: one.box.info.state,
+        state: this.pausedIdle.has(id) ? ('paused' as const) : one.box.info.state,
         workdir: this.cwdOf(one),
         lanes: lanesIn(id),
       })),
@@ -1673,6 +1993,8 @@ export class NodeAgent {
 
   /** The box gone and its way out closed. Safe twice. */
   async stop(id: string): Promise<void> {
+    // Carried on first: what is stopped below is asked of what runs in it.
+    await this.awake(id, 'stop').catch((cause: Error) => this.say(`${id}: ${cause.message}`))
     const open = this.boxes.get(id)
     // Its runs stopped first, so each is written down as stopped rather than
     // as having ended when its lane is hung up below.
@@ -1717,6 +2039,8 @@ export class NodeAgent {
     this.boxes.delete(id)
     this.found.delete(id)
     this.traces.delete(id)
+    this.touched.delete(id)
+    this.pausedIdle.delete(id)
     await this.keep(id)
   }
 
@@ -1880,7 +2204,9 @@ export class NodeAgent {
     const routes = this.opts.routes ?? ROUTES
     const route = can.find((kind) => {
       const credential = routes[kind]?.credential
-      return typeof credential === 'string' && this.opts.secret(credential) !== undefined
+      return (
+        typeof credential === 'string' && keyFor(credential, person, this.opts.secret) !== undefined
+      )
     })
     if (!route)
       throw new Error(
@@ -2263,9 +2589,195 @@ export class NodeAgent {
    * closed. A lane is held by the tmux in its box (§6.2), so its agent goes
    * on working, and the node opened again finds it (`findAgain`).
    */
+  // --- several nodes (design §11) ---
+
+  /** What this node is and how full it is now (`NodeReport`), as its master is told it. */
+  async report(): Promise<NodeReport> {
+    const held = this.held()
+    return reportOf(this.opts.home, {
+      provider: {
+        name: this.provider.name,
+        boundary: this.provider.capabilities.boundary,
+        billing: this.provider.capabilities.billing,
+      },
+      labels: this.opts.labels ?? [],
+      maxBoxes: this.opts.maxBoxes ?? MAX_BOXES,
+      boxes: held.map((box) => ({
+        box: box.box,
+        task: box.task,
+        working: box.lanes.some((lane) => lane.alive),
+      })),
+      environments: (await this.environments.held()).map((one) => one.environment),
+      mirrors: await this.mirrors.held(),
+      version: this.opts.version ?? '0.0.0',
+      draining: this.drained,
+    })
+  }
+
+  /** The report sent, where linked; one that cannot be made is said, and the next is tried all the same. */
+  private async sendReport(): Promise<void> {
+    const up = this.uplink
+    if (!up) return
+    try {
+      up.report(await this.report())
+    } catch (cause) {
+      this.say(`what this node is could not be told its server: ${(cause as Error).message}`)
+    }
+  }
+
+  /** Whether this node takes new boxes. */
+  get draining(): boolean {
+    return this.drained
+  }
+
+  /**
+   * Drained — no new box is placed on it, and the boxes it holds work on — or
+   * taken back into use. Kept in its home (`DRAIN_FILE`), so a node drained
+   * for an upgrade and started again stays drained until somebody undrains it,
+   * and told its master at once.
+   */
+  async drain(draining: boolean): Promise<void> {
+    await setDraining(this.opts.home, draining)
+    this.drained = draining
+    void this.sendReport()
+  }
+
+  /** What every other node spent, as its master says it now: added to this node's budget. */
+  ledger(elsewhere: Elsewhere): void {
+    this.spentElsewhere = elsewhere
+  }
+
+  /**
+   * A piece of a box's branch as a bundle of what its master lacks of it
+   * (`have`), from `offset`: made at offset 0, kept until its last piece is
+   * asked, and gone then. Nothing to carry is a size of 0.
+   */
+  async bundle(ask: { box: string; branch: string; have: string[]; offset: number }): Promise<{
+    size: number
+    sha: string
+    offset: number
+    base64: string
+  }> {
+    const workdir = this.workdirOf(ask.box)
+    if (!workdir) throw new Error(`${ask.box} has no checkout on this node to carry a branch from`)
+    let made = this.bundles.get(ask.box)
+    if (ask.offset === 0 || !made) {
+      if (made) await rm(made.file, { force: true })
+      this.bundles.delete(ask.box)
+      const file = join(this.opts.home, 'e', `${ask.box}.bundle`)
+      const bundled = await makeBundle(workdir, [`refs/heads/${ask.branch}`], ask.have, file)
+      if (!bundled.file) return { size: 0, sha: '', offset: 0, base64: '' }
+      made = { file: bundled.file, size: bundled.size, sha: bundled.sha256 }
+      this.bundles.set(ask.box, made)
+    }
+    if (ask.offset >= made.size)
+      throw new Error(`${ask.box}'s bundle is ${made.size} bytes, not ${ask.offset}`)
+    const base64 = await pieceOf(made.file, ask.offset)
+    const last = ask.offset + Buffer.byteLength(base64, 'base64') >= made.size
+    if (last) {
+      this.bundles.delete(ask.box)
+      await rm(made.file, { force: true })
+    }
+    return { size: made.size, sha: made.sha, offset: ask.offset, base64 }
+  }
+
+  /**
+   * A piece of a file its agent made in a box — a test's recording, its trace
+   * — from `offset`, by its path inside the box's checkout: read whole at
+   * offset 0, refused past `TAKE_MOST`, and held until its last piece is
+   * asked, or until another file of the same box is begun.
+   */
+  async take(ask: Take): Promise<NodeAnswer<'take'>> {
+    const held = this.boxes.get(ask.box)
+    if (!held) throw new Error(`there is no box ${ask.box} on this node`)
+    const at = `${this.cwdOf(held)}/${ask.path}`
+    let made = this.taking.get(ask.box)
+    if (ask.offset === 0 || made?.path !== ask.path) {
+      this.taking.delete(ask.box)
+      if (ask.offset !== 0) throw new Error(`${ask.path} was not begun: ask for it from offset 0`)
+      await this.awake(ask.box, 'take')
+      const bytes = Buffer.from(
+        await held.box.read(at).catch((cause: Error) => {
+          throw new Error(`${ask.path} could not be read in ${ask.box}: ${cause.message}`)
+        }),
+      )
+      if (bytes.length > TAKE_MOST)
+        throw new Error(
+          `${ask.path} is ${bytes.length} bytes, past the ${TAKE_MOST / 1024 ** 2} MiB a file taken out of a box may be`,
+        )
+      made = { path: ask.path, bytes, sha: createHash('sha256').update(bytes).digest('hex') }
+      this.taking.set(ask.box, made)
+    }
+    if (ask.offset > made.bytes.length || (ask.offset === made.bytes.length && ask.offset > 0))
+      throw new Error(`${ask.path} is ${made.bytes.length} bytes, not ${ask.offset}`)
+    const piece = made.bytes.subarray(ask.offset, ask.offset + TAKE_PIECE)
+    if (ask.offset + piece.length >= made.bytes.length) this.taking.delete(ask.box)
+    return {
+      size: made.bytes.length,
+      sha: made.sha,
+      offset: ask.offset,
+      base64: piece.toString('base64'),
+    }
+  }
+
+  /** The tips of this node's mirror of a repository, as a start names it; none where it holds none. */
+  async mirror(from: string): Promise<string[]> {
+    const dir = mirrorFolder(this.opts.home, from)
+    if (!existsSync(dir)) return []
+    return tipsOf(dir, 'refs/heads/')
+  }
+
+  /**
+   * A piece of a bundle of a repository for this node's mirror of it, which
+   * is fetched into the mirror once its last piece is in and its hash holds:
+   * how a node on another machine is handed a repository whose path is only
+   * on its master's (`Mirrors.seeded`).
+   */
+  async seed(ask: {
+    from: string
+    sha: string
+    total: number
+    offset: number
+    base64: string
+  }): Promise<{
+    have: number
+    done: boolean
+  }> {
+    if (ask.total > BUNDLE_MOST) throw new Error('that repository is too large to carry')
+    let assembly = this.seeding.get(ask.from)
+    if (ask.offset === 0 || !assembly || assembly.sha256 !== ask.sha) {
+      await assembly?.abandon()
+      const name = createHash('sha256').update(ask.from).digest('hex').slice(0, 16)
+      assembly = new Assembly(join(this.opts.home, 'e', `seed-${name}.bundle`), ask.total, ask.sha)
+      this.seeding.set(ask.from, assembly)
+    }
+    try {
+      await assembly.add(ask.offset, ask.base64)
+      if (assembly.received < ask.total) return { have: assembly.received, done: false }
+      const file = await assembly.done()
+      this.seeding.delete(ask.from)
+      try {
+        await this.mirrors.seeded(ask.from, file)
+      } finally {
+        await rm(file, { force: true })
+      }
+      return { have: ask.total, done: true }
+    } catch (cause) {
+      this.seeding.delete(ask.from)
+      await assembly.abandon().catch((also: unknown) => {
+        throw alsoFailed(cause, also)
+      })
+      throw cause
+    }
+  }
+
   async close(): Promise<void> {
     // Nothing more said to its server: what it would tell is told again by the node started next.
     this.uplink = null
+    if (this.reporting) clearInterval(this.reporting)
+    this.reporting = null
+    if (this.idleLook) clearInterval(this.idleLook)
+    this.idleLook = null
     if (this.telling) clearTimeout(this.telling)
     this.telling = null
     // A sign-in is held by this process's terminal, so it ends with it.

@@ -209,6 +209,19 @@ export function testForge(
       else expect(seen.said).toBeTruthy()
     })
 
+    it('says what somebody may do in a repository, and never throws saying it', async () => {
+      // Asked at the moment a change starts on a server (design §7.2): a
+      // forge that could not ask says so in words, which refuses the start,
+      // and never answers `none` or `write` for what it did not see.
+      const forge = await make()
+      const rights = await forge.rights(options.ref.repo, 'somebody')
+      expect(['known', 'cannot tell']).toContain(rights.kind)
+      if (rights.kind === 'known') expect(['admin', 'write', 'read', 'none']).toContain(rights.can)
+      else expect(rights.said).toBeTruthy()
+      const nobody = await forge.rights(options.ref.repo, 'not a login/../x')
+      expect(nobody.kind).toBe('cannot tell')
+    })
+
     it('lists nothing as an empty page, never as a failure', async () => {
       const forge = await make()
       const page = await forge.reviews({ who: 'mine', repos: ['nobody/nothing'] })

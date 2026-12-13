@@ -54,6 +54,17 @@ export function keepGroup(config: Config): SettingGroup {
         keywords: ['documents', 'research', 'analysis', 'cleanup', 'clean up', 'keep'],
       },
       {
+        path: 'transcripts.keep_days',
+        title: 'Keep a server’s transcripts',
+        means:
+          'days, on a Tade Server; a finished task’s agent transcript, conversation and thread are deleted this long after it finished, and the journal says so — its own lines hold no words and are kept',
+        value: String(config.transcripts.keep_days),
+        fallback: '90 days',
+        type: { kind: 'number', unit: 'days' } as const,
+        live: true,
+        keywords: ['transcripts', 'threads', 'retention', 'server', 'privacy', 'keep', 'delete'],
+      },
+      {
         path: 'notes.keep_days',
         title: 'Keep notes about gone work',
         means:

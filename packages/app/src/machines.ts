@@ -56,6 +56,12 @@ export interface RemoteAgent {
   rev: string | null
   /** Whether somebody set it aside there. */
   parked: boolean
+  /**
+   * What it runs on, as that machine's lines said: the harness its box was
+   * started with, and the model its newest call went to. Absent where nothing
+   * said either, and each null where that one was not said.
+   */
+  runsOn?: { harness: string | null; model: string | null }
   /** The verbs the server may be asked of it now; nothing else is offered. */
   can: readonly string[]
   /** The ones it may not, each with its sentence why, as text. */

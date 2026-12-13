@@ -37,6 +37,7 @@ function node(stop: 'answers' | 'fails') {
       throw new Error(`not asked here: ${verb}`)
     }) as NodeSession['ask'],
     attach: async () => 'not here',
+    reach: async () => 'not here',
   }
   return { session, asked }
 }

@@ -20,6 +20,7 @@
     "@tade/journal-index-core": "workspace:*",
     "@tade/protocol": "workspace:*",
     "@tade/sandboxes-core": "workspace:*",
+    "@tade/sandboxes-firecracker": "workspace:*",
     "@tade/sandboxes-gvisor": "workspace:*",
     "@tade/sandboxes-none": "workspace:*",
     "@tade/server": "workspace:*",

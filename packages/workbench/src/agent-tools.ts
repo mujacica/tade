@@ -1,6 +1,13 @@
 import type { EventInput } from '@tade/core'
+import type { BoxedAgents } from './boxed.ts'
 import { LEFTOVERS, reportLeftovers } from './leftovers.ts'
 import { READ_FOR_BOX, readForBox } from './read-for-box.ts'
+import {
+  PREVIEW_FROM_BOX,
+  previewFromBox,
+  RECORD_FROM_BOX,
+  recordFromBox,
+} from './shown-from-box.ts'
 import { producedDetail } from './tasks.ts'
 import type { Workbench } from './workbench.ts'
 import type { ExtensionCall } from './workers.ts'
@@ -48,6 +55,8 @@ export async function answerAgentTool(
     extensions?: { call(call: ExtensionCall & { project: string }): Promise<string> } | undefined
     /** The workbench, once it is made: what makes a leftover into parked work. */
     tasks?: () => Pick<Workbench, 'createTask' | 'parkTask' | 'log'>
+    /** Whatever holds the boxes, where agents work in them: what previews and keeps what they show. */
+    held?: { agents?: Pick<BoxedAgents, 'preview' | 'unpreview' | 'keep'> }
   },
   call: ExtensionCall,
 ): Promise<string> {
@@ -56,6 +65,9 @@ export async function answerAgentTool(
   if (call.tool === READ_FOR_BOX) return readForBox(deps.home, call)
   // And its task's own document, which its box cannot write (`write-for-box.ts`).
   if (call.tool === WRITE_FOR_BOX) return writeForBox(deps.home, call)
+  // What a boxed agent shows people: a port of its box, and what its test recorded (`shown-from-box.ts`).
+  if (call.tool === PREVIEW_FROM_BOX) return previewFromBox(deps.held?.agents ?? {}, call)
+  if (call.tool === RECORD_FROM_BOX) return recordFromBox(deps.held?.agents ?? {}, call)
   if (call.tool === LEFTOVERS) {
     if (!deps.tasks) throw new Error('Tade cannot make work here, so it cannot take a report')
     return reportLeftovers(deps.tasks(), call)

@@ -18,7 +18,9 @@
 
 import {
   appSteps,
+  ENVIRONMENT_WORD,
   explain,
+  lineDiff,
   STEPS,
   screenAfter,
   screenOf,
@@ -1292,7 +1294,107 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
             button('Link your phone', () => leave('devices'), 'quiet'),
           )
         : acts(button('Pick a model', () => to('models'))),
+      ...projectRows(),
+      ...blueprintCards(),
     )
+  }
+
+  /**
+   * Each project and its environment (design §14.3): **a project is set up
+   * only once its tests ran green in a build**. One with none, or whose build
+   * failed, has the press that puts an agent to work it out — which only ever
+   * proposes.
+   */
+  function projectRows() {
+    const projects = data.wizard.projects
+    if (!projects || projects.of === 0) return []
+    return [
+      h(
+        'h3',
+        {},
+        'Projects',
+        h('span', { class: 'muted' }, ` ${projects.set} of ${projects.of} set up`),
+      ),
+      h(
+        'ol',
+        { class: 'check' },
+        ...projects.list.map((one) =>
+          h(
+            'li',
+            { 'data-project': one.project, 'data-environment': one.state },
+            h('span', { class: one.set ? 'n ok' : 'n' }, one.set ? '✓' : '○'),
+            h('span', { class: 'k' }, one.project),
+            h(
+              'span',
+              { class: 'v' },
+              one.state === 'failed' && one.where
+                ? `${ENVIRONMENT_WORD.failed} at ${one.where}`
+                : ENVIRONMENT_WORD[one.state],
+            ),
+            one.state === 'none' || one.state === 'failed'
+              ? button('Work it out', () => workOut(one.project), 'link')
+              : null,
+            answerOf(`environment-${one.project}`),
+          ),
+        ),
+      ),
+    ]
+  }
+
+  async function workOut(project) {
+    await run(`environment-${project}`, 'Press your passkey to put an agent on it.', async () => {
+      const got = await write('environments', '/v1/setup/environments/setup', { project })
+      return { ok: `${got.task} is on it.`, more: 'Its proposal comes here to apply.' }
+    })
+  }
+
+  /** A card per blueprint waiting for the owner: what changes against the applied one, by whom and why, Apply and Dismiss. */
+  function blueprintCards() {
+    return (data.blueprints ?? []).flatMap((project) =>
+      project.open.map((one) => {
+        const key = `blueprint-${project.project}-${one.id}`
+        return h(
+          'div',
+          { class: 'card blueprint', 'data-proposal': one.id },
+          h('h3', {}, `${project.project} environment`),
+          h('p', { class: 'muted' }, `${one.by}${one.why ? ` · ${one.why}` : ''}`),
+          h(
+            'pre',
+            { class: 'diff' },
+            ...lineDiff(project.applied, one.text).map((row) =>
+              h(
+                'span',
+                { class: row.mark === '+' ? 'add' : row.mark === '-' ? 'del' : 'same' },
+                `${row.mark} ${row.line}\n`,
+              ),
+            ),
+          ),
+          acts(
+            button('Apply', () => decide(key, 'apply', project, one)),
+            button('Dismiss', () => decide(key, 'dismiss', project, one), 'quiet'),
+          ),
+          answerOf(key),
+        )
+      }),
+    )
+  }
+
+  async function decide(key, how, project, one) {
+    const busy =
+      how === 'apply' ? 'Press your passkey to apply it.' : 'Press your passkey to dismiss it.'
+    await run(key, busy, async () => {
+      await write('environments', `/v1/setup/environments/${how}`, {
+        project: project.project,
+        id: one.id,
+        ...(how === 'apply' ? { was: project.was } : {}),
+      })
+      return how === 'apply'
+        ? {
+            ok: 'Applied.',
+            more: 'It is built and its tests run; the project is set up once they pass.',
+          }
+        : { ok: 'Dismissed.' }
+    })
   }
 
   const SCREEN_OF = { welcome, models, github, address, apps, extras, done }

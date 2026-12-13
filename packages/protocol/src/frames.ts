@@ -1,6 +1,16 @@
 import { z } from 'zod'
 import { Glance } from './glance.ts'
-import { Called, FeedBatch, FeedTaken, LaneDoing, LaneName, NODE_VERBS, ToolCall } from './node.ts'
+import {
+  BoxId,
+  Called,
+  FeedBatch,
+  FeedTaken,
+  LaneDoing,
+  LaneName,
+  NODE_VERBS,
+  NodeReport,
+  ToolCall,
+} from './node.ts'
 import { ProjectName, ProjectStanding } from './standing.ts'
 
 // `tade/1`, defined once (design §8.4): the frames a server and every client —
@@ -37,6 +47,12 @@ export const LINK_PATH = '/v1/link'
  * (`tade server unlink`). No passkey, because it only ever takes access away.
  */
 export const LEAVE_PATH = '/v1/devices/leave'
+
+/** Where a node joins with a one-time token (`JoinAsk`). */
+export const JOIN_PATH = '/v1/devices/join'
+
+/** How long a join token holds: as long as the install that prints it takes (design §11). */
+export const JOIN_MS = 30 * 60_000
 
 /** How long a socket may stay open without saying `hello`. */
 export const HELLO_MS = 5_000
@@ -309,13 +325,13 @@ export const ClientFrame = z.discriminatedUnion('t', [
     body: z.unknown(),
     why: z.string().min(1).max(300).nullable(),
   }),
-  /** A lane's terminal the server asked to `attach` is open on its channel, or why not. */
+  /** A lane's terminal the server asked to `attach`, or a port it asked to `reach`, is open on its channel, or why not. */
   z.strictObject({
     t: z.literal('attached'),
     channel: z.int().min(1).max(255),
     refused: z.string().min(1).max(300).nullable(),
   }),
-  /** A lane's terminal at the node ended: its program exited, or its box went. */
+  /** A lane's terminal at the node ended — its program exited, or its box went — or a port `reach`ed closed. */
   z.strictObject({
     t: z.literal('detached'),
     channel: z.int().min(1).max(255),
@@ -346,6 +362,12 @@ export const ClientFrame = z.discriminatedUnion('t', [
    * ended. Nothing answers it.
    */
   z.strictObject({ t: z.literal('doing'), lane: LaneName, now: LaneDoing.nullable() }),
+  /**
+   * What the node is and how full it is (`NodeReport`), every 10 s and on
+   * every link: what its server places boxes by, and what says it is alive.
+   * Nothing answers it.
+   */
+  z.strictObject({ t: z.literal('report'), report: NodeReport }),
 ])
 export type ClientFrame = z.infer<typeof ClientFrame>
 
@@ -484,6 +506,18 @@ export const ServerFrame = z.discriminatedUnion('t', [
     mode: z.enum(['watch', 'take']),
   }),
   z.strictObject({ t: z.literal('detach'), channel: z.int().min(1).max(255) }),
+  /**
+   * Reach a port on the loopback inside one of the node's boxes on this
+   * channel: a byte stream each way, as a TCP connection to it is (a preview,
+   * design §14.3 #9). Answered as `attach` is — `attached`, then `detached`
+   * when the far end closes — and let go of by `detach`.
+   */
+  z.strictObject({
+    t: z.literal('reach'),
+    channel: z.int().min(1).max(255),
+    box: BoxId,
+    port: z.int().min(1).max(65_535),
+  }),
   /** What the server did with a node's `give` of the same id. */
   z.strictObject({ t: z.literal('taken'), id: Id, taken: FeedTaken }),
   /** What the server's Tade answered a node's `call` of the same id with. */
@@ -511,6 +545,19 @@ export const LinkAsk = z.strictObject({
   kind: z.enum(DEVICE_KINDS),
 })
 export type LinkAsk = z.infer<typeof LinkAsk>
+
+/**
+ * `POST /v1/devices/join`: `tade node --join <url> --token tj_…` (design
+ * §11). A node presents a one-time token its server minted (`tade server
+ * node-token`) in place of a code a person approves, so a node can be set up
+ * by a script — the token is the approval, given once.
+ */
+export const JoinAsk = z.strictObject({
+  token: z.string().regex(/^tj_[A-Za-z0-9_-]{20,64}$/),
+  key: z.string().min(40).max(200),
+  label: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+})
+export type JoinAsk = z.infer<typeof JoinAsk>
 
 export const LinkGiven = z.strictObject({
   /** The secret only the device polls with, never shown. */

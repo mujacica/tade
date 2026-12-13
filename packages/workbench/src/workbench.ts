@@ -1,5 +1,7 @@
+import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { chmod, lstat, mkdir, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readRunsWithoutTails, type Shell } from '@tade/checks-core'
 import {
@@ -17,6 +19,7 @@ import {
   expandHome,
   extensionsRoot,
   finishedFrom,
+  GIVE_UP,
   HARNESS_CHOICES,
   type InLane,
   type InLanePicks,
@@ -42,6 +45,7 @@ import {
   pushFor,
   REFUSAL_ENDS,
   type RouteRole,
+  readOnly,
   recordsDir,
   refusalOf,
   refusedFrom,
@@ -57,14 +61,17 @@ import {
   sinceLastLook,
   spendFrom,
   startingModel,
+  TASK_KINDS,
   type TadeEvent,
   type TaskId,
   type TaskKind,
   THINKING_LEVELS,
   type ThinkingLevel,
+  taskBudgetUsd,
   type Unsubscribe,
   workspaceFor,
 } from '@tade/core'
+import { tipsOf } from '@tade/core/git-bundle'
 import type {
   LaneScreen,
   Piece,
@@ -131,7 +138,7 @@ import {
 } from './boxed.ts'
 import { guardBudget } from './budget.ts'
 import { carryPiece, mcpForBox } from './carried.ts'
-import { checksGate, checksTold, sharesCheckout } from './checks.ts'
+import { boxSetup, checksGate, checksTold, sharesCheckout } from './checks.ts'
 import { type KeptWrite, keptIn, recordKept } from './config-kept.ts'
 import { documentsFolder, removedDocument, settleDocuments, waitedDetail } from './documents.ts'
 import { chooseDriver, troubleSaid } from './driver-choice.ts'
@@ -146,7 +153,7 @@ import { Memory, type Noted } from './memory.ts'
 import { type RetireRequest, retireNote, settleNotes } from './notes.ts'
 import { notStartable, type ParkedBy, park } from './parked.ts'
 import { makePlan, type PlanMade } from './plans.ts'
-import { preparedDetail, setupBefore, setupTold } from './prepare.ts'
+import { BOX_SETUP_LOG, boxSetupLine, preparedDetail, setupBefore, setupTold } from './prepare.ts'
 import { runningCheckout, runningVersion } from './programs.ts'
 import { changeQueued, type HeldHow, holdQueued, type QueueChangeRequest } from './queue-changes.ts'
 import { READ_FOR_BOX, READ_FOR_BOX_TOOL } from './read-for-box.ts'
@@ -155,10 +162,17 @@ import { settleRuns } from './run-files.ts'
 import { type KeptSchedule, type ScheduleScope, Schedules } from './schedules.ts'
 import { type Scratch, Scratches, scratchOf, type Untold } from './scratch.ts'
 import { recordSettled, type SettledReview, settlingIn } from './settling.ts'
+import {
+  PREVIEW_FROM_BOX,
+  PREVIEW_FROM_BOX_TOOL,
+  RECORD_FROM_BOX,
+  RECORD_FROM_BOX_TOOL,
+} from './shown-from-box.ts'
 import { continueRun as continueAgent } from './sleep.ts'
 import { takeTitle, taskSaid, titleForWork } from './task-said.ts'
 import {
   aloneOn,
+  beginBoxedFrom,
   beginFrom,
   createTask,
   guardName,
@@ -343,7 +357,7 @@ export interface CreateTaskRequest {
    * task's documents folder: what an agent sent to plan, audit or research writes.
    */
   produces?: string
-  /** What kind of work it is (`TASK_KINDS`): an `operate` task never gets an agent. */
+  /** What kind of work it is (`TASK_KINDS`): an `operate` or `answer` task never gets an agent. */
   kind?: TaskKind
   /** When it starts: after other tasks, not before a time. Made now, started by the queue. */
   start?: StartCondition
@@ -389,6 +403,12 @@ export class Workbench {
   /** Whose subscription each sign-in said it is when last asked (`accounts`), by harness and name. */
   private readonly identities = new Map<string, string>()
   private readonly lock: HomeLock
+  /**
+   * Whose this Tade is, on a server with users (`held.user`): the tasks it
+   * makes are filed as theirs and its look reads only theirs. Null anywhere
+   * else, where every task in the home is this one's.
+   */
+  readonly scope: ScheduleScope | null
   private readonly version: string
   /** One adapter per harness there is, the same ones the supervisor answers runs with. */
   private readonly adapters: Record<string, WorkerAdapter>
@@ -486,6 +506,7 @@ export class Workbench {
     this.lock = opts.lock
     this.memory = Memory.open(opts.home)
     this.kept = Schedules.open(opts.home, opts.scope ?? null)
+    this.scope = opts.scope ?? null
     this.extensions = opts.extensions ?? null
   }
 
@@ -1370,6 +1391,8 @@ export class Workbench {
       harness: req.harness,
       prepare: configured?.prepare,
       workspace,
+      // On a server with users, filed as whose it is unless that is its owner.
+      ...(this.scope && !this.scope.owner ? { for: this.scope.user } : {}),
     })
     await this.log.append({
       type: 'task_created',
@@ -1451,6 +1474,12 @@ export class Workbench {
     }
     const { start } = file
     const told = await this.hasConversation(req.task, req.worktree)
+    // In a box, work in the project's checkout is on a branch of its own all
+    // the same, cut where `beginBoxedFrom` says — never coming back, whose
+    // branch already has its work.
+    if (this.boxed && file.workspace === 'checkout' && !told) {
+      await this.beginInBox(req.task, start.after)
+    }
     // A start a person asked for goes past `max_parallel`, as the queue let it
     // (`readyToStart`); one the queue made by its own rule never does.
     const changed = await this.log.read({ types: ['queue_changed'], task: req.task })
@@ -1477,6 +1506,27 @@ export class Workbench {
       },
     })
     return lane
+  }
+
+  /**
+   * A boxed task's branch at what it waited on in its own project
+   * (`beginBoxedFrom`): each of those boxes' work brought back first, so a
+   * finish said a moment ago is not begun from without its last turn, and
+   * work that finishes by merging left out, since the base has it.
+   */
+  private async beginInBox(task: string, after: readonly { task: string }[]): Promise<void> {
+    const project = task.split('/')[0] ?? ''
+    const root = this.config.projects[project]?.root
+    if (!root) return
+    const branchOf = (id: string) => `${TASK_BRANCH_PREFIX}${id.slice(id.indexOf('/') + 1)}`
+    const refs: string[] = []
+    for (const dep of after) {
+      if (!dep.task.startsWith(`${project}/`)) continue
+      if ((await readTaskFile(this.home, dep.task))?.done === 'merged') continue
+      await this.bringBack(dep.task)
+      refs.push(branchOf(dep.task))
+    }
+    await beginBoxedFrom(this.home, expandHome(root), task, branchOf(task), refs)
   }
 
   // --- schedules
@@ -1892,11 +1942,17 @@ export class Workbench {
     over: PastLimit | null,
   ): Promise<LaneRecord & { over?: PastLimit }> {
     await guardBudget(this, req.task, Date.now())
-    // An operate task is done by the verbs, on the master, never by an agent
-    // (design §5.1): one asked to start is refused, whoever asks.
-    if ((await this.taskRoute(req.task)).operate)
+    // Operate and answer tasks are done on the master — by the verbs, or from
+    // the knowledge layer — never by an agent (design §5.1): one asked to
+    // start is refused, whoever asks.
+    const { kind } = await this.taskRoute(req.task)
+    if (kind === 'operate')
       throw new Error(
         `${req.task} is operate work — status, steering, approving, scheduling, settings — which Tade does itself and no agent starts for; make a change task for code`,
+      )
+    if (kind === 'answer')
+      throw new Error(
+        `${req.task} is a question answered from what Tade knows (knowledge_ask), which no agent starts for; make a research task to have an agent read for it`,
       )
     if (this.boxed) return this.launchBoxed(this.boxed, req, over)
     const lane = `${req.task}/agent` as LaneId
@@ -2024,20 +2080,32 @@ export class Workbench {
       return over ? { ...record, over } : record
     }
     const project = req.task.split('/')[0] ?? ''
-    const { role } = await this.taskRoute(req.task)
+    const { role, kind, budget } = await this.taskRoute(req.task)
     const route = resolveRoute(this.config, { ...(project ? { project } : {}), role })
     const model = req.model ?? (await this.modelFor(req.task, harness, this.adapterFor(harness)))
     // Its harness's own provider under the route, never another harness's.
     const provider = routeIn(route, harness).provider ?? model?.provider
     const repo = await this.repoForBox(req.task, req.cwd)
+    // A new box's checkout is a bare clone: readied in the box, as a new
+    // worktree is, before its agent is told anything (`readyBox`) — what holds
+    // the boxes asks what it is told once the box is made and before its
+    // harness is launched, so this is the one moment between the two.
+    const { setup } = repo ? await boxSetup(this.config, project, req.cwd) : {}
     const where = await boxed.start({
       task: req.task,
       harness,
       ...(provider ? { provider } : {}),
       prompt: req.prompt,
       ...(model ? { model: model.id } : {}),
-      told,
+      told: setup
+        ? async (workdir) =>
+            this.toldInBox(req, harness, workdir, await this.readyBox(req.task, setup))
+        : told,
       ...(repo ? { repo } : {}),
+      // What its box's proxy lets it spend: its own, or its kind's (design §12.4).
+      budgetUsd: taskBudgetUsd({ kind, budget }),
+      // And how long it may work, by its kind (design §12.6).
+      capMinutes: GIVE_UP.minutes[kind ?? 'change'],
     })
     const at = Date.now()
     this.inBoxes.set(req.task, boxedHandle(req.task, where.lane, harness, at))
@@ -2063,6 +2131,8 @@ export class Workbench {
     req: StartRunRequest,
     harness: string,
     workdir: string | null,
+    /** The setup run in its box before it started, and where what it printed is there (`readyBox`). */
+    setup: { command: string; log: string } | null = null,
   ): Promise<BoxedTold> {
     const name = req.task.slice(req.task.indexOf('/') + 1)
     const extras = withTade(
@@ -2077,6 +2147,7 @@ export class Workbench {
       await this.agentPrompt(req.task, req.cwd, this.adapterFor(harness).capabilities.done, {
         worktree: workdir ?? 'the working folder of your box',
         branch: `${TASK_BRANCH_PREFIX}${name}`,
+        ...(setup ? { setup } : {}),
       }),
     )
     // And the one tool that reads what its prompt names of this home, which its box cannot see,
@@ -2085,6 +2156,7 @@ export class Workbench {
     const tools = withReadForBox(
       extras.tools ? await readFile(extras.tools, 'utf8') : null,
       !!produces && !producesProblem(produces),
+      { preview: !!this.boxed?.preview, record: !!this.boxed?.keep },
     )
     const skills = await Promise.all((extras.skills ?? []).map((path) => carryPiece(path)))
     const extensions = await Promise.all((extras.extensions ?? []).map((path) => carryPiece(path)))
@@ -2165,9 +2237,41 @@ export class Workbench {
       if (cause.code === 'ENOENT' || cause.code === 'ENOTDIR') return null
       throw cause
     })
-    if (!found)
-      return left('its box’s checkout is not on this machine, so it cannot be fetched from here')
-    if (!found.isDirectory()) return left(`${from} is not a repository's own folder`)
+    let carried: string | null = null
+    if (!found) {
+      // On another machine: carried over the link as a bundle of what this repository lacks.
+      if (!this.boxed.carryBack)
+        return left('its box’s checkout is not on this machine, so it cannot be fetched from here')
+      const file = join(tmpdir(), `tade-back-${randomBytes(8).toString('hex')}.bundle`)
+      try {
+        carried = await this.boxed.carryBack(task, branch, await tipsOf(repo, 'refs/heads/'), file)
+      } catch (cause) {
+        await rm(file, { force: true })
+        return left(
+          `it could not be carried from its node: ${cause instanceof Error ? cause.message : String(cause)}`,
+        )
+      }
+      if (!carried) return null
+    } else if (!found.isDirectory()) return left(`${from} is not a repository's own folder`)
+    try {
+      return await this.fetchInto(repo, branch, carried ?? from, left)
+    } finally {
+      if (carried) await rm(carried, { force: true })
+    }
+  }
+
+  /**
+   * `fetchFromBox`'s fetch of the task's branch from `from` — the box's own
+   * `.git`, or a bundle carried from a node on another machine — into the
+   * task's worktree where the branch is checked out there, or the repository's
+   * branch, only ever as a fast-forward.
+   */
+  private async fetchInto(
+    repo: string,
+    branch: string,
+    from: string,
+    left: (why: string) => string,
+  ): Promise<string | null> {
     const fetch = ['fetch', '--quiet', '--no-tags', '--no-recurse-submodules']
     const said = (ran: { stderr: string }) => ran.stderr.trim().split('\n').slice(-2).join(' ')
     const at = await checkedOutAt(repo, branch)
@@ -2333,8 +2437,12 @@ export class Workbench {
     task: string,
     cwd: string,
     canSayDone: boolean,
-    /** Where an agent in a box works: its own checkout, on its own branch, and nothing of this machine's. */
-    inBox?: { worktree: string; branch: string },
+    /**
+     * Where an agent in a box works: its own checkout, on its own branch, and
+     * nothing of this machine's — the setup it was readied with too, whose log
+     * is in the box, never a worktree's here, which it cannot read.
+     */
+    inBox?: { worktree: string; branch: string; setup?: { command: string; log: string } },
   ): Promise<string> {
     const project = task.split('/')[0] ?? ''
     const configured = this.config.projects[project]
@@ -2353,6 +2461,7 @@ export class Workbench {
     )
     return composeAgentPrompt({
       task,
+      ...(said.reads ? { reads: said.reads } : {}),
       project,
       worktree: inBox?.worktree ?? cwd,
       root: inBox ? null : configured ? expandHome(configured.root) : null,
@@ -2376,7 +2485,7 @@ export class Workbench {
       ...(configured?.test_command ? { testCommand: configured.test_command } : {}),
       // In a box too: checks_run runs them there, through its node (`inBox`).
       ...(checks ? { checks } : {}),
-      ...(await setupTold(this.home, task)),
+      ...(inBox ? (inBox.setup ? { setup: inBox.setup } : {}) : await setupTold(this.home, task)),
       // The resolved path, not the name: the agent is told the one place to
       // write it, and a hand-edited name Tade would not have written is left
       // out rather than joined onto a path.
@@ -2559,25 +2668,35 @@ export class Workbench {
   /**
    * What a task's file says about where its agent runs: a harness of its own,
    * and its role (design §12.2) — `plan` for one whose work is a document
-   * (`produces`), `act` for one that changes code. Unreadable is `act`, which
-   * is every task before roles.
+   * (`produces`) or reads (`research`, `investigate`), `act` for one that
+   * changes code — and its kind. Unreadable is `act`, which is every task
+   * before roles.
    */
-  private async taskRoute(
-    task: string,
-  ): Promise<{ harness: string | null; role: RouteRole; operate: boolean }> {
+  private async taskRoute(task: string): Promise<{
+    harness: string | null
+    role: RouteRole
+    kind: TaskKind | undefined
+    budget: number | undefined
+  }> {
     try {
       const file = parseYaml(await readFile(taskFilePath(this.home, task), 'utf8')) as {
         harness?: unknown
         produces?: unknown
         kind?: unknown
+        budget?: unknown
       } | null
       return {
+        budget:
+          typeof file?.budget === 'number' && Number.isFinite(file.budget) && file.budget > 0
+            ? file.budget
+            : undefined,
         harness: typeof file?.harness === 'string' ? file.harness : null,
-        role: typeof file?.produces === 'string' ? 'plan' : 'act',
-        operate: file?.kind === 'operate',
+        // Research reads and writes a document, as a plan does.
+        role: typeof file?.produces === 'string' || readOnly(kindOf(file?.kind)) ? 'plan' : 'act',
+        kind: kindOf(file?.kind),
       }
     } catch {
-      return { harness: null, role: 'act', operate: false }
+      return { harness: null, role: 'act', kind: undefined, budget: undefined }
     }
   }
 
@@ -3076,7 +3195,7 @@ export class Workbench {
 
   /** The tasks in a project waiting on their review to be merged or closed (`settled`), unfinished. */
   settling(project: string): Promise<string[]> {
-    return settlingIn(this.home, this.log, project)
+    return settlingIn(this.home, this.log, project, this.scope)
   }
 
   /** Write down that a task's review was merged or closed, once (`recordSettled`). */
@@ -3219,6 +3338,42 @@ export class Workbench {
           ...(options.signal ? { signal: options.signal } : {}),
         }),
     }
+  }
+
+  /**
+   * A new box's checkout readied before its agent starts: the project's setup,
+   * as a new worktree's runs in its lane (`setupBefore`), run in the box as its
+   * user — never here, where its install scripts would run as the server — so
+   * its agent does not find a bare clone and go looking for a package manager.
+   * What it said is said to the agent where it can read it; one that failed or
+   * ran out of time is a `warning` too, and its agent starts all the same, told
+   * to deal with it, as a worktree's does. Null where nothing ran.
+   */
+  private async readyBox(
+    task: string,
+    setup: { command: string; ms: number },
+  ): Promise<{ command: string; log: string } | null> {
+    const shell = await this.inBox(task)
+    if (!shell) return null
+    const why = await shell.run(boxSetupLine(setup.command), { ms: setup.ms }).then(
+      (ran) =>
+        ran.code === 0
+          ? null
+          : ran.timedOut
+            ? `ran out of time after ${Math.round(setup.ms / 1000)}s`
+            : `failed with exit ${ran.code ?? 'unknown'}`,
+      (cause: Error) => `could not be run there: ${cause.message}`,
+    )
+    const log = join(shell.root, BOX_SETUP_LOG)
+    if (why)
+      await this.log.append({
+        type: 'warning',
+        task,
+        detail: {
+          message: `${task}'s box's setup (${setup.command}) ${why}; its agent starts all the same, told to read ${log} in its box`,
+        },
+      })
+    return { command: setup.command, log }
   }
 
   /**
@@ -3479,14 +3634,21 @@ async function checkedOutAt(repo: string, branch: string): Promise<string | 'mai
  * and `tade_write` where its task produces a document: the extensions' tools,
  * and the ones of Tade's own its harness does not ship.
  */
-function withReadForBox(tools: string | null, writes: boolean): string {
+function withReadForBox(
+  tools: string | null,
+  writes: boolean,
+  shows: { preview: boolean; record: boolean } = { preview: false, record: false },
+): string {
   const listed: unknown = tools ? JSON.parse(tools) : []
   if (!Array.isArray(listed)) throw new Error('the extensions’ tool list is not a list')
-  const own = new Set<string>([READ_FOR_BOX, WRITE_FOR_BOX])
+  const own = new Set<string>([READ_FOR_BOX, WRITE_FOR_BOX, PREVIEW_FROM_BOX, RECORD_FROM_BOX])
   return JSON.stringify([
     ...listed.filter((one) => !own.has(one?.name)),
     READ_FOR_BOX_TOOL,
     ...(writes ? [WRITE_FOR_BOX_TOOL] : []),
+    // Lent only where whatever holds the boxes serves previews and keeps recordings.
+    ...(shows.preview ? [PREVIEW_FROM_BOX_TOOL] : []),
+    ...(shows.record ? [RECORD_FROM_BOX_TOOL] : []),
   ])
 }
 
@@ -3530,4 +3692,9 @@ export function planParts(
     { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, tokens: onPlan, usd: 0, plan: true },
     { ...missing, tokens: missing.tokens - onPlan, plan: false },
   ]
+}
+
+/** A task file's kind, where it names one Tade knows. */
+function kindOf(value: unknown): TaskKind | undefined {
+  return (TASK_KINDS as readonly unknown[]).includes(value) ? (value as TaskKind) : undefined
 }

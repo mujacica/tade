@@ -51,6 +51,13 @@ describe('a sign-in from the desk', () => {
     await expect(signIns.code('u_owner', begun.handle, 'good#s')).rejects.toThrow('begin again')
   })
 
+  it('begins a team member’s own seat, for the node to keep as theirs', async () => {
+    const node = fakeNode()
+    const signIns = new SignIns({ node: async () => node.ask })
+    await signIns.begin('u_2', 'claude-code', 'u_2')
+    expect(node.asked[0]?.body).toEqual({ harness: 'claude-code', person: 'u_2' })
+  })
+
   it('says where a sign-in being finished is, only while it is, and only to whoever began it', async () => {
     const asked: Array<{ verb: string; body: unknown }> = []
     let finish: (kept: { kept: string }) => void = () => {}

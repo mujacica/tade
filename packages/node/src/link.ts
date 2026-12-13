@@ -142,6 +142,9 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
             ...(start.approvals ? { approvals: start.approvals } : {}),
             ...(start.allow ? { allow: start.allow } : {}),
             ...(start.repo ? { repo: start.repo } : {}),
+            ...(start.budgetUsd !== undefined ? { budgetUsd: start.budgetUsd } : {}),
+            ...(start.capMinutes !== undefined ? { capMinutes: start.capMinutes } : {}),
+            ...(start.environment ? { environment: start.environment } : {}),
             // The server's trace, gone on with where the box is made.
             ...(start.trace ? { trace: start.trace } : {}),
           })
@@ -150,6 +153,9 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
             provider: node.provider.name,
             boundary: node.provider.capabilities.boundary,
             ...(node.workdirOf(start.box) ? { workdir: node.workdirOf(start.box) as string } : {}),
+            ...(start.environment && node.madeFrom(start.box)
+              ? { from: node.madeFrom(start.box) as 'environment' | 'plain' }
+              : {}),
           }
         }
         case 'launch': {
@@ -207,10 +213,44 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
           await node.allow(box, allow)
           return { box }
         }
+        case 'prepare':
+          return node.environments.prepare(NODE_BODIES.prepare.parse(body))
+        case 'environments':
+          return { environments: await node.environments.held() }
+        case 'forget-environment': {
+          const { environment } = NODE_BODIES['forget-environment'].parse(body)
+          await node.environments.forget(environment)
+          return { environment }
+        }
+        case 'carry':
+          return node.pieces.carry(NODE_BODIES.carry.parse(body))
+        case 'has':
+          return { has: await node.pieces.has(NODE_BODIES.has.parse(body).shas) }
+        case 'drain': {
+          const { draining } = NODE_BODIES.drain.parse(body)
+          await node.drain(draining)
+          return { draining }
+        }
+        case 'ledger':
+          node.ledger(NODE_BODIES.ledger.parse(body))
+          return {}
+        case 'bundle':
+          return node.bundle(NODE_BODIES.bundle.parse(body))
+        case 'mirror':
+          return { tips: await node.mirror(NODE_BODIES.mirror.parse(body).from) }
+        case 'seed':
+          return node.seed(NODE_BODIES.seed.parse(body))
+        case 'take':
+          return node.take(NODE_BODIES.take.parse(body))
+        default:
+          // A verb the protocol has and this node does not do yet is refused in words, never answered empty.
+          throw new Error(`this node does not do ${verb} yet`)
       }
     },
     // Linked again: what it tells its server unasked — its lanes' agents, and their tool calls.
     linked: (up) => node.linked(up),
     attach: async (lane, mode, bytes, ended) => node.attach(lane, mode, bytes, ended),
+    // A port inside one of its boxes, for a preview (`reach.ts`).
+    reach: async (box, port, bytes, ended) => node.reach(box, port, bytes, ended),
   }
 }

@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { refusedName } from './domain.ts'
+import { publicName } from './public-listener.ts'
 
 // What a Tade Server's boxes may reach beyond what their own route gives them.
 //
@@ -54,6 +56,39 @@ export const BoxesConfigSchema = z
      * the list it was started with, so a change reaches the next box started.
      */
     allow: z.array(Tunnel).max(TUNNELS_MOST).default([]),
+    /**
+     * The name a server's previews are served under (design §14.3 #9): a
+     * preview of a port in a box is at `https://<id>.<previews>/`, its own
+     * origin and never the desk's, so a page a box serves can read nothing
+     * of the desk's. Empty is no previews. The name and every name under it
+     * must reach this server — a wildcard DNS record and the tunnel's or
+     * Caddy's route for `*.<previews>` — which is the person's to set up.
+     * Read at each preview's opening and each request, so a change holds at
+     * once; previews opened at the old name stop being served there.
+     */
+    previews: z
+      .string()
+      .refine((name) => name === '' || publicName(name), {
+        message:
+          'a host name such as preview.example.com: no scheme, port, path, wildcard or address',
+      })
+      .refine((name) => refusedName(name) === null, {
+        message: 'tade.sh and the names under it are the installer’s, not a server’s previews',
+      })
+      .default(''),
+    /**
+     * Whether a node whose provider is hosted and billed by use (a cloud
+     * sandbox, not your own hardware) may take a box, and how much it may cost
+     * in a UTC month (design §11: "hosted burst only if allowed, every own node
+     * is full, and the budget allows"). Never, unless a person says: it spends
+     * money your own machines would not. Read at each box's start.
+     */
+    burst: z
+      .strictObject({
+        allowed: z.boolean().default(false),
+        month_usd: z.number().min(0).max(100_000).default(0),
+      })
+      .prefault({}),
   })
   .prefault({})
 

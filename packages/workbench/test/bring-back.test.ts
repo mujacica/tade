@@ -339,3 +339,66 @@ describe('what a boxed agent is given', () => {
     ).toBe(true)
   })
 })
+
+// Queued work waiting on a boxed task begins on that task's work, as it does
+// in a worktree (`beginFrom`): on a server every task is in the project's
+// checkout, so its box's branch was cut at the checkout's HEAD and work queued
+// after a finished, unmerged task began without it (ipax, 2026-12-13).
+describe('queued work in a box', () => {
+  /** A task's branch in the project's repository with one commit on it, as its box's work brought back. */
+  const branchWithWork = (name: string, file: string): string => {
+    const dir = join(tmp('tade-wt-'), name)
+    runGit(repo.root, 'worktree', 'add', '-q', '-b', `tade/${name}`, dir)
+    return repo.commit(`add ${file}`, { [file]: `${file}\n` }, dir)
+  }
+  const queued = (slug: string, after: string[]) =>
+    client.createTask({
+      project: 'demo',
+      slug,
+      intent: slug,
+      start: { after: after.map((task) => ({ task, why: '' })), prompt: 'go', touches: [] },
+    })
+
+  it('begins on what it waited on, which the base does not have', async () => {
+    await client.createTask({ project: 'demo', slug: 'first', intent: 'first' })
+    const made = branchWithWork('first', 'first.txt')
+    await queued('second', ['demo/first'])
+    await client.startQueued({ task: 'demo/second', worktree: repo.root, why: 'ready' })
+    expect(branchIn(repo.root, 'tade/second')).toBe(made)
+    expect(started.at(-1)?.repo?.branch).toBe('tade/second')
+    const own = readFileSync(taskFilePath(home, 'demo/second'), 'utf8')
+    expect(own).toContain(`base: ${made}`)
+    // The project's own checkout is never moved.
+    expect(runGit(repo.root, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('main')
+  })
+
+  it('begins on both of two it waited on, put together', async () => {
+    await client.createTask({ project: 'demo', slug: 'one', intent: 'one' })
+    await client.createTask({ project: 'demo', slug: 'two', intent: 'two' })
+    const one = branchWithWork('one', 'one.txt')
+    const two = branchWithWork('two', 'two.txt')
+    await queued('both', ['demo/one', 'demo/two'])
+    await client.startQueued({ task: 'demo/both', worktree: repo.root, why: 'ready' })
+    const tip = branchIn(repo.root, 'tade/both')
+    if (!tip) throw new Error('no branch was made')
+    for (const parent of [one, two]) {
+      expect(() => runGit(repo.root, 'merge-base', '--is-ancestor', parent, tip)).not.toThrow()
+    }
+    expect(runGit(repo.root, 'ls-tree', '--name-only', tip)).toMatch(/one\.txt[\s\S]*two\.txt/)
+  })
+
+  it('begins from the base where what it waited on is already there, and never moves a branch it has', async () => {
+    await client.createTask({ project: 'demo', slug: 'landed', intent: 'landed' })
+    runGit(repo.root, 'branch', 'tade/landed')
+    await queued('after-landed', ['demo/landed'])
+    await client.startQueued({ task: 'demo/after-landed', worktree: repo.root, why: 'ready' })
+    expect(branchIn(repo.root, 'tade/after-landed')).toBeNull()
+
+    await client.createTask({ project: 'demo', slug: 'ahead', intent: 'ahead' })
+    branchWithWork('ahead', 'ahead.txt')
+    const own = branchWithWork('has-own', 'own.txt')
+    await queued('has-own', ['demo/ahead'])
+    await client.startQueued({ task: 'demo/has-own', worktree: repo.root, why: 'ready' })
+    expect(branchIn(repo.root, 'tade/has-own')).toBe(own)
+  })
+})

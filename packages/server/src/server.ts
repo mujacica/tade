@@ -1,5 +1,8 @@
+import { readFileSync, statSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import type { Server as NetServer } from 'node:net'
+import { join } from 'node:path'
+import { loadConfig, parseConfig } from '@tade/core/config-file'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
 import { HOOK_SOURCES, type HookSource } from '@tade/core/hooks'
@@ -32,16 +35,22 @@ import { type HomeLock, lockHome } from '@tade/workbench/lock'
 import { readTaskFile } from '@tade/workbench/tasks'
 import { ServerActs, type Standing } from './acting.ts'
 import { Api, type HeldTasks } from './api.ts'
+import { AUDITED, type Audited, audited } from './audit.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
 import { Desk } from './desk.ts'
+import { taskOnDesk } from './desk-tasks.ts'
+import { canonicalText, Environments } from './environments.ts'
+import { blankedFor, eraseFiles, exportFiles } from './erasure.ts'
 import { Glances } from './glances.ts'
+import { governAsk } from './govern-asks.ts'
+import { actRefusal, steerRefusal } from './grants.ts'
 import {
+  bumpEpoch,
   ensurePeople,
   ensureServerFile,
   indexPath,
   isActor,
   journalDir,
-  linkIdentity,
   machinesDir,
   makeHome,
   type People,
@@ -54,11 +63,18 @@ import { type Lanes, ServerBackend } from './link.ts'
 import { Looks } from './looks.ts'
 import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
+import { PREVIEW_LINES, Previews } from './previews.ts'
 import { Proving } from './proving.ts'
+import { Recordings } from './recordings.ts'
+import { finishedBefore, sweepTranscripts } from './retention.ts'
 import type { HeldSettings } from './settings.ts'
+import { shownRoute } from './shown.ts'
 import { localNode, SignIns } from './sign-in.ts'
 import { listen, type Queued } from './socket.ts'
+import { decideStart, type StartAsk } from './start-gate.ts'
 import { type Review, SURFACE_TYPES, Surfaces, TURN_SURFACE_TYPES } from './surfaces.ts'
+import { Team } from './team.ts'
+import { peopleAsk } from './team-asks.ts'
 import { Turns } from './turns.ts'
 
 // `tade server`'s core: a Tade home with people in it, held by one process.
@@ -80,6 +96,9 @@ export const NOT_YET = 'Not served yet: an orchestrator for anybody but the owne
 
 /** Where the server listens for devices unless said: loopback, behind the tunnel (§10.6). */
 export const LINK_PORT = 7480
+
+/** How long a secret a source delivered is shown on the Setup page: Notion's Resend gives another. */
+export const OFFERED_FOR_MS = 60 * 60_000
 
 export interface LinkOptions {
   /** 7480 unless said; nought for any free port, which a test asks for. */
@@ -142,6 +161,9 @@ export interface ServerOptions {
   report?: Reporter
 }
 
+/** How often the nodes are looked over for one silent past `LOST_MS`. */
+const LOOK_LOST_MS = 10_000
+
 const words = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
 
 /**
@@ -151,8 +173,8 @@ const words = (cause: unknown) => (cause instanceof Error ? cause.message : Stri
  * failed — and that it finished, which the queue's waits, close when
  * done and a person's Tade read. Not `run_started`, which `box_started` is
  * here, nor `run_exited`, which the server's Tade writes itself when the node
- * says its agent ended; not `usage`, which is a question of what is counted
- * where; and never a line per tool it called.
+ * says its agent ended; not `usage`, which is heard beside them (`AGENT_SPENT`)
+ * and caught up whole; and never a line per tool it called.
  */
 const AGENT_SAID: ReadonlySet<TadeEvent['type']> = new Set<TadeEvent['type']>([
   'turn_started',
@@ -164,12 +186,55 @@ const AGENT_SAID: ReadonlySet<TadeEvent['type']> = new Set<TadeEvent['type']>([
   'task_done',
 ])
 
+/**
+ * What a boxed agent spent — and the server's orchestrator on a way the node
+ * lent it — which the node's egress proxy, or a subscription's own figure,
+ * writes there and nowhere else (`supervised.ts`: spend is counted once). The
+ * server's Spend, `/tade-next budget` and a task's cost in its thread fold
+ * this journal's own lines, so a line kept only in the node's copy was money
+ * no total showed. Heard as it is taken, by the agent, like `AGENT_SAID`, but
+ * dated when the node wrote it (`Journal.carry`), never when this server heard
+ * it: spend folds by day, and a line given late — after a link outage — or one
+ * a node held before servers heard usage at all (13a81908), caught up by
+ * `catchUpSpent`, is money spent then, not today.
+ */
+const AGENT_SPENT: TadeEvent['type'] = 'usage'
+
+/** Whether a node's line is the agent's own, heard as the agent's (`hear`). */
+const agentOwn = (type: TadeEvent['type']) => AGENT_SAID.has(type) || type === AGENT_SPENT
+
+/**
+ * A node's line as this journal writes it (`Server.hear`): by the node, as its
+ * actor, with the node named — or an agent's own line by that agent, with its
+ * run and where in the node's journal it was (`nodeSeq`).
+ */
+function heardAs(node: string, event: TadeEvent): EventInput & { detail: TadeEvent['detail'] } {
+  const said = agentOwn(event.type)
+  const actor =
+    said && event.actor === `agent:${event.task}` && isActor(event.actor)
+      ? event.actor
+      : `node:${node}`
+  return {
+    type: event.type,
+    task: event.task,
+    actor,
+    ...(said && typeof event.run === 'string' ? { run: event.run } : {}),
+    ...(typeof event.for === 'string' ? { for: event.for } : {}),
+    detail: { ...event.detail, node, ...(said ? { nodeSeq: event.seq } : {}) },
+  } as EventInput & { detail: TadeEvent['detail'] }
+}
+
 /** The lines that say whether a task's box is up (`catchUp`). */
 const BOX_LINES = ['box_started', 'box_reopened', 'box_stopped', 'task_removed'] as const
 
 export class Server {
   readonly home: string
-  readonly identity: ServerFile
+  private identityNow: ServerFile
+  /**
+   * Who uses it and in which mode, changed (`team.ts`): invitations, roles,
+   * linked accounts, and `tade server mode` (design §7.1, §7.2).
+   */
+  readonly team: Team
   readonly journal: Journal
   readonly feeds: HeldFeeds
   readonly notes: ServerNotes
@@ -190,10 +255,26 @@ export class Server {
   /** Each user's orchestrator's turns, said on their conversation and stopped from a device. */
   readonly turns: Turns
   /**
+   * Ports in tasks' boxes offered as previews, served at their own origins
+   * behind the desk's sign-in (`previews.ts`, design §14.3 #9).
+   */
+  readonly previews: Previews
+  /** What tasks' agents' tests recorded in their boxes, kept with the tasks (`recordings.ts`). */
+  readonly recordings: Recordings
+  /** `boxes.previews` as `config.yaml` said when it last changed (`previewsAt`). */
+  private previewsRead: { mtime: number; name: string } = { mtime: -1, name: '' }
+  /**
    * Where people talk to their Tade from outside it — Slack, and Linear next —
    * over the integrations handed to it (`surfaces.add`, design §8.1).
    */
   readonly surfaces: Surfaces
+  /**
+   * Its projects' environments (design §14.2): blueprints proposed and
+   * applied, built on a node, named in every box start that can use one.
+   */
+  readonly environments: Environments
+  /** Each project's repository on this machine, as the owner's Tade has them (`holdProjects`). */
+  private projectsHeld: () => Readonly<Record<string, { root?: string }>> = () => ({})
   /** Each user's projects' queued work, schedules and checks, as their Tade reads them. */
   readonly looks = new Looks()
   /** What waits on each user and how their queues stand, as their Tade reads it. */
@@ -213,6 +294,13 @@ export class Server {
    * and waking them. None held is every source the `404` of a path nobody built.
    */
   private hooks: WebHooks | null = null
+  /**
+   * The secret a source delivered before the door held one (Notion's
+   * verification token), for the owner's Setup page: in memory, for
+   * `OFFERED_FOR_MS`, and only ever shown — a person pasting it makes it the
+   * secret, never its arriving.
+   */
+  private readonly offeredSecrets = new Map<HookSource, { token: string; at: number }>()
   /**
    * A task's pull request, as the user's own Tade reads it off the forge
    * (`holdReviews`); none held is none found, and nothing is linked.
@@ -249,7 +337,7 @@ export class Server {
     report: Reporter
   }) {
     this.home = parts.home
-    this.identity = parts.identity
+    this.identityNow = parts.identity
     this.people = parts.people
     this.journal = parts.journal
     this.feeds = parts.feeds
@@ -257,11 +345,68 @@ export class Server {
     this.lock = parts.lock
     this.trouble = parts.trouble
     this.report = parts.report
-    this.nodes = new Nodes({ append: (input) => this.append(input), report: parts.report })
+    this.nodes = new Nodes({
+      append: (input) => this.append(input),
+      report: parts.report,
+      // What the nodes spent, heard as this journal's own lines: each node is handed the others'.
+      usage: (after) => this.journal.read({ types: ['usage'], since: after }),
+    })
+    // A team's boxes have walls: no node running `none` takes one (design §7.1).
+    this.nodes.boundaryFrom(() => (this.identityNow.mode === 'team' ? 'userspace-kernel' : 'none'))
+    this.team = new Team({
+      home: parts.home,
+      people: () => this.people,
+      setPeople: (people) => {
+        this.people = people
+      },
+      identity: () => this.identityNow,
+      setIdentity: (file) => {
+        this.identityNow = file
+      },
+      append: (input) => this.append(input),
+      unbounded: () => this.nodes.unbounded(),
+    })
     this.lending = new Lending({ node: () => this.localNodeAsk() })
+    this.environments = new Environments({
+      home: parts.home,
+      append: (input) => this.append(input),
+      read: (types) => this.readEverywhere(types),
+      projects: () => this.projectsHeld(),
+      nodes: this.nodes,
+    })
     this.notes = new ServerNotes(parts.home, () => this.people)
     this.conversations = new Conversations(parts.home, (input) => this.append(input))
     this.turns = new Turns((input) => this.append(input), parts.trouble)
+    this.previews = new Previews({
+      domain: () => this.previewsAt(),
+      urlOf: (host) => previewUrl(this.link?.originNow ?? null, host),
+      lines: async () =>
+        (
+          await this.journal.range({
+            where: { types: [...PREVIEW_LINES] },
+            order: 'desc',
+            limit: 10_000,
+          })
+        ).reverse(),
+      append: (input) => this.append(input),
+      reach: (task, port, bytes, ended) => this.nodes.reach(task, port, bytes, ended),
+      mayRead: (user, task) => this.mayRead(user, task),
+      deskOf: (task) => taskOnDesk(this.link?.originNow ?? '', task),
+      trouble: parts.trouble,
+    })
+    this.recordings = new Recordings({
+      home: parts.home,
+      take: (task, path) => this.nodes.take(task, path),
+      append: (input) => this.append(input),
+      lines: async () =>
+        (
+          await this.journal.range({
+            where: { types: ['recording_kept'] },
+            order: 'desc',
+            limit: 10_000,
+          })
+        ).reverse(),
+    })
     this.surfaces = new Surfaces({
       append: (input) => this.append(input),
       subscribe: (listener, types) => this.journal.subscribe(listener, { types: [...types] }),
@@ -277,6 +422,9 @@ export class Server {
             }),
       was: (user, task) => this.acts?.nowOf(user, task)?.task ?? null,
       people: () => this.people,
+      mode: () => this.identityNow.mode,
+      redeemLink: (code, identity) => this.team.redeem(code, identity),
+      offerLink: (identity, email, name) => this.team.offer(identity, email, name),
       doings: (listener) =>
         this.nodes.onTold((lane, now) => {
           if (lane.endsWith('/agent')) listener(lane.slice(0, -'/agent'.length), now)
@@ -289,8 +437,33 @@ export class Server {
       reviewOf: (task) => this.reviews?.(task) ?? Promise.resolve(null),
       // `/tade-next projects` names what the user's own Tade has, not what this journal saw begin.
       projects: (user) => this.tasksHeld.get(user)?.projects() ?? null,
+      // A blueprint waiting for the owner, put to them on a platform as the desk's card is.
+      blueprints: {
+        proposal: async (project, id) => {
+          const { was, open } = await this.environments.proposals(project)
+          const one = open.find((proposal) => proposal.id === id)
+          return one
+            ? {
+                project,
+                id,
+                text: canonicalText(one.text) ?? one.text,
+                by: one.by,
+                why: one.why,
+                was,
+              }
+            : null
+        },
+        apply: (project, id, was, by, surface) =>
+          this.environments.apply(project, id, was, by, surface),
+        dismiss: (project, id, by) => this.environments.dismiss(project, id, by),
+      },
       trouble: parts.trouble,
     })
+  }
+
+  /** Which server this is, its journal's epoch, and its mode as it is now. */
+  get identity(): ServerFile {
+    return this.identityNow
   }
 
   /** The protocol's server end, once it listens. */
@@ -306,6 +479,203 @@ export class Server {
   /** The users the server has; in personal mode, its owner. */
   get users(): People {
     return this.people
+  }
+
+  /**
+   * Why a box may not be made for `task` in `user`'s Tade now, in words; null
+   * where it may (`start-gate.ts`, design §7.2): their grant on its project,
+   * the channel it was begun in, and — a change in a team — whether they may
+   * write to its repository, asked of the forge (`repo`) only where it must
+   * be. On a team's server the decision is a journal line, either way.
+   */
+  async startRefused(user: string, task: string, repo: StartAsk['repo']): Promise<string | null> {
+    const file = await readTaskFile(this.home, task)
+    const [attached] = await this.journal.range({
+      where: { types: ['conversation_attached'], task },
+      order: 'desc',
+      limit: 1,
+    })
+    const integration = attached?.detail.integration
+    const place = attached?.detail.place
+    const channel =
+      typeof integration === 'string' && typeof place === 'string'
+        ? `${integration}:${place}`
+        : null
+    const decided = await decideStart({
+      people: this.people,
+      mode: this.identityNow.mode,
+      owner: this.owner,
+      user,
+      task,
+      kind: file?.kind,
+      channel,
+      repo,
+    })
+    if (decided.line) await this.append(decided.line)
+    return decided.refused
+  }
+
+  /**
+   * The audit (design §13.1): the journal's lines that changed who may do
+   * what, what the server let somebody do, and what it forgot, oldest first,
+   * by whom or about whom where asked. Read through the index, a page at a time.
+   */
+  async audit(ask: { after?: number; user?: string; limit?: number } = {}): Promise<Audited[]> {
+    const limit = Math.min(Math.max(1, ask.limit ?? 200), 5_000)
+    const page = (where: { for?: string; actor?: string }) =>
+      this.journal.range({
+        where: { types: AUDITED, ...where },
+        order: 'asc',
+        ...(ask.after !== undefined ? { after: ask.after } : {}),
+        limit,
+      })
+    const lines = ask.user
+      ? [...(await page({ for: ask.user })), ...(await page({ actor: ask.user }))]
+      : await page({})
+    const seen = new Set<number>()
+    return audited(lines.filter((one) => !seen.has(one.seq) && seen.add(one.seq))).slice(0, limit)
+  }
+
+  /** The journal's chain walked again and held to what its segments say: what an audit trusts. */
+  verifyChain(): ReturnType<Journal['files']['verifyChain']> {
+    return this.journal.files.verifyChain()
+  }
+
+  /**
+   * Everything of `user`'s written out to `to` (design §6.3 *Export*): asked
+   * by themselves or whoever may manage people (`by`). Every line for them or
+   * by them, their folder and their tasks' files; `user_exported` says how
+   * much, never where.
+   */
+  async exportUser(
+    by: string,
+    user: string,
+    to: string,
+  ): Promise<{ lines: number; files: number }> {
+    if (by !== user && !this.team.may(by, 'manage'))
+      throw new Error(`${by} may not export anybody else's`)
+    if (!this.people.users.some((one) => one.id === user))
+      throw new Error(`${user} does not use this server`)
+    const lines: TadeEvent[] = []
+    for (const where of [{ for: user }, { actor: user }] as const) {
+      let after = 0
+      for (;;) {
+        const page = await this.journal.range({ where, order: 'asc', after, limit: 5_000 })
+        lines.push(...page)
+        if (page.length < 5_000) break
+        after = page.at(-1)!.seq
+      }
+    }
+    const seen = new Set<number>()
+    const theirs = lines
+      .filter((one) => !seen.has(one.seq) && seen.add(one.seq))
+      .sort((a, b) => a.seq - b.seq)
+    const done = await exportFiles(this.home, this.people, user, theirs, to)
+    await this.append({ type: 'user_exported', actor: by, for: user, detail: done })
+    return done
+  }
+
+  /**
+   * A user taken off, erased (design §6.3 *Erasure*, team mode only): their
+   * words blanked in every segment of the journal and in every task's files,
+   * their folder and devices gone, a new epoch begun so every copy of the
+   * journal starts its streams again, and then their entry in people.yaml.
+   * `user_erased` says what was rewritten — each segment's sha256 before and
+   * after, and the chain — so the chain stays auditable. Never a setting.
+   */
+  erase(by: string, user: string): Promise<Record<string, unknown>> {
+    return this.team.erase(by, user, async () => {
+      const redacted = await this.journal.redact((event) => blankedFor(user, event))
+      const files = await eraseFiles(this.home, user)
+      let devices = 0
+      for (const device of this.link?.devicesOf(user) ?? []) {
+        if (device.revoked) continue
+        if (await this.link?.revoke(device.id)) devices++
+      }
+      this.identityNow = await bumpEpoch(this.home)
+      return {
+        blanked: redacted.segments.reduce((sum, one) => sum + one.edited, 0),
+        segments: redacted.segments,
+        ...(redacted.chain ? { chain: redacted.chain } : {}),
+        messages: files.messages,
+        tasks: files.tasks,
+        folder: files.folder,
+        devices,
+        epoch: this.identityNow.epoch.id,
+      }
+    })
+  }
+
+  /**
+   * The words of tasks finished `transcripts.keep_days` ago or more, deleted
+   * (design §6.3 *Retention*), and `retention_swept` saying how many where
+   * any went. Run at the start and twice a day after (`retentionEvery`).
+   */
+  async sweepRetention(now: number = Date.now()): Promise<{ tasks: number; files: number }> {
+    const loaded = await loadConfig(join(this.home, 'config.yaml'))
+    const keepDays = loaded.ok ? loaded.config.transcripts.keep_days : 90
+    const done: TadeEvent[] = []
+    let after = 0
+    for (;;) {
+      const page = await this.journal.range({
+        where: { types: ['task_done'] },
+        order: 'asc',
+        after,
+        limit: 5_000,
+      })
+      done.push(...page)
+      if (page.length < 5_000) break
+      after = page.at(-1)!.seq
+    }
+    const swept = await sweepTranscripts(this.home, finishedBefore(done, now, keepDays))
+    if (swept.files > 0)
+      await this.append({
+        type: 'retention_swept',
+        actor: 'system',
+        detail: { ...swept, keep_days: keepDays },
+      })
+    return swept
+  }
+
+  /**
+   * Whether a person using the server now may read a task: a role that reads,
+   * and the task theirs (`TaskFile.for`, absent the owner's) — the rule the
+   * API reads a task by.
+   */
+  async mayRead(user: string, task: string): Promise<boolean> {
+    if (!this.team.may(user, 'read')) return false
+    const file = await readTaskFile(this.home, task)
+    return file !== null && (file.for ?? this.owner) === user
+  }
+
+  /**
+   * `boxes.previews` as the server's `config.yaml` says now: asked on every
+   * request a preview's host might be, so it is read again only when the
+   * file changed, and a file that does not parse keeps what was read before.
+   */
+  private previewsAt(): string {
+    const path = join(this.home, 'config.yaml')
+    let mtime: number
+    try {
+      mtime = statSync(path).mtimeMs
+    } catch (err) {
+      // A server with no config serves no previews; one it cannot read is said.
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return ''
+      throw err
+    }
+    if (mtime !== this.previewsRead.mtime) {
+      const read = parseConfig(readFileSync(path, 'utf8'), path)
+      this.previewsRead = {
+        mtime,
+        name: read.ok ? read.config.boxes.previews : this.previewsRead.name,
+      }
+    }
+    return this.previewsRead.name
+  }
+
+  /** Where a task's recording plays: its task's page on the desk, at the recording. */
+  recordingOnDesk(task: string, id: string): string {
+    return `${taskOnDesk(this.link?.originNow ?? '', task)}#recording-${id}`
   }
 
   /** The one user who owns it. */
@@ -426,7 +796,21 @@ export class Server {
           },
           take: async (given) => ({ taken: await server.take(given) }),
           link: async (ask) => server.linkIdentity(ask.user ?? server.owner, ask.identity),
+          // Who uses the server, as its owner asks on its machine (`tade server people`, `mode`).
+          people: (ask) => peopleAsk(server, ask),
+          govern: (ask) => governAsk(server, ask),
           queue: (ask) => server.changeQueued(server.owner, ask),
+          joinToken: async () => {
+            const link = server.link
+            if (link === null)
+              throw new Error('this server takes no devices (--no-listen), so no node can join it')
+            return link.mintJoinToken()
+          },
+          nodes: async () => ({ nodes: server.nodes.nodes() }),
+          drain: async (node, draining) => {
+            await server.nodes.drain(node, draining)
+            return { node, draining }
+          },
           ownerLink: async () => {
             if (server.desk === null)
               throw new Error(
@@ -455,6 +839,7 @@ export class Server {
       }
       server.compactLater()
       server.sweepLater()
+      server.environmentsLater()
       return server
     } catch (cause) {
       // What would not let go is said beside why it was being let go of, never instead.
@@ -486,7 +871,6 @@ export class Server {
     // checked by the desk once it is up, held to exactly that act.
     const proving = new Proving({
       desk: () => this.desk,
-      owner: () => this.owner,
       clock,
       noted: (what) =>
         note(what.proved ? 'web_proved' : 'web_denied', {
@@ -503,6 +887,7 @@ export class Server {
       tell,
       clock,
       prove: (asker, act, proof) => proving.prove(asker, act, proof),
+      refuses: (user, task) => actRefusal(this.people, this.identityNow.mode, user, task),
     })
     this.acts = acts
     const note = (
@@ -570,6 +955,11 @@ export class Server {
         secret: (source) => this.hooks?.secret(source) ?? null,
         match: (address) => this.hooks?.match(address) ?? Promise.resolve([]),
         wake: (schedules, item) => this.hooks?.wake(schedules, item),
+        // Notion's verification token, delivered before any secret is held:
+        // kept in memory for the owner's Setup page, never written anywhere.
+        offered: (source, token) => {
+          this.offeredSecrets.set(source, { token, at: clock() })
+        },
       },
       now: clock,
       tell: (told) =>
@@ -602,6 +992,8 @@ export class Server {
       projectRev: (user, project) => acts.projectRev(user, project),
       say: (conversation, text, from) => this.conversations.say(conversation, text, from),
       taskFile: (task) => readTaskFile(this.home, task),
+      steerRefused: (user, task) =>
+        steerRefusal(this.people, this.identityNow.mode, this.owner, user, task),
       made: async (key, by) => {
         const made = await this.journal.range({
           where: { types: ['task_created'] },
@@ -612,6 +1004,8 @@ export class Server {
       },
       reviewOf: (task) => this.reviews?.(task) ?? Promise.resolve(null),
       origins: () => [...(this.link ? [this.link.originNow] : []), ...(opts.origins ?? [])],
+      may: (user, act) => this.team.may(user, act),
+      owner: () => this.owner,
     })
     this.api = api
     let desk: Desk | null = null
@@ -654,9 +1048,27 @@ export class Server {
           }
           return true
         }
+        // What a task's box showed — its previews and recordings — for the desk's task page.
+        if (
+          await shownRoute(req, res, url, {
+            userOf: (asked) => {
+              const token = /^Bearer ([A-Za-z0-9_-]{32,128})$/.exec(
+                asked.headers.authorization ?? '',
+              )?.[1]
+              const user = token ? (this.link?.sessionOf(token)?.device.user ?? null) : null
+              return user !== null && this.team.may(user, 'read') ? user : null
+            },
+            mayRead: (user, task) => this.mayRead(user, task),
+            previews: this.previews,
+            recordings: this.recordings,
+          })
+        )
+          return true
         if (await api.route(req, res, url)) return true
         return desk ? desk.route(req, res, url) : false
       },
+      // A preview's host is its own origin, taken before any route of the desk's or the protocol's.
+      aside: this.previews,
       clock,
     })
     this.link = link
@@ -696,7 +1108,23 @@ export class Server {
         ...(opts.setup?.fetch ? { fetch: opts.setup.fetch } : {}),
         mode: () => this.identity.mode,
         append: (input) => this.append(input),
+        offered: (source) => {
+          const kept = this.offeredSecrets.get(source)
+          return kept && clock() - kept.at < OFFERED_FOR_MS ? kept.token : null
+        },
+        // Each project's environment, its proposals and the owner's Apply (design §14.2).
+        environments: this.environments,
+        projects: () => Object.keys(this.projectsHeld()),
+        // An agent put to work on a project's environment, by the owner's own Tade.
+        setupAgent: (project) => {
+          if (!this.environmentSetup)
+            throw new Error('your Tade on the server is not running to put an agent to work')
+          return this.environmentSetup(project)
+        },
       },
+      // Whose a passkey may be, and who uses the server: its people pages (design §7.1).
+      team: this.team,
+      people: () => this.users,
       // The server's own settings, where its user's Tade runs: the window's rows and one write.
       settings: (user) => this.settingsHeld.get(user) ?? null,
       // What somebody nobody linked asked, put to the owner here as well as in their DM.
@@ -749,6 +1177,60 @@ export class Server {
   }
 
   /**
+   * The owner's Tade says which projects there are and where each one's
+   * repository is, which the environments are built from. Answers the way to
+   * let go.
+   */
+  /**
+   * The owner's own Tade puts an agent to work out a project's environment
+   * when the desk's Setup asks (`environmentSetupStart`). Answers the way to
+   * let go; none held is a Setup that says so.
+   */
+  holdEnvironmentSetup(start: (project: string) => Promise<string>): () => void {
+    this.environmentSetup = start
+    return () => {
+      if (this.environmentSetup === start) this.environmentSetup = null
+    }
+  }
+
+  private environmentSetup: ((project: string) => Promise<string>) | null = null
+
+  holdProjects(projects: () => Readonly<Record<string, { root?: string }>>): () => void {
+    this.projectsHeld = projects
+    return () => {
+      if (this.projectsHeld === projects) this.projectsHeld = () => ({})
+    }
+  }
+
+  /**
+   * Every line of these types in the server's journal and in each node's it
+   * holds as a feed, oldest first in each: what a fold over a node's own
+   * lines (`environment_built`) reads.
+   */
+  private async readEverywhere(types: readonly TadeEvent['type'][]): Promise<TadeEvent[]> {
+    const origins: Array<string | undefined> = [
+      undefined,
+      ...(await this.feeds.list()).map((one) => one.node),
+    ]
+    const out: TadeEvent[] = []
+    for (const origin of origins) {
+      let after: number | undefined
+      for (;;) {
+        const page = await this.journal.range({
+          where: { types, ...(origin ? { origin } : {}) },
+          order: 'asc',
+          limit: 5_000,
+          ...(after !== undefined ? { after } : {}),
+        })
+        out.push(...page)
+        if (page.length < 5_000) break
+        after = page.at(-1)?.seq
+      }
+    }
+    return out
+  }
+
+  /**
    * A user's own Tade answers the desk's Settings (`settings.ts`): its own
    * page's rows, and the one write they go through. Answers the way to let go.
    */
@@ -789,19 +1271,8 @@ export class Server {
    * the local socket, so only whoever is already the server's Unix user — who
    * can read its whole home — links anybody (`tade server people link`).
    */
-  async linkIdentity(user: string, identity: string): Promise<{ already: boolean }> {
-    const linked = await linkIdentity(this.home, this.people, user, identity)
-    this.people = linked.people
-    if (!linked.already) {
-      const colon = identity.indexOf(':')
-      await this.journal.append({
-        type: 'identity_linked',
-        actor: 'system',
-        for: user,
-        detail: { integration: identity.slice(0, colon), external: identity.slice(colon + 1) },
-      })
-    }
-    return { already: linked.already }
+  linkIdentity(user: string, identity: string): Promise<{ already: boolean }> {
+    return this.team.link(user, identity)
   }
 
   /**
@@ -863,8 +1334,9 @@ export class Server {
    * What of a node's lines its server must hear as its own: a box's model
    * calls refused for want of a credential — the first for its task, never a
    * retry — and their mending; and its agent's own lines (`AGENT_SAID`) — its
-   * turns, what it asked, that it finished. Everything a person's Tade reads
-   * or follows is this journal's own, never a node's copy, so a refusal kept
+   * turns, what it asked, that it finished — and what it spent (`AGENT_SPENT`).
+   * Everything a person's Tade reads or follows is this journal's own, never a
+   * node's copy, so a refusal kept
    * only there was how five agents on ipax failed every call for two hours
    * with nobody told, and turns and `task_done` kept only there were how five
    * read as working for a day after all of them had stopped, one finished,
@@ -876,7 +1348,7 @@ export class Server {
       const event = JSON.parse(line) as TadeEvent
       if (!event?.task || typeof event.detail !== 'object' || event.detail === null) continue
       const wanted = event.type === 'egress_refused' ? refusalOf(event) : null
-      const said = AGENT_SAID.has(event.type)
+      const said = agentOwn(event.type)
       if (!said && event.type !== 'egress_mended' && (!wanted || wanted.again)) continue
       await this.hear(given.node, event)
     }
@@ -886,28 +1358,45 @@ export class Server {
    * One of a node's lines written in this journal: by the node, as its actor,
    * with the node named — or an agent's own line by that agent, with its run
    * and where in the node's journal it was (`nodeSeq`), which is what
-   * `caughtUp` reads to know it was heard.
+   * `caughtUp` reads to know it was heard. What an agent spent keeps the
+   * node's time (`AGENT_SPENT`).
    */
   private async hear(node: string, event: TadeEvent): Promise<void> {
-    const said = AGENT_SAID.has(event.type)
-    const actor =
-      said && event.actor === `agent:${event.task}` && isActor(event.actor)
-        ? event.actor
-        : `node:${node}`
+    if (event.type === AGENT_SPENT) return this.heardSpent(node, [event])
     await this.journal
-      .append({
-        type: event.type,
-        task: event.task,
-        actor,
-        ...(said && typeof event.run === 'string' ? { run: event.run } : {}),
-        ...(typeof event.for === 'string' ? { for: event.for } : {}),
-        detail: { ...event.detail, node, ...(said ? { nodeSeq: event.seq } : {}) },
-      } as EventInput)
+      .append(heardAs(node, event))
       .catch((cause: unknown) =>
         this.trouble(
           `${node}'s ${event.type} for ${event.task} could not be written in the server's journal: ${words(cause)}`,
         ),
       )
+  }
+
+  /**
+   * A node's usage lines written here as `hear` writes any of its agent's own,
+   * each dated when the node wrote it. One whose time is not a time — which a
+   * fed line should never be — is dated now rather than not counted at all.
+   */
+  private async heardSpent(node: string, events: readonly TadeEvent[]): Promise<void> {
+    const dated = (one: TadeEvent) => !Number.isNaN(Date.parse(one.ts))
+    const carried = events.filter(dated).map(
+      (one): TadeEvent => ({
+        ...heardAs(node, one),
+        seq: 0,
+        ts: one.ts,
+        urgency: one.urgency,
+        task: one.task,
+        lane: null,
+        run: typeof one.run === 'string' ? one.run : null,
+      }),
+    )
+    const trouble = (cause: unknown) =>
+      this.trouble(
+        `${events.length} of ${node}'s usage lines (${events[0]?.task} first) could not be written in the server's journal: ${words(cause)}`,
+      )
+    if (carried.length > 0) await this.journal.carry(carried).catch(trouble)
+    for (const one of events.filter((one) => !dated(one)))
+      await this.journal.append(heardAs(node, one)).catch(trouble)
   }
 
   /** The nodes whose held lines have been looked over since this server opened (`caughtUp`). */
@@ -946,6 +1435,40 @@ export class Server {
       // close when done read `task_done` whatever its newest line is.
       await this.catchUpOne(node, task, ['task_done'])
       await this.catchUpOne(node, task, [...AGENT_SAID])
+    }
+    await this.catchUpSpent(node)
+  }
+
+  /**
+   * Every usage line the node holds that this journal has not heard — one it
+   * held before servers heard usage (13a81908), or one a crash between `take`
+   * and `sayAgain` left unsaid — for any task, its box up or not: unlike a
+   * turn, each is money, and a total that left one out is short. Heard by its
+   * `nodeSeq`, so none is counted twice, and dated when it was spent (`hear`).
+   */
+  private async catchUpSpent(node: string): Promise<void> {
+    const heard = new Set<number>()
+    for await (const page of this.journal.pages({ types: [AGENT_SPENT] })) {
+      for (const one of page) {
+        if (one.detail.node === node && typeof one.detail.nodeSeq === 'number')
+          heard.add(one.detail.nodeSeq)
+      }
+    }
+    const size = 500
+    for (let after = 0; ; ) {
+      const page = await this.journal.range({
+        where: { origin: node, types: [AGENT_SPENT] },
+        order: 'asc',
+        after,
+        limit: size,
+      })
+      const unheard = page.filter(
+        (one) =>
+          !heard.has(one.seq) && one.task && typeof one.detail === 'object' && one.detail !== null,
+      )
+      if (unheard.length > 0) await this.heardSpent(node, unheard)
+      if (page.length < size) return
+      after = page.at(-1)!.seq
     }
   }
 
@@ -1016,11 +1539,70 @@ export class Server {
           ),
       )
     }
-    this.sweeping = setInterval(run, 60 * 60_000)
+    // And what holds words past its time (`transcripts.keep_days`), let go of in the same look.
+    const retain = () => {
+      void this.sweepRetention().catch((cause: unknown) =>
+        this.journal
+          .append({
+            type: 'warning',
+            actor: 'system',
+            detail: {
+              message: `finished tasks' transcripts could not be let go of: ${words(cause)}`,
+            },
+          })
+          .catch((also: unknown) =>
+            this.trouble(
+              `finished tasks' transcripts could not be let go of (${words(cause)}), and the journal would not take a warning saying so: ${words(also)}`,
+            ),
+          ),
+      )
+    }
+    this.sweeping = setInterval(() => {
+      run()
+      retain()
+    }, 60 * 60_000)
     this.sweeping.unref()
+    // A node silent past a minute is lost, and its tasks start again elsewhere (design §11).
+    this.lostLook = setInterval(() => {
+      void this.nodes
+        .sweepLost()
+        .catch((cause: unknown) =>
+          this.trouble(`the nodes could not be looked over for one lost: ${words(cause)}`),
+        )
+    }, LOOK_LOST_MS)
+    this.lostLook.unref()
   }
 
   private sweeping: NodeJS.Timeout | null = null
+  private lostLook: NodeJS.Timeout | null = null
+
+  /**
+   * The environments looked at hourly (`Environments.look`): proposals written
+   * as files journalled, a repository's own blueprint proposed, and what is
+   * due built. Looked at again each time from what is there, so a server that
+   * was down for a week builds once, not once per week missed.
+   */
+  private environmentsLater(): void {
+    const run = () => {
+      void this.environments.look((message) => {
+        void this.journal
+          .append({ type: 'warning', actor: 'system', detail: { message } })
+          .catch((also: unknown) =>
+            this.trouble(
+              `${message}, and the journal would not take a warning saying so: ${words(also)}`,
+            ),
+          )
+      })
+    }
+    const first = setTimeout(run, 60_000)
+    first.unref()
+    this.environmentsFirst = first
+    this.looking = setInterval(run, 60 * 60_000)
+    this.looking.unref()
+  }
+
+  private looking: NodeJS.Timeout | null = null
+  private environmentsFirst: NodeJS.Timeout | null = null
 
   /** Let go of everything, in the reverse of how it was opened, and the home last. */
   close(): Promise<void> {
@@ -1028,8 +1610,12 @@ export class Server {
       await this.surfaces.close()
       await this.lending.close()
       if (this.compaction) clearInterval(this.compaction)
+      if (this.looking) clearInterval(this.looking)
+      if (this.environmentsFirst) clearTimeout(this.environmentsFirst)
       if (this.compactionFirst) clearTimeout(this.compactionFirst)
       if (this.sweeping) clearInterval(this.sweeping)
+      if (this.lostLook) clearInterval(this.lostLook)
+      this.previews.end()
       await this.link?.close()
       const listener = this.listener
       if (listener) await new Promise<void>((resolve) => listener.close(() => resolve()))
@@ -1063,4 +1649,16 @@ export function hookSourceOf(method: string | undefined, path: string): HookSour
   const named = path.slice('/hooks/'.length)
   if (named === 'slack/interactive' || named === 'slack/commands') return 'slack'
   return (HOOK_SOURCES as readonly string[]).includes(named) ? (named as HookSource) : null
+}
+
+/**
+ * A preview's address at `host`: served on the listener the server's own
+ * origin is, so `https://<host>/` behind a tunnel or Caddy, and the same
+ * scheme and port as the origin where it is served plainly (a server on this
+ * machine alone, or a test).
+ */
+export function previewUrl(origin: string | null, host: string): string {
+  const at = origin ? new URL(origin) : null
+  if (!at || at.protocol === 'https:') return `https://${host}/`
+  return `${at.protocol}//${host}${at.port ? `:${at.port}` : ''}/`
 }

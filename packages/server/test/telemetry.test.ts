@@ -109,6 +109,7 @@ describe('the server’s own work, timed', () => {
         return verb === 'launch' ? { lane: 'shop/fix/agent' } : {}
       }) as NodeSession['ask'],
       attach: async () => 'not here',
+      reach: async () => 'not here',
     }
     nodes.join({} as never, node)
 
@@ -180,6 +181,7 @@ describe('a start for a box a node already holds', () => {
         return verb === 'launch' ? launch() : {}
       }) as NodeSession['ask'],
       attach: async () => 'not here',
+      reach: async () => 'not here',
     }
     return { session, asked }
   }
@@ -227,6 +229,7 @@ describe('a start a node refuses', () => {
         return verb === 'boxes' ? { boxes: [] } : {}
       }) as NodeSession['ask'],
       attach: async () => 'not here',
+      reach: async () => 'not here',
     }
     nodes.join({} as never, node)
     await expect(
@@ -274,6 +277,7 @@ describe('a box’s start and reopen, carrying the server’s trace to its node'
         return verb === 'launch' ? { lane: 'shop/fix/agent' } : {}
       }) as NodeSession['ask'],
       attach: async () => 'not here',
+      reach: async () => 'not here',
     }
     return { session, asked }
   }
@@ -318,6 +322,7 @@ describe('a box’s start and reopen, carrying the server’s trace to its node'
       device: 'd_node',
       ask: (async () => ({ boxes: [] })) as NodeSession['ask'],
       attach: async () => 'not here',
+      reach: async () => 'not here',
     })
     await expect(nodes.reopen({ task: 'shop/fix' })).rejects.toThrow('no node holds shop/fix')
     expect(timed.map((one) => [one.ended, one.wrong.length])).toEqual([[true, 1]])

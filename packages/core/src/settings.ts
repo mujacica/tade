@@ -275,6 +275,30 @@ export function settingsOf(
           keywords: ['box', 'boxes', 'egress', 'proxy', 'tunnel', 'allowlist', 'github', 'npm'],
         },
         {
+          // A Tade Server's (`boxes.ts`): read at every preview's opening and
+          // request, so it holds at once. `never` to the orchestrator with the
+          // rest of `boxes`: it changes where Tade serves what a box made.
+          path: 'boxes.previews',
+          title: 'Where a server’s previews are served',
+          means:
+            'a name every preview of a port in a box is served under, as <id>.preview.example.com, behind the desk’s sign-in. Its wildcard must reach the server: a DNS record and a tunnel or Caddy route for *.<name>. Empty is no previews',
+          short: 'previews are served at <id>.<this name>; empty is none',
+          value: config.boxes.previews,
+          fallback: 'none',
+          type: { kind: 'text', placeholder: 'preview.example.com' },
+          live: true,
+          keywords: [
+            'preview',
+            'previews',
+            'dev server',
+            'port',
+            'url',
+            'box',
+            'boxes',
+            'wildcard',
+          ],
+        },
+        {
           path: 'agents.instructions',
           title: 'Rules for every agent',
           means: 'told to each agent as it starts, in your words',

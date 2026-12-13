@@ -53,6 +53,7 @@ export const BOT_SCOPES = [
   'groups:history', // the same, in a private channel
   'reactions:write', // 👀 where a thread has no session
   'users:read', // who(): the author comes from the platform (§7.2)
+  'users:read.email', // who(): the address Slack verified, which a team member confirms once (§7.2)
   'commands', // the slash command
 ] as const
 

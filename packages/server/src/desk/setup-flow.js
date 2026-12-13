@@ -266,3 +266,42 @@ export function appSteps(app) {
     ]
   return []
 }
+
+/** A project's environment as one word on its row: what it waits on, or that it is ready. */
+export const ENVIRONMENT_WORD = {
+  none: 'no environment',
+  proposed: 'proposed',
+  unbuilt: 'applied, not built',
+  building: 'building',
+  failed: 'failed',
+  ready: 'ready',
+}
+
+/**
+ * A blueprint against the one applied, line by line: each line kept (` `),
+ * taken out (`-`) or added (`+`), in order, by the longest run they share. No
+ * applied one is every line added. Blueprints are tens of lines, so the whole
+ * table is cheap.
+ */
+export function lineDiff(was, now) {
+  const a = was === null || was === '' ? [] : was.replace(/\n$/, '').split('\n')
+  const b = now.replace(/\n$/, '').split('\n')
+  const same = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0))
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      same[i][j] = a[i] === b[j] ? same[i + 1][j + 1] + 1 : Math.max(same[i + 1][j], same[i][j + 1])
+  const out = []
+  let i = 0
+  let j = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      out.push({ mark: ' ', line: a[i] })
+      i++
+      j++
+    } else if (same[i + 1][j] >= same[i][j + 1]) out.push({ mark: '-', line: a[i++] })
+    else out.push({ mark: '+', line: b[j++] })
+  }
+  while (i < a.length) out.push({ mark: '-', line: a[i++] })
+  while (j < b.length) out.push({ mark: '+', line: b[j++] })
+  return out
+}

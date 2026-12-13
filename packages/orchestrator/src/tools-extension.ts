@@ -205,9 +205,11 @@ export function orchestratorTools(
         produces,
         kind: {
           type: 'string',
-          enum: ['change', 'operate'],
+          // Self-contained, so `TASK_KINDS` and `TASK_KIND_MEANS` (`@tade/core`)
+          // are written out here; a test holds the two the same.
+          enum: ['change', 'operate', 'answer', 'research', 'investigate'],
           description:
-            'change (the default): work on code, which its agent does; operate: status, steering, stopping, approving, scheduling or settings, which you do with your own tools and never an agent — a record of it, with nothing started',
+            'change (the default): work on code, which its agent does, ending in a branch; operate: status, steering, stopping, approving, scheduling or settings, which you do with your own tools and never an agent — a record of it, with nothing started; answer: a question answered from what the knowledge layer holds (knowledge_ask), on the server, with no agent — a record of it; research: a read-only agent that reads across repositories, documents and notes, changes no code and ends in a document (name it in produces); investigate: research that starts from an error: Sentry’s tools and Seer first, read-only, ending in a document that proposes the change',
         },
       },
       ['project', 'name', 'intent'],

@@ -93,6 +93,11 @@ export interface CreateTaskOptions {
   harness?: string
   /** Who asked for it: kept in the task file, as `TaskOrigin` says it. */
   by?: string
+  /**
+   * The user of a Tade Server it is for (`TaskFile.for`), where that is not
+   * its owner: whose Tade runs it, whose notes its agent is told.
+   */
+  for?: string
   /** How it counts as finished, kept in the task file. */
   done?: DoneRule
   /**
@@ -232,6 +237,7 @@ async function writeOwnFiles(
       replay: opts.replay,
       merges: opts.merges,
       harness: opts.harness,
+      for: opts.for,
       setup,
     },
   )
@@ -313,6 +319,7 @@ async function writeTaskFile(
     | 'merges'
     | 'harness'
     | 'parked'
+    | 'for'
   > & {
     setup?: Setup | null | undefined
   },
@@ -336,6 +343,7 @@ async function writeTaskFile(
       ...(kept.harness ? { harness: kept.harness } : {}),
       ...(links.length > 0 ? { links: links.map(({ title, url }) => ({ title, url })) } : {}),
       ...(kept.by ? { by: kept.by } : {}),
+      ...(kept.for ? { for: kept.for } : {}),
       ...(kept.done ? { done: kept.done } : {}),
       ...(kept.produces ? { produces: kept.produces } : {}),
       ...(kept.kind && kept.kind !== 'change' ? { kind: kept.kind } : {}),
@@ -724,6 +732,85 @@ export async function beginFrom(
       task.base = head.stdout.trim()
     })
   }
+}
+
+/**
+ * `beginFrom` where a server holds the agents: a boxed agent's checkout is
+ * cloned from the project's repository on its own branch, made at the
+ * checkout's HEAD where the repository has none (`repoForBox`, `checkOut`).
+ * So queued work that waited on other work is given its branch here first,
+ * at what it waited on — the waited-on tasks' own branches, merged together
+ * when more than one — and its box checks that out. Without it, work queued
+ * after a task that had finished but was not merged began on a base that did
+ * not have that work at all, and concluded it had not been built.
+ *
+ * Only a branch it does not have yet: one it has holds work of its own, which
+ * nothing here moves. A waited-on branch already in the base adds nothing and
+ * is left out, so with nothing left it begins from the base as before. Each
+ * ref is a branch name in `repo`; one not there is passed over.
+ */
+export async function beginBoxedFrom(
+  home: string,
+  repo: string,
+  id: string,
+  branch: string,
+  refs: readonly string[],
+): Promise<void> {
+  if (refs.length === 0) return
+  if ((await git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).ok) return
+  const ancestor = async (older: string, newer: string) =>
+    (await git(repo, ['merge-base', '--is-ancestor', older, newer])).ok
+  let tip: string | null = null
+  for (const ref of refs) {
+    const at = await git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${ref}^{commit}`])
+    if (!at.ok) continue
+    const sha = at.stdout.trim()
+    if (await ancestor(sha, 'HEAD')) continue
+    if (tip === null || (await ancestor(tip, sha))) {
+      tip = sha
+      continue
+    }
+    if (await ancestor(sha, tip)) continue
+    // Put together without a worktree: nothing here is checked out, and the
+    // project's own checkout is never touched under anybody.
+    const merged = await git(
+      repo,
+      ['merge-tree', '--write-tree', '--no-messages', tip, sha],
+      30_000,
+    )
+    if (!merged.ok) {
+      throw new Error(
+        merged.exitCode === 1
+          ? `${id} cannot begin from both ${tip.slice(0, 7)} and ${ref}: they conflict`
+          : `${id} could not put ${tip.slice(0, 7)} and ${ref} together: ${firstLine(merged.stderr || merged.stdout)}`,
+      )
+    }
+    const tree = merged.stdout.split('\n')[0]?.trim() ?? ''
+    const made = await git(repo, [
+      ...AS_TADE,
+      'commit-tree',
+      tree,
+      '-p',
+      tip,
+      '-p',
+      sha,
+      '-m',
+      `Begin ${id} from what it waited on`,
+    ])
+    if (!made.ok) throw new Error(`${id} could not put ${ref} in: ${firstLine(made.stderr)}`)
+    tip = made.stdout.trim()
+  }
+  const begun = tip
+  if (begun === null) return
+  // Made only where nothing is there yet: the empty old value refuses one
+  // that appeared since it was looked for.
+  const set = await git(repo, ['update-ref', `refs/heads/${branch}`, begun, ''])
+  if (!set.ok)
+    throw new Error(`${id} could not begin from ${refs.join(', ')}: ${firstLine(set.stderr)}`)
+  // Its own work is what comes after here, not after where it was planned.
+  await updateTaskFile(taskFilePath(home, id), (task) => {
+    task.base = begun
+  })
 }
 
 /** Tade's own commits, never the person's: they only put starting points together. */
