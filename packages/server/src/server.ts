@@ -152,7 +152,7 @@ const words = (cause: unknown) => (cause instanceof Error ? cause.message : Stri
  * done and a person's Tade read. Not `run_started`, which `box_started` is
  * here, nor `run_exited`, which the server's Tade writes itself when the node
  * says its agent ended; not `usage`, which is heard beside them (`AGENT_SPENT`)
- * but never caught up; and never a line per tool it called.
+ * and caught up whole; and never a line per tool it called.
  */
 const AGENT_SAID: ReadonlySet<TadeEvent['type']> = new Set<TadeEvent['type']>([
   'turn_started',
@@ -170,13 +170,37 @@ const AGENT_SAID: ReadonlySet<TadeEvent['type']> = new Set<TadeEvent['type']>([
  * writes there and nowhere else (`supervised.ts`: spend is counted once). The
  * server's Spend, `/tade-next budget` and a task's cost in its thread fold
  * this journal's own lines, so a line kept only in the node's copy was money
- * no total showed. Heard as it is taken, by the agent, like `AGENT_SAID`; never
- * caught up (`catchUp`), which would date what was spent long ago as today's.
+ * no total showed. Heard as it is taken, by the agent, like `AGENT_SAID`, but
+ * dated when the node wrote it (`Journal.carry`), never when this server heard
+ * it: spend folds by day, and a line given late — after a link outage — or one
+ * a node held before servers heard usage at all (13a81908), caught up by
+ * `catchUpSpent`, is money spent then, not today.
  */
 const AGENT_SPENT: TadeEvent['type'] = 'usage'
 
 /** Whether a node's line is the agent's own, heard as the agent's (`hear`). */
 const agentOwn = (type: TadeEvent['type']) => AGENT_SAID.has(type) || type === AGENT_SPENT
+
+/**
+ * A node's line as this journal writes it (`Server.hear`): by the node, as its
+ * actor, with the node named — or an agent's own line by that agent, with its
+ * run and where in the node's journal it was (`nodeSeq`).
+ */
+function heardAs(node: string, event: TadeEvent): EventInput & { detail: TadeEvent['detail'] } {
+  const said = agentOwn(event.type)
+  const actor =
+    said && event.actor === `agent:${event.task}` && isActor(event.actor)
+      ? event.actor
+      : `node:${node}`
+  return {
+    type: event.type,
+    task: event.task,
+    actor,
+    ...(said && typeof event.run === 'string' ? { run: event.run } : {}),
+    ...(typeof event.for === 'string' ? { for: event.for } : {}),
+    detail: { ...event.detail, node, ...(said ? { nodeSeq: event.seq } : {}) },
+  } as EventInput & { detail: TadeEvent['detail'] }
+}
 
 /** The lines that say whether a task's box is up (`catchUp`). */
 const BOX_LINES = ['box_started', 'box_reopened', 'box_stopped', 'task_removed'] as const
@@ -901,28 +925,45 @@ export class Server {
    * One of a node's lines written in this journal: by the node, as its actor,
    * with the node named — or an agent's own line by that agent, with its run
    * and where in the node's journal it was (`nodeSeq`), which is what
-   * `caughtUp` reads to know it was heard.
+   * `caughtUp` reads to know it was heard. What an agent spent keeps the
+   * node's time (`AGENT_SPENT`).
    */
   private async hear(node: string, event: TadeEvent): Promise<void> {
-    const said = agentOwn(event.type)
-    const actor =
-      said && event.actor === `agent:${event.task}` && isActor(event.actor)
-        ? event.actor
-        : `node:${node}`
+    if (event.type === AGENT_SPENT) return this.heardSpent(node, [event])
     await this.journal
-      .append({
-        type: event.type,
-        task: event.task,
-        actor,
-        ...(said && typeof event.run === 'string' ? { run: event.run } : {}),
-        ...(typeof event.for === 'string' ? { for: event.for } : {}),
-        detail: { ...event.detail, node, ...(said ? { nodeSeq: event.seq } : {}) },
-      } as EventInput)
+      .append(heardAs(node, event))
       .catch((cause: unknown) =>
         this.trouble(
           `${node}'s ${event.type} for ${event.task} could not be written in the server's journal: ${words(cause)}`,
         ),
       )
+  }
+
+  /**
+   * A node's usage lines written here as `hear` writes any of its agent's own,
+   * each dated when the node wrote it. One whose time is not a time — which a
+   * fed line should never be — is dated now rather than not counted at all.
+   */
+  private async heardSpent(node: string, events: readonly TadeEvent[]): Promise<void> {
+    const dated = (one: TadeEvent) => !Number.isNaN(Date.parse(one.ts))
+    const carried = events.filter(dated).map(
+      (one): TadeEvent => ({
+        ...heardAs(node, one),
+        seq: 0,
+        ts: one.ts,
+        urgency: one.urgency,
+        task: one.task,
+        lane: null,
+        run: typeof one.run === 'string' ? one.run : null,
+      }),
+    )
+    const trouble = (cause: unknown) =>
+      this.trouble(
+        `${events.length} of ${node}'s usage lines (${events[0]?.task} first) could not be written in the server's journal: ${words(cause)}`,
+      )
+    if (carried.length > 0) await this.journal.carry(carried).catch(trouble)
+    for (const one of events.filter((one) => !dated(one)))
+      await this.journal.append(heardAs(node, one)).catch(trouble)
   }
 
   /** The nodes whose held lines have been looked over since this server opened (`caughtUp`). */
@@ -961,6 +1002,40 @@ export class Server {
       // close when done read `task_done` whatever its newest line is.
       await this.catchUpOne(node, task, ['task_done'])
       await this.catchUpOne(node, task, [...AGENT_SAID])
+    }
+    await this.catchUpSpent(node)
+  }
+
+  /**
+   * Every usage line the node holds that this journal has not heard — one it
+   * held before servers heard usage (13a81908), or one a crash between `take`
+   * and `sayAgain` left unsaid — for any task, its box up or not: unlike a
+   * turn, each is money, and a total that left one out is short. Heard by its
+   * `nodeSeq`, so none is counted twice, and dated when it was spent (`hear`).
+   */
+  private async catchUpSpent(node: string): Promise<void> {
+    const heard = new Set<number>()
+    for await (const page of this.journal.pages({ types: [AGENT_SPENT] })) {
+      for (const one of page) {
+        if (one.detail.node === node && typeof one.detail.nodeSeq === 'number')
+          heard.add(one.detail.nodeSeq)
+      }
+    }
+    const size = 500
+    for (let after = 0; ; ) {
+      const page = await this.journal.range({
+        where: { origin: node, types: [AGENT_SPENT] },
+        order: 'asc',
+        after,
+        limit: size,
+      })
+      const unheard = page.filter(
+        (one) =>
+          !heard.has(one.seq) && one.task && typeof one.detail === 'object' && one.detail !== null,
+      )
+      if (unheard.length > 0) await this.heardSpent(node, unheard)
+      if (page.length < size) return
+      after = page.at(-1)!.seq
     }
   }
 

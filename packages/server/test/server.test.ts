@@ -276,9 +276,12 @@ describe('writing', () => {
   // and what they spent was in no total the server's Spend or `budget` showed.
   it('hears a boxed agent’s turns, what it spent and its finish as its own, by the agent, and nothing per tool', async () => {
     const s = await server()
+    // Spent on the node a day before the server hears it, as after a link outage.
+    const spentAt = Date.now() - 24 * 60 * 60_000
     const node = await Journal.open({
       dir: join(tmp('tade-node-'), 'journal'),
       index: makeScriptedIndex(),
+      clock: () => spentAt,
     })
     const agent = { task: 'pay/fix', actor: 'agent:pay/fix', run: 'r_1' } as const
     await node.append({ type: 'run_started', ...agent, detail: { adapter: 'claude-code' } })
@@ -305,8 +308,11 @@ describe('writing', () => {
     expect(heard[1]).toMatchObject({
       actor: 'agent:pay/fix',
       run: 'r_1',
+      ts: new Date(spentAt).toISOString(),
       detail: { usd: 0.1, node: 'ipax', nodeSeq: 4 },
     })
+    // What it spent is dated when it was spent; the rest when it was heard.
+    expect(Date.parse(heard[2]!.ts)).toBeGreaterThan(spentAt)
     expect(heard[3]).toMatchObject({
       actor: 'agent:pay/fix',
       run: 'r_1',
@@ -364,6 +370,64 @@ describe('writing', () => {
         task: 'pay/fix',
         actor: 'agent:pay/fix',
         detail: { status: 'ok', node: 'ipax', nodeSeq: 4 },
+      }),
+    ])
+    await node.close()
+  })
+
+  it('catches up every usage line a node held without saying, once, dated when it was spent, its box up or not', async () => {
+    const home = tmp('tade-server-')
+    const first = await server(home)
+    const spentAt = Date.parse('2026-10-02T09:00:00.000Z')
+    const node = await Journal.open({
+      dir: join(tmp('tade-node-'), 'journal'),
+      index: makeScriptedIndex(),
+      clock: () => spentAt,
+    })
+    await first.append({ type: 'box_started', task: 'pay/old', actor: 'system', detail: {} })
+    await first.append({ type: 'box_stopped', task: 'pay/old', actor: 'system', detail: {} })
+    const agent = { task: 'pay/old', actor: 'agent:pay/old', run: 'r_1' } as const
+    await node.append({ type: 'usage', ...agent, detail: { usd: 0.1 } })
+    await node.append({ type: 'turn_done', ...agent, detail: { status: 'ok' } })
+    await node.append({ type: 'usage', ...agent, detail: { usd: 0.2 } })
+    const epoch = { id: 'ffffffffffffffff', at: '2027-01-01T00:00:00.000Z' }
+    const feed = new FeedServer(node)
+    const given = (await feed.give({ node: 'ipax', epoch, after: 0, h: CHAIN_START })) as Given
+    // Held by a server from before usage was heard: kept, and none of it said.
+    const held = await first.feeds.take(given)
+    if (!('took' in held)) throw new Error(held.refused)
+    await first.close()
+    open.splice(0)
+
+    const again = await server(home)
+    // One more, taken with the server running, is heard as it is taken and not again.
+    await node.append({ type: 'usage', ...agent, detail: { usd: 0.4 } })
+    const more = (await feed.give({
+      node: 'ipax',
+      epoch,
+      after: held.held.seq,
+      h: held.held.h,
+    })) as Given
+    const took = await again.take(more)
+    if (!('took' in took)) throw new Error(took.refused)
+    await again.take(
+      (await feed.give({ node: 'ipax', epoch, after: took.held.seq, h: took.held.h })) as Given,
+    )
+    const spent = await again.journal.read({ types: ['usage'] })
+    expect(spent).toEqual([
+      expect.objectContaining({
+        actor: 'agent:pay/old',
+        run: 'r_1',
+        ts: new Date(spentAt).toISOString(),
+        detail: { usd: 0.1, node: 'ipax', nodeSeq: 1 },
+      }),
+      expect.objectContaining({
+        ts: new Date(spentAt).toISOString(),
+        detail: { usd: 0.2, node: 'ipax', nodeSeq: 3 },
+      }),
+      expect.objectContaining({
+        ts: new Date(spentAt).toISOString(),
+        detail: { usd: 0.4, node: 'ipax', nodeSeq: 4 },
       }),
     ])
     await node.close()
