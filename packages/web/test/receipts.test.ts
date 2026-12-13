@@ -382,4 +382,24 @@ describe('the lifetime on a line', () => {
       expect(Object.keys(read.receipts[0] ?? {}).sort()).toEqual(['bound', 'key', 'outcome'])
     }
   })
+
+  it('is the one the act was asked in, when the lifetime changes while the store is open', async () => {
+    // An erasure begins a new epoch on a server that stays up, so the store is
+    // handed a reading of it rather than the value it opened with.
+    const home = await homeFor('receipts-epoch-moves')
+    let epoch = 'one'
+    const kept = new Receipts({ home, epoch: () => epoch })
+    await kept.open()
+    await kept.claim(asking({ key: 'aaaaaaaa11111111' }))
+    epoch = 'two'
+    await kept.claim(asking({ key: 'bbbbbbbb22222222' }))
+    const lines = (await readFile(receiptsPath(home), 'utf8'))
+      .trim()
+      .split('\n')
+      .map((one) => JSON.parse(one) as { key: string; epoch: string })
+    expect(lines.map((one) => [one.key, one.epoch])).toEqual([
+      ['aaaaaaaa11111111', 'one'],
+      ['bbbbbbbb22222222', 'two'],
+    ])
+  })
 })

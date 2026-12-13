@@ -815,9 +815,10 @@ export class Server {
       if (opts.link) await server.listenForDevices(opts.link, clock)
       if (opts.socket !== false) {
         server.listener = await listen(socketPath(opts.home), {
+          // The server's identity as it is now, not as it opened: an erasure begins a new epoch.
           hello: async () => ({
-            server: identity.id,
-            epoch: identity.epoch,
+            server: server.identity.id,
+            epoch: server.identity.epoch,
             seq: journal.seq,
             pid: process.pid,
           }),
@@ -914,7 +915,7 @@ export class Server {
     })
     const acts = await ServerActs.open({
       home: this.home,
-      epoch: this.identity.epoch.id,
+      epoch: () => this.identity.epoch.id,
       append: (input) => this.append(input),
       tell,
       clock,

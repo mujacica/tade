@@ -163,7 +163,8 @@ export class ServerActs {
 
   static async open(opts: {
     home: string
-    epoch: string
+    /** Read at every act: an erasure begins a new epoch while this is open. */
+    epoch: string | (() => string)
     append: (input: EventInput) => Promise<TadeEvent>
     tell: (said: string) => void
     clock?: () => number
