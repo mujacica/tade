@@ -93,11 +93,16 @@ export class TarSnapshots {
       const tar = await readFile(join(this.dir, id, `${part}.tar`))
       const scratch = this.scratch(box)
       await box.write(scratch, tar)
-      const ran = await box.exec(['tar', '-x', '-f', scratch, '-C', into])
-      await box.exec(['rm', '-f', scratch])
-      if (ran.code !== 0) {
-        throw new Error(`the snapshot ${id} could not be put back: ${said(ran.stderr, ran.code)}`)
+      try {
+        const ran = await box.exec(['tar', '-x', '-f', scratch, '-C', into])
+        if (ran.code !== 0) {
+          throw new Error(`the snapshot ${id} could not be put back: ${said(ran.stderr, ran.code)}`)
+        }
+      } catch (cause) {
+        await box.exec(['rm', '-f', scratch]).catch(alsoSaid(cause, scratch))
+        throw cause
       }
+      await box.exec(['rm', '-f', scratch])
     }
   }
 
@@ -136,6 +141,7 @@ export class TarSnapshots {
   /** One folder of the box's, as a tar of what is in it, read out of the box. */
   private async readOut(box: Sandbox, from: string): Promise<Uint8Array> {
     const scratch = this.scratch(box)
+    let tar: Uint8Array
     try {
       const ran = await box.exec(['tar', '-c', '-f', scratch, '-C', from, '.'])
       if (ran.code !== 0) {
@@ -143,10 +149,24 @@ export class TarSnapshots {
           `a snapshot of ${box.info.id} could not be taken: ${said(ran.stderr, ran.code)}`,
         )
       }
-      return await box.read(scratch)
-    } finally {
-      await box.exec(['rm', '-f', scratch])
+      tar = await box.read(scratch)
+    } catch (cause) {
+      await box.exec(['rm', '-f', scratch]).catch(alsoSaid(cause, scratch))
+      throw cause
     }
+    await box.exec(['rm', '-f', scratch])
+    return tar
+  }
+}
+
+/**
+ * What a failed `rm` of `scratch` adds to `cause`, which stays what is thrown:
+ * a box that can no longer run programs cannot run `rm` either, and its
+ * `spawn rm ENOENT` must not stand in for tar's own words.
+ */
+const alsoSaid = (cause: unknown, scratch: string) => (err: unknown) => {
+  if (cause instanceof Error) {
+    cause.message += ` (and ${scratch} could not be taken away: ${err instanceof Error ? err.message : String(err)})`
   }
 }
 
