@@ -8,6 +8,7 @@ import {
   edgesAcross,
   FetchSchedule,
   forgetCommits,
+  type GitCredential,
   GitFailed,
   type IndexResult,
   indexCommit,
@@ -52,6 +53,13 @@ export interface KeepSource {
   repo: string
   /** A url git can fetch, or a path on this machine. */
   url: string
+  /**
+   * Where the forge hands git a credential for it — its GitHub App's — the
+   * https address to fetch from instead and what with; null where it hands
+   * none, and `url` is fetched as this machine's git would. Asked only when a
+   * fetch is due.
+   */
+  reach?: () => Promise<{ url: string; credential: GitCredential } | null>
 }
 
 export interface KeepReport {
@@ -137,7 +145,13 @@ export class KnowledgeKeeping {
       report.sha = latestIndexed(db, repo)
       return report
     }
-    const mirror = await Mirror.ensure(mirrorsRoot(this.home), repo, source.url)
+    const reached = (await source.reach?.()) ?? null
+    const mirror = await Mirror.ensure(
+      mirrorsRoot(this.home),
+      repo,
+      reached?.url ?? source.url,
+      reached?.credential ?? null,
+    )
     const { after } = await mirror.fetch()
     this.schedule.fetched(repo, now)
     report.fetched = true

@@ -1,7 +1,15 @@
 import { randomBytes } from 'node:crypto'
 import { mkdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { BOT_EMAIL, BOT_NAME, GitFailed, git, isSafePath } from './git.ts'
+import {
+  BOT_EMAIL,
+  BOT_NAME,
+  credentialEnv,
+  type GitCredential,
+  GitFailed,
+  git,
+  isSafePath,
+} from './git.ts'
 
 // `knowledge.git` (design §5.2): the pages, and what sync adds beside them,
 // in a git repository the server owns — one commit per regeneration — so they
@@ -42,8 +50,19 @@ export interface PushResult {
   said: string
 }
 
+/**
+ * What `origin` is reached with, asked at each fetch and push so a token that
+ * ran out is never used: null where there is nothing to hand git, which then
+ * reaches it as this machine would.
+ */
+export interface RemoteCredentials {
+  fetch?: () => Promise<GitCredential | null>
+  push?: () => Promise<GitCredential | null>
+}
+
 export class KnowledgeRepo {
   readonly dir: string
+  private remote: { url: string; credentials: RemoteCredentials } | null = null
 
   private constructor(dir: string) {
     this.dir = dir
@@ -199,17 +218,31 @@ export class KnowledgeRepo {
 
   // ---- the remote ----------------------------------------------------------
 
-  /** Points `origin` at `url`; a url that begins with `-` is refused, as git would take it for an option. */
-  async setRemote(url: string): Promise<void> {
+  /**
+   * Points `origin` at `url`, reached with `credentials` where they hand git
+   * something; a url that begins with `-` is refused, as git would take it
+   * for an option.
+   */
+  async setRemote(url: string, credentials: RemoteCredentials = {}): Promise<void> {
     if (url.startsWith('-') || url.trim() === '')
       throw new Error(`"${url}" is not a url git can use`)
     const has = (await this.run(['remote'])).split('\n').includes('origin')
     await this.run(['remote', has ? 'set-url' : 'add', 'origin', url])
+    this.remote = { url, credentials }
+  }
+
+  /** The environment one fetch or push to `origin` is given. */
+  private async reach(way: keyof RemoteCredentials): Promise<Record<string, string>> {
+    const credential = (await this.remote?.credentials[way]?.()) ?? null
+    return this.remote && credential ? credentialEnv(this.remote.url, credential) : {}
   }
 
   /** Fetches `origin` into `refs/remotes/origin/*`, pruned. */
   async fetchRemote(): Promise<void> {
-    await this.run(['fetch', '--prune', '--quiet', 'origin', '+refs/heads/*:refs/remotes/origin/*'])
+    await this.run(
+      ['fetch', '--prune', '--quiet', 'origin', '+refs/heads/*:refs/remotes/origin/*'],
+      { env: await this.reach('fetch') },
+    )
   }
 
   /** `origin`'s branches as last fetched. */
@@ -234,7 +267,9 @@ export class KnowledgeRepo {
    */
   async push(commit: string, branch: string): Promise<PushResult> {
     try {
-      await this.run(['push', '--quiet', 'origin', `${commit}:refs/heads/${branch}`])
+      await this.run(['push', '--quiet', 'origin', `${commit}:refs/heads/${branch}`], {
+        env: await this.reach('push'),
+      })
       return { ok: true, rejected: false, said: '' }
     } catch (err) {
       if (

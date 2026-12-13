@@ -110,6 +110,8 @@ export interface ReplayOptions {
   refused?: boolean
   /** The scopes the token answers with; writes are then refused as GitHub refuses them. */
   scopes?: string
+  /** Repositories that are private, as `GET /repos/{repo}` says; every other one is public. */
+  privateRepos?: readonly string[]
   /** Who the token belongs to. */
   me?: string
   /**
@@ -381,7 +383,9 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
           : 'issues'
         : /\/(pulls|issues)\b/.test(url)
           ? 'pull_requests'
-          : 'contents'
+          : /\/statuses\//.test(url)
+            ? 'statuses'
+            : 'contents'
       if (url.endsWith('/graphql')) {
         const sent = JSON.parse(String(init?.body ?? '{}')) as {
           query: string
@@ -433,7 +437,16 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
     // asks. Anything hidden from the asking account was already answered 404
     // above, so reaching here means it is shown.
     const repo = /\/repos\/([^/]+\/[^/]+)$/.exec(url)
-    if (repo) return answer({ full_name: repo[1] })
+    if (repo)
+      return answer({
+        full_name: repo[1],
+        private: (options.privateRepos ?? []).includes(repo[1] ?? ''),
+      })
+    // A commit status, GitHub's mark beside a commit's checks.
+    if (/\/repos\/[^/]+\/[^/]+\/statuses\/[0-9a-f]+$/.test(url) && method === 'POST') {
+      const sent = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+      return answer({ id: 6000, state: sent.state, context: sent.context }, 201)
+    }
     const runs = /\/repos\/([^/]+\/[^/]+)\/commits\/([^/]+)\/check-runs/.exec(url)
     if (runs) {
       const sha = runs[2] ?? ''
