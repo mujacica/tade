@@ -1,9 +1,11 @@
 import { type AgentMark, markOf, TaskId } from '@tade/core'
 import { describe, expect, it } from 'vitest'
-import { type Machine, NO_DETAIL, type RemoteAgent } from '../src/machines.ts'
+import { goElsewhere, type Machine, NO_DETAIL, type RemoteAgent } from '../src/machines.ts'
+import { focusTask, initialState, withProjects, withTasks } from '../src/model.ts'
 import { menuItems, queueMenuItems } from '../src/panels/menu/state.ts'
 import {
   isThere,
+  nextWaiting,
   paneThere,
   queuedThere,
   refOf,
@@ -11,6 +13,7 @@ import {
   there,
   thereItems,
   thereScheduleItems,
+  waitingThere,
 } from '../src/there.ts'
 import { NOW } from './screens/scenarios/fixtures.ts'
 
@@ -263,5 +266,37 @@ describe('a schedule there, as a schedule here', () => {
     expect(items.find((item) => item.id === 'schedule-pause')?.off).toBe(
       'vps is not linked right now',
     )
+  })
+})
+
+describe('the agents there that want you', () => {
+  const vps = machine([
+    row(),
+    row({ id: 'tade/asking', mark: 'needs-you', counts: 'needs-you' }),
+    row({ id: 'tade/queued', mark: 'stopped', counts: 'queued', queued: true }),
+  ])
+  const here = withTasks(withProjects(initialState(), ['checkout']), [
+    { task: 'checkout/stripe', state: 'blocked', lane: 'checkout/stripe/agent', waiting: true },
+  ])
+
+  it('are the ones whose tab counts them as waiting, and only those', () => {
+    expect(waitingThere({ here: 'this Mac', remotes: [vps] })).toEqual([
+      { machine: 'vps', project: 'tade', agent: 'tade/asking' },
+    ])
+  })
+
+  it('come after the ones here where `! N waiting` goes, and round again', () => {
+    const away = waitingThere({ here: 'this Mac', remotes: [vps] })
+    // In front, one that does not want you: the first here.
+    const atDoor = goElsewhere(here, { machine: 'vps', project: 'tade', agent: 'tade/door' })
+    expect(nextWaiting(atDoor, away)).toBe('checkout/stripe')
+    // The one here in front: the one there next.
+    const atStripe = focusTask(here, 'checkout/stripe')
+    expect(nextWaiting(atStripe, away)).toEqual(away[0])
+    // The one there in front: round to the one here.
+    const atAsking = goElsewhere(here, { machine: 'vps', project: 'tade', agent: 'tade/asking' })
+    expect(nextWaiting(atAsking, away)).toBe('checkout/stripe')
+    // Nothing wants you anywhere: nowhere to go.
+    expect(nextWaiting(withProjects(initialState(), ['checkout']), [])).toBeNull()
   })
 })

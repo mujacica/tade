@@ -1687,12 +1687,14 @@ export function toggleSection(state: AppState, section: string, quiet = false): 
     : { ...state, folded: [...folded, section], opened }
 }
 
-/** The next task waiting on you after the one in front of you, across projects. */
-export function nextWaiting(state: AppState): string | null {
-  const waiting = inOrder(state.panes, state.order).filter((pane) => markOf(pane) === 'needs-you')
-  if (waiting.length === 0) return null
-  const at = waiting.findIndex((pane) => pane.task === state.focused)
-  return waiting[(at + 1) % waiting.length]?.task ?? null
+/**
+ * The tasks here waiting on you, across projects, in the order the tabs are:
+ * the first of where `! N waiting` goes (`nextWaiting`, `there.ts`).
+ */
+export function waitingHere(state: AppState): string[] {
+  return inOrder(state.panes, state.order)
+    .filter((pane) => markOf(pane) === 'needs-you')
+    .map((pane) => pane.task)
 }
 
 /** The project you are looking at, if you are looking at anything. */

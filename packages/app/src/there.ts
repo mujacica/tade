@@ -1,8 +1,22 @@
 import type { QueueState } from '@tade/core'
 import { IDLE_REASON } from '@tade/core/pure'
 import { type ScheduleThere, schedulesOf } from './machine-there.ts'
-import type { Machine, Place, RemoteAgent, RemoteProject } from './machines.ts'
-import type { AgentPane, QueuedView, ScheduleView } from './model.ts'
+import {
+  elsewhereOf,
+  listedThere,
+  type Machine,
+  type Machines,
+  type Place,
+  type RemoteAgent,
+  type RemoteProject,
+} from './machines.ts'
+import {
+  type AgentPane,
+  type AppState,
+  type QueuedView,
+  type ScheduleView,
+  waitingHere,
+} from './model.ts'
 import { type MenuItem, menuItems, queueMenuItems, scheduleMenuItems } from './panels/menu/state.ts'
 
 // Another machine's agents, queued work and schedules as this machine's own
@@ -38,6 +52,46 @@ export function refOf(id: string): { machine: string | null; id: string } {
 /** Whether a row's id is another machine's. */
 export function isThere(id: string): boolean {
   return refOf(id).machine !== null
+}
+
+/** An agent on another machine that wants you, and where it is there. */
+export type WaitingThere = Place & { agent: string }
+
+/**
+ * The agents on other machines that want you, as their tabs count them
+ * (`remoteStanding`): what `! N waiting` adds beside this machine's, and where
+ * its press goes after them (`nextWaiting`).
+ */
+export function waitingThere(machines: Machines): WaitingThere[] {
+  const waiting: WaitingThere[] = []
+  for (const machine of machines.remotes)
+    for (const project of machine.projects)
+      for (const agent of project.agents)
+        if (listedThere(agent) && agent.counts === 'needs-you')
+          waiting.push({ machine: machine.name, project: project.name, agent: agent.id })
+  return waiting
+}
+
+/**
+ * Where `! N waiting` goes next, after the agent in front of you: the tasks
+ * here, then the agents there (`waitingThere`), round again. A task here by
+ * its id, an agent there by where it is; null where nothing wants you.
+ */
+export function nextWaiting(
+  state: AppState,
+  away: readonly WaitingThere[],
+): string | WaitingThere | null {
+  const waiting: (string | WaitingThere)[] = [...waitingHere(state), ...away]
+  if (waiting.length === 0) return null
+  const place = elsewhereOf(state)
+  const at = waiting.findIndex((one) =>
+    typeof one === 'string'
+      ? one === state.focused
+      : one.machine === place?.machine &&
+        one.project === place.project &&
+        one.agent === place.agent,
+  )
+  return waiting[(at + 1) % waiting.length] ?? null
 }
 
 /**

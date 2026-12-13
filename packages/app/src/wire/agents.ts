@@ -13,15 +13,8 @@ import { slugify } from '@tade/voice-core'
 import { type LaneRecord, lostChats, reopenChat, type Workbench } from '@tade/workbench'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
-import {
-  doneTasks,
-  focusTask,
-  nextWaiting,
-  notice,
-  openCard,
-  shownName,
-  whichProject,
-} from '../model.ts'
+import { goElsewhere } from '../machines.ts'
+import { doneTasks, focusTask, notice, openCard, shownName, whichProject } from '../model.ts'
 import { type AgentOffers, menuItems, queueMenuItems } from '../panels/menu/state.ts'
 import {
   type CloseDonePanel,
@@ -32,7 +25,7 @@ import {
 } from '../panels/small/state.ts'
 import { answering, unanswered } from '../pending.ts'
 import { approvalId } from '../reality.ts'
-import { isThere, refOf } from '../there.ts'
+import { isThere, nextWaiting, refOf, there } from '../there.ts'
 import {
   type Actions,
   flash,
@@ -216,8 +209,17 @@ export class Agents implements Subject {
       approve: () => this.decide(true),
       deny: () => this.decide(false),
       'next-waiting': () => {
-        const next = nextWaiting(this.wire.state)
-        if (next) this.wire.put(focusTask(this.wire.state, next))
+        // The ones on a linked server too, as `! N waiting` counts them: one
+        // there is stood beside and looked at, as pressing its row does.
+        const door = this.deps.there()
+        const next = nextWaiting(this.wire.state, door?.waiting() ?? [])
+        if (typeof next === 'string') this.wire.put(focusTask(this.wire.state, next))
+        else if (next !== null && door !== null) {
+          this.wire.put(
+            goElsewhere(this.wire.state, { machine: next.machine, project: next.project }),
+          )
+          door.look(there(next.machine, next.agent))
+        }
         this.wire.draw()
       },
       ...this.toastActions(),

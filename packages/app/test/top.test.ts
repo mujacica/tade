@@ -234,7 +234,7 @@ describe('the figures at the right', () => {
     expect(text).toContain('search ✓')
   })
 
-  it('counts an agent working on a linked server, standing in its project there', () => {
+  it('counts the agents working and waiting on a linked server, standing in its project there', () => {
     const agent = (name: string, mark: RemoteAgent['mark']): RemoteAgent => ({
       id: `tade/${name}`,
       name,
@@ -285,15 +285,15 @@ describe('the figures at the right', () => {
       project: 'tade',
       agent: 'tade/door',
     })
-    // The working there, said as one here is, and whose it is said with it.
+    // The working and the waiting there, said as one here is, and whose it is
+    // said with it: `! N waiting` goes to the one there too (`nextWaiting`).
+    expect(there(standing)).toContain('! 1 waiting')
     expect(there(standing)).toContain('⠋ 1 working')
     expect(there(standing)).toContain('in tade on vps')
-    // Added to the working here, never in place of it. Waiting stays this
-    // machine's: its press goes to an agent here.
-    const both = there(world([working], ['checkout']))
-    expect(both).toContain('⠋ 2 working')
+    // Added to the figures here, never in place of them.
+    const both = there(world([working, wantsYou], ['checkout']))
+    expect(both).toContain('! 2  ⠋ 2')
     expect(both).toContain('in 2 projects')
-    expect(both).not.toContain('waiting')
   })
 })
 

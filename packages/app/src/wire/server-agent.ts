@@ -12,6 +12,7 @@ import {
   type RemoteAgent,
   type RemoteProject,
   type RemoteScreen,
+  withoutHidden,
 } from '../machines.ts'
 import {
   doneTasks,
@@ -33,6 +34,8 @@ import {
   there,
   thereItems,
   thereScheduleItems,
+  type WaitingThere,
+  waitingThere,
 } from '../there.ts'
 import {
   type Actions,
@@ -105,6 +108,8 @@ export interface ThereDoor {
   fromTaskMenu(id: string, item: string): Promise<void>
   /** Pressed: looked at, as an agent here is focused by a press. */
   look(id: string): void
+  /** Its agents that want you, as the top row counts them: where `! N waiting` goes after those here. */
+  waiting(): readonly WaitingThere[]
   /** Removed there, once asked: an error to put back in the panel, or null. */
   remove(id: string, checking?: (said: string) => void): Promise<string | null>
   /** Renamed there (`rename-agent`'s prompt). */
@@ -267,6 +272,11 @@ export class ServerAgents implements Subject, ThereDoor {
   }
 
   // ── The door every row of a server's comes through ──────────────────────
+
+  waiting(): readonly WaitingThere[] {
+    // Less what is hidden here, as the top row draws them (`Servers.facts`).
+    return waitingThere(withoutHidden(this.deps.machines(), this.wire.state.there))
+  }
 
   title(id: string): string {
     const found = this.found(id)

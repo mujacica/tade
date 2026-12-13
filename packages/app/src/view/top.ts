@@ -237,14 +237,12 @@ function whose(
 }
 
 /**
- * What the figures at the right add up: every project here, and the working on
- * another machine's, named as its tab and its machine are — an agent working
- * there is working as much as one here, and a window standing in a server's
- * project with nothing at the right was a window saying nothing was.
- *
- * Only the working there. `! N waiting` is a press that goes to the agent that
- * wants you (`next-waiting`), which reaches the agents here, so a figure that
- * counted one there would be a press that went nowhere.
+ * What the figures at the right add up: every project here, and the working and
+ * the waiting on another machine's, named as its tab and its machine are — an
+ * agent there is working, or wants you, as much as one here, and a window
+ * standing in a server's project with nothing at the right was a window saying
+ * nothing was. `! N waiting` goes to the ones there too (`next-waiting`,
+ * `nextWaiting` in `there.ts`), which count them as these do.
  */
 function totalledStandings(
   standings: Map<string, ProjectStanding>,
@@ -253,11 +251,13 @@ function totalledStandings(
   const totalled = new Map(standings)
   for (const machine of machines)
     for (const project of machine.projects) {
-      const there = remoteStanding(project)?.counts.working ?? 0
-      if (there === 0) continue
+      const counts = remoteStanding(project)?.counts
+      const working = counts?.working ?? 0
+      const waiting = counts?.['needs-you'] ?? 0
+      if (working === 0 && waiting === 0) continue
       totalled.set(
         `${project.title ?? project.name} on ${machine.name}`,
-        standingOf({ ...noneYet(), working: there }),
+        standingOf({ ...noneYet(), working, 'needs-you': waiting }),
       )
     }
   return totalled
