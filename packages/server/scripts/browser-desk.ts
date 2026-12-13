@@ -49,7 +49,7 @@ import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 //   TADE_BROWSER=/path/to/chrome node packages/server/scripts/browser-desk.ts
 //
 // With `TADE_SHOTS=<folder>` it also puts pictures of every Setup screen, For
-// you, a project, Tasks and Devices there, at a desk's size and a phone's, to
+// you, a project, History, Tasks and Devices there, at a desk's size and a phone's, to
 // be looked at.
 
 const PLAYWRIGHT = process.env.TADE_PLAYWRIGHT ?? 'playwright'
@@ -525,6 +525,56 @@ async function main(): Promise<void> {
       await page.waitForSelector('h2:has-text("For you")', { timeout: WAIT })
       if (SHOTS) await pictures(page, 'for-you')
       return 'pay’s screen: its queue in order with the next marked and why the rest waits, what is set aside, Back to For you'
+    })
+
+    await step('history', async () => {
+      // Two finished tasks, as the journal says them: newest first, each with how it finished.
+      await server.journal.append({
+        type: 'task_done',
+        task: 'pay/fix-refunds',
+        detail: { by: 'agent', summary: 'Refunds round to the cent.' },
+      })
+      await server.journal.append({
+        type: 'task_done',
+        task: 'web/login-page',
+        detail: { by: 'rule', rule: 'merged', summary: '' },
+      })
+      await page.click('nav >> text=History')
+      await page.waitForSelector('h2:has-text("History")', { timeout: WAIT })
+      await page.waitForSelector(
+        '[data-task="pay/fix-refunds"]:has-text("its agent said so"):has-text("Refunds round to the cent.")',
+        { timeout: WAIT },
+      )
+      await page.waitForSelector(
+        '[data-task="web/login-page"]:has-text("its rule was met (merged)")',
+        {
+          timeout: WAIT,
+        },
+      )
+      await page.fill('input.find', 'login')
+      await page.waitForSelector('[data-task="pay/fix-refunds"]', {
+        state: 'detached',
+        timeout: WAIT,
+      })
+      if (!page.url().includes('q=login')) throw new Error(`the address says ${page.url()}`)
+      // Typing goes on where it was: the box keeps its focus across the drawing.
+      if (
+        !(await page.evaluate<boolean>(
+          "document.activeElement?.classList.contains('find') === true",
+        ))
+      )
+        throw new Error('the find box lost its focus')
+      await page.fill('input.find', '')
+      await page.click('.filter summary')
+      await page.check('.pick:has-text("pay") input')
+      await page.waitForSelector('[data-task="web/login-page"]', {
+        state: 'detached',
+        timeout: WAIT,
+      })
+      await shows('1 more finished outside this filter')
+      if (SHOTS) await pictures(page, 'history')
+      await page.click('.filter >> text=Clear')
+      return 'finished work newest first with how and what, found by name in the address, filtered by project'
     })
 
     await step('says', async () => {

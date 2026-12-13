@@ -25,7 +25,7 @@ export const FOR_YOU = [
 ]
 
 /** The views the address may name; anything else is For you. */
-export const VIEWS = ['you', 'projects', 'project', 'talk', 'tasks', 'devices', 'setup']
+export const VIEWS = ['you', 'projects', 'project', 'talk', 'tasks', 'history', 'devices', 'setup']
 
 /** Where the page is, out of its address: the view, the projects it is filtered to, the project open. */
 export function placeFrom(search) {
@@ -39,7 +39,15 @@ export function placeFrom(search) {
   // Which of Setup's screens is open (`setup-flow.js`'s `SCREENS`): a word, checked where it is drawn.
   const step =
     view === 'setup' && /^[a-z]{1,16}$/.test(query.get('s') ?? '') ? query.get('s') : null
-  return { view: view === 'project' && project === null ? 'projects' : view, only, project, step }
+  // The words a finished task's name is looked for by: the History's alone.
+  const find = view === 'history' ? (query.get('q') ?? '').trim() : ''
+  return {
+    view: view === 'project' && project === null ? 'projects' : view,
+    only,
+    project,
+    step,
+    find,
+  }
 }
 
 /** The address a place is at: the same place comes back from it (`placeFrom`). */
@@ -48,6 +56,7 @@ export function searchOf(place) {
   if (place.view !== 'you') query.set('v', place.view)
   if (place.view === 'project' && place.project) query.set('name', place.project)
   if (place.view === 'setup' && place.step) query.set('s', place.step)
+  if (place.view === 'history' && place.find) query.set('q', place.find)
   if (place.only.length > 0) query.set('p', place.only.join(','))
   const said = query.toString().replaceAll('%2C', ',')
   return said === '' ? '' : `?${said}`
@@ -168,6 +177,15 @@ export function projectScreenOf(glance, name) {
       ...tasks.filter((one) => one.parked && !queuedIds.has(one.task) && !asksOf(one)),
     ],
   }
+}
+
+/** What the desk asks `/v1/history` for where the page is: its projects and its words. */
+export function historyPath(place) {
+  const query = new URLSearchParams()
+  if (place.only.length > 0) query.set('p', place.only.join(','))
+  if (place.find) query.set('q', place.find)
+  const said = query.toString().replaceAll('%2C', ',')
+  return said === '' ? '/v1/history' : `/v1/history?${said}`
 }
 
 /** The first line of somebody's words that says anything, or '' where none does. */

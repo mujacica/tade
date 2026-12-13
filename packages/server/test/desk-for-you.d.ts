@@ -9,6 +9,7 @@ declare module '*/desk/for-you.js' {
     only: string[]
     project: string | null
     step: string | null
+    find: string
   }
   export interface Proposal {
     id: string
@@ -37,6 +38,7 @@ declare module '*/desk/for-you.js' {
   export const FOR_YOU: { key: string; word: string }[]
   export const VIEWS: string[]
   export function placeFrom(search: string): Place
+  export function historyPath(place: Place): string
   export function searchOf(place: Place): string
   export function inFilter(only: string[], project: string | null): boolean
   export function nameOf(task: string): string
