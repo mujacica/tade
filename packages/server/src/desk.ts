@@ -8,7 +8,13 @@ import { LinkAsk } from '@tade/protocol/frames'
 import { bodyOf, type LinkServer, send } from '@tade/protocol/serve'
 import { Challenges } from '@tade/web/passkeys'
 import { ALGORITHMS, type Credential, userIdOf, verifyMade, verifyProved } from '@tade/web/webauthn'
-import { taskOfDeskPath } from './desk-tasks.ts'
+import {
+  type DoneLine,
+  HISTORY_LINES,
+  historyAskOf,
+  historyOf,
+  taskOfDeskPath,
+} from './desk-tasks.ts'
 import { IDENTITY, type People, type Role, USER_ID, userDir, usersDir } from './home.ts'
 import { OwnerLinks } from './owner-link.ts'
 import type { Proving } from './proving.ts'
@@ -147,6 +153,7 @@ export interface DeskOptions {
     | 'environments'
     | 'projects'
     | 'setupAgent'
+    | 'nodes'
   >
   /** The proposals waiting on the owner, and their answer from here (`Surfaces.waiting`, `answer`). */
   /**
@@ -183,6 +190,11 @@ export interface DeskOptions {
   >
   /** Everybody `people.yaml` keeps, invitations too, for the people page. */
   people?: () => People
+  /**
+   * The journal's `task_done` lines, newest first, at most `limit` of them: what
+   * the history (`/v1/history`, `desk-tasks.ts`) is folded from. None where not given.
+   */
+  finished?: (limit: number) => Promise<readonly DoneLine[]>
   /** Told of what happened, for the journal. */
   noted?: (what: {
     type: 'web_paired' | 'web_denied' | 'web_proved'
@@ -451,6 +463,7 @@ export class Desk {
       if (path === '/v1/settings') return this.settingsRead(req, res)
       if (path === '/v1/me') return this.me(req, res)
       if (path === '/v1/people') return this.peopleRead(req, res)
+      if (path === '/v1/history') return this.history(req, res, url)
       return path === '/v1/proposals' ? this.waiting(req, res) : this.page(path, res)
     }
     if (method !== 'POST') return false
@@ -1032,6 +1045,18 @@ export class Desk {
     } catch (cause) {
       return deny(res, 409, cause instanceof Error ? cause.message : String(cause))
     }
+    return true
+  }
+
+  /**
+   * The finished tasks a signed-in desk lists, newest first, inside the
+   * projects and with the words its address asks (`historyOf`) — the same work
+   * the `tasks` stream carries to any signed-in device.
+   */
+  private async history(req: IncomingMessage, res: ServerResponse, url: URL): Promise<true> {
+    if (this.signedIn(req) === null) return deny(res, 401, 'not signed in')
+    const lines = (await this.opts.finished?.(HISTORY_LINES)) ?? []
+    send(res, 200, historyOf(lines, historyAskOf(url.searchParams)))
     return true
   }
 

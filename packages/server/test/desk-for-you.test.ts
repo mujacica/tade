@@ -2,6 +2,7 @@ import type { Glance, GlanceQueued, GlanceTask } from '@tade/protocol/glance'
 import { describe, expect, it } from 'vitest'
 import {
   forYouOf,
+  historyPath,
   placeFrom,
   projectScreenOf,
   projectsOf,
@@ -191,11 +192,12 @@ describe('what queued work and a schedule are for', () => {
 describe('the address', () => {
   it('comes back the same from where the page is', () => {
     for (const place of [
-      { view: 'you', only: [], project: null, step: null },
-      { view: 'you', only: ['pay', 'web'], project: null, step: null },
-      { view: 'project', only: ['pay'], project: 'pay', step: null },
-      { view: 'talk', only: [], project: null, step: null },
-      { view: 'setup', only: [], project: null, step: 'models' },
+      { view: 'you', only: [], project: null, step: null, find: '' },
+      { view: 'you', only: ['pay', 'web'], project: null, step: null, find: '' },
+      { view: 'project', only: ['pay'], project: 'pay', step: null, find: '' },
+      { view: 'talk', only: [], project: null, step: null, find: '' },
+      { view: 'setup', only: [], project: null, step: 'models', find: '' },
+      { view: 'history', only: ['pay'], project: null, step: null, find: 'refund ä&' },
     ])
       expect(placeFrom(searchOf(place))).toEqual(place)
   })
@@ -207,5 +209,13 @@ describe('the address', () => {
     // Setup's screen is a word, and only Setup's.
     expect(placeFrom('?v=setup&s=../x').step).toBeNull()
     expect(placeFrom('?v=you&s=models').step).toBeNull()
+    // The words a finished task is found by are the History's alone.
+    expect(placeFrom('?v=you&q=x').find).toBe('')
+  })
+
+  it('asks the history for the projects and words the page is at', () => {
+    const at = placeFrom('?v=history&p=pay,web&q=fix%20refunds')
+    expect(historyPath(at)).toBe('/v1/history?p=pay,web&q=fix+refunds')
+    expect(historyPath(placeFrom('?v=history'))).toBe('/v1/history')
   })
 })

@@ -1,7 +1,8 @@
 // The guided Setup, drawn (the plan Amir approved on 11 Dec 2026,
-// `server-desk-rework.md` §3): a welcome, one screen per step — Models,
+// `server-desk-rework.md` §3): a welcome, one screen per step — Node, Models,
 // GitHub, Address, Apps, Extras — with a progress rail always in sight, then a
-// checklist with a Change on every row. What each screen knows of the server
+// checklist whose every row says what it needs, whether it is done and what
+// to do next (`checklist`), and a failed one why, with Try again. What each screen knows of the server
 // is the server's own answer (`GET /v1/setup`, `wizard.ts`); the words and the
 // order are `setup-flow.js`'s.
 //
@@ -18,6 +19,8 @@
 
 import {
   appSteps,
+  checklist,
+  checklistSaid,
   ENVIRONMENT_WORD,
   explain,
   lineDiff,
@@ -113,11 +116,11 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
 
   async function refresh() {
     let got = null
-    let why = 'Reload the page to try again.'
+    let why = 'Press Try again.'
     try {
       got = await read()
     } catch (error) {
-      why = `${error?.message ?? error}. Reload the page to try again.`
+      why = `${error?.message ?? error}. Press Try again.`
     }
     if (got === null) failed = `The setup steps could not be read. ${why}`
     else {
@@ -131,7 +134,11 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
 
   /** An answer under its button: good, bad (what happened, what to do, Details), or still going. */
   function answerOf(key) {
-    const one = answers.get(key)
+    return toldOf(answers.get(key))
+  }
+
+  /** An answer drawn: good, bad (`explain`'s said, fix and Details), or still going. */
+  function toldOf(one) {
     if (!one) return null
     if (one.busy) return h('div', { class: 'told is-busy', role: 'status' }, one.busy)
     if (one.ok)
@@ -235,7 +242,7 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
   const skip = (text = 'Skip for now') => button(text, () => to(screenAfter(screen())), 'bare skip')
   const back = (text, onclick) => button(text, onclick, 'bare')
 
-  /** The rail of five, the step open marked, the done ones ticked: always in sight. */
+  /** The rail of six, the step open marked, the done ones ticked: always in sight. */
   function rail(open) {
     const steps = data.wizard.steps
     return h(
@@ -363,7 +370,7 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
       h(
         'p',
         { class: 'why' },
-        '5 steps, about 10 minutes. Only the first one is needed. You can come back to the rest any time.',
+        `${data.wizard.of} steps, about 10 minutes. Only the first two are needed. You can come back to the rest any time.`,
       ),
       h(
         'ol',
@@ -383,13 +390,83 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
         ),
       ),
       acts(
-        button('Start', () => to(data.wizard.next ?? 'models')),
+        button('Start', () => to(data.wizard.next ?? 'node')),
         h(
           'span',
           { class: 'aside' },
           data.mode === 'team' ? 'Team server' : 'Personal server · you are the owner',
         ),
       ),
+    )
+  }
+
+  /** Look again for a linked node: said as linked, or as why not (`explain`). */
+  async function lookForNode() {
+    await run('node', 'Looking for a linked node…', async () => {
+      const got = await read()
+      if (got === null) throw new Error('The setup steps could not be read')
+      const step = got.wizard.steps.find((one) => one.id === 'node')
+      if (step?.done) return { ok: `Linked. ${step.summary}.` }
+      throw new Error(step?.failed ?? 'no node is linked to this server yet')
+    })
+  }
+
+  /** How a node gets linked: the line to run on the server, then starting it. */
+  function linkNodeHow() {
+    const run = data.wizard.node.run
+    if (run === null)
+      return h(
+        'ol',
+        { class: 'steps' },
+        h(
+          'li',
+          {},
+          'Install a node with the server install, or on another machine with ',
+          h('code', {}, 'tade node link <this server’s address>'),
+          '.',
+        ),
+        h('li', {}, 'Come back here and press Check again.'),
+      )
+    return h(
+      'ol',
+      { class: 'steps' },
+      h('li', {}, 'Run this on the server, as the user the node runs as:', copyLine(run)),
+      h('li', {}, 'Start the node: ', h('code', {}, 'systemctl --user start tade-node'), '.'),
+      h('li', {}, 'Come back here and press Check again.'),
+    )
+  }
+
+  function node() {
+    const wizard = data.wizard
+    const step = wizard.steps.find((one) => one.id === 'node')
+    const why =
+      'A node is the machine your agents run on, each in a box of its own. Nothing runs here until one is linked.'
+    if (step.done)
+      return frame(
+        'node',
+        ...headOf('node', 'Your agents have somewhere to run', why),
+        h('div', { class: 'told is-good' }, h('span', { class: 'ok' }, `✓ ${step.summary}`)),
+        acts(
+          button('Continue', () => to('models')),
+          back('Check again', lookForNode),
+        ),
+        answerOf('node'),
+      )
+    if (wizard.node.linked === null)
+      return frame(
+        'node',
+        ...headOf('node', 'Where will your agents run?', why),
+        h('div', { class: 'told' }, h('span', {}, `${step.locked}.`)),
+        acts(skip()),
+      )
+    // A look is drawn under its button; until anyone pressed it, the step's own failure is.
+    const told = answerOf('node') ?? (step.failed ? toldOf(explain(step.failed)) : null)
+    return frame(
+      'node',
+      ...headOf('node', 'Where will your agents run?', why),
+      linkNodeHow(),
+      acts(button(step.failed ? 'Try again' : 'Check again', lookForNode), skip()),
+      told,
     )
   }
 
@@ -401,7 +478,10 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
         'models',
         ...headOf('models', 'How should your agents think?', null),
         h('div', { class: 'told is-bad' }, h('span', { class: 'bad' }, step.locked)),
-        acts(skip()),
+        acts(
+          back('Go to step 1', () => to('node')),
+          skip(),
+        ),
       )
     if (picked.models === 'key') return keyScreen()
     if (picked.models === 'claude-code' || picked.models === 'codex')
@@ -1086,11 +1166,11 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
               'div',
               { class: 'told' },
               h('span', {}, app.locked ?? 'It comes with the GitHub App.'),
-              app.locked?.includes('step 2')
-                ? acts(button('Go to step 2', () => to('github'), 'quiet'))
-                : null,
               app.locked?.includes('step 3')
-                ? acts(button('Go to step 3', () => to('address'), 'quiet'))
+                ? acts(button('Go to step 3', () => to('github'), 'quiet'))
+                : null,
+              app.locked?.includes('step 4')
+                ? acts(button('Go to step 4', () => to('address'), 'quiet'))
                 : null,
             ),
       )
@@ -1102,7 +1182,7 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
           'div',
           { class: 'told' },
           h('span', {}, `${app.locked}.`),
-          acts(button('Go to step 3', () => to('address'), 'quiet')),
+          acts(button('Go to step 4', () => to('address'), 'quiet')),
         ),
       )
     const fields = []
@@ -1258,33 +1338,83 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
     )
   }
 
-  /** The checklist: every step with what is there and a Change, then where to go next. */
+  /**
+   * The checklist: every step with what it needs, whether it is done, what is
+   * there and what to do next (`checklist`), a failed one with why and Try
+   * again, then where to go next.
+   */
   function done() {
     const wizard = data.wizard
-    const all = wizard.done === wizard.of
+    const head = checklistSaid(wizard)
+    const MARK = { done: '✓', todo: '○', failed: '!', locked: '–' }
+    const STATE = { done: 'Done', todo: 'Not yet', failed: 'Stopped', locked: 'Waiting' }
     return h(
       'div',
       { class: 'card setup-done', 'data-screen': 'done' },
       restartBar(),
-      h('h2', {}, wizard.ready ? 'Your server is ready' : 'Setup'),
-      h(
-        'p',
-        { class: 'muted' },
-        all
-          ? 'Everything is set up. Change anything here at any time.'
-          : `${wizard.done} of ${wizard.of} set up.${wizard.ready ? ' The rest is optional.' : ' Your agents need a model first.'}`,
-      ),
+      h('h2', {}, head.title),
+      h('p', { class: 'muted' }, head.line),
       h(
         'ol',
         { class: 'check' },
-        ...wizard.steps.map((one) =>
+        ...checklist(wizard).map((row) =>
           h(
             'li',
-            { 'data-step': one.id },
-            h('span', { class: one.done ? 'n ok' : 'n' }, one.done ? '✓' : '○'),
-            h('span', { class: 'k' }, one.title),
-            h('span', { class: 'v' }, one.summary),
-            button(one.done ? 'Change' : 'Set up', () => to(one.id), 'link'),
+            { 'data-step': row.id, 'data-state': row.state },
+            h(
+              'span',
+              {
+                class:
+                  `n ${row.state === 'done' ? 'ok' : row.state === 'failed' ? 'bad' : ''}`.trim(),
+                'aria-hidden': 'true',
+              },
+              MARK[row.state],
+            ),
+            h('span', { class: 'k' }, row.title, h('span', { class: 'need' }, ` · ${row.need}`)),
+            h(
+              'span',
+              { class: 'v' },
+              h(
+                'span',
+                { class: row.state === 'failed' ? 'bad' : null },
+                `${STATE[row.state]}: ${row.said}`,
+              ),
+              row.next ? h('span', { class: 'next' }, ...withCode(row.next)) : null,
+              row.id === 'node' && row.state !== 'done' && wizard.node.run
+                ? copyLine(wizard.node.run)
+                : null,
+              row.why?.details
+                ? h(
+                    'details',
+                    {},
+                    h('summary', {}, 'Details'),
+                    h('code', { class: 'raw' }, row.why.details),
+                  )
+                : null,
+              row.state === 'failed' ? answerOf(`row-${row.id}`) : null,
+            ),
+            row.act
+              ? button(
+                  row.act.label,
+                  row.act.does === 'retry'
+                    ? () =>
+                        run(`row-${row.id}`, 'Looking again…', async () => {
+                          const got = await read()
+                          const step = got?.wizard.steps.find((one) => one.id === row.id)
+                          if (step?.done) return { ok: step.summary }
+                          // The row says why afresh; under it, only that the look was made.
+                          if (step?.failed)
+                            return {
+                              said: 'Still stopped: looked again just now.',
+                              fix: null,
+                              details: null,
+                            }
+                          throw new Error('The setup steps could not be read')
+                        })
+                    : () => to(row.id),
+                  'link',
+                )
+              : null,
           ),
         ),
       ),
@@ -1293,7 +1423,11 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
             button('Talk to Tade', () => leave('talk')),
             button('Link your phone', () => leave('devices'), 'quiet'),
           )
-        : acts(button('Pick a model', () => to('models'))),
+        : acts(
+            button(wizard.next === 'node' ? 'Link a node' : 'Pick a model', () =>
+              to(wizard.next ?? 'models'),
+            ),
+          ),
       ...projectRows(),
       ...blueprintCards(),
     )
@@ -1397,13 +1531,19 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
     })
   }
 
-  const SCREEN_OF = { welcome, models, github, address, apps, extras, done }
+  const SCREEN_OF = { welcome, node, models, github, address, apps, extras, done }
 
   function draw() {
     if (failed !== null && data === null) {
       document.body.classList.remove('wizarding')
       root.replaceChildren(
-        h('div', { class: 'card' }, h('h2', {}, 'Setup'), h('p', { class: 'said' }, failed)),
+        h(
+          'div',
+          { class: 'card' },
+          h('h2', {}, 'Setup'),
+          h('p', { class: 'said' }, failed),
+          acts(button('Try again', () => void refresh())),
+        ),
       )
       return
     }

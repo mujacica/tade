@@ -68,11 +68,12 @@ async function desk(given: Partial<SetupOptions> = {}, config = '') {
 }
 
 describe('the guided Setup’s answer', () => {
-  it('walks five steps, with nothing waiting on a restart before anything is kept', async () => {
+  it('walks six steps, with nothing waiting on a restart before anything is kept', async () => {
     const { call } = await desk({ restartSelf: async () => null })
     const { status, json } = await call('/v1/setup')
     expect(status).toBe(200)
     expect(json.wizard.steps.map((one: { id: string }) => one.id)).toEqual([
+      'node',
       'models',
       'github',
       'address',
@@ -88,6 +89,29 @@ describe('the guided Setup’s answer', () => {
       run: 'systemctl restart x',
     })
     expect(json.githubInstall).toBeNull()
+  })
+
+  it('asks how many nodes are linked, and gives the line that links this machine’s', async () => {
+    let linked = 0
+    const why =
+      'the node on this machine is not linked to this server, so there is no box to sign in from'
+    const { home, call } = await desk({
+      restartSelf: async () => null,
+      nodes: async () => ({ linked, why: linked > 0 ? null : why }),
+    })
+    const before = (await call('/v1/setup')).json.wizard
+    expect(before.node).toEqual({
+      linked: 0,
+      run: `tade node link --local ${home} --home ${join(home, 'node')}`,
+    })
+    expect(before.steps[0]).toMatchObject({ id: 'node', done: false, failed: null })
+    expect(before.next).toBe('node')
+    // Asked again on every read: a node that links is ticked with nothing remembered.
+    linked = 1
+    expect((await call('/v1/setup')).json.wizard.steps[0]).toMatchObject({
+      done: true,
+      summary: '1 node linked',
+    })
   })
 
   it('says what waits on a restart once a key is kept, and nothing for one the server started with', async () => {

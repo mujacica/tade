@@ -10,8 +10,8 @@
 //
 // Pure: no DOM, no clock, no import (`test/desk-setup-flow.test.ts`).
 
-/** The five steps, in the order they are walked (`wizard.ts`'s `WIZARD`). */
-export const STEPS = ['models', 'github', 'address', 'apps', 'extras']
+/** The six steps, in the order they are walked (`wizard.ts`'s `WIZARD`). */
+export const STEPS = ['node', 'models', 'github', 'address', 'apps', 'extras']
 
 /** The screens of Setup: the welcome, a step each, and the checklist at the end. */
 export const SCREENS = ['welcome', ...STEPS, 'done']
@@ -22,13 +22,17 @@ export function screenAfter(screen) {
   return at < 0 || at >= SCREENS.length - 1 ? 'done' : SCREENS[at + 1]
 }
 
-/** The screen Setup opens on: the one asked for, else the welcome until a model is kept, else the checklist. */
+/**
+ * The screen Setup opens on: the one asked for, else the welcome until any
+ * step is done, else the checklist — which says what still holds it up, so a
+ * server waiting only on its node is never walked through the welcome again.
+ */
 export function screenOf(asked, wizard) {
   if (SCREENS.includes(asked)) return asked
-  return wizard?.ready ? 'done' : 'welcome'
+  return (wizard?.done ?? 0) > 0 ? 'done' : 'welcome'
 }
 
-/** "Step 2 of 5 · recommended", for a step's screen. */
+/** "Step 3 of 6 · recommended", for a step's screen. */
 export function stepLine(wizard, id, also = null) {
   const at = STEPS.indexOf(id)
   const step = wizard.steps.find((one) => one.id === id)
@@ -37,6 +41,7 @@ export function stepLine(wizard, id, also = null) {
 
 /** What a step is for, as the next thing to do: For you's "Finish setup" card says it. */
 export const NEXT_SAID = {
+  node: 'Link a node, so your agents have somewhere to run.',
   models: 'Pick how your agents think.',
   github: 'Let Tade read and push your code.',
   address: 'Give your server a name, so your phone can reach it.',
@@ -114,6 +119,28 @@ export function explain(why, about = {}) {
 
   if (raw === '')
     return shaped('That did not work, and the server said nothing more.', 'Try again.')
+  // This machine's node, as the server found it (`localNode`, `NO_NODE`): before anything else
+  // matches a word of them, because "not connected" is no timeout and "no box" no missing program.
+  if (/refuses its sessions/.test(raw))
+    return shaped(
+      'The node on this machine is running, but this server refuses it.',
+      'Link it again: move its device.json aside, run the line below on the server, restart tade-node, then try again.',
+    )
+  if (/linked but not connected/.test(raw))
+    return shaped(
+      'The node on this machine is linked, but not connected now.',
+      'Start it on the server with `systemctl --user start tade-node`, then try again. Its log says why it stopped: `journalctl --user -u tade-node`.',
+    )
+  if (/node on this machine is not linked|no node is linked/.test(raw))
+    return shaped(
+      'No node is linked yet, so nothing runs here.',
+      'Run the line below on the server, start tade-node, then try again.',
+    )
+  if (/was not told where the node on this machine lives|takes no devices/.test(raw))
+    return shaped(
+      'This server doesn’t know of a node on its machine.',
+      'Install one with the server install, or link a node from another machine, then try again.',
+    )
   const vendor = VENDORS[about.harness] ?? 'The vendor'
   if (/did not take the code/.test(raw))
     return shaped(
@@ -304,4 +331,82 @@ export function lineDiff(was, now) {
   while (i < a.length) out.push({ mark: '-', line: a[i++] })
   while (j < b.length) out.push({ mark: '+', line: b[j++] })
   return out
+}
+
+/** How much a step is needed, as its row says it. */
+const NEED_SAID = { needed: 'Needed', recommended: 'Recommended', optional: 'Optional' }
+
+/**
+ * The checklist's rows, one a step, each in plain words: what it needs
+ * (`need`), whether it is done (`state`: `done`, `todo`, `failed`, `locked`),
+ * what is there (`said`), and what to do next (`next`). A step that failed
+ * says why (`why`, `explain`'d, the server's words under Details) and offers
+ * to try again; one that is locked says what it waits on and offers nothing
+ * it cannot do. `act` is the row's one button: `open` its screen, or `retry`
+ * the look.
+ */
+export function checklist(wizard) {
+  return wizard.steps.map((step) => {
+    const row = { id: step.id, title: step.title, need: NEED_SAID[step.need] ?? step.need }
+    if (step.done)
+      return {
+        ...row,
+        state: 'done',
+        said: step.summary,
+        next: null,
+        why: null,
+        act: { label: 'Change', does: 'open' },
+      }
+    if (step.failed) {
+      const why = explain(step.failed)
+      return {
+        ...row,
+        state: 'failed',
+        said: why.said,
+        next: why.fix,
+        why,
+        act: { label: 'Try again', does: 'retry' },
+      }
+    }
+    if (step.locked)
+      return {
+        ...row,
+        state: 'locked',
+        said: step.summary,
+        next: step.locked,
+        why: null,
+        act: null,
+      }
+    return {
+      ...row,
+      state: 'todo',
+      said: step.summary,
+      next: NEXT_SAID[step.id] ?? null,
+      why: null,
+      act: { label: 'Set up', does: 'open' },
+    }
+  })
+}
+
+/**
+ * The checklist's heading and the line under it: ready, or what holds it
+ * up — a node first, because nothing runs here until one is linked.
+ */
+export function checklistSaid(wizard) {
+  const node = wizard.steps.find((one) => one.id === 'node')
+  const models = wizard.steps.find((one) => one.id === 'models')
+  if (wizard.done === wizard.of)
+    return {
+      title: 'Your server is ready',
+      line: 'Everything is set up. Change anything here at any time.',
+    }
+  const count = `${wizard.done} of ${wizard.of} set up.`
+  if (node && !node.done && wizard.node?.linked === 0)
+    return {
+      title: 'Setup',
+      line: `${count} Nothing runs here until a node is linked: link one first.`,
+    }
+  if (models && !models.done)
+    return { title: 'Setup', line: `${count} Your agents need a model first.` }
+  return { title: 'Your server is ready', line: `${count} The rest is optional.` }
 }

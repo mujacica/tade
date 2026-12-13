@@ -1139,6 +1139,13 @@ export class Server {
         signIns: opts.setup?.signIns ?? new SignIns({ node: () => this.localNodeAsk(), clock }),
         // What the owner's orchestrator runs on, or why nothing: said in the models step.
         orchestrator: () => this.lending.said(),
+        // Setup's first step: nothing runs here until a node links, and why this machine's has not.
+        nodes: async () => {
+          const linked = this.nodes.linked.length
+          if (linked > 0) return { linked, why: null }
+          const here = await this.localNodeAsk()
+          return { linked, why: typeof here === 'string' ? here : null }
+        },
         // Where a Cloudflare tunnel delivers to: this listener, on loopback.
         serves: `http://${host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host}:${this.port}`,
         ...(opts.setup?.forge ? { forge: opts.setup.forge } : {}),
@@ -1169,6 +1176,9 @@ export class Server {
         waiting: (user) => this.surfaces.waiting(user),
         answer: (user, id, yes) => this.surfaces.answer(user, id, yes),
       },
+      // The history: every task the journal says is finished, newest first.
+      finished: (limit) =>
+        this.journal.range({ where: { types: ['task_done'] }, order: 'desc', limit }),
       noted: (what) => note(what.type, what.detail),
     })
     this.desk = desk

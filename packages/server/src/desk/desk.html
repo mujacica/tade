@@ -39,6 +39,9 @@
   --line: #e7e7e4; --line2: #cfcfca; --hover: #f0f0ee; --sel: #eeeeeb;
   --amber: #ffaf00; --main-ink: #171716; --mark: #ffe3a1; --focus: #171716;
   --st-work: #985a00; --st-need: #9a3d9a; --st-fail: #c62828; --st-done: #1f7a3a; --st-idle: #686864;
+  /* Type: one scale, a step apart — caption, small, body, lead, title, display. */
+  --t-cap: 12px; --t-sm: 13px; --t-body: 15px; --t-lead: 17px; --t-title: 22px; --t-display: 26px;
+  --lh-tight: 1.25; --lh-body: 1.5; --lh-loose: 1.6;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
   --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
@@ -107,9 +110,22 @@ nav button[aria-current="page"] { background: var(--sel); font-weight: 600; }
 main { min-width: 0; min-height: 0; overflow: auto; padding: calc(var(--s5) + var(--sat)) var(--s6) calc(var(--s5) + var(--sab)); }
 main > .card { max-width: 820px; }
 .card { min-width: 0; }
-h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: var(--t-title); line-height: var(--lh-tight); font-weight: 700; letter-spacing: -0.015em; }
 .muted { color: var(--dim); }
 .said { color: var(--st-work); min-height: 1.5em; margin-top: var(--s2); }
+.said:empty { min-height: 0; margin: 0; }
+
+/* The three states every view shares. Error: said in red on a bar, never as the amber of
+   work in progress. Loading: a quiet line with a pulse, so a blank page is not read as
+   "nothing". Empty: a heading, a sentence and the one thing to do, set apart by space. */
+.said.is-error, .said[role="alert"]:not(:empty) {
+  color: var(--st-fail); padding: var(--s2) var(--s3); border-left: 3px solid var(--st-fail);
+  border-radius: 0 var(--r) var(--r) 0; background: color-mix(in srgb, var(--st-fail) 7%, var(--bg));
+}
+.loading { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s4); color: var(--dim); font-size: 14px; }
+.loading::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--st-work); animation: loading-pulse 1.2s ease-in-out infinite; }
+@keyframes loading-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .loading::before { animation: none; } }
 .what { font-weight: 600; }
 
 /* Before this browser is signed in: no sidebar, one column of words in the middle. */
@@ -184,11 +200,13 @@ main > .card.you { max-width: 820px; }
 .filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: var(--s3) 0 var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r); font-size: 14px; }
 .filter.only { border-color: var(--amber); background: var(--mark); font-weight: 600; }
 .filter details { margin: 0; }
+.find { width: 100%; max-width: 32rem; margin-bottom: var(--s3); }
 .picks { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
 .pick { display: flex; align-items: center; gap: var(--s2); margin: 0; min-height: 44px; font-weight: 400; }
 .pick input { min-height: 0; width: 18px; height: 18px; }
 .group { margin-top: var(--s5); }
-.group > h3 { font-size: 15px; font-weight: 700; padding-bottom: var(--s2); }
+.group > h3 { font-size: var(--t-sm); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); padding-bottom: var(--s2); border-bottom: 1px solid var(--line); }
+.group > h3 .muted { font-family: var(--mono); font-weight: 400; letter-spacing: 0; }
 .row { padding: var(--s3) 0; }
 .where { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); }
 .where .what { min-width: 0; }
@@ -206,13 +224,14 @@ button.link.what { color: var(--ink); font-weight: 600; }
 pre.cmd { margin: var(--s2) 0; padding: var(--s2) var(--s3); background: var(--side); border-radius: var(--r); white-space: pre-wrap; overflow-wrap: anywhere; }
 .row > .asked { white-space: pre-wrap; border-left: 2px solid var(--line); padding-left: var(--s3); margin: var(--s2) 0; }
 .row > .actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
-.nothing { margin-top: var(--s4); }
+.nothing { margin-top: var(--s5); padding: var(--s5) 0; border-top: 1px solid var(--line); font-size: var(--t-body); }
 
 /* Tasks and Devices: rows on lines. */
 table { width: 100%; border-collapse: collapse; }
 td, th { text-align: left; padding: var(--s3) var(--s2); border-bottom: 1px solid var(--line); font-size: 14px; vertical-align: middle; overflow-wrap: break-word; }
 td button { white-space: nowrap; }
-th { color: var(--dim); font-weight: 500; font-size: 13px; }
+th { color: var(--dim); font-weight: 600; font-size: var(--t-cap); letter-spacing: 0.04em; text-transform: uppercase; }
+tbody tr:hover { background: var(--hover); }
 td a { font-weight: 600; text-decoration: none; }
 td a:hover { text-decoration: underline; }
 
@@ -316,6 +335,15 @@ ol.check .v { color: var(--dim); font-size: 13px; text-align: right; }
 pre.diff .add { color: var(--st-done); }
 pre.diff .del { color: var(--st-fail); }
 pre.diff .same { color: var(--dim); }
+/* The checklist's rows: what is there, then what to do next, a stopped one marked and its words under Details. */
+.setup-done ol.check > li { align-items: flex-start; }
+.setup-done ol.check .k { flex: 0 0 9rem; }
+.setup-done ol.check .need { color: var(--faint); font-weight: 400; font-size: 12px; }
+.setup-done ol.check .v { flex: 1; display: flex; flex-direction: column; gap: var(--s1); text-align: left; }
+.setup-done ol.check .next { color: var(--ink); }
+.setup-done ol.check .n.bad { color: var(--st-fail); font-weight: 700; }
+.setup-done ol.check details { font-size: 12px; }
+.setup-done ol.check code.raw { display: block; white-space: pre-wrap; color: var(--dim); }
 .setup-done { display: flex; flex-direction: column; gap: var(--s3); max-width: 640px; }
 .restart { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding: calc(var(--s2) + var(--sat)) var(--s5) var(--s2); background: var(--mark); }
 .setup-done .restart { padding: var(--s3) var(--s4); border-radius: var(--r); }
@@ -326,7 +354,9 @@ pre.diff .same { color: var(--dim); }
 .finish { display: grid; gap: var(--s2); margin: var(--s3) 0 var(--s4); padding: var(--s3) var(--s4); border-left: 3px solid var(--amber); border-radius: 0 var(--r) var(--r) 0; background: var(--mark); }
 .finish .acts { margin: 0; }
 .card > h2 + p.muted { margin: var(--s1) 0 var(--s3); max-width: 640px; }
-.empty { margin-top: var(--s4); padding: var(--s5) 0; display: grid; gap: var(--s2); justify-items: start; }
+.empty { margin-top: var(--s5); padding: var(--s6) 0; border-top: 1px solid var(--line); display: grid; gap: var(--s2); justify-items: start; }
+.empty .muted { max-width: 46ch; line-height: var(--lh-loose); }
+.empty button { margin-top: var(--s2); }
 .empty .what { font-size: 16px; }
 .row .said:empty { display: none; }
 /* Settings: a group a line you open, each row its words, what it is now and one field. */
@@ -389,6 +419,7 @@ form.set > button { margin: 0; }
     <button type="button" data-view="projects">Projects</button>
     <button type="button" data-view="talk">Conversations</button>
     <button type="button" data-view="tasks">Tasks</button>
+    <button type="button" data-view="history">History</button>
     <button type="button" data-view="devices">Devices</button>
     <button type="button" data-view="settings">Settings</button>
     <button type="button" data-view="setup">Setup</button>

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   appSteps,
+  checklist,
+  checklistSaid,
   ENVIRONMENT_WORD,
   explain,
   lineDiff,
@@ -16,8 +18,9 @@ import { wizardOf } from '../src/wizard.ts'
 
 // The guided Setup's words and order, as the page draws them
 // (`desk/setup-flow.js`): which screen follows which, a refusal said as what
-// happened and what to do with its own words kept for Details, and each app's
-// numbered steps. The drawing is `scripts/browser-desk.ts`'s.
+// happened and what to do with its own words kept for Details, each app's
+// numbered steps, and the checklist's rows — linking a node first, because
+// nothing runs here until one is linked. The drawing is `scripts/browser-desk.ts`'s.
 
 const FACTS: SetupFacts = {
   passkey: true,
@@ -31,27 +34,46 @@ const FACTS: SetupFacts = {
 }
 
 describe('the screens', () => {
-  it('go welcome, the five steps in order, then the checklist', () => {
-    expect(SCREENS).toEqual(['welcome', 'models', 'github', 'address', 'apps', 'extras', 'done'])
-    expect(screenAfter('welcome')).toBe('models')
+  it('go welcome, the six steps in order, then the checklist', () => {
+    expect(SCREENS).toEqual([
+      'welcome',
+      'node',
+      'models',
+      'github',
+      'address',
+      'apps',
+      'extras',
+      'done',
+    ])
+    expect(screenAfter('welcome')).toBe('node')
+    expect(screenAfter('node')).toBe('models')
     expect(screenAfter('extras')).toBe('done')
     expect(screenAfter('done')).toBe('done')
     expect(screenAfter('nowhere')).toBe('done')
   })
 
-  it('open on the welcome until a model is kept, then on the checklist, unless one is asked for', () => {
+  it('open on the welcome until any step is done, then on the checklist, unless one is asked for', () => {
     expect(screenOf(null, wizardOf(FACTS))).toBe('welcome')
     expect(screenOf(null, wizardOf({ ...FACTS, models: ['anthropic'] }))).toBe('done')
+    // A model kept and no node linked is not ready, and still opens on the checklist that says so.
+    const waiting = wizardOf({
+      ...FACTS,
+      models: ['anthropic'],
+      node: { linked: 0, why: null, run: null },
+    })
+    expect(waiting.ready).toBe(false)
+    expect(screenOf(null, waiting)).toBe('done')
     expect(screenOf('apps', wizardOf(FACTS))).toBe('apps')
     expect(screenOf('../etc', wizardOf(FACTS))).toBe('welcome')
   })
 
-  it('say which step of five and whether it is needed', () => {
+  it('say which step of six and whether it is needed', () => {
     const wizard = wizardOf(FACTS)
-    expect(stepLine(wizard, 'models')).toBe('Step 1 of 5 · needed')
-    expect(stepLine(wizard, 'github')).toBe('Step 2 of 5 · recommended')
+    expect(stepLine(wizard, 'node')).toBe('Step 1 of 6 · needed')
+    expect(stepLine(wizard, 'models')).toBe('Step 2 of 6 · needed')
+    expect(stepLine(wizard, 'github')).toBe('Step 3 of 6 · recommended')
     expect(stepLine(wizard, 'models', 'Claude subscription')).toBe(
-      'Step 1 of 5 · Claude subscription',
+      'Step 2 of 6 · Claude subscription',
     )
   })
 
@@ -231,5 +253,113 @@ describe('a blueprint card', () => {
   it('has a word for every state a project’s environment can be in', () => {
     for (const state of ['none', 'proposed', 'unbuilt', 'building', 'failed', 'ready'] as const)
       expect(ENVIRONMENT_WORD[state]).toMatch(/\w/)
+  })
+})
+
+describe('the checklist', () => {
+  const RUN = 'tade node link --local /srv/tade --home /srv/tade-node'
+  // `localNode`'s words for this machine's node, as the server says each.
+  const UNLINKED = `the node on this machine is not linked to this server, so there is no box to sign in from: link it with tade node link --local <server-home> --home /srv/tade-node, start tade-node, then try again`
+  const OFFLINE =
+    'the node on this machine is linked but not connected to this server now, so there is no box to sign in from: start tade-node (its log says why it is not connecting: journalctl --user -u tade-node), then try again'
+  const REFUSED =
+    "the node on this machine is running, but this server refuses its sessions (bad_signature: the key or the origin it signs with is not this server's), so there is no box to sign in from: link it again — move /srv/tade-node/master/device.json aside, run tade node link --local <server-home> --home /srv/tade-node, restart tade-node — then try again"
+  const node = (linked: number, why: string | null = null) => ({ linked, why, run: RUN })
+  const row = (facts: SetupFacts, id = 'node') =>
+    checklist(wizardOf(facts)).find((one) => one.id === id)!
+
+  it('has a row a step, linking a node first, each saying what it needs, whether it is done and what next', () => {
+    const rows = checklist(wizardOf({ ...FACTS, node: node(0, UNLINKED) }))
+    expect(rows.map((one) => `${one.id} ${one.need} ${one.state}`)).toEqual([
+      'node Needed todo',
+      'models Needed todo',
+      'github Recommended todo',
+      'address Optional todo',
+      'apps Optional todo',
+      'extras Optional todo',
+    ])
+    expect(rows[0]).toMatchObject({
+      title: 'Node',
+      said: 'No node linked yet: nothing runs here',
+      next: 'Link a node, so your agents have somewhere to run.',
+      why: null,
+      act: { label: 'Set up', does: 'open' },
+    })
+    // Every row not done says what to do next, in words.
+    expect(rows.every((one) => one.state === 'done' || (one.next ?? '').length > 0)).toBe(true)
+  })
+
+  it('ticks a linked node with how many, and offers to change it', () => {
+    expect(row({ ...FACTS, node: node(1) })).toMatchObject({
+      state: 'done',
+      said: '1 node linked',
+      next: null,
+      act: { label: 'Change', does: 'open' },
+    })
+    expect(row({ ...FACTS, node: node(3) }).said).toBe('3 nodes linked')
+  })
+
+  it('says a node that stopped as failed: why in plain words, what to do, its own words under Details, and Try again', () => {
+    expect(row({ ...FACTS, node: node(0, OFFLINE) })).toMatchObject({
+      state: 'failed',
+      said: 'The node on this machine is linked, but not connected now.',
+      act: { label: 'Try again', does: 'retry' },
+      why: { details: OFFLINE },
+    })
+    expect(row({ ...FACTS, node: node(0, OFFLINE) }).next).toContain(
+      'systemctl --user start tade-node',
+    )
+    const refused = row({ ...FACTS, node: node(0, REFUSED) })
+    expect(refused).toMatchObject({
+      state: 'failed',
+      said: 'The node on this machine is running, but this server refuses it.',
+      why: { details: REFUSED },
+    })
+    expect(refused.next).toContain('Link it again')
+    // Never linked is a step not done yet, not one that failed.
+    expect(row({ ...FACTS, node: node(0, UNLINKED) }).state).toBe('todo')
+  })
+
+  it('says a step it cannot do yet as waiting, with what it waits on and no button', () => {
+    expect(row({ ...FACTS, models: null, node: node(0, UNLINKED) }, 'models')).toMatchObject({
+      state: 'locked',
+      next: expect.stringContaining('no node'),
+      act: null,
+    })
+    // A server that could not say whether a node is linked never ticks it, nor sends anyone to it.
+    const unknown = wizardOf(FACTS)
+    expect(row(FACTS)).toMatchObject({ state: 'locked', act: null })
+    expect(unknown.next).toBe('models')
+  })
+
+  it('heads the checklist with what holds it up, a node before a model', () => {
+    expect(
+      checklistSaid(wizardOf({ ...FACTS, models: ['anthropic'], node: node(0, UNLINKED) })),
+    ).toEqual({
+      title: 'Setup',
+      line: '1 of 6 set up. Nothing runs here until a node is linked: link one first.',
+    })
+    expect(checklistSaid(wizardOf({ ...FACTS, node: node(1) })).line).toBe(
+      '1 of 6 set up. Your agents need a model first.',
+    )
+    const ready = wizardOf({ ...FACTS, models: ['anthropic'], node: node(1) })
+    expect(ready.ready).toBe(true)
+    expect(checklistSaid(ready)).toEqual({
+      title: 'Your server is ready',
+      line: '2 of 6 set up. The rest is optional.',
+    })
+  })
+
+  it('explains each of the server’s words for this machine’s node, and why there is none', () => {
+    expect(explain(UNLINKED)).toMatchObject({
+      said: 'No node is linked yet, so nothing runs here.',
+      details: UNLINKED,
+    })
+    expect(explain('no node is linked to this server yet').fix).toContain('try again')
+    expect(
+      explain(
+        'this server was not told where the node on this machine lives (TADE_NODE_HOME), so there is no box to sign in from',
+      ).said,
+    ).toBe('This server doesn’t know of a node on its machine.')
   })
 })

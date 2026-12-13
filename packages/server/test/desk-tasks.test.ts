@@ -1,7 +1,19 @@
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { until } from '@tade/integrations-core/conformance'
+import { makeDeviceKey } from '@tade/protocol/keys'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { taskOfDeskPath, taskOnDesk } from '../src/desk-tasks.ts'
+import { SoftAuthenticator } from '../../web/test/authenticator.ts'
+import {
+  type DoneLine,
+  HISTORY_SHOWN,
+  historyAskOf,
+  historyOf,
+  howFinished,
+  taskOfDeskPath,
+  taskOnDesk,
+} from '../src/desk-tasks.ts'
 import { Server } from '../src/server.ts'
 
 // A task's own page on the desk: the address a boxed commit's `Tade-Session:`
@@ -79,5 +91,209 @@ describe('a task’s page on the desk', () => {
     expect(await page.text()).toContain('<script type="module" src="/desk/desk.js">')
     for (const none of ['/desk/tasks/', '/desk/tasks/api', '/desk/tasks/%E0%A4%A/x'])
       expect((await fetch(`${url}${none}`)).status, none).toBe(404)
+  })
+})
+
+const done = (task: string | null, ts: string, detail: Record<string, unknown>): DoneLine => ({
+  task,
+  ts,
+  detail,
+})
+
+describe('the history of finished work', () => {
+  // Newest first, as the journal is read.
+  const lines = [
+    done('pay/fix-refunds', '2026-12-12T10:00:00.000Z', {
+      by: 'agent',
+      summary: '\n  Refunds round to the cent now.\nAnd a test.',
+    }),
+    done('web/Login-Page', '2026-12-11T09:00:00.000Z', { by: 'rule', rule: 'merged' }),
+    // An older word about a task already seen: the newest one stands.
+    done('pay/fix-refunds', '2026-12-10T08:00:00.000Z', { by: 'you', summary: 'older' }),
+    done('pay/ledger', '2026-12-09T08:00:00.000Z', { by: 'device 0123456789abcdef' }),
+    done(null, '2026-12-08T08:00:00.000Z', { by: 'you' }),
+    done('no-project', '2026-12-08T08:00:00.000Z', { by: 'you' }),
+  ]
+
+  it('lists each finished task once, newest first, with when, how and its first line said', () => {
+    const history = historyOf(lines, { only: [], find: '' })
+    expect(history.finished).toEqual([
+      {
+        task: 'pay/fix-refunds',
+        project: 'pay',
+        name: 'fix-refunds',
+        at: '2026-12-12T10:00:00.000Z',
+        by: 'agent',
+        rule: null,
+        how: 'its agent said so',
+        summary: 'Refunds round to the cent now.',
+      },
+      {
+        task: 'web/Login-Page',
+        project: 'web',
+        name: 'Login-Page',
+        at: '2026-12-11T09:00:00.000Z',
+        by: 'rule',
+        rule: 'merged',
+        how: 'its rule was met (merged)',
+        summary: '',
+      },
+      {
+        task: 'pay/ledger',
+        project: 'pay',
+        name: 'ledger',
+        at: '2026-12-09T08:00:00.000Z',
+        by: 'device 0123456789abcdef',
+        rule: null,
+        how: 'you marked it, from a device',
+        summary: '',
+      },
+    ])
+    expect(history).toMatchObject({ projects: ['pay', 'web'], outside: 0, more: 0, partial: false })
+  })
+
+  it('is newest first whatever order the lines came in', () => {
+    const history = historyOf([...lines].reverse(), { only: [], find: '' })
+    expect(history.finished.map((one) => one.task)).toEqual([
+      'pay/fix-refunds',
+      'web/Login-Page',
+      'pay/ledger',
+    ])
+    // The newest word about fix-refunds stands, though the older was met first.
+    expect(history.finished[0]?.summary).toBe('Refunds round to the cent now.')
+  })
+
+  it('keeps to the projects asked for and finds a task by words in its name, counting what it left out', () => {
+    expect(historyOf(lines, { only: ['web'], find: '' })).toMatchObject({
+      finished: [{ task: 'web/Login-Page' }],
+      projects: ['pay', 'web'],
+      outside: 2,
+    })
+    expect(historyOf(lines, { only: [], find: ' login ' }).finished.map((one) => one.task)).toEqual(
+      ['web/Login-Page'],
+    )
+    // The words are looked for in the name, never the project.
+    expect(historyOf(lines, { only: [], find: 'pay' }).finished).toEqual([])
+    expect(
+      historyOf(lines, { only: ['pay'], find: 'LEDGER' }).finished.map((one) => one.task),
+    ).toEqual(['pay/ledger'])
+  })
+
+  it('carries at most its limit and counts the rest, and says when the read was cut short', () => {
+    expect(historyOf(lines, { only: [], find: '', limit: 1 })).toMatchObject({
+      finished: [{ task: 'pay/fix-refunds' }],
+      more: 2,
+    })
+    expect(historyOf(lines, { only: [], find: '' }, lines.length).partial).toBe(true)
+  })
+
+  it('says how a task finished from its line, and says so where the line does not', () => {
+    expect(howFinished('you', null)).toBe('you marked it')
+    expect(howFinished('orchestrator', null)).toBe('the orchestrator marked it')
+    expect(howFinished('rule', null)).toBe('its rule was met')
+    expect(howFinished(null, null)).toBe('not said')
+    expect(howFinished('somebody', null)).toBe('not said')
+  })
+
+  it('reads what it is asked out of its address, bounded', () => {
+    expect(historyAskOf(new URLSearchParams('p=pay,,web,pay&q=fix&n=20'))).toEqual({
+      only: ['pay', 'web'],
+      find: 'fix',
+      limit: 20,
+    })
+    expect(historyAskOf(new URLSearchParams('n=99999999')).limit).toBe(HISTORY_SHOWN)
+    expect(historyAskOf(new URLSearchParams('n=-3')).limit).toBe(HISTORY_SHOWN)
+    expect(historyAskOf(new URLSearchParams(`q=${'x'.repeat(500)}`)).find).toHaveLength(200)
+  })
+
+  it('is served to a signed-in desk out of the server’s journal, and to nobody else', async () => {
+    const home = tmp('tade-server-desk-history-')
+    const server = await Server.open({
+      home,
+      socket: false,
+      journal: { batch: { events: 64, ms: 1 } },
+      link: { port: 0 },
+    })
+    running.push(server)
+    const url = `http://127.0.0.1:${server.port}`
+    // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field
+    const post = async (path: string, body: unknown): Promise<any> =>
+      (
+        await fetch(new URL(path, url), {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+      ).json()
+    // The owner's passkey is a software one, and the browser a key made here: nothing real signs in.
+    const passkey = new SoftAuthenticator(-7)
+    // biome-ignore lint/suspicious/noExplicitAny: the options a challenge came with
+    const ceremony = (options: any) => ({
+      challenge: options.challenge as string,
+      origin: url,
+      rpId: (options.rp?.id ?? options.rpId) as string,
+    })
+    const setup = /#k=(.+)$/.exec(readFileSync(join(home, 'setup-url'), 'utf8').trim())![1]
+    const create = await post('/v1/owner/passkey/options', { setup })
+    await post('/v1/owner/passkey', {
+      setup,
+      ceremony: create.ceremony,
+      credential: passkey.make(ceremony(create.options)),
+    })
+    const asked = await post('/v1/desk/passkey/options', {})
+    passkey.counter++
+    const signed = await post('/v1/desk/passkey', {
+      ceremony: asked.ceremony,
+      assertion: passkey.prove({ ...ceremony(asked.options), counter: passkey.counter }),
+      key: makeDeviceKey().publicKey,
+      label: 'a browser',
+    })
+    const token = signed.token as string
+    expect(token).toBeTruthy()
+
+    await server.journal.append({
+      type: 'task_done',
+      task: 'pay/fix-refunds',
+      detail: { by: 'agent', summary: 'Refunds round to the cent.' },
+    })
+    await server.journal.append({
+      type: 'task_done',
+      task: 'web/login-page',
+      detail: { by: 'rule', rule: 'merged', summary: '' },
+    })
+    // Not finished: never in the history.
+    await server.journal.append({ type: 'task_created', task: 'pay/ledger', detail: {} })
+
+    const history = async (search = '', as: string | null = token) => {
+      const got = await fetch(`${url}/v1/history${search}`, {
+        headers: as ? { authorization: `Bearer ${as}` } : {},
+      })
+      // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field
+      return { status: got.status, json: (await got.json()) as any }
+    }
+    // Written in a batch, so read once it is there rather than straight after.
+    const all = await until('both finished tasks in the history', async () => {
+      const got = await history()
+      return got.json.finished?.length === 2 ? got : null
+    })
+    expect(all.json.finished.map((one: { task: string }) => one.task)).toEqual([
+      'web/login-page',
+      'pay/fix-refunds',
+    ])
+    expect(all.json.finished[1]).toMatchObject({
+      name: 'fix-refunds',
+      project: 'pay',
+      how: 'its agent said so',
+      summary: 'Refunds round to the cent.',
+    })
+    expect(all.json.projects).toEqual(['pay', 'web'])
+
+    const pay = await history('?p=pay')
+    expect(pay.json).toMatchObject({ finished: [{ task: 'pay/fix-refunds' }], outside: 1 })
+    const found = await history('?q=LOGIN')
+    expect(found.json.finished.map((one: { task: string }) => one.task)).toEqual(['web/login-page'])
+
+    expect((await history('', null)).status).toBe(401)
+    expect((await history('', 'x'.repeat(40))).status).toBe(401)
   })
 })

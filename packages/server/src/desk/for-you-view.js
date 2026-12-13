@@ -12,6 +12,7 @@
 import { newKey } from '/desk/client.js'
 import {
   forYouOf,
+  historyPath,
   inFilter,
   nameOf,
   projectScreenOf,
@@ -83,8 +84,37 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
   const you = h('div', { class: 'card you' })
   const projects = h('div', { class: 'card you' })
   const project = h('div', { class: 'card you' })
+  const past = h('div', { class: 'card you' })
+  /** The History's answer (`/v1/history`), null before the first, and why it could not be read. */
+  let history = null
+  let historySaid = null
+  let finding = null
+  // Made once and kept across drawing, so typing in it is never interrupted.
+  const findBox = h('input', {
+    type: 'search',
+    class: 'find',
+    placeholder: 'Find a task by name',
+    'aria-label': 'Find a finished task by name',
+    oninput: () => {
+      clearTimeout(finding)
+      finding = setTimeout(() => go({ ...place(), find: findBox.value.trim() }), SETTLE_MS)
+    },
+  })
+
+  async function readHistory() {
+    try {
+      history = await authed.get(historyPath(place()))
+      historySaid = history === null ? 'The finished work could not be read.' : null
+    } catch (error) {
+      // The server could not be reached: said in its own words, never drawn as "nothing finished".
+      history = null
+      historySaid = `The finished work could not be read: ${error.message}`
+    }
+    draw()
+  }
 
   async function read() {
+    if (shown === 'history') return readHistory()
     try {
       glance = await client.glance()
       glanceSaid = null
@@ -109,9 +139,9 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
   }
 
   /** The filter line: which projects, said plainly, and how to change it. */
-  function filterLine(counted) {
+  function filterLine(counted, offered = null) {
     const at = place()
-    const names = (glance?.projects ?? []).map((one) => one.name)
+    const names = offered ?? (glance?.projects ?? []).map((one) => one.name)
     const box = h(
       'details',
       { class: 'filter-pick' },
@@ -337,6 +367,13 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
         ? queuedRow(row.queued)
         : proposalRow(row.proposal)
 
+  /** Before the first answer: said as waiting, so a blank page is never mistaken for "nothing". */
+  function loadingLine() {
+    return glance === null && !glanceSaid
+      ? h('p', { class: 'loading', role: 'status' }, 'Reading your server…')
+      : null
+  }
+
   function drawYou() {
     const at = place()
     const folded = forYouOf(glance, proposals, at.only)
@@ -346,8 +383,9 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
       h('h2', {}, 'For you'),
       finishSetup(),
       filterLine(filtered ? `${folded.count} here` : null),
-      glanceSaid ? h('p', { class: 'said' }, glanceSaid) : null,
-      proposalsSaid ? h('p', { class: 'said' }, proposalsSaid) : null,
+      glanceSaid ? h('p', { class: 'said is-error', role: 'alert' }, glanceSaid) : null,
+      loadingLine(),
+      proposalsSaid ? h('p', { class: 'said is-error', role: 'alert' }, proposalsSaid) : null,
       folded.outside > 0
         ? h('p', { class: 'muted' }, `${folded.outside} more need you outside this filter.`)
         : null,
@@ -389,7 +427,8 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
       projects,
       h('h2', {}, 'Projects'),
       filterLine(null),
-      glanceSaid ? h('p', { class: 'said' }, glanceSaid) : null,
+      glanceSaid ? h('p', { class: 'said is-error', role: 'alert' }, glanceSaid) : null,
+      loadingLine(),
       listed.outside > 0
         ? h('p', { class: 'muted' }, `${listed.outside} more outside this filter.`)
         : null,
@@ -438,8 +477,8 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
 
   /**
    * Until Setup is done, a card on For you says what is next and opens it.
-   * Put away, it stays away until another step is done; with no model kept
-   * it cannot be put away, since nothing runs without one.
+   * Put away, it stays away until another step is done; with no node linked
+   * or no model kept it cannot be put away, since nothing runs without both.
    */
   function finishSetup() {
     if (wizard === null || wizard.done === wizard.of) return null
@@ -459,7 +498,9 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
         { class: 'muted' },
         wizard.ready
           ? `Next: ${NEXT_SAID[next] ?? 'look over what is set up.'}`
-          : 'Your agents need a model before they can start. It takes a few minutes.',
+          : next === 'node'
+            ? 'Nothing runs here until a node is linked. Link one first: it takes a minute.'
+            : 'Your agents need a model before they can start. It takes a few minutes.',
       ),
       h(
         'div',
@@ -499,11 +540,16 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
     const parts = [h('h2', {}, at.project ?? 'Project')]
     if (!inFilter(at.only, at.project))
       parts.push(h('p', { class: 'muted' }, 'This project is outside the filter.'))
-    if (glanceSaid) parts.push(h('p', { class: 'said' }, glanceSaid))
+    if (glanceSaid) parts.push(h('p', { class: 'said is-error', role: 'alert' }, glanceSaid))
+    if (glance === null && !glanceSaid) parts.push(loadingLine())
     if (screen === null) {
       if (glance !== null)
         parts.push(
-          h('p', { class: 'said' }, `Your Tade on the server has no project called ${at.project}.`),
+          h(
+            'p',
+            { class: 'said is-error' },
+            `Your Tade on the server has no project called ${at.project}.`,
+          ),
         )
       fill(project, ...parts)
       return
@@ -677,8 +723,84 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
     )
   }
 
+  /** One finished task: its name and project, when and how it finished, and what was done. */
+  function finishedRow(one) {
+    return h(
+      'section',
+      { class: 'row', 'data-task': one.task },
+      h(
+        'div',
+        { class: 'where' },
+        h('button', { class: 'link what', onclick: () => openTask(one.task) }, one.name),
+        h(
+          'button',
+          {
+            class: 'link',
+            onclick: () => go({ ...place(), view: 'project', project: one.project }),
+          },
+          one.project,
+        ),
+      ),
+      h('p', { class: 'muted' }, `Finished ${clock(one.at)} · ${one.how}`),
+      one.summary === ''
+        ? h('p', { class: 'muted' }, 'Nothing was said of what was done.')
+        : h('p', { class: 'reason' }, one.summary),
+    )
+  }
+
+  function drawHistory() {
+    const at = place()
+    const typing = document.activeElement === findBox
+    if (!typing) findBox.value = at.find
+    const narrowed = at.only.length > 0 || at.find !== ''
+    const shownCount = history?.finished.length ?? 0
+    fill(
+      past,
+      h('h2', {}, 'History'),
+      filterLine(
+        history === null ? null : `${shownCount + history.more}${history.partial ? '+' : ''} here`,
+        history?.projects ?? [],
+      ),
+      findBox,
+      historySaid ? h('p', { class: 'said is-error', role: 'alert' }, historySaid) : null,
+      history === null && !historySaid
+        ? h('p', { class: 'loading', role: 'status' }, 'Reading what was finished…')
+        : null,
+      history !== null && history.outside > 0
+        ? h('p', { class: 'muted' }, `${history.outside} more finished outside this filter.`)
+        : null,
+      history !== null && shownCount === 0
+        ? h(
+            'div',
+            { class: 'empty' },
+            h(
+              'p',
+              { class: 'what' },
+              narrowed ? 'Nothing finished matches' : 'Nothing finished yet',
+            ),
+            h(
+              'p',
+              { class: 'muted' },
+              narrowed
+                ? 'Clear the filter or the words to see all of it.'
+                : 'Each task your Tade finishes shows here, newest first.',
+            ),
+          )
+        : null,
+      ...(history?.finished ?? []).map(finishedRow),
+      history !== null && history.more > 0
+        ? h('p', { class: 'muted' }, `${history.more} older not shown: narrow it to find them.`)
+        : null,
+      history?.partial
+        ? h('p', { class: 'muted' }, 'Only the newest of a long journal was read.')
+        : null,
+    )
+    if (typing) findBox.focus()
+  }
+
   function draw() {
-    if (shown === 'you') drawYou()
+    if (shown === 'history') drawHistory()
+    else if (shown === 'you') drawYou()
     else if (shown === 'projects') drawProjects()
     else if (shown === 'project') drawProject()
   }
@@ -686,14 +808,23 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
   return {
     /** The element of a view this draws, or null for any other. */
     open(view) {
-      shown = view === 'you' || view === 'projects' || view === 'project' ? view : null
+      shown =
+        view === 'you' || view === 'projects' || view === 'project' || view === 'history'
+          ? view
+          : null
       if (shown === null) return null
       if (shown !== 'project') standing = null
       // What a press came to belongs to the screen it was pressed on.
       said.textContent = ''
       draw()
       void read()
-      return shown === 'you' ? you : shown === 'projects' ? projects : project
+      return shown === 'you'
+        ? you
+        : shown === 'projects'
+          ? projects
+          : shown === 'history'
+            ? past
+            : project
     },
     /** A line about a task arrived: ask again once they stop arriving. */
     moved() {

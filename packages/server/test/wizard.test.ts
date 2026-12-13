@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SetupFacts } from '../src/setup.ts'
 import { restartPending, WIZARD, wizardOf } from '../src/wizard.ts'
 
-// The guided Setup's five steps (`wizard.ts`), read off what is there: their
+// The guided Setup's six steps (`wizard.ts`), read off what is there: their
 // order, which is needed, what each screen is told, what is locked and why,
 // and which kept keys wait on a restart. The drawing is
 // `scripts/browser-desk.ts`'s.
@@ -21,18 +21,21 @@ const FRESH: SetupFacts = {
 const NAMED = 'https://next.tade.example'
 
 describe('the guided Setup', () => {
-  it('walks Models, GitHub, Address, Apps and Extras, with only Models needed', () => {
+  it('walks Node, Models, GitHub, Address, Apps and Extras, with Node and Models needed', () => {
     const wizard = wizardOf(FRESH)
     expect(wizard.steps.map((one) => one.id)).toEqual([...WIZARD])
     expect(wizard.steps.map((one) => one.need)).toEqual([
+      'needed',
       'needed',
       'recommended',
       'optional',
       'optional',
       'optional',
     ])
-    expect(wizard).toMatchObject({ next: 'models', done: 0, of: 5, ready: false })
+    // A node nobody could ask about is never ticked, never offered as next, and holds nothing up.
+    expect(wizard).toMatchObject({ next: 'models', done: 0, of: 6, ready: false })
     expect(wizard.steps.map((one) => one.summary)).toEqual([
+      'Cannot tell whether a node is linked',
       'Not set up yet',
       'Not set up yet',
       'This machine only',
@@ -55,7 +58,7 @@ describe('the guided Setup', () => {
       'ChatGPT subscription',
       'OpenRouter key',
     ])
-    expect(wizard.steps[0]?.summary).toBe(
+    expect(wizard.steps[1]?.summary).toBe(
       'Claude subscription · ChatGPT subscription · OpenRouter key',
     )
   })
@@ -63,8 +66,35 @@ describe('the guided Setup', () => {
   it('locks Models where no node is known, and moves on to the next step that can be done', () => {
     const wizard = wizardOf({ ...FRESH, models: null })
     expect(wizard.models.node).toBe(false)
-    expect(wizard.steps[0]?.locked).toContain('no node')
+    expect(wizard.steps[1]?.locked).toContain('no node')
     expect(wizard.next).toBe('github')
+  })
+
+  it('needs a node linked before it is ready, and says one that stopped as failed, never as not done', () => {
+    const run = 'tade node link --local /srv/tade --home /srv/node'
+    const none = wizardOf({
+      ...FRESH,
+      models: ['anthropic'],
+      node: { linked: 0, why: 'the node on this machine is not linked to this server', run },
+    })
+    expect(none.steps[0]).toMatchObject({
+      id: 'node',
+      done: false,
+      failed: null,
+      locked: null,
+      summary: 'No node linked yet: nothing runs here',
+    })
+    expect(none).toMatchObject({ next: 'node', ready: false, node: { linked: 0, run } })
+
+    const offline =
+      'the node on this machine is linked but not connected to this server now, so there is no box to sign in from'
+    expect(wizardOf({ ...FRESH, node: { linked: 0, why: offline, run } }).steps[0]?.failed).toBe(
+      offline,
+    )
+
+    const two = wizardOf({ ...FRESH, models: ['anthropic'], node: { linked: 2, why: null, run } })
+    expect(two.steps[0]).toMatchObject({ done: true, summary: '2 nodes linked', failed: null })
+    expect(two).toMatchObject({ next: 'github', ready: true, done: 2 })
   })
 
   it('says where the server is reached, and the one command left after a tunnel is made', () => {
@@ -78,7 +108,7 @@ describe('the guided Setup', () => {
     expect(made.address.run).toBe(
       'sudo sh server-install.sh --origin https://tade.example.com --tunnel',
     )
-    expect(made.steps[2]?.summary).toBe('Tunnel for tade.example.com made · one command left')
+    expect(made.steps[3]?.summary).toBe('Tunnel for tade.example.com made · one command left')
     // Once the server is at the tunnel's name, nothing is left.
     expect(
       wizardOf({ ...FRESH, origin: 'https://tade.example.com', tunnel: 'tade.example.com' }).address
@@ -87,16 +117,16 @@ describe('the guided Setup', () => {
     // A quick tunnel's name is reachable but never kept.
     const quick = wizardOf({ ...FRESH, origin: 'https://red-fox-1.trycloudflare.com' })
     expect(quick.address).toMatchObject({ named: false, quick: true })
-    expect(quick.steps[2]?.done).toBe(false)
+    expect(quick.steps[3]?.done).toBe(false)
   })
 
   it('locks the apps that need a public name, but never Slack, which Socket Mode hears without one', () => {
     const here = wizardOf(FRESH).apps
     expect(here.map((one) => [one.id, one.locked])).toEqual([
       ['slack', null],
-      ['linear', 'Needs a name first (step 3)'],
-      ['github', 'Needs a name first (step 3)'],
-      ['sentry', 'Needs a name first (step 3)'],
+      ['linear', 'Needs a name first (step 4)'],
+      ['github', 'Needs a name first (step 4)'],
+      ['sentry', 'Needs a name first (step 4)'],
     ])
     expect(here.every((one) => one.url === null)).toBe(true)
     // A webhook secret kept where nothing can deliver to it is no webhook.
@@ -109,7 +139,7 @@ describe('the guided Setup', () => {
     const named = wizardOf({ ...FRESH, origin: NAMED }).apps
     expect(named.find((one) => one.id === 'slack')?.url).toBe(`${NAMED}/hooks/slack`)
     expect(named.find((one) => one.id === 'github')?.locked).toBe(
-      'Comes with the GitHub App (step 2)',
+      'Comes with the GitHub App (step 3)',
     )
     expect(named.find((one) => one.id === 'linear')?.links.make).toContain('linear.app')
     // The install link comes once the client ID is held.
@@ -133,12 +163,12 @@ describe('the guided Setup', () => {
     ).toBe(true)
     expect(slack({ slack: { bot: true, app: true } })).toBe(true)
     const wizard = wizardOf({ ...FRESH, origin: NAMED, hooks: { ...FRESH.hooks, sentry: true } })
-    expect(wizard.steps[3]).toMatchObject({ done: true, summary: 'Sentry' })
+    expect(wizard.steps[4]).toMatchObject({ done: true, summary: 'Sentry' })
   })
 
   it('says which extras are on', () => {
     const wizard = wizardOf({ ...FRESH, sentry: { dsn: true, token: false }, jev: true })
-    expect(wizard.steps[4]).toMatchObject({ done: true, summary: 'Error reports, Second opinions' })
+    expect(wizard.steps[5]).toMatchObject({ done: true, summary: 'Error reports, Second opinions' })
   })
 })
 

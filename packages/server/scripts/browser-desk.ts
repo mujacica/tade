@@ -24,17 +24,18 @@ import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 // under its row, and a project's queue in order; something said and read back
 // over `tade/1`; a device's code approved at `/link`, one act pressed at
 // `/prove`, that device revoked under Devices; and the guided Setup walked
-// (`setup-view.js`) — Models (a key refused and explained, then kept, then a
+// (`setup-view.js`) — Node (the line that links one, and a look saying why none is), Models (a key refused and explained, then kept, then a
 // subscription signed in to in a box after a refusal), GitHub (an App made
-// through GitHub's two return pages, each landing back on step 2, and a return
+// through GitHub's two return pages, each landing back on step 3, and a return
 // that comes twice answered as made with GitHub asked once), Address (the
 // tunnel form and Cloudflare's refusal), Apps (Slack over Socket Mode, the
-// apps that need a name locked), Extras, the restart bar, the checklist, and
-// For you's "Finish setup" opening the next step; then Settings
-// (`settings-view.js`) — read off config.yaml with nothing writable while the
-// server's own Tade is not running, found by a word, no key's value on the
-// page — and, once a Tade holds it, `boxes.allow` changed with the passkey and
-// read back. Every write is checked to have pressed the passkey exactly once.
+// apps that need a name locked), Extras, the restart bar, the checklist with
+// the node first, and For you saying a node holds Setup up and its "Finish
+// setup" opening the next step; then Settings (`settings-view.js`) — read off
+// config.yaml with nothing writable while the server's own Tade is not
+// running, found by a word, no key's value on the page — and, once a Tade
+// holds it, `boxes.allow` changed with the passkey and read back. Every write
+// is checked to have pressed the passkey exactly once.
 //
 // GitHub and the model provider are stand-ins answering as their documented
 // shapes do — a local server that sends the browser back as the manifest flow
@@ -53,7 +54,7 @@ import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 //   TADE_BROWSER=/path/to/chrome node packages/server/scripts/browser-desk.ts
 //
 // With `TADE_SHOTS=<folder>` it also puts pictures of every Setup screen, For
-// you, a project, Tasks, Devices and Settings there, at a desk's size and a phone's, to
+// you, a project, History, Tasks, Devices and Settings there, at a desk's size and a phone's, to
 // be looked at.
 
 const PLAYWRIGHT = process.env.TADE_PLAYWRIGHT ?? 'playwright'
@@ -550,6 +551,56 @@ async function main(): Promise<void> {
       return 'pay’s screen: its queue in order with the next marked and why the rest waits, what is set aside, Close asked twice and answered in the server’s words, Back to For you'
     })
 
+    await step('history', async () => {
+      // Two finished tasks, as the journal says them: newest first, each with how it finished.
+      await server.journal.append({
+        type: 'task_done',
+        task: 'pay/fix-refunds',
+        detail: { by: 'agent', summary: 'Refunds round to the cent.' },
+      })
+      await server.journal.append({
+        type: 'task_done',
+        task: 'web/login-page',
+        detail: { by: 'rule', rule: 'merged', summary: '' },
+      })
+      await page.click('nav >> text=History')
+      await page.waitForSelector('h2:has-text("History")', { timeout: WAIT })
+      await page.waitForSelector(
+        '[data-task="pay/fix-refunds"]:has-text("its agent said so"):has-text("Refunds round to the cent.")',
+        { timeout: WAIT },
+      )
+      await page.waitForSelector(
+        '[data-task="web/login-page"]:has-text("its rule was met (merged)")',
+        {
+          timeout: WAIT,
+        },
+      )
+      await page.fill('input.find', 'login')
+      await page.waitForSelector('[data-task="pay/fix-refunds"]', {
+        state: 'detached',
+        timeout: WAIT,
+      })
+      if (!page.url().includes('q=login')) throw new Error(`the address says ${page.url()}`)
+      // Typing goes on where it was: the box keeps its focus across the drawing.
+      if (
+        !(await page.evaluate<boolean>(
+          "document.activeElement?.classList.contains('find') === true",
+        ))
+      )
+        throw new Error('the find box lost its focus')
+      await page.fill('input.find', '')
+      await page.click('.filter summary')
+      await page.check('.pick:has-text("pay") input')
+      await page.waitForSelector('[data-task="web/login-page"]', {
+        state: 'detached',
+        timeout: WAIT,
+      })
+      await shows('1 more finished outside this filter')
+      if (SHOTS) await pictures(page, 'history')
+      await page.click('.filter >> text=Clear')
+      return 'finished work newest first with how and what, found by name in the address, filtered by project'
+    })
+
     await step('says', async () => {
       await page.click('button[data-view="talk"]')
       await shows('Your Tade')
@@ -694,16 +745,33 @@ async function main(): Promise<void> {
       await page.click('button[data-view="setup"]')
       await screen('welcome')
       const drawn = (await page.textContent('main')) ?? ''
-      for (const title of ['Models', 'GitHub', 'Address', 'Apps', 'Extras'])
+      for (const title of ['Node', 'Models', 'GitHub', 'Address', 'Apps', 'Extras'])
         if (!drawn.includes(title)) throw new Error(`${title} is not on the welcome`)
-      if (!drawn.includes('Only the first one is needed'))
-        throw new Error('the welcome does not say which step is needed')
+      if (!drawn.includes('Only the first two are needed'))
+        throw new Error('the welcome does not say which steps are needed')
       await page.click('button:has-text("Start")')
+      return 'the welcome lists six steps and which are needed'
+    })
+
+    await step('setup node', async () => {
+      // No node links in this run, so the step says how to link one, and a look says why not.
+      await page.waitForSelector('h2:has-text("Where will your agents run?")', { timeout: WAIT })
+      await page.waitForSelector('.rail .now:has-text("Node")', { timeout: WAIT })
+      if (!page.url().includes('s=node')) throw new Error(`the address says ${page.url()}`)
+      await page.waitForSelector(`.copy code:has-text("tade node link --local ${home}")`, {
+        timeout: WAIT,
+      })
+      await page.click('[data-screen="node"] >> button:has-text("Check again")')
+      await page.waitForSelector('.told.is-bad:has-text("No node is linked yet")', {
+        timeout: WAIT,
+      })
+      if (SHOTS) await pictures(page, 'setup-node')
+      await page.click('[data-screen="node"] >> button:has-text("Skip for now")')
       await page.waitForSelector('h2:has-text("How should your agents think?")', { timeout: WAIT })
       await page.waitForSelector('.rail .now:has-text("Models")', { timeout: WAIT })
       if (!page.url().includes('s=models')) throw new Error(`the address says ${page.url()}`)
       if (SHOTS) await pictures(page, 'setup-models')
-      return 'the welcome lists five steps and which is needed; Start opens Models, its place in the address'
+      return 'Start opens Node, with the line that links one and why none is; Skip opens Models, its place in the address'
     })
 
     await step('a key refused', async () => {
@@ -804,7 +872,7 @@ async function main(): Promise<void> {
       if (!written.includes('4242') || !written.includes('tade-next'))
         throw new Error('the App is not in config.yaml')
       if (SHOTS) await pictures(page, 'setup-github-made')
-      return 'GitHub sent the browser back to /setup/github/made, the App was kept, and step 2 says what is next'
+      return 'GitHub sent the browser back to /setup/github/made, the App was kept, and step 3 says what is next'
     })
 
     await step('github installed', async () => {
@@ -813,7 +881,7 @@ async function main(): Promise<void> {
         timeout: WAIT,
       })
       await page.waitForSelector('.rail .done:has-text("GitHub")', { timeout: WAIT })
-      return 'installing sent the browser to /setup/github/installed, back on step 2, done'
+      return 'installing sent the browser to /setup/github/installed, back on step 3, done'
     })
 
     await step('github again', async () => {
@@ -897,7 +965,19 @@ async function main(): Promise<void> {
     await step('done', async () => {
       await page.click('[data-screen="extras"] >> button:has-text("Finish")')
       await screen('done')
-      await page.waitForSelector('h2:has-text("Your server is ready")', { timeout: WAIT })
+      // A model kept and no node linked: the checklist says the node holds it up, and how to link one.
+      await page.waitForSelector(
+        '.setup-done p:has-text("Nothing runs here until a node is linked")',
+        {
+          timeout: WAIT,
+        },
+      )
+      await page.waitForSelector('[data-step="node"][data-state="todo"]:has-text("Needed")', {
+        timeout: WAIT,
+      })
+      await page.waitForSelector('[data-step="node"] .copy code:has-text("tade node link")', {
+        timeout: WAIT,
+      })
       await page.waitForSelector(
         '[data-step="models"]:has-text("Claude subscription · OpenRouter key")',
         { timeout: WAIT },
@@ -908,24 +988,28 @@ async function main(): Promise<void> {
       if (SHOTS) await pictures(page, 'setup-done')
       await page.click('[data-step="address"] >> button:has-text("Set up")')
       await screen('address')
-      // Setup's tab opens on the checklist once a model is kept.
+      // Setup's tab opens on the checklist once any step is done.
       await page.click('button:has-text("Exit setup")')
       await page.click('button[data-view="setup"]')
       await screen('done')
-      return 'the checklist says what each step holds with a Change or Set up on each, and Setup opens on it from now on'
+      return 'the checklist says what each step needs, holds and wants next, the node first, and Setup opens on it from now on'
     })
 
     await step('finish setup', async () => {
       await page.click('button[data-view="you"]')
-      await page.waitForSelector('[data-finish]:has-text("Finish setup · 4 of 5")', {
+      // No node linked, so not ready: For you says the node comes first, and opens the checklist.
+      await page.waitForSelector('[data-finish]:has-text("Set up your server")', {
         timeout: WAIT,
       })
-      await page.waitForSelector('[data-finish]:has-text("Give your server a name")', {
-        timeout: WAIT,
-      })
-      await page.click('[data-finish] >> button:has-text("Continue")')
-      await screen('address')
-      return 'For you says what is left of Setup and opens the next step'
+      await page.waitForSelector(
+        '[data-finish]:has-text("Nothing runs here until a node is linked")',
+        {
+          timeout: WAIT,
+        },
+      )
+      await page.click('[data-finish] >> button:has-text("Start setup")')
+      await screen('done')
+      return 'For you says a node is what holds Setup up, and opens the checklist'
     })
 
     // --- Settings: the server's own config, through its Tade's one write ---

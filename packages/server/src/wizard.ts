@@ -6,9 +6,10 @@ import type { ProjectEnvironment, SetupFacts } from './setup.ts'
 import { isQuickTunnel } from './tunnel.ts'
 
 // The guided Setup the desk walks a new owner through (the plan Amir approved
-// on 11 Dec 2026, `server-desk-rework.md` §3): five steps, in this order —
-// Models, GitHub, Address, Apps, Extras — one screen each, and only Models
-// needed. The owner's passkey is made before any of it, and the mode is a line
+// on 11 Dec 2026, `server-desk-rework.md` §3): six steps, in this order —
+// Node, Models, GitHub, Address, Apps, Extras — one screen each, and Node and
+// Models needed. **Node is first because nothing runs here until one is
+// linked** (`Nodes.nowhere`): a model kept with no node runs nothing. The owner's passkey is made before any of it, and the mode is a line
 // on the welcome screen, never a step.
 //
 // **The same folds as `setupSteps`, in a person's words**: each step is read
@@ -24,7 +25,7 @@ import { isQuickTunnel } from './tunnel.ts'
 //
 // Pure: no I/O, no clock (`test/wizard.test.ts`).
 
-export const WIZARD = ['models', 'github', 'address', 'apps', 'extras'] as const
+export const WIZARD = ['node', 'models', 'github', 'address', 'apps', 'extras'] as const
 export type WizardId = (typeof WIZARD)[number]
 
 export interface WizardStep {
@@ -38,6 +39,11 @@ export interface WizardStep {
   summary: string
   /** Why it cannot be done from the desk yet, or null where it can. */
   locked: string | null
+  /**
+   * Why something set up has stopped working, in the server's own words
+   * (the desk says them plainly, `explain`); null where nothing has.
+   */
+  failed: string | null
 }
 
 /** An app the Apps step connects, as its tile and its numbered steps need it. */
@@ -60,11 +66,20 @@ export interface Wizard {
   steps: WizardStep[]
   /** The first step left to do that can be done now; null once there is none. */
   next: WizardId | null
-  /** How many of the five are done. */
+  /** How many of the six are done. */
   done: number
   of: number
-  /** Whether the needed step is done: from then on Setup is a checklist, not a walk. */
+  /**
+   * Whether the needed steps are done: from then on Setup is a checklist, not
+   * a walk. A node nobody could ask about holds nothing up, and is never ticked.
+   */
   ready: boolean
+  node: {
+    /** How many nodes are linked now; null where nobody could ask. */
+    linked: number | null
+    /** The line that links this machine's node, run on the server; null where its home is unknown. */
+    run: string | null
+  }
   models: {
     /** Whether the server knows of a node on this machine to keep keys and sign-ins on. */
     node: boolean
@@ -136,7 +151,14 @@ const KEPT_TITLES: Record<string, string> = {
   openai: 'OpenAI key',
 }
 
-const NEEDS_NAME = 'Needs a name first (step 3)'
+const NEEDS_NAME = 'Needs a name first (step 4)'
+
+/**
+ * A node that was linked and is not working now: refused by the server, or
+ * linked and not connected (`localNode`'s words). Not linked at all is a step
+ * not done yet, never one that failed.
+ */
+const NODE_STOPPED = /refuses its sessions|linked but not connected/
 
 /** The five steps and what each screen needs, from what is there. Pure. */
 export function wizardOf(facts: SetupFacts): Wizard {
@@ -157,10 +179,31 @@ export function wizardOf(facts: SetupFacts): Wizard {
   const tunnel =
     facts.tunnel && facts.origin !== `https://${facts.tunnel}` ? (facts.tunnel ?? null) : null
 
+  const node = facts.node ?? null
+  const linked = node?.linked ?? null
+
   const apps = appsOf(facts, reachable)
   const extras = { dsn: facts.sentry.dsn, token: facts.sentry.token, jev: facts.jev }
 
   const steps: WizardStep[] = [
+    {
+      id: 'node',
+      title: 'Node',
+      blurb: 'where your agents run',
+      need: 'needed',
+      done: linked !== null && linked > 0,
+      summary:
+        linked === null
+          ? 'Cannot tell whether a node is linked'
+          : linked === 0
+            ? 'No node linked yet: nothing runs here'
+            : linked === 1
+              ? '1 node linked'
+              : `${linked} nodes linked`,
+      // Nothing on the desk can make it tell, so it is never offered as next.
+      locked: linked === null ? 'This server can’t tell whether a node is linked' : null,
+      failed: linked === 0 && node?.why && NODE_STOPPED.test(node.why) ? node.why : null,
+    },
     {
       id: 'models',
       title: 'Models',
@@ -172,6 +215,7 @@ export function wizardOf(facts: SetupFacts): Wizard {
         facts.models === null
           ? 'This server has no node to run agents on. Install one with the server install, then come back.'
           : null,
+      failed: null,
     },
     {
       id: 'github',
@@ -184,6 +228,7 @@ export function wizardOf(facts: SetupFacts): Wizard {
           ? 'Not set up yet'
           : `GitHub App ${facts.github.slug ?? facts.github.id}`,
       locked: null,
+      failed: null,
     },
     {
       id: 'address',
@@ -199,6 +244,7 @@ export function wizardOf(facts: SetupFacts): Wizard {
             ? `${host} · changes when the tunnel restarts`
             : 'This machine only',
       locked: null,
+      failed: null,
     },
     {
       id: 'apps',
@@ -213,6 +259,7 @@ export function wizardOf(facts: SetupFacts): Wizard {
             .join(', ')
         : 'None yet',
       locked: null,
+      failed: null,
     },
     {
       id: 'extras',
@@ -229,6 +276,7 @@ export function wizardOf(facts: SetupFacts): Wizard {
           .filter((one) => one !== null)
           .join(', ') || 'None yet',
       locked: null,
+      failed: null,
     },
   ]
   const done = steps.filter((one) => one.done).length
@@ -237,7 +285,8 @@ export function wizardOf(facts: SetupFacts): Wizard {
     next: steps.find((one) => !one.done && one.locked === null)?.id ?? null,
     done,
     of: steps.length,
-    ready: steps[0]?.done ?? false,
+    ready: (steps[1]?.done ?? false) && linked !== 0,
+    node: { linked, run: node?.run ?? null },
     models: { node: facts.models !== null, kept },
     github: facts.github,
     address: {
@@ -317,8 +366,8 @@ function appsOf(facts: SetupFacts, reachable: boolean): WizardApp[] {
         : facts.hooks.github
           ? null
           : facts.github === null
-            ? 'Comes with the GitHub App (step 2)'
-            : 'Make the GitHub App again (step 2): one made before the name has no webhook',
+            ? 'Comes with the GitHub App (step 3)'
+            : 'Make the GitHub App again (step 3): one made before the name has no webhook',
       url: at('github'),
       held: { 'hooks.github': reachable && facts.hooks.github },
       links: {},
