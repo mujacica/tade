@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { taskDir } from '@tade/core/home'
 import { makeDeviceKey } from '@tade/protocol/keys'
@@ -307,4 +307,54 @@ it('is an MCP server whose tools are the API’s routes, for a session, from no 
   expect(noTool.error.code).toBe(-32602)
   const noMethod = await json(await rpc({ jsonrpc: '2.0', id: 8, method: 'resources/list' }))
   expect(noMethod.error.code).toBe(-32601)
+})
+
+it('on a team, reads each person their own tasks alone, and lets nobody who may not start make work', async () => {
+  const { home, server, url, token } = await open()
+  await server.team.setMode('u_1', 'team')
+  const bea = await server.team.accept((await server.team.invite('u_1', { role: 'member' })).secret)
+  const cal = await server.team.accept((await server.team.invite('u_1', { role: 'viewer' })).secret)
+  const sessionOf = async (user: string) => {
+    const one = await server.linked!.enrol(user, {
+      key: makeDeviceKey().publicKey,
+      label: `${user}'s script`,
+      kind: 'local',
+    })
+    return server.linked!.sessionFor(one.id).token
+  }
+  const beaToken = await sessionOf(bea.id)
+  const calToken = await sessionOf(cal.id)
+  const tasks = `${url}/api/v1/tasks`
+  const read = (task: string, as: string) =>
+    fetch(`${tasks}/${task}`, { headers: { authorization: `Bearer ${as}` } })
+
+  // The owner's task (no `for`), and Bea's (`for: u_2`).
+  writeTask(home, 'pay/owners', 'the owner asked this')
+  writeTask(home, 'pay/beas', 'Bea asked this')
+  const beas = join(taskDir(home, 'pay/beas'), 'task.yaml')
+  writeFileSync(beas, `${readFileSync(beas, 'utf8')}for: ${bea.id}\n`)
+
+  // Each reads their own, and another's is answered as one that is not there — the same words.
+  expect((await read('pay/owners', token)).status).toBe(200)
+  expect((await read('pay/beas', beaToken)).status).toBe(200)
+  const notHers = await read('pay/owners', beaToken)
+  expect(notHers.status).toBe(404)
+  const notThere = await read('pay/nothing', beaToken)
+  expect(((await notHers.json()) as { why: string }).why.replace('owners', '')).toBe(
+    ((await notThere.json()) as { why: string }).why.replace('nothing', ''),
+  )
+  expect((await read('pay/beas', token)).status).toBe(404)
+  expect((await read('pay/beas', calToken)).status).toBe(404)
+
+  // A viewer starts nothing: refused before any Tade is asked.
+  const work = { project: 'pay', prompt: 'make the refund webhook test stop flaking' }
+  const fromViewer = await post(tasks, calToken, work, { 'idempotency-key': 'v-0000000001' })
+  expect(fromViewer.status).toBe(403)
+  expect(((await fromViewer.json()) as { why: string }).why).toMatch(/may not start work/)
+
+  // Somebody taken off reads nothing and makes nothing, though their device's session still holds.
+  await server.team.disable('u_1', bea.id)
+  expect((await read('pay/beas', beaToken)).status).toBe(403)
+  const fromOff = await post(tasks, beaToken, work, { 'idempotency-key': 'v-0000000002' })
+  expect(fromOff.status).toBe(403)
 })
