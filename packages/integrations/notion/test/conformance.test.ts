@@ -1,4 +1,4 @@
-import { testDocumentSource } from '@tade/integrations-core/documents-conformance'
+import { testDocumentSource } from '@tade/integrations-core/conformance'
 import { FAKE_NOTION, FakeNotion } from '../src/fake.ts'
 import { NotionDocuments } from '../src/source.ts'
 

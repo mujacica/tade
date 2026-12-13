@@ -100,7 +100,7 @@ each where the manifest says, so the suite's Events API run proves the path as w
 ## Documents: a place that holds words, not a conversation
 
 Notion (§5.5) is no conversation, so it is not an `Integration`: it is a **`DocumentSource`**
-(`integrations/core/src/documents.ts`, its suite `testDocumentSource` in `documents-conformance.ts`) —
+(`integrations/core/src/documents.ts`, its suite `testDocumentSource` in `conformance-documents.ts`, re-exported from `conformance.ts` so it does not ship) —
 `list` everything shared with its edit time, `fetch` one as Markdown (null is gone), `save` only when a
 person asked. `packages/integrations/notion` is the first, with `fake.ts`, the fake Notion.
 
