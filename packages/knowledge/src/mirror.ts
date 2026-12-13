@@ -1,6 +1,6 @@
 import { mkdir, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { git, gitBytes, isRepoName } from './git.ts'
+import { credentialEnv, type GitCredential, git, gitBytes, isRepoName } from './git.ts'
 
 // A bare git mirror of a repository the server can read (design §5.2): the
 // code itself, always current, and the only copy the knowledge layer reads —
@@ -38,10 +38,13 @@ export class Mirror {
   /** `owner/name`. */
   readonly repo: string
   readonly dir: string
+  /** What its clone and fetch are given to reach a private repository; empty for none. */
+  private readonly env: Record<string, string>
 
-  private constructor(repo: string, dir: string) {
+  private constructor(repo: string, dir: string, env: Record<string, string> = {}) {
     this.repo = repo
     this.dir = dir
+    this.env = env
   }
 
   /** Where a repository's mirror lives under `root`: `<root>/<owner>/<name>.git`. */
@@ -53,20 +56,28 @@ export class Mirror {
   /**
    * The mirror of `repo` from `url`, made if it is not there, and its address
    * brought up to date if it is. A url that begins with `-` is refused: git
-   * would read it as an option.
+   * would read it as an option. `credential`, where there is one, is what
+   * its clone and fetch reach `url` with — the forge's, never whatever this
+   * machine's git would answer with.
    */
-  static async ensure(root: string, repo: string, url: string): Promise<Mirror> {
+  static async ensure(
+    root: string,
+    repo: string,
+    url: string,
+    credential: GitCredential | null = null,
+  ): Promise<Mirror> {
     if (url.startsWith('-') || url.trim() === '')
       throw new Error(`"${url}" is not a url git can clone`)
     const dir = Mirror.pathOf(root, repo)
+    const env = credential ? credentialEnv(url, credential) : {}
     if (!(await exists(join(dir, 'HEAD')))) {
       await mkdir(dirname(dir), { recursive: true })
-      await git(['clone', '--mirror', '--quiet', '--', url, dir])
+      await git(['clone', '--mirror', '--quiet', '--', url, dir], { env })
     } else {
       const current = (await git(['config', '--get', 'remote.origin.url'], { cwd: dir })).trim()
       if (current !== url) await git(['remote', 'set-url', 'origin', url], { cwd: dir })
     }
-    return new Mirror(repo, dir)
+    return new Mirror(repo, dir, env)
   }
 
   /** An existing mirror, without touching the network. */
@@ -77,7 +88,7 @@ export class Mirror {
   /** Fetches, pruning what the remote dropped. Answers the default branch's commit before and after. */
   async fetch(): Promise<{ before: string | null; after: string }> {
     const before = await this.head()
-    await git(['fetch', '--prune', '--quiet', 'origin'], { cwd: this.dir })
+    await git(['fetch', '--prune', '--quiet', 'origin'], { cwd: this.dir, env: this.env })
     return { before, after: (await this.head()) ?? '' }
   }
 

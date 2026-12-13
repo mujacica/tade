@@ -36,6 +36,31 @@ export const KNOWLEDGE_GIT_ENV: Record<string, string> = {
   LC_ALL: 'C',
 }
 
+/** What git is handed to reach one repository over https: a user and a secret, for one call. */
+export interface GitCredential {
+  /** The user the secret goes with in Basic auth: `x-access-token` for a GitHub App. */
+  user: string
+  secret: string
+}
+
+/**
+ * The environment one fetch or push to `url` is given: the credential as git's
+ * own header for that address and nowhere else, and no helper that could
+ * answer instead — in the environment, never on the command line, which
+ * anybody on the machine can read, and never in a repository's config.
+ */
+export function credentialEnv(url: string, credential: GitCredential): Record<string, string> {
+  const basic = Buffer.from(`${credential.user}:${credential.secret}`, 'utf8').toString('base64')
+  return {
+    GIT_CONFIG_COUNT: '2',
+    // An empty helper clears every helper configured before it: nothing else answers.
+    GIT_CONFIG_KEY_0: 'credential.helper',
+    GIT_CONFIG_VALUE_0: '',
+    GIT_CONFIG_KEY_1: `http.${url}.extraHeader`,
+    GIT_CONFIG_VALUE_1: `Authorization: Basic ${basic}`,
+  }
+}
+
 /** The identity the server commits as: `Tade`, never the person (`recordAuthored`). */
 export const BOT_NAME = 'Tade'
 export const BOT_EMAIL = 'tade@tade.invalid'

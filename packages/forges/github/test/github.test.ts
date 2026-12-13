@@ -41,8 +41,9 @@ const make = (options: ReplayOptions & { accounts?: Record<string, string> } = {
   return { forge, replay }
 }
 
-testForge('github', () => make().forge, {
+testForge('github', () => make({ privateRepos: ['acme/api'] }).forge, {
   ref: { repo: 'acme/api', number: 412, host: 'github.com' },
+  visibility: { private: 'acme/api', public: 'acme/site' },
   unknown: { repo: 'acme/api', number: 9999, host: 'github.com' },
   remotes: {
     serves: 'git@github.com:acme/api.git',

@@ -35,7 +35,7 @@ export {
   type SymbolKind,
   type SymbolReader,
 } from './extract.ts'
-export { GitFailed, git, isRepoName, isSafePath } from './git.ts'
+export { credentialEnv, type GitCredential, GitFailed, git, isRepoName, isSafePath } from './git.ts'
 export {
   cite,
   type Edge,
@@ -66,7 +66,7 @@ export {
   type Source,
   staleSources,
 } from './pages.ts'
-export { type Edit, KnowledgeRepo } from './repo.ts'
+export { type Edit, KnowledgeRepo, type RemoteCredentials } from './repo.ts'
 export {
   type Doc,
   type DocKind,

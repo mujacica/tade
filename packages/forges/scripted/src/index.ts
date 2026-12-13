@@ -1,6 +1,7 @@
 import type { CheckRun } from '@tade/checks-core'
 import {
   type Access,
+  type CommitMark,
   type FilePatch,
   type Forge,
   type ForgeCapabilities,
@@ -55,6 +56,8 @@ export type Wrote =
   | { kind: 'said'; ref: ReviewRef; body: string; thread?: string }
   | { kind: 'marked'; ref: ReviewRef; what: Record<string, unknown> }
   | { kind: 'merged'; ref: ReviewRef; how: string }
+  /** A mark on a commit (`Forge.markCommit`). */
+  | { kind: 'marked commit'; repo: string; commit: string; mark: CommitMark }
   /** One of Tade's own sentences on a ticket, as the app (`Forge.answer`). */
   | { kind: 'answered'; ref: TicketRef; by: string; body: string; mark: string }
   | {
@@ -112,6 +115,11 @@ export interface ScriptedForgeOptions {
    * not answering for them.
    */
   rights?: Readonly<Record<string, 'admin' | 'write' | 'read' | 'none' | 'cannot tell'>>
+  /**
+   * Which repositories are private and which public, by `owner/name`: one it
+   * does not name is one it cannot say about (`isPrivate` answers null).
+   */
+  visibility?: Readonly<Record<string, 'private' | 'public'>>
   /** Repositories this sign-in cannot see, for the `no access` answer. */
   unseen?: readonly string[]
   /**
@@ -230,6 +238,11 @@ export function makeScriptedForge(options: ScriptedForgeOptions = {}): ScriptedF
         ? { kind: 'signed in', account: me, can: options.can ?? 'write' }
         : { kind: 'no access', account: me, said: `${repo} is not shown to ${me}` }
     },
+    async isPrivate(repo) {
+      if (options.trouble) return null
+      const said = options.visibility?.[repo]
+      return said === undefined ? null : said === 'private'
+    },
     async reviews(query: ReviewQuery): Promise<Page<Review>> {
       complain()
       let items = table.filter((review) => wanted(review, query))
@@ -319,6 +332,10 @@ export function makeScriptedForge(options: ScriptedForgeOptions = {}): ScriptedF
       table.push(made)
       wrote.push({ kind: 'opened', request })
       return plain(made)
+    },
+    async markCommit(repo, commit, mark) {
+      writable()
+      wrote.push({ kind: 'marked commit', repo, commit, mark })
     },
     async say(ref, what) {
       writable()
@@ -532,6 +549,10 @@ export function makeScriptedForge(options: ScriptedForgeOptions = {}): ScriptedF
     },
 
     async appPush() {
+      throw new ForgeError('unsupported', 'the scripted forge makes no apps')
+    },
+
+    async appFetch() {
       throw new ForgeError('unsupported', 'the scripted forge makes no apps')
     },
 

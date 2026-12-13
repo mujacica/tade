@@ -43,6 +43,25 @@ function world() {
 }
 
 describe('keeping the knowledge layer', () => {
+  it("fetches from where the forge's credential reaches, asked only when a fetch is due", async () => {
+    const w = world()
+    let asked = 0
+    const source = {
+      ...w.L,
+      // The checkout's own remote, which this machine's git could not reach.
+      url: join(w.home, 'nowhere'),
+      reach: async () => {
+        asked++
+        return { url: w.ledger.root, credential: { user: 'x-access-token', secret: 'ghs_x' } }
+      },
+    }
+    const report = await w.keeping.keep(source, 0)
+    expect(report).toMatchObject({ sha: w.ledger.head(), fetched: true })
+    expect(asked).toBe(1)
+    expect((await w.keeping.keep(source, 1)).fetched).toBe(false)
+    expect(asked).toBe(1)
+  })
+
   it('mirrors and indexes a repository, and writes its page into knowledge.git and the index', async () => {
     const w = world()
     const report = await w.keeping.keep(w.L, 0)

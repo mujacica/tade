@@ -35,6 +35,11 @@ export interface ForgeConformanceOptions {
    * ordinary case rather than a failure.
    */
   commits: { withChecks: string; nothingRan: string }
+  /**
+   * A repository the fixture says is private and one it says is public, for
+   * `isPrivate`. Left out, only that it answers without throwing is asserted.
+   */
+  visibility?: { private: string; public: string }
   /** A forge with no credential, for the `auth` path. */
   signedOut?(): Forge | Promise<Forge>
   /** A forge that is being rate limited, for the `rate` path. */
@@ -207,6 +212,27 @@ export function testForge(
       expect(['signed in', 'no access', 'not signed in', 'cannot tell']).toContain(seen.kind)
       if (seen.kind === 'signed in') expect(seen.account).toBeTruthy()
       else expect(seen.said).toBeTruthy()
+    })
+
+    it('says whether a repository is private, and never guesses', async () => {
+      // Asked before somebody's private words are put in a repository: a
+      // forge that could not tell says null, never `false`, which would read
+      // as "public" and stop the sync, nor `true`, which would let it go on.
+      const forge = await make()
+      expect([true, false, null]).toContain(await forge.isPrivate(options.ref.repo))
+      if (!options.visibility) return
+      expect(await forge.isPrivate(options.visibility.private)).toBe(true)
+      expect(await forge.isPrivate(options.visibility.public)).toBe(false)
+    })
+
+    it('marks a commit where it may write', async () => {
+      const forge = await make()
+      if (!forge.capabilities.write) return
+      await forge.markCommit(options.ref.repo, options.commits.withChecks, {
+        name: 'tade/conformance',
+        ok: true,
+        description: 'fine',
+      })
     })
 
     it('says what somebody may do in a repository, and never throws saying it', async () => {
@@ -442,6 +468,7 @@ export function testForge(
       // Not signed in and signed in as somebody who cannot see it are opposite
       // facts: one is fixed here and the other is not fixable at all.
       expect((await forge.access(options.ref.repo)).kind).toBe('not signed in')
+      expect(await forge.isPrivate(options.ref.repo)).toBeNull()
     })
 
     it('refuses to write with an account that may only read', async () => {
@@ -453,6 +480,13 @@ export function testForge(
       await expect(forge.say(options.ref, { body: 'hello' })).rejects.toThrow()
       await expect(forge.mark(options.ref, { ready: true })).rejects.toThrow()
       await expect(forge.merge(options.ref, 'squash')).rejects.toThrow()
+      await expect(
+        forge.markCommit(options.ref.repo, options.commits.withChecks, {
+          name: 'tade/conformance',
+          ok: false,
+          description: 'no',
+        }),
+      ).rejects.toBeInstanceOf(ForgeError)
     })
 
     it('says who it is without throwing, whatever the answer', async () => {
@@ -726,6 +760,7 @@ export function testForge(
       await expect(forge.appInstallations()).rejects.toMatchObject({ trouble: 'unsupported' })
       await expect(forge.appAuthor()).rejects.toMatchObject({ trouble: 'unsupported' })
       await expect(forge.appPush('acme/api')).rejects.toMatchObject({ trouble: 'unsupported' })
+      await expect(forge.appFetch('acme/api')).rejects.toMatchObject({ trouble: 'unsupported' })
     })
 
     it('asks for more, and says why, only when the app is made to write', async () => {
@@ -795,6 +830,17 @@ export function testForge(
       if (!options.apps) return
       const app = await options.apps.asApp()
       expect(await app.appPush(options.apps.installed.repo)).toBeNull()
+    })
+
+    it('hands git what to fetch with wherever the app is installed, and nothing elsewhere', async () => {
+      // A read, so the app's wherever it may read — whoever is signed in, and
+      // whether or not it may write — as every other read about a repository.
+      if (!options.apps) return
+      const app = await options.apps.asApp()
+      const fetch = await app.appFetch(options.apps.installed.repo)
+      expect(fetch?.user).toBeTruthy()
+      expect(fetch?.secret).toBeTruthy()
+      expect(await app.appFetch('nobody/else')).toBeNull()
     })
 
     it('works as the app where nobody is signed in and its installation may write', async () => {

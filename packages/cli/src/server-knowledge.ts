@@ -11,6 +11,7 @@ import {
   type Database,
   isRepoName,
   openKnowledgeDb,
+  type RemoteCredentials,
   type SyncPorts,
   syncOnce,
 } from '@tade/knowledge'
@@ -35,6 +36,9 @@ import { makeJudge } from '@tade/workbench/judges'
 // runs on, so every draft goes through the egress proxy, which holds the key,
 // enforces the budget and writes the `usage` line the spend folds read.
 
+/** A forge, as `@tade/status` makes one. */
+type Forge = NonNullable<ReturnType<typeof forgeOnHost>>
+
 /** The harness whose route an answer's draft borrows: the Messages API, Anthropic's or OpenRouter's. */
 const DRAFTS_ON = 'claude'
 
@@ -57,27 +61,16 @@ const PLACES_MS = 10 * 60_000
 /** How often the sync with `sync_repo` runs at most (design §6.5: a poll every five minutes). */
 export const SYNC_EVERY_MS = 5 * 60_000
 
-/** One `gh` call, answered by its output; thrown, in its words, where it failed. */
-async function gh(args: readonly string[]): Promise<string> {
-  const ran = await exec('gh', args)
-  if (ran.code !== 0)
-    throw new Error(`gh ${args[0]} ${args[1] ?? ''}: ${ran.stderr.trim() || `exit ${ran.code}`}`)
-  return ran.stdout
-}
-
 /**
  * The forge's half of a sync with `repo`: whether it is private, the pull
- * request for the server's side of a conflict, and a draft's check as the
- * commit's status — asked of GitHub as the server's own `gh` is signed in.
+ * request for the server's side of a conflict, and a draft's check as a mark
+ * on its commit — asked of the forge, so as its GitHub App wherever it is
+ * installed, as every other read and write of the server's is.
  */
-function syncForgeOf(repo: string, github: ReturnType<typeof forgeOnHost>) {
+export function syncForgeOf(repo: string, github: Forge | null) {
   return {
-    isPrivate: async (): Promise<boolean | null> => {
-      const ran = await exec('gh', ['api', `repos/${repo}`, '--jq', '.private'])
-      if (ran.code !== 0) return null
-      const said = ran.stdout.trim()
-      return said === 'true' ? true : said === 'false' ? false : null
-    },
+    // No forge here serves github.com: nobody can say, so the sync waits.
+    isPrivate: async (): Promise<boolean | null> => (github ? github.isPrivate(repo) : null),
     openPullRequest: async (a: { branch: string; title: string; body: string }) => {
       if (!github)
         throw new Error('no forge here serves github.com, so the pull request could not be opened')
@@ -91,20 +84,28 @@ function syncForgeOf(repo: string, github: ReturnType<typeof forgeOnHost>) {
       })
     },
     postStatus: async (a: { commit: string; ok: boolean; description: string }) => {
-      await gh([
-        'api',
-        '-X',
-        'POST',
-        `repos/${repo}/statuses/${a.commit}`,
-        '-f',
-        `state=${a.ok ? 'success' : 'failure'}`,
-        '-f',
-        'context=tade/sync',
-        '-f',
-        `description=${a.description.slice(0, 140)}`,
-      ])
+      if (!github)
+        throw new Error('no forge here serves github.com, so the commit could not be marked')
+      await github.markCommit(repo, a.commit, {
+        name: 'tade/sync',
+        ok: a.ok,
+        description: a.description,
+      })
     },
   }
+}
+
+/**
+ * What a repository's git is handed by its forge's App, where one is connected
+ * for its host: null otherwise, and git reaches it as this machine would.
+ */
+export function remoteCredentials(
+  forge: Forge | null,
+  repo: string,
+  app: boolean,
+): RemoteCredentials {
+  if (!forge || !app || !forge.capabilities.apps) return {}
+  return { fetch: () => forge.appFetch(repo), push: () => forge.appPush(repo) }
 }
 
 export function serverKnowledge(opts: {
@@ -157,7 +158,14 @@ export function serverKnowledge(opts: {
     if (!keeping || now - syncedAt < SYNC_EVERY_MS) return { found: [] }
     syncedAt = now
     const pages = await keeping.pages()
-    await pages.setRemote(`https://github.com/${repo}.git`)
+    await pages.setRemote(
+      `https://github.com/${repo}.git`,
+      remoteCredentials(
+        github,
+        repo,
+        apps.some((one) => one.host === 'github.com'),
+      ),
+    )
     const forge = syncForgeOf(repo, github)
     const ports: SyncPorts = {
       repo: pages,
@@ -240,8 +248,28 @@ export function serverKnowledge(opts: {
             const place = await forgeAt(expandHome(project.root), { exec, env, apps })
             if ('problem' in place) return { found: [], said: place.problem }
             if (look.pushed) keeping.pushed(place.repo)
+            const fetchAs = remoteCredentials(
+              place.forge,
+              place.repo,
+              apps.some((one) => one.host === place.host),
+            ).fetch
             const kept = await keeping.keep(
-              { project: project.name, repo: place.repo, url: place.remote },
+              {
+                project: project.name,
+                repo: place.repo,
+                url: place.remote,
+                // As the App over https wherever it is installed, whatever the remote's own address.
+                ...(fetchAs
+                  ? {
+                      reach: async () => {
+                        const credential = await fetchAs()
+                        return credential
+                          ? { url: `https://${place.host}/${place.repo}.git`, credential }
+                          : null
+                      },
+                    }
+                  : {}),
+              },
               look.now,
             )
             const target =

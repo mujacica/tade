@@ -106,17 +106,24 @@ const tickets: ScriptedTicket[] = [
   },
 ]
 
-testForge('scripted', () => makeScriptedForge({ reviews, commits, logs, tickets, patches }), {
-  ref: { repo: 'acme/api', number: 412, host: 'scripted.test' },
-  unknown: { repo: 'acme/api', number: 9999, host: 'scripted.test' },
-  remotes: { serves: 'git@scripted.test:acme/api.git', not: 'git@github.com:acme/api.git' },
-  branches: { withReview: 'shop/refunds-retry', without: 'nothing-here' },
-  commits: { withChecks: 'a1b2c3d', nothingRan: '0000000' },
-  signedOut: () => makeScriptedForge({ reviews, me: null, trouble: 'auth' }),
-  limited: () => makeScriptedForge({ reviews, trouble: 'rate' }),
-  readOnly: () => makeScriptedForge({ reviews, can: 'read', patches }),
-  tickets: { repo: 'acme/api', label: 'tade', unknown: 9999 },
-})
+const visibility = { 'acme/api': 'private', 'acme/site': 'public' } as const
+
+testForge(
+  'scripted',
+  () => makeScriptedForge({ reviews, commits, logs, tickets, patches, visibility }),
+  {
+    ref: { repo: 'acme/api', number: 412, host: 'scripted.test' },
+    visibility: { private: 'acme/api', public: 'acme/site' },
+    unknown: { repo: 'acme/api', number: 9999, host: 'scripted.test' },
+    remotes: { serves: 'git@scripted.test:acme/api.git', not: 'git@github.com:acme/api.git' },
+    branches: { withReview: 'shop/refunds-retry', without: 'nothing-here' },
+    commits: { withChecks: 'a1b2c3d', nothingRan: '0000000' },
+    signedOut: () => makeScriptedForge({ reviews, me: null, trouble: 'auth' }),
+    limited: () => makeScriptedForge({ reviews, trouble: 'rate' }),
+    readOnly: () => makeScriptedForge({ reviews, can: 'read', patches }),
+    tickets: { repo: 'acme/api', label: 'tade', unknown: 9999 },
+  },
+)
 
 testForge(
   'scripted with no tickets, no patch and no notes',

@@ -404,6 +404,15 @@ export class ForgeError extends Error {
   }
 }
 
+/** What `markCommit` says on a commit. */
+export interface CommitMark {
+  /** Which of Tade's marks this is — `tade/sync` — so the next one replaces it. */
+  name: string
+  ok: boolean
+  /** One line a person reads beside it; a forge may cut it short. */
+  description: string
+}
+
 /** What a review is opened with. */
 export interface OpenRequest {
   repo: string
@@ -460,6 +469,14 @@ export interface Forge {
    * could not be asked is `cannot tell`, in words.
    */
   rights(repo: string, account: string): Promise<Rights>
+  /**
+   * Whether `repo` is private: true, false, or null where it could not be
+   * asked or would not say — never a guess, because a caller about to put
+   * somebody's private words in a repository reads "cannot tell" as "wait".
+   * Asked as the app where it is installed there, as every read is. Never
+   * throws for anything the forge said or could not be asked.
+   */
+  isPrivate(repo: string): Promise<boolean | null>
   reviews(query: ReviewQuery): Promise<Page<Review>>
   review(ref: ReviewRef): Promise<ReviewDetail>
   /** The review a branch has, if any: the one narrow question `packages/status` asks. */
@@ -500,6 +517,13 @@ export interface Forge {
   checkLogOn(repo: string, commit: string, check: string, lines: number): Promise<string>
   /** Needs `capabilities.write`. */
   open(request: OpenRequest): Promise<Review>
+  /**
+   * Say on `commit` whether what Tade checked about it passed: one mark under
+   * `mark.name`, replacing that name's last one, beside whatever CI says. Needs
+   * `capabilities.write`; a write like any other — the person's where somebody
+   * is signed in, the app's only where nobody is and it may make it.
+   */
+  markCommit(repo: string, commit: string, mark: CommitMark): Promise<void>
   /**
    * Say something: on the review, or as a reply inside one thread.
    *
@@ -627,6 +651,13 @@ export interface Forge {
    * `capabilities.apps` and `ForgeOptions.app`.
    */
   appPush(repo: string): Promise<AppPush | null>
+  /**
+   * What git is handed to fetch `repo` as the app — wherever it is installed
+   * there, whoever else is signed in, as every read is — or null where it is
+   * not, which is an answer: git then reaches it as this machine would. Needs
+   * `capabilities.apps` and `ForgeOptions.app`.
+   */
+  appFetch(repo: string): Promise<AppPush | null>
   /** What is left of the budget, as the last answer reported it; null when it does not say. */
   limits(): { remaining: number; of: number; resetsAt: number } | null
 }

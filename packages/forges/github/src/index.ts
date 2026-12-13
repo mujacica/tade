@@ -630,6 +630,18 @@ export function makeGithubForge(options: ForgeOptions): Forge {
       }
     },
 
+    async isPrivate(repo) {
+      try {
+        const answer = await request(rest(`/repos/${repo}`), { about: repo })
+        const said = (answer.body as { private?: unknown } | null)?.private
+        return typeof said === 'boolean' ? said : null
+      } catch (err) {
+        // Unseen, signed out, limited or down: none of them says which it is.
+        if (err instanceof ForgeError) return null
+        throw err
+      }
+    },
+
     async reviews(query: ReviewQuery): Promise<Page<Review>> {
       const who = await login()
       const bot = await alone()
@@ -760,6 +772,21 @@ export function makeGithubForge(options: ForgeOptions): Forge {
         return log.text.split('\n').slice(-lines).join('\n')
       }
       throw new ForgeError('missing', `${check} has no log on ${repo}@${commit.slice(0, 7)}`)
+    },
+
+    async markCommit(repo, commit, mark) {
+      // A commit status, GitHub's mark beside a commit's checks: posting one
+      // under the same context replaces the last, which is what `name` is.
+      await request(rest(`/repos/${repo}/statuses/${commit}`), {
+        method: 'POST',
+        about: repo,
+        write: 'statuses',
+        body: {
+          state: mark.ok ? 'success' : 'failure',
+          context: mark.name,
+          description: mark.description.slice(0, 140),
+        },
+      })
     },
 
     async open(request_: OpenRequest) {
@@ -1135,6 +1162,13 @@ export function makeGithubForge(options: ForgeOptions): Forge {
       const found = await installed(repo)
       if (!found?.writes.includes('contents')) return null
       return { user: 'x-access-token', secret: found.token }
+    },
+
+    async appFetch(repo) {
+      if (app === null) throw new ForgeError('auth', `no GitHub App is connected for ${host}`)
+      // A read, so the App's wherever it is installed, as every read is.
+      const found = await installed(repo)
+      return found ? { user: 'x-access-token', secret: found.token } : null
     },
 
     limits() {
