@@ -1,0 +1,403 @@
+import {
+  type Answered,
+  answer,
+  answerId,
+  type Drafter,
+  type DraftTier,
+  decide,
+  evalReport,
+  evalRunsFile,
+  evalsFile,
+  findAnswer,
+  gather,
+  keepAnswer,
+  PROPOSABLE,
+  type Proposable,
+  proposalsFile,
+  proposalsIn,
+  propose,
+  readEvalRuns,
+  readEvalSet,
+  recordOf,
+  replyOf,
+  reportText,
+  runEvals,
+} from '@tade/answers'
+import type { Note } from '@tade/core/memory'
+import type { TadeExtension, ToolContext } from '@tade/extensions-core'
+import type { Judge } from '@tade/judges-core'
+import { type Database, indexNotes } from '@tade/knowledge'
+
+// Knowledge and answers on a Tade Server (design §5): `knowledge_ask` answers
+// a question from what the knowledge layer holds — cheap draft, Jev's
+// grounding check, dear re-draft on doubt, research beyond that — with every
+// claim cited at a commit; *Correct this* makes the person's words a note;
+// agents propose notes and a person keeps them; and a project's eval set of
+// questions is run and scored against the run before.
+//
+// **A server's alone**, like intake: only the server's own Tade loads it
+// (`loadExtensions({ also })`, `cli/src/server-tade.ts`), handed the parts it
+// needs by the server — its knowledge index, its notes and a way to a model
+// lent by its node — so nothing here holds a key or opens a socket.
+//
+// **The words written down are a person's.** A correction is their words,
+// verbatim; a kept proposal is in their name, as the agent proposed it, and
+// only when they say keep. The orchestrator is told to call these only on
+// their say-so, as it is for `tade_remember`; an agent may only propose.
+
+/** The parts the server hands it. */
+export interface KnowledgeParts {
+  /** The knowledge index (`knowledge.db`), opened once. */
+  db(): Database
+  /** A way to a model for drafts, on the models chosen for each tier, or why there is none. */
+  drafter(models: Partial<Record<DraftTier, string>>): Promise<Drafter | string>
+  /** Jev, or null where it has no key (the cascade then always takes the dearer step, and says so). */
+  judge(): Judge | null
+  /** The user an orchestrator's call is on behalf of: in personal mode, the owner. */
+  user(): string
+  notes: {
+    /** A user's own notes, live and retired. */
+    personal(user: string): { all(): Note[] }
+    /** The project, organisation and task notes. */
+    shared(): { all(): Note[] }
+    remember(opts: {
+      by: string
+      kind: 'personal' | 'project' | 'organisation' | 'task'
+      text: string
+      scope?: string
+      summary?: string
+      now?: number
+    }): unknown
+  }
+  /** Where a user's answers are kept (`users/<id>/answers.jsonl`). */
+  answersFile(user: string): string
+  /** A project's own folder in the server's home, where its eval set is. */
+  projectDir(project: string): string
+}
+
+const str = (description: string) => ({ type: 'string', description })
+const list = (description: string) => ({ type: 'array', items: { type: 'string' }, description })
+
+function words(input: Record<string, unknown>, key: string): string {
+  const value = input[key]
+  if (typeof value !== 'string' || value.trim() === '') throw new Error(`say ${key}`)
+  return value
+}
+
+function repos(input: Record<string, unknown>): string[] {
+  const value = input.repos
+  if (value === undefined) return []
+  if (
+    !Array.isArray(value) ||
+    value.some(
+      (one) => typeof one !== 'string' || !/^[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*$/.test(one),
+    )
+  )
+    throw new Error('repos are owner/name, like ["acme/payments", "acme/ledger"]')
+  return value as string[]
+}
+
+/** Brings the index's notes in line with the notes as they are now: the shared ones and the asker's own. */
+function refreshNotes(parts: KnowledgeParts, user: string, now: number): void {
+  const db = parts.db()
+  indexNotes(db, parts.notes.shared().all(), now)
+  indexNotes(db, parts.notes.personal(user).all(), now, user)
+}
+
+/** One question through the whole flow. */
+async function ask(
+  parts: KnowledgeParts,
+  question: string,
+  scope: readonly string[],
+  user: string,
+  ctx: Pick<ToolContext, 'signal' | 'now' | 'progress' | 'settings'>,
+): Promise<Answered> {
+  refreshNotes(parts, user, ctx.now())
+  const gathered = gather(parts.db(), { question, scope, as: user })
+  ctx.progress(`read ${gathered.excerpts.length} excerpts; drafting`)
+  const models: Partial<Record<DraftTier, string>> = {}
+  for (const [tier, key] of [
+    ['cheap', 'cheap_model'],
+    ['dear', 'dear_model'],
+  ] as const) {
+    const said = ctx.settings[key]
+    if (typeof said === 'string' && said.trim() !== '') models[tier] = said.trim()
+  }
+  return answer({
+    gathered,
+    drafter: await parts.drafter(models),
+    judge: parts.judge(),
+    signal: ctx.signal,
+  })
+}
+
+export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
+  return {
+    name: 'knowledge',
+    title: 'Knowledge',
+    description:
+      'Answers questions about your repositories from what the server knows, with every claim cited at a commit.',
+    settings: [
+      {
+        key: 'cheap_model',
+        kind: 'string',
+        means: 'The model that drafts an answer first (Haiku 5.5 unless said).',
+        reach: {
+          reach: 'never',
+          because: 'which model your questions are sent to is yours to choose',
+        },
+      },
+      {
+        key: 'dear_model',
+        kind: 'string',
+        means:
+          'The model that drafts again when Jev doubts the first draft (Sonnet 5.5 unless said).',
+        reach: {
+          reach: 'never',
+          because: 'which model your questions are sent to is yours to choose',
+        },
+      },
+    ],
+    workflow: [
+      'Ask how two repositories talk to each other: cited, in seconds, for cents.',
+      'Doubtful answers are re-drafted by a stronger model, then sent to research.',
+      'Say "Correct this" under an answer: your words become a note.',
+      'Agents propose notes when they finish; you keep the ones worth keeping.',
+      "Run a project's eval questions to see whether answers got better or worse.",
+    ],
+    orchestrator: () =>
+      [
+        'A question about how the code works — what calls what, how two repositories integrate, where something is handled — is an *answer*: call knowledge_ask first, naming the repositories (owner/name) it is about, and post its answer as it comes, citations and all, where the question was asked.',
+        'When knowledge_ask says it was not answered and wants research, or the person says "go deeper", make a research task (tade_task_create with kind research and a produces document): a read-only agent that reads the repositories and writes what it finds. Research may spend up to $1.50; an answer $0.10 — past that, ask first.',
+        'When the person corrects an answer ("Correct this", "that is wrong, it uses the queue"), call knowledge_correct with the answer\'s id and their words exactly as they said them: personal unless they say it is for the project.',
+        'Agents propose notes; knowledge_proposals lists what waits. Keep or drop one with knowledge_keep_note only when the person says so.',
+      ].join('\n'),
+    agents: () =>
+      'Ask knowledge_ask before reading widely: it answers from the indexed repositories, pages and notes, cited at a commit. You never write notes: when you finish and have learned something every future agent here should be told — a variable the tests need, a service the code talks to — propose it with knowledge_propose_note, and a person decides.',
+    tools: [
+      {
+        name: 'knowledge_ask',
+        description:
+          'Answer a question about the code from what the server knows: the graph of edges between repositories at their current commits, the pages, documents and notes — drafted by a cheap model, checked by Jev, re-drafted by a stronger one on doubt. Every claim cites where it was read (owner/repo@commit:path#line). Name the repositories it is about. Returns the answer to post as it is, with its id, its confidence and what it cost; or says it wants research, or that going further would spend past what an answer may without asking.',
+        parameters: {
+          type: 'object',
+          properties: {
+            question: str('the question, as it was asked'),
+            repos: list(
+              'the repositories it is about, owner/name, like ["acme/payments", "acme/ledger"]',
+            ),
+            project: str('the project it was asked about, where there is one'),
+          },
+          required: ['question'],
+          additionalProperties: false,
+        },
+        for: ['orchestrator', 'agent'],
+        deadlineMs: 120_000,
+        async run(input, ctx) {
+          const question = words(input, 'question')
+          const scope = repos(input)
+          const user = parts.user()
+          const answered = await ask(parts, question, scope, user, ctx)
+          const id = answerId()
+          const project = typeof input.project === 'string' ? input.project : undefined
+          await keepAnswer(
+            parts.answersFile(user),
+            recordOf(answered, id, ctx.now(), scope, project),
+          )
+          return {
+            text: replyOf(answered, id),
+            said:
+              answered.kind === 'answered'
+                ? `Answered, ${answered.confidence === 'unchecked' ? 'not checked' : `with ${answered.confidence} confidence`}.`
+                : answered.kind === 'research'
+                  ? 'That wants research.'
+                  : 'Going further would cost more than an answer may without asking.',
+            data: { id, kind: answered.kind, usd: answered.usd, whole: answered.whole },
+          }
+        },
+      },
+      {
+        name: 'knowledge_correct',
+        description:
+          "Correct an answer: the person's words, exactly as they said them, become a note — personal unless they say it is for the project — so the next answer and every page rebuilt after it is given their correction, and a note beats a page. Only on their words; never on an agent's or a page's.",
+        parameters: {
+          type: 'object',
+          properties: {
+            answer: str("the answer's id, as knowledge_ask gave it (a_…)"),
+            words: str('what they said is right, word for word'),
+            for: {
+              type: 'string',
+              enum: ['personal', 'project'],
+              description: "personal (the default) or the project's",
+            },
+            project: str('the project, for a project note'),
+          },
+          required: ['answer', 'words'],
+          additionalProperties: false,
+        },
+        for: ['orchestrator'],
+        async run(input, ctx) {
+          const user = parts.user()
+          const id = words(input, 'answer')
+          const found = await findAnswer(parts.answersFile(user), id)
+          if (!found) throw new Error(`there is no answer ${id} of yours to correct`)
+          const text = words(input, 'words')
+          const kind = input.for === 'project' ? 'project' : 'personal'
+          const project = typeof input.project === 'string' ? input.project : found.project
+          if (kind === 'project' && !project)
+            throw new Error('say which project the correction is for')
+          parts.notes.remember({
+            by: user,
+            kind,
+            text,
+            ...(kind === 'project'
+              ? { scope: project as string }
+              : project
+                ? { scope: project }
+                : {}),
+            summary: `Corrects an answer: ${found.question.slice(0, 80)}`,
+            now: ctx.now(),
+          })
+          refreshNotes(parts, user, ctx.now())
+          return {
+            text: `Noted${kind === 'project' ? ` for ${project}` : ''}, in their words: the next answer is given it, and where it and a page disagree the note is taken.`,
+          }
+        },
+      },
+      {
+        name: 'knowledge_propose_note',
+        description:
+          'Propose a note for every future agent here — something you learned that the code does not say: a variable the tests need, how two services talk. You never write notes: a person keeps it or not. A project note is about the project, a task note about one task, an organisation note about everything.',
+        parameters: {
+          type: 'object',
+          properties: {
+            text: str('the note, a sentence or two, exactly as it should be told'),
+            kind: {
+              type: 'string',
+              enum: [...PROPOSABLE],
+              description: 'project (the usual), task or organisation',
+            },
+            scope: str('the project, or the task (project/name); none for an organisation note'),
+            why: str('why it is worth telling every future agent, in a sentence'),
+          },
+          required: ['text', 'kind'],
+          additionalProperties: false,
+        },
+        for: ['agent'],
+        async run(input, ctx) {
+          if (ctx.caller.kind !== 'agent')
+            throw new Error('a note is proposed by an agent, at the end of its task')
+          const kind = input.kind as Proposable
+          const scope =
+            typeof input.scope === 'string' && input.scope !== ''
+              ? input.scope
+              : kind === 'project'
+                ? ctx.caller.project
+                : kind === 'task'
+                  ? ctx.caller.task
+                  : undefined
+          const made = await propose(
+            proposalsFile(ctx.home),
+            {
+              task: ctx.caller.task,
+              kind,
+              text: words(input, 'text'),
+              ...(scope ? { scope } : {}),
+              ...(typeof input.why === 'string' ? { why: input.why } : {}),
+            },
+            ctx.now(),
+          )
+          return { text: `Proposed as ${made.id}: a person keeps it or drops it.` }
+        },
+      },
+      {
+        name: 'knowledge_proposals',
+        description:
+          'The notes agents proposed that nobody has kept or dropped yet, each with its id, who proposed it and why.',
+        parameters: { type: 'object', properties: {}, additionalProperties: false },
+        for: ['orchestrator'],
+        async run(_input, ctx) {
+          const { waiting } = await proposalsIn(proposalsFile(ctx.home))
+          if (waiting.length === 0) return { text: 'No proposed note is waiting.' }
+          return {
+            text: waiting
+              .map(
+                (p) =>
+                  `- ${p.id} (${p.kind}${p.scope ? ` ${p.scope}` : ''}, from ${p.task}): ${p.text}${p.why ? `\n  why: ${p.why}` : ''}`,
+              )
+              .join('\n'),
+            data: waiting,
+          }
+        },
+      },
+      {
+        name: 'knowledge_keep_note',
+        description:
+          'Keep or drop a proposed note, only when the person says so. Kept, it becomes a note in their name, word for word as it was proposed; dropped, nobody is told it. Either way it is written down.',
+        parameters: {
+          type: 'object',
+          properties: {
+            id: str('the proposal, np_…, as knowledge_proposals lists it'),
+            keep: { type: 'boolean', description: 'true to keep it, false to drop it' },
+            said: str('their words that keep or drop it'),
+          },
+          required: ['id', 'keep', 'said'],
+          additionalProperties: false,
+        },
+        for: ['orchestrator'],
+        async run(input, ctx) {
+          const user = parts.user()
+          const keep = input.keep === true
+          const decided = await decide(
+            proposalsFile(ctx.home),
+            { id: words(input, 'id'), by: user, kept: keep, said: words(input, 'said') },
+            ctx.now(),
+          )
+          if (!keep) return { text: `Dropped ${decided.id}: nobody is told it.` }
+          parts.notes.remember({
+            by: user,
+            kind: decided.kind,
+            text: decided.text,
+            ...(decided.scope ? { scope: decided.scope } : {}),
+            now: ctx.now(),
+          })
+          refreshNotes(parts, user, ctx.now())
+          return { text: `Kept ${decided.id} as a ${decided.kind} note: ${decided.text}` }
+        },
+      },
+      {
+        name: 'knowledge_evals',
+        description:
+          "A project's eval set of questions (evals.yaml in its folder on the server): how the last run did against the run before it, or — with run — ask every question again now and score each with no model: answered, citing the paths it must, saying what it must. Running costs what the answers cost.",
+        parameters: {
+          type: 'object',
+          properties: {
+            project: str('the project whose questions they are'),
+            run: { type: 'boolean', description: 'ask them all again now' },
+          },
+          required: ['project'],
+          additionalProperties: false,
+        },
+        for: ['orchestrator'],
+        deadlineMs: 540_000,
+        async run(input, ctx) {
+          const project = words(input, 'project')
+          const dir = parts.projectDir(project)
+          if (input.run === true) {
+            const set = await readEvalSet(evalsFile(dir))
+            if (!set.ok) return { text: set.why }
+            if (set.questions.length === 0)
+              return { text: `${project} has no eval questions: write them in ${evalsFile(dir)}.` }
+            const user = parts.user()
+            await runEvals(set.questions, (q) => ask(parts, q.ask, q.scope, user, ctx), {
+              file: evalRunsFile(dir),
+              now: ctx.now,
+            })
+          }
+          const report = evalReport(await readEvalRuns(evalRunsFile(dir)))
+          return { text: reportText(project, report), data: report }
+        },
+      },
+    ],
+  }
+}

@@ -97,6 +97,17 @@ export class Lending {
     return lent
   }
 
+  /**
+   * The same way out, for a call of the server's own that is not the
+   * orchestrator's — an answer's draft (`@tade/extension-knowledge`) — and
+   * so not what the checklist says the orchestrator runs on.
+   */
+  async borrow(harness: string): Promise<Lent | string> {
+    return this.ask(harness).catch((cause: unknown) =>
+      cause instanceof Error ? cause.message : String(cause),
+    )
+  }
+
   private async ask(harness: string): Promise<Lent> {
     const node = await this.opts.node()
     if (typeof node !== 'function')
