@@ -786,9 +786,58 @@ export class Agents implements Subject {
    * back. A reopen that fails gives its slot back, since it is no longer here.
    */
   comingBack(): string[] {
-    const opening = [...this.opening]
+    const opening = [...this.opening, ...this.boxesToOpen()]
     if (this.lostSentFor) return opening
     return [...opening, ...this.lostToOpen(this.wire.opts.client.lanes())]
+  }
+
+  /**
+   * A server's boxed agents that were working when its Tade last closed, taken
+   * up again where they are: its box outlives it on its node, but which of its
+   * tasks a Tade holds in boxes — what `runs()` counts, what hears its agent
+   * end — is that Tade's own and starts empty. Nothing else takes one up: the
+   * queue starts only what never started (`Live.queued`), and until 13 Dec it
+   * was the queue doing this by mistake, "starting" every running box again
+   * on every restart. Once each, said as coming back (`openAgent`) rather than
+   * a start, and only once a node is linked to ask: until then each keeps its
+   * slot (`comingBack`), since it is working all the same. Asked on every
+   * look, so a node that links late is not missed.
+   */
+  reopenBoxes(): void {
+    const client = this.wire.opts.client
+    if (!client.boxes || client.agentsNowhere()) return
+    const opened = this.boxesToOpen().map((task) => {
+      this.reopened.add(task)
+      return this.openAgent(task, false)
+    })
+    if (opened.length === 0) return
+    void Promise.all(opened)
+      .then((pasts) => {
+        for (const line of cameBackPast(pasts)) notify(this.wire, line)
+        this.wire.draw()
+      })
+      .catch((err: unknown) => this.wire.note(err))
+  }
+
+  /**
+   * The boxed agents `reopenBoxes` takes up, as the journal says now: up in
+   * their box, held by no run here, unfinished, and not already come back to.
+   */
+  private boxesToOpen(): string[] {
+    const client = this.wire.opts.client
+    const live = this.wire.live
+    if (!client.boxes || !live) return []
+    const running = new Set(client.runs().map((run) => run.task as string))
+    const { finished } = live.queueFacts()
+    return [...live.boxesUp].filter(
+      (task) =>
+        !running.has(task) &&
+        !finished.has(task) &&
+        !this.reopened.has(task) &&
+        !this.opening.has(task) &&
+        !this.deps.closesWhenDone(task) &&
+        Boolean(live.worktreeOf(task)),
+    )
   }
 
   /**

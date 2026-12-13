@@ -1,4 +1,6 @@
 import {
+  AGENT_STARTS,
+  agentStarted,
   type Config,
   checkPlan,
   type EventFilter,
@@ -83,7 +85,7 @@ export async function makePlan(
     )
   }
   const journal = await deps
-    .events({ types: ['task_created', 'task_removed', 'run_started', 'effort_named'] })
+    .events({ types: ['task_created', 'task_removed', ...AGENT_STARTS, 'effort_named'] })
     .catch(() => [])
   // Every task Tade has, in every project. The ids are already qualified, so
   // widening this is the whole of what lets a task in one repository wait on a
@@ -109,7 +111,7 @@ export async function makePlan(
       tasks.add(event.task)
       used.push(event.task)
       if (typeof event.detail.produces === 'string') producing.add(event.task)
-    } else if (event.type === 'run_started') started.add(event.task)
+    } else if (agentStarted(event)) started.add(event.task)
     else if (event.type === 'task_removed') {
       tasks.delete(event.task)
       if (!started.has(event.task) && Date.parse(event.ts) >= since) unstarted.add(event.task)

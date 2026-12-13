@@ -57,6 +57,7 @@ import { Queue, type QueueTools } from './wire/queue.ts'
 import { Schedules, type WatchTools } from './wire/schedules.ts'
 import { type Servers, serversFor } from './wire/servers.ts'
 import { Settings, type SettingsDeps, type SettingTools } from './wire/settings.ts'
+import { Stalls } from './wire/stalls.ts'
 import { TaskRequests } from './wire/task-requests.ts'
 import { Updates, type UpdateTools } from './wire/updates.ts'
 import { Away, type AwayDeps } from './wire/web.ts'
@@ -423,6 +424,8 @@ export class Heart {
   readonly intake: Intake
   /** The full checks once a batch on HEAD, where a project batches them. */
   readonly batches: Batches
+  /** Work that has stopped moving, said once it is found (`stalls.ts`). */
+  readonly stalls: Stalls
   /** The tasks a terminal asked for while this holds the journal: `tade task create` beside it. */
   readonly taskRequests: TaskRequests
   /**
@@ -545,6 +548,7 @@ export class Heart {
     })
     this.intake = new Intake(this.wire)
     this.batches = new Batches(this.wire, () => this.told)
+    this.stalls = new Stalls(this.wire, { comingBack: () => this.agents.comingBack() })
     this.projects = new Projects(this.wire, {
       ...face.projects,
       useConfig: (loaded) => this.settings.use(loaded),
@@ -610,7 +614,8 @@ export class Heart {
       // This machine's accounts, from the phone.
       accounts: this.accounts,
     })
-    this.servers = serversFor(this.wire, face.servers)
+    // What a linked server found stuck is told the orchestrator here too.
+    this.servers = serversFor(this.wire, face.servers, (words) => this.told.note(words))
   }
 
   /**
@@ -806,9 +811,12 @@ export class Heart {
         face.sawTasks(tasks)
         void this.queue.recordRulesMet()
         void this.closing.beat()
+        // A server's boxed agents taken back up once a node can be asked, each once.
+        this.agents.reopenBoxes()
         void this.schedules.runDue().then(() => this.advanceQueue())
         void this.orchestrator.reflect(tasks)
         void this.batches.beat()
+        this.stalls.beat(this.now())
         void this.sync.beat()
         this.inventory.beat()
         this.away.beat()

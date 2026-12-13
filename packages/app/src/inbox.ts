@@ -216,6 +216,13 @@ export function eventNews(
     const by = event.detail.by === 'person' ? 'The person' : 'Somebody'
     return `${by} read the document ${event.task} produced and decided: ${decided || 'nothing said'}. It is no longer waiting on anybody.`
   }
+  // Work that stopped moving (`stalls.ts`), found by this window's own look:
+  // news, not now — it has been waiting hours, and goes with the next thing
+  // said. Written once per occurrence, so the line is what tells it once.
+  if (event.type === 'stall_found') {
+    const says = typeof event.detail.says === 'string' ? event.detail.says.trim() : ''
+    return event.detail.gone === true || !says ? null : says
+  }
   const prompted = promptAnswered(event, known)
   if (prompted) return prompted
   if (event.type !== 'task_done') return null

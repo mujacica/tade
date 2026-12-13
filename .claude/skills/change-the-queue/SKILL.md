@@ -41,6 +41,7 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
 | `packages/app/src/wire/proposals.ts` | what a look's findings become, and a decision carried out: `actOnFound`, `offerProposals`, `putToOrchestrator`, `workNow`, `decideProposal` |
 | `packages/app/src/wire/leftovers.ts` | what an agent left, told to the orchestrator the moment it is written down: `offerLeftovers` (from `tellNow`, `wire/handed.ts`) |
 | `packages/app/src/wire/batches.ts`, `core/src/batches.ts` | the full checks once a batch, and a red batch made one proposal (`change-the-checks`) |
+| `packages/core/src/stalls.ts`, `packages/app/src/wire/stalls.ts` | work that stopped moving — a quiet queue, every slot held by idle agents, a wait that can never end, finished work on no remote — found by `stallsOf`, written once per occurrence as `stall_found` (`stallsToTell`), which tells the orchestrator here and, from a server, on the person's own machine (`Servers.tellStalls`) |
 | `packages/app/src/queue.ts` | what is said: the schedule card's facts, what the orchestrator is told, why an empty list is empty (`queueEmptySays`) |
 | `packages/app/src/queue-view.ts` | what the SMART QUEUE shows: the scope, `shownBy` |
 | `packages/app/src/schedules-view.ts` | a watch's trouble and when it may stop being drawn: `hush`, `unhush`, `wasHushed` |

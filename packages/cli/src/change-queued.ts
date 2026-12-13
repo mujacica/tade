@@ -1,4 +1,4 @@
-import type { QueueChange, StartCondition } from '@tade/core'
+import { AGENT_STARTS, type QueueChange, type StartCondition } from '@tade/core'
 import type { Queued } from '@tade/server/socket'
 import { readTaskFile, type Workbench } from '@tade/workbench'
 
@@ -13,7 +13,8 @@ import { readTaskFile, type Workbench } from '@tade/workbench'
 async function queued(tade: Workbench, task: string): Promise<void> {
   const file = await readTaskFile(tade.home, task)
   if (!file?.start) throw new Error(`there is no queued work called ${task}`)
-  const started = await tade.events({ types: ['run_started'], task })
+  // A box on a server's node is its start there (`AGENT_STARTS`).
+  const started = await tade.events({ types: [...AGENT_STARTS], task })
   if (started.length > 0) throw new Error(`${task} has started, so it is not queued any more`)
 }
 

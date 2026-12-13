@@ -2,6 +2,7 @@ import { chmod, mkdir, rm, stat } from 'node:fs/promises'
 import { createServer, type Server, type Socket } from 'node:net'
 import { dirname } from 'node:path'
 import {
+  AGENT_STARTS,
   type Arm,
   type DoneRule,
   expandHome,
@@ -890,7 +891,8 @@ async function ranAsCommand(
 async function notStartedYet(tade: Workbench, task: string): Promise<Error | null> {
   const file = await readTaskFile(tade.home, task).catch(() => null)
   if (!file?.start) return null
-  const ran = await tade.events({ types: ['run_started'], task, limit: 1 }).catch(() => null)
+  // A box on a server's node is its start there (`AGENT_STARTS`).
+  const ran = await tade.events({ types: [...AGENT_STARTS], task, limit: 1 }).catch(() => null)
   // A journal that would not answer cannot say it never ran.
   if (ran === null || ran.length > 0) return null
   return new Error(

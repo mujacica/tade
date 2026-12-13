@@ -1,4 +1,11 @@
-import { DOCUMENT_EVENTS, type Queued, type QueueFacts, type TadeEvent } from '@tade/core'
+import {
+  AGENT_STARTS,
+  BOX_READS,
+  DOCUMENT_EVENTS,
+  type Queued,
+  type QueueFacts,
+  type TadeEvent,
+} from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { QUEUE_READS } from '../src/histories.ts'
 import {
@@ -89,6 +96,11 @@ describe('what the queue says', () => {
     // busy morning past the 500-line window must not turn an approval back
     // into a wait, or a wait into a start on a document asked about again.
     expect(QUEUE_READS).toEqual(expect.arrayContaining([...DOCUMENT_EVENTS]))
+  })
+
+  it('reads a box on a server’s node as a start, and as an agent to come back to', () => {
+    // Without them a server queued every boxed task for good (13 Dec).
+    expect(QUEUE_READS).toEqual(expect.arrayContaining([...AGENT_STARTS, ...BOX_READS]))
   })
 
   it('lists queued work with where it stands and why it waits', () => {

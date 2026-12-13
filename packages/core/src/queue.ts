@@ -97,6 +97,49 @@ export const AT_WORK_READS = [
 
 const READS: ReadonlySet<EventType> = new Set(AT_WORK_READS)
 
+/**
+ * What says a task's agent has started: a run on this machine, or — on a Tade
+ * Server — its box made and its harness launched on a node, which journals
+ * `box_started` and never `run_started` (`server.ts`'s `AGENT_SAID`). Queued
+ * work either names has started and is queued no more. Reading `run_started`
+ * alone, a server queued every boxed task for good, finished ones included,
+ * and "started" each running one again on every restart (13 Dec).
+ */
+export const AGENT_STARTS = ['run_started', 'box_started'] as const satisfies readonly EventType[]
+
+const STARTS: ReadonlySet<EventType> = new Set(AGENT_STARTS)
+
+/** Whether a line says a task's agent started (`AGENT_STARTS`). */
+export const agentStarted = (event: { type: string }): boolean => STARTS.has(typeNow(event.type))
+
+/**
+ * What says whether a task's agent is up in its box on a server's node
+ * (`boxStep`): started or come back to, and stopped, ended by itself, or its
+ * task removed.
+ */
+export const BOX_READS = [
+  'box_started',
+  'box_reopened',
+  'box_stopped',
+  'run_exited',
+  'task_removed',
+] as const satisfies readonly EventType[]
+
+/**
+ * One line taken into the tasks whose boxed agent the journal says is up:
+ * what a server's Tade brings back when it opens again, since a box outlives
+ * it and nothing else would take its agent up (`Agents.reopenBoxes`). An
+ * agent that ended by itself (`run_exited`, written when its node says so)
+ * keeps its box, and its conversation, but is not working.
+ */
+export function boxStep(up: Set<string>, event: TadeEvent): void {
+  if (!event.task) return
+  const type = typeNow(event.type)
+  if (type === 'box_started' || type === 'box_reopened') up.add(event.task)
+  else if (type === 'box_stopped' || type === 'run_exited' || type === 'task_removed')
+    up.delete(event.task)
+}
+
 export interface AtWorkFacts {
   /**
    * Every task there is, with its own workspace — out of its task file, never
@@ -309,7 +352,7 @@ function troubleWith(dep: string, facts: QueueFacts, since: number): string | nu
   let stopped = false
   let failed = false
   for (const event of linesOf(facts.events, dep)) {
-    if (event.type === 'run_started') {
+    if (agentStarted(event)) {
       stopped = false
       failed = false
     }
@@ -341,7 +384,22 @@ function troubleWith(dep: string, facts: QueueFacts, since: number): string | nu
     return now.reason ? `${dep} failed: ${now.reason}` : `${dep} failed`
   }
   if (stopped && now.state !== 'working') return `${dep} was stopped before it finished`
+  // Parked work never finishes until somebody picks it up again, so what waits
+  // on it waits for ever. On ipax (13 Dec) twelve pieces waited on one parked
+  // task for hours and nobody was told; held, it is said once. An answer to
+  // wait anyway stands until it is parked again.
+  if (now.state === 'parked' && (since === 0 || parkedSince(dep, facts.events, since))) {
+    return `${dep} is parked, so it will not finish until somebody resumes it: resume it, or change what this waits on`
+  }
   return null
+}
+
+/** Whether a task was parked after `since`: an answer to its hold given before that is no answer to this one. */
+function parkedSince(task: string, events: readonly TadeEvent[], since: number): boolean {
+  return linesOf(events, task).some(
+    (event) =>
+      event.seq > since && event.type === 'state_change' && event.detail.state === 'parked',
+  )
 }
 
 /**
@@ -410,7 +468,7 @@ export function holdSaid(
   let said = false
   let on: string | null = null
   for (const event of events) {
-    if (event.type === 'run_started' && on !== null && event.task === on) said = false
+    if (agentStarted(event) && on !== null && event.task === on) said = false
     if (event.task !== task) continue
     const change = event.detail.change
     if (event.type === 'queue_changed' && change !== 'pause' && change !== 'order') {

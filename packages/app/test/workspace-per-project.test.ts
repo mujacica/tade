@@ -395,3 +395,102 @@ describe('what the window reads out of a task file, for the queue', () => {
     }
   }, 30_000)
 })
+
+describe('what the window reads out of the journal, for the queue', () => {
+  // On a Tade Server an agent starts in a box on a node, which journals
+  // `box_started` and never `run_started`; the queue read only `run_started`,
+  // so every boxed task that ever started stayed queued for good — finished
+  // ones too — and was "started" again on every restart (13 Dec). Real
+  // repository, real workbench, real task files and journal lines.
+  it('queues neither work that started in a box nor work the journal calls finished', async () => {
+    const shop = mkrepo()
+    const home = mkdtempSync(join(tmpdir(), 'tade-boxed-queue-'))
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `agents:\n  workspace: worktree\nprojects:\n  shop:\n    root: ${shop.root}\n`,
+    )
+    const client = await Workbench.open({ home })
+    const live = await Live.start({
+      client,
+      config: ConfigSchema.parse({ projects: { shop: { root: shop.root } } }),
+      home,
+      tadeHome: home,
+      pollMs: 600_000,
+      now: () => NOW,
+    })
+    opened.push({ live, client })
+
+    const {
+      made: [boxed, finished, waiting],
+    } = await client.planTasks({
+      project: 'shop',
+      said: '',
+      agents: [
+        { name: 'boxed', said: '', prompt: 'do it', after: [], touches: [] },
+        { name: 'finished', said: '', prompt: 'do it', after: [], touches: [] },
+        { name: 'waiting', said: '', prompt: 'do it', after: [], touches: [] },
+      ],
+    })
+    if (!boxed || !finished || !waiting) throw new Error('the plan made nothing')
+    await live.refresh()
+    expect(live.queued.map((q) => q.task).sort()).toEqual(
+      [boxed.id, finished.id, waiting.id].sort(),
+    )
+
+    // Started in a box, as a server's node writes it: no `run_started` anywhere.
+    const box = (task: string) => ({ node: 'n', box: `b-${task}`, lane: `${task}/agent` })
+    await client.log.append({ type: 'box_started', task: boxed.id, detail: box(boxed.id) })
+    // And one whose `task_done` is all the journal says of it, `start` still in its task file.
+    await client.markDone(finished.id, { by: 'you' })
+    await live.refresh()
+
+    expect(live.queued.map((q) => q.task)).toEqual([waiting.id])
+    expect(readyToStart(live.queued, live.queueFacts(), new Map())).toEqual([waiting.id])
+    // And the boxed one is up, for a Tade opening again to take back up.
+    expect([...live.boxesUp]).toEqual([boxed.id])
+    await client.log.append({ type: 'box_stopped', task: boxed.id, detail: box(boxed.id) })
+    expect([...live.boxesUp]).toEqual([])
+  }, 30_000)
+
+  it('reads a box started before it opened from the whole journal, not only what it hears', async () => {
+    const shop = mkrepo()
+    const home = mkdtempSync(join(tmpdir(), 'tade-boxed-reopen-'))
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `agents:\n  workspace: worktree\nprojects:\n  shop:\n    root: ${shop.root}\n`,
+    )
+    const config = ConfigSchema.parse({ projects: { shop: { root: shop.root } } })
+    const first = await Workbench.open({ home })
+    const {
+      made: [boxed, ended],
+    } = await first.planTasks({
+      project: 'shop',
+      said: '',
+      agents: [
+        { name: 'boxed', said: '', prompt: 'do it', after: [], touches: [] },
+        { name: 'ended', said: '', prompt: 'do it', after: [], touches: [] },
+      ],
+    })
+    if (!boxed || !ended) throw new Error('the plan made nothing')
+    await first.log.append({ type: 'box_started', task: boxed.id, detail: {} })
+    await first.log.append({ type: 'box_started', task: ended.id, detail: {} })
+    // An agent that ended by itself keeps its box, but is not working.
+    await first.log.append({ type: 'run_exited', task: ended.id, detail: { code: null } })
+    await first.close()
+
+    const client = await Workbench.open({ home })
+    const live = await Live.start({
+      client,
+      config,
+      home,
+      tadeHome: home,
+      pollMs: 600_000,
+      now: () => NOW,
+    })
+    opened.push({ live, client })
+    await live.refresh()
+
+    expect(live.queued).toEqual([])
+    expect([...live.boxesUp]).toEqual([boxed.id])
+  }, 30_000)
+})

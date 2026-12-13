@@ -1,7 +1,9 @@
 import { readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
+  agentStarted,
   atWorkFrom,
+  boxStep,
   type CloseFacts,
   type Config,
   closeFactsFrom,
@@ -272,8 +274,13 @@ export class Live {
   private settled = new Set<string>()
   /** Tasks whose own rule is met and not yet written down, as the last refresh saw. */
   private met: { task: string; rule: DoneRule }[] = []
-  /** Tasks whose agent has ever started: queued work that has started is not queued. */
+  /**
+   * Tasks whose agent has ever started — a run here, or a box on a server's
+   * node (`AGENT_STARTS`): queued work that has started is not queued.
+   */
   private started = new Set<string>()
+  /** Tasks whose boxed agent the journal says is up on a node now (`boxStep`). */
+  private readonly boxes = new Set<string>()
   /** Queued work in each project that is not open here, as last read (`closed-queue.ts`). */
   private closedQueue: ReadonlyMap<string, number> = new Map()
   /** When the closed projects' task files were last asked for, and whether that is still going. */
@@ -375,7 +382,8 @@ export class Live {
     this.schedules = read.schedules
     for (const event of read.queue) {
       this.queueEvents.push(event)
-      if (event.type === 'run_started' && event.task) this.started.add(event.task)
+      if (agentStarted(event) && event.task) this.started.add(event.task)
+      boxStep(this.boxes, event)
     }
     this.roots = read.roots
     this.inbox = read.inbox
@@ -434,6 +442,16 @@ export class Live {
   /** Work made and waiting to start, oldest first, as the last look saw it. */
   get queued(): readonly Queued[] {
     return this.queue
+  }
+
+  /**
+   * The tasks whose agent the journal says is up in its box on a server's
+   * node — started or come back to, and not stopped, ended or removed since.
+   * A box outlives the Tade that started it, so this is what one opening again
+   * takes back up (`Agents.reopenBoxes`). Empty where agents run here.
+   */
+  get boxesUp(): ReadonlySet<string> {
+    return this.boxes
   }
 
   /**
@@ -1148,7 +1166,10 @@ export class Live {
             head: task.git?.head ?? null,
             done: task.done ?? 'said',
           })
-          if (task.start && !this.started.has(task.id)) {
+          // Never what has started, here or in a box, nor what the journal
+          // calls finished: on a server, both were queued for good and
+          // "started" again on every restart.
+          if (task.start && !this.started.has(task.id) && !this.finished.has(task.id)) {
             // `parked` comes from the task file rather than from `state`,
             // which a merge is ahead of: the queue's rule needs the told fact.
             this.queue.push({
@@ -1282,8 +1303,9 @@ export class Live {
     if (event.task && event.type === 'run_started') {
       this.worked.delete(event.task)
       this.settled.delete(event.task)
-      this.started.add(event.task)
     }
+    if (event.task && agentStarted(event)) this.started.add(event.task)
+    boxStep(this.boxes, event)
     if (event.task && event.type === 'turn_done') this.worked.add(event.task)
     if (SCHEDULE_LINES.includes(event.type)) this.schedules.add(event)
     else if ((QUEUE_READS as readonly string[]).includes(event.type)) this.queueEvents.push(event)
@@ -1310,7 +1332,9 @@ export class Live {
     this.closedReading = true
     this.closedAsked = now
     const warn = (why: string) => this.opts.onWarning?.(why)
-    void closedQueued(this.opts.tadeHome, open, new Set(this.started), warn)
+    // What started, or finished, is not queued, closed or open (`doRefresh`).
+    const notQueued = new Set([...this.started, ...this.finished.keys()])
+    void closedQueued(this.opts.tadeHome, open, notQueued, warn)
       .then(
         (counts) => {
           this.closedQueue = counts

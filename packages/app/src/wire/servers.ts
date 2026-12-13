@@ -1,4 +1,6 @@
 import type { EventInput } from '@tade/core/events'
+import { printable } from '@tade/core/pure'
+import { type Stall, stallStep } from '@tade/core/stalls'
 import { foldForgotten } from '@tade/workbench/servers-forgotten'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
@@ -170,6 +172,25 @@ export interface ServersDeps {
   linkedServers?: ServerSource
   /** Open an address in this machine's browser: where a server's passkey is pressed. */
   openLink?: (url: string) => Promise<void>
+  /**
+   * Something for this machine's orchestrator, to go with the next thing said:
+   * what a linked server found stuck (`stall_found`). Absent, it is not told.
+   */
+  news?: (words: string) => void
+}
+
+/** The longest a server's sentence about a stall is told here: it was written there. */
+const STALL_SAYS_MOST = 800
+
+/** What one server's lines have said of stalls, read once each (`tellStalls`). */
+interface StallsRead {
+  /** The lines it was read from, so a beat with nothing new reads nothing. */
+  lines: ServerHeld['lines'] | null
+  /** The newest line read. */
+  seq: number
+  standing: Map<string, { seq: number; stall: Stall } | null>
+  /** Which findings, by the line that said each, were told here. */
+  told: Set<number>
 }
 
 export class Servers implements Subject {
@@ -190,6 +211,8 @@ export class Servers implements Subject {
   private talks: ServerTalks | null = null
   /** What a project's checkout and notes hold there, while you stand in it (`server-here.ts`). */
   private here: ServerHere | null = null
+  /** What each server's lines have said of stalls, by its name. */
+  private readonly stallsRead = new Map<string, StallsRead>()
 
   constructor(deps: ServersDeps) {
     this.deps = deps
@@ -521,6 +544,7 @@ export class Servers implements Subject {
       })
     }
     this.serversMoved()
+    this.tellStalls()
     const now = this.deps.now()
     if (!this.folding && now - this.forgottenAt >= FORGOTTEN_EVERY_MS) {
       this.forgottenAt = now
@@ -530,6 +554,45 @@ export class Servers implements Subject {
         .finally(() => {
           this.folding = false
         })
+    }
+  }
+
+  /**
+   * What a linked server found stuck, told this machine's orchestrator: its
+   * `stall_found` lines, as its `tasks` stream carried them. Each finding
+   * standing is told once — on the first read of a server, those its lines
+   * leave standing, and after it each new one — and one that went is not
+   * told. A window opened again tells again what still stands, once: that is
+   * the orchestrator here meeting it for the first time. Only the lines that
+   * arrived since the last beat are read.
+   */
+  private tellStalls(): void {
+    const news = this.deps.news
+    if (!news) return
+    for (const held of this.deps.linkedServers?.held() ?? NO_SERVERS) {
+      let read = this.stallsRead.get(held.name)
+      if (read?.lines === held.lines) continue
+      const last = held.lines.at(-1)?.seq ?? 0
+      // Its journal began again (a restore), or its lines were let go of here: read afresh.
+      if (!read || last < read.seq) {
+        read = { lines: null, seq: 0, standing: new Map(), told: read?.told ?? new Set() }
+        this.stallsRead.set(held.name, read)
+      }
+      let from = held.lines.length
+      while (from > 0 && (held.lines[from - 1]?.seq ?? 0) > read.seq) from--
+      for (let at = from; at < held.lines.length; at++) {
+        const line = held.lines[at]
+        if (line) stallStep(read.standing, line)
+      }
+      read.lines = held.lines
+      read.seq = Math.max(read.seq, last)
+      for (const one of read.standing.values()) {
+        if (!one || read.told.has(one.seq) || !one.stall.says) continue
+        read.told.add(one.seq)
+        const says = printable(one.stall.says).slice(0, STALL_SAYS_MOST)
+        news(`On ${held.name}, the Tade Server: ${says}`)
+        this.deps.say(`${held.name}: ${says}`)
+      }
     }
   }
 
@@ -552,8 +615,11 @@ export function serversFor(
     /** The window's viewer, for a server's passkey page; absent where nothing draws (`tade serve`). */
     files?: () => { openLink(url: string): Promise<void> }
   } = {},
+  /** This machine's orchestrator's news: what a linked server found stuck. */
+  news?: (words: string) => void,
 ): Servers {
   return new Servers({
+    ...(news ? { news } : {}),
     go: (place) => {
       wire.put(goElsewhere(wire.state, place))
       wire.draw()

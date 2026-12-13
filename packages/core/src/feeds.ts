@@ -62,6 +62,8 @@ export const FEED_TYPES: readonly EventType[] = [
   'queue_held',
   'queue_changed',
   'conflict_forecast',
+  // Work stopped moving: what a server found is the person's to hear on their own machine.
+  'stall_found',
   'schedule_fired',
   'schedule_changed',
   'watch_found',

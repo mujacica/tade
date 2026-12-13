@@ -50,12 +50,21 @@ export const QUEUE_READS = [
   // ends one — a lane going and a window closing included, or a run runtime
   // closed a day ago is an agent in every hold since.
   ...AT_WORK_READS,
+  // Which boxed agents are up to come back to (`BOX_READS`, `boxStep`), and
+  // whether queued work has started, where a server's box is its start
+  // (`AGENT_STARTS`): `box_started` and `box_reopened` are below.
+  'box_stopped',
   'failed',
   'queue_started',
   'queue_held',
   'queue_changed',
   // What the orchestrator was told would collide, so it is told once.
   'conflict_forecast',
+  // What was found stuck (`stalls.ts`), so each is told once per occurrence;
+  // and a boxed agent starting, which is a queue moving as a run starting is.
+  'stall_found',
+  'box_started',
+  'box_reopened',
   'schedule_fired',
   // What a watch has found, which is never forgotten: one finding, one piece of work.
   'watch_checked',

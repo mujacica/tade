@@ -7,7 +7,8 @@ import { ConfigSchema, recordsDir, type TaskId } from '@tade/core'
 import { ExtensionHost } from '@tade/extensions-core'
 import { makeCollector, type StatusCollector } from '@tade/status'
 import { AUTH_BYTES, appendPush, generateVapid, P256DH_BYTES, scriptedPusher } from '@tade/web'
-import { BATCH_BY, readTaskFile, Workbench } from '@tade/workbench'
+import { BATCH_BY, EventLog, readTaskFile, Workbench } from '@tade/workbench'
+import type { BoxedAgents } from '@tade/workbench/boxed'
 import { recordConfigChanges } from '@tade/workbench/config-changes'
 import { awaitTask, requestTask } from '@tade/workbench/task-requests'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
@@ -435,6 +436,84 @@ describe('the heart, with no screen', () => {
     // Only that one, and nothing invented beside it.
     expect(agents().map((lane) => lane.task)).toEqual(['app/refunds'])
     expect(await client.events({ types: ['task_created'] })).toEqual([])
+  })
+
+  // A server's agents run in boxes on its nodes, which outlive its Tade; the
+  // one thing that took them back up after a restart was the queue, by
+  // mistake: it read only `run_started`, which a box never writes, so every
+  // boxed task stayed queued — finished ones too — and each restart "started"
+  // them again, reopening finished ones (13 Dec). Coming back is not a start.
+  it('takes back up a server’s boxed agents once a node links, once each, and queues none of them', async () => {
+    await client.close()
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `projects:\n  app:\n    root: ${repo.root}\n    max_parallel: 1\n`,
+    )
+    const journal = await EventLog.open({ path: join(home, 'events.jsonl') })
+    onTestFinished(() => journal.close())
+    let nowhere: string | null = 'waiting for a node to link'
+    const started: string[] = []
+    const reopened: string[] = []
+    const where = (task: string) => ({ node: 'n', box: `b-${task}`, lane: `${task}/agent` })
+    const agents: BoxedAgents = {
+      start: async (agent) => {
+        started.push(agent.task)
+        return where(agent.task)
+      },
+      stop: async () => true,
+      nowhere: () => nowhere,
+      holds: async () => true,
+      reopen: async (agent) => {
+        reopened.push(agent.task)
+        return where(agent.task)
+      },
+    }
+    client = await Workbench.open({ home, held: { journal, agents } })
+    const plan = await client.planTasks({
+      project: 'app',
+      said: '',
+      agents: ['working', 'finished', 'next'].map((name) => ({
+        name,
+        said: name,
+        prompt: `do ${name}`,
+        after: [],
+        touches: [],
+      })),
+    })
+    const [working, finished, next] = plan.made.map((task) => task.id)
+    if (!working || !finished || !next) throw new Error('the plan made nothing')
+    // As the server's last run left them: one at work in its box, one finished
+    // in its box, and one that never started — every task file still saying `start`.
+    await client.log.append({ type: 'box_started', task: working, detail: where(working) })
+    await client.log.append({ type: 'box_started', task: finished, detail: where(finished) })
+    await client.markDone(finished, { by: 'you' })
+
+    const running = await alone({
+      config: ConfigSchema.parse({ projects: { app: { root: repo.root, max_parallel: 1 } } }),
+    })
+    await until('the first look', () => running.live?.hasLooked === true)
+    const live = running.live
+    if (!live) throw new Error('no look')
+    // Two more looks with no node to ask: nothing is taken up, nothing started.
+    await live.refresh()
+    await live.refresh()
+    expect(reopened).toEqual([])
+    expect(live.queued.map((item) => item.task)).toEqual([next])
+
+    nowhere = null
+    await live.refresh()
+    await until('the working one taken back up', () =>
+      client.runs().some((run) => run.task === working),
+    )
+    // Once, whatever the looks after it: never the finished one, and never as a start.
+    await running.advanceQueue()
+    await live.refresh()
+    await running.advanceQueue()
+    expect(reopened).toEqual([working])
+    // Its slot is the project's one, so the work that never started waits for room.
+    expect(started).toEqual([])
+    expect(await client.events({ types: ['queue_started'] })).toEqual([])
+    expect(client.runs().map((run) => run.task)).toEqual([working])
   })
 
   // An agent started with no words has no branch until it changes something,

@@ -4,8 +4,10 @@ import { type EventType, type ReadableEventType, type TadeEvent, typeNow } from 
 import type { StartCondition, TaskState } from '../src/model.ts'
 import {
   AT_WORK_READS,
+  agentStarted,
   atOnceIn,
   atWorkFrom,
+  boxStep,
   choicesFor,
   collidesNow,
   describeQueueState,
@@ -186,6 +188,35 @@ describe('where queued work stands', () => {
       kind: 'waiting',
     })
     const again = [...failure, event('run_exited', 'shop/fix-charge', { code: 1 })]
+    expect(queueStateOf(refunds, facts({ tasks, events: again }))).toMatchObject({ kind: 'held' })
+  })
+
+  // ipax, 2026-12-13: twelve leftovers waited on a task the orchestrator had
+  // parked, for hours, and nobody was told: parked work never finishes.
+  it('is held when what it waits on is parked, until it is resumed or somebody waits past it', () => {
+    const parkedAt = [
+      event('state_change', 'shop/fix-charge', { state: 'parked', by: 'orchestrator' }),
+    ]
+    const parked = facts({ tasks: { 'shop/fix-charge': 'parked' }, events: parkedAt })
+    expect(queueStateOf(refunds, parked)).toEqual({
+      kind: 'held',
+      on: 'shop/fix-charge',
+      because:
+        'shop/fix-charge is parked, so it will not finish until somebody resumes it: resume it, or change what this waits on',
+    })
+    // Resumed, it is only waited on again.
+    const resumed = facts({ tasks: { 'shop/fix-charge': 'queued' }, events: parkedAt })
+    expect(queueStateOf(refunds, resumed)).toEqual({ kind: 'waiting', on: ['shop/fix-charge'] })
+    // Somebody chose to wait past it: it waits, until it is parked again.
+    const answered = [
+      ...parkedAt,
+      event('queue_changed', 'shop/add-refunds', { change: 'wait', by: 'you' }),
+    ]
+    const tasks = { 'shop/fix-charge': 'parked' as TaskState }
+    expect(queueStateOf(refunds, facts({ tasks, events: answered }))).toMatchObject({
+      kind: 'waiting',
+    })
+    const again = [...answered, event('state_change', 'shop/fix-charge', { state: 'parked' })]
     expect(queueStateOf(refunds, facts({ tasks, events: again }))).toMatchObject({ kind: 'held' })
   })
 
@@ -913,5 +944,32 @@ describe('who is at work in a checkout', () => {
     expect(ending.length).toBeGreaterThan(0)
     for (const type of ending) expect(AT_WORK_READS, type).toContain(type)
     for (const type of AT_WORK_READS) expect(RUNTIME_EVENTS, type).toContain(type)
+  })
+})
+
+describe('an agent in a box on a server’s node', () => {
+  it('has started where its box did, which never writes `run_started`', () => {
+    expect(agentStarted(event('box_started', 'shop/a'))).toBe(true)
+    expect(agentStarted(event('run_started', 'shop/a'))).toBe(true)
+    expect(agentStarted(event('box_reopened', 'shop/a'))).toBe(false)
+    expect(agentStarted(event('task_created', 'shop/a'))).toBe(false)
+  })
+
+  it('is up from its start or coming back until it is stopped, ends or its task goes', () => {
+    const up = new Set<string>()
+    const fold = (...events: TadeEvent[]) => {
+      for (const one of events) boxStep(up, one)
+      return [...up].sort()
+    }
+    expect(fold(event('box_started', 'shop/a'), event('box_started', 'shop/b'))).toEqual([
+      'shop/a',
+      'shop/b',
+    ])
+    // Ended by itself, its box keeps its conversation but nothing is working in it.
+    expect(fold(event('run_exited', 'shop/a', { code: null }))).toEqual(['shop/b'])
+    expect(fold(event('box_reopened', 'shop/a'))).toEqual(['shop/a', 'shop/b'])
+    expect(fold(event('box_stopped', 'shop/a'), event('task_removed', 'shop/b'))).toEqual([])
+    // A line about no task, or about something else, moves nothing.
+    expect(fold(event('box_started', null), event('turn_done', 'shop/c'))).toEqual([])
   })
 })

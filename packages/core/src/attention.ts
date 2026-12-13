@@ -304,6 +304,9 @@ export function describeEvent(event: TadeEvent): string {
       return event.detail.waits === false
         ? 'handed over a draft of its document'
         : 'has a document waiting on your decision'
+    // Work stopped moving: the whole sentence is the orchestrator's to say.
+    case 'stall_found':
+      return event.detail.gone === true ? 'is moving again' : 'has stopped moving'
     default:
       return event.type.replace(/_/g, ' ')
   }

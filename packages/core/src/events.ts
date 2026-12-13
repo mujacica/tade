@@ -242,6 +242,14 @@ export const EventType = z.enum([
    * longer there. Written when the orchestrator is told, so it is told once.
    */
   'conflict_forecast',
+  /**
+   * Work has stopped moving and somebody should know (`stalls.ts`): its
+   * `kind` (`queue_stalled`, `slots_held_idle`, `waits_never_end`,
+   * `work_unpushed`), `key`, `project`, `tasks` and the sentence that `says`
+   * what to do — or, with `gone`, that one written before no longer holds.
+   * Written once per occurrence, and the line is what tells the orchestrator.
+   */
+  'stall_found',
   /** A schedule came due: what it did then — or that it skipped runs Tade was closed for. */
   'schedule_fired',
   /** A schedule was made, renamed, paused, resumed or removed, and by whom. */
@@ -937,6 +945,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable and never blocking, as a hold is: nobody is stopped yet, and the
   // orchestrator is told in words.
   conflict_forecast: 'notable',
+  // Notable, not blocking: nothing new is waiting on the person because of
+  // the line, which only says what has been waiting already.
+  stall_found: 'notable',
   schedule_fired: 'notable',
   schedule_changed: 'notable',
   // Routine: it looks on a clock, and a look that found nothing is not news.

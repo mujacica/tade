@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import {
+  AGENT_STARTS,
   type Asker,
+  agentStarted,
   checkWaits,
   inheritWaits,
   type QueueChange,
@@ -275,7 +277,7 @@ export function handOnWaits(
 async function tasksKnown(
   tade: QueueChanger,
 ): Promise<{ tasks: Set<string>; started: Set<string>; removed: Set<string> }> {
-  const events = await tade.log.read({ types: ['task_created', 'task_removed', 'run_started'] })
+  const events = await tade.log.read({ types: ['task_created', 'task_removed', ...AGENT_STARTS] })
   const tasks = new Set<string>()
   const started = new Set<string>()
   const removed = new Set<string>()
@@ -286,7 +288,8 @@ async function tasksKnown(
       tasks.delete(event.task)
       removed.add(event.task)
     }
-    if (event.type === 'run_started') started.add(event.task)
+    // A box on a server's node is its start there (`AGENT_STARTS`).
+    if (agentStarted(event)) started.add(event.task)
   }
   return { tasks, started, removed }
 }
@@ -311,7 +314,7 @@ async function retell(
   if (prompt !== undefined && prompt.trim() === '') {
     throw new Error(`a prompt is what ${req.task}'s agent is told when it starts: say what`)
   }
-  const runs = await tade.log.read({ types: ['run_started'], task: req.task })
+  const runs = await tade.log.read({ types: [...AGENT_STARTS], task: req.task })
   await queuedFile(tade.home, req.task, new Set(runs.length > 0 ? [req.task] : []))
   const start = await writeStart(tade.home, req.task, (kept) => {
     if (prompt !== undefined) kept.prompt = prompt

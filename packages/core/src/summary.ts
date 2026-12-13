@@ -197,6 +197,11 @@ export function summariseWork(
       case 'leftovers_reported':
         summary.left.push(...leftoversIn(event).map((one) => one.task))
         break
+      // Found stuck (`stalls.ts`): the sentence says what and what to do.
+      case 'stall_found':
+        if (event.detail.gone !== true && typeof event.detail.says === 'string')
+          summary.notable.push(event.detail.says)
+        break
       case 'agent_closed':
         summary.closed = true
         break
