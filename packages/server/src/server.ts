@@ -750,6 +750,8 @@ export class Server {
       },
       reviewOf: (task) => this.reviews?.(task) ?? Promise.resolve(null),
       origins: () => [...(this.link ? [this.link.originNow] : []), ...(opts.origins ?? [])],
+      may: (user, act) => this.team.may(user, act),
+      owner: () => this.owner,
     })
     this.api = api
     let desk: Desk | null = null

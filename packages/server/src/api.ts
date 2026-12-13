@@ -20,6 +20,10 @@ import type { Review } from './surfaces.ts'
 // a task stands is what the user's Tade derived (`deriveState`), read while it
 // holds the server (`hold`), beside its task file and its review off the forge;
 // with no Tade of theirs running, the state is `unknown`, never a guess.
+// **A person reads only their own tasks** (`TaskFile.for`, absent the
+// owner's): another's is answered as one that is not there. Making work needs
+// a role that starts it (`Team.may`), so a viewer, or somebody taken off,
+// makes none.
 //
 // **Who asks is a device with a session** — `Authorization: Bearer <token>`,
 // the very session `tade/1` mints by a signature of the device's own key, an
@@ -88,6 +92,14 @@ export interface ApiDeps {
   reviewOf(task: string): Promise<Review | null>
   /** The origins the desk is served from: the only ones a browser may call `/mcp` from. */
   origins(): readonly string[]
+  /**
+   * Whether a user using the server now may do this (`Team.may`): false for
+   * somebody taken off, anybody but the owner in personal mode, and a role
+   * that does not reach it — a viewer reads and starts nothing.
+   */
+  may(user: string, act: 'read' | 'start'): boolean
+  /** The server's owner: whose a task with no `for` is. */
+  owner(): string
 }
 
 /** An answer: its HTTP status and its JSON body. */
@@ -115,6 +127,13 @@ function refusedStatus(refused: string): number {
   if (refused.startsWith('that key') || refused.startsWith('that act began')) return 409
   return 422
 }
+
+/** What is said of a task that is not there, or not the asker's: the same words, so neither tells which. */
+const noTask = (task: string): Answer =>
+  fail(404, `there is no task ${task} of yours on the server`)
+
+/** Whose a task is (`TaskFile.for`): absent is the owner's, as a server's own Tade files it (`settling.ts`). */
+const whose = (file: TaskFile, owner: string): string => file.for ?? owner
 
 const fail = (status: number, why: string, more: Record<string, unknown> = {}): Answer => ({
   status,
@@ -228,6 +247,8 @@ export class Api {
       return fail(400, 'say which project: project')
     if (typeof ask.prompt !== 'string' || ask.prompt.trim() === '')
       return fail(400, 'say what to do: prompt')
+    if (!this.deps.may(asker.user, 'start'))
+      return fail(403, 'you may not start work on this server: ask an admin to make you a member')
     const held = this.held.get(asker.user)
     if (!held) return fail(503, NOT_RUNNING)
     const was = this.deps.projectRev(asker.user, ask.project)
@@ -257,8 +278,12 @@ export class Api {
   /** How a task stands: its file, its derived state, and its review. */
   private async status(asker: Asker, task: string): Promise<Answer> {
     if (!TASK.test(task)) return fail(400, 'a task is <project>/<name>')
+    if (!this.deps.may(asker.user, 'read'))
+      return fail(403, 'you do not use this server now, so it reads you nothing')
+    // Only the asker's own (design §7.1): another person's task is answered as
+    // one that is not there, so its existence is not told either.
     const file = await this.deps.taskFile(task)
-    if (file === null) return fail(404, `there is no task ${task} on the server`)
+    if (file === null || whose(file, this.deps.owner()) !== asker.user) return noTask(task)
     const held = this.held.get(asker.user)
     const standing = held?.standing(task) ?? null
     // A forge that could not be read is not a task with no review: said, beside a null.
