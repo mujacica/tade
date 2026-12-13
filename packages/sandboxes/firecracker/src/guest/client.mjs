@@ -114,6 +114,12 @@ function answered(message) {
   }
 }
 
+// Closed before its `OK` is a guest with nothing listening yet — a kernel
+// still booting, an init not yet at its socat — which Firecracker answers by
+// closing the connection without a word. Said, never taken for a process
+// that ran and ended well: that read every box as up the moment its
+// Firecracker was, and every program in it as run, with nothing to show.
 socket.on('close', () => {
-  if (greeted && !done) fail('the connection closed before it said how the process ended')
+  if (!greeted) fail('its vsock closed before the guest agent answered')
+  if (!done) fail('the connection closed before it said how the process ended')
 })

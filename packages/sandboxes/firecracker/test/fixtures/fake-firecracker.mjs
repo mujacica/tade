@@ -32,6 +32,14 @@ let vsock = null
 const agents = new Set()
 const listening = []
 const held = []
+/**
+ * How long a booted guest has nothing on its vsock port: a kernel booting and
+ * an init not yet at its socat. Until then the real Firecracker closes a
+ * `CONNECT` without a word, and so does this, so a client that took that for
+ * an answer is caught here rather than on the first real VM.
+ */
+const BOOT_MS = 300
+let listensFrom = Number.POSITIVE_INFINITY
 
 const record = (call) => appendFileSync('fake-calls.jsonl', `${JSON.stringify({ id, ...call })}\n`)
 
@@ -66,7 +74,7 @@ function answerVsock(socket) {
     socket.off('data', onData)
     const asked = line.subarray(0, end).toString('utf8')
     const rest = line.subarray(end + 1)
-    if (asked !== `CONNECT ${param('agent') ?? '52'}`) {
+    if (asked !== `CONNECT ${param('agent') ?? '52'}` || Date.now() < listensFrom) {
       socket.destroy()
       return
     }
@@ -105,6 +113,7 @@ function serveEgress() {
 }
 
 function started(running) {
+  listensFrom = Date.now() + BOOT_MS
   serveVsock(vsock)
   serveEgress()
   state = running ? 'Running' : 'Paused'
