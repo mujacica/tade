@@ -657,6 +657,13 @@ export class Server {
         signIns: opts.setup?.signIns ?? new SignIns({ node: () => this.localNodeAsk(), clock }),
         // What the owner's orchestrator runs on, or why nothing: said in the models step.
         orchestrator: () => this.lending.said(),
+        // Setup's first step: nothing runs here until a node links, and why this machine's has not.
+        nodes: async () => {
+          const linked = this.nodes.linked.length
+          if (linked > 0) return { linked, why: null }
+          const here = await this.localNodeAsk()
+          return { linked, why: typeof here === 'string' ? here : null }
+        },
         // Where a Cloudflare tunnel delivers to: this listener, on loopback.
         serves: `http://${host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host}:${this.port}`,
         ...(opts.setup?.forge ? { forge: opts.setup.forge } : {}),

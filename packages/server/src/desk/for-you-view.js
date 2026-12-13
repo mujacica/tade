@@ -457,8 +457,8 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
 
   /**
    * Until Setup is done, a card on For you says what is next and opens it.
-   * Put away, it stays away until another step is done; with no model kept
-   * it cannot be put away, since nothing runs without one.
+   * Put away, it stays away until another step is done; with no node linked
+   * or no model kept it cannot be put away, since nothing runs without both.
    */
   function finishSetup() {
     if (wizard === null || wizard.done === wizard.of) return null
@@ -478,7 +478,9 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
         { class: 'muted' },
         wizard.ready
           ? `Next: ${NEXT_SAID[next] ?? 'look over what is set up.'}`
-          : 'Your agents need a model before they can start. It takes a few minutes.',
+          : next === 'node'
+            ? 'Nothing runs here until a node is linked. Link one first: it takes a minute.'
+            : 'Your agents need a model before they can start. It takes a few minutes.',
       ),
       h(
         'div',

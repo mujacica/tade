@@ -168,7 +168,26 @@ export interface SetupFacts {
    * in words (`Lending.said`); none before it was ever started.
    */
   orchestrator?: string | null
+  /** Whether a node is linked to run agents on, and why not; none where nobody asked (`NodeFacts`). */
+  node?: NodeFacts
 }
+
+/**
+ * The nodes the server runs agents on, as Setup's first step reads them:
+ * nothing runs here until one is linked (`Nodes.nowhere`).
+ */
+export interface NodeFacts {
+  /** How many nodes are linked now. */
+  linked: number
+  /** Why this machine's node is not connected, in the server's words (`localNode`); null while one is linked. */
+  why: string | null
+  /** The line that links this machine's node, where the server knows its home; null where it does not. */
+  run: string | null
+}
+
+/** The line that links the node in `nodeHome` to the server in `home`, run on the server. */
+export const linkNodeLine = (home: string, nodeHome: string) =>
+  `tade node link --local ${home} --home ${nodeHome}`
 
 /** What the server holds of its Linear agent app. */
 export interface LinearHeld {
@@ -521,6 +540,11 @@ export interface SetupOptions {
   signIns?: SignIns | null
   /** What the server's orchestrator runs on, or why nothing (`Lending.said`); unsaid unless given. */
   orchestrator?: () => string | null
+  /**
+   * How many nodes are linked now, and why this machine's is not where none
+   * is (`localNode`); the node step cannot tell unless given.
+   */
+  nodes?: () => Promise<{ linked: number; why: string | null }>
   /** Where a tunnel delivers to: the server's own listener, `http://127.0.0.1:7480`. */
   serves?: string
   /** How the owner starts the server again for a kept key to be read; read off this process unless given. */
@@ -646,6 +670,17 @@ export class Setup {
       },
       tunnel: readTunnel(this.opts.home)?.name ?? null,
       orchestrator: this.opts.orchestrator?.() ?? null,
+      ...(this.opts.nodes
+        ? {
+            node: {
+              ...(await this.opts.nodes()),
+              run:
+                this.opts.nodeHome === null
+                  ? null
+                  : linkNodeLine(this.opts.home, this.opts.nodeHome),
+            },
+          }
+        : {}),
     }
   }
 

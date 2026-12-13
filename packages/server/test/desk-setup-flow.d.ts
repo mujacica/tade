@@ -39,4 +39,16 @@ declare module '*/desk/setup-flow.js' {
     failed?: boolean
   }): SignInStage[]
   export function appSteps(app: WizardApp): AppStep[]
+  export interface ChecklistRow {
+    id: WizardId
+    title: string
+    need: string
+    state: 'done' | 'todo' | 'failed' | 'locked'
+    said: string
+    next: string | null
+    why: Explained | null
+    act: { label: string; does: 'open' | 'retry' } | null
+  }
+  export function checklist(wizard: Wizard): ChecklistRow[]
+  export function checklistSaid(wizard: Wizard): { title: string; line: string }
 }
