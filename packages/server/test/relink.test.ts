@@ -32,6 +32,7 @@ function socket(nodes: Nodes, holding: boolean) {
       return verb === 'launch' ? { lane: `${TASK}/agent` } : {}
     }) as NodeSession['ask'],
     attach: async () => 'not here',
+    reach: async () => 'not here',
   }
   let leave = () => {}
   return {

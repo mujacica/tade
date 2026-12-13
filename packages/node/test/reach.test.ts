@@ -1,0 +1,158 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import { type AddressInfo, createServer as createTcp } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { ROUTES } from '@tade/egress'
+import { makeScriptedIndex } from '@tade/journal-index-scripted'
+import type { NodeTerminal } from '@tade/protocol/client'
+import { NoneProvider } from '@tade/sandboxes-none'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { NodeAgent } from '../src/node.ts'
+import { reachIn } from '../src/reach.ts'
+
+// A port inside a box, reached the way a preview reaches it: a dialer run in
+// the box by `program`, carrying one connection over its stdio. A box that
+// contains nothing (`none`) shares this machine's loopback, so a server
+// listening here is a server listening "in the box".
+
+const dir = mkdtempSync(join(tmpdir(), 'tade-reach-'))
+let web: Server
+let port: number
+
+beforeAll(async () => {
+  web = createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/plain' })
+    res.end(`the dev server, asked ${req.method} ${req.url}`)
+  })
+  await new Promise<void>((resolve) => web.listen(0, '127.0.0.1', resolve))
+  port = (web.address() as AddressInfo).port
+})
+afterAll(async () => {
+  await new Promise((resolve) => web.close(resolve))
+  rmSync(dir, { recursive: true, force: true })
+})
+
+/** A port nothing listens on. */
+function freePort(): Promise<number> {
+  return new Promise((resolve) => {
+    const s = createTcp()
+    s.listen(0, '127.0.0.1', () => {
+      const { port: got } = s.address() as AddressInfo
+      s.close(() => resolve(got))
+    })
+  })
+}
+
+async function aBox(id: string) {
+  const provider = new NoneProvider({ root: join(dir, 'boxes') })
+  return provider.create({ id, task: 'demo/preview', env: {}, egress: null })
+}
+
+describe('reaching a port inside a box', () => {
+  it('carries a request in and its answer out, and says when the connection closed', async () => {
+    const box = await aBox('reach-1')
+    let back = ''
+    let ended: string | null = null
+    const side = await reachIn(
+      box,
+      port,
+      (data) => (back += new TextDecoder().decode(data)),
+      (why) => (ended = why),
+    )
+    if (typeof side === 'string') throw new Error(side)
+    side.write(
+      new TextEncoder().encode('GET /hello HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n'),
+    )
+    await expect.poll(() => ended, { timeout: 10_000 }).toBe('the connection closed')
+    expect(back).toMatch(/^HTTP\/1\.1 200 OK/)
+    expect(back).toContain('the dev server, asked GET /hello')
+  })
+
+  it('ends the connection inside when the far end lets go', async () => {
+    const box = await aBox('reach-2')
+    let ended: string | null = null
+    const side = (await reachIn(
+      box,
+      port,
+      () => {},
+      (why) => (ended = why),
+    )) as NodeTerminal
+    expect(typeof side).toBe('object')
+    side.close()
+    await expect.poll(() => ended, { timeout: 10_000 }).toBe('the connection closed')
+  })
+
+  it('says nothing listens, in words, rather than opening', async () => {
+    const box = await aBox('reach-3')
+    const nothing = await freePort()
+    expect(
+      await reachIn(
+        box,
+        nothing,
+        () => {},
+        () => {},
+      ),
+    ).toBe(`nothing listens on port ${nothing} in the box`)
+    expect(
+      await reachIn(
+        box,
+        0,
+        () => {},
+        () => {},
+      ),
+    ).toBe('0 is not a port')
+  })
+})
+
+describe('a node reaching into its boxes', () => {
+  it('reaches a box it holds, never its relay, and no box it does not', async () => {
+    const relayPort = await freePort()
+    const node = await NodeAgent.open({
+      home: join(dir, 'node'),
+      name: 'reach-test',
+      provider: 'none',
+      secret: (name) => (name === 'anthropic' ? 'sk-ant-api03-FAKE-reach' : undefined),
+      routes: ROUTES,
+      makeIndex: makeScriptedIndex,
+      relayPort,
+    })
+    try {
+      await node.start({
+        id: 'box-r',
+        task: 'demo/preview',
+        person: 'u_amir',
+        harness: 'claude-code',
+        route: { kind: 'anthropic' },
+      })
+      expect(
+        await node.reach(
+          'box-r',
+          relayPort,
+          () => {},
+          () => {},
+        ),
+      ).toBe(`port ${relayPort} is box-r's way out, which nothing outside it may reach`)
+      expect(
+        await node.reach(
+          'box-gone',
+          port,
+          () => {},
+          () => {},
+        ),
+      ).toBe('there is no box box-gone on this node')
+      let back = ''
+      const side = await node.reach(
+        'box-r',
+        port,
+        (data) => (back += new TextDecoder().decode(data)),
+        () => {},
+      )
+      if (typeof side === 'string') throw new Error(side)
+      side.write(new TextEncoder().encode('GET / HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n'))
+      await expect.poll(() => back, { timeout: 10_000 }).toContain('the dev server, asked GET /')
+    } finally {
+      await node.close()
+    }
+  })
+})

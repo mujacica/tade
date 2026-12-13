@@ -248,5 +248,7 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
     // Linked again: what it tells its server unasked — its lanes' agents, and their tool calls.
     linked: (up) => node.linked(up),
     attach: async (lane, mode, bytes, ended) => node.attach(lane, mode, bytes, ended),
+    // A port inside one of its boxes, for a preview (`reach.ts`).
+    reach: async (box, port, bytes, ended) => node.reach(box, port, bytes, ended),
   }
 }

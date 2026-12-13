@@ -22,6 +22,7 @@ function node(nodes: Nodes) {
       return verb === 'launch' ? { lane: `${String(body.lane)}` } : {}
     }) as NodeSession['ask'],
     attach: async () => 'not here',
+    reach: async () => 'not here',
   }
   nodes.join({} as never, session)
   return starts

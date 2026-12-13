@@ -131,6 +131,19 @@ export interface NodeSession {
     ended: (why: string) => void,
     ms?: number,
   ): Promise<TerminalSide | string>
+  /**
+   * A port on the loopback inside one of the node's boxes, as a byte stream
+   * each way (`reach`); `bytes` is handed what it sends. A string is why not —
+   * the node's words, or that it did not answer within `ms`. Its `resize` does
+   * nothing.
+   */
+  reach(
+    box: string,
+    port: number,
+    bytes: (data: Uint8Array) => void,
+    ended: (why: string) => void,
+    ms?: number,
+  ): Promise<TerminalSide | string>
 }
 
 /** Why a passkey for an act cannot be proved where a backend sets no ceremonies. */
@@ -995,41 +1008,63 @@ class Peer {
           })
           this.out({ t: 'ask', id, verb, body })
         }),
-      attach: async (lane, mode, bytes, ended, ms = ATTACH_MS) => {
-        if (this.ended) return 'the node’s link dropped'
-        const channel = this.freeChannel()
-        if (channel === null) return 'too many terminals open'
-        let timer: ReturnType<typeof setTimeout> | undefined
-        const refused = await new Promise<string | null>((resolve) => {
-          this.attaching.set(channel, resolve)
-          this.nodeLanes.set(channel, { bytes, ended })
-          this.out({ t: 'attach', channel, lane, mode })
-          // A node that never says is let go of, and told to let go too, should it open it later.
-          timer = setTimeout(() => {
-            if (this.attaching.get(channel) !== resolve) return
-            this.out({ t: 'detach', channel })
-            resolve(`the node did not open ${lane} within ${Math.round(ms / 1000)}s`)
-          }, ms)
-        })
-        clearTimeout(timer)
-        this.attaching.delete(channel)
-        if (refused !== null) {
-          this.nodeLanes.delete(channel)
-          return refused
-        }
-        return {
-          write: (data) => {
-            if (!this.nodeLanes.has(channel) || this.ws.readyState !== this.ws.OPEN) return
-            this.ws.send(withChannel(channel, data))
-          },
-          resize: (cols, rows) => {
-            if (this.nodeLanes.has(channel)) this.out({ t: 'resize', channel, cols, rows })
-          },
-          close: () => {
-            if (!this.nodeLanes.delete(channel)) return
-            this.out({ t: 'detach', channel })
-          },
-        }
+      attach: (lane, mode, bytes, ended, ms = ATTACH_MS) =>
+        this.carry((channel) => ({ t: 'attach', channel, lane, mode }), lane, bytes, ended, ms),
+      reach: (box, port, bytes, ended, ms = ATTACH_MS) =>
+        this.carry(
+          (channel) => ({ t: 'reach', channel, box, port }),
+          `port ${port} in ${box}`,
+          bytes,
+          ended,
+          ms,
+        ),
+    }
+  }
+
+  /**
+   * A channel to the node opened by `opening` — a lane's terminal or a port
+   * in a box — carried until either end lets go; a string is why not.
+   */
+  private async carry(
+    opening: (channel: number) => Extract<ServerFrame, { t: 'attach' | 'reach' }>,
+    what: string,
+    bytes: (data: Uint8Array) => void,
+    ended: (why: string) => void,
+    ms: number,
+  ): Promise<TerminalSide | string> {
+    if (this.ended) return 'the node’s link dropped'
+    const channel = this.freeChannel()
+    if (channel === null) return 'too many terminals open'
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const refused = await new Promise<string | null>((resolve) => {
+      this.attaching.set(channel, resolve)
+      this.nodeLanes.set(channel, { bytes, ended })
+      this.out(opening(channel))
+      // A node that never says is let go of, and told to let go too, should it open it later.
+      timer = setTimeout(() => {
+        if (this.attaching.get(channel) !== resolve) return
+        this.out({ t: 'detach', channel })
+        resolve(`the node did not open ${what} within ${Math.round(ms / 1000)}s`)
+      }, ms)
+    })
+    clearTimeout(timer)
+    this.attaching.delete(channel)
+    if (refused !== null) {
+      this.nodeLanes.delete(channel)
+      return refused
+    }
+    return {
+      write: (data) => {
+        if (!this.nodeLanes.has(channel) || this.ws.readyState !== this.ws.OPEN) return
+        // A frame at most `MAX_FRAME` whole, channel byte included, whatever was handed.
+        for (const piece of piecesOf(data)) this.ws.send(withChannel(channel, piece))
+      },
+      resize: (cols, rows) => {
+        if (this.nodeLanes.has(channel)) this.out({ t: 'resize', channel, cols, rows })
+      },
+      close: () => {
+        if (!this.nodeLanes.delete(channel)) return
+        this.out({ t: 'detach', channel })
       },
     }
   }
@@ -1361,6 +1396,18 @@ class Peer {
     if (lane?.mode !== 'take') return
     lane.side.write(data.subarray(1))
   }
+}
+
+/** The most bytes one binary frame carries after its channel: a frame is `MAX_FRAME` whole. */
+export const CARRIED_MOST = MAX_FRAME - 1
+
+/** Bytes in pieces a binary frame each can carry, in order; the bytes themselves where they fit. */
+export function piecesOf(data: Uint8Array): Uint8Array[] {
+  if (data.length <= CARRIED_MOST) return [data]
+  const pieces: Uint8Array[] = []
+  for (let at = 0; at < data.length; at += CARRIED_MOST)
+    pieces.push(data.subarray(at, at + CARRIED_MOST))
+  return pieces
 }
 
 /** A terminal's bytes as a binary frame: the channel first. */

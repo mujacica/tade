@@ -68,6 +68,7 @@ function remoteNode(): NodeSession {
       return {}
     }) as NodeSession['ask'],
     attach: async () => 'not here',
+    reach: async () => 'not here',
   }
 }
 

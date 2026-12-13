@@ -35,6 +35,7 @@ function holding(nodes: Nodes, allow: (body: unknown) => unknown) {
       throw new Error(`asked ${verb}, which a box whose agent works on is never asked`)
     }) as NodeSession['ask'],
     attach: async () => 'not here',
+    reach: async () => 'not here',
   }
   nodes.join({} as never, session)
   return asked

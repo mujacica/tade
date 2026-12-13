@@ -60,6 +60,7 @@ function world() {
         return {}
       }) as NodeSession['ask'],
       attach: async () => 'not here',
+      reach: async () => 'not here',
     }
     const one: Fake = {
       name,

@@ -76,6 +76,7 @@ import { type AskedRoute, workingRoute } from './link.ts'
 import { ranOutput } from './output.ts'
 import { Pieces } from './pieces.ts'
 import { canRunAgents, openProvider } from './providers.ts'
+import { reachIn } from './reach.ts'
 import { drainingIn, MAX_BOXES, REPORT_MS, reportOf, setDraining } from './report.ts'
 
 export { ranOutput } from './output.ts'
@@ -1935,6 +1936,28 @@ export class NodeAgent {
     if (!found) return `there is no lane ${lane} on this node`
     await this.awake(found.box, 'attach')
     return found.open(mode, bytes, ended)
+  }
+
+  /**
+   * A port on the loopback inside one of its boxes, carried both ways for
+   * somebody at the far end (a preview, `reach.ts`); a string is why not.
+   * Never the port the box's relay listens on: that is its way out, through
+   * the proxy that attaches its route's credential, and nobody outside the box
+   * may make calls on it.
+   */
+  async reach(
+    id: string,
+    port: number,
+    bytes: (data: Uint8Array) => void,
+    ended: (why: string) => void,
+  ): Promise<NodeTerminal | string> {
+    const held = this.boxes.get(id)
+    const box = held?.box ?? this.found.get(id)?.box
+    if (!box) return `there is no box ${id} on this node`
+    if (port === (held?.port ?? this.opts.relayPort ?? RELAY_PORT))
+      return `port ${port} is ${id}'s way out, which nothing outside it may reach`
+    await this.awake(id, 'reach')
+    return reachIn(box, port, bytes, ended)
   }
 
   /** Every box this node holds — started here, or found again — and its lanes. */
