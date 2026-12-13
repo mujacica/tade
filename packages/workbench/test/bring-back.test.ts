@@ -401,4 +401,39 @@ describe('queued work in a box', () => {
     await client.startQueued({ task: 'demo/has-own', worktree: repo.root, why: 'ready' })
     expect(branchIn(repo.root, 'tade/has-own')).toBe(own)
   })
+
+  // A review watch's work says where it begins (`start.from`, the review's
+  // branch as fetched): in a box it was cut at the checkout's HEAD all the same.
+  it('begins where it says, and on nothing it waited on', async () => {
+    await client.createTask({ project: 'demo', slug: 'waited', intent: 'waited' })
+    branchWithWork('waited', 'waited.txt')
+    const head = branchWithWork('somebodys', 'review.txt')
+    runGit(repo.root, 'update-ref', 'refs/remotes/origin/feature', head)
+    await client.createTask({
+      project: 'demo',
+      slug: 'on-review',
+      intent: 'on-review',
+      start: {
+        after: [{ task: 'demo/waited', why: '' }],
+        prompt: 'go',
+        touches: [],
+        from: 'origin/feature',
+      },
+    })
+    await client.startQueued({ task: 'demo/on-review', worktree: repo.root, why: 'ready' })
+    expect(branchIn(repo.root, 'tade/on-review')).toBe(head)
+    expect(started.at(-1)?.repo?.branch).toBe('tade/on-review')
+    expect(readFileSync(taskFilePath(home, 'demo/on-review'), 'utf8')).toContain(`base: ${head}`)
+
+    await client.createTask({
+      project: 'demo',
+      slug: 'gone-review',
+      intent: 'gone-review',
+      start: { after: [], prompt: 'go', touches: [], from: 'origin/gone' },
+    })
+    await expect(
+      client.startQueued({ task: 'demo/gone-review', worktree: repo.root, why: 'ready' }),
+    ).rejects.toThrow(/begins from origin\/gone/)
+    expect(branchIn(repo.root, 'tade/gone-review')).toBeNull()
+  })
 })

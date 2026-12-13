@@ -159,6 +159,7 @@ import { continueRun as continueAgent } from './sleep.ts'
 import { takeTitle, taskSaid, titleForWork } from './task-said.ts'
 import {
   aloneOn,
+  beginBoxedAt,
   beginBoxedFrom,
   beginFrom,
   createTask,
@@ -1456,7 +1457,7 @@ export class Workbench {
     // the same, cut where `beginBoxedFrom` says — never coming back, whose
     // branch already has its work.
     if (this.boxed && file.workspace === 'checkout' && !told) {
-      await this.beginInBox(req.task, start.after)
+      await this.beginInBox(req.task, start.after, start.from)
     }
     // A start a person asked for goes past `max_parallel`, as the queue let it
     // (`readyToStart`); one the queue made by its own rule never does.
@@ -1490,13 +1491,20 @@ export class Workbench {
    * A boxed task's branch at what it waited on in its own project
    * (`beginBoxedFrom`): each of those boxes' work brought back first, so a
    * finish said a moment ago is not begun from without its last turn, and
-   * work that finishes by merging left out, since the base has it.
+   * work that finishes by merging left out, since the base has it. Work that
+   * says where it begins begins there and nowhere else (`beginBoxedAt`), as
+   * in a worktree (`startFrom`): what it waited on decides only when.
    */
-  private async beginInBox(task: string, after: readonly { task: string }[]): Promise<void> {
+  private async beginInBox(
+    task: string,
+    after: readonly { task: string }[],
+    from: string | undefined,
+  ): Promise<void> {
     const project = task.split('/')[0] ?? ''
     const root = this.config.projects[project]?.root
     if (!root) return
     const branchOf = (id: string) => `${TASK_BRANCH_PREFIX}${id.slice(id.indexOf('/') + 1)}`
+    if (from) return beginBoxedAt(this.home, expandHome(root), task, branchOf(task), from)
     const refs: string[] = []
     for (const dep of after) {
       if (!dep.task.startsWith(`${project}/`)) continue

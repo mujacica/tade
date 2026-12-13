@@ -792,13 +792,45 @@ export async function beginBoxedFrom(
     if (!made.ok) throw new Error(`${id} could not put ${ref} in: ${firstLine(made.stderr)}`)
     tip = made.stdout.trim()
   }
-  const begun = tip
-  if (begun === null) return
+  if (tip === null) return
+  await beginBranchAt(home, repo, id, branch, tip, refs.join(', '))
+}
+
+/**
+ * `beginBoxedFrom` for work that says where it begins (`StartCondition.from`,
+ * a review's branch as this repository fetched it): its branch is made there
+ * and nowhere else, whatever it waited on — anything merged in under it, or a
+ * branch cut at the checkout's HEAD, would be pushed to the review with the
+ * fix. Even where the checkout's HEAD already has it, since that HEAD is not
+ * the review's. Only a branch it does not have yet, as there; one it said and
+ * this repository cannot find is said, never begun from somewhere else.
+ */
+export async function beginBoxedAt(
+  home: string,
+  repo: string,
+  id: string,
+  branch: string,
+  from: string,
+): Promise<void> {
+  if ((await git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).ok) return
+  const at = await git(repo, ['rev-parse', '--verify', '--quiet', `${from}^{commit}`])
+  if (!at.ok) throw new Error(`${id} begins from ${from}, which ${repo} does not have`)
+  await beginBranchAt(home, repo, id, branch, at.stdout.trim(), from)
+}
+
+/** A boxed task's branch made at `begun`, and its own work counted from there. */
+async function beginBranchAt(
+  home: string,
+  repo: string,
+  id: string,
+  branch: string,
+  begun: string,
+  said: string,
+): Promise<void> {
   // Made only where nothing is there yet: the empty old value refuses one
   // that appeared since it was looked for.
   const set = await git(repo, ['update-ref', `refs/heads/${branch}`, begun, ''])
-  if (!set.ok)
-    throw new Error(`${id} could not begin from ${refs.join(', ')}: ${firstLine(set.stderr)}`)
+  if (!set.ok) throw new Error(`${id} could not begin from ${said}: ${firstLine(set.stderr)}`)
   // Its own work is what comes after here, not after where it was planned.
   await updateTaskFile(taskFilePath(home, id), (task) => {
     task.base = begun
