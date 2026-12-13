@@ -23,6 +23,7 @@ import type { LaneDoing } from '@tade/protocol/node'
 import type { Acted } from './acting.ts'
 import type { Conversations } from './conversations.ts'
 import type { People } from './home.ts'
+import { insightOf } from './insight.ts'
 import type { Turns } from './turns.ts'
 
 // Where a person talks to their Tade from somewhere that is not Tade's own —
@@ -1506,6 +1507,12 @@ export class Surfaces {
     const [, asked, pick] = envelope.value.split('|')
     const option = Number(pick)
     if (!asked || !Number.isInteger(option)) return
+    // The answer pressed is part of the thread, as one typed there is (design §8.5).
+    const label =
+      task.asking?.id === asked
+        ? task.asking.inLane.questions[0]?.options[option]?.label
+        : undefined
+    if (label !== undefined && user === task.user) await this.keepInThread(task, task.user, label)
     await this.verb(task, user, 'reply', envelope.id, { asked, picks: [[option]] })
   }
 
@@ -1784,6 +1791,8 @@ export class Surfaces {
       if (!integration) return
       const key = `asked:${task.task}:${inLane.id}`
       const text = `${questionText(task.task, inLane)}${buttons.length > 0 ? '' : '\nReply in this thread to answer.'}`
+      // Its agent's question is part of its thread (design §8.5), once.
+      if (!this.posted.has(key)) await this.keepInThread(task, `agent:${task.task}`, text)
       const receipt =
         this.posted.get(key) ??
         (await this.say(
@@ -1795,6 +1804,41 @@ export class Surfaces {
         ))
       if (task.asking?.id === inLane.id) task.asking.receipt = receipt
     })
+  }
+
+  /** A line of a task's thread that is not a platform message: its agent's question, an answer pressed. */
+  private async keepInThread(task: Attached, author: string, text: string): Promise<void> {
+    try {
+      await this.opts.conversations.thread(task.task, {
+        author,
+        surface: surfaceOf(task.at),
+        text,
+        for: task.user,
+        actor: author,
+      })
+    } catch (cause) {
+      this.warn(`a line of ${task.task}'s thread was not kept: ${words(cause)}`)
+    }
+  }
+
+  /** What the finished task teaches about how it was asked for (`insightOf`); none where it cannot be read. */
+  private async insightFor(task: Attached, usage: readonly TadeEvent[]): Promise<string[]> {
+    try {
+      const [thread, refused] = await Promise.all([
+        this.opts.conversations.read(`thread:${task.task}` as ConversationId),
+        this.opts.lines(['egress_refused'], task.task),
+      ])
+      return insightOf({
+        task: task.task,
+        user: task.user,
+        intent: task.intent,
+        thread,
+        lines: [...refused, ...usage],
+      })
+    } catch (cause) {
+      this.warn(`${task.task} was not looked back over for its thread: ${words(cause)}`)
+      return []
+    }
   }
 
   private async finished(task: Attached, event: TadeEvent): Promise<void> {
@@ -1845,10 +1889,12 @@ export class Surfaces {
     })
     const summary = typeof event.detail.summary === 'string' ? event.detail.summary.trim() : ''
     const took = Date.parse(event.ts) - task.created
+    const insight = await this.insightFor(task, usage)
     const lines = [
       `✅ ${task.task} is done.${summary ? ` ${summary}` : ''}`,
       ...(task.review ? [`Pull request: ${task.review.url}`] : []),
-      `${costOf(usage)} · ${Number.isFinite(took) && took >= 0 ? durationOf(took) : '—'}`,
+      `${costOf(usage)}${task.estimate ? ` (estimated ${task.estimate.replace(/ \(.*\)$/, '')})` : ''} · ${Number.isFinite(took) && took >= 0 ? durationOf(took) : '—'}`,
+      ...(insight.length ? ['', '💡 Looking back:', ...insight.map((one) => `• ${one}`)] : []),
     ]
     await this.queue(
       task.at,

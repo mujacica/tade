@@ -199,7 +199,7 @@ describe('a conversation on a platform', () => {
     await until('its end said', () => platform2.shown(at).some((one) => one.text.startsWith('✅')))
     const done = platform2.shown(at).find((one) => one.text.startsWith('✅'))
     expect(done?.text).toContain('pay/fix-refund is done. Awaited the ledger write')
-    expect(done?.text).toMatch(/\$0\.71 · \d+ (s|min)/)
+    expect(done?.text).toMatch(/\$0\.71 \(estimated M · est\. \$1\.00–\$3\.00\) · \d+ (s|min)/)
     const plan2 = platform2.messages(at).find((one) => one.text.startsWith('On it — '))
     expect(plan2?.text).toContain('Status: ✅ done')
     expect(plan2?.buttons).toEqual([])
@@ -429,6 +429,48 @@ describe('a task’s thread', () => {
     platform.reply(at, 'also look at the ledger')
     await until('the steer', () => acted.length === 2)
     expect(acted[1]).toMatchObject({ verb: 'steer', body: { said: 'also look at the ledger' } })
+  })
+
+  it('looks back at its end: what the request lacked, the request that would not have waited, the rail it ran into', async () => {
+    const { s, platform, at, tell } = await scripted()
+    tell({ inLane: question('q3') })
+    await until('the question', () => platform.shown(at).some((one) => one.text.startsWith('❓')))
+    const asked = platform.messages(at).find((one) => one.text.startsWith('❓'))!
+    platform.press({ at, external: asked.external, key: 'x' }, 'pay/fix|q3|1')
+    tell({ inLane: null })
+    platform.reply(at, 'also look at the ledger')
+    await until(
+      'both kept in the thread',
+      async () => (await lines(s, 'thread_message')).length === 3,
+    )
+    await s.append({
+      type: 'egress_refused',
+      actor: 'agent:pay/fix',
+      for: 'u_1',
+      task: 'pay/fix',
+      detail: { why: 'give up', cap: 'calls', reached: 400, limit: 400 },
+    })
+    await s.append({ type: 'task_done', actor: 'agent:pay/fix', for: 'u_1', task: 'pay/fix' })
+    await until('its end said', () => platform.shown(at).some((one) => one.text.startsWith('✅')))
+    const done = platform.shown(at).find((one) => one.text.startsWith('✅'))?.text ?? ''
+    expect(done).toContain('💡 Looking back:')
+    expect(done).toContain(
+      '• It had to ask one question: “Is the retry backoff in prod 2 s or 5 s?” — you said “5 s”.',
+    )
+    expect(done).toContain('• You added one thing while it worked: “also look at the ledger”.')
+    expect(done).toContain(
+      '• A request that would not have waited on any of it: “fix the flaky test — 5 s; also look at the ledger”.',
+    )
+    expect(done).toContain('• It was stopped by the cap of 400 model calls')
+  })
+
+  it('says nothing more than that it is done when it asked nothing and ran into nothing', async () => {
+    const { s, platform, at } = await scripted()
+    await s.append({ type: 'task_done', actor: 'agent:pay/fix', for: 'u_1', task: 'pay/fix' })
+    await until('its end said', () => platform.shown(at).some((one) => one.text.startsWith('✅')))
+    expect(platform.shown(at).find((one) => one.text.startsWith('✅'))?.text).not.toContain(
+      'Looking back',
+    )
   })
 
   it('stops the task on Slack’s Stop or the plan’s button, and says what refused it', async () => {
