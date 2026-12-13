@@ -24,6 +24,16 @@ mount -t tmpfs tmpfs /dev/shm 2>/dev/null
 mount -t tmpfs -o mode=1777 tmpfs /tmp 2>/dev/null
 mount -t tmpfs -o mode=0755 tmpfs /run 2>/dev/null
 mount -t cgroup2 cgroup2 /sys/fs/cgroup 2>/dev/null
+# What a container runtime gives a process and a bare devtmpfs does not: /dev/fd
+# and the standard streams by name (node-pty and Tade's own tests read /dev/fd),
+# and a name for loopback (an image exported from Docker has an empty
+# /etc/hosts, Docker's own being mounted over it), without which `localhost`
+# does not resolve and anything listening on it cannot be reached by name.
+ln -sfn /proc/self/fd /dev/fd
+ln -sfn /proc/self/fd/0 /dev/stdin
+ln -sfn /proc/self/fd/1 /dev/stdout
+ln -sfn /proc/self/fd/2 /dev/stderr
+grep -qw localhost /etc/hosts 2>/dev/null || printf '127.0.0.1\tlocalhost\n::1\tlocalhost ip6-localhost ip6-loopback\n' >>/etc/hosts
 ip link set lo up 2>/dev/null || ifconfig lo up 2>/dev/null
 hostname box 2>/dev/null
 

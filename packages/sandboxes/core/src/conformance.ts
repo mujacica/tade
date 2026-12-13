@@ -201,6 +201,23 @@ export function testSandboxProvider(
       expect(home.stdout.trim()).toBe('ok')
     })
 
+    // What a container runtime gives every process, which a VM's init has to
+    // make itself: Firecracker's bench guest had neither, and 18 of Tade's own
+    // tests failed there that passed under runc (node-pty reads /dev/fd, and a
+    // server listening on loopback is reached by the name `localhost`).
+    it('gives its work /dev/fd, and localhost by name', async (ctx) => {
+      skipUnlessReady(ctx)
+      const b = await box()
+      const fd = await b.exec(['sh', '-c', 'ls /dev/fd/ >/dev/null && echo fd'])
+      expect(fd.stdout.trim()).toBe('fd')
+      const named = await b.exec([
+        node,
+        '-e',
+        "require('dns').lookup('localhost',(e)=>console.log(e?'ERR '+e.code:'resolved'))",
+      ])
+      expect(named.stdout.trim()).toBe('resolved')
+    })
+
     it('starts in its workdir, which is writable and its own', async (ctx) => {
       skipUnlessReady(ctx)
       const a = await box()
