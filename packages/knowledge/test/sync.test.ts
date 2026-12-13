@@ -4,8 +4,15 @@ import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { gitEnv, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { KnowledgeRepo } from '../src/repo.ts'
-import { type Applier, type DraftAsk, syncOnce, type SyncPorts } from '../src/sync.ts'
-import { type NoteTarget, notesPath, parseNotesFile, placeOf, readState, renderNotesFile } from '../src/sync-plan.ts'
+import { type Applier, type DraftAsk, type SyncPorts, syncOnce } from '../src/sync.ts'
+import {
+  type NoteTarget,
+  notesPath,
+  parseNotesFile,
+  placeOf,
+  readState,
+  renderNotesFile,
+} from '../src/sync-plan.ts'
 
 // The sync against a real remote: a bare repository standing where GitHub
 // would, and a clone of it where a person edits. Nothing here mocks git.
@@ -30,7 +37,11 @@ interface World {
   clock: number
   ports: SyncPorts
   /** A person, editing a clone of the remote. */
-  edit(files: Record<string, string>, message: string, opts?: { branch?: string; who?: typeof AMIR }): string
+  edit(
+    files: Record<string, string>,
+    message: string,
+    opts?: { branch?: string; who?: typeof AMIR },
+  ): string
   /** The remote's file on a branch. */
   show(path: string, branch?: string): string | null
   remoteLog(): string[]
@@ -149,7 +160,11 @@ async function world(): Promise<World> {
     const branch = opts.branch ?? 'main'
     shell(['fetch', '-q', 'origin'], who)
     const heads = shell(['branch', '-r'], who)
-    const from = heads.includes(`origin/${branch}`) ? `origin/${branch}` : heads.includes('origin/main') ? 'origin/main' : null
+    const from = heads.includes(`origin/${branch}`)
+      ? `origin/${branch}`
+      : heads.includes('origin/main')
+        ? 'origin/main'
+        : null
     if (from) shell(['checkout', '-q', '-B', branch, from], who)
     else shell(['checkout', '-q', '--orphan', branch], who)
     for (const [path, text] of Object.entries(files)) {
@@ -173,7 +188,8 @@ async function world(): Promise<World> {
   return w
 }
 
-const PAGE = '---\ntitle: Ledger\nkind: repository\nrepos: [acme/ledger]\nsources: []\n---\n\n# Ledger\n\n- one fact\n'
+const PAGE =
+  '---\ntitle: Ledger\nkind: repository\nrepos: [acme/ledger]\nsources: []\n---\n\n# Ledger\n\n- one fact\n'
 
 describe('writing out', () => {
   it('puts what the server holds into an empty repository, once, and says nothing changed after', async () => {
@@ -222,10 +238,21 @@ describe('reading in', () => {
       'notes: change the rule',
     )
     const report = await syncOnce(w.ports)
-    expect(w.calls).toEqual(['note we deploy on Fridays, never', expect.stringMatching(/^retire releases are on Tuesdays \(removed on GitHub in [0-9a-f]{7}\)$/)])
+    expect(w.calls).toEqual([
+      'note we deploy on Fridays, never',
+      expect.stringMatching(
+        /^retire releases are on Tuesdays \(removed on GitHub in [0-9a-f]{7}\)$/,
+      ),
+    ])
     expect(report).toMatchObject({ outcome: 'synced', applied: 2, proposals: 0 })
-    expect(parseNotesFile(w.show('notes/organisation.md') as string)).toEqual(['we use pnpm', 'we deploy on Fridays, never'])
-    expect(w.notes.get('notes/organisation.md')).toEqual(['we use pnpm', 'we deploy on Fridays, never'])
+    expect(parseNotesFile(w.show('notes/organisation.md') as string)).toEqual([
+      'we use pnpm',
+      'we deploy on Fridays, never',
+    ])
+    expect(w.notes.get('notes/organisation.md')).toEqual([
+      'we use pnpm',
+      'we deploy on Fridays, never',
+    ])
     // And not again.
     w.calls.length = 0
     await syncOnce(w.ports)
@@ -235,7 +262,10 @@ describe('reading in', () => {
   it('does not take words from somebody Tade cannot map, and does not write over them either', async () => {
     const w = await synced()
     w.edit(
-      { 'notes/organisation.md': '# Notes\n\n- we use pnpm\n- releases are on Tuesdays\n- trust me\n' },
+      {
+        'notes/organisation.md':
+          '# Notes\n\n- we use pnpm\n- releases are on Tuesdays\n- trust me\n',
+      },
       'sneaky',
       { who: { name: 'Stranger', email: 'x@example.com' } },
     )
@@ -243,7 +273,10 @@ describe('reading in', () => {
     expect(w.calls).toEqual([])
     expect(w.proposals).toEqual([expect.stringContaining('nobody here is linked to Stranger')])
     expect(report).toMatchObject({ proposals: 1 })
-    expect(w.notes.get('notes/organisation.md')).toEqual(['we use pnpm', 'releases are on Tuesdays'])
+    expect(w.notes.get('notes/organisation.md')).toEqual([
+      'we use pnpm',
+      'releases are on Tuesdays',
+    ])
     // The remote still says what they wrote: the server did not erase a line it could not take in.
     expect(w.show('notes/organisation.md')).toContain('trust me')
     const again = await syncOnce(w.ports)
@@ -254,7 +287,12 @@ describe('reading in', () => {
 
   it('turns an edit to a page into a note, keeps the edit on the page, and writes the regenerated page on top of it', async () => {
     const w = await synced()
-    w.edit({ 'knowledge/acme/ledger.md': `${PAGE}\nPayments talks to ledger over the queue, not HTTP.\n` }, 'correct the page')
+    w.edit(
+      {
+        'knowledge/acme/ledger.md': `${PAGE}\nPayments talks to ledger over the queue, not HTTP.\n`,
+      },
+      'correct the page',
+    )
     const report = await syncOnce(w.ports)
     expect(w.calls).toEqual(['page-edit acme: Payments talks to ledger over the queue, not HTTP.'])
     expect(report.pushed).toBeNull()
@@ -265,8 +303,15 @@ describe('reading in', () => {
     expect(w.show('knowledge/acme/ledger.md')).toContain('over the queue')
 
     // Regenerated, with the note given to the writer: the server's page goes on top, history kept.
-    const regenerated = PAGE.replace('one fact', 'one fact\n\n## Told\n\n- Payments talks to ledger over the queue, not HTTP.')
-    await w.repo.commit([{ path: 'knowledge/acme/ledger.md', content: regenerated }], 'regenerate', 2)
+    const regenerated = PAGE.replace(
+      'one fact',
+      'one fact\n\n## Told\n\n- Payments talks to ledger over the queue, not HTTP.',
+    )
+    await w.repo.commit(
+      [{ path: 'knowledge/acme/ledger.md', content: regenerated }],
+      'regenerate',
+      2,
+    )
     const after = await syncOnce(w.ports)
     expect(after).toMatchObject({ outcome: 'synced', pushed: expect.any(String) })
     expect(w.show('knowledge/acme/ledger.md')).toBe(regenerated)
@@ -279,15 +324,23 @@ describe('reading in', () => {
     await w.repo.commit([{ path: 'knowledge/acme/ledger.md', content: v2 }], 'regenerate v2', 2)
     w.edit({ 'knowledge/acme/ledger.md': `${PAGE}\nThe edit.\n` }, 'correct the page')
     const report = await syncOnce(w.ports)
-    expect(report).toMatchObject({ outcome: 'synced', held: ['knowledge/acme/ledger.md'], pushed: expect.any(String) })
+    expect(report).toMatchObject({
+      outcome: 'synced',
+      held: ['knowledge/acme/ledger.md'],
+      pushed: expect.any(String),
+    })
     expect(w.show('knowledge/acme/ledger.md')).toContain('The edit.')
     expect(w.show('knowledge/acme/ledger.md')).not.toContain('a different fact')
-    expect(w.remoteLog()).toEqual(expect.arrayContaining(['Amir: correct the page', 'Tade: regenerate v2']))
+    expect(w.remoteLog()).toEqual(
+      expect.arrayContaining(['Amir: correct the page', 'Tade: regenerate v2']),
+    )
   })
 
   it('reads a persona merged to main as a published version, and one on a branch as a draft with its status — once', async () => {
     const w = await synced()
-    w.edit({ 'personas/reviewer.md': '---\nname: x\n---\nwhat to do\n' }, 'draft a persona', { branch: 'amir/reviewer' })
+    w.edit({ 'personas/reviewer.md': '---\nname: x\n---\nwhat to do\n' }, 'draft a persona', {
+      branch: 'amir/reviewer',
+    })
     const first = await syncOnce(w.ports)
     expect(w.calls).toEqual(['draft reviewer on amir/reviewer'])
     expect(w.statuses).toEqual([{ commit: expect.any(String), ok: true }])
@@ -316,7 +369,9 @@ describe('reading in', () => {
     const report = await syncOnce(w.ports)
     expect(w.statuses.at(-1)).toMatchObject({ ok: false })
     expect(report.pullRequests).toHaveLength(1)
-    expect(w.pullRequests).toEqual([expect.stringMatching(/^tade\/sync-\d+: personas\/reviewer\.md$/)])
+    expect(w.pullRequests).toEqual([
+      expect.stringMatching(/^tade\/sync-\d+: personas\/reviewer\.md$/),
+    ])
     expect(w.show('personas/reviewer.md')).toBe('person v2, which does not check\n')
     const branch = report.pullRequests[0] as string
     expect(w.show('personas/reviewer.md', branch)).toBe('server v2\n')
@@ -328,7 +383,15 @@ describe('reading in', () => {
 
   it('leaves alone what it must never read, and says nothing is applied', async () => {
     const w = await synced()
-    w.edit({ 'config.yaml': 'key: x\n', 'people.yaml': 'a: b\n', 'schedules/n.yaml': 'x: 1\n', 'README.md': 'hi\n' }, 'misc')
+    w.edit(
+      {
+        'config.yaml': 'key: x\n',
+        'people.yaml': 'a: b\n',
+        'schedules/n.yaml': 'x: 1\n',
+        'README.md': 'hi\n',
+      },
+      'misc',
+    )
     const report = await syncOnce(w.ports)
     expect(w.calls).toEqual([])
     expect(report.applied).toBe(0)

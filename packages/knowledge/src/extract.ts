@@ -121,46 +121,87 @@ function symbolsOf(path: string, text: string, lang: string): SymbolFact[] {
   const add = (name: string | undefined, kind: SymbolKind, line: number) => {
     if (name) out.push({ name, kind, line })
   }
-  lines(text).forEach((raw, i) => {
+  for (const [i, raw] of lines(text).entries()) {
     const line = i + 1
     if (lang === 'ts' || lang === 'js') {
-      const fn = /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\*?\s+([A-Za-z_$][\w$]*)/.exec(raw)
-      if (fn) return add(fn[1], 'function', line)
-      const cls = /^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/.exec(raw)
-      if (cls) return add(cls[1], 'class', line)
+      const fn =
+        /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\*?\s+([A-Za-z_$][\w$]*)/.exec(raw)
+      if (fn) {
+        add(fn[1], 'function', line)
+        continue
+      }
+      const cls =
+        /^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/.exec(raw)
+      if (cls) {
+        add(cls[1], 'class', line)
+        continue
+      }
       const iface = /^\s*(?:export\s+)?interface\s+([A-Za-z_$][\w$]*)/.exec(raw)
-      if (iface) return add(iface[1], 'interface', line)
+      if (iface) {
+        add(iface[1], 'interface', line)
+        continue
+      }
       const alias = /^\s*(?:export\s+)?type\s+([A-Za-z_$][\w$]*)\s*(?:<[^=]*>)?\s*=/.exec(raw)
-      if (alias) return add(alias[1], 'type', line)
+      if (alias) {
+        add(alias[1], 'type', line)
+        continue
+      }
       const en = /^\s*(?:export\s+)?(?:const\s+)?enum\s+([A-Za-z_$][\w$]*)/.exec(raw)
-      if (en) return add(en[1], 'enum', line)
+      if (en) {
+        add(en[1], 'enum', line)
+        continue
+      }
       const value = /^\s*export\s+(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*[:=]/.exec(raw)
-      if (value) return add(value[1], 'const', line)
+      if (value) {
+        add(value[1], 'const', line)
+      }
     } else if (lang === 'py') {
       const fn = /^(\s*)(?:async\s+)?def\s+(\w+)/.exec(raw)
-      if (fn) return add(fn[2], fn[1] ? 'method' : 'function', line)
+      if (fn) {
+        add(fn[2], fn[1] ? 'method' : 'function', line)
+        continue
+      }
       const cls = /^class\s+(\w+)/.exec(raw)
-      if (cls) return add(cls[1], 'class', line)
+      if (cls) {
+        add(cls[1], 'class', line)
+      }
     } else if (lang === 'go') {
       const fn = /^func\s+(?:\([^)]*\)\s*)?(\w+)/.exec(raw)
-      if (fn) return add(fn[1], raw.startsWith('func (') ? 'method' : 'function', line)
+      if (fn) {
+        add(fn[1], raw.startsWith('func (') ? 'method' : 'function', line)
+        continue
+      }
       const ty = /^type\s+(\w+)\s+(struct|interface)/.exec(raw)
-      if (ty) return add(ty[1], ty[2] === 'struct' ? 'struct' : 'interface', line)
+      if (ty) {
+        add(ty[1], ty[2] === 'struct' ? 'struct' : 'interface', line)
+      }
     } else if (lang === 'rs') {
       const fn = /^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)/.exec(raw)
-      if (fn) return add(fn[1], 'function', line)
+      if (fn) {
+        add(fn[1], 'function', line)
+        continue
+      }
       const ty = /^\s*(?:pub(?:\([^)]*\))?\s+)?(struct|enum|trait)\s+(\w+)/.exec(raw)
-      if (ty) return add(ty[2], ty[1] as SymbolKind, line)
+      if (ty) {
+        add(ty[2], ty[1] as SymbolKind, line)
+      }
     } else if (lang === 'java') {
       const ty = /\b(class|interface|enum|record)\s+([A-Z]\w*)/.exec(raw)
-      if (ty) return add(ty[2], ty[1] === 'record' ? 'class' : (ty[1] as SymbolKind), line)
+      if (ty) {
+        add(ty[2], ty[1] === 'record' ? 'class' : (ty[1] as SymbolKind), line)
+      }
     } else if (lang === 'rb') {
       const def = /^\s*def\s+(?:self\.)?(\w+[?!]?)/.exec(raw)
-      if (def) return add(def[1], 'method', line)
+      if (def) {
+        add(def[1], 'method', line)
+        continue
+      }
       const cls = /^\s*(class|module)\s+([A-Z][\w:]*)/.exec(raw)
-      if (cls) return add(cls[2], cls[1] === 'class' ? 'class' : 'module', line)
+      if (cls) {
+        add(cls[2], cls[1] === 'class' ? 'class' : 'module', line)
+      }
     }
-  })
+  }
   void path
   return out
 }
@@ -199,7 +240,8 @@ function importsOf(text: string, lang: string): ImportFact[] {
 // ---- signals ---------------------------------------------------------------
 
 /** Environment variables every program reads: sharing one says nothing. */
-const COMMON_ENV = /^(?:NODE_|NPM_|npm_|CI_|GITHUB_|AWS_|PATH|HOME|USER|PORT|HOST|DEBUG|TZ|LANG|PWD|SHELL|TERM|TMPDIR|LOG_LEVEL|CI$|PYTHON|VIRTUAL_ENV|XDG_|EDITOR|DISPLAY)/
+const COMMON_ENV =
+  /^(?:NODE_|NPM_|npm_|CI_|GITHUB_|AWS_|PATH|HOME|USER|PORT|HOST|DEBUG|TZ|LANG|PWD|SHELL|TERM|TMPDIR|LOG_LEVEL|CI$|PYTHON|VIRTUAL_ENV|XDG_|EDITOR|DISPLAY)/
 
 /** Paths every service has: serving `/health` and calling `/health` are not one integration. */
 const COMMON_PATHS = new Set([
@@ -282,7 +324,12 @@ function manifestSignals(path: string, text: string): Signal[] {
       if (typeof pkg.name === 'string' && pkg.private !== true) {
         out.push({ kind: 'package', key: `npm:${pkg.name}`, role: 'provides', line: at('name') })
       }
-      for (const field of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
+      for (const field of [
+        'dependencies',
+        'devDependencies',
+        'peerDependencies',
+        'optionalDependencies',
+      ]) {
         const deps = pkg[field]
         if (deps && typeof deps === 'object') {
           for (const name of Object.keys(deps)) {
@@ -295,7 +342,8 @@ function manifestSignals(path: string, text: string): Signal[] {
     let inBlock = false
     lines(text).forEach((raw, i) => {
       const mod = /^module\s+(\S+)/.exec(raw)
-      if (mod?.[1]) out.push({ kind: 'package', key: `go:${mod[1]}`, role: 'provides', line: i + 1 })
+      if (mod?.[1])
+        out.push({ kind: 'package', key: `go:${mod[1]}`, role: 'provides', line: i + 1 })
       if (/^require\s*\(/.test(raw)) inBlock = true
       else if (inBlock && /^\)/.test(raw)) inBlock = false
       else {
@@ -314,14 +362,16 @@ function manifestSignals(path: string, text: string): Signal[] {
       }
       if (section === 'project' && /^dependencies\s*=/.test(raw)) {
         for (const m of raw.matchAll(/["']([A-Za-z0-9][\w.-]*)/g)) {
-          if (m[1]) out.push({ kind: 'package', key: `py:${pyName(m[1])}`, role: 'uses', line: i + 1 })
+          if (m[1])
+            out.push({ kind: 'package', key: `py:${pyName(m[1])}`, role: 'uses', line: i + 1 })
         }
       }
     })
   } else if (/^requirements.*\.txt$/.test(base)) {
     lines(text).forEach((raw, i) => {
       const dep = /^([A-Za-z0-9][\w.-]*)\s*(?:[=<>~!;[]|$)/.exec(raw.trim())
-      if (dep?.[1]) out.push({ kind: 'package', key: `py:${pyName(dep[1])}`, role: 'uses', line: i + 1 })
+      if (dep?.[1])
+        out.push({ kind: 'package', key: `py:${pyName(dep[1])}`, role: 'uses', line: i + 1 })
     })
   }
   return out
@@ -361,13 +411,16 @@ function grpcSignals(lang: string, text: string): Signal[] {
       if (service?.[1]) out.push({ kind: 'grpc', key: service[1], role: 'shares', line })
       return
     }
-    for (const m of raw.matchAll(/\b(\w+?)ImplBase\b|\bRegister(\w+)Server\b|\badd_(\w+?)Servicer_to_server\b/g)) {
+    for (const m of raw.matchAll(
+      /\b(\w+?)ImplBase\b|\bRegister(\w+)Server\b|\badd_(\w+?)Servicer_to_server\b/g,
+    )) {
       const name = m[1] ?? m[2] ?? m[3]
       if (name) out.push({ kind: 'grpc', key: name, role: 'provides', line })
     }
     for (const m of raw.matchAll(/\bNew(\w+)Client\(|\b(\w+?)Grpc\.new\w*Stub\b|\b(\w+?)Stub\(/g)) {
       const name = m[1] ?? m[2] ?? m[3]
-      if (name && name !== 'Http' && name !== 'Rest') out.push({ kind: 'grpc', key: name, role: 'uses', line })
+      if (name && name !== 'Http' && name !== 'Rest')
+        out.push({ kind: 'grpc', key: name, role: 'uses', line })
     }
   })
   return out
@@ -382,7 +435,8 @@ function topicSignals(text: string): Signal[] {
     const made = makes.exec(raw)?.[1]
     if (made) out.push({ kind: 'topic', key: made, role: 'provides', line: i + 1 })
     const taken =
-      takes.exec(raw)?.[1] ?? /@(?:KafkaListener|EventPattern|MessagePattern)\([^)]*?["']([\w.:/-]+)["']/.exec(raw)?.[1]
+      takes.exec(raw)?.[1] ??
+      /@(?:KafkaListener|EventPattern|MessagePattern)\([^)]*?["']([\w.:/-]+)["']/.exec(raw)?.[1]
     if (taken) out.push({ kind: 'topic', key: taken, role: 'uses', line: i + 1 })
   })
   return out
@@ -413,10 +467,13 @@ function tableSignals(text: string): Signal[] {
   const out: Signal[] = []
   lines(text).forEach((raw, i) => {
     const line = i + 1
-    const made = /\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?["`]?(?:\w+\.)?([a-z_][a-z0-9_]*)/i.exec(raw)
+    const made =
+      /\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?["`]?(?:\w+\.)?([a-z_][a-z0-9_]*)/i.exec(raw)
     if (made?.[1]) out.push({ kind: 'table', key: made[1].toLowerCase(), role: 'provides', line })
     if (/\b(?:select|insert|update|delete)\b/i.test(raw)) {
-      for (const m of raw.matchAll(/\b(?:from|join|into|update)\s+["`]?(?:\w+\.)?([a-z_][a-z0-9_]{2,})/gi)) {
+      for (const m of raw.matchAll(
+        /\b(?:from|join|into|update)\s+["`]?(?:\w+\.)?([a-z_][a-z0-9_]{2,})/gi,
+      )) {
         const name = m[1]?.toLowerCase()
         if (name && !SQL_WORDS.has(name)) out.push({ kind: 'table', key: name, role: 'uses', line })
       }
@@ -444,7 +501,8 @@ function imageSignals(path: string, lang: string, text: string): Signal[] {
       const use = /^\s*-?\s*image:\s*['"]?([\w./-]+(?::[\w.-]+)?)['"]?\s*$/.exec(raw)
       if (use?.[1]) out.push({ kind: 'image', key: bare(use[1]), role: 'uses', line })
       const tag = /^\s*(?:-\s*)?tags?:\s*['"]?([\w./-]+(?::[\w.-]+)?)['"]?\s*$/.exec(raw)
-      if (tag?.[1]?.includes('/')) out.push({ kind: 'image', key: bare(tag[1]), role: 'provides', line })
+      if (tag?.[1]?.includes('/'))
+        out.push({ kind: 'image', key: bare(tag[1]), role: 'provides', line })
       const listed = /^\s*-\s*['"]?([\w.-]+\/[\w./-]+(?::[\w.-]+)?)['"]?\s*$/.exec(raw)
       if (listed?.[1] && /tags?:/.test(text) && /build-push|docker\/build/.test(text)) {
         out.push({ kind: 'image', key: bare(listed[1]), role: 'provides', line })
@@ -463,7 +521,9 @@ function imageSignals(path: string, lang: string, text: string): Signal[] {
 export function extract(path: string, text: string, reader?: SymbolReader): Facts {
   const lang = langOf(path)
   const none: Facts = { symbols: [], imports: [], signals: [] }
-  if (lang === null || text.length > MAX_READ_BYTES || text.includes('\0')) return none
+  if (text.length > MAX_READ_BYTES || text.includes('\0')) return none
+  // A manifest is read whatever its extension says (`go.mod`, `requirements.txt`).
+  if (lang === null) return { ...none, signals: manifestSignals(path, text) }
   const signals: Signal[] = [...manifestSignals(path, text)]
   let symbols: SymbolFact[] = []
   let imports: ImportFact[] = []
@@ -473,7 +533,12 @@ export function extract(path: string, text: string, reader?: SymbolReader): Fact
       symbols = symbolsOf(path, text, lang)
       imports = importsOf(text, lang)
     }
-    signals.push(...routeSignals(text), ...grpcSignals(lang, text), ...topicSignals(text), ...envSignals(text))
+    signals.push(
+      ...routeSignals(text),
+      ...grpcSignals(lang, text),
+      ...topicSignals(text),
+      ...envSignals(text),
+    )
     signals.push(...tableSignals(text))
   } else if (lang === 'proto') {
     signals.push(...grpcSignals(lang, text))

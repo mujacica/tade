@@ -1,8 +1,8 @@
-import { type Database } from './db.ts'
+import type { Database } from './db.ts'
+import type { SignalKind } from './extract.ts'
 import { extract, langOf, MAX_READ_BYTES, type SymbolReader } from './extract.ts'
 import { GitFailed } from './git.ts'
 import type { Mirror, TreeChange } from './mirror.ts'
-import type { SignalKind } from './extract.ts'
 
 // The graph (design §5.2): per repository at a commit, its files, symbols,
 // imports and signals, keyed by `repo@sha`, and the **edges across
@@ -69,14 +69,20 @@ export async function indexCommit(
     kept = carry.length
   }
 
-  const readable = toRead.filter((file) => langOf(file.path) !== null && file.bytes <= MAX_READ_BYTES)
+  const readable = toRead.filter(
+    (file) => langOf(file.path) !== null && file.bytes <= MAX_READ_BYTES,
+  )
   const blobs = await mirror.blobs(readable.map((file) => file.oid))
 
-  const insertFile = db.prepare('INSERT INTO files (repo, sha, path, lang, bytes) VALUES (?, ?, ?, ?, ?)')
+  const insertFile = db.prepare(
+    'INSERT INTO files (repo, sha, path, lang, bytes) VALUES (?, ?, ?, ?, ?)',
+  )
   const insertSymbol = db.prepare(
     'INSERT INTO symbols (repo, sha, path, name, kind, line) VALUES (?, ?, ?, ?, ?, ?)',
   )
-  const insertImport = db.prepare('INSERT INTO imports (repo, sha, path, spec, line) VALUES (?, ?, ?, ?, ?)')
+  const insertImport = db.prepare(
+    'INSERT INTO imports (repo, sha, path, spec, line) VALUES (?, ?, ?, ?, ?)',
+  )
   const insertSignal = db.prepare(
     'INSERT INTO signals (repo, sha, path, kind, key, role, line) VALUES (?, ?, ?, ?, ?, ?, ?)',
   )
@@ -107,16 +113,12 @@ export async function indexCommit(
       const facts = extract(file.path, blob.toString('utf8'), opts.reader)
       for (const s of facts.symbols) insertSymbol.run(repo, sha, file.path, s.name, s.kind, s.line)
       for (const i of facts.imports) insertImport.run(repo, sha, file.path, i.spec, i.line)
-      for (const s of facts.signals) insertSignal.run(repo, sha, file.path, s.kind, s.key, s.role, s.line)
+      for (const s of facts.signals)
+        insertSignal.run(repo, sha, file.path, s.kind, s.key, s.role, s.line)
     }
     db.prepare(
       'INSERT INTO indexed (repo, sha, parent, at, seq) VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM indexed))',
-    ).run(
-      repo,
-      sha,
-      from === sha ? null : from,
-      opts.now,
-    )
+    ).run(repo, sha, from === sha ? null : from, opts.now)
   })
   write()
   return { repo, sha, read, kept, skipped: toRead.length - read, from }
@@ -266,11 +268,14 @@ export function findSymbols(
   name: string,
   limit = 50,
 ): SymbolHit[] {
-  const pattern = name.endsWith('*') ? `${name.slice(0, -1).replace(/[%_\\]/g, '\\$&')}%` : name.replace(/[%_\\]/g, '\\$&')
+  const pattern = name.endsWith('*')
+    ? `${name.slice(0, -1).replace(/[%_\\]/g, '\\$&')}%`
+    : name.replace(/[%_\\]/g, '\\$&')
   const out: SymbolHit[] = []
   const select = db.prepare(
     "SELECT repo, sha, path, name, kind, line FROM symbols WHERE repo = ? AND sha = ? AND name LIKE ? ESCAPE '\\' ORDER BY path, line LIMIT ?",
   )
-  for (const [repo, sha] of heads) out.push(...(select.all(repo, sha, pattern, limit) as SymbolHit[]))
+  for (const [repo, sha] of heads)
+    out.push(...(select.all(repo, sha, pattern, limit) as SymbolHit[]))
   return out.slice(0, limit)
 }

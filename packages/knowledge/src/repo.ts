@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { mkdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { BOT_EMAIL, BOT_NAME, git, GitFailed, isSafePath } from './git.ts'
+import { BOT_EMAIL, BOT_NAME, GitFailed, git, isSafePath } from './git.ts'
 
 // `knowledge.git` (design §5.2): the pages, and what sync adds beside them,
 // in a git repository the server owns — one commit per regeneration — so they
@@ -65,7 +65,10 @@ export class KnowledgeRepo {
     return new KnowledgeRepo(dir)
   }
 
-  private run(args: readonly string[], opts: { env?: Record<string, string>; input?: string } = {}) {
+  private run(
+    args: readonly string[],
+    opts: { env?: Record<string, string>; input?: string } = {},
+  ) {
     return git(args, { cwd: this.dir, ...opts })
   }
 
@@ -117,7 +120,8 @@ export class KnowledgeRepo {
   /** The tree a commit holds with `edits` made to it; `base` null starts from nothing. */
   async treeWith(base: string | null, edits: readonly Edit[]): Promise<string> {
     for (const edit of edits) {
-      if (!isSafePath(edit.path)) throw new Error(`"${edit.path}" is not a path inside the repository`)
+      if (!isSafePath(edit.path))
+        throw new Error(`"${edit.path}" is not a path inside the repository`)
     }
     const index = join(this.dir, `index.${randomBytes(6).toString('hex')}`)
     const env = { GIT_INDEX_FILE: index }
@@ -128,11 +132,14 @@ export class KnowledgeRepo {
       for (const edit of edits) {
         if (edit.content === null) lines.push(`0 ${ZERO}\t${edit.path}`)
         else {
-          const oid = (await this.run(['hash-object', '-w', '--stdin'], { input: edit.content })).trim()
+          const oid = (
+            await this.run(['hash-object', '-w', '--stdin'], { input: edit.content })
+          ).trim()
           lines.push(`100644 ${oid}\t${edit.path}`)
         }
       }
-      if (lines.length > 0) await this.run(['update-index', '--index-info'], { env, input: `${lines.join('\n')}\n` })
+      if (lines.length > 0)
+        await this.run(['update-index', '--index-info'], { env, input: `${lines.join('\n')}\n` })
       return (await this.run(['write-tree'], { env })).trim()
     } finally {
       await rm(index, { force: true })
@@ -140,8 +147,13 @@ export class KnowledgeRepo {
   }
 
   /** A commit of `tree` on `parents`, as `Tade`. Not on any branch until `advance`. */
-  async commitTree(tree: string, parents: readonly string[], message: string, now: number): Promise<string> {
-    const when = `${Math.floor(now / 1000)} +0000`
+  async commitTree(
+    tree: string,
+    parents: readonly string[],
+    message: string,
+    now: number,
+  ): Promise<string> {
+    const when = `@${Math.floor(now / 1000)} +0000`
     const env = {
       GIT_AUTHOR_NAME: BOT_NAME,
       GIT_AUTHOR_EMAIL: BOT_EMAIL,
@@ -189,7 +201,8 @@ export class KnowledgeRepo {
 
   /** Points `origin` at `url`; a url that begins with `-` is refused, as git would take it for an option. */
   async setRemote(url: string): Promise<void> {
-    if (url.startsWith('-') || url.trim() === '') throw new Error(`"${url}" is not a url git can use`)
+    if (url.startsWith('-') || url.trim() === '')
+      throw new Error(`"${url}" is not a url git can use`)
     const has = (await this.run(['remote'])).split('\n').includes('origin')
     await this.run(['remote', has ? 'set-url' : 'add', 'origin', url])
   }
@@ -201,7 +214,11 @@ export class KnowledgeRepo {
 
   /** `origin`'s branches as last fetched. */
   async remoteHeads(): Promise<Map<string, string>> {
-    const out = await this.run(['for-each-ref', '--format=%(refname:strip=3) %(objectname)', 'refs/remotes/origin'])
+    const out = await this.run([
+      'for-each-ref',
+      '--format=%(refname:strip=3) %(objectname)',
+      'refs/remotes/origin',
+    ])
     const heads = new Map<string, string>()
     for (const line of out.split('\n')) {
       const [name, sha] = line.split(' ')
@@ -220,7 +237,10 @@ export class KnowledgeRepo {
       await this.run(['push', '--quiet', 'origin', `${commit}:refs/heads/${branch}`])
       return { ok: true, rejected: false, said: '' }
     } catch (err) {
-      if (err instanceof GitFailed && /rejected|non-fast-forward|fetch first|stale info/i.test(err.stderr)) {
+      if (
+        err instanceof GitFailed &&
+        /rejected|non-fast-forward|fetch first|stale info/i.test(err.stderr)
+      ) {
         return { ok: false, rejected: true, said: err.stderr.trim() }
       }
       throw err
@@ -241,7 +261,16 @@ export class KnowledgeRepo {
 
   /** The files a commit changed against its first parent (against nothing, for the first commit). */
   async changesOf(sha: string): Promise<FileChange[]> {
-    const out = await this.run(['diff-tree', '-r', '-z', '--root', '--no-commit-id', '--no-renames', '--name-status', sha])
+    const out = await this.run([
+      'diff-tree',
+      '-r',
+      '-z',
+      '--root',
+      '--no-commit-id',
+      '--no-renames',
+      '--name-status',
+      sha,
+    ])
     const parts = out.split('\0').filter((part) => part !== '')
     const changes: FileChange[] = []
     for (let i = 0; i + 1 < parts.length; i += 2) {

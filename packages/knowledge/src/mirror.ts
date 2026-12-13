@@ -56,7 +56,8 @@ export class Mirror {
    * would read it as an option.
    */
   static async ensure(root: string, repo: string, url: string): Promise<Mirror> {
-    if (url.startsWith('-') || url.trim() === '') throw new Error(`"${url}" is not a url git can clone`)
+    if (url.startsWith('-') || url.trim() === '')
+      throw new Error(`"${url}" is not a url git can clone`)
     const dir = Mirror.pathOf(root, repo)
     if (!(await exists(join(dir, 'HEAD')))) {
       await mkdir(dirname(dir), { recursive: true })
@@ -83,7 +84,9 @@ export class Mirror {
   /** The commit the default branch is at, or null for a repository with no commits. */
   async head(): Promise<string | null> {
     try {
-      return (await git(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], { cwd: this.dir })).trim()
+      return (
+        await git(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], { cwd: this.dir })
+      ).trim()
     } catch (err) {
       // `--verify --quiet` exits 1 and says nothing for a ref that is not there:
       // an empty repository, which is an answer, not a failure of the look.

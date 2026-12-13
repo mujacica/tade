@@ -1,5 +1,5 @@
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import type { Note } from '@tade/core/memory'
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import type { Database } from './db.ts'
 import type { Edge } from './graph.ts'
 
@@ -20,7 +20,8 @@ export type Source =
   | { type: 'git'; repo: string; sha: string; path: string; from?: number; to?: number }
   | { type: 'doc'; system: string; id: string; edited: string }
 
-const GIT_SOURCE = /^([A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*)@([0-9a-f]{7,64}):([^#]+)(?:#(\d+)(?:-(\d+))?)?$/
+const GIT_SOURCE =
+  /^([A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*)@([0-9a-f]{7,64}):([^#]+)(?:#(\d+)(?:-(\d+))?)?$/
 const DOC_SOURCE = /^([a-z][a-z0-9-]*):(.+)@([^@]+)$/
 
 /** `repo@sha:path#10-20` or `notion:<page>@<edited>`; null for anything else. */
@@ -38,7 +39,8 @@ export function parseSource(text: string): Source | null {
     }
   }
   const doc = DOC_SOURCE.exec(text)
-  if (doc) return { type: 'doc', system: doc[1] as string, id: doc[2] as string, edited: doc[3] as string }
+  if (doc)
+    return { type: 'doc', system: doc[1] as string, id: doc[2] as string, edited: doc[3] as string }
   return null
 }
 
@@ -81,7 +83,10 @@ export function parsePage(text: string): PageRead {
   try {
     block = parseYaml(found[1] ?? '')
   } catch (err) {
-    return { ok: false, why: `its front matter is not readable: ${(err as Error).message.split('\n')[0]}` }
+    return {
+      ok: false,
+      why: `its front matter is not readable: ${(err as Error).message.split('\n')[0]}`,
+    }
   }
   if (!block || typeof block !== 'object') return { ok: false, why: 'its front matter is empty' }
   const fields = block as Record<string, unknown>
@@ -269,8 +274,7 @@ export function repositoryFacts(
     const source = parseSource(mine)
     if (!source) continue
     const other = edge.from === repo ? edge.to : edge.from
-    const verb =
-      edge.how === 'shares' ? 'shares' : edge.from === repo ? 'uses, from' : 'is used by'
+    const verb = edge.how === 'shares' ? 'shares' : edge.from === repo ? 'uses, from' : 'is used by'
     facts.push({ text: `${edge.kind} \`${edge.what}\`: ${verb} ${other}`, source })
   }
   return facts
@@ -282,7 +286,8 @@ export function integrationFacts(edges: readonly Edge[], a: string, b: string): 
   for (const edge of edges) {
     const between = (edge.from === a && edge.to === b) || (edge.from === b && edge.to === a)
     if (!between) continue
-    const verb = edge.how === 'shares' ? 'shared by both' : `used by ${edge.from}, provided by ${edge.to}`
+    const verb =
+      edge.how === 'shares' ? 'shared by both' : `used by ${edge.from}, provided by ${edge.to}`
     for (const at of [edge.fromAt, edge.toAt]) {
       const source = parseSource(at)
       if (source) facts.push({ text: `${edge.kind} \`${edge.what}\`: ${verb}`, source })
@@ -290,4 +295,3 @@ export function integrationFacts(edges: readonly Edge[], a: string, b: string): 
   }
   return facts
 }
-

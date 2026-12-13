@@ -1,5 +1,5 @@
-import { createRequire } from 'node:module'
 import { mkdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 
 // `knowledge.db`: the graph and the full-text index in one SQLite file on the

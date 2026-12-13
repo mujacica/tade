@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { openKnowledgeDb } from '../src/db.ts'
-import { edgesAcross, findSymbols, forgetCommits, indexCommit, latestIndexed, neighbours } from '../src/graph.ts'
+import {
+  edgesAcross,
+  findSymbols,
+  forgetCommits,
+  indexCommit,
+  latestIndexed,
+  neighbours,
+} from '../src/graph.ts'
 import { FetchSchedule, Mirror } from '../src/mirror.ts'
 
 const open: Array<{ close(): void }> = []
@@ -14,13 +21,17 @@ function world() {
   const ledger = mkrepo()
   ledger.commit('ledger', {
     'package.json': '{"name":"@acme/ledger","version":"1.0.0"}\n',
-    'src/server.ts': "export function listEntries() {}\napp.get('/ledger/entries/:id', listEntries)\nprocess.env.LEDGER_URL\n",
+    'src/server.ts':
+      "export function listEntries() {}\napp.get('/ledger/entries/:id', listEntries)\nprocess.env.LEDGER_URL\n",
     'db/001.sql': 'CREATE TABLE entries (id int);\n',
   })
   const payments = mkrepo()
   payments.commit('payments', {
     'package.json': '{"name":"payments","private":true,"dependencies":{"@acme/ledger":"1"}}\n',
-    'src/pay.ts': "export class Payer {}\nconst r = await fetch(`http://ledger/ledger/entries/${id}`)\nprocess.env.LEDGER_URL\nconst q = 'select * from entries where 1'\n",
+    'src/pay.ts':
+      'export class Payer {}\nconst r = await fetch(`http://ledger/ledger/entries/' +
+      '$' +
+      "{id}`)\nprocess.env.LEDGER_URL\nconst q = 'select * from entries where 1'\n",
   })
   const db = openKnowledgeDb(':memory:')
   open.push(db)
@@ -35,7 +46,11 @@ describe('mirrors', () => {
     const next = ledger.commit('more', { 'src/more.ts': 'export const x = 1\n' })
     const fetched = await mirror.fetch()
     expect(fetched).toEqual({ before: expect.any(String), after: next })
-    expect(await mirror.diff(fetched.before as string, next)).toEqual({ added: ['src/more.ts'], modified: [], deleted: [] })
+    expect(await mirror.diff(fetched.before as string, next)).toEqual({
+      added: ['src/more.ts'],
+      modified: [],
+      deleted: [],
+    })
     expect(await mirror.show(next, 'src/more.ts')).toBe('export const x = 1\n')
     expect(await mirror.show(next, 'nope.ts')).toBeNull()
     // Asking again with the same address is the same mirror, not a second clone.
@@ -45,7 +60,9 @@ describe('mirrors', () => {
   it('refuses a name that is not a repository and an address git would take for an option', async () => {
     const root = tmp()
     await expect(Mirror.ensure(root, '../escape', '/x')).rejects.toThrow(/not a repository name/)
-    await expect(Mirror.ensure(root, 'acme/x', '--upload-pack=touch /tmp/x')).rejects.toThrow(/not a url/)
+    await expect(Mirror.ensure(root, 'acme/x', '--upload-pack=touch /tmp/x')).rejects.toThrow(
+      /not a url/,
+    )
   })
 
   it('says why a fetch failed instead of saying nothing was new', async () => {

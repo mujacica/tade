@@ -2,13 +2,13 @@
 // across repositories, pages with provenance, full-text search, `knowledge.git`
 // and two-way sync with a private GitHub repository.
 
-export { openKnowledgeDb, type Database } from './db.ts'
+export { type Database, openKnowledgeDb } from './db.ts'
 export {
   extract,
-  langOf,
-  normalisePath,
   type Facts,
   type ImportFact,
+  langOf,
+  normalisePath,
   type Signal,
   type SignalKind,
   type SignalRole,
@@ -16,52 +16,63 @@ export {
   type SymbolKind,
   type SymbolReader,
 } from './extract.ts'
-export { git, GitFailed, isRepoName, isSafePath } from './git.ts'
+export { GitFailed, git, isRepoName, isSafePath } from './git.ts'
 export {
   cite,
+  type Edge,
   edgesAcross,
   findSymbols,
   forgetCommits,
+  type IndexResult,
   indexCommit,
   latestIndexed,
   neighbours,
-  type Edge,
-  type IndexResult,
 } from './graph.ts'
 export { FetchSchedule, MIRROR_EVERY_MS, Mirror, type TreeChange, type TreeFile } from './mirror.ts'
 export {
+  type Brief,
   buildPage,
+  type Fact,
   formatSource,
   integrationFacts,
+  type Page,
+  type PageKind,
+  type PageWriter,
   pagePath,
   parsePage,
   parseSource,
   plainWriter,
   renderPage,
   repositoryFacts,
-  staleSources,
-  type Brief,
-  type Fact,
-  type Page,
-  type PageKind,
-  type PageWriter,
   type Source,
+  staleSources,
 } from './pages.ts'
-export { KnowledgeRepo, type Edit } from './repo.ts'
-export { indexNotes, noteKey, pruneDocs, putDoc, removeDoc, search, toQuery, type Doc, type DocKind, type Hit } from './search.ts'
-export { syncOnce, type Applier, type StateStore, type SyncPorts, type SyncReport } from './sync.ts'
+export { type Edit, KnowledgeRepo } from './repo.ts'
 export {
+  type Doc,
+  type DocKind,
+  type Hit,
+  indexNotes,
+  noteKey,
+  pruneDocs,
+  putDoc,
+  removeDoc,
+  search,
+  toQuery,
+} from './search.ts'
+export { type Applier, type StateStore, type SyncPorts, type SyncReport, syncOnce } from './sync.ts'
+export {
+  type Action,
   decide,
+  type NoteTarget,
   notesPath,
+  type Person,
   parseNotesFile,
   placeOf,
   planInbound,
+  type Rights,
   readState,
   release,
   renderNotesFile,
-  type Action,
-  type NoteTarget,
-  type Person,
-  type Rights,
   type SyncState,
 } from './sync-plan.ts'

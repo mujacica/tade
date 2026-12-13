@@ -32,7 +32,13 @@ import {
 
 export interface Applier {
   /** Every method is called once per `key`; a key seen before is a no-op, so a crash between applying and saving never doubles anything. A note already told, word for word, in its scope is not told again. */
-  addNote(a: { key: string; target: NoteTarget; text: string; by: string; commit: string }): Promise<void>
+  addNote(a: {
+    key: string
+    target: NoteTarget
+    text: string
+    by: string
+    commit: string
+  }): Promise<void>
   retireNote(a: {
     key: string
     target: NoteTarget
@@ -42,14 +48,32 @@ export interface Applier {
     commit: string
   }): Promise<void>
   /** A page edited on GitHub: a note on the project, with the commit it came from. */
-  pageEdit(a: { key: string; project: string; path: string; text: string; by: string; commit: string }): Promise<void>
+  pageEdit(a: {
+    key: string
+    project: string
+    path: string
+    text: string
+    by: string
+    commit: string
+  }): Promise<void>
   /** A draft version, checked (`checkPlan`, `parsePersona`); its result is posted as the commit's status. */
   draft(a: DraftAsk): Promise<{ ok: boolean; problems: string[] }>
   /** A merge to `main`: a new immutable published version. */
   publish(a: DraftAsk): Promise<{ ok: boolean; problems: string[] }>
-  propose(a: { key: string; path: string; why: string; by: string | null; commit: string }): Promise<void>
+  propose(a: {
+    key: string
+    path: string
+    why: string
+    by: string | null
+    commit: string
+  }): Promise<void>
   /** The server's side of a conflict, pushed to `branch`: a pull request is opened for it. */
-  openPullRequest(a: { branch: string; title: string; body: string; paths: string[] }): Promise<void>
+  openPullRequest(a: {
+    branch: string
+    title: string
+    body: string
+    paths: string[]
+  }): Promise<void>
   /** The result of a draft's check, on the commit it was read from. */
   postStatus(a: { commit: string; ok: boolean; description: string }): Promise<void>
 }
@@ -131,7 +155,11 @@ export async function syncOnce(ports: SyncPorts): Promise<SyncReport> {
   }
   const priv = await ports.isPrivate()
   if (priv === null) {
-    return { ...report, outcome: 'waited', why: 'the forge could not say whether the repository is private' }
+    return {
+      ...report,
+      outcome: 'waited',
+      why: 'the forge could not say whether the repository is private',
+    }
   }
   if (priv === false) {
     const why = 'the repository is public, and pages and notes describe your private code'
@@ -176,10 +204,18 @@ export async function syncOnce(ports: SyncPorts): Promise<SyncReport> {
     state = { ...state, base: theirs }
     await save(ports, state)
   }
-  return { ...report, outcome: 'rejected', why: 'the remote moved under every attempt; the next pass tries again' }
+  return {
+    ...report,
+    outcome: 'rejected',
+    why: 'the remote moved under every attempt; the next pass tries again',
+  }
 }
 
-async function inboundOf(repo: KnowledgeRepo, sha: string, branch: string): Promise<InboundCommit | null> {
+async function inboundOf(
+  repo: KnowledgeRepo,
+  sha: string,
+  branch: string,
+): Promise<InboundCommit | null> {
   const [entry] = (await repo.log(undefined, 1, sha)).slice(0, 1)
   if (!entry) return null
   const files: InboundFile[] = []
@@ -195,7 +231,13 @@ async function inboundOf(repo: KnowledgeRepo, sha: string, branch: string): Prom
   return { sha, branch, authorEmail: entry.authorEmail, authorName: entry.authorName, files }
 }
 
-async function carryOut(ports: SyncPorts, actions: readonly Action[], report: SyncReport, state: SyncState, oursOf: (path: string) => Promise<string | null>): Promise<SyncState> {
+async function carryOut(
+  ports: SyncPorts,
+  actions: readonly Action[],
+  report: SyncReport,
+  state: SyncState,
+  oursOf: (path: string) => Promise<string | null>,
+): Promise<SyncState> {
   const { apply } = ports
   let held = state.held
   for (const action of actions) {
@@ -204,15 +246,23 @@ async function carryOut(ports: SyncPorts, actions: readonly Action[], report: Sy
     else if (action.do === 'retire') await apply.retireNote(action)
     else if (action.do === 'page-edit') {
       await apply.pageEdit(action)
-      held = { ...held, [action.path]: { why: `edited on GitHub in ${action.commit.slice(0, 7)}`, oursHash: hashOf(await oursOf(action.path)) } }
+      held = {
+        ...held,
+        [action.path]: {
+          why: `edited on GitHub in ${action.commit.slice(0, 7)}`,
+          oursHash: hashOf(await oursOf(action.path)),
+        },
+      }
     } else if (action.do === 'draft' || action.do === 'publish') {
       const result = await (action.do === 'draft' ? apply.draft(action) : apply.publish(action))
       await apply.postStatus({
         commit: action.commit,
         ok: result.ok,
-        description: result.ok ? `${action.kind} ${action.name} is fine` : result.problems.join('; ').slice(0, 140),
+        description: result.ok
+          ? `${action.kind} ${action.name} is fine`
+          : result.problems.join('; ').slice(0, 140),
       })
-    } else {
+    } else if (action.do === 'propose') {
       await apply.propose(action)
       report.proposals++
       const path = action.path
@@ -265,7 +315,9 @@ async function takeInDrafts(
       if (!commit) continue
       const who = await ports.who({ email: entry.authorEmail, name: entry.authorName })
       // Only drafts: what is not a persona or a template waits for `main`.
-      const actions = planInbound(commit, who, ports.rights).filter((a) => a.do === 'draft' || a.do === 'propose')
+      const actions = planInbound(commit, who, ports.rights).filter(
+        (a) => a.do === 'draft' || a.do === 'propose',
+      )
       next = await carryOut(ports, actions, report, next, async () => null)
     }
     seen[branch] = sha
@@ -292,7 +344,13 @@ async function writeOut(
   const proposed = { ...state.proposed }
   for (const [path, ours] of desired) {
     const place = placeOf(path)
-    if (place.folder === 'never' || place.folder === 'later' || place.folder === 'record' || place.folder === 'other') continue
+    if (
+      place.folder === 'never' ||
+      place.folder === 'later' ||
+      place.folder === 'record' ||
+      place.folder === 'other'
+    )
+      continue
     const hold = held[path]
     let isHeld = false
     if (hold) {
@@ -360,7 +418,10 @@ async function writeOut(
   else if (await repo.isAncestor(ourHead, theirs)) parents = [theirs]
   else if (await repo.isAncestor(theirs, ourHead)) parents = [ourHead]
   else parents = [ourHead, theirs]
-  const named = writes.map((w) => w.path).join(', ').slice(0, 200)
+  const named = writes
+    .map((w) => w.path)
+    .join(', ')
+    .slice(0, 200)
   const message = writes.length > 0 ? `Sync with GitHub: ${named}` : 'Sync with GitHub'
   const commit = await repo.commitTree(tree, parents, message, ports.now())
   return { commit, state: next }

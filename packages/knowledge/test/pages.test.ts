@@ -16,7 +16,7 @@ import {
   repositoryFacts,
   staleSources,
 } from '../src/pages.ts'
-import { indexNotes, putDoc, pruneDocs, search, toQuery } from '../src/search.ts'
+import { indexNotes, pruneDocs, putDoc, search, toQuery } from '../src/search.ts'
 
 const open: Array<{ close(): void }> = []
 afterEach(() => {
@@ -47,10 +47,18 @@ describe('a page', () => {
         title: 'payments and ledger',
         repos: ['acme/payments', 'acme/ledger'],
         facts: [
-          { text: 'route /x', source: { type: 'git', repo: 'acme/ledger', sha: 'abc1234', path: 'a.ts', from: 3 } },
-          { text: 'again', source: { type: 'git', repo: 'acme/ledger', sha: 'abc1234', path: 'a.ts', from: 3 } },
+          {
+            text: 'route /x',
+            source: { type: 'git', repo: 'acme/ledger', sha: 'abc1234', path: 'a.ts', from: 3 },
+          },
+          {
+            text: 'again',
+            source: { type: 'git', repo: 'acme/ledger', sha: 'abc1234', path: 'a.ts', from: 3 },
+          },
         ],
-        told: [note('payments talks to ledger over the internal queue, not HTTP', 'acme', 'cli', 0)],
+        told: [
+          note('payments talks to ledger over the internal queue, not HTTP', 'acme', 'cli', 0),
+        ],
       },
       plainWriter,
       Date.UTC(2026, 11, 1),
@@ -63,13 +71,25 @@ describe('a page', () => {
     expect(text).toContain('## Told')
     expect(text).toContain('payments talks to ledger over the internal queue, not HTTP')
     const read = parsePage(text)
-    expect(read).toMatchObject({ ok: true, page: { title: 'payments and ledger', kind: 'integration', generated: '2026-12-01T00:00:00.000Z' } })
+    expect(read).toMatchObject({
+      ok: true,
+      page: {
+        title: 'payments and ledger',
+        kind: 'integration',
+        generated: '2026-12-01T00:00:00.000Z',
+      },
+    })
   })
 
   it('names a page whose front matter will not read, and never reads it with a field missing', () => {
     expect(parsePage('no front matter')).toMatchObject({ ok: false })
-    expect(parsePage('---\ntitle: x\n---\nbody')).toMatchObject({ ok: false, why: expect.stringMatching(/kind/) })
-    expect(parsePage('---\ntitle: x\nkind: module\nrepos: []\nsources: [nonsense]\n---\n')).toMatchObject({
+    expect(parsePage('---\ntitle: x\n---\nbody')).toMatchObject({
+      ok: false,
+      why: expect.stringMatching(/kind/),
+    })
+    expect(
+      parsePage('---\ntitle: x\nkind: module\nrepos: []\nsources: [nonsense]\n---\n'),
+    ).toMatchObject({
       ok: false,
       why: expect.stringMatching(/not a citation/),
     })
@@ -77,32 +97,34 @@ describe('a page', () => {
   })
 
   it('has a path under its project', () => {
-    expect(pagePath('Acme Shop', 'repository', 'acme/ledger')).toBe('knowledge/acme-shop/acme-ledger.md')
+    expect(pagePath('Acme Shop', 'repository', 'acme/ledger')).toBe(
+      'knowledge/acme-shop/acme-ledger.md',
+    )
     expect(pagePath('acme', 'integration', 'a+b')).toBe('knowledge/acme/integration-a-b.md')
   })
 
   it('is stale when a file it cites changed, and when it could not be checked', async () => {
-    const page = (
-      await buildPage(
-        {
-          kind: 'repository',
-          title: 't',
-          repos: ['a/a'],
-          facts: [
-            { text: 'x', source: { type: 'git', repo: 'a/a', sha: 'old1234', path: 'one.ts' } },
-            { text: 'y', source: { type: 'git', repo: 'a/a', sha: 'old1234', path: 'two.ts' } },
-            { text: 'z', source: { type: 'doc', system: 'notion', id: 'p', edited: 'e' } },
-          ],
-          told: [],
-        },
-        plainWriter,
-        0,
-      )
+    const page = await buildPage(
+      {
+        kind: 'repository',
+        title: 't',
+        repos: ['a/a'],
+        facts: [
+          { text: 'x', source: { type: 'git', repo: 'a/a', sha: 'old1234', path: 'one.ts' } },
+          { text: 'y', source: { type: 'git', repo: 'a/a', sha: 'old1234', path: 'two.ts' } },
+          { text: 'z', source: { type: 'doc', system: 'notion', id: 'p', edited: 'e' } },
+        ],
+        told: [],
+      },
+      plainWriter,
+      0,
     )
     const heads = new Map([['a/a', 'new5678']])
     const stale = await staleSources(page, heads, async () => new Set(['two.ts']))
     expect(stale.map(formatSource)).toEqual(['a/a@old1234:two.ts'])
-    expect(await staleSources(page, new Map([['a/a', 'old1234']]), async () => new Set(['two.ts']))).toEqual([])
+    expect(
+      await staleSources(page, new Map([['a/a', 'old1234']]), async () => new Set(['two.ts'])),
+    ).toEqual([])
     expect(await staleSources(page, heads, async () => null)).toHaveLength(2)
     expect(await staleSources(page, new Map(), async () => new Set())).toEqual([])
   })
@@ -110,9 +132,14 @@ describe('a page', () => {
   it('cites what the graph read, on both sides of an integration', async () => {
     const root = tmp()
     const ledger = mkrepo()
-    ledger.commit('l', { 'package.json': '{"name":"@acme/ledger"}\n', 'src/s.ts': "export class Ledger {}\napp.get('/ledger/entries', h)\n" })
+    ledger.commit('l', {
+      'package.json': '{"name":"@acme/ledger"}\n',
+      'src/s.ts': "export class Ledger {}\napp.get('/ledger/entries', h)\n",
+    })
     const payments = mkrepo()
-    payments.commit('p', { 'package.json': '{"name":"p","private":true,"dependencies":{"@acme/ledger":"1"}}\n' })
+    payments.commit('p', {
+      'package.json': '{"name":"p","private":true,"dependencies":{"@acme/ledger":"1"}}\n',
+    })
     const db = openKnowledgeDb(':memory:')
     open.push(db)
     const l = await Mirror.ensure(root, 'acme/ledger', ledger.root)
@@ -130,7 +157,10 @@ describe('a page', () => {
     expect(facts.map((f) => f.text)).toContain('class `Ledger` in `src/s.ts`')
     expect(facts.some((f) => f.text.includes('is used by acme/payments'))).toBe(true)
     const both = integrationFacts(edges, 'acme/payments', 'acme/ledger')
-    expect(both.map((f) => (f.source.type === 'git' ? f.source.repo : ''))).toEqual(['acme/payments', 'acme/ledger'])
+    expect(both.map((f) => ('repo' in f.source ? f.source.repo : ''))).toEqual([
+      'acme/payments',
+      'acme/ledger',
+    ])
     expect(integrationFacts(edges, 'acme/payments', 'acme/other')).toEqual([])
   })
 })
@@ -144,8 +174,28 @@ describe('full-text search', () => {
 
   it('finds a page by a word in it, a half-typed word, and the title above the body', () => {
     const db = index()
-    putDoc(db, { key: 'p:1', kind: 'page', title: 'Ledger entries', body: 'Entries are posted to the ledger nightly.', source: 'acme/ledger@abc:a.md' }, 1)
-    putDoc(db, { key: 'p:2', kind: 'page', title: 'Payments', body: 'Refunds go through the ledger.', source: 's' }, 1)
+    putDoc(
+      db,
+      {
+        key: 'p:1',
+        kind: 'page',
+        title: 'Ledger entries',
+        body: 'Entries are posted to the ledger nightly.',
+        source: 'acme/ledger@abc:a.md',
+      },
+      1,
+    )
+    putDoc(
+      db,
+      {
+        key: 'p:2',
+        kind: 'page',
+        title: 'Payments',
+        body: 'Refunds go through the ledger.',
+        source: 's',
+      },
+      1,
+    )
     expect(search(db, 'nightly').map((h) => h.key)).toEqual(['p:1'])
     expect(search(db, 'refun').map((h) => h.key)).toEqual(['p:2'])
     expect(search(db, 'ledger').map((h) => h.key)[0]).toBe('p:1')
@@ -166,9 +216,17 @@ describe('full-text search', () => {
     const db = index()
     putDoc(db, { key: 'k', kind: 'page', title: 't', body: 'first words', source: 's' }, 1)
     putDoc(db, { key: 'k', kind: 'page', title: 't', body: 'second words', source: 's' }, 2)
-    putDoc(db, { key: 'd', kind: 'document', title: 'doc', body: 'second doc', source: 'notion:x@y' }, 2)
+    putDoc(
+      db,
+      { key: 'd', kind: 'document', title: 'doc', body: 'second doc', source: 'notion:x@y' },
+      2,
+    )
     expect(search(db, 'first')).toEqual([])
-    expect(search(db, 'second').map((h) => h.key).sort()).toEqual(['d', 'k'])
+    expect(
+      search(db, 'second')
+        .map((h) => h.key)
+        .sort(),
+    ).toEqual(['d', 'k'])
     expect(search(db, 'second', { kinds: ['document'] }).map((h) => h.key)).toEqual(['d'])
     expect(pruneDocs(db, 'page', new Set())).toBe(1)
     expect(search(db, 'second').map((h) => h.key)).toEqual(['d'])
@@ -178,7 +236,10 @@ describe('full-text search', () => {
     const db = index()
     const shared = note('the ledger is the source of truth', null, 'cli', 1)
     const mine = note('my ledger shortcut', null, 'cli', 2)
-    const gone = { ...note('old ledger fact', null, 'cli', 3), retired: { by: 'cli', at: 'x', because: 'wrong' } }
+    const gone = {
+      ...note('old ledger fact', null, 'cli', 3),
+      retired: { by: 'cli', at: 'x', because: 'wrong' },
+    }
     expect(indexNotes(db, [shared, gone], 5)).toEqual({ put: 1, removed: 0 })
     indexNotes(db, [mine], 5, 'u_amir')
     expect(search(db, 'ledger', { as: 'u_amir' })).toHaveLength(2)

@@ -33,7 +33,8 @@ export type Place =
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/
 
-const NEVER_FILE = /(^|\/)(config\.ya?ml|people\.ya?ml|\.env[^/]*|[^/]*\.(?:key|pem|p12|pfx)|id_(?:rsa|ed25519)[^/]*)$/
+const NEVER_FILE =
+  /(^|\/)(config\.ya?ml|people\.ya?ml|\.env[^/]*|[^/]*\.(?:key|pem|p12|pfx)|id_(?:rsa|ed25519)[^/]*)$/
 const NEVER_FOLDER = /^(keys|secrets|\.ssh)\//
 
 export function placeOf(path: string): Place {
@@ -43,21 +44,27 @@ export function placeOf(path: string): Place {
   const parts = path.split('/')
   const [top, second, third] = parts
   if (top === 'knowledge' && parts.length >= 3 && parts[parts.length - 1]?.endsWith('.md')) {
-    return NAME.test(second ?? '') ? { folder: 'knowledge', project: second as string } : { folder: 'other' }
+    return NAME.test(second ?? '')
+      ? { folder: 'knowledge', project: second as string }
+      : { folder: 'other' }
   }
   if (top === 'notes') {
     const file = parts.slice(1).join('/')
     if (file === 'organisation.md') return { folder: 'notes', target: { kind: 'organisation' } }
     const name = third?.replace(/\.md$/, '')
     if (parts.length === 3 && third?.endsWith('.md') && name && NAME.test(name)) {
-      if (second === 'projects') return { folder: 'notes', target: { kind: 'project', project: name } }
-      if (second === 'personal') return { folder: 'notes', target: { kind: 'personal', owner: name } }
+      if (second === 'projects')
+        return { folder: 'notes', target: { kind: 'project', project: name } }
+      if (second === 'personal')
+        return { folder: 'notes', target: { kind: 'personal', owner: name } }
     }
     return { folder: 'other' }
   }
   if (top === 'personas' && parts.length === 2 && second?.endsWith('.md')) {
     const name = second.slice(0, -3)
-    return /^[a-z0-9][a-z0-9-]{0,63}$/.test(name) ? { folder: 'personas', name } : { folder: 'other' }
+    return /^[a-z0-9][a-z0-9-]{0,63}$/.test(name)
+      ? { folder: 'personas', name }
+      : { folder: 'other' }
   }
   if (top === 'templates' && parts.length === 2 && /\.ya?ml$/.test(second ?? '')) {
     const name = (second as string).replace(/\.ya?ml$/, '')
@@ -70,7 +77,10 @@ export function placeOf(path: string): Place {
     }
   }
   if (top === 'journal' || top === 'tasks' || top === 'conversations' || top === 'transcripts') {
-    return { folder: 'record', why: 'a record is not something to edit, and conversations hold other people’s words' }
+    return {
+      folder: 'record',
+      why: 'a record is not something to edit, and conversations hold other people’s words',
+    }
   }
   return { folder: 'other' }
 }
@@ -182,7 +192,15 @@ export interface Rights {
 
 export type Action =
   | { do: 'note'; key: string; target: NoteTarget; text: string; by: string; commit: string }
-  | { do: 'retire'; key: string; target: NoteTarget; text: string; by: string; commit: string; because: string }
+  | {
+      do: 'retire'
+      key: string
+      target: NoteTarget
+      text: string
+      by: string
+      commit: string
+      because: string
+    }
   | {
       do: 'page-edit'
       key: string
@@ -216,25 +234,41 @@ const short = (sha: string) => sha.slice(0, 7)
 export function planInbound(commit: InboundCommit, who: Person | null, rights: Rights): Action[] {
   const actions: Action[] = []
   const onMain = commit.branch === 'main'
-  commit.files.forEach((file, n) => {
+  for (const file of commit.files) {
     const place = placeOf(file.path)
     const key = `${commit.sha}:${file.path}`
     const propose = (why: string) =>
-      actions.push({ do: 'propose', key, path: file.path, why, by: who?.id ?? null, commit: commit.sha })
+      actions.push({
+        do: 'propose',
+        key,
+        path: file.path,
+        why,
+        by: who?.id ?? null,
+        commit: commit.sha,
+      })
     const ignore = (why: string) => actions.push({ do: 'ignore', path: file.path, why })
-    void n
-    if (place.folder === 'other') return
+    if (place.folder === 'other') continue
     if (place.folder === 'never' || place.folder === 'later' || place.folder === 'record') {
-      return ignore(place.why)
+      ignore(place.why)
+      continue
     }
     const unmapped = `nobody here is linked to ${commit.authorName || commit.authorEmail} <${commit.authorEmail}>`
 
     if (place.folder === 'personas' || place.folder === 'templates') {
-      if (file.after === null) return ignore('a deleted file is not a withdrawn version: versions are kept')
-      if (who === null) return propose(unmapped)
+      if (file.after === null) {
+        ignore('a deleted file is not a withdrawn version: versions are kept')
+        continue
+      }
+      if (who === null) {
+        propose(unmapped)
+        continue
+      }
       if (onMain) {
         const refused = rights.publish(who)
-        if (refused) return propose(refused)
+        if (refused) {
+          propose(refused)
+          continue
+        }
       }
       actions.push({
         do: onMain ? 'publish' : 'draft',
@@ -246,28 +280,44 @@ export function planInbound(commit: InboundCommit, who: Person | null, rights: R
         commit: commit.sha,
         branch: commit.branch,
       })
-      return
+      continue
     }
-    if (!onMain) return
+    if (!onMain) continue
 
     if (place.folder === 'notes') {
-      if (who === null) return propose(unmapped)
+      if (who === null) {
+        propose(unmapped)
+        continue
+      }
       const was = file.before === null ? [] : parseNotesFile(file.before)
       const now = file.after === null ? [] : parseNotesFile(file.after)
       const plus = added(was, now)
       const minus = added(now, was)
       if (plus.length > 0) {
         const refused = rights.write(place.target, who)
-        if (refused) return propose(refused)
+        if (refused) {
+          propose(refused)
+          continue
+        }
       }
       if (minus.length > 0) {
         const refused = rights.retire(place.target, who)
-        if (refused) return propose(refused)
+        if (refused) {
+          propose(refused)
+          continue
+        }
       }
-      plus.forEach((text, i) =>
-        actions.push({ do: 'note', key: `${key}:+${i}`, target: place.target, text, by: who.id, commit: commit.sha }),
-      )
-      minus.forEach((text, i) =>
+      plus.forEach((text, i) => {
+        actions.push({
+          do: 'note',
+          key: `${key}:+${i}`,
+          target: place.target,
+          text,
+          by: who.id,
+          commit: commit.sha,
+        })
+      })
+      minus.forEach((text, i) => {
         actions.push({
           do: 'retire',
           key: `${key}:-${i}`,
@@ -276,22 +326,32 @@ export function planInbound(commit: InboundCommit, who: Person | null, rights: R
           by: who.id,
           commit: commit.sha,
           because: `removed on GitHub in ${short(commit.sha)}`,
-        }),
-      )
-      return
+        })
+      })
+      continue
     }
 
     // knowledge/: a page, whose edit is a note and never an edit.
-    if (file.after === null) return ignore('a deleted page is written again when it is next regenerated')
-    if (who === null) return propose(unmapped)
+    if (file.after === null) {
+      ignore('a deleted page is written again when it is next regenerated')
+      continue
+    }
+    if (who === null) {
+      propose(unmapped)
+      continue
+    }
     const words = addedWords(file.before, file.after)
     if (words === '') {
-      return propose(
+      propose(
         'only lines were taken out of the page, and a page is not edited: say what is true as a note, and the page is written from it',
       )
+      continue
     }
     const refused = rights.write({ kind: 'project', project: place.project }, who)
-    if (refused) return propose(refused)
+    if (refused) {
+      propose(refused)
+      continue
+    }
     actions.push({
       do: 'page-edit',
       key,
@@ -301,7 +361,7 @@ export function planInbound(commit: InboundCommit, who: Person | null, rights: R
       by: who.id,
       commit: commit.sha,
     })
-  })
+  }
   return actions
 }
 
@@ -377,7 +437,10 @@ export function readState(text: string | null): { state: SyncState; problem?: st
     raw = JSON.parse(text)
   } catch (err) {
     if (!(err instanceof SyntaxError)) throw err
-    return { state: { ...FRESH_STATE, held: {}, proposed: {}, seen: {} }, problem: 'sync.json was not readable' }
+    return {
+      state: { ...FRESH_STATE, held: {}, proposed: {}, seen: {} },
+      problem: 'sync.json was not readable',
+    }
   }
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const record = (value: unknown): Record<string, unknown> =>
@@ -385,10 +448,13 @@ export function readState(text: string | null): { state: SyncState; problem?: st
   const held: Record<string, Held> = {}
   for (const [path, one] of Object.entries(record(o.held))) {
     const h = record(one)
-    if (typeof h.why === 'string' && typeof h.oursHash === 'string') held[path] = { why: h.why, oursHash: h.oursHash }
+    if (typeof h.why === 'string' && typeof h.oursHash === 'string')
+      held[path] = { why: h.why, oursHash: h.oursHash }
   }
   const strings = (value: unknown): Record<string, string> =>
-    Object.fromEntries(Object.entries(record(value)).filter((e): e is [string, string] => typeof e[1] === 'string'))
+    Object.fromEntries(
+      Object.entries(record(value)).filter((e): e is [string, string] => typeof e[1] === 'string'),
+    )
   return {
     state: {
       base: typeof o.base === 'string' ? o.base : null,

@@ -41,7 +41,11 @@ export function putDoc(db: Database, doc: Doc, now: number): void {
     db.prepare(
       'INSERT OR REPLACE INTO docs (key, kind, title, source, owner, at) VALUES (?, ?, ?, ?, ?, ?)',
     ).run(doc.key, doc.kind, doc.title, doc.source, doc.owner ?? null, now)
-    db.prepare('INSERT INTO docs_fts (title, body, key) VALUES (?, ?, ?)').run(doc.title, doc.body, doc.key)
+    db.prepare('INSERT INTO docs_fts (title, body, key) VALUES (?, ?, ?)').run(
+      doc.title,
+      doc.body,
+      doc.key,
+    )
   })
   put()
 }
@@ -73,9 +77,7 @@ export function pruneDocs(db: Database, kind: DocKind, keep: ReadonlySet<string>
 export function toQuery(text: string): string | null {
   const words = text.match(/[\p{L}\p{N}_]+/gu) ?? []
   if (words.length === 0) return null
-  return words
-    .map((word, i) => (i === words.length - 1 ? `"${word}"*` : `"${word}"`))
-    .join(' ')
+  return words.map((word, i) => (i === words.length - 1 ? `"${word}"*` : `"${word}"`)).join(' ')
 }
 
 export interface SearchOptions {
