@@ -604,7 +604,10 @@ describe('what an agent whose work is reading is told (design §5.1)', () => {
     expect(told).toContain(READS_TELLS.research)
     expect(told).not.toContain('Tade-Task:')
     expect(told).not.toContain(CI_AFTER_PUSH)
-    expect(composeAgentPrompt({ ...base, reads: 'investigate' })).toContain('Seer’s root cause')
+    const investigates = composeAgentPrompt({ ...base, reads: 'investigate' })
+    expect(investigates).toContain('Seer’s root cause')
+    // Seer first means asking it to look where it has not, not only reading what is there.
+    expect(investigates).toContain('`sentry_root_cause` with `start`')
     // A change is told as it always was.
     expect(composeAgentPrompt(base)).toContain('Tade-Task:')
   })
