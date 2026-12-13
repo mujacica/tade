@@ -18,6 +18,7 @@ import {
   batchedFor,
   type ChecksConfig,
   checksFor,
+  configRefused,
   defaultConfigPath,
   expandHome,
   loadConfig,
@@ -199,7 +200,7 @@ async function locate(
 ): Promise<Where | null> {
   const loaded = await loadConfig(opts.config)
   if (!loaded.ok) {
-    io.err(`${loaded.path}: invalid config (run \`tade config --check\`)`)
+    io.err(configRefused(loaded))
     setExit(Exit.invalidInput)
     return null
   }

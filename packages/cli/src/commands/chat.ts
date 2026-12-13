@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import {
   activityFrom,
+  configRefused,
   defaultConfigPath,
   historyFrom,
   loadConfig,
@@ -34,7 +35,7 @@ export function registerChat(program: Command, io: Io, setExit: (code: number) =
     .action(async (opts: { config: string }) => {
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
-        io.err(`${cfg.path}: invalid config (run \`tade config --check\`)`)
+        io.err(configRefused(cfg))
         setExit(Exit.invalidInput)
         return
       }

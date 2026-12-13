@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { chmodSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { ensureServerFile } from '@tade/server/home'
 import { describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 
@@ -108,6 +109,41 @@ describe('tade status', () => {
     const again = tade(['status'], env).stdout.split('\n')
     expect(again.find((l) => l.includes('fresh'))).toMatch(/^ {2}fresh\s+working\s+agent running$/)
   })
+
+  it('refuses a Tade Server’s home, saying what reads it, rather than call every task queued', async () => {
+    // Pointed at a server's home, it read the `events.jsonl` a personal Tade
+    // had left there and knew nothing of boxes: thirty-nine tasks, finished
+    // and running alike, drawn `queued   no agent has started`.
+    const env = setup()
+    writeFileSync(join(env.TADE_HOME, 'events.jsonl'), '')
+    await ensureServerFile(env.TADE_HOME)
+    const r = tade(['status'], env)
+    expect(r.code).toBe(1)
+    expect(r.stdout).toBe('')
+    expect(r.stderr).toContain(`${env.TADE_HOME} is a Tade Server's home`)
+    expect(r.stderr).toContain(`tade server status --home ${env.TADE_HOME}`)
+    // Asked for JSON, a look that did not look — never an empty machine.
+    const json = tade(['status', '--json'], env)
+    expect(json.code).toBe(1)
+    const ws = JSON.parse(json.stdout)
+    expect(ws.projects).toEqual([])
+    expect(ws.toolServers.looked).toBe(false)
+    expect(ws.warnings[0]).toContain('tade server log')
+  })
+
+  it.skipIf(process.getuid?.() === 0)(
+    'says a config it may not read is unreadable, not invalid',
+    () => {
+      const env = setup()
+      const path = join(env.TADE_HOME, 'config.yaml')
+      chmodSync(path, 0o000)
+      const r = tade(['status'], env)
+      chmodSync(path, 0o600)
+      expect(r.code).toBe(2)
+      expect(r.stderr).toContain(`${path}: cannot read it: permission denied (EACCES)`)
+      expect(r.stderr).not.toContain('invalid config')
+    },
+  )
 
   it('an invalid config exits 2', () => {
     const env = setup()

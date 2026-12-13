@@ -1,6 +1,7 @@
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import {
+  configRefused,
   defaultConfigPath,
   type LaneId,
   loadConfig,
@@ -101,7 +102,7 @@ export function registerTasks(program: Command, io: Io, setExit: (code: number) 
     .action(async (id: string, opts: { force?: boolean; config: string }) => {
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
-        io.err(`${cfg.path}: invalid config (run \`tade config --check\`)`)
+        io.err(configRefused(cfg))
         setExit(Exit.invalidInput)
         return
       }

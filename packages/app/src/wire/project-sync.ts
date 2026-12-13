@@ -25,6 +25,7 @@ import {
   syncFor,
   syncToldSays,
   syncVerdict,
+  type Workspace,
 } from '@tade/core'
 import { lookSync, moveSync, type SyncLooked, type SyncLookOptions } from '@tade/status'
 import { withTranscript } from '../model.ts'
@@ -80,7 +81,12 @@ export const SOON_MS = 10_000
 export interface SyncProject {
   name: string
   root: string
-  tasks: readonly { id: string; dir: string }[]
+  /**
+   * Each task and its folder here. `boxed` where its agent works in a box on
+   * a server's node, on a branch of its own cut from the checkout: the
+   * checkout moving changes nothing under it, so it is never told.
+   */
+  tasks: readonly { id: string; dir: string; boxed?: boolean }[]
 }
 
 /** What the subject needs of the rest of the window, named so a test can hand it over. */
@@ -362,7 +368,10 @@ export class ProjectSync {
     if (!verdict.byRef && facts.at.kind === 'checkout') {
       const dir = facts.at.dir
       const message = syncToldSays({ branch, was, now: verdict.target, files })
-      for (const task of project.tasks.filter((one) => one.dir === dir)) {
+      // Only an agent that works in this checkout: one in a box was woken
+      // after every fast-forward of a server's checkout, and spent a turn each
+      // time saying nothing had changed for it — because nothing had.
+      for (const task of project.tasks.filter((one) => one.dir === dir && !one.boxed)) {
         await this.deps.steer(task.id, message).then(
           () => told.push(task.id),
           (err: unknown) =>
@@ -556,6 +565,24 @@ function targetKey(facts: SyncFacts): string {
   return `${facts.head ?? ''}..${target}`
 }
 
+/**
+ * Every project as status last looked, as a look needs it. Where the workbench
+ * says its agents run in boxes (`Workbench.boxes`), every one does — a task's
+ * `checkout` is only where its branch was cut from — so none is told the
+ * checkout moved.
+ */
+export function syncProjectsOf(world: Workspace, boxes: boolean): SyncProject[] {
+  return world.projects.map((one) => ({
+    name: one.name,
+    root: one.root,
+    tasks: one.tasks.map((task) => ({
+      id: task.id,
+      dir: task.worktree,
+      ...(boxes ? { boxed: true } : {}),
+    })),
+  }))
+}
+
 /** The heart's half: the world status last looked at, the journal, the agents and the orchestrator. */
 export function projectSyncFor(wire: Wiring, orchestrator: () => Tellable): ProjectSync {
   const client = wire.opts.client
@@ -563,12 +590,7 @@ export function projectSyncFor(wire: Wiring, orchestrator: () => Tellable): Proj
     home: wire.opts.home,
     projects: () => {
       const world = wire.live?.world
-      if (!world) return null
-      return world.projects.map((one) => ({
-        name: one.name,
-        root: one.root,
-        tasks: one.tasks.map((task) => ({ id: task.id, dir: task.worktree })),
-      }))
+      return world ? syncProjectsOf(world, client.boxes) : null
     },
     mode: (project) => syncFor(wire.opts.config.projects, project),
     now: () => wire.now(),

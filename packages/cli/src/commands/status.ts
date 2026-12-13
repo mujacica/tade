@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import {
+  configRefused,
   defaultConfigPath,
   type Finished,
   finishedFrom,
@@ -9,7 +10,7 @@ import {
   turnsFrom,
   type Workspace,
 } from '@tade/core'
-import { collectStatus } from '@tade/status'
+import { collectStatus, serverHomeSays } from '@tade/status'
 import { readJournal } from '@tade/workbench/events'
 // Subpath imports: the CLI must not load the driver stack just to read status.
 import { laneLivenessFromFile } from '@tade/workbench/lane-liveness'
@@ -25,9 +26,21 @@ export function registerStatus(program: Command, io: Io, setExit: (code: number)
     .option('--no-pr', 'skip PR lookups via gh (they hit the network)')
     .option('-c, --config <path>', 'config file path', defaultConfigPath())
     .action(async (opts: { json?: boolean; pr: boolean; config: string }) => {
+      // A Tade Server's home is read by `tade server`, never here: what this
+      // reads of one is a journal nobody writes and no agent in a box, which
+      // drew every task `queued` (`server-home.ts`). Said, never thrown: with
+      // --json, a look that could not look — no tasks and the reason — which
+      // nothing reads as "nothing is running".
+      const server = await serverHomeSays(tadeHome())
+      if (server !== null) {
+        if (opts.json) io.out(JSON.stringify(couldNotLook(server), null, 2))
+        else io.err(server)
+        setExit(Exit.error)
+        return
+      }
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
-        io.err(`${cfg.path}: invalid config (run \`tade config --check\`)`)
+        io.err(configRefused(cfg))
         setExit(Exit.invalidInput)
         return
       }
@@ -54,6 +67,17 @@ export function registerStatus(program: Command, io: Io, setExit: (code: number)
       if (opts.json) io.out(JSON.stringify(withFinished(ws, finished), null, 2))
       else for (const line of formatStatus(ws, finished)) io.out(line)
     })
+}
+
+/** A workspace that says it did not look, and why: `unknown`, never an empty machine. */
+function couldNotLook(why: string): Workspace {
+  return {
+    generatedAt: new Date().toISOString(),
+    projects: [],
+    elsewhere: [],
+    toolServers: { looked: false, alive: 0 },
+    warnings: [why],
+  }
 }
 
 /** Each task the journal says is finished, with who said so and what was done. */

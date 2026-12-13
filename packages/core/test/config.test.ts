@@ -5,7 +5,13 @@ import { describe, expect, it } from 'vitest'
 import { awayProblems } from '../src/away.ts'
 import { checksFor } from '../src/checks.ts'
 import { ConfigSchema, updateCheckEvery } from '../src/config.ts'
-import { loadConfig, parseConfig, unknownSays, writeSetting } from '../src/config-file.ts'
+import {
+  configRefused,
+  loadConfig,
+  parseConfig,
+  unknownSays,
+  writeSetting,
+} from '../src/config-file.ts'
 import { GIVE_WAY_DEFAULT } from '../src/priority.ts'
 import {
   accountFor,
@@ -621,6 +627,36 @@ describe('loadConfig', () => {
     const dir = await mkdtemp(join(tmpdir(), 'tade-cfg-'))
     const r = await loadConfig(join(dir, 'nope.yaml'))
     expect(r.ok && !r.exists).toBe(true)
+  })
+
+  it('says a file it could not read is unreadable, never invalid', async () => {
+    // Run as another Unix user on a server's home, `tade status` said
+    // "config.yaml: invalid config" of a file it was not allowed to open.
+    const dir = await mkdtemp(join(tmpdir(), 'tade-cfg-'))
+    const folder = await loadConfig(dir)
+    expect(folder.ok).toBe(false)
+    if (folder.ok) return
+    expect(folder.unreadable).toBe(true)
+    expect(configRefused(folder)).toBe(
+      `${dir}: cannot read it: it is a folder, not a file (EISDIR)`,
+    )
+    // Root reads a file whatever its mode, so only somebody else is refused.
+    if (process.getuid?.() === 0) return
+    const path = join(dir, 'config.yaml')
+    await writeFile(path, 'workers:\n  default: codex\n')
+    await chmod(path, 0o000)
+    const r = await loadConfig(path)
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(configRefused(r)).toMatch(/: cannot read it: permission denied \(EACCES\)/)
+    expect(configRefused(r)).not.toContain('invalid')
+    // A file that read and is wrong is still invalid.
+    await chmod(path, 0o600)
+    await writeFile(path, 'projects: nope\n')
+    const bad = await loadConfig(path)
+    expect(!bad.ok && configRefused(bad)).toBe(
+      `${path}: invalid config (run \`tade config --check\`)`,
+    )
   })
 
   it('reads a file from disk', async () => {

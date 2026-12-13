@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { glyphOf, RunnerError, readChecks } from '@tade/checks-core'
-import { checksFor, defaultConfigPath, loadConfig, tadeHome } from '@tade/core'
+import { checksFor, configRefused, defaultConfigPath, loadConfig, tadeHome } from '@tade/core'
 import { collectStatus, writeTests } from '@tade/status'
 import { runProjectChecks } from '@tade/workbench/checks'
 import { laneLivenessFromFile } from '@tade/workbench/lane-liveness'
@@ -28,7 +28,7 @@ export function registerCheck(program: Command, io: Io, setExit: (code: number) 
     .action(async (taskId: string, opts: { config: string; only?: string; record: boolean }) => {
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
-        io.err(`${cfg.path}: invalid config (run \`tade config --check\`)`)
+        io.err(configRefused(cfg))
         setExit(Exit.invalidInput)
         return
       }

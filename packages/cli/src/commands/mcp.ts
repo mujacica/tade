@@ -1,5 +1,6 @@
 import {
   type Config,
+  configRefused,
   defaultConfigPath,
   extensionsRoot,
   loadConfig,
@@ -38,7 +39,7 @@ export function registerMcp(program: Command, io: Io, setExit: (code: number) =>
   const read = async (path: string) => {
     const cfg = await loadConfig(path)
     if (!cfg.ok) {
-      io.err(`${cfg.path}: invalid config (run \`tade config --check\`)`)
+      io.err(configRefused(cfg))
       setExit(Exit.invalidInput)
       return null
     }

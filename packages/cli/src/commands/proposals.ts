@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path'
 import {
   activityFrom,
   type Config,
+  configRefused,
   defaultConfigPath,
   extensionEnabled,
   extensionsRoot,
@@ -90,7 +91,7 @@ export function registerExtensions(
     .action(async (opts: { config: string }) => {
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
-        io.err(`${cfg.path}: invalid config (run \`tade config --check\`)`)
+        io.err(configRefused(cfg))
         setExit(Exit.invalidInput)
         return
       }
@@ -182,7 +183,7 @@ export function registerExtensions(
     }
     const cfg = await loadConfig(configPath)
     if (!cfg.ok) {
-      io.err(`${cfg.path}: invalid config (run \`tade config --check\`)`)
+      io.err(configRefused(cfg))
       setExit(Exit.invalidInput)
       return
     }
@@ -249,7 +250,7 @@ export function registerExtensions(
     .action(async (tool: string, opts: { project?: string; input: string; config: string }) => {
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
-        io.err(`${cfg.path}: invalid config (run \`tade config --check\`)`)
+        io.err(configRefused(cfg))
         setExit(Exit.invalidInput)
         return
       }

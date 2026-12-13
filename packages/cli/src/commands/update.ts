@@ -1,4 +1,4 @@
-import { defaultConfigPath, loadConfig, tadeHome } from '@tade/core'
+import { configRefused, defaultConfigPath, loadConfig, tadeHome } from '@tade/core'
 import { voiceDeclared } from '@tade/voice-stt'
 import {
   lookAtUpdates,
@@ -81,7 +81,7 @@ export function registerUpdate(program: Command, io: Io, setExit: (code: number)
     .action(async (opts: { check?: boolean; json?: boolean; config: string }) => {
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
-        io.err(`${cfg.path}: invalid config (run \`tade config --check\`)`)
+        io.err(configRefused(cfg))
         setExit(Exit.invalidInput)
         return
       }

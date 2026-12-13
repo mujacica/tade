@@ -1,7 +1,13 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { takeRunLock } from '@tade/checks-core'
-import { mergesKnown, recordsDir, type ProjectSync as SyncMode, type TadeEvent } from '@tade/core'
+import {
+  mergesKnown,
+  recordsDir,
+  type ProjectSync as SyncMode,
+  type TadeEvent,
+  type Workspace,
+} from '@tade/core'
 import { gitLoad, resetGitLoad } from '@tade/status'
 import { describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -14,6 +20,7 @@ import {
   type ProjectSyncDeps,
   SOON_MS,
   SYNC_EVERY_MS,
+  syncProjectsOf,
 } from '../../src/wire/project-sync.ts'
 
 // Each project's branch kept in step with origin (`wire/project-sync.ts`):
@@ -42,7 +49,7 @@ function syncing(
   over: {
     mode?: SyncMode
     said?: string[]
-    tasks?: { id: string; dir: string }[]
+    tasks?: { id: string; dir: string; boxed?: boolean }[]
     pushes?: boolean
   } = {},
 ) {
@@ -213,6 +220,48 @@ describe('keeping a project in step with origin', () => {
     expect(message).toContain('README.md, added.ts')
     expect(one.news[0]).toContain('app/one and app/two were told')
     expect(one.said).toEqual([])
+  })
+
+  it('tells no agent that works in a box, whose branch the checkout moving does not touch', async () => {
+    // On a Tade Server every task says `checkout` and every agent works in a
+    // box on a branch of its own: two idle ones were woken by every
+    // fast-forward of the server's checkout, and spent a turn each saying
+    // nothing had changed for them.
+    const { here, pushThere } = withOrigin()
+    const theirs = pushThere({ 'README.md': 'from origin\n' })
+    const one = syncing(here, {
+      tasks: [
+        { id: 'app/one', dir: here.root, boxed: true },
+        { id: 'app/two', dir: here.root },
+      ],
+    })
+    await one.sync.beat()
+    expect(here.head()).toBe(theirs)
+    expect(one.steered.map((s) => s.task)).toEqual(['app/two'])
+    expect(one.journal[0]?.detail.told).toEqual(['app/two'])
+    expect(one.journal[0]?.detail.untold).toBeUndefined()
+  })
+
+  it('reads every task of a workbench whose agents run in boxes as boxed, and none of one whose do not', () => {
+    const world = {
+      generatedAt: '2026-11-22T09:00:00Z',
+      projects: [
+        {
+          name: 'app',
+          root: '/srv/app',
+          brief: null,
+          untracked: [],
+          tasks: [{ id: 'app/one', worktree: '/srv/app' }],
+        },
+      ],
+      elsewhere: [],
+      toolServers: { looked: true, alive: 0 },
+      warnings: [],
+    } as unknown as Workspace
+    expect(syncProjectsOf(world, true)[0]?.tasks).toEqual([
+      { id: 'app/one', dir: '/srv/app', boxed: true },
+    ])
+    expect(syncProjectsOf(world, false)[0]?.tasks).toEqual([{ id: 'app/one', dir: '/srv/app' }])
   })
 
   it('refuses rather than touch a dirty file the move changes, names it, and says it once', async () => {

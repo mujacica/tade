@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import {
+  configRefused,
   defaultConfigPath,
   type InstallersHere,
   installWith,
@@ -124,7 +125,7 @@ export function registerVoice(program: Command, io: Io, setExit: (code: number) 
     .action(async (opts: { config: string }) => {
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
-        io.err(`${cfg.path}: invalid config (run \`tade config --check\`)`)
+        io.err(configRefused(cfg))
         setExit(Exit.invalidInput)
         return
       }

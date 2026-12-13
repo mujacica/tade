@@ -1,4 +1,5 @@
 import {
+  configRefused,
   describeSetting,
   loadConfig,
   parseSetting,
@@ -41,7 +42,7 @@ export type Written = (
 export async function editSettings(ui: Ui, path: string, written: Written): Promise<void> {
   for (;;) {
     const loaded = await loadConfig(path)
-    if (!loaded.ok) throw new Error(`${path}: invalid config`)
+    if (!loaded.ok) throw new Error(configRefused(loaded))
     const groups = settingsOf(loaded.config)
     const flat = groups.flatMap((group) =>
       group.settings.map((setting) => ({ group: group.title, setting })),

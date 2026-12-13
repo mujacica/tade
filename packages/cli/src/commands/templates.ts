@@ -1,4 +1,5 @@
 import {
+  configRefused,
   defaultConfigPath,
   dryRunSays,
   INPUT_MEANS,
@@ -47,7 +48,7 @@ import { Exit, type Io } from '../io.ts'
 const DEPS = async (configPath: string, io: Io): Promise<TemplateDeps | null> => {
   const cfg = await loadConfig(configPath)
   if (!cfg.ok) {
-    io.err(`${cfg.path}: invalid config (run \`tade config --check\`)`)
+    io.err(configRefused(cfg))
     return null
   }
   const home = tadeHome()

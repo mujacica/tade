@@ -8,6 +8,7 @@ import {
   CADDY,
   CADDY_ADMIN_DEFAULT,
   caddyFile,
+  configRefused,
   copiedHosts,
   defaultConfigPath,
   domainSays,
@@ -230,7 +231,7 @@ export function registerHost(program: Command, io: Io, setExit: (code: number) =
     const path = defaultConfigPath()
     const loaded = await loadConfig(path)
     if (!loaded.ok) {
-      io.err(`${loaded.path}: invalid config (run \`tade config --check\`)`)
+      io.err(configRefused(loaded))
       setExit(Exit.invalidInput)
       return null
     }

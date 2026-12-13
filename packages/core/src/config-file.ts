@@ -39,7 +39,27 @@ export type ConfigResult =
       /** Dotted paths of the keys this Tade has no setting for, dropped and said in `warnings`. */
       unknown: string[]
     }
-  | { ok: false; path: string; issues: ConfigIssue[] }
+  | {
+      ok: false
+      path: string
+      issues: ConfigIssue[]
+      /**
+       * The file is there and could not be read — not ours to read, a folder —
+       * so nothing is known of whether it is valid (`configRefused`).
+       */
+      unreadable?: true
+    }
+
+/**
+ * What a command says when it cannot go on without the config. A file that
+ * could not be read is said as unreadable, never as invalid: run as another
+ * Unix user, "invalid config" sent somebody looking for a typo in a file
+ * they were not allowed to open.
+ */
+export function configRefused(result: Extract<ConfigResult, { ok: false }>): string {
+  if (result.unreadable) return `${result.path}: ${result.issues[0]?.message ?? 'cannot read it'}`
+  return `${result.path}: invalid config (run \`tade config --check\`)`
+}
 
 /**
  * What is said of a key this Tade has no setting for. Two things write one:
@@ -213,9 +233,18 @@ async function readConfig(path: string): Promise<ConfigResult> {
         unknown: [],
       }
     }
-    return { ok: false, path, issues: [{ path: '', message: String(err) }] }
+    return { ok: false, path, issues: [{ path: '', message: cannotRead(err) }], unreadable: true }
   }
   return parseConfig(text, path)
+}
+
+/** Why a config that is there could not be read, in words that say what to do. */
+function cannotRead(err: unknown): string {
+  const code = (err as NodeJS.ErrnoException).code
+  if (code === 'EACCES' || code === 'EPERM')
+    return `cannot read it: permission denied (${code}) — run this as a user who may read it, or check its owner and mode`
+  if (code === 'EISDIR') return 'cannot read it: it is a folder, not a file (EISDIR)'
+  return `cannot read it: ${err instanceof Error ? err.message : String(err)}`
 }
 
 /**

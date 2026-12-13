@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import {
+  configRefused,
   defaultConfigPath,
   extensionsRoot,
   intakeGrantedHere,
@@ -74,7 +75,7 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
         unsayOpening()
-        io.err(`${cfg.path}: invalid config (run \`tade config --check\`)`)
+        io.err(configRefused(cfg))
         setExit(Exit.invalidInput)
         return
       }

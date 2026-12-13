@@ -1,4 +1,4 @@
-import { loadConfig } from '@tade/core/config-file'
+import { configRefused, loadConfig } from '@tade/core/config-file'
 import { defaultConfigPath } from '@tade/core/home'
 import { describeSetting, settingsOf } from '@tade/core/settings'
 import type { Command } from 'commander'
@@ -22,8 +22,10 @@ export function registerConfig(program: Command, io: Io, setExit: (code: number)
     .action(async (opts: { check?: boolean; json?: boolean; config: string }) => {
       const result = await loadConfig(opts.config)
       if (!result.ok) {
-        io.err(`${result.path}: invalid config`)
-        for (const issue of result.issues) io.err(`  ${issue.path || '(file)'}: ${issue.message}`)
+        // A file it could not read is said as that, never as invalid.
+        io.err(result.unreadable ? configRefused(result) : `${result.path}: invalid config`)
+        if (!result.unreadable)
+          for (const issue of result.issues) io.err(`  ${issue.path || '(file)'}: ${issue.message}`)
         setExit(Exit.invalidInput)
         return
       }

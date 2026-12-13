@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import {
   type BriefTask,
   composeBrief,
+  configRefused,
   defaultConfigPath,
   loadConfig,
   printable,
@@ -32,7 +33,7 @@ export function registerBrief(program: Command, io: Io, setExit: (code: number) 
     .action(async (opts: { speak?: boolean; pr: boolean; config: string }) => {
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
-        io.err(`${cfg.path}: invalid config (run \`tade config --check\`)`)
+        io.err(configRefused(cfg))
         setExit(Exit.invalidInput)
         return
       }

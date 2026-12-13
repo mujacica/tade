@@ -1,4 +1,5 @@
 import {
+  configRefused,
   defaultConfigPath,
   loadConfig,
   printable,
@@ -170,7 +171,7 @@ export function registerEval(program: Command, io: Io, setExit: (code: number) =
       ) => {
         const cfg = await loadConfig(opts.config)
         if (!cfg.ok) {
-          io.err(`${cfg.path}: invalid config (run \`tade config --check\`)`)
+          io.err(configRefused(cfg))
           setExit(Exit.invalidInput)
           return
         }
@@ -231,7 +232,7 @@ export function registerEval(program: Command, io: Io, setExit: (code: number) =
         }
         const cfg = await loadConfig(opts.config)
         if (!cfg.ok) {
-          io.err(`${cfg.path}: invalid config (run \`tade config --check\`)`)
+          io.err(configRefused(cfg))
           setExit(Exit.invalidInput)
           return
         }

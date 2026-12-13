@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import {
   type Config,
+  configRefused,
   defaultConfigPath,
   loadConfig,
   orchestratorAccount,
@@ -70,7 +71,7 @@ async function acting(
       }
       if (!answer.ok) throw new Error(answer.error)
       const cfg = await loadConfig(defaultConfigPath())
-      if (!cfg.ok) throw new Error(`${cfg.path}: invalid config (run \`tade config --check\`)`)
+      if (!cfg.ok) throw new Error(configRefused(cfg))
       told(answer.named, cfg.config)
       done = true
     },
@@ -168,7 +169,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
     .action(async (opts: { json?: boolean; config: string }) => {
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
-        io.err(`${cfg.path}: invalid config (run \`tade config --check\`)`)
+        io.err(configRefused(cfg))
         setExit(Exit.invalidInput)
         return
       }
@@ -212,7 +213,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
       .action(async (named: string | undefined, account: string | undefined, opts: Signing) => {
         const cfg = await loadConfig(opts.config)
         if (!cfg.ok) {
-          io.err(`${cfg.path}: invalid config (run \`tade config --check\`)`)
+          io.err(configRefused(cfg))
           setExit(Exit.invalidInput)
           return
         }
