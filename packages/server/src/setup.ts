@@ -15,6 +15,7 @@ import {
 } from '@tade/core'
 import type { Proposal } from '@tade/core/blueprint-store'
 import type { EventInput } from '@tade/core/event-input'
+import { JIRA_ACCOUNT } from '@tade/core/jira-account'
 import { LINEAR_AGENT } from '@tade/core/linear-agent'
 import { NOTION_CONNECTION } from '@tade/core/notion-connection'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
@@ -166,6 +167,8 @@ export interface SetupFacts {
   linear?: Readonly<LinearHeld>
   /** Whether the server holds the Notion internal connection's token, written or its variable (`NOTION_CONNECTION`). */
   notion?: boolean
+  /** Which of the Jira account's four the server holds, written or its variable (`JIRA_ACCOUNT`). */
+  jira?: Readonly<JiraHeld>
   /**
    * What a source delivered to the door before it held a secret (Notion's
    * verification token), to be shown in its guide; none where nothing came.
@@ -204,6 +207,11 @@ export interface LinearHeld {
 
 const NO_LINEAR: LinearHeld = { clientId: null, clientSecret: false, token: false }
 
+/** What the server holds of the Jira account it comments as. */
+export type JiraHeld = Record<keyof typeof JIRA_ACCOUNT, boolean>
+
+const NO_JIRA: JiraHeld = { site: false, email: false, account: false, token: false }
+
 /** One source's webhook, as the step tells the person to make it. */
 export interface HookGuide {
   source: HookSource
@@ -229,6 +237,7 @@ export function hookGuides(
   slack: Readonly<{ bot: boolean; app: boolean }> = { bot: false, app: false },
   linear: Readonly<LinearHeld> = NO_LINEAR,
   notion: { token: boolean; offered: string | null } = { token: false, offered: null },
+  jira: Readonly<JiraHeld> = NO_JIRA,
 ): HookGuide[] {
   const named = !isLoopback(origin)
   const at = (source: HookSource) => (named ? `${origin}/hooks/${source}` : null)
@@ -328,6 +337,27 @@ export function hookGuides(
       ],
       write: 'hooks.notion',
       tokens: [{ write: 'notion.token', title: 'Notion connection’s token', set: notion.token }],
+    },
+    {
+      source: 'jira',
+      title: 'Jira',
+      url: at('jira'),
+      set: hooks.jira,
+      how: [
+        'In Jira Cloud: an account for Tade (invite one, e.g. tade@your-domain), given the projects it may read and comment in — what it can see, Tade can. Signed in as it: id.atlassian.com › Security › API tokens › Create API token.',
+        `Its site, email, account id (the end of its profile’s address, /jira/people/<id>) and API token into the fields below (or set $${JIRA_ACCOUNT.site.env[0]}, $${JIRA_ACCOUNT.email.env[0]}, $${JIRA_ACCOUNT.account.env[0]} and $${JIRA_ACCOUNT.token.env[0]}). They are used the next time the server starts.`,
+        named
+          ? `As a site admin: Jira settings › System › WebHooks › Create a WebHook to ${where('jira')}, with a secret, for the events Comment created and Issue updated (a JQL filter narrows it to Tade’s projects). The secret into the field below (or set $${HOOK_SECRETS.jira.env}).`
+          : 'Once the server has a name, a site admin makes a webhook to it (Jira settings › System › WebHooks): Jira delivers only to a public address, so until then nothing said in Jira is heard.',
+        'Then mention the account in a comment to ask it something, or assign an issue to it to give it the work; assign it away to take the work back.',
+      ],
+      write: 'hooks.jira',
+      tokens: [
+        { write: 'jira.site', title: 'Jira site', set: jira.site },
+        { write: 'jira.email', title: 'Jira account’s email', set: jira.email },
+        { write: 'jira.account', title: 'Jira account’s id', set: jira.account },
+        { write: 'jira.token', title: 'Jira account’s API token', set: jira.token },
+      ],
     },
   ]
 }
@@ -549,6 +579,38 @@ const WRITES = {
     shape: /^lin_oauth_[A-Za-z0-9]{16,256}$/,
     secret: true,
   },
+  // The Jira account the server comments as (`JIRA_ACCOUNT`), kept beside the
+  // secret its webhook's deliveries are checked with.
+  'hooks.jira': {
+    step: 'hooks',
+    config: `extensions.intake.${HOOK_SECRETS.jira.key}`,
+    shape: /^\S{8,256}$/,
+    secret: true,
+  },
+  'jira.site': {
+    step: 'hooks',
+    config: `extensions.intake.${JIRA_ACCOUNT.site.key}`,
+    shape: /^https:\/\/[a-z0-9][a-z0-9.-]{0,251}[a-z0-9]\/?$/,
+    secret: false,
+  },
+  'jira.email': {
+    step: 'hooks',
+    config: `extensions.intake.${JIRA_ACCOUNT.email.key}`,
+    shape: /^[^\s@]{1,128}@[^\s@]{1,253}$/,
+    secret: false,
+  },
+  'jira.account': {
+    step: 'hooks',
+    config: `extensions.intake.${JIRA_ACCOUNT.account.key}`,
+    shape: /^[A-Za-z0-9:_-]{6,128}$/,
+    secret: false,
+  },
+  'jira.token': {
+    step: 'hooks',
+    config: `extensions.intake.${JIRA_ACCOUNT.token.key}`,
+    shape: /^\S{16,512}$/,
+    secret: true,
+  },
 } as const satisfies Record<
   string,
   { step: SetupStepId; config: string; shape: RegExp; secret: boolean }
@@ -688,7 +750,8 @@ export class Setup {
         variables: one.env,
       }) !== null
     const set = (value: unknown) => typeof value === 'string' && value.trim() !== ''
-    const linear = (one: (typeof LINEAR_AGENT)[keyof typeof LINEAR_AGENT]) =>
+    // An intake key's value, the variable winning: Linear's agent app and Jira's account.
+    const intake = (one: { key: string; env: readonly string[] }) =>
       findSecret({
         settings: extensions.intake,
         key: one.key,
@@ -731,9 +794,15 @@ export class Setup {
       >,
       slack: { bot: token(SLACK_TOKENS.bot), app: token(SLACK_TOKENS.app) },
       linear: {
-        clientId: linear(LINEAR_AGENT.clientId),
-        clientSecret: linear(LINEAR_AGENT.clientSecret) !== null,
-        token: linear(LINEAR_AGENT.token) !== null,
+        clientId: intake(LINEAR_AGENT.clientId),
+        clientSecret: intake(LINEAR_AGENT.clientSecret) !== null,
+        token: intake(LINEAR_AGENT.token) !== null,
+      },
+      jira: {
+        site: intake(JIRA_ACCOUNT.site) !== null,
+        email: intake(JIRA_ACCOUNT.email) !== null,
+        account: intake(JIRA_ACCOUNT.account) !== null,
+        token: intake(JIRA_ACCOUNT.token) !== null,
       },
       notion:
         findSecret({
@@ -830,10 +899,14 @@ export class Setup {
           harness,
           title: SIGN_INS[harness].title,
         })),
-        hooks: hookGuides(facts.origin, facts.hooks, facts.slack, facts.linear, {
-          token: facts.notion ?? false,
-          offered: facts.offered?.notion ?? null,
-        }),
+        hooks: hookGuides(
+          facts.origin,
+          facts.hooks,
+          facts.slack,
+          facts.linear,
+          { token: facts.notion ?? false, offered: facts.offered?.notion ?? null },
+          facts.jira,
+        ),
         // Every blueprint waiting for the owner's Apply, as a card draws it.
         blueprints: await this.proposalsNow(),
       })

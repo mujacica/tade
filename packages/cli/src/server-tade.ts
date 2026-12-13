@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { Heart, Said } from '@tade/app/heart'
 import { type Arm, type Config, InLane, loadConfig, type TaskId, type Unclosed } from '@tade/core'
 import { expandHome, projectDir, taskDir } from '@tade/core/home'
+import { confluenceExtension } from '@tade/extension-confluence'
 import { intakeExtension } from '@tade/extension-intake'
 import { notionExtension } from '@tade/extension-notion'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
@@ -181,6 +182,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       intakeExtension,
       knowledge.extension,
       notionExtension,
+      confluenceExtension,
       // Proposing a project's environment, which the server builds once a person applies it.
       environmentExtension({
         propose: (project, text, meta) => server.environments.propose(project, text, meta),

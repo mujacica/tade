@@ -340,6 +340,9 @@ importers:
       '@tade/core':
         specifier: workspace:*
         version: link:../core
+      '@tade/extension-confluence':
+        specifier: workspace:*
+        version: link:../extensions/confluence
       '@tade/extension-intake':
         specifier: workspace:*
         version: link:../extensions/intake
@@ -529,6 +532,24 @@ importers:
       '@tade/workbench':
         specifier: workspace:*
         version: link:../../workbench
+
+  packages/extensions/confluence:
+    dependencies:
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@tade/extensions-core':
+        specifier: workspace:*
+        version: link:../core
+      '@tade/integrations-confluence':
+        specifier: workspace:*
+        version: link:../../integrations/confluence
+      '@tade/integrations-core':
+        specifier: workspace:*
+        version: link:../../integrations/core
+      '@tade/knowledge':
+        specifier: workspace:*
+        version: link:../../knowledge
 
   packages/extensions/core:
     dependencies:
@@ -822,11 +843,27 @@ importers:
         specifier: 1.2.0-beta.18
         version: 1.2.0-beta.18
 
+  packages/integrations/confluence:
+    dependencies:
+      '@tade/integrations-core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/integrations/core:
     dependencies:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/integrations/jira:
+    dependencies:
+      '@tade/integrations-core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@tade/web':
+        specifier: workspace:*
+        version: link:../../web
 
   packages/integrations/linear:
     dependencies:
@@ -1193,6 +1230,9 @@ importers:
       '@tade/integrations-core':
         specifier: workspace:*
         version: link:../integrations/core
+      '@tade/integrations-jira':
+        specifier: workspace:*
+        version: link:../integrations/jira
       '@tade/integrations-linear':
         specifier: workspace:*
         version: link:../integrations/linear

@@ -127,9 +127,12 @@ it('runs no device verb for a viewer or for somebody taken off, from the moment 
   const work = { project: 'pay', prompt: 'make the refund test stop flaking' }
   const add = (user: string, key: string) => post(`${url}/api/v1/tasks`, tokens[user]!, work, key)
 
+  // Over the API its own gate refuses first (`Api.create`, `Team.may`), 403 in
+  // its words; the act's gate behind it (`actRefusal`, held in grants.test.ts)
+  // still refuses every other verb a device sends. Both, and the verb never runs.
   const byViewer = await add(viewer, 'k-0000000001')
-  expect(byViewer.status).toBe(422)
-  expect(((await byViewer.json()) as { why: string }).why).toMatch(/viewer only reads/)
+  expect(byViewer.status).toBe(403)
+  expect(((await byViewer.json()) as { why: string }).why).toMatch(/may not start work/)
   expect(added[viewer]).toEqual([])
 
   // A member may, until they are taken off — then the same device runs nothing.
@@ -137,13 +140,13 @@ it('runs no device verb for a viewer or for somebody taken off, from the moment 
   expect(added[member]).toHaveLength(1)
   await server.team.disable('u_1', member)
   const after = await add(member, 'k-0000000003')
-  expect(after.status).toBe(422)
-  expect(((await after.json()) as { why: string }).why).toMatch(/does not use this server now/)
+  expect(after.status).toBe(403)
+  expect(((await after.json()) as { why: string }).why).toMatch(/may not start work/)
   expect(added[member]).toHaveLength(1)
 
   // A role taken down to viewer stops a device at its next act.
   await server.team.enable('u_1', member)
   await server.team.setRole('u_1', member, 'viewer')
-  expect((await add(member, 'k-0000000004')).status).toBe(422)
+  expect((await add(member, 'k-0000000004')).status).toBe(403)
   expect(added[member]).toHaveLength(1)
 })

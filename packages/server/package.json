@@ -13,6 +13,7 @@
     "@tade/egress": "workspace:*",
     "@tade/forges-core": "workspace:*",
     "@tade/integrations-core": "workspace:*",
+    "@tade/integrations-jira": "workspace:*",
     "@tade/integrations-linear": "workspace:*",
     "@tade/integrations-slack": "workspace:*",
     "@tade/journal": "workspace:*",

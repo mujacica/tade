@@ -1,5 +1,7 @@
+import { JIRA_ACCOUNT } from '@tade/core/jira-account'
 import { LINEAR_AGENT } from '@tade/core/linear-agent'
 import type { Integration } from '@tade/integrations-core'
+import { JiraIntegration } from '@tade/integrations-jira'
 import { LinearIntegration } from '@tade/integrations-linear'
 import { SlackIntegration } from '@tade/integrations-slack'
 
@@ -13,7 +15,7 @@ import { SlackIntegration } from '@tade/integrations-slack'
 // the desk's step 8 writes them through the one write path
 // (`integration-keys.ts`, `SLACK_TOKENS`). The environment always wins, as it
 // does for every key. Linear's agent app is kept the same way, beside Linear's
-// webhook secret (`LINEAR_AGENT`).
+// webhook secret (`LINEAR_AGENT`), and Jira's account the same (`JIRA_ACCOUNT`).
 
 /** The environment variables an integration's credentials are read from. */
 export const INTEGRATION_ENV = {
@@ -31,6 +33,14 @@ export const INTEGRATION_ENV = {
     token: LINEAR_AGENT.token.env[0],
     clientId: LINEAR_AGENT.clientId.env[0],
     clientSecret: LINEAR_AGENT.clientSecret.env[0],
+  },
+  jira: {
+    // The account Tade comments as: its site, its email and id, and an API
+    // token of it. What Jira sends is verified by the door, by `HOOK_SECRETS.jira`.
+    site: JIRA_ACCOUNT.site.env[0],
+    email: JIRA_ACCOUNT.email.env[0],
+    account: JIRA_ACCOUNT.account.env[0],
+    token: JIRA_ACCOUNT.token.env[0],
   },
 } as const
 
@@ -69,6 +79,21 @@ export const INTEGRATIONS: Readonly<
         `Linear’s app needs both ${names.clientId} and ${names.clientSecret}, or ${names.token}`,
       )
     return new LinearIntegration({ auth: { clientId, clientSecret }, ...api })
+  },
+  jira: (env, reach) => {
+    const names = INTEGRATION_ENV.jira
+    const said = {
+      site: env[names.site]?.trim() ?? '',
+      email: env[names.email]?.trim() ?? '',
+      account: env[names.account]?.trim() ?? '',
+      token: env[names.token]?.trim() ?? '',
+    }
+    if (Object.values(said).every((one) => one === '')) return null
+    const missing = (Object.keys(said) as (keyof typeof said)[])
+      .filter((one) => said[one] === '')
+      .map((one) => names[one])
+    if (missing.length > 0) throw new Error(`Jira’s account needs ${missing.join(', ')} as well`)
+    return new JiraIntegration({ ...said, ...(reach.fetch ? { api: { fetch: reach.fetch } } : {}) })
   },
 }
 
