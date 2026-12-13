@@ -40,6 +40,7 @@ function rig(
   upstreams: Record<string, string>,
   opts: {
     limits?: { taskUsd: number; personDayUsd: number; orgMonthUsd: number }
+    giveUp?: ConstructorParameters<typeof EgressProxy>[0]['giveUp']
     subscription?: ConstructorParameters<typeof EgressProxy>[0]['subscription']
   } = {},
 ) {
@@ -51,6 +52,7 @@ function rig(
     record: (line) => lines.push(line),
     events: () => lines.map(asEvent),
     limits: opts.limits,
+    ...(opts.giveUp ? { giveUp: opts.giveUp } : {}),
     now: () => now,
     ...(opts.subscription ? { subscription: opts.subscription } : {}),
   })
@@ -280,6 +282,47 @@ describe('a model route to Anthropic', () => {
       })
     } finally {
       await r.proxy.close(box.socket)
+    }
+  })
+
+  it('stops a task that has made its cap of calls, and one that has worked past its minutes, as it stops a spent budget', async () => {
+    const minutes = { change: 240, research: 90, investigate: 90, answer: 90, operate: 90 }
+    const r = rig({ anthropic: fake.url }, { giveUp: { calls: 2, minutes } })
+    const box = r.box({ task: 'tade/long-test' })
+    await r.proxy.open(box)
+    try {
+      const body = cachedRequest('claude-sonnet-5-5', false)
+      for (let i = 0; i < 2; i++)
+        expect((await ask(box.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(200)
+      const refused = await ask(box.socket, 'POST', '/anthropic/v1/messages', body)
+      expect(refused.status).toBe(400)
+      expect(refused.headers['x-tade-refused']).toBe('give-up')
+      expect(JSON.parse(refused.body).error.message).toBe(
+        'Tade: this task has made 2 model calls, and 2 is where Tade stops one. Commit and push what you have, say where you got to and what is left, and stop.',
+      )
+      expect(r.lines.find((l) => l.type === 'egress_refused')).toMatchObject({
+        detail: { why: 'give up', cap: 'calls', reached: 2, limit: 2 },
+      })
+    } finally {
+      await r.proxy.close(box.socket)
+    }
+    // Minutes: the clock is the time between calls, so a call ninety minutes
+    // after the last is a task that has worked ten (each gap held to ten),
+    // and a research box's cap of five is past.
+    const t = rig({ anthropic: fake.url })
+    const research = t.box({ task: 'tade/research-long', capMinutes: 5 })
+    await t.proxy.open(research)
+    try {
+      const body = cachedRequest('claude-sonnet-5-5', false)
+      expect((await ask(research.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(200)
+      t.tick(90 * 60_000)
+      const refused = await ask(research.socket, 'POST', '/anthropic/v1/messages', body)
+      expect(refused.status).toBe(400)
+      expect(JSON.parse(refused.body).error.message).toMatch(
+        /^Tade: this task has worked 10 minutes, and 5 is where Tade stops one\./,
+      )
+    } finally {
+      await t.proxy.close(research.socket)
     }
   })
 

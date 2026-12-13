@@ -17,6 +17,7 @@ import {
   expandHome,
   extensionsRoot,
   finishedFrom,
+  GIVE_UP,
   HARNESS_CHOICES,
   type InLane,
   type InLanePicks,
@@ -2049,6 +2050,8 @@ export class Workbench {
       ...(repo ? { repo } : {}),
       // What its box's proxy lets it spend: its own, or its kind's (design §12.4).
       budgetUsd: taskBudgetUsd({ kind, budget }),
+      // And how long it may work, by its kind (design §12.6).
+      capMinutes: GIVE_UP.minutes[kind ?? 'change'],
     })
     const at = Date.now()
     this.inBoxes.set(req.task, boxedHandle(req.task, where.lane, harness, at))

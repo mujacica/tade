@@ -11,6 +11,7 @@ import type { Socket } from 'node:net'
 import { brotliDecompressSync, gunzipSync, inflateSync, zstdDecompressSync } from 'node:zlib'
 import type { EventInput, TadeEvent } from '@tade/core'
 import { type CacheCall, cacheCallOf, cacheMissOf } from '@tade/core/cache'
+import { callsSoFar, GIVE_UP, type GiveUpCaps, giveUpOf, giveUpSays } from '@tade/core/give-up'
 import { modelDetail } from '@tade/core/spend'
 import { type Carried, carriedOf, noReporter, type Reporter, type Work } from '@tade/telemetry'
 import { type BudgetLimits, budgetFor, DEFAULT_LIMITS, refusalBody, refusedLine } from './budget.ts'
@@ -68,6 +69,8 @@ export interface BoxEgress {
   allow: readonly string[]
   /** What the task may spend in its whole life, where it is not the proxy's `limits.taskUsd`: its kind's or its own. */
   taskUsd?: number
+  /** The minutes its task may work before its calls are refused (`GIVE_UP`): its kind's; a change's unless said. */
+  capMinutes?: number
   /**
    * The box's trace now — its making, then its latest launch, as its node
    * has it — asked at each call, which goes on with it: the proxy is the
@@ -94,6 +97,8 @@ export interface ProxyOptions {
   /** Every `usage` row there is, which the budget folds: the node's journal, read when a call is asked for. */
   events: () => readonly TadeEvent[] | Promise<readonly TadeEvent[]>
   limits?: BudgetLimits
+  /** Where a task is stopped for going on too long (design §12.6): `GIVE_UP` unless said. */
+  giveUp?: GiveUpCaps
   now?: () => number
   /** How a tunnel's host is resolved: the system's, unless a test says. */
   lookup?: (host: string) => Promise<{ address: string; family: number }[]>
@@ -411,6 +416,25 @@ export class EgressProxy {
       this.boundedRecord(box, `budget ${budget.level}`, refusedLine(box.task, box.person, budget))
       res.writeHead(400, { 'content-type': 'application/json', 'x-tade-refused': 'budget' })
       res.end(refusalBody(route.errors, budget.message))
+      return
+    }
+    // Gone on too long (design §12.6): refused the way a spent budget is, so
+    // the harness stops on it and its agent reads what to do.
+    const caps = this.opts.giveUp ?? GIVE_UP
+    const over = giveUpOf(callsSoFar(before, box.task, this.now()), {
+      calls: caps.calls,
+      minutes: box.capMinutes ?? caps.minutes.change,
+    })
+    if (over) {
+      this.boundedRecord(box, `give up ${over.cap}`, {
+        type: 'egress_refused',
+        task: box.task,
+        actor: `agent:${box.task}`,
+        for: box.person,
+        detail: { why: 'give up', cap: over.cap, reached: over.reached, limit: over.limit },
+      })
+      res.writeHead(400, { 'content-type': 'application/json', 'x-tade-refused': 'give-up' })
+      res.end(refusalBody(route.errors, giveUpSays(over)))
       return
     }
     const plan = typeof route.credential !== 'string'

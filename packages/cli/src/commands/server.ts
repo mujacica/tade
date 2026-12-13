@@ -435,6 +435,41 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
     )
 
   server
+    .command('cost')
+    .description(
+      'How the prompt cache held, what the give-up caps would have stopped, and what a new task would be told it will cost — read off the server’s journal',
+    )
+    .option(...homeOption)
+    .option('-n, --limit <n>', 'read at most this many of the newest lines', '200000')
+    .option('--json', 'as JSON')
+    .action(async (opts: { home?: string; limit: string; json?: boolean }) => {
+      const limit = Number(opts.limit)
+      if (!Number.isInteger(limit) || limit < 1) {
+        io.err('--limit is a whole number from one up')
+        setExit(Exit.invalidInput)
+        return
+      }
+      const { readServerJournal, serverHome } = await import('@tade/server')
+      const { COST_TYPES, costReport, costSays } = await import('@tade/server/cost')
+      try {
+        const lines = await readServerJournal(opts.home ?? serverHome(), {
+          where: { types: [...COST_TYPES] },
+          order: 'desc',
+          limit,
+        })
+        const report = costReport(lines.reverse())
+        if (opts.json) io.out(JSON.stringify(report, null, 2))
+        else for (const line of costSays(report)) io.out(line)
+        // What was not read is said, never passed over: the folds saw only the newest.
+        if (lines.length >= limit && !opts.json)
+          io.out(`\nRead the newest ${limit} lines only: --limit reads more.`)
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+      }
+    })
+
+  server
     .command('notes')
     .description(
       'What a user told the server, and what everybody’s agents are told: their personal notes, then the project, organisation and task notes',

@@ -143,6 +143,7 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
             ...(start.allow ? { allow: start.allow } : {}),
             ...(start.repo ? { repo: start.repo } : {}),
             ...(start.budgetUsd !== undefined ? { budgetUsd: start.budgetUsd } : {}),
+            ...(start.capMinutes !== undefined ? { capMinutes: start.capMinutes } : {}),
             // The server's trace, gone on with where the box is made.
             ...(start.trace ? { trace: start.trace } : {}),
           })

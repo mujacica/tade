@@ -125,6 +125,8 @@ export interface AgentStart {
   repo?: NonNullable<BoxStart['repo']>
   /** What its agent may spend in its whole life (`BoxStart.budgetUsd`); the node's own limit unless said. */
   budgetUsd?: number
+  /** The minutes its agent may work (`BoxStart.capMinutes`); the node's own cap unless said. */
+  capMinutes?: number
 }
 
 /**
@@ -473,6 +475,7 @@ export class Nodes implements Lanes {
       ...(agent.allow?.length ? { allow: [...agent.allow] } : {}),
       ...(agent.repo ? { repo: agent.repo } : {}),
       ...(agent.budgetUsd !== undefined ? { budgetUsd: agent.budgetUsd } : {}),
+      ...(agent.capMinutes !== undefined ? { capMinutes: agent.capMinutes } : {}),
     }
     // A clone of a repository takes as long as its history.
     const ms = agent.repo ? CLONE_MS : undefined

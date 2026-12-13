@@ -210,6 +210,8 @@ export interface BoxStart {
   repo?: Checkout
   /** What its agent may spend in its whole life, in dollars (`BoxStart.budgetUsd` on the wire); the node's own task limit unless said. */
   budgetUsd?: number
+  /** The minutes its agent may work before its calls are refused (`BoxStart.capMinutes` on the wire). */
+  capMinutes?: number
   /**
    * The server's trace this start is part of (`BoxStart.trace` on the wire),
    * read again with `carriedOf` before anything goes on with it: a master is
@@ -927,6 +929,7 @@ export class NodeAgent {
       allow: allowFor(spec.route, spec.allow),
       trace: () => this.traces.get(spec.id) ?? null,
       ...(spec.budgetUsd !== undefined ? { taskUsd: spec.budgetUsd } : {}),
+      ...(spec.capMinutes !== undefined ? { capMinutes: spec.capMinutes } : {}),
     }
   }
 
