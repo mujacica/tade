@@ -220,6 +220,10 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
           await node.environments.forget(environment)
           return { environment }
         }
+        case 'carry':
+          return node.pieces.carry(NODE_BODIES.carry.parse(body))
+        case 'has':
+          return { has: await node.pieces.has(NODE_BODIES.has.parse(body).shas) }
         default:
           // A verb the protocol has and this node does not do yet is refused in words, never answered empty.
           throw new Error(`this node does not do ${verb} yet`)

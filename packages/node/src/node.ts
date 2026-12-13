@@ -62,6 +62,7 @@ import { BOXED_HARNESSES, type BoxedHarness, boxedHarness } from './harnesses.ts
 import { BoxLane } from './lanes.ts'
 import { type AskedRoute, workingRoute } from './link.ts'
 import { ranOutput } from './output.ts'
+import { Pieces } from './pieces.ts'
 import { openProvider } from './providers.ts'
 
 export { ranOutput } from './output.ts'
@@ -418,6 +419,8 @@ export class NodeAgent {
   private readonly boxes = new Map<string, Held>()
   /** A bare mirror of every repository its boxes were checked out from (`Mirrors`). */
   readonly mirrors: Mirrors
+  /** What its agents are carried that was too big for a launch, by hash (`carry`). */
+  readonly pieces: Pieces
   /** The projects' environments this node has built (`prepare`). */
   readonly environments: Environments
   /** When each box held was last needed (`touch`): what idleness is read from. */
@@ -480,6 +483,7 @@ export class NodeAgent {
     this.epoch = parts.epoch
     this.feed = new FeedServer(parts.journal)
     this.mirrors = new Mirrors({ home: opts.home, say: (message) => this.say(message) })
+    this.pieces = new Pieces(opts.home)
     // The node's subscriptions, the only thing that refreshes one: each call
     // through a subscription's route is handed a current access token.
     const subscriptions = new Subscriptions({
@@ -547,6 +551,12 @@ export class NodeAgent {
     const node = new NodeAgent(opts, { provider, journal, index, epoch: file.epoch })
     await node.findAgain()
     node.lookForIdle()
+    // Pieces nobody asked for in a month go; one that cannot is said, and starts nothing less.
+    await node.pieces
+      .sweep(Date.now())
+      .catch((cause: Error) =>
+        node.say(`old carried pieces could not be removed: ${cause.message}`),
+      )
     return node
   }
 
@@ -1638,11 +1648,13 @@ export class NodeAgent {
     const wanting = this.wantingOf(held.start)
     if (wanting) this.wanted(held.start, wanting, 'launched')
     const cwd = this.cwdOf(held)
+    // What was too big for the launch, read in from what was carried before it.
+    const extras = opts.extras ? await this.pieces.resolve(opts.extras) : undefined
     const { run, launch } = await held.supervision.launch({
       cwd,
       ...(opts.prompt ? { prompt: opts.prompt } : {}),
       ...(opts.model ? { model: opts.model } : {}),
-      ...(opts.extras ? { extras: opts.extras } : {}),
+      ...(extras ? { extras } : {}),
     })
     const id = opts.lane as LaneId
     try {
