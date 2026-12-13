@@ -3,6 +3,24 @@ import { serverHomeSays } from '@tade/status/server-home'
 import { HomeBusyError, heldBy, Workbench } from '@tade/workbench'
 import { Exit, type Io } from './io.ts'
 
+/** Why a stopped Tade Server's home is not opened here. */
+function serverStopped(home: string): string {
+  return `${home} is a Tade Server's home and its server is not running, so nothing was done: opening it here would write a journal of its own beside the server's, which nothing reads. Start it (\`tade server run --home ${home}\`) and do this there, or \`tade server status --home ${home}\` says what it holds.`
+}
+
+/**
+ * Why a command that opens the workbench itself rather than through
+ * `withWorkbench` — `tade app`, `tade serve`, `tade chat` — must not open this
+ * home, or null where it may. Asked before anything is loaded, since loading
+ * extensions writes into the home too. Only a server's home held by nobody is
+ * refused here: one its server holds is the busy path `Workbench.open` takes
+ * anyway, because the server holds `tade.lock`.
+ */
+export async function serverHomeRefused(home: string): Promise<string | null> {
+  if ((await serverHomeSays(home)) === null) return null
+  return (await heldBy(home)) === null ? serverStopped(home) : null
+}
+
 /**
  * Run something against the workbench, or explain why we can't.
  *
@@ -33,9 +51,7 @@ export async function withWorkbench(
     if ((await serverHomeSays(home)) !== null) {
       const holder = await heldBy(home)
       if (holder === null) {
-        io.err(
-          `${home} is a Tade Server's home and its server is not running, so nothing was done: opening it here would write a journal of its own beside the server's, which nothing reads. Start it (\`tade server run --home ${home}\`) and do this there, or \`tade server status --home ${home}\` says what it holds.`,
-        )
+        io.err(serverStopped(home))
         setExit(Exit.error)
         return
       }

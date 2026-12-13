@@ -45,6 +45,7 @@ import { closeAll, endSoon, hangingUp, leftBehind, onSignals } from '../quitting
 import { callAnswers, recordAt, recordSearch } from '../record-search.ts'
 import { startAgain } from '../reloading.ts'
 import { reporterLater, reportJournal } from '../telemetry.ts'
+import { serverHomeRefused } from '../with-workbench.ts'
 import { gather, serverDeclared } from './setup-facts.ts'
 
 /** Run the wizard attached to this terminal, and report how it went. */
@@ -77,6 +78,16 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
         unsayOpening()
         io.err(configRefused(cfg))
         setExit(configExit(cfg))
+        return
+      }
+      // A stopped Tade Server's home is opened only by its server: opened
+      // here, the window wrote a journal, lanes and extensions of its own
+      // into it, which nothing reads (`serverHomeRefused`).
+      const refused = await serverHomeRefused(tadeHome())
+      if (refused !== null) {
+        unsayOpening()
+        io.err(refused)
+        setExit(Exit.error)
         return
       }
       if (!process.stdout.isTTY) {

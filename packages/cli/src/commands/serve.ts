@@ -29,6 +29,7 @@ import { type Orchestrating, orchestrating } from '../orchestrating.ts'
 import { closeAll, endSoon, hangingUp, leftBehind, onSignals } from '../quitting.ts'
 import { callAnswers, historyThrough, recordSearch } from '../record-search.ts'
 import { reporterLater, reportJournal } from '../telemetry.ts'
+import { serverHomeRefused } from '../with-workbench.ts'
 import { ownUnit, restartAsService } from './serve-restart.ts'
 
 // `tade serve` — the window with no screen, for a machine nobody sits at.
@@ -99,6 +100,14 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
         return
       }
       const home = tadeHome()
+      // A stopped Tade Server's home is opened only by its server
+      // (`serverHomeRefused`), before the extensions write into it.
+      const refused = await serverHomeRefused(home)
+      if (refused !== null) {
+        io.err(refused)
+        setExit(Exit.error)
+        return
+      }
       const safe = program.opts().safe === true
       // Its own trouble goes where the window's does, and only once a DSN is set.
       const { reporter: report, open: openReporting } = reporterLater(cfg.config)

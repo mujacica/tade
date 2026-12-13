@@ -103,3 +103,28 @@ describe('a write asked of a Tade Server’s home', () => {
     expect(existsSync(join(home, 'events.jsonl'))).toBe(false)
   })
 })
+
+// The window, the window with no screen and `tade chat` open the workbench
+// themselves rather than through `withWorkbench`, and load their extensions
+// first: on a stopped server's home they wrote a journal, lanes, a machine and
+// an extensions folder of their own into it.
+describe('a window opened on a Tade Server’s home', () => {
+  it.each([['app'], ['serve'], ['chat']])(
+    '`tade %s` with its server stopped writes nothing there',
+    async (command) => {
+      const home = tmp('tade-cli-server-home-window-')
+      await ensureServerFile(home)
+      const before = readdirSync(home).sort()
+      const r = spawnSync(process.execPath, [bin, command], {
+        env: { ...process.env, TADE_HOME: home, HOME: home, TADE_NO_GH: '1' },
+        encoding: 'utf8',
+        input: '',
+        timeout: 60_000,
+      })
+      expect(r.status).toBe(1)
+      expect(r.stderr).toContain(`${home} is a Tade Server's home and its server is not running`)
+      expect(r.stderr).toContain(`tade server run --home ${home}`)
+      expect(readdirSync(home).sort()).toEqual(before)
+    },
+  )
+})

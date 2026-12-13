@@ -22,6 +22,7 @@ import {
 import { HomeBusyError, Workbench } from '@tade/workbench'
 import type { Command } from 'commander'
 import { configExit, Exit, type Io } from '../io.ts'
+import { serverHomeRefused } from '../with-workbench.ts'
 
 // Talking to Tade. The orchestrator does the thinking; this is a text field
 // and a printer, deliberately thin, because voice will sit in the same place
@@ -40,6 +41,14 @@ export function registerChat(program: Command, io: Io, setExit: (code: number) =
         return
       }
       const home = tadeHome()
+      // A stopped Tade Server's home is opened only by its server
+      // (`serverHomeRefused`), before the extensions write into it.
+      const refused = await serverHomeRefused(home)
+      if (refused !== null) {
+        io.err(refused)
+        setExit(Exit.error)
+        return
+      }
       const safe = program.opts().safe === true
       const extensions = await loadExtensions({ config: cfg.config, home, safe })
       let window: ExtensionWorkbench | null = null
