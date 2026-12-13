@@ -5,7 +5,8 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./server-home": "./src/server-home.ts"
   },
   "dependencies": {
     "@tade/checks-core": "workspace:*",

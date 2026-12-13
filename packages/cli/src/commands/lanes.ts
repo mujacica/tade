@@ -9,6 +9,7 @@ import {
   type TadeEvent,
   tadeHome,
 } from '@tade/core'
+import { serverHomeSays } from '@tade/status/server-home'
 import type { Workbench } from '@tade/workbench'
 import { weighJournal } from '@tade/workbench/compact'
 import { readJournal } from '@tade/workbench/events'
@@ -123,6 +124,14 @@ export function registerLanes(program: Command, io: Io, setExit: (code: number) 
         limit: string
         json?: boolean
       }) => {
+        // A server's `events.jsonl` is one nobody writes, and its journal is in
+        // segments this does not read (`server-home.ts`): `tade server log`.
+        const server = await serverHomeSays(tadeHome(), 'tade logs')
+        if (server !== null) {
+          io.err(server)
+          setExit(Exit.error)
+          return
+        }
         if (opts.size) return sayWhatItWeighs(io, opts.json === true)
         const filter: EventFilter = {
           ...(opts.task ? { task: opts.task } : {}),

@@ -28,9 +28,10 @@ import {
   UNRECORDED,
   workedSays,
 } from '@tade/core'
+import { serverHomeSays } from '@tade/status/server-home'
 import { readJournal } from '@tade/workbench/events'
 import type { Command } from 'commander'
-import type { Io } from '../io.ts'
+import { Exit, type Io } from '../io.ts'
 
 // What the agents have cost, and how long they were at it.
 //
@@ -57,7 +58,7 @@ import type { Io } from '../io.ts'
 /** Read unwindowed: a run that began before the window is still in it. */
 const RUNS = RUNTIME_EVENTS
 
-export function registerSpend(program: Command, io: Io): void {
+export function registerSpend(program: Command, io: Io, setExit: (code: number) => void): void {
   program
     .command('spend')
     .description('What the agents have cost and how long they ran, today or over the last few days')
@@ -65,6 +66,15 @@ export function registerSpend(program: Command, io: Io): void {
     .option('--json', 'machine-readable output')
     .option('-c, --config <path>', 'config file path', defaultConfigPath())
     .action(async (opts: { days: string; json?: boolean; config: string }) => {
+      // A server's `events.jsonl` is one nobody writes (`server-home.ts`), and
+      // what it adds up to is `nothing spent`. Said, with nothing on stdout,
+      // so --json never reads as a machine that spent nought.
+      const server = await serverHomeSays(tadeHome(), 'tade spend')
+      if (server !== null) {
+        io.err(server)
+        setExit(Exit.error)
+        return
+      }
       const days = Math.max(1, Number(opts.days) || 1)
       const now = Date.now()
       const since = startOfToday(now) - (days - 1) * 86_400_000
