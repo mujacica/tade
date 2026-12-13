@@ -150,6 +150,12 @@ export const FLOOR: Record<string, number> = {
   // real door; the gap is the fake's refusals no case needs, and a token
   // endpoint that answers without JSON.
   'packages/integrations/linear': 94,
+  // Notion as a DocumentSource (§5.5) at 96.1 lines when it came in, against
+  // the fake Notion; the gap is the fake's answers no case needs. Its
+  // extension — the documents watch and the three tools over knowledge.db —
+  // at 95.9, the gap a look the signal stopped part-way.
+  'packages/integrations/notion': 94,
+  'packages/extensions/notion': 93,
   // tade/1 (design §8.4), at 90.3 when it came in: its own conformance suite
   // run against the scripted server and the client both. The gap is the
   // client's reconnecting under a socket that errors rather than closes.

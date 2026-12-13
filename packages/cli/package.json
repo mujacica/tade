@@ -15,6 +15,7 @@
     "@tade/checks-core": "workspace:*",
     "@tade/core": "workspace:*",
     "@tade/extension-intake": "workspace:*",
+    "@tade/extension-notion": "workspace:*",
     "@tade/extensions-core": "workspace:*",
     "@tade/harnesses-claude": "workspace:*",
     "@tade/harnesses-codex": "workspace:*",
