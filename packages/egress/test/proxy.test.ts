@@ -285,6 +285,23 @@ describe('a model route to Anthropic', () => {
     }
   })
 
+  it('lets a running box past a spent budget once it is raised where it is, without opening it again', async () => {
+    const r = rig({ anthropic: fake.url })
+    const box = r.box({ task: 'tade/raised-test', taskUsd: 0.001 })
+    await r.proxy.open(box)
+    try {
+      const body = cachedRequest('claude-sonnet-5-5', false, 'A raised agent reads. ')
+      expect((await ask(box.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(200)
+      expect((await ask(box.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(400)
+      // The +$10 of design §12.4: the next call is held to the new budget.
+      r.proxy.budgeting(box.socket, 10)
+      expect((await ask(box.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(200)
+      expect(() => r.proxy.budgeting(join(dir, 'not-open.sock'), 10)).toThrow('is not open')
+    } finally {
+      await r.proxy.close(box.socket)
+    }
+  })
+
   it('stops a task that has made its cap of calls, and one that has worked past its minutes, as it stops a spent budget', async () => {
     const minutes = { change: 240, research: 90, investigate: 90, answer: 90, operate: 90 }
     const r = rig({ anthropic: fake.url }, { giveUp: { calls: 2, minutes } })

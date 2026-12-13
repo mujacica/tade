@@ -234,6 +234,18 @@ export class EgressProxy {
     open.box = { ...open.box, allow: [...allow] }
   }
 
+  /**
+   * What an open box's task may spend in its whole life, changed where it is
+   * (design §12.4's "+$10"): a running agent's budget raised, or lowered,
+   * without its box started again. Each call asked for after is held to it;
+   * one already forwarded is left be.
+   */
+  budgeting(socket: string, taskUsd: number): void {
+    const open = this.boxes.get(socket)
+    if (!open) throw new Error(`${socket} is not open`)
+    open.box = { ...open.box, taskUsd }
+  }
+
   async close(socket: string): Promise<void> {
     const open = this.boxes.get(socket)
     if (!open) return

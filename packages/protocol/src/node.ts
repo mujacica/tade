@@ -44,6 +44,7 @@ export const NODE_VERBS = [
   'run-stop',
   'lend',
   'allow',
+  'budget',
   'prepare',
   'environments',
   'forget-environment',
@@ -224,6 +225,18 @@ export type BoxStop = z.infer<typeof BoxStop>
  */
 export const BoxAllow = z.strictObject({ box: BoxId, allow: z.array(Tunnel).max(64) })
 export type BoxAllow = z.infer<typeof BoxAllow>
+
+/**
+ * A box a node holds handed what its task's agent may now spend in its whole
+ * life, in dollars (design §12.4's "+$10"): `BoxStart.budgetUsd` changed while
+ * it runs, so a spent budget is raised without the box started again. A node
+ * older than this verb refuses it, and its box keeps what it was started with.
+ */
+export const BoxBudget = z.strictObject({
+  box: BoxId,
+  budgetUsd: z.number().positive().max(1_000),
+})
+export type BoxBudget = z.infer<typeof BoxBudget>
 
 /** A harness launched on a terminal of its own in a box: the agent's lane. */
 export const Launch = z.strictObject({
@@ -692,6 +705,7 @@ export const NODE_BODIES = {
   'run-stop': BoxRunStop,
   lend: Lend,
   allow: BoxAllow,
+  budget: BoxBudget,
   prepare: Prepare,
   environments: z.strictObject({}),
   'forget-environment': ForgetEnvironment,
@@ -779,6 +793,7 @@ export const NODE_ANSWERS = {
     env: z.record(z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/), z.string().max(400)),
   }),
   allow: z.strictObject({ box: BoxId }),
+  budget: z.strictObject({ box: BoxId, budgetUsd: z.number().positive() }),
   prepare: z.strictObject({
     environment: EnvironmentHash,
     /** Whether its tests passed and it was kept. */
