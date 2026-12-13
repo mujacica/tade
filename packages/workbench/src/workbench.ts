@@ -2402,6 +2402,11 @@ export class Workbench {
     const { intent, produces, replay, merges } = said
     // A box's checkout is its own, whatever the project's agents share here.
     const workspace = inBox ? 'worktree' : said.workspace
+    // A replay's entrant is a measurement of a candidate: it is never pushed.
+    // A parted branch's merge is told its own push in its own words — onto
+    // the branch itself, never a review — so no sentence here may tell it to
+    // push its branch and open one (`mergeProposal`).
+    const push = replay || merges ? 'never' : pushFor(this.config, project, workspace).mode
     const head = await git(cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
     const context = taskContextPath(this.home, task)
     const { checks } = await checksTold(
@@ -2419,11 +2424,6 @@ export class Workbench {
       intent,
       branch: inBox?.branch ?? (head.ok ? head.stdout.trim() : ''),
       notes: this.memory.recall(task),
-    // A replay's entrant is a measurement of a candidate: it is never pushed.
-    // A parted branch's merge is told its own push in its own words — onto
-    // the branch itself, never a review — so no sentence here may tell it to
-    // push its branch and open one (`mergeProposal`).
-    const push = replay || merges ? 'never' : pushFor(this.config, project, workspace).mode
       context: existsSync(context) ? context : null,
       documents: documentsFolder(this.home, project),
       // Neither is in its box, which reads them through Tade (`read-for-box.ts`).
