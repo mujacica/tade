@@ -83,6 +83,7 @@ const acting: WebActing = {
   model: (call) => did('model', call),
   thinking: (call) => did('thinking', call),
   account: (call) => did('account', call),
+  budget: (call) => did('budget', call),
   place: (call) => did('place', call),
   add: (call) => did('add', call),
   queues: (call) => did('queues', call),

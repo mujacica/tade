@@ -1,4 +1,4 @@
-import type { MenuChoiceIn, MenuItemIn } from '@tade/web'
+import { type MenuChoiceIn, type MenuItemIn, RAISE_USD } from '@tade/web'
 import type { AgentOffers, MenuItem } from './panels/menu/state.ts'
 
 // One agent's menu for a device: the window's own `menuItems`, each item told
@@ -30,6 +30,11 @@ export interface MenuExtras {
   levels: readonly MenuItem[]
   /** The accounts it could run as (`accountMenuItems`); null where they were not read. */
   accounts: readonly MenuItem[] | null
+  /**
+   * What it may spend in its whole life where a box holds it to that
+   * (`Workbench.budgetOf`), which is where the "+$10" is offered; null elsewhere.
+   */
+  budgetUsd: number | null
 }
 
 /** Why an item that is the machine's own is never sent: its words, by the window's id. */
@@ -57,9 +62,26 @@ const QUEUE: Readonly<Record<string, string>> = {
  * the model here, where a page with no such header looks for it.
  */
 export function awayMenuOf(items: readonly MenuItem[], extras: MenuExtras): MenuItemIn[] {
-  return items.flatMap((item) =>
+  const made = items.flatMap((item) =>
     item.id === 'model' ? [itemOf(item, extras), thinkingOf(extras)] : [itemOf(item, extras)],
   )
+  return extras.budgetUsd === null ? made : [...made, budgetOf(extras.budgetUsd)]
+}
+
+/**
+ * The "+$10" (design §12.4), the one item not of the window's menu: a budget
+ * is held only by a server's box, which no window's row draws.
+ */
+function budgetOf(usd: number): MenuItemIn {
+  return {
+    id: 'budget',
+    label: `Let it spend $${RAISE_USD} more`,
+    off: null,
+    note: `It may spend $${usd.toFixed(2)} in all now`,
+    danger: false,
+    divider: false,
+    act: { kind: 'verb', verb: 'budget' },
+  }
 }
 
 function thinkingOf(extras: MenuExtras): MenuItemIn {

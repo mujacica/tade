@@ -52,6 +52,7 @@ export const NEEDS = {
   model: 'agents',
   thinking: 'agents',
   account: 'agents',
+  budget: 'agents',
   // The Desk's project screen and Queue.
   place: 'steer',
   add: 'agents',

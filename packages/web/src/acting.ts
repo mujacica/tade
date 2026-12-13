@@ -263,6 +263,16 @@ export interface AccountAgentCall extends Target {
   account: string
 }
 
+/**
+ * A person's "+$10" (design §12.4): what a task's agent may spend in its whole
+ * life raised by `RAISE_USD`, handed to its running agent's box. **No amount
+ * in it**: a device asks for one more step, never for a figure.
+ */
+export type BudgetAgentCall = Target
+
+/** What one "+$10" raises a task's budget by, in dollars. */
+export const RAISE_USD = 10
+
 /** What a project-wide act was about, and what the caller had seen. */
 export interface ProjectTarget {
   /** The project's name, which is the per-project scope boundary itself. */
@@ -473,6 +483,7 @@ export interface WebActing {
   model(call: ModelAgentCall, from: From): Promise<Outcome>
   thinking(call: ThinkingAgentCall, from: From): Promise<Outcome>
   account(call: AccountAgentCall, from: From): Promise<Outcome>
+  budget(call: BudgetAgentCall, from: From): Promise<Outcome>
   place(call: PlaceCall, from: From): Promise<Outcome>
   add(call: AddCall, from: From): Promise<Outcome>
   queues(call: QueuesCall, from: From): Promise<Outcome>

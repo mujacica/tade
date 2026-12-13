@@ -95,6 +95,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   model: { ...EVERY, model: 'anthropic/claude-opus-5' },
   thinking: { ...EVERY, level: 'high' },
   account: { ...EVERY, account: 'work' },
+  budget: { ...EVERY },
   place: { ...EVERY, from: 3, before: 'tade/away-projection' },
   add: { ...PROJECT, words: 'write the migration notes' },
   queues: { ...PROJECT, change: 'pause' },
@@ -227,6 +228,8 @@ describe('the verb table', () => {
         ['model', 'agents'],
         ['thinking', 'agents'],
         ['account', 'agents'],
+        // Like a start, it lets an agent spend more.
+        ['budget', 'agents'],
         // The Desk's project screen and Queue. Putting work in is the agents
         // scope's, because an agent is started on it in the end; the rest
         // change only what starts first and what starts by itself.
@@ -807,6 +810,7 @@ describe('the route table', () => {
       '/api/act/model',
       '/api/act/thinking',
       '/api/act/account',
+      '/api/act/budget',
       '/api/act/place',
       '/api/act/add',
       '/api/act/queues',
