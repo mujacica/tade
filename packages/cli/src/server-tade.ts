@@ -23,7 +23,7 @@ import type { BoxedAgents, BoxedDoing } from '@tade/workbench/boxed'
 import { changeAsYou } from './change-queued.ts'
 import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
-import { environmentExtension } from './server-environment.ts'
+import { environmentExtension, environmentSetupStart } from './server-environment.ts'
 import { asTheApp } from './server-github.ts'
 import { glanceOf } from './server-glance.ts'
 import { reviewOfTask } from './server-reviews.ts'
@@ -529,6 +529,14 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             ),
           )
         : () => {}
+    // And the desk's Setup putting an agent to work on a project's environment, by the owner's Tade.
+    const unset =
+      user === server.owner
+        ? server.holdEnvironmentSetup((project) => {
+            if (!forExtensions) throw new Error('your Tade on the server is still opening')
+            return environmentSetupStart(forExtensions, project, 'desk')
+          })
+        : () => {}
     const untasked = server.holdTasks(user, {
       projects: () => standing.projects(),
       standing: (task) => {
@@ -574,6 +582,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unreviewed()
         untasked()
         unprojected()
+        unset()
         unsettled()
         unqueued()
         unanswered()

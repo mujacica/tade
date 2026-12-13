@@ -34,7 +34,7 @@ import { ServerActs, type Standing } from './acting.ts'
 import { Api, type HeldTasks } from './api.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
 import { Desk } from './desk.ts'
-import { Environments } from './environments.ts'
+import { canonicalText, Environments } from './environments.ts'
 import { Glances } from './glances.ts'
 import {
   ensurePeople,
@@ -304,6 +304,26 @@ export class Server {
       reviewOf: (task) => this.reviews?.(task) ?? Promise.resolve(null),
       // `/tade-next projects` names what the user's own Tade has, not what this journal saw begin.
       projects: (user) => this.tasksHeld.get(user)?.projects() ?? null,
+      // A blueprint waiting for the owner, put to them on a platform as the desk's card is.
+      blueprints: {
+        proposal: async (project, id) => {
+          const { was, open } = await this.environments.proposals(project)
+          const one = open.find((proposal) => proposal.id === id)
+          return one
+            ? {
+                project,
+                id,
+                text: canonicalText(one.text) ?? one.text,
+                by: one.by,
+                why: one.why,
+                was,
+              }
+            : null
+        },
+        apply: (project, id, was, by, surface) =>
+          this.environments.apply(project, id, was, by, surface),
+        dismiss: (project, id, by) => this.environments.dismiss(project, id, by),
+      },
       trouble: parts.trouble,
     })
   }
@@ -715,6 +735,12 @@ export class Server {
         // Each project's environment, its proposals and the owner's Apply (design §14.2).
         environments: this.environments,
         projects: () => Object.keys(this.projectsHeld()),
+        // An agent put to work on a project's environment, by the owner's own Tade.
+        setupAgent: (project) => {
+          if (!this.environmentSetup)
+            throw new Error('your Tade on the server is not running to put an agent to work')
+          return this.environmentSetup(project)
+        },
       },
       // The server's own settings, where its user's Tade runs: the window's rows and one write.
       settings: (user) => this.settingsHeld.get(user) ?? null,
@@ -772,6 +798,20 @@ export class Server {
    * repository is, which the environments are built from. Answers the way to
    * let go.
    */
+  /**
+   * The owner's own Tade puts an agent to work out a project's environment
+   * when the desk's Setup asks (`environmentSetupStart`). Answers the way to
+   * let go; none held is a Setup that says so.
+   */
+  holdEnvironmentSetup(start: (project: string) => Promise<string>): () => void {
+    this.environmentSetup = start
+    return () => {
+      if (this.environmentSetup === start) this.environmentSetup = null
+    }
+  }
+
+  private environmentSetup: ((project: string) => Promise<string>) | null = null
+
   holdProjects(projects: () => Readonly<Record<string, { root?: string }>>): () => void {
     this.projectsHeld = projects
     return () => {

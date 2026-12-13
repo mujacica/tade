@@ -1,4 +1,4 @@
-import type { TadeExtension, ToolContext } from '@tade/extensions-core'
+import type { ExtensionWorkbench, TadeExtension, ToolContext } from '@tade/extensions-core'
 
 // The tools a Tade Server's orchestrator and agents propose a project's
 // environment with (design §14.2): `environment_propose` writes a blueprint
@@ -24,6 +24,24 @@ export function setupPrompt(project: string): string {
     '`keys` (the lockfiles whose change makes it a new environment), and `egress` (each `host:port` the install has to reach, such as registry.npmjs.org:443).',
     'You never apply it: a person does. Say in `why` what you tried and what passed. If the tests cannot pass in a box, say so rather than weakening the test line.',
   ].join('\n')
+}
+
+/**
+ * An agent put to work out `project`'s environment and propose it: the task
+ * it started. The orchestrator's tool and the desk's Setup both start it here.
+ */
+export async function environmentSetupStart(
+  tade: Pick<ExtensionWorkbench, 'startAgent'>,
+  project: string,
+  by: string,
+): Promise<string> {
+  const started = await tade.startAgent({
+    project,
+    title: `Work out ${project}'s environment`,
+    prompt: setupPrompt(project),
+    by,
+  })
+  return started.task
 }
 
 /** Whose a proposal is: the agent's task, or the orchestrator. */
@@ -92,14 +110,8 @@ export function environmentExtension(tools: EnvironmentTools): TadeExtension {
         async run(input, ctx) {
           if (!ctx.tade) throw new Error('there is no Tade running to put an agent to work')
           const project = ctx.project(typeof input.project === 'string' ? input.project : null).name
-          const started = await ctx.tade.startAgent({
-            project,
-            title: `Work out ${project}'s environment`,
-            prompt: setupPrompt(project),
-          })
-          return {
-            text: `Started ${started.task} to work out ${project}'s environment and propose it.`,
-          }
+          const task = await environmentSetupStart(ctx.tade, project, 'orchestrator')
+          return { text: `Started ${task} to work out ${project}'s environment and propose it.` }
         },
       },
     ],

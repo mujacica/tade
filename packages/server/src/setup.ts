@@ -21,7 +21,7 @@ import type { Forge } from '@tade/forges-core'
 import { linearAgentInstallUrl, linearAgentMakeUrl } from '@tade/integrations-linear'
 import { bodyOf, send } from '@tade/protocol/serve'
 import { changeOf, heldIn } from '@tade/workbench/config-changes'
-import type { Environments } from './environments.ts'
+import { canonicalText, type Environments } from './environments.ts'
 import { type AppMade, GithubMakings } from './github-making.ts'
 import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
 import { restartSelf } from './restart.ts'
@@ -551,6 +551,11 @@ export interface SetupOptions {
   environments?: Pick<Environments, 'stateOf' | 'proposals' | 'apply' | 'dismiss'>
   /** The projects the owner's Tade has, by name; none while it is not running. */
   projects?: () => readonly string[]
+  /**
+   * An agent put to work out a project's environment and propose it, by the
+   * owner's own Tade: the task it started. Thrown, in words, where none can be.
+   */
+  setupAgent?: (project: string) => Promise<string>
 }
 
 /** How this process is started again: the unit it runs in, as the user it runs as. */
@@ -706,7 +711,14 @@ export class Setup {
     const out = []
     for (const project of this.opts.projects?.() ?? []) {
       const { applied, was, open } = await environments.proposals(project)
-      if (open.length > 0) out.push({ project, applied, was, open })
+      // Written the same way on both sides, so a card's diff is what changed and not how it was spelled.
+      if (open.length > 0)
+        out.push({
+          project,
+          applied: canonicalText(applied),
+          was,
+          open: open.map((one) => ({ ...one, text: canonicalText(one.text) ?? one.text })),
+        })
     }
     return out
   }
@@ -763,6 +775,23 @@ export class Setup {
       const ceremony = body?.ceremony
       if (typeof ceremony !== 'string') return false
       return (await this.opts.proveFor(ceremony, body?.assertion, `setup ${step}`)) === null
+    }
+
+    if (path === '/v1/setup/environments/setup') {
+      // An agent started is spend, so it is the owner's press too; it only
+      // ever proposes, and the Apply is another press (design §14.2).
+      const start = this.opts.setupAgent
+      if (!start) return deny(res, 404, 'this server starts no agents from Setup')
+      if (!(await proved('environments'))) return deny(res, 403, 'not approved')
+      const project = body?.project
+      if (typeof project !== 'string' || !(this.opts.projects?.() ?? []).includes(project))
+        return deny(res, 400, 'say which of the server’s projects')
+      try {
+        send(res, 200, { task: await start(project) })
+      } catch (err) {
+        return deny(res, 409, err instanceof Error ? err.message : String(err))
+      }
+      return true
     }
 
     if (path === '/v1/setup/environments/apply' || path === '/v1/setup/environments/dismiss') {
