@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { chmod, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { runProgram } from '@tade/core'
+import type { Route } from '@tade/egress'
 
 // The task's repository in its box (design §6.2): a checkout on its branch,
 // made by the node outside the box, in a folder of the node's the box sees at
@@ -66,13 +67,16 @@ export function checkoutFolder(home: string, box: string): string {
 }
 
 /** One git command, run directly (never a wrapper) in its own group, with a deadline; thrown with what git said. */
-async function git(args: string[], opts: { cwd?: string; ms?: number } = {}): Promise<string> {
+async function git(
+  args: string[],
+  opts: { cwd?: string; ms?: number; env?: Record<string, string> } = {},
+): Promise<string> {
   const ran = await runProgram('git', args, {
     ...(opts.cwd ? { cwd: opts.cwd } : {}),
     timeoutMs: opts.ms ?? GIT_MS,
     maxBuffer: 1024 * 1024,
     // Nobody is there to type a password for an address that asks for one.
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...opts.env },
   })
   if (ran.code === 0) return ran.stdout
   const said = ran.stderr.trim().split('\n').slice(-3).join(' ')
@@ -197,6 +201,55 @@ async function onBranch(dir: string, repo: Checkout): Promise<void> {
   }
 }
 
+/** What a mirror's git is given to reach a private repository: a token, for every address under `upstream`. */
+export interface MirrorCredential {
+  /** The forge's address (a git route's `upstream`): the header goes to it and nowhere else. */
+  upstream: string
+  /** The user name the token goes with in Basic auth: `x-access-token` for a GitHub App. */
+  user: string
+  secret: string
+}
+
+/**
+ * The credential a repository at `from` is reached with: the token of the git
+ * route whose `upstream` it is under, where this node holds one. The node's
+ * own, never a person's: a mirror is shared by every box made from it, as the
+ * proxy's git route is.
+ */
+export function mirrorCredential(
+  from: string,
+  routes: Readonly<Record<string, Route>>,
+  secret: (name: string) => string | undefined,
+): MirrorCredential | undefined {
+  for (const route of Object.values(routes)) {
+    if (route.kind !== 'git') continue
+    const upstream = route.upstream.replace(/\/+$/, '')
+    if (!from.startsWith(`${upstream}/`)) continue
+    const token = secret(route.credential)
+    if (token) return { upstream, user: route.user, secret: token }
+  }
+  return undefined
+}
+
+/**
+ * The environment one mirror's clone or fetch is given: the credential as
+ * git's own header for that forge's addresses, and no helper that could
+ * answer instead — in the environment, never on the command line, which
+ * anybody on the machine can read, and never in the mirror's config, which a
+ * box's clone of it would copy.
+ */
+function credentialEnv(credential: MirrorCredential): Record<string, string> {
+  const basic = Buffer.from(`${credential.user}:${credential.secret}`, 'utf8').toString('base64')
+  return {
+    GIT_CONFIG_COUNT: '2',
+    // An empty helper clears every helper configured before it: nothing else answers.
+    GIT_CONFIG_KEY_0: 'credential.helper',
+    GIT_CONFIG_VALUE_0: '',
+    GIT_CONFIG_KEY_1: `http.${credential.upstream.replace(/\/+$/, '')}/.extraHeader`,
+    GIT_CONFIG_VALUE_1: `Authorization: Basic ${basic}`,
+  }
+}
+
 /** A repository's mirror on the node: `<home>/m/<hash of where it is cloned from>.git`. */
 export function mirrorFolder(home: string, from: string): string {
   return join(home, 'm', `${createHash('sha256').update(from).digest('hex').slice(0, 16)}.git`)
@@ -214,13 +267,26 @@ export class Mirrors {
   private readonly home: string
   private readonly say: (message: string) => void
   private readonly fetchMs: number
+  private readonly credential: (from: string) => MirrorCredential | undefined
   /** What each mirror is doing now, so a second start waits on the first's fetch rather than beside it. */
   private readonly busy = new Map<string, Promise<string>>()
 
-  constructor(opts: { home: string; say: (message: string) => void; fetchMs?: number }) {
+  constructor(opts: {
+    home: string
+    say: (message: string) => void
+    fetchMs?: number
+    /**
+     * The token a repository at `from` is reached with, read at each clone
+     * and fetch so a replaced one is used at once — the same the box's proxy
+     * attaches on its git route. None, and git is given nothing: a public
+     * repository, or one this node holds no token for.
+     */
+    credential?: (from: string) => MirrorCredential | undefined
+  }) {
     this.home = opts.home
     this.say = opts.say
     this.fetchMs = opts.fetchMs ?? FETCH_MS
+    this.credential = opts.credential ?? (() => undefined)
   }
 
   /** The mirror of `from`, as fresh as it can be made now. */
@@ -311,13 +377,18 @@ export class Mirrors {
     // Marked when seeded, never guessed from the path, because a repository on
     // this machine that went missing must still be said (`could not be fetched`).
     if (existsSync(Mirrors.seededFile(dir)) && existsSync(dir)) return dir
+    const credential = this.credential(from)
+    const env = credential ? credentialEnv(credential) : undefined
     if (!existsSync(dir)) {
       await mkdir(dirname(dir), { recursive: true, mode: 0o700 })
       // Made beside it and renamed, so a clone cut off is never taken for a mirror.
       const making = `${dir}.${process.pid}.new`
       await rm(making, { recursive: true, force: true })
       try {
-        await git(['clone', '--quiet', '--mirror', '--', from, making], { ms: CLONE_MS })
+        await git(['clone', '--quiet', '--mirror', '--', from, making], {
+          ms: CLONE_MS,
+          ...(env ? { env } : {}),
+        })
         await rename(making, dir)
       } catch (cause) {
         await rm(making, { recursive: true, force: true }).catch((err: Error) => {
@@ -329,7 +400,11 @@ export class Mirrors {
       return dir
     }
     try {
-      await git(['fetch', '--quiet', '--prune', 'origin'], { cwd: dir, ms: this.fetchMs })
+      await git(['fetch', '--quiet', '--prune', 'origin'], {
+        cwd: dir,
+        ms: this.fetchMs,
+        ...(env ? { env } : {}),
+      })
     } catch (cause) {
       this.say(
         `the mirror of ${from} could not be fetched, so what it held is used: ${(cause as Error).message}`,

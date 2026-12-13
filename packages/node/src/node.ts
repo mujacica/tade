@@ -68,6 +68,7 @@ import {
   checkoutFolder,
   copyCheckout,
   Mirrors,
+  mirrorCredential,
   mirrorFolder,
   uncommittedIn,
 } from './checkout.ts'
@@ -528,7 +529,13 @@ export class NodeAgent {
     this.index = parts.index
     this.epoch = parts.epoch
     this.feed = new FeedServer(parts.journal)
-    this.mirrors = new Mirrors({ home: opts.home, say: (message) => this.say(message) })
+    this.mirrors = new Mirrors({
+      home: opts.home,
+      say: (message) => this.say(message),
+      // The token the box's proxy attaches on the same forge's git route, so a
+      // private repository is cloned here as its agent will fetch it there.
+      credential: (from) => mirrorCredential(from, opts.routes ?? ROUTES, opts.secret),
+    })
     this.pieces = new Pieces(opts.home)
     // The node's subscriptions, the only thing that refreshes one: each call
     // through a subscription's route is handed a current access token.
