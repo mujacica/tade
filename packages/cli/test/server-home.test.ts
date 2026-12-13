@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ensureServerFile } from '@tade/server/home'
@@ -54,5 +55,51 @@ describe('a question asked of a Tade Server’s home', () => {
     expect(r.stderr).toContain(`${home} is a Tade Server's home`)
     expect(r.stderr).toContain(`\`tade ${command}\` reads`)
     expect(r.stderr).toContain(`tade server log --home ${home}`)
+  })
+})
+
+// The commands that write open the workbench, and opened on a server's home
+// with its server stopped it took the home for a personal one: an
+// `events.jsonl`, `lanes.json` and `machine.json` of its own beside the
+// server's journal, which nothing reads. A server running holds the home, and
+// that stays the busy path the commands that hand their work to it take.
+describe('a write asked of a Tade Server’s home', () => {
+  it.each([
+    ['documents delete', ['documents', 'delete', 'app/refunds', '--why', 'not wanted']],
+    ['task park', ['task', 'park', 'app/refunds']],
+  ])('`tade %s` with its server stopped writes nothing there (%j)', async (_command, args) => {
+    const home = tmp('tade-cli-server-home-write-')
+    await ensureServerFile(home)
+    const before = readdirSync(home).sort()
+    const r = spawnSync(process.execPath, [bin, ...args], {
+      env: { ...process.env, TADE_HOME: home, HOME: home, TADE_NO_GH: '1' },
+      encoding: 'utf8',
+      timeout: 60_000,
+    })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toBe('')
+    expect(r.stderr).toContain(`${home} is a Tade Server's home and its server is not running`)
+    expect(r.stderr).toContain(`tade server run --home ${home}`)
+    expect(readdirSync(home).sort()).toEqual(before)
+    expect(existsSync(join(home, 'events.jsonl'))).toBe(false)
+  })
+
+  it('with its server holding the home, is the busy path as before', async () => {
+    const home = tmp('tade-cli-server-home-held-')
+    await ensureServerFile(home)
+    // A live pid holds it: this test's own, standing in for the server's.
+    writeFileSync(join(home, 'tade.lock'), `${process.pid}\n`)
+    const r = spawnSync(
+      process.execPath,
+      [bin, 'documents', 'delete', 'app/refunds', '--why', 'not wanted'],
+      {
+        env: { ...process.env, TADE_HOME: home, HOME: home, TADE_NO_GH: '1' },
+        encoding: 'utf8',
+        timeout: 60_000,
+      },
+    )
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain(`Tade is already open on ${home} (pid ${process.pid})`)
+    expect(existsSync(join(home, 'events.jsonl'))).toBe(false)
   })
 })

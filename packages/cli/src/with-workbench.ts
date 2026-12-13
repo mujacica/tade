@@ -1,5 +1,6 @@
 import { tadeHome } from '@tade/core'
-import { HomeBusyError, Workbench } from '@tade/workbench'
+import { serverHomeSays } from '@tade/status/server-home'
+import { HomeBusyError, heldBy, Workbench } from '@tade/workbench'
 import { Exit, type Io } from './io.ts'
 
 /**
@@ -22,8 +23,25 @@ export async function withWorkbench(
   there: string | ((busy: HomeBusyError) => Promise<void>) = 'Ask it there',
 ): Promise<void> {
   let tade: Workbench
+  const home = tadeHome()
   try {
-    tade = await Workbench.open({ home: tadeHome() })
+    // A Tade Server's home is opened only by its server. Opened here, it took
+    // the stopped server's home as a personal one and wrote a journal, lanes
+    // and a machine of its own into it (`server-home.ts`), which nothing reads.
+    // A server running holds it, and that is the busy path below as ever — the
+    // commands that hand their work to it (`task park`, `queue`) still do.
+    if ((await serverHomeSays(home)) !== null) {
+      const holder = await heldBy(home)
+      if (holder === null) {
+        io.err(
+          `${home} is a Tade Server's home and its server is not running, so nothing was done: opening it here would write a journal of its own beside the server's, which nothing reads. Start it (\`tade server run --home ${home}\`) and do this there, or \`tade server status --home ${home}\` says what it holds.`,
+        )
+        setExit(Exit.error)
+        return
+      }
+      throw new HomeBusyError(holder, home)
+    }
+    tade = await Workbench.open({ home })
   } catch (err) {
     if (err instanceof HomeBusyError && typeof there === 'function') {
       try {
