@@ -194,9 +194,36 @@ const Invite = z.strictObject({
 })
 export type Invite = z.infer<typeof Invite>
 
+/** How far a grant reaches into a project: seeing it, or starting work in it too. */
+export const LEVELS = ['read', 'start'] as const
+export type Level = (typeof LEVELS)[number]
+
+/** A project's name, as config.yaml's `projects` keys it. */
+export const PROJECT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/
+
+/**
+ * Who may see and start work in which project, and which projects a
+ * platform's channel may start work in (design §7.1, §17 phase 6: grants).
+ * Told, like the people they name, and changed only by whoever may manage
+ * them (`grants.ts`, `Team`). A project not listed is every user's by their
+ * role; one listed is its owner's, its admins' and the users it names alone.
+ */
+const Grants = z.strictObject({
+  /** By project: each user it names and how far. */
+  projects: z
+    .record(z.string().regex(PROJECT), z.record(z.string().regex(USER_ID), z.enum(LEVELS)))
+    .optional(),
+  /** By channel (`<integration>:<its place>`, as `slack:C0123`): the projects work begun there may go in. */
+  channels: z
+    .record(z.string().regex(IDENTITY), z.array(z.string().regex(PROJECT)).max(200))
+    .optional(),
+})
+export type Grants = z.infer<typeof Grants>
+
 const People = z.strictObject({
   users: z.array(Person).min(1),
   invites: z.array(Invite).max(100).optional(),
+  grants: Grants.optional(),
 })
 export type People = z.infer<typeof People>
 

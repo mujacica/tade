@@ -27,7 +27,7 @@ import { changeAsYou } from './change-queued.ts'
 import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
 import { environmentExtension, environmentSetupStart } from './server-environment.ts'
-import { asTheApp } from './server-github.ts'
+import { asTheApp, rightsAt } from './server-github.ts'
 import { glanceOf } from './server-glance.ts'
 import { serverKnowledge } from './server-knowledge.ts'
 import { reviewOfTask } from './server-reviews.ts'
@@ -221,6 +221,13 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       user: { user, owner: user === server.owner },
       agents: opts.agents ?? {
         start: async (agent) => {
+          // May this user start it, from where it was begun, and — a change in
+          // a team — write where it works? Asked by the server, at the start,
+          // never by a model; the forge only where it must be (`start-gate.ts`).
+          const refused = await server.startRefused(user, agent.task, async () =>
+            agent.repo ? rightsAt(agent.repo, { config, env: process.env }) : null,
+          )
+          if (refused !== null) throw new Error(refused)
           // By the GitHub App's bot, with the person as co-author, where it pushes (§8.3).
           const made = agent.repo
             ? await asTheApp(agent.repo, agent.task, {

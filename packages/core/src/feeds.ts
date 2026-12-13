@@ -185,6 +185,12 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   user_disabled: 'who uses a server, which only that server’s people.yaml says',
   user_enabled: 'who uses a server, which only that server’s people.yaml says',
   mode_changed: 'whether a server is personal or a team’s, which only its server.json says',
+  grant_changed: 'who may work in what on a server, which only that server’s people.yaml says',
+  access_checked: 'whether a server let somebody start work, which only that server asks',
+  user_exported: 'what of one person a server wrote out, which only that server holds',
+  user_erased:
+    'a person erased from a server, which only that server’s journal and people.yaml held',
+  retention_swept: 'what a server let go of by its clock, which only that server held',
 }
 
 const TRAVELS: ReadonlySet<string> = new Set(FEED_TYPES)

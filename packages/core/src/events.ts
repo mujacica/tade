@@ -939,6 +939,37 @@ export const EventType = z.enum([
    * the switch took off or put back (`off`, `back`: user ids).
    */
   'mode_changed',
+  /**
+   * Tade Server, team mode: a grant changed (`what`: `project` — `project`,
+   * `user`, `from`, `to`, a level or null; `opened` — `project` made
+   * everybody's again; `channel` — `channel`, `projects` or null), by `actor`.
+   */
+  'grant_changed',
+  /**
+   * Tade Server, team mode: whether a box was made for a task (`for`, `task`,
+   * `project`), asked at the moment it starts: `asked` (`grant` or `write`),
+   * the `repo` and `login` asked about, the forge's `can`, `started`, and
+   * `refused` in words where it was not.
+   */
+  'access_checked',
+  /**
+   * Tade Server: what is one user's (`for`) written out (`lines`, `files`:
+   * counts), by `actor`. Never where to: that is the asker's machine's.
+   */
+  'user_exported',
+  /**
+   * Tade Server, team mode: a user (`for`) erased, by `actor` — their own
+   * words blanked in the journal (`blanked`: count, `segments`, and each
+   * rewrite's sha256 before and after), their folder and entry in
+   * people.yaml gone, the epoch begun again. The id stays; nothing says whose.
+   */
+  'user_erased',
+  /**
+   * Tade Server: what holds words was let go of by its clock (`keep_days`):
+   * the transcripts and threads of tasks finished that long ago (`tasks`,
+   * `files`: counts). The journal's lines about them stay: they hold no words.
+   */
+  'retention_swept',
   // the workbench itself
   'tade_opened',
   'tade_closing',
@@ -1196,6 +1227,13 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   user_disabled: 'notable',
   user_enabled: 'notable',
   mode_changed: 'notable',
+  // Notable, as every change to who may do what is: an audit asks for these first.
+  grant_changed: 'notable',
+  // Routine: one a start, read back by an audit; a refusal is said where the start was.
+  access_checked: 'routine',
+  user_exported: 'notable',
+  user_erased: 'notable',
+  retention_swept: 'routine',
   tade_opened: 'notable',
   tade_closing: 'notable',
   warning: 'notable',

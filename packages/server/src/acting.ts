@@ -18,6 +18,7 @@ import {
   provedOnServer,
   Receipts,
   TooMuch,
+  targetOf,
   taskRev,
   Unsure,
   verbFor,
@@ -167,15 +168,24 @@ export class ServerActs {
     tell: (said: string) => void
     clock?: () => number
     prove?: Prove
+    /**
+     * Why this user may not act now — taken off, a viewer, no start grant on
+     * the task's project (`grants.ts`'s `actRefusal`) — in words; null where
+     * they may. Asked at every act, before its key is kept, from who the
+     * device is the server's own record of, never from what it says.
+     */
+    refuses?: (user: string, task: string | null) => string | null
   }): Promise<ServerActs> {
     const receipts = new Receipts({ home: opts.home, epoch: opts.epoch, tell: opts.tell })
     await receipts.open()
     const acts = new ServerActs(opts.home, opts.append, receipts, opts.clock ?? Date.now)
     if (opts.prove) acts.prove = opts.prove
+    if (opts.refuses) acts.refuses = opts.refuses
     return acts
   }
 
   private prove: Prove | null = null
+  private refuses: (user: string, task: string | null) => string | null = () => null
 
   /** Each user's own Tade's verbs, and where its tasks stand, while it holds the server (`hold`). */
   private readonly held = new Map<string, { acting: WebActing; standing: Standing | null }>()
@@ -231,6 +241,8 @@ export class ServerActs {
     const read = verb.read(body)
     if (!read.ok) return { outcome: null, again: false, refused: 'malformed' }
     const asked = read.asked
+    const refused = this.refuses(asker.user, targetOf(asked) || null)
+    if (refused !== null) return { outcome: null, again: false, refused }
     if (provedOnServer(verb)) {
       const refused =
         this.prove === null

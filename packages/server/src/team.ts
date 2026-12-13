@@ -1,6 +1,8 @@
 import type { EventInput } from '@tade/core/event-input'
+import { openProject, setChannel, setGrant } from './grants.ts'
 import {
   IDENTITY,
+  type Level,
   linkIdentity,
   type People,
   type Person,
@@ -162,6 +164,60 @@ export class Team {
     mode: Mode,
   ): Promise<{ from: Mode; to: Mode; off: string[]; back: string[] }> {
     return this.serial(() => this.setModeNow(by, mode))
+  }
+
+  /** A user's grant on a project set, or (null) taken away: by somebody who may manage people. */
+  grant(
+    by: string,
+    project: string,
+    user: string,
+    level: Level | null,
+  ): Promise<{ from: Level | null }> {
+    return this.serial(async () => {
+      const made = setGrant(this.opts.people(), this.mode, by, project, user, level)
+      if (made.from === level && this.opts.people().grants?.projects?.[project] !== undefined)
+        return { from: made.from }
+      await this.write(made.people)
+      await this.opts.append({
+        type: 'grant_changed',
+        actor: by,
+        for: user,
+        project,
+        detail: { what: 'project', project, user, from: made.from, to: level },
+      })
+      this.told()
+      return { from: made.from }
+    })
+  }
+
+  /** A project made everybody's by their role again. */
+  openProject(by: string, project: string): Promise<{ was: boolean }> {
+    return this.serial(async () => {
+      const made = openProject(this.opts.people(), this.mode, by, project)
+      if (!made.was) return { was: false }
+      await this.write(made.people)
+      await this.opts.append({
+        type: 'grant_changed',
+        actor: by,
+        project,
+        detail: { what: 'opened', project },
+      })
+      this.told()
+      return { was: true }
+    })
+  }
+
+  /** The projects a channel may start work in set, or (null) any its speaker may. */
+  channel(by: string, channel: string, projects: readonly string[] | null): Promise<void> {
+    return this.serial(async () => {
+      await this.write(setChannel(this.opts.people(), this.mode, by, channel, projects))
+      await this.opts.append({
+        type: 'grant_changed',
+        actor: by,
+        detail: { what: 'channel', channel, projects: projects === null ? null : [...projects] },
+      })
+      this.told()
+    })
   }
 
   /** Told of every change to who uses the server, or its mode. Returns the way to stop. */

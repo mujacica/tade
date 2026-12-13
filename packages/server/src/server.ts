@@ -36,6 +36,7 @@ import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
 import { Desk } from './desk.ts'
 import { canonicalText, Environments } from './environments.ts'
 import { Glances } from './glances.ts'
+import { actRefusal, steerRefusal } from './grants.ts'
 import {
   ensurePeople,
   ensureServerFile,
@@ -58,6 +59,7 @@ import { Proving } from './proving.ts'
 import type { HeldSettings } from './settings.ts'
 import { localNode, SignIns } from './sign-in.ts'
 import { listen, type Queued } from './socket.ts'
+import { decideStart, type StartAsk } from './start-gate.ts'
 import { type Review, SURFACE_TYPES, Surfaces, TURN_SURFACE_TYPES } from './surfaces.ts'
 import { Team } from './team.ts'
 import { peopleAsk } from './team-asks.ts'
@@ -428,6 +430,40 @@ export class Server {
     return this.people
   }
 
+  /**
+   * Why a box may not be made for `task` in `user`'s Tade now, in words; null
+   * where it may (`start-gate.ts`, design §7.2): their grant on its project,
+   * the channel it was begun in, and — a change in a team — whether they may
+   * write to its repository, asked of the forge (`repo`) only where it must
+   * be. On a team's server the decision is a journal line, either way.
+   */
+  async startRefused(user: string, task: string, repo: StartAsk['repo']): Promise<string | null> {
+    const file = await readTaskFile(this.home, task)
+    const [attached] = await this.journal.range({
+      where: { types: ['conversation_attached'], task },
+      order: 'desc',
+      limit: 1,
+    })
+    const integration = attached?.detail.integration
+    const place = attached?.detail.place
+    const channel =
+      typeof integration === 'string' && typeof place === 'string'
+        ? `${integration}:${place}`
+        : null
+    const decided = await decideStart({
+      people: this.people,
+      mode: this.identityNow.mode,
+      owner: this.owner,
+      user,
+      task,
+      kind: file?.kind,
+      channel,
+      repo,
+    })
+    if (decided.line) await this.append(decided.line)
+    return decided.refused
+  }
+
   /** The one user who owns it. */
   get owner(): string {
     return this.people.users.find((one) => one.role === 'owner')!.id
@@ -636,6 +672,7 @@ export class Server {
       tell,
       clock,
       prove: (asker, act, proof) => proving.prove(asker, act, proof),
+      refuses: (user, task) => actRefusal(this.people, this.identityNow.mode, user, task),
     })
     this.acts = acts
     const note = (
@@ -740,6 +777,8 @@ export class Server {
       projectRev: (user, project) => acts.projectRev(user, project),
       say: (conversation, text, from) => this.conversations.say(conversation, text, from),
       taskFile: (task) => readTaskFile(this.home, task),
+      steerRefused: (user, task) =>
+        steerRefusal(this.people, this.identityNow.mode, this.owner, user, task),
       made: async (key, by) => {
         const made = await this.journal.range({
           where: { types: ['task_created'] },
