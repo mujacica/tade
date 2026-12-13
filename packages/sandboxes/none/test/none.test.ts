@@ -1,5 +1,13 @@
 import { spawn } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { narrowKept, Unsupported } from '@tade/sandboxes-core'
@@ -78,6 +86,60 @@ describe('boxes that contain nothing', () => {
     await expect(box.pause()).rejects.toThrow(Unsupported)
     await expect(box.resume()).rejects.toThrow(/none cannot resume a box: /)
     await box.destroy()
+  })
+
+  it('refuse a box, or a snapshot to make one from, named as no box can be, and make nothing', async () => {
+    const root = join(base, 'names')
+    const provider = new NoneProvider({ root })
+    await expect(
+      provider.create({ id: 'Not_A_Box', task: 'suite/none', env: {}, egress: null }),
+    ).rejects.toThrow('a box may be called lower case letters, digits and dashes, not "Not_A_Box"')
+    await expect(
+      provider.create({ id: 'named', task: 'suite/none', env: {}, egress: null, from: '../up' }),
+    ).rejects.toThrow('there is no snapshot called "../up": a snapshot is named as a box is')
+    expect(await provider.list()).toEqual([])
+    // Forgetting such a name is forgetting nothing, and touches nothing beside it.
+    await expect(provider.forget('../up')).resolves.toBeUndefined()
+    expect(await provider.snapshots()).toEqual([])
+  })
+
+  it('say a snapshot that could not be taken, in tar’s words, and keep nothing of it half written', async (ctx) => {
+    if (process.getuid?.() === 0) ctx.skip('root reads every file, so tar refuses nothing')
+    const root = join(base, 'untaken')
+    const provider = new NoneProvider({ root })
+    const box = await provider.create({ id: 'shut', task: 'suite/none', env: {}, egress: null })
+    // A file in its workdir the box's own user may not read.
+    const shut = join(box.info.workdir, 'shut.txt')
+    writeFileSync(shut, 'nobody reads this\n', { mode: 0o000 })
+    try {
+      await expect(box.snapshot('base')).rejects.toThrow(
+        /^a snapshot of shut could not be taken: .*shut\.txt/,
+      )
+    } finally {
+      chmodSync(shut, 0o600)
+    }
+    expect(await provider.snapshots()).toEqual([])
+    expect(readdirSync(join(root, '.snapshots'))).toEqual([])
+    await box.destroy()
+  })
+
+  it('take a box made from a snapshot down again where the snapshot will not go back in, in tar’s words', async () => {
+    const root = join(base, 'restore')
+    const provider = new NoneProvider({ root })
+    const box = await provider.create({ id: 'from', task: 'suite/none', env: {}, egress: null })
+    await box.write(join(box.info.workdir, 'kept.txt'), 'kept\n')
+    await box.snapshot('base')
+    await box.destroy()
+    // What a disk that lost the snapshot's bytes leaves behind.
+    writeFileSync(join(root, '.snapshots', 'base', 'work.tar'), 'not a tar at all\n')
+    await expect(
+      provider.create({ id: 'again', task: 'suite/none', env: {}, egress: null, from: 'base' }),
+    ).rejects.toThrow(/^the snapshot base could not be put back: \S/)
+    expect((await provider.list()).map((one) => one.id)).not.toContain('again')
+    // Taken down whole, so the name is free for the next try.
+    const fresh = await provider.create({ id: 'again', task: 'suite/none', env: {}, egress: null })
+    expect((await provider.list()).map((one) => one.id)).toEqual(['again'])
+    await fresh.destroy()
   })
 })
 

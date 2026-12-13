@@ -64,6 +64,12 @@ export const FLOOR: Record<string, number> = {
   // scripted harness (every tool handed on, starting, starting again, going
   // fresh, its tools again, another machine owning it): about 183 of the 211.
   // What is left of it is following another machine fresh and the waits.
+  // 79.1 after the server's phases 3-7 came in (efd05157), whose CLI was tested
+  // only through the binary: `server-people.ts`, `server-govern.ts` and
+  // `server-knowledge.ts` counted 222 lines, 41 of them run. 84.8 on both OSes
+  // with their in-process tests (`server-people-in-process`,
+  // `server-govern-in-process`, `server-knowledge`), against a real server on
+  // its socket, real git and a stand-in `gh`.
   'packages/cli': 83,
   // 77 -> 85 with reviewing a pull request, whose policy half (`reviewing.ts`)
   // is pure and fully covered. What is left uncovered is what it always was:
@@ -120,14 +126,17 @@ export const FLOOR: Record<string, number> = {
   // The knowledge layer (server phase 3): its mirrors, graph, pages, search,
   // `knowledge.git` and the two-way sync, each driven against real git and a
   // real SQLite. Measured 92 lines / 82 branches; the floor sits a little under.
-  'packages/knowledge': 88,
+  // 88 -> 93 when CI's merged reports read 94.8 on both OSes (49174718103).
+  'packages/knowledge': 93,
   // Answers on it (server phase 3, design §5.4): the gathering, the citations,
   // the cascade with Jev's grounding check, proposed notes and the eval sets,
   // against two real indexed repositories, a scripted judge and a fake model.
   // Measured 95.5 lines; what is left is the Messages drafter's refusals that
   // carry no body. The server-held extension over it measured 98.6.
-  'packages/answers': 92,
-  'packages/extensions/knowledge': 95,
+  // answers 92 -> 95 at 96.1, the extension 95 -> 98 at 99.2, on both OSes in
+  // CI's merged reports (49174718103).
+  'packages/answers': 95,
+  'packages/extensions/knowledge': 98,
   // The node agent (server phase 1): 84.3 when it came in, with gVisor or
   // without, its boxes on the provider that contains nothing. What is not
   // reached is a master that answers a push with something unreadable.
@@ -140,7 +149,9 @@ export const FLOOR: Record<string, number> = {
   // The SandboxProvider port (server phase 1). Its suite's boxes run only where
   // a provider can make them, so core reads 97.4 with gVisor and 92.3 without,
   // and the gvisor provider 87.8 against 32.2 (`MOVES`). The floors are the
-  // lower: CI's runners have no runsc, and macOS never will.
+  // lower: CI's runners have no runsc, and macOS never will. 90.6 on Linux
+  // once snapshots came in (phase 4), 91.9 with none's tests of a box named as
+  // none can be and a snapshot that will not be taken or put back.
   'packages/sandboxes/core': 91,
   // firecracker (phase 4): 84.2 when it came in, against the fake Firecracker
   // in its tests (`fixtures/fake-firecracker.mjs`), which plays the guest with
@@ -151,6 +162,8 @@ export const FLOOR: Record<string, number> = {
   'packages/sandboxes/gvisor': 31,
   // none: 89.7 when it came in (91 was mismeasured), 97.6 with its own tests,
   // where ending what a box left running is read from a /proc it is handed.
+  // 97.1 once a box could be made from a snapshot, 98.6 with a box taken down
+  // again where its snapshot will not go back in.
   'packages/sandboxes/none': 98,
   // The Integration port (server phase 2, design §6.2), measured when it came
   // in: the port and its suite at 97.6, the scripted platform wholly, Slack at
@@ -180,7 +193,8 @@ export const FLOOR: Record<string, number> = {
   // tade/1 (design §8.4), at 90.3 when it came in: its own conformance suite
   // run against the scripted server and the client both. The gap is the
   // client's reconnecting under a socket that errors rather than closes.
-  'packages/protocol': 89,
+  // 89 -> 92 when CI's merged reports read 93.0 on Linux and 93.1 on macOS.
+  'packages/protocol': 92,
   // 89 -> 92 at 93.3 once the conversation replication went with the machine
   // links (80a50ae3): its take/reload paths were the least-covered part.
   'packages/harnesses/pi': 92,
