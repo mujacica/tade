@@ -437,6 +437,14 @@ export const EventType = z.enum([
    * turn ended on, and only when it is a new one.
    */
   'plan_said',
+  /**
+   * How full a boxed agent's context was, as its harness said it, on the node
+   * that runs it (`percent`, `tokens`). A local agent's is a reading kept in
+   * memory (`WorkerSupervisor.vitals`), but a server's agent is drawn in a
+   * window that hears only the lines its server says again, so on a node it is
+   * written — one line each time the figure moves — for that window's header.
+   */
+  'context_said',
   /** A finished task was looked back over, so it is never looked at twice. */
   'reflected',
   /**
@@ -997,6 +1005,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Routine, for the reason `usage` is: it is read back to answer how full a
   // plan ran, and a reading dropped under backpressure is one nobody has.
   plan_said: 'routine',
+  // A reading for a header elsewhere, superseded by the next turn's.
+  context_said: 'routine',
   // Nobody needs to be told that Tade thought about something.
   reflected: 'trace',
   orchestrator_told: 'routine',

@@ -351,6 +351,25 @@ const BOXED_THERE = 'running in a box there, as the server last said'
  */
 const RUNS_ON: ReadonlySet<string> = new Set(['box_started', 'run_started', 'run_model', 'usage'])
 
+/** What an agent runs on, as `RemoteAgent.runsOn` says it: its context only where one was read. */
+function runsOnOf(task: TaskSeen): NonNullable<RemoteAgent['runsOn']> {
+  const { harness, model, context } = task
+  return context === null ? { harness, model } : { harness, model, context }
+}
+
+/**
+ * How full an agent's context is after a line: the percent a `context_said`
+ * carries, as its node wrote it — none where a box was started since, whose
+ * agent has not said yet — and otherwise as it was. A figure that is not a
+ * percent is not one.
+ */
+function contextFrom(line: ServerLine, was: number | null): number | null {
+  if (line.type === 'box_started' || line.type === 'run_started') return null
+  if (line.type !== 'context_said') return was
+  const percent = line.detail.percent
+  return typeof percent === 'number' && percent >= 0 && percent <= 100 ? percent : was
+}
+
 /** What ends a credential refusal without saying anything else of its agent: a call that went through. */
 const WENT_THROUGH: ReadonlySet<string> = new Set(['usage', 'egress_mended'])
 
@@ -367,6 +386,8 @@ export interface TaskSeen {
   /** Its harness and model, as the newest line to say each did (`RUNS_ON`); null where none has. */
   harness: string | null
   model: string | null
+  /** How full its context is, as the newest reading since its box was started (`contextFrom`); null for none. */
+  context: number | null
 }
 
 const FOLDED = new WeakMap<ServerHeld, Machine>()
@@ -414,9 +435,9 @@ export function serverMachine(held: ServerHeld): Machine {
       movedAt: task.movedAt,
       rev,
       parked: waiting?.parked ?? false,
-      ...(task.harness === null && task.model === null
+      ...(task.harness === null && task.model === null && task.context === null
         ? {}
-        : { runsOn: { harness: task.harness, model: task.model } }),
+        : { runsOn: runsOnOf(task) }),
       can: rev === null ? [] : TASK_VERBS,
       cannot: [
         ...(rev === null ? TASK_VERBS.map((verb) => ({ verb, why: NOT_SAID_THERE })) : []),
@@ -503,6 +524,7 @@ export function foldLines(into: ServerFold, lines: Iterable<ServerLine>): Server
       rev: null,
       harness: null,
       model: null,
+      context: null,
     }
     const title = typeof line.detail.title === 'string' ? text(line.detail.title, SAID_MOST) : ''
     tasks.set(line.task, {
@@ -513,6 +535,7 @@ export function foldLines(into: ServerFold, lines: Iterable<ServerLine>): Server
       rev: line.now === undefined ? seen.rev : revOf(line.now.task),
       harness: RUNS_ON.has(line.type) ? (named(line.detail.harness) ?? seen.harness) : seen.harness,
       model: RUNS_ON.has(line.type) ? (named(line.detail.model) ?? seen.model) : seen.model,
+      context: contextFrom(line, seen.context),
     })
     if (line.now !== undefined) projectRevs.set(projectOf(line.task), revOf(line.now.project))
   }

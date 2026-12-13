@@ -178,8 +178,20 @@ const AGENT_SAID: ReadonlySet<TadeEvent['type']> = new Set<TadeEvent['type']>([
  */
 const AGENT_SPENT: TadeEvent['type'] = 'usage'
 
+/**
+ * How full a boxed agent's context is, which its node writes each time the
+ * figure moves (`supervised.ts`'s `sayContext`): a person's Tade draws a
+ * server agent's header from this journal's lines alone, so a reading kept
+ * only in the node's copy was a meter no header there could show. Heard as it
+ * is taken, like `AGENT_SAID`, and never caught up (`catchUp`): it is a
+ * reading the next turn says again, and only the newest of `AGENT_SAID` is
+ * caught up, which this — said just after a turn ends — would stand in for.
+ */
+const AGENT_READ: TadeEvent['type'] = 'context_said'
+
 /** Whether a node's line is the agent's own, heard as the agent's (`hear`). */
-const agentOwn = (type: TadeEvent['type']) => AGENT_SAID.has(type) || type === AGENT_SPENT
+const agentOwn = (type: TadeEvent['type']) =>
+  AGENT_SAID.has(type) || type === AGENT_SPENT || type === AGENT_READ
 
 /**
  * A node's line as this journal writes it (`Server.hear`): by the node, as its

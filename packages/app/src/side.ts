@@ -126,7 +126,8 @@ export function seenThere(
   // never this machine's own route, which is about agents here. Its row says
   // the harness its box was started with and the model its newest call went
   // to (`RemoteAgent.runsOn`): what it says it runs on, as a local agent's
-  // vitals are, and how full its context is, which it does not say, unknown.
+  // vitals are, and how full its context is, as its node last read it —
+  // unknown until one has.
   const runsOn = found?.project?.agents.find((one) => one.id === focused)?.runsOn
   const agent =
     side?.agent?.task === focused && focused !== null
@@ -135,7 +136,10 @@ export function seenThere(
         ? {
             task: focused,
             route: { harness: runsOn?.harness ?? 'agent', model: null, provider: null },
-            vitals: runsOn?.model ? { model: runsOn.model, contextPercent: null } : null,
+            vitals:
+              runsOn?.model || runsOn?.context !== undefined
+                ? { model: runsOn.model, contextPercent: runsOn.context ?? null }
+                : null,
             offers: null,
           }
         : null

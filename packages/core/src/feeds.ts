@@ -90,6 +90,7 @@ export const FEED_TYPES: readonly EventType[] = [
   'box_reopened',
   'box_stopped',
   'plan_said',
+  'context_said',
   'check_ran',
   'commit_seen',
   'ignore_written',

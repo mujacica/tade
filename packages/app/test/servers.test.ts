@@ -302,6 +302,31 @@ describe('a linked server, as a machine', () => {
     expect(agent([...lines, odd])?.runsOn?.model).not.toContain('\u001b')
   })
 
+  it("says how full a boxed agent's context is, as the newest reading its node wrote since its box was started", () => {
+    const agent = (lines: ServerLine[]) => serverMachine(held(lines)).projects[0]?.agents[0]
+    const created = ipax(1, '2026-12-13T07:00:00.000Z', 'task_created', knowledge)
+    const started = ipax(2, '2026-12-13T07:00:01.000Z', 'box_started', knowledge, {
+      ...box,
+      harness: 'claude-code',
+    })
+    const read = (seq: number, percent: unknown) =>
+      ipax(seq, '2026-12-13T07:01:00.000Z', 'context_said', knowledge, { percent })
+    // None read is none said, never a nought.
+    expect(agent([created, started])?.runsOn).toEqual({ harness: 'claude-code', model: null })
+    const lines = [created, started, read(3, 12), read(4, 64)]
+    expect(agent(lines)?.runsOn).toEqual({ harness: 'claude-code', model: null, context: 64 })
+    // A reading alone is still said, and one that is not a percent changes nothing.
+    expect(agent([created, read(3, 12)])?.runsOn).toEqual({
+      harness: null,
+      model: null,
+      context: 12,
+    })
+    expect(agent([...lines, read(5, 'full'), read(6, 140)])?.runsOn?.context).toBe(64)
+    // A box started again is an agent that has not said yet.
+    const again = ipax(7, '2026-12-13T08:00:00.000Z', 'box_started', knowledge, box)
+    expect(agent([...lines, again])?.runsOn?.context).toBeUndefined()
+  })
+
   it('ends a refusal by a model call that went through, drawing its agent running again', () => {
     const lines = [
       ipax(1, '2026-12-12T07:00:00.000Z', 'box_started', knowledge, box),

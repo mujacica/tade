@@ -375,6 +375,56 @@ describe('writing', () => {
     await node.close()
   })
 
+  it('hears how full a boxed agent’s context is as its own, and never catches it up in place of its turn', async () => {
+    const home = tmp('tade-server-')
+    const first = await server(home)
+    const node = await Journal.open({
+      dir: join(tmp('tade-node-'), 'journal'),
+      index: makeScriptedIndex(),
+    })
+    await first.append({ type: 'box_started', task: 'pay/fix', actor: 'system', detail: {} })
+    const agent = { task: 'pay/fix', actor: 'agent:pay/fix', run: 'r_1' } as const
+    await node.append({ type: 'turn_started', ...agent })
+    await node.append({ type: 'turn_done', ...agent, detail: { status: 'ok' } })
+    // Said just after the turn ended, as a harness reads it then.
+    await node.append({ type: 'context_said', ...agent, detail: { percent: 64 } })
+    const epoch = { id: 'cccccccccccccccc', at: '2027-01-01T00:00:00.000Z' }
+    const feed = new FeedServer(node)
+    const given = (await feed.give({ node: 'ipax', epoch, after: 0, h: CHAIN_START })) as Given
+    // Held without saying, as a server older than the reading held it.
+    const held = await first.feeds.take(given)
+    if (!('took' in held)) throw new Error(held.refused)
+    await first.close()
+    open.splice(0)
+
+    const again = await server(home)
+    await again.take(
+      (await feed.give({ node: 'ipax', epoch, after: held.held.seq, h: held.held.h })) as Given,
+    )
+    // The turn is what is caught up, never the reading after it.
+    expect((await again.journal.read({ task: 'pay/fix' })).map((one) => one.type)).toEqual([
+      'box_started',
+      'turn_done',
+    ])
+    await node.append({ type: 'context_said', ...agent, detail: { percent: 71 } })
+    const next = (await feed.give({
+      node: 'ipax',
+      epoch,
+      after: held.held.seq,
+      h: held.held.h,
+    })) as Given
+    await again.take(next)
+    expect(await again.journal.read({ types: ['context_said'] })).toEqual([
+      expect.objectContaining({
+        task: 'pay/fix',
+        actor: 'agent:pay/fix',
+        run: 'r_1',
+        detail: { percent: 71, node: 'ipax', nodeSeq: 4 },
+      }),
+    ])
+    await node.close()
+  })
+
   it('catches up every usage line a node held without saying, once, dated when it was spent, its box up or not', async () => {
     const home = tmp('tade-server-')
     const first = await server(home)

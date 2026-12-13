@@ -189,6 +189,28 @@ describe('an agent on a linked server, drawn frame against frame with the same a
     expect(controls(remote, laneOf(task, TERMINAL))).toEqual(controls(local))
   })
 
+  it('draws how full its context is in its header as the same agent here draws its own', () => {
+    const task = 'tade/door'
+    const runsOn = { harness: 'claude-code', model: 'claude-opus-5-5', context: 72 }
+    const said: Machine = {
+      ...server,
+      projects: server.projects.map((project) => ({
+        ...project,
+        agents: project.agents.map((agent) => (agent.id === task ? { ...agent, runsOn } : agent)),
+      })),
+    }
+    // Wide enough that the meter is not shed for room, here as there.
+    const wide = { width: 200 }
+    const local = drawnHere(task, {
+      ...wide,
+      route: { harness: runsOn.harness, model: null, provider: null },
+      vitals: { model: runsOn.model, contextPercent: 72 },
+    })
+    const remote = drawnThere(task, TERMINAL, wide, said)
+    expect(remote.rows.join('\n')).toContain('72%')
+    expect(remote.rows.slice(1)).toEqual(local.rows.slice(1))
+  })
+
   it('draws its screen read over the link where its lane is, before a terminal here is it', () => {
     const task = 'tade/door'
     const local = drawnHere(task)

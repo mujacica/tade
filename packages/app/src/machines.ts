@@ -59,9 +59,11 @@ export interface RemoteAgent {
   /**
    * What it runs on, as that machine's lines said: the harness its box was
    * started with, and the model its newest call went to. Absent where nothing
-   * said either, and each null where that one was not said.
+   * said either, and each null where that one was not said. With how full its
+   * context is, as the newest reading its node wrote since its box was started
+   * (`context_said`): absent where none has been.
    */
-  runsOn?: { harness: string | null; model: string | null }
+  runsOn?: { harness: string | null; model: string | null; context?: number }
   /** The verbs the server may be asked of it now; nothing else is offered. */
   can: readonly string[]
   /** The ones it may not, each with its sentence why, as text. */

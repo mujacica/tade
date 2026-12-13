@@ -158,6 +158,8 @@ export class Supervision {
   private readonly heard = new Map<RunId, () => void>()
   /** A refused token said for this task, until a turn goes through: news once, then `again`. */
   private refused = false
+  /** The whole percent of its context last written for this task (`sayContext`), or null for none yet. */
+  private context: number | null = null
 
   private constructor(opts: SupervisionOptions, folder: string) {
     this.folder = folder
@@ -266,6 +268,8 @@ export class Supervision {
       ...(extras ? { extras } : {}),
     }
     await this.supervisor.start({ ...spec, spentBy: this.spentBy })
+    // A run begun is a header begun again: its first reading is said whatever the last one was.
+    this.context = null
     this.hear(run)
     try {
       return { run, launch: this.adapter.launchSpec(spec) }
@@ -297,20 +301,42 @@ export class Supervision {
   }
 
   /**
-   * A run's turns heard for a token refused, on a route whose token the box
-   * holds — the one way out the proxy cannot see a 401 on — and for the turn
-   * that goes through after it.
+   * A run's signals heard for what only the node can write of them: how full
+   * its context is (`sayContext`), and — on a route whose token the box holds,
+   * the one way out the proxy cannot see a 401 on — its turns, for a token
+   * refused and for the turn that goes through after it.
    */
   private hear(run: RunId): void {
     const vendor = this.tokenOf
-    if (vendor === null) return
     this.heard.get(run)?.()
     const stop = this.adapter.onSignal(run, (signal) => {
-      if (signal.type !== 'turn_done') return
+      if (signal.type === 'context') this.sayContext(run, signal.percent, signal.tokens)
+      if (signal.type !== 'turn_done' || vendor === null) return
       if (signal.status === 'error' && signal.signedOut === true) this.tokenRefused(vendor)
       else if (signal.status === 'ok') this.tokenMended(vendor)
     })
     this.heard.set(run, stop)
+  }
+
+  /**
+   * How full its agent's context is, written for its server to say again: a
+   * window there hears nothing of a node's but its server's lines, and this
+   * is what its header's meter reads (`context_said`). Only when the whole
+   * percent moves — a harness may say it many times a turn — and never a
+   * figure it could not give.
+   */
+  private sayContext(run: RunId, percent: number | null, tokens: number | null): void {
+    if (percent === null || !Number.isFinite(percent)) return
+    const whole = Math.round(percent)
+    if (whole === this.context) return
+    this.context = whole
+    this.write({
+      type: 'context_said',
+      task: this.task,
+      run,
+      actor: `agent:${this.task}`,
+      detail: { percent: whole, ...(tokens === null ? {} : { tokens }) },
+    })
   }
 
   private unhear(run: RunId): void {
