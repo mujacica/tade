@@ -9,11 +9,10 @@
 #
 # Runs once, safely again (every step checks first). Touches nothing of today's Tade. It needs the spike's setup to
 # have run (user tade-server, its slices, Docker). It adds:
-#   - Firecracker, the latest release unless FIRECRACKER_VERSION says one, checked against the sha256 the release
-#     publishes beside it, in /usr/local/lib/firecracker-<version>; and its guest kernel, the newest 6.1 build in
-#     Firecracker's CI bucket for that release, checked against KERNEL_SHA256 where given — the bucket publishes no
-#     sum, so otherwise the first download's is written to /usr/local/lib/tade-firecracker/PINNED and every later
-#     run is held to it. Both linked from /usr/local/lib/tade-firecracker, where the provider looks.
+#   - Firecracker, the release pinned in fetch.sh, checked against the sha256 the release publishes beside it, in
+#     /usr/local/lib/firecracker-<version>; and its guest kernel, the one key pinned in fetch.sh, held to the sha256
+#     pinned there (the CI bucket publishes no sum, and nothing is trusted on first download: with no pin it stops).
+#     Both linked from /usr/local/lib/tade-firecracker, where the provider looks.
 #   - tade-server in group kvm, so it may open /dev/kvm (root:kvm 0660): Firecracker runs rootless, no jailer.
 #   - The guest image, built with Docker from the spike's image plus socat, iproute2 and Tade's guest agent, as
 #     /usr/local/lib/tade-firecracker/rootfs.ext4 (the provider's) and the bench's copy.
@@ -27,7 +26,6 @@
 # Undo it:   sudo bash setup-firecracker.sh --remove     (keeps the results; Docker and gVisor are the spike's)
 set -euo pipefail
 
-FC_LIB=/usr/local/lib/tade-firecracker
 KIT=/opt/tade-firecracker-bench
 OUT=/var/tmp/tade-firecracker-bench
 WORK=/var/lib/tade-server/fc-bench
@@ -35,6 +33,10 @@ TAP=tap-tadefc
 UNIT=tade-firecracker-bench.service
 HERE=$(cd "$(dirname "$0")" && pwd)
 GUEST=$(cd "$HERE/../src/guest" && pwd)
+LIB_ROOT=/usr/local/lib # fixed here: fetch.sh takes them from the environment only for its test
+FC_LIB=$LIB_ROOT/tade-firecracker
+# shellcheck source=fetch.sh
+. "$HERE/fetch.sh"
 
 say() { printf '\n== %s\n' "$*"; }
 [ "$(id -u)" = 0 ] || { echo "Run me with sudo." >&2; exit 1; }
@@ -90,47 +92,11 @@ fi
 echo "spike kit: $SPIKE_KIT"
 
 say "1. Firecracker"
-if [ -z "${FIRECRACKER_VERSION:-}" ]; then
-  FIRECRACKER_VERSION=$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
-    https://github.com/firecracker-microvm/firecracker/releases/latest | sed 's|.*/tag/||')
-fi
-case "$FIRECRACKER_VERSION" in v[0-9]*) ;; *) echo "Not a Firecracker release: $FIRECRACKER_VERSION" >&2; exit 1 ;; esac
-FC_DIR=/usr/local/lib/firecracker-$FIRECRACKER_VERSION
-if [ ! -x "$FC_DIR/firecracker" ]; then
-  tmp=$(mktemp -d)
-  base=https://github.com/firecracker-microvm/firecracker/releases/download/$FIRECRACKER_VERSION
-  tgz=firecracker-$FIRECRACKER_VERSION-x86_64.tgz
-  curl -fsSL -o "$tmp/$tgz" "$base/$tgz"
-  curl -fsSL -o "$tmp/$tgz.sha256.txt" "$base/$tgz.sha256.txt"
-  (cd "$tmp" && sha256sum -c "$tgz.sha256.txt")
-  tar -xzf "$tmp/$tgz" -C "$tmp" --no-same-owner
-  mkdir -p "$FC_DIR"
-  install -m 0755 "$tmp/release-$FIRECRACKER_VERSION-x86_64/firecracker-$FIRECRACKER_VERSION-x86_64" "$FC_DIR/firecracker"
-  rm -rf "$tmp"
-fi
-mkdir -p "$FC_LIB"
-ln -sfn "$FC_DIR/firecracker" "$FC_LIB/firecracker"
+install_firecracker
 "$FC_LIB/firecracker" --version | head -1
 
 say "2. The guest kernel"
-if [ ! -f "$FC_LIB/vmlinux" ]; then
-  ci=${FIRECRACKER_VERSION%.*}
-  key=$(curl -fsSL "https://s3.amazonaws.com/spec.ccfc.min/?prefix=firecracker-ci/$ci/x86_64/vmlinux-6.1&list-type=2" |
-    grep -oE "firecracker-ci/$ci/x86_64/vmlinux-6\.1\.[0-9]+" | sort -V | tail -1)
-  [ -n "$key" ] || { echo "No 6.1 guest kernel in Firecracker's CI bucket for $ci." >&2; exit 1; }
-  curl -fsSL -o "$FC_LIB/vmlinux.new" "https://s3.amazonaws.com/spec.ccfc.min/$key"
-  got=$(sha256sum "$FC_LIB/vmlinux.new" | cut -d' ' -f1)
-  want=${KERNEL_SHA256:-$(sed -n 's/^vmlinux //p' "$FC_LIB/PINNED" 2>/dev/null)}
-  if [ -n "$want" ] && [ "$want" != "$got" ]; then
-    rm -f "$FC_LIB/vmlinux.new"
-    echo "The guest kernel's sha256 is $got, not $want." >&2
-    exit 1
-  fi
-  mv "$FC_LIB/vmlinux.new" "$FC_LIB/vmlinux"
-  [ -n "$want" ] || echo "vmlinux $got" >>"$FC_LIB/PINNED"
-  echo "kernel: $key ($got)"
-fi
-chmod 0644 "$FC_LIB/vmlinux"
+install_kernel
 
 say "3. tade-server may open /dev/kvm"
 usermod -aG kvm tade-server
