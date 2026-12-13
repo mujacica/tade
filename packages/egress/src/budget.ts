@@ -78,27 +78,69 @@ export function monthStart(now: number): number {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)
 }
 
-/** Whether `task`, `person`'s, may spend more at `now`, given every usage row there is. */
+/**
+ * Whether `task`, `person`'s, may spend more at `now`, given every usage row
+ * there is here — and, where the master said, what every other node spent
+ * (`elsewhere`, `ledger.ts`), added to the person's day and the month so
+ * neither is spent once per node. A task lives in one box on one node, so
+ * its own budget is this node's rows alone.
+ */
 export function budgetFor(
   events: readonly TadeEvent[],
   who: { task: string; person: string | null },
   now: number,
   limits: BudgetLimits = DEFAULT_LIMITS,
+  elsewhere?: Elsewhere | null,
 ): BudgetAnswer {
+  const away = elsewhereAt(elsewhere, who.person, now)
   const usage = events.filter((e) => e.type === 'usage')
   const at = (e: TadeEvent) => Date.parse(e.ts)
   const task = spentIn(usage.filter((e) => e.task === who.task))
   if (task.usd >= limits.taskUsd) return refused('task', task, limits.taskUsd)
   if (who.person !== null) {
     const day = dayStart(now)
-    const person = spentIn(usage.filter((e) => (e.for ?? null) === who.person && at(e) >= day))
+    const person = plus(
+      spentIn(usage.filter((e) => (e.for ?? null) === who.person && at(e) >= day)),
+      away.person,
+    )
     if (person.usd >= limits.personDayUsd) return refused('person', person, limits.personDayUsd)
   }
   const month = monthStart(now)
-  const org = spentIn(usage.filter((e) => at(e) >= month))
+  const org = plus(spentIn(usage.filter((e) => at(e) >= month)), away.org)
   if (org.usd >= limits.orgMonthUsd) return refused('org', org, limits.orgMonthUsd)
   return { ok: true }
 }
+
+/** What every other node spent (`ledger.ts`'s `Ledger`), as the master hands it a node. */
+export interface Elsewhere {
+  /** The UTC day `persons` is about (`dayStart`). */
+  day: number
+  /** The UTC month `org` is about (`monthStart`). */
+  month: number
+  persons: Record<string, Spent>
+  org: Spent
+}
+
+/** What `elsewhere` adds to a person's day and the month at `now`; nothing where it is about another day or month. */
+export function elsewhereAt(
+  elsewhere: Elsewhere | null | undefined,
+  person: string | null,
+  now: number,
+): { person: Spent; org: Spent } {
+  const NOTHING: Spent = { usd: 0, unpriced: 0 }
+  if (!elsewhere) return { person: NOTHING, org: NOTHING }
+  const org = elsewhere.month === monthStart(now) ? elsewhere.org : NOTHING
+  const someone =
+    person !== null && elsewhere.day === dayStart(now)
+      ? (elsewhere.persons[person] ?? NOTHING)
+      : NOTHING
+  return { person: someone, org }
+}
+
+const plus = (a: Spent, b: Spent): Spent => ({
+  usd: a.usd + b.usd,
+  unpriced: a.unpriced + b.unpriced,
+})
 
 const WHOSE = {
   task: "this task's budget",

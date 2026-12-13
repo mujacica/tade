@@ -137,6 +137,7 @@ it('is one trace from the server’s start through the node’s box and launch t
     ask: (async (verb: Parameters<typeof link.ask>[0], body: unknown) =>
       link.ask(verb, JSON.parse(JSON.stringify(body)))) as NodeSession['ask'],
     attach: async () => 'not here',
+    reach: async () => 'not here',
   }
   nodes.join({} as never, session)
   const task = 'shop/refunds-are-slow'

@@ -16,6 +16,7 @@ import {
   type Item,
   LEAVE_PATH,
   LINK_PATH,
+  MAX_FRAME,
   PROTOCOL,
   ServerFrame,
   sessionProof,
@@ -906,6 +907,54 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       const fourth = await raw.next('attach')
       expect(await silent).toMatch(/did not open demo\/silent\/agent within/)
       expect(await raw.next('detach')).toMatchObject({ channel: fourth.channel })
+      // A port in a box: a byte stream each way on a channel, as a lane's
+      // terminal is, answered and ended by the same frames.
+      let sent = ''
+      let shut: string | null = null
+      const reaching = node.reach(
+        'demo-x',
+        5173,
+        (data) => (sent += text(data)),
+        (why) => (shut = why),
+      )
+      const reach = await raw.next('reach')
+      expect(reach).toMatchObject({ box: 'demo-x', port: 5173 })
+      raw.send({ t: 'attached', channel: reach.channel, refused: null })
+      const stream = await reaching
+      if (typeof stream === 'string') throw new Error(stream)
+      stream.write(new TextEncoder().encode('GET / HTTP/1.1\r\n\r\n'))
+      await until(
+        () =>
+          raw.bytes.some(
+            (one) => one[0] === reach.channel && text(one.subarray(1)).startsWith('GET /'),
+          ),
+        'the request at the node',
+      )
+      raw.sendBytes(new Uint8Array([reach.channel, ...new TextEncoder().encode('HTTP/1.1 200')]))
+      await until(() => sent === 'HTTP/1.1 200', 'what the port sent back')
+      // More than a frame is carried in frames each within it.
+      stream.write(new Uint8Array(MAX_FRAME * 2))
+      await until(
+        () =>
+          raw.bytes
+            .filter((one) => one[0] === reach.channel)
+            .reduce((n, one) => n + one.length - 1, 0) >=
+          MAX_FRAME * 2 + 18,
+        'every byte of the long write',
+      )
+      expect(raw.bytes.every((one) => one.length <= MAX_FRAME)).toBe(true)
+      raw.send({ t: 'detached', channel: reach.channel, why: 'the connection closed' })
+      await until(() => shut === 'the connection closed', 'the port closing')
+      // Refused in the node's words.
+      const nobody = node.reach(
+        'demo-x',
+        9,
+        () => {},
+        () => {},
+      )
+      const fifth = await raw.next('reach', (frame) => frame.port === 9)
+      raw.send({ t: 'attached', channel: fifth.channel, refused: 'nothing listens on port 9' })
+      expect(await nobody).toBe('nothing listens on port 9')
       // And a node gone fails what it was asked and had not answered.
       const pending = node.ask('boxes', {})
       await raw.next('ask')
@@ -1443,6 +1492,48 @@ export function clientConformance(name: string, make: ClientMaker): void {
           () => {},
         ),
       ).toBe('there is no lane no/such/agent')
+    })
+
+    it('as a node, carries a port in a box both ways, in frames the server takes', async () => {
+      const got: number[] = []
+      let close: ((why: string) => void) | null = null
+      let send: ((data: Uint8Array) => void) | null = null
+      const { device } = await linked({
+        ask: async () => ({ boxes: [] }),
+        attach: async () => 'no lanes here',
+        reach: async (box, port, bytes, ended) => {
+          if (port !== 5173) return `nothing listens on port ${port} in ${box}`
+          send = bytes
+          close = ended
+          return { write: (data) => got.push(data.length), resize: () => {}, close: () => {} }
+        },
+      })
+      const session = server.backend.nodes.get(device)
+      if (!session) throw new Error('the server holds no node for the device')
+      let back = 0
+      let ended: string | null = null
+      const side = await session.reach(
+        'demo-x',
+        5173,
+        (data) => (back += data.length),
+        (why) => (ended = why),
+      )
+      if (typeof side === 'string') throw new Error(side)
+      side.write(new TextEncoder().encode('GET / HTTP/1.1\r\n\r\n'))
+      await until(() => got.length === 1, 'the request at the node')
+      // More than a frame from the node arrives whole, the socket kept.
+      ;(send as unknown as (data: Uint8Array) => void)(new Uint8Array(200_000))
+      await until(() => back === 200_000, 'every byte the port sent')
+      ;(close as unknown as (why: string) => void)('the connection closed')
+      await until(() => ended === 'the connection closed', 'the port closing')
+      expect(
+        await session.reach(
+          'demo-x',
+          9,
+          () => {},
+          () => {},
+        ),
+      ).toBe('nothing listens on port 9 in demo-x')
     })
 
     it('as a node, gives its own journal and hears what the server took', async () => {

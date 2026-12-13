@@ -14,6 +14,9 @@ import {
   type DeviceKind,
   HELLO_MS,
   type Item,
+  JOIN_MS,
+  JOIN_PATH,
+  JoinAsk,
   LEAVE_PATH,
   LINK_MS,
   LINK_PATH,
@@ -43,6 +46,7 @@ import {
   NODE_ASK_MS,
   type NodeAnswer,
   NodeRefused,
+  type NodeReport,
   type NodeVerb,
   type ToolCall,
 } from './node.ts'
@@ -112,6 +116,14 @@ export interface TerminalSide {
  * A node, as the server holds it while its socket is open (`node.ts`): its
  * verbs asked and answered, and its lanes' terminals carried both ways.
  */
+/** Hosts a server answers apart from everything else (`LinkServerOptions.aside`). */
+export interface AsideHosts {
+  /** Whether the request is for a host this answers: decided by its host alone. */
+  takes(req: IncomingMessage): boolean
+  request(req: IncomingMessage, res: ServerResponse): Promise<void>
+  upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void
+}
+
 export interface NodeSession {
   readonly device: string
   /** One verb, answered as that verb's answer, or thrown with the node's own words. */
@@ -123,6 +135,19 @@ export interface NodeSession {
   attach(
     lane: string,
     mode: 'watch' | 'take',
+    bytes: (data: Uint8Array) => void,
+    ended: (why: string) => void,
+    ms?: number,
+  ): Promise<TerminalSide | string>
+  /**
+   * A port on the loopback inside one of the node's boxes, as a byte stream
+   * each way (`reach`); `bytes` is handed what it sends. A string is why not —
+   * the node's words, or that it did not answer within `ms`. Its `resize` does
+   * nothing.
+   */
+  reach(
+    box: string,
+    port: number,
     bytes: (data: Uint8Array) => void,
     ended: (why: string) => void,
     ms?: number,
@@ -274,6 +299,12 @@ export interface LinkBackend {
    * as a node reaches it. Only where `capabilities.node`.
    */
   doing?(node: { device: string; name: string }, lane: string, now: LaneDoing | null): void
+  /**
+   * What a node is and how full it is, as it reports every 10 s (`NodeReport`):
+   * what the backend's router places by. Only a device linked as a node
+   * reaches it. Only where `capabilities.node`.
+   */
+  reported?(node: { device: string; name: string }, report: NodeReport): void
   /** Something about a device the journal should say: linked, revoked, refused. */
   noted?(what: {
     type: 'linked' | 'revoked' | 'refused'
@@ -317,6 +348,13 @@ export interface LinkServerOptions {
   peerOf?: (socket: object) => string | undefined
   /** Routes the backend serves beside these: the desk, approving, revoking. True where it answered. */
   route?: (req: IncomingMessage, res: ServerResponse, url: URL) => Promise<boolean>
+  /**
+   * What this server answers apart from everything else, by the request's
+   * host: a preview's own origin (`@tade/server`'s `Previews`). Asked before
+   * any route, the protocol's own included, and before any upgrade, so
+   * nothing of the desk's or the protocol's is ever served at a host it takes.
+   */
+  aside?: AsideHosts
   clock?: () => number
   helloMs?: number
   sessionMs?: number
@@ -361,6 +399,8 @@ export class LinkServer {
   private readonly wss: WebSocketServer
   private readonly byId = new Map<string, Device>()
   private readonly pendingCodes = new Map<string, Pending>()
+  /** The join tokens minted and not yet shown, by digest: when each lapses (`mintJoinToken`). */
+  private readonly joinTokens = new Map<string, number>()
   private readonly approved = new Map<string, { device: string; user: string; until: number }>()
   /**
    * Codes claimed and not yet decided, by the digest their device polls with,
@@ -475,18 +515,24 @@ export class LinkServer {
    * comes of it, the code is gone. Its fingerprint, for the act the approval
    * must be bound to; null where there was no such code.
    */
-  claim(
-    code: string,
-  ): { fingerprint: string; finish: (approved: boolean) => Promise<Device | null> } | null {
+  claim(code: string): {
+    fingerprint: string
+    /**
+     * The approval decided: the device enrolled for whoever approved it —
+     * `by`, the user whose passkey proved the approval, since every device is
+     * one user's (design §8.4) — or nobody's where it was not approved.
+     */
+    finish: (approved: boolean, by?: string) => Promise<Device | null>
+  } | null {
     const one = this.pendingCodes.get(code)
     this.pendingCodes.delete(code)
     if (!one || this.clock() >= one.until) return null
     this.deciding.set(one.polls, one.until)
     return {
       fingerprint: one.fingerprint,
-      finish: async (yes) => {
+      finish: async (yes, by) => {
         try {
-          return await this.decide(one, yes)
+          return await this.decide(by === undefined ? one : { ...one, user: by }, yes)
         } finally {
           this.deciding.delete(one.polls)
         }
@@ -582,11 +628,12 @@ export class LinkServer {
   // --- HTTP ---
 
   private async request(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (this.opts.aside?.takes(req)) return this.opts.aside.request(req, res)
     const url = new URL(req.url ?? '/', this.origin)
     const path = url.pathname
     const post = req.method === 'POST'
     const address = this.opts.peerOf?.(req.socket) ?? req.socket.remoteAddress ?? ''
-    if (post && path.startsWith('/v1/devices/link') && this.opts.admit) {
+    if (post && (path.startsWith('/v1/devices/link') || path === JOIN_PATH) && this.opts.admit) {
       const door: LinkDoor = path === '/v1/devices/link/poll' ? 'poll' : 'ask'
       const admitted = this.opts.admit(address, door)
       if (admitted !== true)
@@ -598,6 +645,7 @@ export class LinkServer {
         )
     }
     if (post && path === '/v1/devices/link') return this.linkAsk(req, res)
+    if (post && path === JOIN_PATH) return this.join(req, res)
     if (post && path === '/v1/devices/link/poll') return this.linkPoll(req, res)
     if (post && path === '/v1/sessions/challenge') return this.challenge(req, res)
     if (post && path === '/v1/sessions') return this.session(req, res)
@@ -638,6 +686,43 @@ export class LinkServer {
       expires_in: LINK_MS / 1000,
     }
     send(res, 201, given)
+  }
+
+  /**
+   * A one-time token a node may join with (`POST /v1/devices/join`), in place
+   * of a code a person approves: the person minted it, so that was the
+   * approval. Kept as a digest, in memory only — a server that restarts has
+   * none, and a new one is minted — and taken by the first join that shows it.
+   */
+  mintJoinToken(ms = JOIN_MS): { token: string; until: string } {
+    const now = this.clock()
+    for (const [held, until] of this.joinTokens) if (now >= until) this.joinTokens.delete(held)
+    if (this.joinTokens.size >= 32)
+      throw new Error('32 join tokens are waiting already: use one first')
+    const token = `tj_${randomBytes(24).toString('base64url')}`
+    this.joinTokens.set(digest(token), now + ms)
+    return { token, until: new Date(now + ms).toISOString() }
+  }
+
+  private async join(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const parsed = JoinAsk.safeParse(await bodyOf(req))
+    if (!parsed.success) return send(res, 400, { why: 'malformed' })
+    const key = publicKeyOf(parsed.data.key)
+    if (!key.ok) return send(res, 400, { why: key.why })
+    const held = digest(parsed.data.token)
+    const until = this.joinTokens.get(held)
+    // Taken whatever comes of it, so a token is shown once.
+    this.joinTokens.delete(held)
+    if (until === undefined || this.clock() >= until)
+      return send(res, 410, {
+        why: 'that join token was used, has lapsed, or was never minted here',
+      })
+    const device = await this.enrol(this.ownerOf(), {
+      key: parsed.data.key,
+      label: parsed.data.label,
+      kind: 'node',
+    })
+    send(res, 201, { device: device.id, user: device.user })
   }
 
   /** Personal mode: a device is its one user's, the owner's, until team mode says whose. */
@@ -719,6 +804,7 @@ export class LinkServer {
   // --- the socket ---
 
   private upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
+    if (this.opts.aside?.takes(req)) return void this.opts.aside.upgrade(req, socket, head)
     const url = new URL(req.url ?? '/', this.origin)
     if (url.pathname !== LINK_PATH) return void socket.destroy()
     // A browser always says where its page came from; only the desk's own may open the socket.
@@ -939,41 +1025,63 @@ class Peer {
           })
           this.out({ t: 'ask', id, verb, body })
         }),
-      attach: async (lane, mode, bytes, ended, ms = ATTACH_MS) => {
-        if (this.ended) return 'the node’s link dropped'
-        const channel = this.freeChannel()
-        if (channel === null) return 'too many terminals open'
-        let timer: ReturnType<typeof setTimeout> | undefined
-        const refused = await new Promise<string | null>((resolve) => {
-          this.attaching.set(channel, resolve)
-          this.nodeLanes.set(channel, { bytes, ended })
-          this.out({ t: 'attach', channel, lane, mode })
-          // A node that never says is let go of, and told to let go too, should it open it later.
-          timer = setTimeout(() => {
-            if (this.attaching.get(channel) !== resolve) return
-            this.out({ t: 'detach', channel })
-            resolve(`the node did not open ${lane} within ${Math.round(ms / 1000)}s`)
-          }, ms)
-        })
-        clearTimeout(timer)
-        this.attaching.delete(channel)
-        if (refused !== null) {
-          this.nodeLanes.delete(channel)
-          return refused
-        }
-        return {
-          write: (data) => {
-            if (!this.nodeLanes.has(channel) || this.ws.readyState !== this.ws.OPEN) return
-            this.ws.send(withChannel(channel, data))
-          },
-          resize: (cols, rows) => {
-            if (this.nodeLanes.has(channel)) this.out({ t: 'resize', channel, cols, rows })
-          },
-          close: () => {
-            if (!this.nodeLanes.delete(channel)) return
-            this.out({ t: 'detach', channel })
-          },
-        }
+      attach: (lane, mode, bytes, ended, ms = ATTACH_MS) =>
+        this.carry((channel) => ({ t: 'attach', channel, lane, mode }), lane, bytes, ended, ms),
+      reach: (box, port, bytes, ended, ms = ATTACH_MS) =>
+        this.carry(
+          (channel) => ({ t: 'reach', channel, box, port }),
+          `port ${port} in ${box}`,
+          bytes,
+          ended,
+          ms,
+        ),
+    }
+  }
+
+  /**
+   * A channel to the node opened by `opening` — a lane's terminal or a port
+   * in a box — carried until either end lets go; a string is why not.
+   */
+  private async carry(
+    opening: (channel: number) => Extract<ServerFrame, { t: 'attach' | 'reach' }>,
+    what: string,
+    bytes: (data: Uint8Array) => void,
+    ended: (why: string) => void,
+    ms: number,
+  ): Promise<TerminalSide | string> {
+    if (this.ended) return 'the node’s link dropped'
+    const channel = this.freeChannel()
+    if (channel === null) return 'too many terminals open'
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const refused = await new Promise<string | null>((resolve) => {
+      this.attaching.set(channel, resolve)
+      this.nodeLanes.set(channel, { bytes, ended })
+      this.out(opening(channel))
+      // A node that never says is let go of, and told to let go too, should it open it later.
+      timer = setTimeout(() => {
+        if (this.attaching.get(channel) !== resolve) return
+        this.out({ t: 'detach', channel })
+        resolve(`the node did not open ${what} within ${Math.round(ms / 1000)}s`)
+      }, ms)
+    })
+    clearTimeout(timer)
+    this.attaching.delete(channel)
+    if (refused !== null) {
+      this.nodeLanes.delete(channel)
+      return refused
+    }
+    return {
+      write: (data) => {
+        if (!this.nodeLanes.has(channel) || this.ws.readyState !== this.ws.OPEN) return
+        // A frame at most `MAX_FRAME` whole, channel byte included, whatever was handed.
+        for (const piece of piecesOf(data)) this.ws.send(withChannel(channel, piece))
+      },
+      resize: (cols, rows) => {
+        if (this.nodeLanes.has(channel)) this.out({ t: 'resize', channel, cols, rows })
+      },
+      close: () => {
+        if (!this.nodeLanes.delete(channel)) return
+        this.out({ t: 'detach', channel })
       },
     }
   }
@@ -1118,6 +1226,12 @@ class Peer {
         const device = this.device as Device
         if (this.isNode)
           this.backend.doing?.({ device: device.id, name: device.label }, frame.lane, frame.now)
+        return
+      }
+      case 'report': {
+        const device = this.device as Device
+        if (this.isNode)
+          this.backend.reported?.({ device: device.id, name: device.label }, frame.report)
         return
       }
       case 'hello':
@@ -1299,6 +1413,18 @@ class Peer {
     if (lane?.mode !== 'take') return
     lane.side.write(data.subarray(1))
   }
+}
+
+/** The most bytes one binary frame carries after its channel: a frame is `MAX_FRAME` whole. */
+export const CARRIED_MOST = MAX_FRAME - 1
+
+/** Bytes in pieces a binary frame each can carry, in order; the bytes themselves where they fit. */
+export function piecesOf(data: Uint8Array): Uint8Array[] {
+  if (data.length <= CARRIED_MOST) return [data]
+  const pieces: Uint8Array[] = []
+  for (let at = 0; at < data.length; at += CARRIED_MOST)
+    pieces.push(data.subarray(at, at + CARRIED_MOST))
+  return pieces
 }
 
 /** A terminal's bytes as a binary frame: the channel first. */

@@ -128,6 +128,11 @@ export class Conversations {
     return () => this.heard.delete(listener)
   }
 
+  /** A conversation's lines, oldest first, as its file holds them; none for one never written. */
+  async read(conversation: ConversationId): Promise<readonly Line[]> {
+    return [...(await this.lines(conversationFile(this.home, conversation)))]
+  }
+
   private lines(path: string): Promise<Line[]> {
     let held = this.files.get(path)
     if (!held) {

@@ -10,7 +10,7 @@ import type { Desk } from './desk.ts'
 // act**: this device, this verb on this target with these words, what its
 // screen showed and its key (`@tade/web`'s `provedFor`, the away view's own
 // rule). The challenge is the desk's (`Desk.challengeFor`), checked by the
-// desk's own verifier against the owner's passkeys, taken once.
+// desk's own verifier against the asking user's own passkeys, taken once.
 //
 // **Every such verb asks here, `public` ones included.** A server is reached
 // over its public name behind a tunnel (§10.6), and its listener cannot tell
@@ -56,8 +56,6 @@ interface Held {
 export interface ProvingOptions {
   /** The desk, once it is up: whose passkeys an answer is checked against. */
   desk: () => Desk | null
-  /** The server's owner: in personal mode, the one person with a passkey here. */
-  owner: () => string
   clock?: () => number
   /** Told of each press, for the journal: never the words it was for. */
   noted?: (what: { proved: boolean; verb: string; device: string; why?: string }) => void
@@ -86,13 +84,13 @@ export class Proving {
     if (!provedOnServer(verb)) return 'that one asks for no passkey: send it as it is'
     const read = verb.read(body)
     if (!read.ok) return 'malformed'
-    if (asker.user !== this.opts.owner())
-      return 'only the owner’s passkey proves an act on this server yet'
     const desk = this.opts.desk()
     if (desk === null) return 'the desk is not up yet, so no passkey can be asked for'
     const act = provedFor(asker.device, read.asked)
-    const set = desk.challengeFor(act)
-    if (set === null) return 'the owner has made no passkey yet: make one with the setup link first'
+    // The asker's own passkey, and only while they use the server: a device is one user's.
+    const set = desk.challengeFor(act, asker.user)
+    if (set === null)
+      return 'you have made no passkey here, or do not use this server now: make one first'
     let settle: (why: string | null) => void = () => {}
     const settled = new Promise<string | null>((resolve) => {
       settle = resolve
@@ -181,7 +179,9 @@ export class Proving {
     if (held.result === null) {
       const desk = this.opts.desk()
       held.result = (
-        desk ? desk.proveFor(ceremony, assertion, held.act) : Promise.resolve('the desk is not up')
+        desk
+          ? desk.proveFor(ceremony, assertion, held.act, held.user)
+          : Promise.resolve('the desk is not up')
       ).catch((cause: unknown) => (cause instanceof Error ? cause.message : String(cause)))
       void held.result.then((why) => {
         this.opts.noted?.({

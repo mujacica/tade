@@ -80,6 +80,10 @@ export interface BoxedStart {
   /** What it is told and lent, composed once its box says where it works. */
   told?: (workdir: string | null) => Promise<BoxedTold>
   repo?: BoxedRepo
+  /** What its agent may spend in its whole life, in dollars: the proxy refuses its calls past it. */
+  budgetUsd?: number
+  /** The minutes its agent may work before the proxy refuses its calls (`GIVE_UP`). */
+  capMinutes?: number
 }
 
 /** A boxed agent as its node last told it: what a host agent's supervisor would say of one. */
@@ -140,6 +144,18 @@ export interface BoxedAgents {
    */
   workdirOf?(task: string): Promise<string | null>
   /**
+   * A task's branch carried out of its box as a git bundle of the commits
+   * `have` lacks, into `file`, where its box's checkout is on another machine
+   * than this one (`Nodes.carryBack`, over `tade/1`): its path, or null where
+   * there is nothing new. Throws, in words, where it cannot be carried.
+   */
+  carryBack?(
+    task: string,
+    branch: string,
+    have: readonly string[],
+    file: string,
+  ): Promise<string | null>
+  /**
    * A line run to its end in a task's box, in its checkout, by whatever holds
    * the box — inside it, as its user — and how it ended: how a project's own
    * checks are run for an agent in a box, rather than its code run here.
@@ -147,6 +163,26 @@ export interface BoxedAgents {
    * aborted, the line is stopped in the box, and it answers once it has.
    */
   run?(task: string, line: BoxedLine): Promise<BoxedRan>
+  /**
+   * A port in a task's box served as a preview, behind the desk's sign-in
+   * (`tade_preview`, `shown-from-box.ts`): its address. Throws, in words its
+   * agent reads, where none can be. Absent where whatever holds the boxes
+   * serves none, and then its agents are not lent the tool.
+   */
+  preview?(task: string, port: number, label?: string): Promise<{ url: string }>
+  /** The preview of a port in a task's box taken down; false where none was open. */
+  unpreview?(task: string, port: number): Promise<boolean>
+  /**
+   * Files a task's agent made in its box, by their paths inside its checkout,
+   * kept with the task (`tade_record`): their names, and where they play.
+   * Absent where whatever holds the boxes keeps none, and then its agents are
+   * not lent the tool.
+   */
+  keep?(
+    task: string,
+    paths: readonly string[],
+    label?: string,
+  ): Promise<{ files: string[]; at: string }>
 }
 
 /** A line to run in a box (`BoxedAgents.run`). */

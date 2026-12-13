@@ -171,6 +171,13 @@ export interface ExternalPerson {
   name: string | null
   /** Another organisation's person, in a channel shared with it. Never starts work (§7.2). */
   outside: boolean
+  /**
+   * The address the platform itself verified for them, where it says one:
+   * offered to the server's user with the same address to confirm once,
+   * never a link by itself (§7.2). Absent where the platform keeps none or
+   * was not given the right to read it.
+   */
+  email?: string
 }
 
 /** What a delivery the door verified held. */

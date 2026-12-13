@@ -51,7 +51,22 @@ export async function runNode(opts: {
   /** Where the node's own trouble goes and its work is timed (`NodeOptions.report`). */
   report?: Reporter
   /** What a test hands the node agent: its routes' upstreams, its relay's port, its harnesses. */
-  node?: Pick<NodeOptions, 'routes' | 'relayPort' | 'harnesses' | 'makeIndex' | 'limits'>
+  node?: Pick<
+    NodeOptions,
+    | 'routes'
+    | 'relayPort'
+    | 'harnesses'
+    | 'makeIndex'
+    | 'limits'
+    | 'reportMs'
+    | 'labels'
+    | 'maxBoxes'
+  >
+  /** The Tade it runs, as its reports say. */
+  version?: string
+  /** What it is labelled, and the most boxes it takes (`NodeOptions`). */
+  labels?: readonly string[]
+  maxBoxes?: number
 }): Promise<RunningNode> {
   const master = await readLinked(masterDir(opts.home))
   if (!master)
@@ -68,6 +83,9 @@ export async function runNode(opts: {
     keep: (name, value) => writeNodeKey(join(opts.home, KEYS_FILE), name, value),
     ...(opts.trouble ? { trouble: opts.trouble } : {}),
     ...(opts.report ? { report: opts.report } : {}),
+    ...(opts.version ? { version: opts.version } : {}),
+    ...(opts.labels ? { labels: opts.labels } : {}),
+    ...(opts.maxBoxes ? { maxBoxes: opts.maxBoxes } : {}),
     ...opts.node,
   })
   const probe = await agent.provider.probe()

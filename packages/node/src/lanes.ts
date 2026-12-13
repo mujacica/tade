@@ -67,6 +67,11 @@ export class BoxLane {
     return this.exit === null
   }
 
+  /** Whether somebody at the far end has its terminal open now: a box with one is never paused for idleness. */
+  get watched(): boolean {
+    return this.watchers.size > 0
+  }
+
   private ended(why: string): void {
     if (this.exit !== null) return
     this.exit = why

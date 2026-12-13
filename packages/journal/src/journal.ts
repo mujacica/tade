@@ -93,6 +93,13 @@ export interface JournalOptions {
   trouble?: (message: string) => void
 }
 
+/** What one redaction did to each segment it wrote otherwise, and to the chain. */
+export interface Redacted {
+  segments: { segment: number; edited: number; before: string; after: string }[]
+  /** The chain after the last line, before and after; null where no line changed. */
+  chain: { before: string; after: string } | null
+}
+
 /** What compacting one sealed segment did, as its record says. */
 export interface Compacted {
   segment: number
@@ -118,6 +125,7 @@ export function whereOf(filter: EventFilter, origin: string = OWN): Where {
     // Every name a type was ever written under, as the local index asks.
     ...(filter.types && filter.types.length > 0 ? { types: typeNames(filter.types) } : {}),
     ...(filter.minUrgency ? { maxRank: URGENCY_RANK[filter.minUrgency] } : {}),
+    ...(filter.for !== undefined ? { for: filter.for } : {}),
   }
 }
 
@@ -606,6 +614,63 @@ export class Journal {
       },
     })
     return done
+  }
+
+  /**
+   * Write lines otherwise in every segment — erasure's blanking of one
+   * person's words (design §6.3), the one rewrite besides compaction, and
+   * never a setting. Every line already handed in is written first and the
+   * open segment sealed, so nothing is edited under the writer; each segment
+   * `edit` changed is written beside itself and renamed over, its rows
+   * rebuilt; the chain is walked again from the first, and what the live
+   * side holds is edited too. `seq` never moves. The caller writes down that
+   * it happened, with what this answers, and begins a new epoch.
+   */
+  async redact(edit: (event: TadeEvent) => TadeEvent | null): Promise<Redacted> {
+    await this.compacting
+    await this.sealNow()
+    const work = (async (): Promise<Redacted> => {
+      const segments: Redacted['segments'] = []
+      let first: number | null = null
+      for (const entry of [...this.files.manifest.segments]) {
+        if (entry.sealed === null) continue
+        const out = await this.files.rewrite(entry.n, () => true, edit)
+        if (!out || out.edited === 0) continue
+        first ??= entry.n
+        if (entry.first !== null && entry.last !== null)
+          await this.index.rebuild(
+            { origin: this.origin, seg: entry.n, first: entry.first, last: entry.last },
+            out.kept.map((one) => rowOf(one.event, this.origin, one.at)),
+          )
+        segments.push({
+          segment: entry.n,
+          edited: out.edited,
+          before: out.before.sha256,
+          after: out.after.sha256,
+        })
+      }
+      this.ring.edit(edit, lineOf)
+      return { segments, chain: first === null ? null : await this.files.rechain(first) }
+    })()
+    this.compacting = work.catch(() => {})
+    return work
+  }
+
+  /** Every line handed in written, then the open segment sealed, with nothing flushing beside it. */
+  private async sealNow(): Promise<void> {
+    for (;;) {
+      this.startFlush()
+      while (this.flushing) await this.flushing
+      if (this.waiting.length === 0) break
+    }
+    const sealing = (async () => {
+      if (this.files.open.lines > 0) await this.files.seal()
+    })()
+    this.flushing = sealing.finally(() => {
+      this.flushing = null
+      if (this.waiting.length > 0) this.startFlush()
+    })
+    await this.flushing
   }
 
   /** Compact every sealed segment compaction has not looked at yet. */

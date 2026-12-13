@@ -7,9 +7,11 @@ import {
   noteKey,
   notesToSay,
   pushTold,
+  READS_TELLS,
 } from '../src/compose.ts'
 import { ConfigSchema } from '../src/config.ts'
 import type { Note } from '../src/memory.ts'
+import { agentless, readOnly, TASK_KIND_MEANS, TASK_KINDS } from '../src/model.ts'
 
 // What Tade believes about itself. Deterministic on purpose: a change here is
 // a change in behaviour, and it should be visible in a diff rather than felt
@@ -580,5 +582,45 @@ describe('the notes the orchestrator has not heard', () => {
     const told = notesToSay({ notes: [], heard: ['nffffffffffffffff'] })
     expect(told.text).toContain('A note you were told before was taken back')
     expect(told.heard).toEqual([])
+  })
+})
+
+describe('what an agent whose work is reading is told (design §5.1)', () => {
+  const base = {
+    task: 'shop/how-refunds-work',
+    project: 'shop',
+    worktree: '/src/shop',
+    root: '/src/shop',
+    intent: 'how do refunds reach the ledger?',
+    branch: 'main',
+    context: null,
+    commit: 'as-you-go' as const,
+    push: 'branch-and-review' as const,
+    canSayDone: true,
+  }
+
+  it('commits and pushes nothing, whatever the project says, and cites at a commit', () => {
+    const told = composeAgentPrompt({ ...base, reads: 'research' })
+    expect(told).toContain(READS_TELLS.research)
+    expect(told).not.toContain('Tade-Task:')
+    expect(told).not.toContain(CI_AFTER_PUSH)
+    expect(composeAgentPrompt({ ...base, reads: 'investigate' })).toContain('Seer’s root cause')
+    // A change is told as it always was.
+    expect(composeAgentPrompt(base)).toContain('Tade-Task:')
+  })
+
+  it('offers the orchestrator every kind the task file takes, in the same words', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const tools = await readFile(
+      new URL('../../orchestrator/src/tools-extension.ts', import.meta.url),
+      'utf8',
+    )
+    for (const kind of TASK_KINDS)
+      expect(tools).toContain(
+        `${kind}${kind === 'change' ? ' (the default)' : ''}: ${TASK_KIND_MEANS[kind]}`,
+      )
+    expect(agentless('answer')).toBe(true)
+    expect(agentless('research')).toBe(false)
+    expect(readOnly('investigate')).toBe(true)
   })
 })

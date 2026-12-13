@@ -39,4 +39,12 @@ declare module '*/desk/setup-flow.js' {
     failed?: boolean
   }): SignInStage[]
   export function appSteps(app: WizardApp): AppStep[]
+  export const ENVIRONMENT_WORD: Record<
+    'none' | 'proposed' | 'unbuilt' | 'building' | 'failed' | 'ready',
+    string
+  >
+  export function lineDiff(
+    was: string | null,
+    now: string,
+  ): Array<{ mark: ' ' | '-' | '+'; line: string }>
 }

@@ -477,6 +477,62 @@ describe('compaction', () => {
   })
 })
 
+describe('redaction', () => {
+  it('blanks one person’s words in every segment, the open one too, and seq, reads, the chain and the live side follow', async () => {
+    const index = openSqliteIndex({ path: join(tmp('tade-journal-'), 'journal.db') })
+    const j = await journal({ index, maxSegmentBytes: 2_000, batch: { events: 1, ms: 0 } })
+    for (let i = 0; i < 24; i++) {
+      await j.append({
+        type: 'said',
+        actor: i % 2 === 0 ? 'u_7' : 'u_1',
+        for: i % 2 === 0 ? 'u_7' : 'u_1',
+        detail: { text: `secret words ${i}`, conversation: 'orchestrator:u_7' },
+      })
+    }
+    const chainBefore = j.chain
+    const seqBefore = j.seq
+    const blank = (event: TadeEvent): TadeEvent | null =>
+      event.type === 'said' && event.actor === 'u_7' && event.detail.text !== ''
+        ? { ...event, detail: { ...event.detail, text: '' } }
+        : null
+    const done = await j.redact(blank)
+    expect(done.segments.reduce((sum, one) => sum + one.edited, 0)).toBe(12)
+    for (const one of done.segments) expect(one.before).not.toBe(one.after)
+    expect(done.chain).toEqual({ before: chainBefore, after: j.chain })
+    expect(j.chain).not.toBe(chainBefore)
+    expect(j.seq).toBe(seqBefore)
+    // Every segment is sealed now, and none of them holds the words.
+    for (const name of segmentFiles(j.dir))
+      expect(readFileSync(join(j.dir, name), 'utf8')).not.toMatch(/"secret words (0|2|4|10|22)"/)
+    const read = await j.read({ types: ['said'] })
+    expect(read.map((e) => e.seq)).toEqual(Array.from({ length: 24 }, (_, i) => i + 1))
+    expect(read.filter((e) => e.actor === 'u_7').every((e) => e.detail.text === '')).toBe(true)
+    expect(read.filter((e) => e.actor === 'u_1').every((e) => e.detail.text !== '')).toBe(true)
+    // A follower caught up from the ring hears the blanked line, never the words.
+    const heard: TadeEvent[] = []
+    const follower = j.follow({
+      after: 0,
+      where: {},
+      deliver: (event) => {
+        heard.push(event)
+      },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    follower.close()
+    expect(heard.filter((e) => e.actor === 'u_7').every((e) => e.detail.text === '')).toBe(true)
+    // The chain each manifest entry says is the one the lines walk to, reopened.
+    await j.close()
+    const again = await Journal.open({ dir: j.dir, index, maxSegmentBytes: 2_000 })
+    opened.push(again)
+    expect(again.chain).toBe(done.chain!.after)
+    expect(again.indexAtOpen.rebuilt).toBe(false)
+    // Nothing left to blank is no rewrite.
+    expect((await again.redact(blank)).segments).toEqual([])
+    await again.close()
+    await index.close()
+  })
+})
+
 describe('the registry', () => {
   it('opens an index by name, and names the ones there are for one it does not know', async () => {
     const index = openIndex(DEFAULT_INDEX, { path: join(tmp('tade-journal-'), 'journal.db') })

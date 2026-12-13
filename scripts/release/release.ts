@@ -1,9 +1,27 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { CHANGELOG, changelogFor, notesFor, releases, tags, today } from './changelog.ts'
-import { git, LIVE, liveTrouble, PUBLISHED, ROOT, repoUrl, rootManifest } from './repo.ts'
+import {
+  CLOUD,
+  CLOUD_SKIPPED,
+  cloudTrouble,
+  git,
+  LIVE,
+  liveTrouble,
+  PUBLISHED,
+  ROOT,
+  repoUrl,
+  rootManifest,
+} from './repo.ts'
 import { stage } from './stage.ts'
 
 // Cutting a release.
@@ -31,6 +49,12 @@ import { stage } from './stage.ts'
 // go out without the commit it went green against (`liveTrouble`). The dry run
 // says so instead of refusing, because a rehearsal that costs a model call is
 // a rehearsal nobody does.
+//
+// The cloud install test is read the same way (`cloudTrouble`): a machine
+// borrowed for half an hour, the one-line install on it, and the receipt of
+// the commit it went green against (`scripts/cloud-test/`). Going out without
+// it is an act with a reason — `--no-cloud=<why>` — which is written down
+// (`CLOUD_SKIPPED`) and said, never a flag that leaves no trace.
 
 const OUT = 'dist'
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/
@@ -40,23 +64,33 @@ interface Options {
   dry: boolean
   smoke: boolean
   live: boolean
+  /** Why this release goes out without the cloud install test, where it does. */
+  noCloud: string | null
 }
 
 function parse(argv: readonly string[]): Options | string {
   const args = argv.filter((arg) => arg !== '')
   const version = args.find((arg) => !arg.startsWith('-'))
   if (version === undefined)
-    return 'usage: pnpm release <version> [--dry-run] [--no-smoke] [--no-live]'
+    return 'usage: pnpm release <version> [--dry-run] [--no-smoke] [--no-live] [--no-cloud=<why>]'
   if (!SEMVER.test(version)) return `${version} is not a version: 0.2.0, or 0.2.0-rc.1`
   const unknown = args.find(
-    (arg) => arg.startsWith('-') && !['--dry-run', '--no-smoke', '--no-live'].includes(arg),
+    (arg) =>
+      arg.startsWith('-') &&
+      !['--dry-run', '--no-smoke', '--no-live'].includes(arg) &&
+      !arg.startsWith('--no-cloud'),
   )
   if (unknown !== undefined) return `unknown option ${unknown}`
+  const skip = args.find((arg) => arg.startsWith('--no-cloud'))
+  const noCloud = skip === undefined ? null : skip.slice('--no-cloud='.length).trim()
+  if (skip !== undefined && (!skip.startsWith('--no-cloud=') || noCloud === ''))
+    return '--no-cloud says why: --no-cloud="the cloud account is down", and that is written down'
   return {
     version,
     dry: args.includes('--dry-run'),
     smoke: !args.includes('--no-smoke'),
     live: !args.includes('--no-live'),
+    noCloud,
   }
 }
 
@@ -70,6 +104,10 @@ function refusals(opts: Options): string[] {
   if (opts.dry) return wrong
   if (opts.live) {
     const trouble = liveTrouble(LIVE, git(['rev-parse', 'HEAD']))
+    if (trouble !== null) wrong.push(trouble)
+  }
+  if (opts.noCloud === null) {
+    const trouble = cloudTrouble(CLOUD, git(['rev-parse', 'HEAD']))
     if (trouble !== null) wrong.push(trouble)
   }
   const branch = git(['rev-parse', '--abbrev-ref', 'HEAD'])
@@ -186,6 +224,9 @@ function main(): number {
     say('')
     if (trouble === null) say('  the live test has passed against this commit')
     else say(`  ${trouble}`)
+    const cloud = cloudTrouble(CLOUD, git(['rev-parse', 'HEAD']))
+    if (cloud === null) say('  the cloud install test has passed against this commit')
+    else say(`  ${cloud}`)
     say('')
     say('Nothing was written outside dist/ and nothing was published. What a release would do:')
     say(`  ${CHANGELOG}   ${text.split('\n').length - 1} lines, in dist/CHANGELOG.md`)
@@ -195,6 +236,14 @@ function main(): number {
     return 0
   }
 
+  if (opts.noCloud !== null) {
+    mkdirSync(dirname(CLOUD_SKIPPED), { recursive: true })
+    appendFileSync(
+      CLOUD_SKIPPED,
+      `${JSON.stringify({ version: opts.version, commit: git(['rev-parse', 'HEAD']), at: new Date().toISOString(), why: opts.noCloud })}\n`,
+    )
+    say(`  without the cloud install test, because: ${opts.noCloud} (kept in ${CLOUD_SKIPPED})`)
+  }
   rmSync(join(out, 'seen.md'), { force: true })
   writeFileSync(join(ROOT, CHANGELOG), text)
   const manifest = readFileSync(join(ROOT, 'package.json'), 'utf8')

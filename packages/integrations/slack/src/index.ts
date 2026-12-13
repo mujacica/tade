@@ -509,10 +509,13 @@ export class SlackIntegration implements Integration {
         (said): said is string => typeof said === 'string' && said.trim() !== '',
       ) ?? null
     const team = typeof one.team_id === 'string' ? one.team_id : self.team
+    // Slack confirms an address before it is a profile's (`users:read.email`).
+    const email = typeof profile.email === 'string' ? profile.email.trim() : ''
     return {
       id: `${team}:${user}`,
       name,
       outside: team !== self.team || one.is_stranger === true,
+      ...(email !== '' ? { email } : {}),
     }
   }
 }

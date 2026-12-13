@@ -100,6 +100,12 @@ it('holds its own home, takes a line over its socket, is read beside, and stops 
     }),
   ])
 
+  // Nothing has finished, so there is nothing to tune or estimate from, and it says so.
+  const cost = tade(['server', 'cost'], home)
+  expect(await cost.exited).toBe(0)
+  expect(cost.out()).toContain('No finished task has model calls on record yet')
+  expect(cost.out()).toContain('no task has finished yet')
+
   const notes = tade(['server', 'notes'], home)
   expect(await notes.exited).toBe(0)
   expect(notes.out()).toContain("u_1's own (0):")

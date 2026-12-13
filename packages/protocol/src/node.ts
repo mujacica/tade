@@ -44,6 +44,17 @@ export const NODE_VERBS = [
   'run-stop',
   'lend',
   'allow',
+  'prepare',
+  'environments',
+  'forget-environment',
+  'carry',
+  'has',
+  'drain',
+  'ledger',
+  'bundle',
+  'seed',
+  'mirror',
+  'take',
 ] as const
 export type NodeVerb = (typeof NODE_VERBS)[number]
 
@@ -55,6 +66,9 @@ export const NODE_ASK_MS = 60_000
  * (`NODE_OPEN_MS`), and room to say it, so a slow node is heard in its words.
  */
 export const ATTACH_MS = NODE_OPEN_MS + 5_000
+
+/** A content hash: what a piece carried to a node is stored and asked for by. */
+export const Sha256 = z.string().regex(/^[0-9a-f]{64}$/)
 
 /** A box, as a provider may call one. */
 export const BoxId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/)
@@ -90,6 +104,43 @@ const Tunnel = z
   .regex(
     /^(?=[^:]{1,253}:)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?:\d{1,5}$/,
   )
+
+/**
+ * A task's repository, checked out by the node on its branch, outside the box, into a
+ * folder of the box's own that it sees at the same path (`@tade/node`'s `checkout.ts`).
+ */
+export const BoxRepo = z.strictObject({
+  /** Where it is cloned from: a path on the node's machine, or an `https://` address. */
+  from: z
+    .string()
+    .min(2)
+    .max(4_096)
+    .regex(/^(\/|https:\/\/)/),
+  /** The branch it works on: the task's own, made at `base` where the repository has none. */
+  branch: z.string().regex(/^tade\/[a-z0-9][a-z0-9._-]{0,99}$/),
+  /** The commit the task's work stands on, where its branch is made. */
+  base: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/),
+  /**
+   * Who its commits are by: the person's own name and address, as their
+   * repository says — or, on a server whose GitHub App pushes, the App's
+   * own account (design §8.3).
+   */
+  author: z
+    .strictObject({ name: z.string().min(1).max(200), email: z.string().min(1).max(200) })
+    .optional(),
+  /**
+   * What every commit made in it carries at its end, as git writes a
+   * trailer — `Co-authored-by: <the requester>`, `Tade-Task: <task>` —
+   * added by a `commit-msg` hook the node writes into the checkout, and
+   * never twice. One line each, a token and a value; nothing a shell or
+   * git could read as more than that.
+   */
+  trailers: z
+    .array(z.string().regex(/^[A-Za-z][A-Za-z0-9-]{0,40}: [^\n\r\0]{1,300}$/))
+    .max(8)
+    .optional(),
+})
+export type BoxRepo = z.infer<typeof BoxRepo>
 
 export const BoxStart = z.strictObject({
   box: BoxId,
@@ -128,44 +179,35 @@ export const BoxStart = z.strictObject({
   /**
    * The task's repository, checked out for its agent on its branch: cloned by
    * the node, outside the box, into a folder of the box's own that it sees at
-   * the same path — the agent's working folder. Phase 1's: plain, every time;
-   * blueprints, snapshots and warm mirrors are phase 4's.
+   * the same path — the agent's working folder: from the node's warm mirror of
+   * it, and from its environment's checkout where `environment` names one.
    */
-  repo: z
-    .strictObject({
-      /** Where it is cloned from: a path on the node's machine, or an `https://` address. */
-      from: z
-        .string()
-        .min(2)
-        .max(4_096)
-        .regex(/^(\/|https:\/\/)/),
-      /** The branch it works on: the task's own, made at `base` where the repository has none. */
-      branch: z.string().regex(/^tade\/[a-z0-9][a-z0-9._-]{0,99}$/),
-      /** The commit the task's work stands on, where its branch is made. */
-      base: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/),
-      /**
-       * Who its commits are by: the person's own name and address, as their
-       * repository says — or, on a server whose GitHub App pushes, the App's
-       * own account (design §8.3).
-       */
-      author: z
-        .strictObject({ name: z.string().min(1).max(200), email: z.string().min(1).max(200) })
-        .optional(),
-      /**
-       * What every commit made in it carries at its end, as git writes a
-       * trailer — `Co-authored-by: <the requester>`, `Tade-Task: <task>` —
-       * added by a `commit-msg` hook the node writes into the checkout, and
-       * never twice. One line each, a token and a value; nothing a shell or
-       * git could read as more than that.
-       */
-      trailers: z
-        .array(z.string().regex(/^[A-Za-z][A-Za-z0-9-]{0,40}: [^\n\r\0]{1,300}$/))
-        .max(8)
-        .optional(),
-    })
-    .optional(),
+  repo: BoxRepo.optional(),
+  /**
+   * The project's environment to make the box from (`prepare`): its snapshot,
+   * and its checkout with the dependencies installed, moved onto the task's
+   * branch. One the node does not hold, or cannot use, is a box made plain,
+   * and its answer says so (`from`).
+   */
+  environment: Sha256.optional(),
   /** The server's trace this start is part of, which the node's making of the box goes on with. */
   trace: BoxTrace.optional(),
+  /**
+   * What the task's agent may spend in its whole life, in dollars (design
+   * §12.4): its own budget, or its kind's — a change $10, research $1.50. The
+   * node's proxy refuses the box's model calls past it; the node's own task
+   * limit where it is not said.
+   */
+  budgetUsd: z.number().positive().max(1_000).optional(),
+  /**
+   * The minutes the task's agent may work before its proxy refuses its calls
+   * (design §12.6, `GIVE_UP`): its kind's — 90 for research, 240 for a change.
+   */
+  capMinutes: z
+    .int()
+    .positive()
+    .max(24 * 60)
+    .optional(),
 })
 export type BoxStart = z.infer<typeof BoxStart>
 
@@ -260,6 +302,15 @@ export const BoxExtras = z.strictObject({
    * that is where a key would be, and no key is ever in a box.
    */
   mcp: z.array(z.string().max(100_000)).max(20).optional(),
+  /**
+   * Skills and extensions too big to ride in a launch, put on the node first
+   * by their hash (`carry`): each a `Carried` written as JSON, which the node
+   * reads as it reads one carried here.
+   */
+  stored: z
+    .array(z.strictObject({ for: z.enum(['skills', 'extensions']), sha: Sha256 }))
+    .max(100)
+    .optional(),
 })
 export type BoxExtras = z.infer<typeof BoxExtras>
 
@@ -439,6 +490,192 @@ export type Lend = z.infer<typeof Lend>
 /** How long a server waits for a sign-in's box to be made and its program to print a link. */
 export const SIGN_IN_ASK_MS = 120_000
 
+/** An environment, as a blueprint and what it stands on hash to (`@tade/core`'s `environmentHash`). */
+export const EnvironmentHash = Sha256
+
+/** One line of a blueprint: what a shell in the box runs, as the project writes it. */
+const BlueprintLine = z.string().min(1).max(4_000)
+
+/**
+ * A project's environment built (design §14.2, phase 4): its repository
+ * checked out at `repo.base` from the node's warm mirror, a box made, the
+ * blueprint's `install` lines run in it one after another, then its `test`
+ * line — and only where that passed, the box kept as a snapshot and the
+ * checkout as the environment's, for every task's box to be made from. A test
+ * that fails keeps nothing, and its answer says where and why. Asked again for
+ * an environment the node holds, it answers what it holds without building.
+ */
+export const Prepare = z.strictObject({
+  environment: EnvironmentHash,
+  /** What the environment's box is filed under: `project/setup`. */
+  task: Task,
+  repo: BoxRepo,
+  install: z.array(BlueprintLine).max(50),
+  /** The line that proves it: the project's own tests, as the blueprint says. */
+  test: BlueprintLine,
+  /** Tunnels its install may open beside nothing else: the blueprint's `egress`, as `host:port`. */
+  allow: z.array(Tunnel).max(64).optional(),
+  limits: z
+    .strictObject({
+      cpus: z.number().positive().max(256).optional(),
+      memoryBytes: z.int().positive().optional(),
+      pids: z.int().positive().optional(),
+    })
+    .optional(),
+  /** How long all of it may take; stopped past it and answered as timed out. */
+  ms: z.int().min(1_000).max(RUN_MOST_MS),
+  trace: BoxTrace.optional(),
+})
+export type Prepare = z.infer<typeof Prepare>
+
+/** One environment a node holds, as it answers `environments`. */
+export const EnvironmentHeld = z.strictObject({
+  environment: EnvironmentHash,
+  /** Its provider's snapshot, or null where the provider keeps none and only the checkout is kept. */
+  snapshot: BoxId.nullable(),
+  provider: z.string(),
+  kind: z.enum(['none', 'filesystem', 'memory']),
+  /** When it was built, as an ISO time. */
+  built: z.string().max(40),
+  /** What it takes on the node's disk; null where that cannot be said. */
+  bytes: z.int().min(0).nullable(),
+})
+export type EnvironmentHeld = z.infer<typeof EnvironmentHeld>
+
+/** An environment gone from the node: its snapshot and its checkout. Boxes made from it keep running. */
+export const ForgetEnvironment = z.strictObject({ environment: EnvironmentHash })
+
+/** The most of a piece one `carry` holds, as base64: room in a frame for the rest. */
+export const CARRY_CHUNK = 40_000
+
+/** The most a piece carried to a node may be, whole: what one agent may be handed of one skill or extension. */
+export const CARRY_MOST = 64 * 1024 ** 2
+
+/**
+ * A piece of what an agent is carried (`BoxExtras.stored`) put on the node a
+ * chunk at a time, by its content's hash, so its size is no longer a launch
+ * frame's: the node keeps it once and every launch after names it. Chunks go
+ * in order from 0; the last one makes the piece, which the node checks against
+ * its hash before keeping it. Answered with how much of it the node has.
+ */
+export const Carry = z.strictObject({
+  sha: Sha256,
+  /** The whole piece's bytes. */
+  total: z.int().min(1).max(CARRY_MOST),
+  offset: z.int().min(0).max(CARRY_MOST),
+  base64: z.string().min(1).max(CARRY_CHUNK),
+})
+export type Carry = z.infer<typeof Carry>
+
+/** Which of these pieces the node keeps already, so only the others are carried. */
+export const Has = z.strictObject({ shas: z.array(Sha256).max(200) })
+
+// --- several nodes (design §11, phase 5) ---
+//
+// A node tells its master what it is and how full it is every 10 s
+// (`report`, a client frame, `NodeReport`); the master places boxes by it
+// (`@tade/core`'s `place`), and a node silent for a minute is lost. The master
+// asks a node to drain or not (`drain`), hands it what was spent on every
+// other node (`ledger`), and moves work to and from a node on another machine
+// as git bundles in pieces: a project's repository into the node's mirror
+// before a box there is checked out from it (`mirror`, then `seed`), and a
+// box's branch back out of its checkout after a turn (`bundle`).
+
+const Label = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,39}$/)
+
+/** What a node is and how full it is, told every 10 s. */
+export const NodeReport = z.strictObject({
+  provider: z.strictObject({
+    name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
+    boundary: z.enum(['none', 'namespaces', 'userspace-kernel', 'vm']),
+    billing: z.enum(['own-hardware', 'provisioned', 'active-cpu']),
+  }),
+  labels: z.array(Label).max(32),
+  /** The boxes it holds, each with its task and whether an agent works in it. */
+  boxes: z.array(z.strictObject({ box: BoxId, task: Task, working: z.boolean() })).max(256),
+  maxBoxes: z.int().min(0).max(256),
+  load: z.number().min(0).max(100_000),
+  cpus: z.int().min(1).max(4_096),
+  memoryFree: z.number().int().min(0),
+  diskFree: z.number().int().min(0),
+  environments: z.array(z.string().max(80)).max(200),
+  /** The repositories it holds a mirror of, as a start names them (`BoxStart.repo.from`). */
+  mirrors: z.array(z.string().max(4_096)).max(200),
+  /** A hash of its machine's id: whether a path of the master's is one it can read. Null where it cannot say. */
+  machine: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .nullable(),
+  version: z.string().max(40),
+  draining: z.boolean(),
+})
+export type NodeReport = z.infer<typeof NodeReport>
+
+/** Drained (no new box placed on it; its boxes work on) or taken back into use. Kept in its home across a restart. */
+export const Drain = z.strictObject({ draining: z.boolean() })
+
+const Spent = z.strictObject({ usd: z.number().min(0), unpriced: z.int().min(0) })
+
+/**
+ * What was spent on every node but this one (`@tade/egress`'s `Elsewhere`):
+ * today's by person, the month's in all, and which UTC day and month those
+ * are. Added to the node's own journal by its proxy's budget, so a person's
+ * day and the month hold across every node.
+ */
+export const Ledger = z.strictObject({
+  day: z.int().min(0),
+  month: z.int().min(0),
+  persons: z.record(z.string().regex(/^u_[a-z0-9]{1,32}$/), Spent),
+  org: Spent,
+})
+
+/**
+ * A box's branch, as a bundle of what the master lacks of it (`have`: the
+ * commits the master holds there), a piece at a time from `offset`. The node
+ * makes the bundle at offset 0 and keeps it until its last piece is asked.
+ */
+export const Bundle = z.strictObject({
+  box: BoxId,
+  branch: z.string().regex(/^tade\/[a-z0-9][a-z0-9._-]{0,99}$/),
+  have: z.array(z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/)).max(200),
+  offset: z.int().min(0),
+})
+
+/** The most a file taken out of a box may be (`take`): a test's recording, never a disk. */
+export const TAKE_MOST = 64 * 1024 ** 2
+
+/**
+ * A file a task's agent made in its box — a test's video, trace or
+ * screenshot — taken out a piece at a time from `offset`: its path inside the
+ * box's checkout, relative and never out of it. The node reads it at offset 0
+ * and keeps it until its last piece is asked.
+ */
+export const Take = z.strictObject({
+  box: BoxId,
+  path: InsidePath,
+  offset: z.int().min(0).max(TAKE_MOST),
+})
+export type Take = z.infer<typeof Take>
+
+/** The tips of the node's mirror of a repository, as a start names it: what a seed may stop at. */
+export const Mirror = z.strictObject({ from: z.string().min(2).max(4_096) })
+
+/**
+ * A piece of a bundle of a project's repository for the node's mirror of it
+ * (`from`, as a start names the repository): fetched into the mirror once its
+ * last piece is in and its sha256 holds.
+ */
+export const Seed = z.strictObject({
+  from: z.string().min(2).max(4_096),
+  sha: Sha256,
+  total: z
+    .int()
+    .min(1)
+    .max(2 * 1024 ** 3),
+  offset: z.int().min(0),
+  base64: z.string().min(1).max(CARRY_CHUNK),
+})
+
 /** Each verb's body, read by the node before it does anything. */
 export const NODE_BODIES = {
   start: BoxStart,
@@ -455,6 +692,17 @@ export const NODE_BODIES = {
   'run-stop': BoxRunStop,
   lend: Lend,
   allow: BoxAllow,
+  prepare: Prepare,
+  environments: z.strictObject({}),
+  'forget-environment': ForgetEnvironment,
+  carry: Carry,
+  has: Has,
+  drain: Drain,
+  ledger: Ledger,
+  bundle: Bundle,
+  seed: Seed,
+  mirror: Mirror,
+  take: Take,
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 /** Each verb's answer, read by the server before it believes one. */
@@ -465,6 +713,12 @@ export const NODE_ANSWERS = {
     boundary: z.string(),
     /** Where its agents work (`BoxHeld.workdir`): what they are told they work in. */
     workdir: z.string().max(4_096).optional(),
+    /**
+     * Where the start named an environment: whether the box was made from it,
+     * or plain because the node does not hold it, or holds it and could not
+     * use it — said, never quiet.
+     */
+    from: z.enum(['environment', 'plain']).optional(),
   }),
   stop: z.strictObject({ box: BoxId }),
   launch: z.strictObject({ lane: LaneName }),
@@ -525,6 +779,47 @@ export const NODE_ANSWERS = {
     env: z.record(z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/), z.string().max(400)),
   }),
   allow: z.strictObject({ box: BoxId }),
+  prepare: z.strictObject({
+    environment: EnvironmentHash,
+    /** Whether its tests passed and it was kept. */
+    ok: z.boolean(),
+    /** Where it stopped: an install line by its index, or the test. Null where it was kept. */
+    failed: z
+      .union([z.strictObject({ install: z.int().min(0) }), z.literal('test'), z.literal('box')])
+      .nullable(),
+    code: z.int().nullable(),
+    timedOut: z.boolean(),
+    /** The end of what the line that decided it printed (`ranOutput`). */
+    output: z.string().max(RUN_OUTPUT_MOST),
+    cut: z.int().min(0),
+    held: EnvironmentHeld.nullable(),
+    /** How long it took, all of it. */
+    ms: z.int().min(0),
+  }),
+  environments: z.strictObject({ environments: z.array(EnvironmentHeld) }),
+  'forget-environment': z.strictObject({ environment: EnvironmentHash }),
+  carry: z.strictObject({ sha: Sha256, have: z.int().min(0) }),
+  has: z.strictObject({ has: z.array(Sha256) }),
+  drain: z.strictObject({ draining: z.boolean() }),
+  ledger: z.strictObject({}),
+  /** Nothing to carry (`size` 0) where the master has the branch's tip already. */
+  bundle: z.strictObject({
+    size: z.int().min(0),
+    sha: z.union([Sha256, z.literal('')]),
+    offset: z.int().min(0),
+    base64: z.string().max(CARRY_CHUNK),
+  }),
+  seed: z.strictObject({ have: z.int().min(0), done: z.boolean() }),
+  mirror: z.strictObject({
+    tips: z.array(z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/)).max(200),
+  }),
+  /** A piece of a file taken out of a box, from `offset`; `sha` is the whole file's. */
+  take: z.strictObject({
+    size: z.int().min(0).max(TAKE_MOST),
+    sha: Sha256,
+    offset: z.int().min(0),
+    base64: z.string().max(CARRY_CHUNK),
+  }),
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 export type NodeAnswer<V extends NodeVerb> = z.infer<(typeof NODE_ANSWERS)[V]>

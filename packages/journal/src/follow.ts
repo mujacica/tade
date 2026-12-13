@@ -55,6 +55,15 @@ export class Ring {
     this.items.push(one)
   }
 
+  /** Each held line `edit` writes otherwise, replaced: erasure's, so the live side serves no words it took. */
+  edit(edit: (event: TadeEvent) => TadeEvent | null, lineOf: (event: TadeEvent) => string): void {
+    for (let i = this.head; i < this.items.length; i++) {
+      const one = this.items[i]!
+      const changed = edit(one.event)
+      if (changed !== null) this.items[i] = { ...one, event: changed, line: lineOf(changed) }
+    }
+  }
+
   /** The held lines after a cursor that match, oldest first, at most `limit`; null where the cursor is behind the ring. */
   after(cursor: number, where: Where, limit: number): Held[] | null {
     if (cursor < this.floor) return null

@@ -137,9 +137,9 @@ export class FakeSlack {
   readonly seen: Seen[] = []
   readonly envelopes: Envelope[] = []
   /** The people in the workspace, and the outsider in a shared channel. */
-  readonly users = new Map<string, { name: string; team: string }>([
+  readonly users = new Map<string, { name: string; team: string; email?: string }>([
     [PERSON, { name: 'Amir', team: TEAM }],
-    [STRANGER, { name: 'Bea', team: TEAM }],
+    [STRANGER, { name: 'Bea', team: TEAM, email: 'bea@example.test' }],
     [OUTSIDER, { name: 'Out Sider', team: OTHER_TEAM }],
   ])
   /** Methods to answer 429 the next n times, with this `Retry-After`. */
@@ -875,7 +875,11 @@ export class FakeSlack {
             team_id: user.team,
             name: user.name.toLowerCase(),
             real_name: user.name,
-            profile: { display_name: user.name, real_name: user.name },
+            profile: {
+              display_name: user.name,
+              real_name: user.name,
+              ...(user.email ? { email: user.email } : {}),
+            },
             ...(user.team === TEAM ? {} : { is_stranger: true }),
           },
         })
