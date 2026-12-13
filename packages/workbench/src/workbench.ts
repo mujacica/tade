@@ -544,7 +544,10 @@ export class Workbench {
     try {
       // A broken config must not stop Tade opening; `tade config --check` is
       // where a typo gets reported, so here it degrades to defaults.
-      const loaded = await loadConfig(join(opts.home, 'config.yaml'))
+      // Boxed, every agent has a branch of its own, so no push mode is said to need one.
+      const loaded = await loadConfig(join(opts.home, 'config.yaml'), {
+        boxed: opts.held?.agents !== undefined,
+      })
       const config = loaded.ok ? loaded.config : ConfigSchema.parse({})
       // Who this home is, before its journal: a journal about to begin from
       // nothing begins a new epoch, so a copy of the old one elsewhere is set

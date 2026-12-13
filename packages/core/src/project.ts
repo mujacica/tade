@@ -266,9 +266,13 @@ export function pushFor(config: Config, project: string | null, workspace: Agent
  * file would take away everything else they wrote in it, and the answer this
  * resolves to is the safe one either way.
  */
-export function pushProblems(config: Config): string[] {
+export function pushProblems(config: Config, boxed = false): string[] {
   return Object.keys(config.projects).flatMap((name) => {
-    const problem = pushFor(config, name, workspaceFor(config, name)).problem
+    // A boxed agent works on a branch of its own in its box whatever the
+    // project says (`Workbench.agentPrompt`), so on a server whose agents are
+    // boxed no project's agents share a checkout, and saying they do is false.
+    const workspace = boxed ? 'worktree' : workspaceFor(config, name)
+    const problem = pushFor(config, name, workspace).problem
     return problem ? [problem] : []
   })
 }

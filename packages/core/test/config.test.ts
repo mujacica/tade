@@ -1127,6 +1127,19 @@ describe('what a project pushes', () => {
     expect(read.ok && read.warnings).toEqual([pushNeedsABranch('api')])
   })
 
+  it('says nothing of a shared checkout to a reader whose agents are all boxed', () => {
+    // A boxed agent works on a branch of its own in its box whatever the
+    // project says, so on a Tade Server `branch-and-review` means what it says.
+    const text = 'projects:\n  api:\n    root: ~/src/api\n    push: branch-and-review\n'
+    const read = parseConfig(text, '<inline>', { boxed: true })
+    expect(read.ok && read.warnings).toEqual([])
+    const config = ConfigSchema.parse({
+      projects: { api: { root: '~/a', push: 'branch-and-review' } },
+    })
+    expect(pushProblems(config, true)).toEqual([])
+    expect(pushProblems(config)).toEqual([pushNeedsABranch('api')])
+  })
+
   it('says nothing about a project whose mode can mean what it says', () => {
     const read = parseConfig(
       'agents:\n  workspace: worktree\nprojects:\n  api:\n    root: ~/src/api\n    push: branch-and-review\n',

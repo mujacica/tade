@@ -70,7 +70,15 @@ export function unknownSays(path: string): string {
   return `${path} is ignored: this Tade has no such setting — a newer Tade may have written it, or it is misspelt`
 }
 
-export function parseConfig(text: string, path = '<inline>'): ConfigResult {
+/**
+ * `boxed`: whoever reads it starts every agent in a box (a Tade Server's held
+ * Tade), where each works on a branch of its own whatever a project says.
+ */
+export interface ReadFor {
+  boxed?: boolean
+}
+
+export function parseConfig(text: string, path = '<inline>', read: ReadFor = {}): ConfigResult {
   let raw: unknown
   try {
     raw = parseYaml(text) ?? {}
@@ -109,7 +117,7 @@ export function parseConfig(text: string, path = '<inline>'): ConfigResult {
   // A push mode that cannot mean what it says is said here rather than
   // refused: it resolves to pushing nothing, and refusing the file would take
   // away everything else somebody wrote in it.
-  warnings.push(...pushProblems(parsed.data))
+  warnings.push(...pushProblems(parsed.data, read.boxed === true))
   // The away view's own keys that are on and cannot mean what they say, said
   // the same way and for the same reason: a setting Tade accepts and ignores
   // is worse than one it does not have.
@@ -210,15 +218,18 @@ function ownerOnly(path: string, text: string): void {
 }
 
 /** Load config from disk. A missing file is not an error: defaults apply. */
-export async function loadConfig(path = defaultConfigPath()): Promise<ConfigResult> {
-  const loaded = await readConfig(path)
+export async function loadConfig(
+  path = defaultConfigPath(),
+  read: ReadFor = {},
+): Promise<ConfigResult> {
+  const loaded = await readConfig(path, read)
   // What this machine is called is the file's, the moment it is read: every
   // `machineLabel` after this reads it, and nothing holds a copy (`machine-name.ts`).
   if (loaded.ok) nameThisMachine(loaded.config.machine.name)
   return loaded
 }
 
-async function readConfig(path: string): Promise<ConfigResult> {
+async function readConfig(path: string, read: ReadFor): Promise<ConfigResult> {
   let text: string
   try {
     text = await readFile(path, 'utf8')
@@ -235,7 +246,7 @@ async function readConfig(path: string): Promise<ConfigResult> {
     }
     return { ok: false, path, issues: [{ path: '', message: cannotRead(err) }], unreadable: true }
   }
-  return parseConfig(text, path)
+  return parseConfig(text, path, read)
 }
 
 /** Why a config that is there could not be read, in words that say what to do. */
