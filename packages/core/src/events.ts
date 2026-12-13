@@ -445,6 +445,22 @@ export const EventType = z.enum([
    */
   'environment_built',
   /**
+   * A blueprint proposed for a project's environment (design §14.2): its
+   * project (`project`), the proposal's id (`id`), who proposed it (`by`: an
+   * agent's task, the orchestrator, or the repository's own `tade.env.yaml`),
+   * and why, in their words (`why`). Never the blueprint itself: that is the
+   * proposal's file in the server's home (`blueprint-store.ts`).
+   */
+  'blueprint_proposed',
+  /**
+   * A person applied a proposed blueprint (an Apply card): its project, the
+   * proposal (`id`), who (`by`) and where (`surface`). From here its
+   * environment is built.
+   */
+  'blueprint_applied',
+  /** A person set a proposed blueprint aside without applying it: its project, `id`, `by`. */
+  'blueprint_dismissed',
+  /**
    * How much of a plan's windows was used as a turn ended, as the service told
    * the harness: each window's length, share used and reset, and when it said.
    *
@@ -1015,6 +1031,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   box_paused: 'trace',
   box_resumed: 'trace',
   environment_built: 'notable',
+  blueprint_proposed: 'notable',
+  blueprint_applied: 'notable',
+  blueprint_dismissed: 'routine',
   // Routine, for the reason `usage` is: it is read back to answer how full a
   // plan ran, and a reading dropped under backpressure is one nobody has.
   plan_said: 'routine',

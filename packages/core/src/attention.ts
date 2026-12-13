@@ -298,6 +298,12 @@ export function describeEvent(event: TadeEvent): string {
       return event.detail.ok === true
         ? 'had its environment built, its tests passing'
         : `could not have its environment built: it stopped at ${String(event.detail.failed ?? 'a step')}`
+    case 'blueprint_proposed':
+      return `proposed an environment for ${String(event.detail.project ?? 'its project')}, to be applied by a person`
+    case 'blueprint_applied':
+      return `had an environment applied for ${String(event.detail.project ?? 'its project')}`
+    case 'blueprint_dismissed':
+      return `had a proposed environment for ${String(event.detail.project ?? 'its project')} set aside`
     case 'review_settled':
       return `had its review ${event.detail.state === 'merged' ? 'merged' : 'closed without merging'}`
     case 'proposal_decided':

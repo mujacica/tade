@@ -166,6 +166,18 @@ export function summariseWork(
             : `Its environment could not be built: it stopped at ${String(event.detail.failed ?? 'a step')}.`,
         )
         break
+      case 'blueprint_proposed':
+        summary.notable.push(
+          `It proposed an environment for ${String(event.detail.project ?? 'its project')}, which waits for a person to apply it.`,
+        )
+        break
+      case 'blueprint_applied':
+        summary.notable.push(
+          `An environment was applied for ${String(event.detail.project ?? 'its project')}.`,
+        )
+        break
+      case 'blueprint_dismissed':
+        break
       case 'scratch_saved':
       case 'scratch_kept':
         // A folder kept says where what was saved is, so the last one is all of it.
