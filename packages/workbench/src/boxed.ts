@@ -80,6 +80,10 @@ export interface BoxedStart {
   /** What it is told and lent, composed once its box says where it works. */
   told?: (workdir: string | null) => Promise<BoxedTold>
   repo?: BoxedRepo
+  /** What its agent may spend in its whole life, in dollars: the proxy refuses its calls past it. */
+  budgetUsd?: number
+  /** The minutes its agent may work before the proxy refuses its calls (`GIVE_UP`). */
+  capMinutes?: number
 }
 
 /** A boxed agent as its node last told it: what a host agent's supervisor would say of one. */

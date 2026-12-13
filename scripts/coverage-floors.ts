@@ -117,6 +117,17 @@ export const FLOOR: Record<string, number> = {
   'packages/journal-index/sqlite': 96,
   'packages/journal': 95,
   'packages/server': 91,
+  // The knowledge layer (server phase 3): its mirrors, graph, pages, search,
+  // `knowledge.git` and the two-way sync, each driven against real git and a
+  // real SQLite. Measured 92 lines / 82 branches; the floor sits a little under.
+  'packages/knowledge': 88,
+  // Answers on it (server phase 3, design §5.4): the gathering, the citations,
+  // the cascade with Jev's grounding check, proposed notes and the eval sets,
+  // against two real indexed repositories, a scripted judge and a fake model.
+  // Measured 95.5 lines; what is left is the Messages drafter's refusals that
+  // carry no body. The server-held extension over it measured 98.6.
+  'packages/answers': 92,
+  'packages/extensions/knowledge': 95,
   // The node agent (server phase 1): 84.3 when it came in, with gVisor or
   // without, its boxes on the provider that contains nothing. What is not
   // reached is a master that answers a push with something unreadable.
@@ -146,6 +157,12 @@ export const FLOOR: Record<string, number> = {
   // real door; the gap is the fake's refusals no case needs, and a token
   // endpoint that answers without JSON.
   'packages/integrations/linear': 94,
+  // Notion as a DocumentSource (§5.5) at 96.1 lines when it came in, against
+  // the fake Notion; the gap is the fake's answers no case needs. Its
+  // extension — the documents watch and the three tools over knowledge.db —
+  // at 95.9, the gap a look the signal stopped part-way.
+  'packages/integrations/notion': 94,
+  'packages/extensions/notion': 93,
   // tade/1 (design §8.4), at 90.3 when it came in: its own conformance suite
   // run against the scripted server and the client both. The gap is the
   // client's reconnecting under a socket that errors rather than closes.

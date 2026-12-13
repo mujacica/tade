@@ -81,6 +81,9 @@ export const NOT_YET = 'Not served yet: an orchestrator for anybody but the owne
 /** Where the server listens for devices unless said: loopback, behind the tunnel (§10.6). */
 export const LINK_PORT = 7480
 
+/** How long a secret a source delivered is shown on the Setup page: Notion's Resend gives another. */
+export const OFFERED_FOR_MS = 60 * 60_000
+
 export interface LinkOptions {
   /** 7480 unless said; nought for any free port, which a test asks for. */
   port?: number
@@ -227,6 +230,13 @@ export class Server {
    * and waking them. None held is every source the `404` of a path nobody built.
    */
   private hooks: WebHooks | null = null
+  /**
+   * The secret a source delivered before the door held one (Notion's
+   * verification token), for the owner's Setup page: in memory, for
+   * `OFFERED_FOR_MS`, and only ever shown — a person pasting it makes it the
+   * secret, never its arriving.
+   */
+  private readonly offeredSecrets = new Map<HookSource, { token: string; at: number }>()
   /**
    * A task's pull request, as the user's own Tade reads it off the forge
    * (`holdReviews`); none held is none found, and nothing is linked.
@@ -584,6 +594,11 @@ export class Server {
         secret: (source) => this.hooks?.secret(source) ?? null,
         match: (address) => this.hooks?.match(address) ?? Promise.resolve([]),
         wake: (schedules, item) => this.hooks?.wake(schedules, item),
+        // Notion's verification token, delivered before any secret is held:
+        // kept in memory for the owner's Setup page, never written anywhere.
+        offered: (source, token) => {
+          this.offeredSecrets.set(source, { token, at: clock() })
+        },
       },
       now: clock,
       tell: (told) =>
@@ -710,6 +725,10 @@ export class Server {
         ...(opts.setup?.fetch ? { fetch: opts.setup.fetch } : {}),
         mode: () => this.identity.mode,
         append: (input) => this.append(input),
+        offered: (source) => {
+          const kept = this.offeredSecrets.get(source)
+          return kept && clock() - kept.at < OFFERED_FOR_MS ? kept.token : null
+        },
       },
       // The server's own settings, where its user's Tade runs: the window's rows and one write.
       settings: (user) => this.settingsHeld.get(user) ?? null,

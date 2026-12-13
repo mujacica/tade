@@ -107,7 +107,15 @@ export interface DeskOptions {
    */
   setup?: Pick<
     SetupOptions,
-    'nodeHome' | 'forge' | 'fetch' | 'mode' | 'append' | 'signIns' | 'serves' | 'orchestrator'
+    | 'nodeHome'
+    | 'forge'
+    | 'fetch'
+    | 'mode'
+    | 'append'
+    | 'signIns'
+    | 'serves'
+    | 'orchestrator'
+    | 'offered'
   >
   /** The proposals waiting on the owner, and their answer from here (`Surfaces.waiting`, `answer`). */
   /**

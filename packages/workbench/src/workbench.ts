@@ -17,6 +17,7 @@ import {
   expandHome,
   extensionsRoot,
   finishedFrom,
+  GIVE_UP,
   HARNESS_CHOICES,
   type InLane,
   type InLanePicks,
@@ -42,6 +43,7 @@ import {
   pushFor,
   REFUSAL_ENDS,
   type RouteRole,
+  readOnly,
   recordsDir,
   refusalOf,
   refusedFrom,
@@ -57,11 +59,13 @@ import {
   sinceLastLook,
   spendFrom,
   startingModel,
+  TASK_KINDS,
   type TadeEvent,
   type TaskId,
   type TaskKind,
   THINKING_LEVELS,
   type ThinkingLevel,
+  taskBudgetUsd,
   type Unsubscribe,
   workspaceFor,
 } from '@tade/core'
@@ -343,7 +347,7 @@ export interface CreateTaskRequest {
    * task's documents folder: what an agent sent to plan, audit or research writes.
    */
   produces?: string
-  /** What kind of work it is (`TASK_KINDS`): an `operate` task never gets an agent. */
+  /** What kind of work it is (`TASK_KINDS`): an `operate` or `answer` task never gets an agent. */
   kind?: TaskKind
   /** When it starts: after other tasks, not before a time. Made now, started by the queue. */
   start?: StartCondition
@@ -1892,11 +1896,17 @@ export class Workbench {
     over: PastLimit | null,
   ): Promise<LaneRecord & { over?: PastLimit }> {
     await guardBudget(this, req.task, Date.now())
-    // An operate task is done by the verbs, on the master, never by an agent
-    // (design §5.1): one asked to start is refused, whoever asks.
-    if ((await this.taskRoute(req.task)).operate)
+    // Operate and answer tasks are done on the master — by the verbs, or from
+    // the knowledge layer — never by an agent (design §5.1): one asked to
+    // start is refused, whoever asks.
+    const { kind } = await this.taskRoute(req.task)
+    if (kind === 'operate')
       throw new Error(
         `${req.task} is operate work — status, steering, approving, scheduling, settings — which Tade does itself and no agent starts for; make a change task for code`,
+      )
+    if (kind === 'answer')
+      throw new Error(
+        `${req.task} is a question answered from what Tade knows (knowledge_ask), which no agent starts for; make a research task to have an agent read for it`,
       )
     if (this.boxed) return this.launchBoxed(this.boxed, req, over)
     const lane = `${req.task}/agent` as LaneId
@@ -2024,7 +2034,7 @@ export class Workbench {
       return over ? { ...record, over } : record
     }
     const project = req.task.split('/')[0] ?? ''
-    const { role } = await this.taskRoute(req.task)
+    const { role, kind, budget } = await this.taskRoute(req.task)
     const route = resolveRoute(this.config, { ...(project ? { project } : {}), role })
     const model = req.model ?? (await this.modelFor(req.task, harness, this.adapterFor(harness)))
     // Its harness's own provider under the route, never another harness's.
@@ -2046,6 +2056,10 @@ export class Workbench {
             this.toldInBox(req, harness, workdir, await this.readyBox(req.task, setup))
         : told,
       ...(repo ? { repo } : {}),
+      // What its box's proxy lets it spend: its own, or its kind's (design §12.4).
+      budgetUsd: taskBudgetUsd({ kind, budget }),
+      // And how long it may work, by its kind (design §12.6).
+      capMinutes: GIVE_UP.minutes[kind ?? 'change'],
     })
     const at = Date.now()
     this.inBoxes.set(req.task, boxedHandle(req.task, where.lane, harness, at))
@@ -2368,6 +2382,7 @@ export class Workbench {
     )
     return composeAgentPrompt({
       task,
+      ...(said.reads ? { reads: said.reads } : {}),
       project,
       worktree: inBox?.worktree ?? cwd,
       root: inBox ? null : configured ? expandHome(configured.root) : null,
@@ -2574,25 +2589,35 @@ export class Workbench {
   /**
    * What a task's file says about where its agent runs: a harness of its own,
    * and its role (design §12.2) — `plan` for one whose work is a document
-   * (`produces`), `act` for one that changes code. Unreadable is `act`, which
-   * is every task before roles.
+   * (`produces`) or reads (`research`, `investigate`), `act` for one that
+   * changes code — and its kind. Unreadable is `act`, which is every task
+   * before roles.
    */
-  private async taskRoute(
-    task: string,
-  ): Promise<{ harness: string | null; role: RouteRole; operate: boolean }> {
+  private async taskRoute(task: string): Promise<{
+    harness: string | null
+    role: RouteRole
+    kind: TaskKind | undefined
+    budget: number | undefined
+  }> {
     try {
       const file = parseYaml(await readFile(taskFilePath(this.home, task), 'utf8')) as {
         harness?: unknown
         produces?: unknown
         kind?: unknown
+        budget?: unknown
       } | null
       return {
+        budget:
+          typeof file?.budget === 'number' && Number.isFinite(file.budget) && file.budget > 0
+            ? file.budget
+            : undefined,
         harness: typeof file?.harness === 'string' ? file.harness : null,
-        role: typeof file?.produces === 'string' ? 'plan' : 'act',
-        operate: file?.kind === 'operate',
+        // Research reads and writes a document, as a plan does.
+        role: typeof file?.produces === 'string' || readOnly(kindOf(file?.kind)) ? 'plan' : 'act',
+        kind: kindOf(file?.kind),
       }
     } catch {
-      return { harness: null, role: 'act', operate: false }
+      return { harness: null, role: 'act', kind: undefined, budget: undefined }
     }
   }
 
@@ -3581,4 +3606,9 @@ export function planParts(
     { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, tokens: onPlan, usd: 0, plan: true },
     { ...missing, tokens: missing.tokens - onPlan, plan: false },
   ]
+}
+
+/** A task file's kind, where it names one Tade knows. */
+function kindOf(value: unknown): TaskKind | undefined {
+  return (TASK_KINDS as readonly unknown[]).includes(value) ? (value as TaskKind) : undefined
 }

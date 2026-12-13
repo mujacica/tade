@@ -113,8 +113,30 @@ async function desk(given: Partial<SetupOptions> = {}) {
     })
     return { status: answer.status, json: (await answer.json()) as Record<string, unknown> }
   }
-  return { home, lines, post }
+  const get = async (path: string) => {
+    const answer = await fetch(`${url}${path}`)
+    return { status: answer.status, json: (await answer.json()) as Record<string, unknown> }
+  }
+  return { home, lines, post, get }
 }
+
+describe('the webhooks step, a token Notion delivered', () => {
+  it('is shown in Notion’s guide to the signed-in owner, as the server kept it', async () => {
+    const token = `secret_${'Vf2'.repeat(15)}`
+    const { get } = await desk({ offered: (source) => (source === 'notion' ? token : null) })
+    const answered = await get('/v1/setup')
+    expect(answered.status).toBe(200)
+    const notion = (answered.json.hooks as { source: string; how: string[] }[]).find(
+      (one) => one.source === 'notion',
+    )
+    expect(notion?.how.join(' ')).toContain(token)
+  })
+
+  it('is asked of nobody signed out', async () => {
+    const { get } = await desk({ signedIn: () => null, offered: () => 'secret_x' })
+    expect((await get('/v1/setup')).status).toBe(401)
+  })
+})
 
 describe('step 3, a tunnel made on the desk', () => {
   it('needs the owner’s passkey and a listener to deliver to', async () => {
@@ -195,7 +217,7 @@ describe('step 3, a tunnel made on the desk', () => {
       models: [],
       sentry: { dsn: false, token: false },
       jev: false,
-      hooks: { github: false, slack: false, linear: false, sentry: false },
+      hooks: { github: false, slack: false, linear: false, sentry: false, notion: false },
       tunnel: 'tade.example.com',
     }
     const address = (origin: string) =>

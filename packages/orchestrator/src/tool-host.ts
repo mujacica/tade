@@ -14,6 +14,8 @@ import {
   type Plan,
   pastLimitSays,
   planReport,
+  TASK_KINDS,
+  type TaskKind,
   type When,
 } from '@tade/core'
 import { commandIn, type WorkerImage } from '@tade/harnesses-core'
@@ -254,7 +256,9 @@ export class ToolHost {
           ...(Array.isArray(p.links) ? { links: linksOf(p.links) } : {}),
           ...(p.done ? { done: doneRuleOf(p.done) } : {}),
           ...(p.produces ? { produces: String(p.produces) } : {}),
-          ...(p.kind === 'operate' || p.kind === 'change' ? { kind: p.kind } : {}),
+          ...((TASK_KINDS as readonly unknown[]).includes(p.kind)
+            ? { kind: p.kind as TaskKind }
+            : {}),
           by: 'orchestrator',
         }),
       'task/done': async (p) => {

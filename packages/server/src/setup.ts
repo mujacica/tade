@@ -15,6 +15,7 @@ import {
 } from '@tade/core'
 import type { EventInput } from '@tade/core/event-input'
 import { LINEAR_AGENT } from '@tade/core/linear-agent'
+import { NOTION_CONNECTION } from '@tade/core/notion-connection'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import type { Forge } from '@tade/forges-core'
 import { linearAgentInstallUrl, linearAgentMakeUrl } from '@tade/integrations-linear'
@@ -161,6 +162,13 @@ export interface SetupFacts {
    * makes the link that installs it.
    */
   linear?: Readonly<LinearHeld>
+  /** Whether the server holds the Notion internal connection's token, written or its variable (`NOTION_CONNECTION`). */
+  notion?: boolean
+  /**
+   * What a source delivered to the door before it held a secret (Notion's
+   * verification token), to be shown in its guide; none where nothing came.
+   */
+  offered?: Readonly<Partial<Record<HookSource, string>>>
   /** The name a named Cloudflare tunnel was made for on the desk; none where none was. */
   tunnel?: string | null
   /**
@@ -203,6 +211,7 @@ export function hookGuides(
   hooks: Readonly<Record<HookSource, boolean>>,
   slack: Readonly<{ bot: boolean; app: boolean }> = { bot: false, app: false },
   linear: Readonly<LinearHeld> = NO_LINEAR,
+  notion: { token: boolean; offered: string | null } = { token: false, offered: null },
 ): HookGuide[] {
   const named = !isLoopback(origin)
   const at = (source: HookSource) => (named ? `${origin}/hooks/${source}` : null)
@@ -282,6 +291,26 @@ export function hookGuides(
         },
         { write: 'linear.token', title: 'Linear app’s token (instead)', set: linear.token },
       ],
+    },
+    {
+      source: 'notion',
+      title: 'Notion',
+      url: at('notion'),
+      set: hooks.notion,
+      how: [
+        'In Notion: Settings › Connections › Develop or manage integrations › New integration, Internal, for your workspace; its capabilities Read content and Insert content (Insert only so a page can be saved when you ask).',
+        `Copy its Internal Integration Secret into the field below (or set $${NOTION_CONNECTION.env[0]}), then share the pages and databases you want known with it: ⋯ › Connections. They are read in the next half hour, and every half hour after.`,
+        named
+          ? `So an edit is read at once: on the integration's Webhooks tab, create a subscription to ${where('notion')} with the page and data source events. Notion sends this server a verification token${notion.offered === null ? ', which appears here' : ''}.`
+          : 'So an edit is read at once, once the server has a name: a webhook subscription on the integration’s Webhooks tab. Until then the half-hourly reconcile finds every edit.',
+        ...(notion.offered !== null && !hooks.notion
+          ? [
+              `Notion sent this server the verification token ${notion.offered}: paste it into Notion's Verify box and into the field below (or set $${HOOK_SECRETS.notion.env}).`,
+            ]
+          : []),
+      ],
+      write: 'hooks.notion',
+      tokens: [{ write: 'notion.token', title: 'Notion connection’s token', set: notion.token }],
     },
   ]
 }
@@ -468,6 +497,20 @@ const WRITES = {
     shape: /^xapp-[A-Za-z0-9-]{10,256}$/,
     secret: true,
   },
+  'hooks.notion': {
+    step: 'hooks',
+    config: `extensions.notion.${HOOK_SECRETS.notion.key}`,
+    shape: /^secret_[A-Za-z0-9]{20,200}$/,
+    secret: true,
+  },
+  // What the knowledge layer reads Notion with (`NOTION_CONNECTION`), kept
+  // beside the token its webhook deliveries are checked with.
+  'notion.token': {
+    step: 'hooks',
+    config: `extensions.${NOTION_CONNECTION.extension}.${NOTION_CONNECTION.key}`,
+    shape: /^(ntn_|secret_)[A-Za-z0-9]{20,200}$/,
+    secret: true,
+  },
   // What the server's Linear agent answers with (`integration-keys.ts`), kept
   // beside the signing secret its deliveries are checked with.
   'linear.client_id': {
@@ -530,6 +573,12 @@ export interface SetupOptions {
    * nothing here would; asked of this process's own unit unless given.
    */
   restartSelf?: () => Promise<(() => Promise<void>) | null>
+  /**
+   * A secret a source delivered to the door before it held one (Notion's
+   * verification token, `HookDoor`'s `offered`), shown in that source's guide
+   * to the signed-in owner alone; null where none came, or it is stale.
+   */
+  offered?: (source: HookSource) => string | null
 }
 
 /** How this process is started again: the unit it runs in, as the user it runs as. */
@@ -644,6 +693,19 @@ export class Setup {
         clientSecret: linear(LINEAR_AGENT.clientSecret) !== null,
         token: linear(LINEAR_AGENT.token) !== null,
       },
+      notion:
+        findSecret({
+          settings: extensions[NOTION_CONNECTION.extension],
+          key: NOTION_CONNECTION.key,
+          env: process.env,
+          variables: [...NOTION_CONNECTION.env],
+        }) !== null,
+      offered: Object.fromEntries(
+        HOOK_SOURCES.flatMap((source) => {
+          const token = this.opts.offered?.(source) ?? null
+          return token === null ? [] : [[source, token]]
+        }),
+      ),
       tunnel: readTunnel(this.opts.home)?.name ?? null,
       orchestrator: this.opts.orchestrator?.() ?? null,
     }
@@ -678,7 +740,10 @@ export class Setup {
           harness,
           title: SIGN_INS[harness].title,
         })),
-        hooks: hookGuides(facts.origin, facts.hooks, facts.slack, facts.linear),
+        hooks: hookGuides(facts.origin, facts.hooks, facts.slack, facts.linear, {
+          token: facts.notion ?? false,
+          offered: facts.offered?.notion ?? null,
+        }),
       })
       return true
     }

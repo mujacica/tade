@@ -57,6 +57,25 @@ describe('the server’s doorbells', () => {
     expect((await deliver(url, seerDone, 'seer')).status).toBe(404)
   })
 
+  it('takes Notion’s verification token before its secret is held, and nothing else there', async () => {
+    const { server, url } = await open()
+    server.holdHooks({
+      secret: () => null,
+      match: async () => [],
+      wake: () => {},
+    })
+    const offer = (body: unknown) =>
+      fetch(`${url}/hooks/notion`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    expect((await offer({ verification_token: `secret_${'Tk4'.repeat(15)}` })).status).toBe(200)
+    expect((await offer({ type: 'page.created' })).status).toBe(404)
+    // Sentry hands no secret over this way: still a path nobody built.
+    expect((await deliver(url, seerDone, 'seer')).status).toBe(404)
+  })
+
   it('wakes the watches the holding Tade names, handing on the issue Seer finished with', async () => {
     const { server, url } = await open()
     const asked: HookAddress[] = []

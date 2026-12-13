@@ -531,9 +531,27 @@ export function trailerTell(task: string): string {
 const IN_TADE =
   'You are running inside Tade, a control room for coding agents on this machine. A person watches this terminal from Tade’s window, talks to you here, and may also reach you through Tade’s orchestrator: a message that arrives while you work is theirs.'
 
+/**
+ * What an agent whose work is reading is told (design §5.1): it changes
+ * nothing, and what it found goes in its document with where each thing was
+ * read, at a commit.
+ */
+export const READS_TELLS: Readonly<Record<'research' | 'investigate', string>> = {
+  research:
+    'This is research: read across the code, its history, documents and notes, and run things only to read what they do. Change no file of the project, commit nothing and push nothing. Cite where you read each thing — `owner/repo@<commit>:path#line` for code, the document and when it was edited for anything else — so somebody can check it, and say plainly what you could not find out.',
+  investigate:
+    'This is an investigation of an error: start from what Sentry says about it — its issue, events and trace, and Seer’s root cause where there is one — then read the code at the commit it happened on. Change no file of the project, commit nothing and push nothing. End with the cause, cited at a commit (`owner/repo@<commit>:path#line`), and the change you propose, which somebody decides whether to make.',
+}
+
 export interface AgentPromptInput {
   /** `project/name`. */
   task: string
+  /**
+   * What kind of work it is, where it reads rather than changes (design §5.1):
+   * `research` or `investigate`. It then commits nothing and pushes nothing,
+   * whatever the project says, and is told so.
+   */
+  reads?: 'research' | 'investigate'
   project: string
   /** Where it works: the project's checkout, or a worktree of its own. */
   worktree: string
@@ -616,7 +634,9 @@ export interface AgentPromptInput {
  * Appended to the harness's own system prompt, never replacing it, and pure:
  * the same task always composes the same words.
  */
-export function composeAgentPrompt(input: AgentPromptInput): string {
+export function composeAgentPrompt(given: AgentPromptInput): string {
+  // Reading work changes nothing, so it has no commit to make and nothing to push.
+  const input: AgentPromptInput = given.reads ? { ...given, commit: 'never', push: 'never' } : given
   // A chat is an agent with no task, so the whole of what follows — its
   // branch, where it works, when it commits, its trailer, its checks, saying
   // it is done — is about something it does not have. One function either
@@ -670,6 +690,7 @@ export function composeAgentPrompt(input: AgentPromptInput): string {
       input.checks?.hold ?? false,
       input.checks?.batch,
     ) ?? (input.testCommand ? `This project checks its work with \`${input.testCommand}\`.` : null),
+    input.reads ? READS_TELLS[input.reads] : null,
     input.context
       ? `Whoever started this task left what you need to know in ${input.context}, with links to where the work came from. Read it before anything else.`
       : null,
