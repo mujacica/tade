@@ -134,6 +134,19 @@ describe('the box runner', () => {
     expect((await shell.run('test -e ran', { ms: 5_000 })).code).toBe(1)
   })
 
+  it('waits for a need with room beside it, and skips what it failed', async () => {
+    const { shell } = await shellInBox()
+    const { runs } = await runIn(shell, [
+      check('types', 'sleep 0.3; exit 2'),
+      check('tests', 'touch ran', { needs: ['types'] }),
+    ])
+    expect(runs.map((run) => [run.check, run.state])).toEqual([
+      ['types', 'failed'],
+      ['tests', 'skipped'],
+    ])
+    expect((await shell.run('test -e ran', { ms: 5_000 })).code).toBe(1)
+  })
+
   it('stops a check in its box when the run is stopped, with what it left running, and starts nothing after', async () => {
     const { shell } = await shellInBox()
     const stopping = new AbortController()

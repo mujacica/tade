@@ -186,6 +186,9 @@ export function makeLocalRunner(options: LocalRunnerOptions = {}): Runner {
           // A check that needs the machine to itself goes alone, and never
           // beside something already going.
           if (next.alone && batch.length > 0) break
+          // Nor beside what it needs: that has not finished, so whether it
+          // passed — the only reason to run this one — is not known yet.
+          if (batch.some((going) => next.needs?.includes(going.id))) break
           queue.shift()
           const failedNeed = (next.needs ?? []).find(
             (need) => done.has(need) && done.get(need)?.state !== 'passed',

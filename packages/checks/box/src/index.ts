@@ -134,6 +134,9 @@ export function makeBoxRunner(options: RunnerOptions = {}): Runner {
             // A check that needs the machine to itself goes alone here too:
             // the box is somebody's machine for as long as it runs.
             if (next.alone && batch.length > 0) break
+            // Nor beside what it needs: that has not finished, so whether it
+            // passed — the only reason to run this one — is not known yet.
+            if (batch.some((going) => next.needs?.includes(going.id))) break
             queue.shift()
             const failedNeed = (next.needs ?? []).find(
               (need) => done.has(need) && done.get(need)?.state !== 'passed',

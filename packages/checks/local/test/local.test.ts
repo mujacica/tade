@@ -210,6 +210,19 @@ describe('the local runner', () => {
     expect(tests?.summary).toContain('types')
   })
 
+  it('waits for a need with room beside it, and skips what it failed', async () => {
+    const root = tmp('tade-local-')
+    const runs = await runIn(root, [
+      check('types', 'sleep 0.3; exit 1'),
+      check('tests', 'touch ran', { needs: ['types'] }),
+    ])
+    expect(runs.map((run) => [run.check, run.state])).toEqual([
+      ['types', 'failed'],
+      ['tests', 'skipped'],
+    ])
+    expect(() => readFileSync(join(root, 'ran'))).toThrow()
+  })
+
   // ef747a0: the hook failed on tsc in 2.5 s, and the related run behind it
   // then held the checkout for its whole 40 minutes over a tree with its answer.
   it('does not start a related run behind a commit hook that failed', async () => {
