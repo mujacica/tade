@@ -200,7 +200,9 @@ describe('a linked server in the project list', () => {
     // Wide enough that the server's projects are tabs of their own.
     terminal.resize(200, 40)
     await until(said('its project as a tab'), () => /next.*shop/.test(top()), 20_000)
-    const tab = top().lastIndexOf('shop')
+    // Its tab is the `shop` right after the server's chip: the working count
+    // further along names it too (`in shop on next`), and is not a tab.
+    const tab = top().indexOf('shop', top().indexOf('next'))
     terminal.press(`\x1b[<2;${tab + 2};1M`)
     terminal.press(`\x1b[<2;${tab + 2};1m`)
     await until(said('its tab’s menu'), () => rows().some((row) => row.includes('Hide here')))
