@@ -23,7 +23,7 @@ import {
 import type { Command } from 'commander'
 import { approve, typed } from '../approve.ts'
 import { parkAsYou } from '../change-queued.ts'
-import { Exit, type Io } from '../io.ts'
+import { configExit, Exit, type Io } from '../io.ts'
 import { withWorkbench } from '../with-workbench.ts'
 import { askTheServer } from './queue.ts'
 
@@ -148,7 +148,7 @@ export function registerTasks(program: Command, io: Io, setExit: (code: number) 
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
         io.err(configRefused(cfg))
-        setExit(Exit.invalidInput)
+        setExit(configExit(cfg))
         return
       }
       // Where the task lives is a question for status, which derives it from git.

@@ -24,7 +24,7 @@ import { readJournal } from '@tade/workbench/events'
 import { heldBy } from '@tade/workbench/lock'
 import type { Command } from 'commander'
 import { writeFromShell } from '../config-write.ts'
-import { Exit, type Io } from '../io.ts'
+import { configExit, Exit, type Io } from '../io.ts'
 
 // What Tade wrote for itself: tools, and lessons.
 //
@@ -92,7 +92,7 @@ export function registerExtensions(
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
         io.err(configRefused(cfg))
-        setExit(Exit.invalidInput)
+        setExit(configExit(cfg))
         return
       }
       const safe = program.opts().safe === true
@@ -184,7 +184,7 @@ export function registerExtensions(
     const cfg = await loadConfig(configPath)
     if (!cfg.ok) {
       io.err(configRefused(cfg))
-      setExit(Exit.invalidInput)
+      setExit(configExit(cfg))
       return
     }
     // One switch, and no ambiguity about which. `mcp-<server>` is the name of
@@ -251,7 +251,7 @@ export function registerExtensions(
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
         io.err(configRefused(cfg))
-        setExit(Exit.invalidInput)
+        setExit(configExit(cfg))
         return
       }
       let input: Record<string, unknown>

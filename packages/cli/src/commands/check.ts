@@ -5,7 +5,7 @@ import { collectStatus, writeTests } from '@tade/status'
 import { runProjectChecks } from '@tade/workbench/checks'
 import { laneLivenessFromFile } from '@tade/workbench/lane-liveness'
 import type { Command } from 'commander'
-import { Exit, type Io } from '../io.ts'
+import { configExit, Exit, type Io } from '../io.ts'
 
 // Verifying the work, rather than believing it.
 //
@@ -29,7 +29,7 @@ export function registerCheck(program: Command, io: Io, setExit: (code: number) 
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
         io.err(configRefused(cfg))
-        setExit(Exit.invalidInput)
+        setExit(configExit(cfg))
         return
       }
 

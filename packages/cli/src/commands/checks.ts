@@ -29,7 +29,7 @@ import {
 import { git } from '@tade/status'
 import { runProjectChecks } from '@tade/workbench/checks'
 import type { Command } from 'commander'
-import { Exit, type Io } from '../io.ts'
+import { configExit, Exit, type Io } from '../io.ts'
 
 // The checks, from a terminal: what this project checks, how it stands, and
 // running them — all of it with the window open or closed, because a question
@@ -201,7 +201,7 @@ async function locate(
   const loaded = await loadConfig(opts.config)
   if (!loaded.ok) {
     io.err(configRefused(loaded))
-    setExit(Exit.invalidInput)
+    setExit(configExit(loaded))
     return null
   }
   const projects = Object.entries(loaded.config.projects)

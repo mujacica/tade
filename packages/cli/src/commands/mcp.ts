@@ -14,7 +14,7 @@ import { brokerFor } from '@tade/orchestrator'
 import { recordAuthored } from '@tade/workbench'
 import type { Command } from 'commander'
 import { writeFromShell } from '../config-write.ts'
-import { Exit, type Io } from '../io.ts'
+import { configExit, Exit, type Io } from '../io.ts'
 
 // The MCP servers, from a terminal: what this machine is set up to reach,
 // what each of them would need, and turning one on.
@@ -40,7 +40,7 @@ export function registerMcp(program: Command, io: Io, setExit: (code: number) =>
     const cfg = await loadConfig(path)
     if (!cfg.ok) {
       io.err(configRefused(cfg))
-      setExit(Exit.invalidInput)
+      setExit(configExit(cfg))
       return null
     }
     return cfg.config

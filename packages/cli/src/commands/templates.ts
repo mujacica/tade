@@ -22,7 +22,7 @@ import {
 import { dryRunTemplate, type TemplateDeps } from '@tade/workbench'
 import { readJournal } from '@tade/workbench/events'
 import type { Command } from 'commander'
-import { Exit, type Io } from '../io.ts'
+import { configExit, Exit, type Io } from '../io.ts'
 
 // Personas and templates from the command line: reading them, checking one,
 // asking what one would do, and publishing it.
@@ -45,10 +45,15 @@ import { Exit, type Io } from '../io.ts'
 // task parked. The group's help says so, rather than offering a command that
 // could only ever answer "open the window first".
 
-const DEPS = async (configPath: string, io: Io): Promise<TemplateDeps | null> => {
+const DEPS = async (
+  configPath: string,
+  io: Io,
+  setExit: (code: number) => void,
+): Promise<TemplateDeps | null> => {
   const cfg = await loadConfig(configPath)
   if (!cfg.ok) {
     io.err(configRefused(cfg))
+    setExit(configExit(cfg))
     return null
   }
   const home = tadeHome()
@@ -223,11 +228,8 @@ export function registerTemplates(program: Command, io: Io, setExit: (code: numb
     .option('-i, --input <pair...>', 'name=value, once per input')
     .option('-c, --config <path>', 'config file path', defaultConfigPath())
     .action(async (said: string, opts: { input?: string[]; config: string }) => {
-      const deps = await DEPS(opts.config, io)
-      if (!deps) {
-        setExit(Exit.invalidInput)
-        return
-      }
+      const deps = await DEPS(opts.config, io, setExit)
+      if (!deps) return
       const inputs = inputsOf(opts.input)
       if (typeof inputs === 'string') {
         io.err(inputs)

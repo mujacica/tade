@@ -16,7 +16,7 @@ import { readJournal } from '@tade/workbench/events'
 import { laneLivenessFromFile } from '@tade/workbench/lane-liveness'
 import type { Command } from 'commander'
 import { formatStatus } from '../format.ts'
-import { Exit, type Io } from '../io.ts'
+import { configExit, Exit, type Io } from '../io.ts'
 
 export function registerStatus(program: Command, io: Io, setExit: (code: number) => void): void {
   program
@@ -41,7 +41,7 @@ export function registerStatus(program: Command, io: Io, setExit: (code: number)
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
         io.err(configRefused(cfg))
-        setExit(Exit.invalidInput)
+        setExit(configExit(cfg))
         return
       }
       // Read the lanes rather than take the workbench: status is a question,

@@ -36,7 +36,7 @@ import {
 import { keptHere, lastUpdates, lookAtTade, runningVersion } from '@tade/workbench/programs'
 import { openedAs, startsAs } from '@tade/workbench/upgrade'
 import type { Command } from 'commander'
-import { Exit, type Io } from '../io.ts'
+import { configExit, Exit, type Io } from '../io.ts'
 import {
   type BackupDeps,
   initBackup,
@@ -232,7 +232,7 @@ export function registerHost(program: Command, io: Io, setExit: (code: number) =
     const loaded = await loadConfig(path)
     if (!loaded.ok) {
       io.err(configRefused(loaded))
-      setExit(Exit.invalidInput)
+      setExit(configExit(loaded))
       return null
     }
     const asking = !json && process.stdin.isTTY === true && process.stderr.isTTY === true

@@ -22,7 +22,7 @@ import { HomeBusyError, Workbench } from '@tade/workbench'
 import { lookAtCertificate } from '@tade/workbench/certificate'
 import type { Command } from 'commander'
 import { agentsWork } from '../agents-work.ts'
-import { Exit, type Io } from '../io.ts'
+import { configExit, Exit, type Io } from '../io.ts'
 import { linkedServers } from '../linked-servers.ts'
 import { notifier, takeNotifySocket } from '../notify.ts'
 import { type Orchestrating, orchestrating } from '../orchestrating.ts'
@@ -95,7 +95,7 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
         io.err(configRefused(cfg))
-        setExit(Exit.invalidInput)
+        setExit(configExit(cfg))
         return
       }
       const home = tadeHome()

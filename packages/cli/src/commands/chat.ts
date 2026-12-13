@@ -21,7 +21,7 @@ import {
 } from '@tade/orchestrator'
 import { HomeBusyError, Workbench } from '@tade/workbench'
 import type { Command } from 'commander'
-import { Exit, type Io } from '../io.ts'
+import { configExit, Exit, type Io } from '../io.ts'
 
 // Talking to Tade. The orchestrator does the thinking; this is a text field
 // and a printer, deliberately thin, because voice will sit in the same place
@@ -36,7 +36,7 @@ export function registerChat(program: Command, io: Io, setExit: (code: number) =
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
         io.err(configRefused(cfg))
-        setExit(Exit.invalidInput)
+        setExit(configExit(cfg))
         return
       }
       const home = tadeHome()

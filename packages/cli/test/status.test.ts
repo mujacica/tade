@@ -132,14 +132,14 @@ describe('tade status', () => {
   })
 
   it.skipIf(process.getuid?.() === 0)(
-    'says a config it may not read is unreadable, not invalid',
+    'says a config it may not read is unreadable, not invalid, and exits 1 where invalid exits 2',
     () => {
       const env = setup()
       const path = join(env.TADE_HOME, 'config.yaml')
       chmodSync(path, 0o000)
       const r = tade(['status'], env)
       chmodSync(path, 0o600)
-      expect(r.code).toBe(2)
+      expect(r.code).toBe(1)
       expect(r.stderr).toContain(`${path}: cannot read it: permission denied (EACCES)`)
       expect(r.stderr).not.toContain('invalid config')
     },

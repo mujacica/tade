@@ -17,7 +17,7 @@ import { Speaker } from '@tade/voice-tts'
 import { readJournal } from '@tade/workbench/events'
 import { laneLivenessFromFile } from '@tade/workbench/lane-liveness'
 import type { Command } from 'commander'
-import { Exit, type Io } from '../io.ts'
+import { configExit, Exit, type Io } from '../io.ts'
 
 // One paragraph, before the kettle boils. Derived fresh like everything else:
 // a brief assembled from what an agent remembers saying would be confidently
@@ -34,7 +34,7 @@ export function registerBrief(program: Command, io: Io, setExit: (code: number) 
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
         io.err(configRefused(cfg))
-        setExit(Exit.invalidInput)
+        setExit(configExit(cfg))
         return
       }
 

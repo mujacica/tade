@@ -18,7 +18,7 @@ import type { AccountRequest } from '@tade/workbench/account-requests'
 import { harnessAccount, listAccounts } from '@tade/workbench/accounts'
 import { HARNESS_ADAPTERS } from '@tade/workbench/harnesses'
 import type { Command } from 'commander'
-import { Exit, type Io } from '../io.ts'
+import { configExit, Exit, type Io } from '../io.ts'
 
 // Who each harness's agents run as, from a terminal. A question, so it never
 // needs the window: it asks each harness itself, which is what the Accounts
@@ -170,7 +170,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
         io.err(configRefused(cfg))
-        setExit(Exit.invalidInput)
+        setExit(configExit(cfg))
         return
       }
       const home = tadeHome()
@@ -214,7 +214,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
         const cfg = await loadConfig(opts.config)
         if (!cfg.ok) {
           io.err(configRefused(cfg))
-          setExit(Exit.invalidInput)
+          setExit(configExit(cfg))
           return
         }
         try {

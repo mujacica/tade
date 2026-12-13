@@ -7,7 +7,7 @@ import {
   type UpdateLook,
 } from '@tade/workbench/programs'
 import type { Command } from 'commander'
-import { Exit, type Io } from '../io.ts'
+import { configExit, Exit, type Io } from '../io.ts'
 import { serverDeclared } from './setup-facts.ts'
 
 // What Tade runs, and whether it is current.
@@ -82,7 +82,7 @@ export function registerUpdate(program: Command, io: Io, setExit: (code: number)
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
         io.err(configRefused(cfg))
-        setExit(Exit.invalidInput)
+        setExit(configExit(cfg))
         return
       }
       const home = tadeHome()

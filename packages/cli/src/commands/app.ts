@@ -37,7 +37,7 @@ import { lookAtDomain } from '@tade/workbench/domain'
 import { lookAtUpdates } from '@tade/workbench/programs'
 import type { Command } from 'commander'
 import { agentsWork } from '../agents-work.ts'
-import { Exit, type Io } from '../io.ts'
+import { configExit, Exit, type Io } from '../io.ts'
 import { linkedServers } from '../linked-servers.ts'
 import { handOverOpening, unsayOpening } from '../opening.ts'
 import { orchestrating } from '../orchestrating.ts'
@@ -76,7 +76,7 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
       if (!cfg.ok) {
         unsayOpening()
         io.err(configRefused(cfg))
-        setExit(Exit.invalidInput)
+        setExit(configExit(cfg))
         return
       }
       if (!process.stdout.isTTY) {

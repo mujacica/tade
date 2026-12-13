@@ -12,7 +12,7 @@ import { loadExtensions } from '@tade/orchestrator'
 import { REPLAY_READS, replaysOnDisk, startReplay } from '@tade/workbench'
 import { readJournal } from '@tade/workbench/events'
 import type { Command } from 'commander'
-import { Exit, type Io } from '../io.ts'
+import { configExit, Exit, type Io } from '../io.ts'
 import { withWorkbench } from '../with-workbench.ts'
 
 // Your own eval, from the command line: replay the work that landed in a
@@ -172,7 +172,7 @@ export function registerEval(program: Command, io: Io, setExit: (code: number) =
         const cfg = await loadConfig(opts.config)
         if (!cfg.ok) {
           io.err(configRefused(cfg))
-          setExit(Exit.invalidInput)
+          setExit(configExit(cfg))
           return
         }
         const home = tadeHome()
@@ -233,7 +233,7 @@ export function registerEval(program: Command, io: Io, setExit: (code: number) =
         const cfg = await loadConfig(opts.config)
         if (!cfg.ok) {
           io.err(configRefused(cfg))
-          setExit(Exit.invalidInput)
+          setExit(configExit(cfg))
           return
         }
         try {

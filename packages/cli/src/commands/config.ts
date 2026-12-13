@@ -3,7 +3,7 @@ import { defaultConfigPath } from '@tade/core/home'
 import { describeSetting, settingsOf } from '@tade/core/settings'
 import type { Command } from 'commander'
 import { recordFromShell } from '../config-write.ts'
-import { Exit, type Io } from '../io.ts'
+import { configExit, Exit, type Io } from '../io.ts'
 
 // Reading and changing what Tade has been told.
 //
@@ -26,7 +26,7 @@ export function registerConfig(program: Command, io: Io, setExit: (code: number)
         io.err(result.unreadable ? configRefused(result) : `${result.path}: invalid config`)
         if (!result.unreadable)
           for (const issue of result.issues) io.err(`  ${issue.path || '(file)'}: ${issue.message}`)
-        setExit(Exit.invalidInput)
+        setExit(configExit(result))
         return
       }
       // A setting Tade no longer has is said rather than refused: the file is

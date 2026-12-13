@@ -14,7 +14,7 @@ import {
 import { makeRecorder, makeTranscriber } from '@tade/voice-stt'
 import { installersHere, programHere } from '@tade/workbench/installers'
 import type { Command } from 'commander'
-import { Exit, type Io } from '../io.ts'
+import { configExit, Exit, type Io } from '../io.ts'
 
 // Can Tade hear you, and if not, what would fix it.
 //
@@ -126,7 +126,7 @@ export function registerVoice(program: Command, io: Io, setExit: (code: number) 
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
         io.err(configRefused(cfg))
-        setExit(Exit.invalidInput)
+        setExit(configExit(cfg))
         return
       }
       const voiceConfig = cfg.config.surfaces.voice
