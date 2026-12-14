@@ -772,8 +772,15 @@ export const HISTORY_LIMIT = 500
  * agent that had committed was told it had nothing committed.
  *
  * Git runs in the project's repository, never in the box's clone, whose config
- * is its agent's to write. Null where the task shares a checkout, has no
- * branch here, or has nothing on it since its base.
+ * is its agent's to write. Null where the task has no branch here, or has
+ * nothing on it since its base.
+ *
+ * What its task file says about where it works does not decide it: a boxed
+ * agent works on a branch of its own whatever its project said when the task
+ * was made, and on ipax (14 Dec) every task file said `checkout`, so this read
+ * none of them and every boxed agent was still refused a review. In a shared
+ * checkout Tade makes no `tade/<name>` branch, and a task's name is never used
+ * twice, so a branch of that name with work on it is that task's.
  */
 export async function branchUnit(
   ctx: ExtensionContext,
@@ -781,7 +788,7 @@ export async function branchUnit(
   task: string,
 ): Promise<Unit | null> {
   const said = await taskFile(join(taskDir(ctx.home, task), 'task.yaml'))
-  if (!said || said.shared) return null
+  if (!said) return null
   const branch = `tade/${task.slice(task.indexOf('/') + 1)}`
   const at = await git(ctx, project.root, [
     'rev-parse',
