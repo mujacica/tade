@@ -475,7 +475,10 @@ class ReachAgent extends Agent {
  * **What comes back is held back at the node, not here**: once the buffer
  * is full — the browser reads slower than the box sends — the side is paused,
  * and resumed when the browser has read it, so a large download through a
- * preview is never in the server's memory whole.
+ * preview is never in the server's memory whole. **What goes in is held back
+ * the same way**: a write is done only once the side has sent it on, so an
+ * upload into a port that reads slower than the browser sends waits in the
+ * browser, not here.
  */
 export class ReachedSocket extends Duplex {
   private side: TerminalSide | null = null
@@ -506,8 +509,10 @@ export class ReachedSocket extends Duplex {
     _encoding: BufferEncoding,
     done: (error?: Error | null) => void,
   ): void {
-    this.side?.write(new Uint8Array(chunk))
-    done()
+    const side = this.side
+    side?.write(new Uint8Array(chunk))
+    if (side?.sent) side.sent(() => done())
+    else done()
   }
 
   override _final(done: (error?: Error | null) => void): void {
