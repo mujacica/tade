@@ -1,3 +1,6 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { NotionDocuments } from '@tade/integrations-notion'
 import { FAKE_NOTION, FakeNotion } from '@tade/integrations-notion/fake'
 import { describe, expect, it } from 'vitest'
@@ -5,14 +8,17 @@ import { openKnowledgeDb } from '../src/db.ts'
 import {
   copiesOf,
   copyOf,
+  copySaid,
   docSource,
   fetchedSaid,
   markChanged,
   marked,
+  oneLookAtATime,
   RECONCILE_EVERY_MS,
   reconciledAt,
   staleDocSources,
   syncDocuments,
+  withKnowledgeDb,
 } from '../src/documents.ts'
 import { parseSource } from '../src/pages.ts'
 import { search } from '../src/search.ts'
@@ -198,5 +204,54 @@ describe('documents', () => {
     expect(fetchedSaid(now - 3 * 60 * MIN, now)).toBe('fetched 3 h ago')
     expect(fetchedSaid(Date.parse('2026-12-02T08:00:00Z'), now)).toBe('fetched 2 Dec')
     expect(fetchedSaid(Date.parse('2025-11-02T08:00:00Z'), now)).toBe('fetched 2 Nov 2025')
+  })
+
+  it('says a copy was edited where it came from, beside when it was fetched', () => {
+    const now = Date.parse('2026-12-13T10:00:00Z')
+    expect(copySaid({ fetched: now - 12 * MIN, edited: null }, now)).toBe('fetched 12 min ago')
+    expect(
+      copySaid({ fetched: now - 12 * MIN, edited: Date.parse('2026-12-01T09:30:45Z') }, now),
+    ).toBe('fetched 12 min ago, edited 2026-12-01T09:30Z')
+  })
+
+  it('opens knowledge.db for one piece of work and closes it after, whichever way it ends', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'tade-knowledge-'))
+    let held: { prepare(sql: string): unknown } | undefined
+    expect(await withKnowledgeDb(home, (db) => copiesOf(db, 'notion').length)).toBe(0)
+    await expect(
+      withKnowledgeDb(home, (db) => {
+        held = db
+        throw new Error('the work failed')
+      }),
+    ).rejects.toThrow('the work failed')
+    expect(() => held?.prepare('SELECT 1')).toThrow()
+  })
+
+  it('runs one look at a time per home, and a failed look does not stop the next', async () => {
+    const oneAtATime = oneLookAtATime()
+    const order: string[] = []
+    let release = () => {}
+    const first = oneAtATime('/home/a', async () => {
+      order.push('first starts')
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+      order.push('first ends')
+      throw new Error('first failed')
+    })
+    const second = oneAtATime('/home/a', async () => {
+      order.push('second')
+      return 2
+    })
+    const elsewhere = await oneAtATime('/home/b', async () => {
+      order.push('elsewhere')
+      return 'b'
+    })
+    expect(elsewhere).toBe('b')
+    expect(order).toEqual(['first starts', 'elsewhere'])
+    release()
+    await expect(first).rejects.toThrow('first failed')
+    expect(await second).toBe(2)
+    expect(order).toEqual(['first starts', 'elsewhere', 'first ends', 'second'])
   })
 })

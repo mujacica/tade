@@ -18,14 +18,14 @@ import { DocumentSourceRefused } from '@tade/integrations-core'
 import {
   copiesOf,
   copyOf,
-  type Database,
+  copySaid,
   fetchedSaid,
-  knowledgeDbPath,
   markChanged,
-  openKnowledgeDb,
+  oneLookAtATime,
   reconciledAt,
   search,
   syncDocuments,
+  withKnowledgeDb,
 } from '@tade/knowledge'
 
 // Confluence in the knowledge layer (Tade Server design §5.5, phase 7): the
@@ -135,46 +135,8 @@ function source(ctx: ExtensionContext): ConfluenceDocuments {
   return kept.source
 }
 
-/**
- * One look at a time per home: the watch stands in every project, and two
- * looks at once would fetch the same pages twice and write one database from
- * two places.
- */
-const queues = new Map<string, Promise<unknown>>()
-function oneAtATime<T>(home: string, work: () => Promise<T>): Promise<T> {
-  const before = queues.get(home) ?? Promise.resolve()
-  const after = before.then(work, work)
-  // The next look waits for this one whichever way it ends; how it ended is
-  // this caller's to hear, through `after`, and the queue keeps it as a value.
-  queues.set(
-    home,
-    after.then(
-      () => null,
-      (ended: unknown) => ended,
-    ),
-  )
-  return after
-}
-
-/** `knowledge.db`, opened for one piece of work and closed after it. */
-async function withDb<T>(
-  ctx: ExtensionContext,
-  work: (db: Database) => Promise<T> | T,
-): Promise<T> {
-  const db = openKnowledgeDb(knowledgeDbPath(ctx.home))
-  try {
-    return await work(db)
-  } finally {
-    db.close()
-  }
-}
-
-/** A copy's times, as an answer says them. */
-function when(copy: { fetched: number; edited: number | null }, now: number): string {
-  const edited =
-    copy.edited === null ? '' : `, edited ${new Date(copy.edited).toISOString().slice(0, 16)}Z`
-  return `${fetchedSaid(copy.fetched, now)}${edited}`
-}
+/** One look at a time per home, Confluence's own queue (`oneLookAtATime`). */
+const oneAtATime = oneLookAtATime()
 
 export const confluenceExtension: TadeExtension = {
   name: 'confluence',
@@ -232,7 +194,7 @@ export const confluenceExtension: TadeExtension = {
       check: (ctx) =>
         oneAtATime(ctx.home, async () => {
           const confluence = source(ctx)
-          const report = await withDb(ctx, (db) =>
+          const report = await withKnowledgeDb(ctx.home, (db) =>
             syncDocuments(db, confluence, {
               now: ctx.now,
               most: MOST_PER_LOOK,
@@ -272,7 +234,7 @@ export const confluenceExtension: TadeExtension = {
       ),
       for: ['orchestrator', 'agent'],
       run: (input, ctx) =>
-        withDb(ctx, (db) => {
+        withKnowledgeDb(ctx.home, (db) => {
           const limit = Math.min(Math.max(Number(input.limit) || 10, 1), 50)
           const hits = search(db, String(input.query), { kinds: ['document'], limit: limit * 2 })
             .filter((hit) => hit.key.startsWith('doc:confluence:'))
@@ -288,7 +250,7 @@ export const confluenceExtension: TadeExtension = {
           }
           const lines = hits.map(
             (hit) =>
-              `- **${hit.title}** (${when(hit, now)}) ${hit.url ?? ''}\n  id \`${hit.key.slice('doc:confluence:'.length)}\` · ${hit.snippet.replace(/\s+/g, ' ')}`,
+              `- **${hit.title}** (${copySaid(hit, now)}) ${hit.url ?? ''}\n  id \`${hit.key.slice('doc:confluence:'.length)}\` · ${hit.snippet.replace(/\s+/g, ' ')}`,
           )
           return {
             text: `${MATERIAL}\n\n${lines.join('\n')}\n\n${whole}`,
@@ -316,7 +278,7 @@ export const confluenceExtension: TadeExtension = {
         if (input.fresh === true) {
           const confluence = source(ctx)
           await oneAtATime(ctx.home, () =>
-            withDb(ctx, async (db) => {
+            withKnowledgeDb(ctx.home, async (db) => {
               markChanged(db, confluence.name, [id], ctx.now())
               const report = await syncDocuments(db, confluence, { now: ctx.now, most: 1 })
               if (report.failed.length > 0)
@@ -326,7 +288,7 @@ export const confluenceExtension: TadeExtension = {
             }),
           )
         }
-        return withDb(ctx, (db) => {
+        return withKnowledgeDb(ctx.home, (db) => {
           const copy = copyOf(db, 'confluence', id)
           if (copy === null) {
             throw new Error(
@@ -336,7 +298,7 @@ export const confluenceExtension: TadeExtension = {
           const now = ctx.now()
           const partial = copy.partial ? `\n\n_Not all of it could be read: ${copy.partial}._` : ''
           return {
-            text: `${MATERIAL}\n\n# ${copy.title}\n\n${when(copy, now)} · ${copy.url ?? ''}\n\n${copy.body}${partial}`,
+            text: `${MATERIAL}\n\n# ${copy.title}\n\n${copySaid(copy, now)} · ${copy.url ?? ''}\n\n${copy.body}${partial}`,
             said: `${copy.title}, ${fetchedSaid(copy.fetched, now)}`,
             ...(copy.url ? { links: [{ title: copy.title, url: copy.url }] } : {}),
             data: { ...copy, body: undefined },
@@ -387,7 +349,9 @@ export const confluenceExtension: TadeExtension = {
           throw err
         }
         // Read back by the next look, so it is found like any other page.
-        await withDb(ctx, (db) => markChanged(db, confluence.name, [saved.id], ctx.now()))
+        await withKnowledgeDb(ctx.home, (db) =>
+          markChanged(db, confluence.name, [saved.id], ctx.now()),
+        )
         return {
           text: `Saved to Confluence as “${title}”: ${saved.url}`,
           links: [{ title, url: saved.url }],
@@ -403,7 +367,7 @@ export const confluenceExtension: TadeExtension = {
   brief: async (ctx) =>
     needs(ctx) !== null
       ? []
-      : withDb(ctx, (db) => {
+      : withKnowledgeDb(ctx.home, (db) => {
           const at = reconciledAt(db, 'confluence')
           const now = ctx.now()
           // Said only when the copies have fallen behind: two missed reconciles.

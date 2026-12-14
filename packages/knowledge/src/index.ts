@@ -7,6 +7,7 @@ export { type Database, knowledgeDbPath, openKnowledgeDb } from './db.ts'
 export {
   copiesOf,
   copyOf,
+  copySaid,
   type DocCopy,
   type DocsReport,
   docKey,
@@ -14,6 +15,7 @@ export {
   fetchedSaid,
   markChanged,
   marked,
+  oneLookAtATime,
   RECONCILE_EVERY_MS,
   reconcileDue,
   reconciledAt,
@@ -21,6 +23,7 @@ export {
   type SyncOptions,
   staleDocSources,
   syncDocuments,
+  withKnowledgeDb,
 } from './documents.ts'
 export {
   extract,
