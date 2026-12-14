@@ -110,4 +110,34 @@ describe('a race', () => {
       ),
     ).rejects.toThrow(/say why this one/)
   })
+
+  // On a server with users every user's Tade reads the one home: a race of the
+  // same name in the same project is somebody else's, and deciding one's own
+  // must never stop or finish their agents.
+  it('on a server with users, is only ever the asking user’s', async () => {
+    await race()
+    const bob = { user: 'u_bob', owner: false }
+    // Made by the owner's Tade, so filed as nobody's in particular: the owner's.
+    expect(await entrantsOf(home, 'app', 'dark', { user: 'u_ann', owner: true })).toHaveLength(3)
+    expect(await entrantsOf(home, 'app', 'dark', bob)).toEqual([])
+    const stopped: string[] = []
+    await expect(
+      pickRace(
+        {
+          home,
+          scope: bob,
+          log: client.log,
+          stopAgent: async (one) => {
+            stopped.push(one)
+          },
+          markDone: async (one) => {
+            stopped.push(one)
+          },
+        },
+        { project: 'app', race: 'dark', task: 'app/dark-1', by: 'you', why: 'mine' },
+      ),
+    ).rejects.toThrow(/there is no race called dark in app/)
+    expect(stopped).toEqual([])
+    expect(await client.events({ types: ['race_won'] })).toEqual([])
+  })
 })

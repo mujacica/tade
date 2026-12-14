@@ -367,6 +367,22 @@ describe('worktreesAgain', () => {
     await log.close()
   })
 
+  // Every user's Tade on a server opens the one home: each puts back its own.
+  it('makes again only the opening user’s own, on a server with users', async () => {
+    const { repo, task, clone, log, config } = await restored(true)
+    const bob = { user: 'u_bob', owner: false }
+    expect(
+      await worktreesAgain({ home: repo.home, config: config(clone), log, scope: bob }),
+    ).toEqual([])
+    expect(existsSync(task.worktree)).toBe(false)
+    // A task that names nobody is the owner's.
+    const owner = { user: 'u_ann', owner: true }
+    expect(
+      await worktreesAgain({ home: repo.home, config: config(clone), log, scope: owner }),
+    ).toEqual(['checkout/refunds'])
+    await log.close()
+  })
+
   it('makes it from the branch the task was named, where it was', async () => {
     const { repo, task, clone, log, config } = await restored(false)
     runGit(repo.root, 'worktree', 'prune')

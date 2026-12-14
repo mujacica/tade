@@ -14,6 +14,7 @@ import {
 } from '@tade/core'
 import type { EventStore } from './events.ts'
 import type { PlanMade } from './plans.ts'
+import { inScope, type ScheduleScope } from './schedules.ts'
 import { readTaskFile } from './tasks.ts'
 
 // Starting a race and deciding one — the two acts a race has (`race.ts` in
@@ -42,13 +43,23 @@ export async function startRace(
   return tade.planTasks(made.plan, by, busy)
 }
 
-/** The tasks whose own file names this race, in one project, by id. */
-export async function entrantsOf(home: string, project: string, race: string): Promise<string[]> {
+/**
+ * The tasks whose own file names this race, in one project, by id — on a
+ * server with users, only the asking user's (`Workbench.scope`): two people's
+ * races of one name in one project are two races, and deciding one never
+ * stops the other's agents.
+ */
+export async function entrantsOf(
+  home: string,
+  project: string,
+  race: string,
+  scope: ScheduleScope | null = null,
+): Promise<string[]> {
   const folders = await readdir(join(projectDir(home, project), 'tasks')).catch(() => [])
   const out: string[] = []
   for (const folder of folders.sort()) {
     const file = await readTaskFile(home, `${project}/${folder}`)
-    if (file?.race === race) out.push(file.id ?? `${project}/${folder}`)
+    if (file?.race === race && inScope(file, scope)) out.push(file.id ?? `${project}/${folder}`)
   }
   return out
 }
@@ -67,6 +78,8 @@ export interface RacePick {
 /** What deciding a race needs of the workbench, and nothing else. */
 export interface PickDeps {
   home: string
+  /** Whose Tade decides, on a server with users: only its own entrants (`Workbench.scope`). */
+  scope?: ScheduleScope | null
   log: Pick<EventStore, 'read' | 'append'>
   stopAgent(task: string): Promise<void>
   markDone(task: string, how: { by: Asker; summary: string }): Promise<void>
@@ -84,7 +97,7 @@ export async function pickRace(
 ): Promise<{ task: string; closed: string[] }> {
   const why = req.why.trim()
   if (!why) throw new Error('say why this one, in a sentence: it is what the journal keeps')
-  const entrants = await entrantsOf(deps.home, req.project, req.race)
+  const entrants = await entrantsOf(deps.home, req.project, req.race, deps.scope ?? null)
   if (entrants.length === 0)
     throw new Error(`there is no race called ${req.race} in ${req.project}`)
   if (!entrants.includes(req.task)) {

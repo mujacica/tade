@@ -171,6 +171,7 @@ function pick(
   return pickRace(
     {
       home: client.home,
+      scope: client.scope,
       log: client.log,
       stopAgent: (one) => client.stopAgent(one),
       markDone: (one, how) => client.markDone(one, how),

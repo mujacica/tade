@@ -22,6 +22,7 @@ import { git, parseStatusV2, resolveBase } from '@tade/status'
 import { parse as parseYaml, stringify } from 'yaml'
 import type { EventStore } from './events.ts'
 import { type Prepared, prepareWorktree } from './prepare.ts'
+import { inScope, type ScheduleScope } from './schedules.ts'
 
 // Task lifecycle: where the work happens, and the sentence you said when you
 // started. A task works either in the project's own checkout, beside other
@@ -629,11 +630,13 @@ export async function worktreeAgain(opts: WorktreeAgainOptions): Promise<Worktre
  * on what was kept (`BRANCHES_ARE_THE_WORK`), rather than on a warning per
  * task that it has no worktree any more. Its branch is the one it was named
  * (`task_named`), or `tade/<slug>`. What could not be made is a warning.
+ * On a server with users, only this user's Tade's own tasks (`scope`).
  */
 export async function worktreesAgain(tade: {
   home: string
   config: Config
   log: Pick<EventStore, 'read' | 'append'>
+  scope?: ScheduleScope | null
 }): Promise<string[]> {
   const named = new Map<string, string>()
   for (const line of await tade.log.read({ types: ['task_named'] })) {
@@ -655,6 +658,7 @@ export async function worktreesAgain(tade: {
       const file = await readTaskFile(tade.home, `${project}/${folder}`)
       // One the disk sweep took once it was done and merged is not to make again.
       if (!file || file.workspace === 'checkout' || file.swept) continue
+      if (!inScope(file, tade.scope ?? null)) continue
       const id = file.id ?? `${project}/${folder}`
       // A restored home is outside input: only a name Tade could have made a
       // worktree for, and only a branch of Tade's own, is made again.

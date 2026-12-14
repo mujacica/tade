@@ -226,6 +226,7 @@ export class Intake implements Subject {
     return {
       home: this.wire.opts.client.home,
       config: this.wire.opts.config,
+      scope: this.wire.opts.client.scope,
       // The journal through its own reader, as the open page does: a filter
       // answered by hand over the window's held fold is a second
       // implementation of `EventFilter` that silently ignores whatever it was
