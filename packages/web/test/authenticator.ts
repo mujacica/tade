@@ -9,13 +9,7 @@ import type { Algorithm } from '../src/webauthn.ts'
 
 /** A CBOR value, as this writes one. */
 export type Cbor =
-  | number
-  | Uint8Array
-  | string
-  | boolean
-  | null
-  | Cbor[]
-  | Map<number | string, Cbor>
+  number | Uint8Array | string | boolean | null | Cbor[] | Map<number | string, Cbor>
 
 /** Canonical CBOR, definite lengths, as CTAP2 writes it. */
 export function cbor(value: Cbor): Uint8Array {

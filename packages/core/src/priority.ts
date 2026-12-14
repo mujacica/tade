@@ -100,13 +100,7 @@ const IONICE_ARGS = ['-c', '2', '-n', '7'] as const
  * the orchestrator is not a lane.
  */
 export type Started =
-  | 'agent'
-  | 'checks'
-  | 'orchestrator'
-  | 'server'
-  | 'shell'
-  | 'terminal'
-  | 'tests'
+  'agent' | 'checks' | 'orchestrator' | 'server' | 'shell' | 'terminal' | 'tests'
 
 /**
  * What gives way, and nothing else.

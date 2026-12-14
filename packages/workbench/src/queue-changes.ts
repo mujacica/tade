@@ -212,8 +212,7 @@ function waitOn(
 
 /** What queued work waits on after a removal handed it on, or why it could not take it over. */
 export type HandedOn =
-  | { task: string; after: { task: string; why: string }[] }
-  | { task: string; problem: string }
+  { task: string; after: { task: string; why: string }[] } | { task: string; problem: string }
 
 /**
  * Remove a task, and hand what it waited on to every piece of queued work that

@@ -148,8 +148,7 @@ export interface RemoveTaskOptions {
 }
 
 export type RemoveResult =
-  | { removed: true; branchDeleted: boolean }
-  | { removed: false; reason: string }
+  { removed: true; branchDeleted: boolean } | { removed: false; reason: string }
 
 const SLUG = /^[a-z0-9][a-z0-9._-]*$/
 
@@ -575,8 +574,7 @@ export interface WorktreeAgainOptions {
 
 /** What making a task's worktree again came to, where there was one to make. */
 export type WorktreeAgain =
-  | { made: true; worktree: string; from: string; prepared: Prepared }
-  | { made: false; why: string }
+  { made: true; worktree: string; from: string; prepared: Prepared } | { made: false; why: string }
 
 /**
  * Make a task's worktree again from its pushed branch: what a restore leaves,

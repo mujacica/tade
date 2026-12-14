@@ -37,14 +37,7 @@ export interface WaitsPanel {
 
 /** Where a task it could wait on stands, in the word the row says it with. */
 export type WaitStanding =
-  | 'working'
-  | 'needs you'
-  | 'stopped'
-  | 'queued'
-  | 'parked'
-  | 'finished'
-  | 'failed'
-  | 'removed'
+  'working' | 'needs you' | 'stopped' | 'queued' | 'parked' | 'finished' | 'failed' | 'removed'
 
 /** One task the panel offers, as the window has it. */
 export interface WaitRow {

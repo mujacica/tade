@@ -25,9 +25,7 @@ export type PasteAsk = 'ctrl+v' | 'cmd+v' | 'nothing'
  * attached), a lane is sent `0x16`, or nothing is sent at all.
  */
 export type PasteGoes =
-  | { to: 'tade'; picture: boolean }
-  | { to: 'lane'; lane: string }
-  | { to: 'nowhere' }
+  { to: 'tade'; picture: boolean } | { to: 'lane'; lane: string } | { to: 'nowhere' }
 
 /**
  * Where a request for the clipboard goes, or undefined where it is an

@@ -223,8 +223,7 @@ export interface Noticing {
 
 /** What one device is sent, or why nothing is. */
 export type Noticed =
-  | { send: true; notice: Notice; keys: readonly string[] }
-  | { send: false; why: string }
+  { send: true; notice: Notice; keys: readonly string[] } | { send: false; why: string }
 
 /**
  * A notification, as the machine decides it.

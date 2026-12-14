@@ -104,8 +104,7 @@ export interface Asking {
 
 /** What the guard concluded: the session's device, or a refusal. */
 export type Verdict =
-  | { ok: true; device: string; origin: Origin }
-  | { ok: false; refusal: Refusal; why: string }
+  { ok: true; device: string; origin: Origin } | { ok: false; refusal: Refusal; why: string }
 
 /** What a guard needs to know beyond the request itself. */
 export interface Guarding {

@@ -118,8 +118,7 @@ export type NotWritten = NotClaimed | 'elsewhere'
  * was found, or where this process had already spent it.
  */
 export type WrittenClaim =
-  | { ok: true; code: PendingCode }
-  | { ok: false; why: NotWritten; burn: PendingCode | null }
+  { ok: true; code: PendingCode } | { ok: false; why: NotWritten; burn: PendingCode | null }
 
 /**
  * Claim one of the codes the terminal wrote, which burns it in memory before

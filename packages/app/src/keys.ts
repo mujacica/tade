@@ -212,9 +212,7 @@ const TAKEN: Record<string, string> = {
 export const TALK_SUGGESTIONS = ['ctrl+space', 'f5', 'ctrl+t'] as const
 
 export type TalkKeyCheck =
-  | { ok: true; warning: null }
-  | { ok: true; warning: string }
-  | { ok: false; reason: string }
+  { ok: true; warning: null } | { ok: true; warning: string } | { ok: false; reason: string }
 
 /**
  * Whether a key can be the one you talk with. A key that types a character is

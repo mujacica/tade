@@ -97,8 +97,7 @@ export interface Device {
 
 /** One line of what is told about devices, in order: how a backend keeps them. */
 export type DeviceLine =
-  | { kind: 'linked'; device: Device }
-  | { kind: 'revoked'; device: string; at: string }
+  { kind: 'linked'; device: Device } | { kind: 'revoked'; device: string; at: string }
 
 /** A stream being read, as a backend hands it back. */
 export interface Following {
