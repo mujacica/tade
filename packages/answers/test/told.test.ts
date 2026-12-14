@@ -259,4 +259,32 @@ describe('an eval set of questions per project', () => {
     expect(reportText('payments', theirs)).toMatch(/^payments on glm-5\.3-flash→default: 1 of 2/)
     expect(await acceptBaseline(file, 42, 6_000)).toMatchObject({ ok: false })
   })
+
+  it('numbers two runs asked within one millisecond apart, so routes are never one run', async () => {
+    const file = evalRunsFile(tmp())
+    const q = {
+      id: 'q',
+      ask: 'how?',
+      scope: ['acme/payments'],
+      expect: { cites: [], says: [], research: false },
+    }
+    const research: Answered = {
+      kind: 'research',
+      question: 'how?',
+      why: 'nothing known',
+      draft: null,
+      unindexed: [],
+      steps: [],
+      usd: 0,
+      whole: true,
+    }
+    const still = () => 1_000
+    const [a] = await runEvals([q], async () => research, { file, now: still })
+    const cheap = routeOf({ cheap: 'glm-5.3-flash' })
+    const [b] = await runEvals([q], async () => research, { file, now: still, route: cheap })
+    expect([a?.run, b?.run]).toEqual([1_000, 1_001])
+    const runs = await readEvalRuns(file)
+    expect(runs.map((results) => results.map((r) => r.route))).toEqual([['default'], [cheap]])
+    expect(evalReport(runs, { route: cheap })).toMatchObject({ run: 1_001, of: 1 })
+  })
 })

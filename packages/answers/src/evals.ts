@@ -160,13 +160,19 @@ export function score(q: EvalQuestion, answered: Answered, run: number): EvalRes
   }
 }
 
-/** Run every question of a set through `ask`, one at a time, and keep what each came to. */
+/**
+ * Run every question of a set through `ask`, one at a time, and keep what each came to.
+ * A run's number is the clock, but past every run already in the file: runs are
+ * grouped and pinned by number, and two routes asked within one millisecond —
+ * a fast machine and a scripted drafter do it — would otherwise be one run.
+ */
 export async function runEvals(
   questions: readonly EvalQuestion[],
   ask: (q: EvalQuestion) => Promise<Answered>,
   opts: { file: string; now: () => number; route?: string },
 ): Promise<EvalResult[]> {
-  const run = opts.now()
+  const kept = (await readEvalRuns(opts.file)).at(-1)?.[0]?.run
+  const run = Math.max(opts.now(), kept === undefined ? Number.NEGATIVE_INFINITY : kept + 1)
   const route = opts.route ?? DEFAULT_ROUTE
   const results: EvalResult[] = []
   for (const q of questions) {
