@@ -51,10 +51,13 @@ export function lessonMethods(tade: Workbench): Record<string, Handler> {
         context: proposal.context,
         start: { after: [], prompt: proposal.prompt, touches: [] },
         proposed: { title: proposal.title },
+        parked: true,
       })
-      // Through the one door that writes a park, straight after it is made:
-      // starting reads the task file again (`startQueued`), so a queue that
-      // saw it in between still finds it parked.
+      // Made parked, so no queue pass finds it ready before this line, and
+      // parked again through the one door that writes a park, for its journal
+      // line — as a watch's proposal and a leftover are (`found.ts`,
+      // `leftovers.ts`). Made queued and parked a moment later, a queue pass in
+      // between, and `startQueued`'s own read of the file, could start it.
       await tade.parkTask(task.id, true, { by: 'orchestrator' })
       return `Proposed ${task.id}, parked and put to you: nothing starts it until you decide it with tade_proposal_decide, with a sentence why. Look at what is working in ${project} first (tade_status): start it if nothing else is changing its commit hook, lint config or tests, after the task that is if one is, or leave it. Then tell the person what it would catch and what you decided.`
     },
