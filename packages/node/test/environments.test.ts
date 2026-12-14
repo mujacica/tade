@@ -28,6 +28,12 @@ function freePort(): Promise<number> {
   })
 }
 
+/** Closing a node leaves its boxes running, as it should, so a test stops the ones it started: their relays outlive the test otherwise. */
+async function stopAndClose(node: NodeAgent) {
+  for (const one of node.held()) await node.stop(one.box).catch(() => {})
+  await node.close()
+}
+
 /** The lines of a type once the journal has them: written as it happens, never awaited by what caused them. */
 async function linesOf(node: NodeAgent, type: 'environment_built' | 'warning', count: number) {
   const until = Date.now() + 10_000
@@ -127,7 +133,7 @@ describe('a project’s environment on a node', () => {
       expect(await node.provider.snapshots()).toEqual([])
       expect(existsSync(join(workdir, 'deps', 'one'))).toBe(true)
     } finally {
-      await node.close()
+      await stopAndClose(node)
     }
   })
 
@@ -166,7 +172,7 @@ describe('a project’s environment on a node', () => {
         ['install 1', 'test'],
       )
     } finally {
-      await node.close()
+      await stopAndClose(node)
     }
   })
 
@@ -198,7 +204,7 @@ describe('a project’s environment on a node', () => {
       })
       expect(none).not.toHaveProperty('from')
     } finally {
-      await node.close()
+      await stopAndClose(node)
     }
   })
 
@@ -230,8 +236,7 @@ describe('a project’s environment on a node', () => {
         from: 'plain',
       })
     } finally {
-      await again.node.stop('box-back').catch(() => {})
-      await again.node.close()
+      await stopAndClose(again.node)
     }
   })
 
@@ -276,7 +281,7 @@ describe('a project’s environment on a node', () => {
         }),
       ).rejects.toThrow(/cannot run an agent: .*shown no folder/)
     } finally {
-      await node.close()
+      await stopAndClose(node)
     }
   })
 })
