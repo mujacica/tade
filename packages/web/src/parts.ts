@@ -20,8 +20,7 @@ import type { ChatRow } from './protocol.ts'
 
 /** Words that follow what was already sent of one row, or one row whole. */
 export type Part =
-  | { in: 'chat'; id: string; was: number; words: string }
-  | { in: 'chat'; id: string; row: ChatRow }
+  { in: 'chat'; id: string; was: number; words: string } | { in: 'chat'; id: string; row: ChatRow }
 
 /** How many of the newest lines are looked at for a part: a turn's few that are moving. */
 export const PARTS_OF = 12

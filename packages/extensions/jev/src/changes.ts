@@ -59,13 +59,7 @@ export interface Change {
  *   part it would be twenty thousand characters of a generated city.
  */
 export type LeftWhy =
-  | 'lockfile'
-  | 'output'
-  | 'generated'
-  | 'vendored'
-  | 'no-diff'
-  | 'binary'
-  | 'too-big'
+  'lockfile' | 'output' | 'generated' | 'vendored' | 'no-diff' | 'binary' | 'too-big'
 
 export interface LeftOut {
   file: string

@@ -11,9 +11,7 @@ import { TaskFile } from './model.ts'
 
 /** A task file as read: its value, no file at all, or why it is not one. */
 export type TaskFileRead =
-  | { kind: 'ok'; value: TaskFile }
-  | { kind: 'absent' }
-  | { kind: 'invalid'; error: string }
+  { kind: 'ok'; value: TaskFile } | { kind: 'absent' } | { kind: 'invalid'; error: string }
 
 function checked(text: string): TaskFileRead {
   try {

@@ -38,12 +38,7 @@ export const SLACK_API = 'https://slack.com/api/'
 
 /** One argument of a call: a form field, or something sent as JSON inside one. */
 export type SlackArg =
-  | string
-  | number
-  | boolean
-  | readonly unknown[]
-  | Record<string, unknown>
-  | undefined
+  string | number | boolean | readonly unknown[] | Record<string, unknown> | undefined
 
 export class SlackApi {
   private readonly url: string

@@ -105,8 +105,7 @@ export type Forgetting =
 
 /** A line as this Tade writes it, with only its own words for a forget. */
 export type PushLine =
-  | z.infer<typeof SubscribedLine>
-  | (z.infer<typeof ForgotLine> & { why: Forgetting })
+  z.infer<typeof SubscribedLine> | (z.infer<typeof ForgotLine> & { why: Forgetting })
 
 /** One device's subscription, as the rest of the program asks about one. */
 export interface Push {

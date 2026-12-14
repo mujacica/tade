@@ -38,9 +38,7 @@ export type Said = DistributiveOmit<z.input<typeof WorkerSignal>, 'run' | 'at'>
 
 /** What the lane draws, beside the signals: what was sent, and the lane's own words. */
 export type Drawn =
-  | { kind: 'you'; text: string }
-  | { kind: 'note'; text: string }
-  | { kind: 'problem'; text: string }
+  { kind: 'you'; text: string } | { kind: 'note'; text: string } | { kind: 'problem'; text: string }
 
 export interface ClientOptions {
   command: string

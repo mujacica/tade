@@ -85,13 +85,7 @@ export interface Check {
 }
 
 export type CheckState =
-  | 'queued'
-  | 'running'
-  | 'passed'
-  | 'failed'
-  | 'skipped'
-  | 'cancelled'
-  | 'timed out'
+  'queued' | 'running' | 'passed' | 'failed' | 'skipped' | 'cancelled' | 'timed out'
 
 export const CHECK_STATES: readonly CheckState[] = [
   'queued',

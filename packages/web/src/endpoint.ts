@@ -269,8 +269,7 @@ export interface Resolved {
 
 /** What a name looked up to, or why it could not be. */
 export type Reached =
-  | { ok: true; endpoint: Endpoint; addresses: readonly Resolved[] }
-  | NotAnEndpoint
+  { ok: true; endpoint: Endpoint; addresses: readonly Resolved[] } | NotAnEndpoint
 
 /**
  * An endpoint, checked and resolved, with every address held to
