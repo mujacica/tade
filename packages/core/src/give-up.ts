@@ -5,8 +5,9 @@ import type { TaskKind } from './model.ts'
 // on its model calls and on its wall clock, past which a server's egress
 // proxy refuses its calls with words that tell it to commit, push, say where
 // it got to and stop — the way its budget does. The soft signals — the same
-// failing call three times, turns that keep ending in errors — are Jev's
-// circles watch, which asks and never stops anything.
+// failing call three times, turns that keep ending in errors, six turns with
+// no new diff and no newly passing call — are Jev's circles watch, which asks
+// and never stops anything.
 //
 // **Tuned, and how.** The design's table says 60 turns. Read against what it
 // means elsewhere — §12.1 prices "a 60-turn change task" as the *typical* one,

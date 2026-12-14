@@ -554,6 +554,12 @@ export function agentQuestions(name: string): Question[] {
 export const REPEATS = 3
 /** How many turns in a row may end badly before the same. */
 export const BAD_TURNS = 3
+/**
+ * How many turns in a row may get nowhere — no new diff, no newly passing
+ * call — before the same: design §12.6's six. A turn the window did not see
+ * whole is never counted, so this is six it watched.
+ */
+export const STILL_TURNS = 6
 
 export const CIRCLING: readonly Question[] = [
   yesNo(
@@ -569,6 +575,16 @@ export const CIRCLING: readonly Question[] = [
     'Is it repeating something because it is close to finishing it — the same test run again after a change, the same file edited again — rather than because it is stuck?',
   ),
 ]
+
+/**
+ * Asked as well where what brought it here is turns that got nowhere (design
+ * §12.6) rather than a repeat: an agent that is not repeating a failure can
+ * still be going nowhere, and `in_circles` alone would say no to it.
+ */
+export const GETTING_NOWHERE: Question = yesNo(
+  'getting_nowhere',
+  'Below is what an agent has done, oldest first, and how many of its last turns in a row wrote no file and got no failed call working. Is it going over the same ground without getting closer to a change, rather than reading its way towards one?',
+)
 
 /**
  * What to say about an agent, from what was answered: the sentence somebody
@@ -589,6 +605,7 @@ export function circlingSaid(
   if (at('needs_a_person') >= bar) return 'it looks stuck on something only you can give it'
   if (at('in_circles') >= bar)
     return 'it looks like it is trying the same thing that already failed'
+  if (at('getting_nowhere') >= bar) return 'it looks like it has stopped getting anywhere'
   return null
 }
 

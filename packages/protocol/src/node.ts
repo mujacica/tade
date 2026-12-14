@@ -875,7 +875,14 @@ export const LaneDoing = z.strictObject({
     )
     .max(40),
   ends: z
-    .array(z.strictObject({ at: z.number(), status: z.enum(['ok', 'error', 'aborted']) }))
+    .array(
+      z.strictObject({
+        at: z.number(),
+        status: z.enum(['ok', 'error', 'aborted']),
+        /** Whether the turn wrote a file or got a failed call through; absent where not seen whole. */
+        moved: z.boolean().optional(),
+      }),
+    )
     .max(12),
 })
 export type LaneDoing = z.infer<typeof LaneDoing>
