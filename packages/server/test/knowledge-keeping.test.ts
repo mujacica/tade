@@ -77,6 +77,22 @@ describe('keeping the knowledge layer', () => {
     ])
   })
 
+  it("puts the repository's own docs in the index on a push, cited at its head", async () => {
+    const w = world()
+    w.ledger.commit('adr', { 'docs/adr/0001-entries.md': '# Entries\nEntries are immutable.\n' })
+    const report = await w.keeping.keep(w.L, 0)
+    expect(report.documents).toMatchObject({ put: 2, removed: 0 })
+    expect(search(w.db, 'immutable', { kinds: ['document'] }).map((hit) => hit.source)).toEqual([
+      `acme/ledger@${w.ledger.head()}:docs/adr/0001-entries.md`,
+    ])
+    w.ledger.git('rm', '-q', 'docs/adr/0001-entries.md')
+    w.ledger.commit('gone')
+    w.keeping.pushed('acme/ledger')
+    const next = await w.keeping.keep(w.L, 1)
+    expect(next.documents).toMatchObject({ removed: 1 })
+    expect(search(w.db, 'immutable', { kinds: ['document'] })).toEqual([])
+  })
+
   it('writes the page of an integration once both sides are indexed', async () => {
     const w = world()
     await w.keeping.keep(w.L, 0)

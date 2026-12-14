@@ -18,6 +18,8 @@ import { githubLogins } from './start-gate.ts'
 // - **A project's notes**, and its tasks', where they may read the project.
 // - **Documents** (Notion) come through one internal connection shared with
 //   the whole team, and are everybody's on the server.
+//   A repository's own docs (README, `docs/`, ADRs) are the repository's,
+//   read as it is (`gather`'s `mayReadHit`).
 //
 // Personal mode and the owner read everything: the owner holds the App that
 // made every mirror, and a personal server has nobody else.
