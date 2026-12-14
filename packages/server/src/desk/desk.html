@@ -92,12 +92,13 @@ code { background: var(--side); padding: 1px var(--s1); border-radius: 4px; }
     linear-gradient(var(--amber) 0 0) 0 100% / 50% 50% no-repeat;
 }
 nav { display: grid; gap: 1px; }
-nav button {
+nav button, nav a {
   display: flex; align-items: center; min-height: 34px; width: 100%;
   padding: var(--s1) var(--s3); border: 0; border-radius: var(--r);
   background: none; text-align: left; cursor: pointer;
 }
-nav button:hover { background: var(--hover); }
+nav a { box-sizing: border-box; color: inherit; text-decoration: none; }
+nav button:hover, nav a:hover { background: var(--hover); }
 nav button[aria-current="page"] { background: var(--sel); font-weight: 600; }
 .state { margin-top: auto; padding: 0 var(--s3); font-size: 13px; color: var(--dim); }
 .state:empty { display: none; }
@@ -378,7 +379,7 @@ form.set > button { margin: 0; }
   .brand { padding: 0; }
   .state { margin: 0 0 0 auto; padding: 0; }
   nav { order: 3; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--s1); }
-  nav button { width: auto; flex: none; min-height: 36px; padding: var(--s1) var(--s3); }
+  nav button, nav a { width: auto; flex: none; min-height: 36px; padding: var(--s1) var(--s3); }
   .wiz-top { flex-wrap: wrap; gap: var(--s2) var(--s3); padding: calc(var(--s3) + var(--sat)) var(--s4) var(--s3); }
   .wiz-top .exit { margin-left: auto; min-height: 32px; }
   .wiz-count { display: inline; }
@@ -421,6 +422,8 @@ form.set > button { margin: 0; }
     <button type="button" data-view="tasks">Tasks</button>
     <button type="button" data-view="history">History</button>
     <button type="button" data-view="devices">Devices</button>
+    <a href="/you">Your account</a>
+    <a href="/people">People</a>
     <button type="button" data-view="settings">Settings</button>
     <button type="button" data-view="setup">Setup</button>
   </nav>

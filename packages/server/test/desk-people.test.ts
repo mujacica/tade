@@ -268,6 +268,14 @@ describe('the desk for many people', () => {
     }
   })
 
+  it('links the pages about people from the desk’s nav', async () => {
+    const { url } = await teamServer()
+    const desk = await (await fetch(new URL('/', url))).text()
+    const nav = /<nav id="nav"[^>]*>([\s\S]*?)<\/nav>/.exec(desk)?.[1] ?? ''
+    expect(nav).toContain('<a href="/you">')
+    expect(nav).toContain('<a href="/people">')
+  })
+
   it('takes nobody up while the server is personal', async () => {
     const { server, url, home } = await teamServer()
     const owner = new Person(url)
