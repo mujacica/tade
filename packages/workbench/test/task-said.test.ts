@@ -6,7 +6,7 @@ import { taskSaid } from '../src/task-said.ts'
 import { taskFilePath } from '../src/tasks.ts'
 
 // What an agent is told about saying it is done reads the task's own rule: a
-// `settled` one (a boxed task's default) finishes when its review settles, and
+// `settled` one (a boxed task may ask for it) finishes when its review settles, and
 // an agent that said so on opening the review stopped its box with it.
 
 describe('taskSaid', () => {

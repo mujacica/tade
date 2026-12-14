@@ -726,7 +726,7 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
       ? `Your box cannot see Tade's home, where those paths are, and your own tools find nothing at them: read them, and anything there they point at, with ${input.readThrough}.`
       : null,
     'When you finish or get stuck, say so plainly in your last message: that is what the person sees when they come back to you.',
-    // A `settled` task (a boxed one's default) finishes when its review is
+    // A `settled` task (a boxed one may ask for it) finishes when its review is
     // merged or closed. Told the ordinary sentence, its agent called tade_done
     // on opening the review, which finished the task at once and stopped its
     // box, so nothing was left to answer the comments and red checks that came

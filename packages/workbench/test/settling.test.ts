@@ -55,14 +55,18 @@ async function open(opts: {
 }
 
 describe('a task that finishes when its review settles', () => {
-  it('is what a task on a server finishes on unless it was made with another rule', async () => {
+  // ipax, 14 Dec: every task there finished only when its review was merged,
+  // and its agent held one of the two slots until then, so two reviews
+  // nobody had merged yet stopped the queue. Its agent opens the review and
+  // says it is done; a task may still ask to settle.
+  it('is nobody’s default on a server, where a task may still ask for it', async () => {
     const { client, home } = await open({ boxed: true, workspace: 'checkout' })
     expect(client.boxes).toBe(true)
     await client.createTask({ project: 'demo', slug: 'fix', intent: 'fix it' })
-    await client.createTask({ project: 'demo', slug: 'ask', intent: 'ask', done: 'said' })
-    expect((await readTaskFile(home, 'demo/fix'))?.done).toBe('settled')
-    expect((await readTaskFile(home, 'demo/ask'))?.done).toBe('said')
-    const created = await client.events({ types: ['task_created'], task: 'demo/fix' })
+    await client.createTask({ project: 'demo', slug: 'wait', intent: 'wait', done: 'settled' })
+    expect((await readTaskFile(home, 'demo/fix'))?.done).toBeUndefined()
+    expect((await readTaskFile(home, 'demo/wait'))?.done).toBe('settled')
+    const created = await client.events({ types: ['task_created'], task: 'demo/wait' })
     expect(created[0]?.detail.done).toBe('settled')
   })
 
@@ -132,9 +136,9 @@ describe('a task that finishes when its review settles', () => {
 
   it('lists the unfinished tasks waiting on their review, and nothing else', async () => {
     const { client } = await open({ boxed: true, workspace: 'checkout' })
-    await client.createTask({ project: 'demo', slug: 'one', intent: 'one' })
-    await client.createTask({ project: 'demo', slug: 'two', intent: 'two' })
-    await client.createTask({ project: 'demo', slug: 'said', intent: 'x', done: 'said' })
+    await client.createTask({ project: 'demo', slug: 'one', intent: 'one', done: 'settled' })
+    await client.createTask({ project: 'demo', slug: 'two', intent: 'two', done: 'settled' })
+    await client.createTask({ project: 'demo', slug: 'said', intent: 'x' })
     expect(await client.settling('demo')).toEqual(['demo/one', 'demo/two'])
     await client.markDone('demo/one', { by: 'orchestrator', summary: 'opened #12' })
     expect(await client.settling('demo')).toEqual(['demo/two'])

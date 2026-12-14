@@ -1377,10 +1377,14 @@ export class Workbench {
         `a task in ${req.project}'s checkout cannot finish when settled: agents there share one branch and open no review of their own. Use said, idle or manual`,
       )
     }
-    // On a server a task's own review is how it ends (design §8.3): merged or
-    // closed, it is finished and its box goes. Its rule all the same, so one
-    // made with another keeps it. Only where a review can be opened, though: a
-    // project that pushes nothing, or only branches, never has one to settle,
+    // A task may finish when its review is merged or closed (`settled`), but
+    // that is nobody's default: its agent counts against `max_parallel` until
+    // then, so a server whose limit is 2 stopped as soon as two reviews sat
+    // unmerged (ipax, 14 Dec). On a server an agent opens its review and says
+    // it is done, which frees its slot; what comes back on the review after
+    // that is the review watches' (`review.checks-failed`), which start the
+    // work it needs. Only where a review can be opened may a task ask to
+    // settle: a project that pushes nothing, or only branches, never has one,
     // and a task waiting for it waited for ever, holding its slot.
     const reviews =
       this.boxed && pushFor(this.config, req.project, 'worktree').mode === 'branch-and-review'
@@ -1389,7 +1393,7 @@ export class Workbench {
         `a task in ${req.project} cannot finish when settled: its agents open no review here (push is ${pushFor(this.config, req.project, 'worktree').mode}). Use said, idle or manual`,
       )
     }
-    const done = req.done ?? (reviews ? ('settled' as const) : undefined)
+    const done = req.done
     // Whatever an older Tade added to this project's ignore rules for a
     // folder that is not there any more.
     await takeBackOwnIgnore(this.log, req.project, root)
