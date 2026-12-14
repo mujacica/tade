@@ -4,7 +4,7 @@ import type { ExtensionWorkbench } from '@tade/extensions-core'
 import { describe, expect, it } from 'vitest'
 import { stringify } from 'yaml'
 import { mkrepo, runGit, tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { host, typesafe } from './harness.ts'
+import { host, named, typesafe } from './harness.ts'
 
 // On ipax (14 Dec) every task file said `workspace: checkout` — what the
 // project said when each was made — while its agent worked on a branch of its
@@ -47,6 +47,35 @@ describe('a boxed task whose file says it shares the checkout', () => {
     const own = await loaded.call('jev_review', {}, { caller, tade })
     expect(own.text).toMatch(/\*\*shop\/add-refunds\*\* — 1 file\(s\)/)
     expect(own.text).toMatch(/\| shell_injection \| 0\.93 \| src\/refund\.ts \|/)
+  })
+
+  it('is read by the review watch too, where no worktree has its branch', async () => {
+    const repo = mkrepo()
+    const worktree = repo.addTask('add-refunds', { project: 'shop', intent: 'add refunds' })
+    runGit(repo.root, 'worktree', 'remove', '--force', worktree)
+    const box = join(tmp('tade-box-'), 'w')
+    runGit(repo.root, 'clone', '-q', '--no-hardlinks', '-b', 'tade/add-refunds', repo.root, box)
+    repo.commit('refund by id', { 'src/refund.ts': 'exec("refund " + id)\n' }, box)
+    runGit(repo.root, 'fetch', '-q', box, 'tade/add-refunds:tade/add-refunds')
+    const loaded = await host({
+      home: repo.home,
+      projects: { shop: { root: repo.root } },
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe({ shell_injection: 0.93 }),
+      now: Date.now,
+    })
+    const look = await loaded.look('jev.review', {
+      project: 'shop',
+      input: { settle: '0m' },
+      since: null,
+      turnedOn: new Date(Date.now() - 60_000).toISOString(),
+    })
+    expect(look.found.map((finding) => named(finding.key))).toEqual([
+      'shop/add-refunds:shell_injection',
+    ])
+    expect(JSON.parse(look.since ?? '{}')).toMatchObject({
+      'shop/add-refunds': repo.head(box),
+    })
   })
 
   it('still has nothing to read where it has no branch of its own', async () => {
