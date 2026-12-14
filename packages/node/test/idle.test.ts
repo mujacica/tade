@@ -102,6 +102,12 @@ async function aNode(opts: { idlePauseMs?: number } = {}) {
   }
 }
 
+/** Closing a node leaves its boxes running, as it should, so a test stops the ones it started: their relays outlive the test otherwise. */
+async function stopAndClose(node: NodeAgent) {
+  for (const one of node.held()) await node.stop(one.box).catch(() => {})
+  await node.close()
+}
+
 /** The lines of a type once the journal has them: written as it happens, never awaited by what caused them. */
 async function linesOf(
   node: NodeAgent,
@@ -129,7 +135,7 @@ describe('a box nothing needs', () => {
       const said = await linesOf(node, 'box_paused', 1)
       expect(said.map((one) => one.detail)).toEqual([{ box: 'box-idle', idleMs: IDLE_PAUSE_MS }])
     } finally {
-      await node.close()
+      await stopAndClose(node)
     }
   })
 
@@ -147,7 +153,7 @@ describe('a box nothing needs', () => {
       // Needed just now, so idle again from here.
       expect(await node.pauseIdle(later(IDLE_PAUSE_MS - 1))).toEqual([])
     } finally {
-      await node.close()
+      await stopAndClose(node)
     }
   })
 
@@ -165,7 +171,7 @@ describe('a box nothing needs', () => {
       await line
       expect(boxes.pauses).toEqual([])
     } finally {
-      await node.close()
+      await stopAndClose(node)
     }
   })
 
@@ -187,8 +193,7 @@ describe('a box nothing needs', () => {
       expect(await linesOf(node, 'turn_done', 1)).toHaveLength(1)
       expect(await node.pauseIdle(later(IDLE_PAUSE_MS))).toEqual(['box-idle'])
     } finally {
-      for (const one of node.held()) await node.stop(one.box).catch(() => {})
-      await node.close()
+      await stopAndClose(node)
     }
   })
 
@@ -217,8 +222,7 @@ describe('a box nothing needs', () => {
       open.close()
       expect(await node.pauseIdle(later(IDLE_PAUSE_MS))).toEqual(['box-idle'])
     } finally {
-      for (const one of node.held()) await node.stop(one.box).catch(() => {})
-      await node.close()
+      await stopAndClose(node)
     }
   })
 
@@ -228,7 +232,7 @@ describe('a box nothing needs', () => {
       expect(await node.pauseIdle(later(10 * IDLE_PAUSE_MS))).toEqual([])
       expect(boxes.pauses).toEqual([])
     } finally {
-      await node.close()
+      await stopAndClose(node)
     }
   })
 })
