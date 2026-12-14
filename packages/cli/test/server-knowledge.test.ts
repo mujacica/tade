@@ -7,7 +7,7 @@ import { Server } from '@tade/server'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { githubReplay } from '../../../test/fixtures/forge/github.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
-import { serverKnowledge } from '../src/server-knowledge.ts'
+import { notionReady, serverKnowledge } from '../src/server-knowledge.ts'
 
 // The knowledge extension as a Tade Server hands it its parts
 // (`server-knowledge.ts`): the server's own knowledge.db, its notes and its
@@ -266,5 +266,17 @@ describe('the server’s knowledge, asked by a member of a team', () => {
     expect(readFileSync(join(on.home, 'users', bea.id, 'answers.jsonl'), 'utf8')).toContain(
       'how are ledger entries listed?',
     )
+  })
+})
+
+describe('Save to Notion under an answer', () => {
+  it('is offered only where Notion is on and its connection’s token is there', () => {
+    const config = (notion?: Record<string, unknown>) =>
+      ConfigSchema.parse({ extensions: notion ? { notion } : {} })
+    expect(notionReady(config(), {})).toBe(false)
+    expect(notionReady(config({ token: 'ntn_kept' }), {})).toBe(true)
+    expect(notionReady(config(), { NOTION_TOKEN: 'ntn_env' })).toBe(true)
+    expect(notionReady(config({ token: '  ' }), {})).toBe(false)
+    expect(notionReady(config({ enabled: false, token: 'ntn_kept' }), {})).toBe(false)
   })
 })

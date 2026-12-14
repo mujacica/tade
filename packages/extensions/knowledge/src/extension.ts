@@ -81,6 +81,12 @@ export interface KnowledgeParts {
       now?: number
     }): unknown
   }
+  /**
+   * Whether Notion is on with its connection set up, asked at each answer, so
+   * *Save to Notion* is offered under one only where `notion_save` can save it
+   * (design §5.4 step 6, §5.5). Absent is no.
+   */
+  notion?(): boolean
   /** Where a user's answers are kept (`users/<id>/answers.jsonl`). */
   answersFile(user: string): string
   /** A project's own folder in the server's home, where its eval set is. */
@@ -371,6 +377,7 @@ export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
       [
         'A question about how the code works — what calls what, how two repositories integrate, where something is handled — is an *answer*: call knowledge_ask first, naming the repositories (owner/name) it is about, and post its answer as it comes, citations and all, where the question was asked.',
         'When knowledge_ask says it was not answered and wants research, or the person says "go deeper", make a research task (tade_task_create with kind research and a produces document): a read-only agent that reads the repositories and writes what it finds. Research may spend up to $1.50; an answer $0.10 — past that, ask first.',
+        'When the person presses "Save to Notion" under an answer, or asks for one to be saved to Notion, call notion_save with the question as its title, the answer as it was posted as its body and their words, quoted, as asked — only on their say-so, never on your own.',
         'When the person corrects an answer ("Correct this", "that is wrong, it uses the queue"), call knowledge_correct with the answer\'s id and their words exactly as they said them: personal unless they say it is for the project.',
         'Agents propose notes; knowledge_proposals lists what waits. Keep or drop one with knowledge_keep_note only when the person says so.',
       ].join('\n'),
@@ -407,7 +414,7 @@ export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
             recordOf(answered, id, ctx.now(), scope, project),
           )
           return {
-            text: replyOf(answered, id),
+            text: replyOf(answered, id, { notion: parts.notion?.() === true }),
             said:
               answered.kind === 'answered'
                 ? `Answered, ${answered.confidence === 'unchecked' ? 'not checked' : `with ${answered.confidence} confidence`}.`
