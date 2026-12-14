@@ -43,7 +43,7 @@ import { canonicalText, Environments } from './environments.ts'
 import { blankedFor, eraseFiles, exportFiles } from './erasure.ts'
 import { Glances } from './glances.ts'
 import { governAsk } from './govern-asks.ts'
-import { actRefusal, steerRefusal } from './grants.ts'
+import { actRefusal, mayRead, steerRefusal } from './grants.ts'
 import {
   bumpEpoch,
   ensurePeople,
@@ -949,6 +949,8 @@ export class Server {
         return { close: () => follower.close() }
       },
       conversations: this.conversations,
+      // A task's lines and its conversations only to whoever may see its project now.
+      sees: (user, project) => mayRead(this.people, this.identityNow.mode, user, project),
       turns: this.turns,
       looks: this.looks,
       glances: this.glances,
@@ -1179,6 +1181,7 @@ export class Server {
       // The history: every task the journal says is finished, newest first.
       finished: (limit) =>
         this.journal.range({ where: { types: ['task_done'] }, order: 'desc', limit }),
+      sees: (user, project) => mayRead(this.people, this.identityNow.mode, user, project),
       noted: (what) => note(what.type, what.detail),
     })
     this.desk = desk

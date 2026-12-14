@@ -13,6 +13,7 @@ import {
   HISTORY_LINES,
   historyAskOf,
   historyOf,
+  seenIn,
   taskOfDeskPath,
 } from './desk-tasks.ts'
 import { IDENTITY, type People, type Role, USER_ID, userDir, usersDir } from './home.ts'
@@ -195,6 +196,8 @@ export interface DeskOptions {
    * the history (`/v1/history`, `desk-tasks.ts`) is folded from. None where not given.
    */
   finished?: (limit: number) => Promise<readonly DoneLine[]>
+  /** Whether `user` may see `project` now (`mayRead`): the history lists no other. Every project where not given. */
+  sees?: (user: string, project: string) => boolean
   /** Told of what happened, for the journal. */
   noted?: (what: {
     type: 'web_paired' | 'web_denied' | 'web_proved'
@@ -1051,11 +1054,14 @@ export class Desk {
   /**
    * The finished tasks a signed-in desk lists, newest first, inside the
    * projects and with the words its address asks (`historyOf`) — the same work
-   * the `tasks` stream carries to any signed-in device.
+   * the `tasks` stream carries to the same user: only projects they may see.
    */
   private async history(req: IncomingMessage, res: ServerResponse, url: URL): Promise<true> {
-    if (this.signedIn(req) === null) return deny(res, 401, 'not signed in')
-    const lines = (await this.opts.finished?.(HISTORY_LINES)) ?? []
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    const sees = this.opts.sees
+    const done = (await this.opts.finished?.(HISTORY_LINES)) ?? []
+    const lines = sees ? seenIn(done, (project) => sees(user, project)) : done
     send(res, 200, historyOf(lines, historyAskOf(url.searchParams)))
     return true
   }
