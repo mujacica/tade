@@ -42,7 +42,14 @@ function h(tag, attrs = {}, ...children) {
   return el
 }
 
+/**
+ * Put a screen in `main`. One already there is left where it is: putting it
+ * back would take it out first, and taking out an element blurs whatever in it
+ * has the focus — the History's find box, a word half typed, at every pause.
+ */
 function show(...children) {
+  const there = main.childNodes
+  if (there.length === children.length && children.every((child, at) => there[at] === child)) return
   main.replaceChildren(...children)
 }
 

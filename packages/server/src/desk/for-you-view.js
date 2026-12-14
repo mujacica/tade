@@ -97,7 +97,10 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
     'aria-label': 'Find a finished task by name',
     oninput: () => {
       clearTimeout(finding)
-      finding = setTimeout(() => go({ ...place(), find: findBox.value.trim() }), SETTLE_MS)
+      finding = setTimeout(() => {
+        finding = null
+        go({ ...place(), find: findBox.value.trim() })
+      }, SETTLE_MS)
     },
   })
 
@@ -751,7 +754,9 @@ export function forYouScreens({ h, client, authed, place, go, openTask }) {
   function drawHistory() {
     const at = place()
     const typing = document.activeElement === findBox
-    if (!typing) findBox.value = at.find
+    // A word typed and not yet in the address is kept, even once the focus has
+    // gone to the filter: drawn over from the address, it would be found instead.
+    if (!typing && finding === null) findBox.value = at.find
     const narrowed = at.only.length > 0 || at.find !== ''
     const shownCount = history?.finished.length ?? 0
     fill(
