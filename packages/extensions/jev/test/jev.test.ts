@@ -334,6 +334,47 @@ describe('reading a change', () => {
     expect(boxed).not.toContain('in a log or a file')
   })
 
+  it('reads a boxed task off its branch where the project’s repository has no worktree for it', async () => {
+    // On a Tade Server the agent works in a clone in its box, and what reaches
+    // the project's repository is `tade/<name>`, fetched there by bringBack —
+    // no worktree, which is all `unitsIn` walks.
+    const repo = mkrepo()
+    const worktree = repo.addTask('add-refunds', { project: 'shop', intent: 'add refunds' })
+    runGit(repo.root, 'worktree', 'remove', '--force', worktree)
+    const box = join(tmp('tade-box-'), 'w')
+    runGit(repo.root, 'clone', '-q', '--no-hardlinks', '-b', 'tade/add-refunds', repo.root, box)
+    repo.commit('refund by id', { 'src/refund.ts': 'exec("refund " + id)\n' }, box)
+    const loaded = await host({
+      home: repo.home,
+      projects: { shop: { root: repo.root } },
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe({ shell_injection: 0.93 }),
+    })
+    const tade = {
+      bringBack: async () => {
+        runGit(repo.root, 'fetch', '-q', box, 'tade/add-refunds:tade/add-refunds')
+      },
+    } as unknown as ExtensionWorkbench
+    const caller = { kind: 'agent', task: 'shop/add-refunds', project: 'shop', cwd: box } as const
+    const own = await loaded.call('jev_review', {}, { caller, tade })
+    expect(own.text).toMatch(/\*\*shop\/add-refunds\*\* — 1 file\(s\)/)
+    expect(own.text).toMatch(/\| shell_injection \| 0\.93 \| src\/refund\.ts \|/)
+
+    // Nothing on its branch since its base is still nothing committed.
+    const empty = mkrepo()
+    runGit(empty.root, 'worktree', 'remove', '--force', empty.addTask('idle', { project: 'shop' }))
+    const none = await host({
+      home: empty.home,
+      projects: { shop: { root: empty.root } },
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe({}),
+    })
+    const idle = { kind: 'agent', task: 'shop/idle', project: 'shop', cwd: box } as const
+    await expect(
+      none.call('jev_review', {}, { caller: idle, tade: {} as ExtensionWorkbench }),
+    ).rejects.toThrow(/shop\/idle has nothing committed in shop/)
+  })
+
   it('says there is nothing to read rather than answering cheerfully about nothing', async () => {
     const repo = mkrepo()
     repo.addTask('nothing-yet', { project: 'shop' })

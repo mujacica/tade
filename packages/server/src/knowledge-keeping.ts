@@ -12,6 +12,7 @@ import {
   GitFailed,
   type IndexResult,
   indexCommit,
+  indexRepoDocs,
   integrationFacts,
   KnowledgeRepo,
   latestIndexed,
@@ -22,6 +23,7 @@ import {
   parsePage,
   plainWriter,
   putDoc,
+  type RepoDocsReport,
   renderPage,
   repositoryFacts,
   type Source,
@@ -35,7 +37,8 @@ import type { ServerNotes } from './notes.ts'
 // (`indexCommit`, incremental from the commit before); and its pages — the
 // repository's, and one for each repository it has edges with — written again
 // where what they cite changed, one commit in `knowledge.git` per
-// regeneration, and put in the full-text index the answers read.
+// regeneration, and put in the full-text index the answers read — beside the
+// repository's own docs (READMEs, `docs/`, ADRs), read again at its head.
 //
 // **Derived, all of it**: delete `knowledge.db`, the mirrors or
 // `knowledge.git` and the next look builds them again. A page is never a
@@ -69,6 +72,8 @@ export interface KeepReport {
   /** Whether the mirror was fetched this time, or was not due. */
   fetched: boolean
   index: IndexResult | null
+  /** Its own docs put in the index at `sha`; null where nothing was indexed. */
+  documents: RepoDocsReport | null
   /** The pages written again this time, by path in `knowledge.git`. */
   written: string[]
   /** The commit in `knowledge.git` they went in; null where none was written. */
@@ -137,6 +142,7 @@ export class KnowledgeKeeping {
       sha: null,
       fetched: false,
       index: null,
+      documents: null,
       written: [],
       commit: null,
     }
@@ -160,6 +166,7 @@ export class KnowledgeKeeping {
     report.index = await indexCommit(db, mirror, after, { now })
     // Only the head is read: older commits are forgotten so the file does not grow with every push.
     forgetCommits(db, repo, [after])
+    report.documents = await indexRepoDocs(db, mirror, after, now)
     const written = await this.writePages(source, after, now)
     report.written = written.paths
     report.commit = written.commit

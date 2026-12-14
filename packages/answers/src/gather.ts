@@ -101,6 +101,9 @@ function mayReadHit(hit: Hit, readable: Readable): boolean {
     return scope === '*' || readable.project(scope.split('/')[0] ?? scope)
   }
   if (hit.kind === 'document') {
+    // A repository's own doc (`owner/repo@sha:path`) is the repository's to read, not everybody's.
+    const repo = repoOfCite(hit.source)
+    if (repo !== null) return readable.repo(repo)
     const system = hit.source.slice(0, Math.max(0, hit.source.indexOf(':')))
     return readable.documents?.(system) ?? true
   }
