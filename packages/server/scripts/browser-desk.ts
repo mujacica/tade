@@ -1,17 +1,22 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
-import { createServer as createHttp } from 'node:http'
-import { createServer } from 'node:net'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createServer as createHttp, type Server as HttpServer } from 'node:http'
+import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadConfig, parseSetting, settingsOf, writeSetting } from '@tade/core'
+import { taskDir } from '@tade/core/home'
 import type { Forge } from '@tade/forges-core'
 import { LinkClient } from '@tade/protocol/client'
 import type { Glance } from '@tade/protocol/glance'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
+import type { NodeVerb } from '@tade/protocol/node'
+import type { NodeSession } from '@tade/protocol/serve'
 import { exitFor, type Finding, said, worstOf } from '../../web/test/browser-plan.ts'
 import { setupPath } from '../src/desk.ts'
 import { keysPath, writeNodeKey } from '../src/node-keys.ts'
+import { boxFor } from '../src/nodes.ts'
 import { Server } from '../src/server.ts'
 import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 
@@ -35,7 +40,11 @@ import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 // config.yaml with nothing writable while the server's own Tade is not
 // running, found by a word, no key's value on the page — and, once a Tade
 // holds it, `boxes.allow` changed with the passkey and read back. Every write
-// is checked to have pressed the passkey exactly once.
+// is checked to have pressed the passkey exactly once. Last, a task's page
+// (`shown-view.js`): its preview opened from Open into a tab of its own at its
+// own host, signed in by the one-time entry and showing the box's dev server,
+// then closed; its recording's screenshot shown, its video played and its
+// trace saved, each fetched with the session as a `blob:` address.
 //
 // GitHub and the model provider are stand-ins answering as their documented
 // shapes do — a local server that sends the browser back as the manifest flow
@@ -85,6 +94,9 @@ interface Page {
   ): Promise<void>
   unroute(url: string): Promise<void>
   keyboard: { press(key: string): Promise<void> }
+  waitForEvent(event: 'popup', opts?: object): Promise<Page>
+  waitForEvent(event: 'download', opts?: object): Promise<{ suggestedFilename(): string }>
+  close(): Promise<void>
   on(event: 'pageerror', hear: (error: Error) => void): void
   on(event: 'request', hear: (request: { method(): string; url(): string }) => void): void
 }
@@ -380,6 +392,54 @@ function nodeStandIn(nodeHome: string) {
   return { signIns: new SignIns({ node: async () => ask }), asked }
 }
 
+/** One pixel, a real PNG: what a recording's screenshot is, so the page can be asked it loaded. */
+const PIXEL = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+)
+
+/**
+ * A node holding one task's box, as the server meets one over `tade/1`: its
+ * box running, the files its test made handed out a piece at a time
+ * (`take`), and a port in it reached (`reach`) — here a dev server on this
+ * machine, as the node's dialer reaches one inside a box. The node's own
+ * half is `packages/node`'s; the server's routes are `test/previews-server.test.ts`.
+ */
+function boxStandIn(task: string, files: Record<string, Buffer>): NodeSession {
+  return {
+    device: 'd_node',
+    ask: (async (verb: NodeVerb, body: unknown) => {
+      if (verb === 'boxes')
+        return { boxes: [{ box: boxFor(task), task, state: 'running', lanes: [] }] }
+      if (verb === 'take') {
+        const { path, offset } = body as { path: string; offset: number }
+        const whole = files[path]
+        if (!whole) throw new Error(`${path} could not be read`)
+        return {
+          size: whole.length,
+          sha: createHash('sha256').update(whole).digest('hex'),
+          offset,
+          base64: whole.subarray(offset, offset + 30_000).toString('base64'),
+        }
+      }
+      throw new Error(`not asked here: ${verb}`)
+    }) as NodeSession['ask'],
+    attach: async () => 'not here',
+    reach: async (box, port, bytes, ended) => {
+      if (box !== boxFor(task)) return `there is no box ${box} on this node`
+      return new Promise((resolve) => {
+        const socket = connect(port, '127.0.0.1')
+        socket.once('connect', () =>
+          resolve({ write: (d) => socket.write(d), resize: () => {}, close: () => socket.end() }),
+        )
+        socket.once('error', () => resolve(`nothing listens on port ${port} in the box`))
+        socket.on('data', (data: Buffer) => bytes(new Uint8Array(data)))
+        socket.on('close', () => ended('the connection closed'))
+      })
+    },
+  }
+}
+
 /** A port nobody holds, so the server's origin can be said before it listens. */
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -420,6 +480,8 @@ async function main(): Promise<void> {
     },
   })
   const errors: string[] = []
+  /** The box's dev server, once the Shown step starts one. */
+  let dev: HttpServer | null = null
   try {
     const context = await made.newContext({})
     const page = await context.newPage()
@@ -1128,6 +1190,94 @@ async function main(): Promise<void> {
       }
     })
 
+    await step('shown', async () => {
+      // A task of the owner's whose box serves a dev server and kept what its test made.
+      const task = 'pay/ui'
+      await mkdir(taskDir(home, task), { recursive: true })
+      await writeFile(
+        join(taskDir(home, task), 'task.yaml'),
+        `id: ${task}\nproject: pay\nintent_spoken: make the checkout\ntitle: UI\ncreated: 2026-12-13T08:00:00.000Z\nparked: false\n`,
+      )
+      const served = createHttp((req, res) => {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+        res.end(`<h1>the box’s dev server at ${req.url}</h1>`)
+      })
+      dev = served
+      const devPort = await freePort()
+      await new Promise<void>((resolve) => served.listen(devPort, '127.0.0.1', resolve))
+      server.nodes.join(
+        {} as never,
+        boxStandIn(task, {
+          'test-results/checkout/shot.png': PIXEL,
+          'test-results/checkout/video.webm': Buffer.alloc(70_000, 9),
+          'test-results/checkout/trace.zip': Buffer.from('PK not really a trace'),
+        }),
+      )
+      // A browser takes every name under `localhost` to this machine, so no DNS is asked.
+      writeSetting(join(home, 'config.yaml'), 'boxes.previews', 'preview.localhost')
+      const preview = await server.previews.offer({ task, port: devPort, label: 'checkout' })
+      const kept = await server.recordings.keep({
+        task,
+        paths: [
+          'test-results/checkout/shot.png',
+          'test-results/checkout/video.webm',
+          'test-results/checkout/trace.zip',
+        ],
+        label: 'checkout flow',
+      })
+
+      // Where a review's link sends somebody: the task's page, at the recording.
+      await page.goto(server.recordingOnDesk(task, kept.id))
+      await linked()
+      const card = '.card.shown'
+      const row = `${card} .row:has-text("checkout · port ${devPort}")`
+      await page.waitForSelector(row, { timeout: WAIT })
+      await page.waitForSelector(`#recording-${kept.id}:has-text("checkout flow")`, {
+        timeout: WAIT,
+      })
+      if (SHOTS) await pictures(page, 'shown')
+
+      // Open: a tab of its own, at the preview's own host, through the one-time entry.
+      const [tab] = await Promise.all([
+        page.waitForEvent('popup', { timeout: WAIT }),
+        page.click(`${row} >> text=Open`),
+      ])
+      await tab.waitForSelector('text=the box’s dev server at /', { timeout: WAIT })
+      if (new URL(tab.url()).host !== `${preview.host}:${port}`)
+        throw new Error(`the preview opened at ${tab.url()}, not at ${preview.host}`)
+      if (!(await tab.evaluate<boolean>('window.opener === null')))
+        throw new Error('the preview’s tab holds the desk as its opener')
+      await tab.close()
+
+      // Each of the recording's files, fetched with the session and shown, played or saved.
+      const files = `#recording-${kept.id}`
+      await page.click(`${files} .row:has-text("shot.png") >> text=Show`)
+      await page.waitForSelector(`${files} img[alt="shot.png"][src^="blob:"]`, { timeout: WAIT })
+      if (
+        !(await page.evaluate<boolean>(
+          `document.querySelector('${files} img[alt="shot.png"]').naturalWidth === 1`,
+        ))
+      )
+        throw new Error('the screenshot did not load from its blob: address')
+      await page.click(`${files} .row:has-text("video.webm") >> text=Play`)
+      await page.waitForSelector(`${files} video[src^="blob:"]`, { timeout: WAIT })
+      const [saved] = await Promise.all([
+        page.waitForEvent('download', { timeout: WAIT }),
+        page.click(`${files} .row:has-text("trace.zip") >> text=Download`),
+      ])
+      if (saved.suggestedFilename() !== 'trace.zip')
+        throw new Error(`the trace was saved as ${saved.suggestedFilename()}`)
+      const words = (await page.textContent(`${card} .said`)) ?? ''
+      if (words !== '') throw new Error(`the card said: ${words}`)
+
+      // Close: the preview taken down, and its row gone with it.
+      await page.click(`${row} >> text=Close`)
+      await page.waitForSelector(row, { state: 'detached', timeout: WAIT })
+      if ((await server.previews.of(task)).length !== 0)
+        throw new Error('the preview is still open on the server')
+      return 'a task’s page opened at its recording: its preview in a tab of its own at its own host, showing the box’s dev server with no opener, then closed; its screenshot shown, its video played and its trace saved, each a blob: fetched with the session'
+    })
+
     note(
       'no page errors',
       errors.length === 0,
@@ -1137,6 +1287,7 @@ async function main(): Promise<void> {
     await made.close().catch(() => {})
     await server.close().catch(() => {})
     await github.close().catch(() => {})
+    await new Promise((resolve) => (dev ? dev.close(resolve) : resolve(null)))
     await rm(home, { recursive: true, force: true })
     await rm(nodeHome, { recursive: true, force: true })
   }
