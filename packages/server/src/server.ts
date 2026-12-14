@@ -43,7 +43,7 @@ import { canonicalText, Environments } from './environments.ts'
 import { blankedFor, eraseFiles, exportFiles } from './erasure.ts'
 import { Glances } from './glances.ts'
 import { governAsk } from './govern-asks.ts'
-import { actRefusal, steerRefusal } from './grants.ts'
+import { actRefusal, mayRead, steerRefusal } from './grants.ts'
 import {
   bumpEpoch,
   ensurePeople,
@@ -290,7 +290,10 @@ export class Server {
   /** Each user's projects' queued work, schedules and checks, as their Tade reads them. */
   readonly looks = new Looks()
   /** What waits on each user and how their queues stand, as their Tade reads it. */
-  readonly glances = new Glances()
+  readonly glances = new Glances({
+    // A project restricted to others is not named, counted or queued for this user (`grants.ts`).
+    mayRead: (user, project) => mayRead(this.people, this.identityNow.mode, user, project),
+  })
   /** Where its own work is timed; nowhere unless `tade server run` said. */
   readonly report: Reporter
   private people: People
