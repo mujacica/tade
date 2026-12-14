@@ -974,6 +974,19 @@ async function githubBack() {
   return onGithub({ made: made.json })
 }
 
+/**
+ * On a page that is not the desk's own, the desk's nav is still the way back: shown, no tab
+ * current, and each leaves for the desk at the view it names.
+ */
+function navAway(nav, leave) {
+  nav.hidden = false
+  for (const button of nav.querySelectorAll('button')) button.setAttribute('aria-current', 'false')
+  nav.onclick = (event) => {
+    const view = event.target?.dataset?.view
+    if (view) leave(`/${searchOf({ view, only: [] })}`)
+  }
+}
+
 const page = location.pathname
 if (page === '/setup/github/made' || page === '/setup/github/installed') void githubBack()
 else if (page === '/setup') void setupPage()
@@ -996,4 +1009,7 @@ else if (page === '/join' || page === '/you' || page === '/people') {
     answerOf,
   }
   void (page === '/join' ? joinPage(d) : page === '/you' ? youPage(d) : peoplePage(d))
+  // Somebody signed in on their own pages keeps the desk's nav; somebody joining has no desk yet.
+  if (page !== '/join')
+    void held('get').then((me) => me && navAway(nav, (to) => location.assign(to)))
 } else void deskPage('talk', taskOfPage(page))

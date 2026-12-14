@@ -268,6 +268,44 @@ describe('the desk for many people', () => {
     }
   })
 
+  it('keeps the desk’s nav on a signed-in person’s own pages, each tab leaving for the desk at its view', async () => {
+    const page = readFileSync(new URL('../src/desk/desk.js', import.meta.url), 'utf8')
+    const source = page.slice(
+      page.indexOf('function navAway('),
+      page.indexOf('const page = location.pathname'),
+    )
+    const { searchOf } = await import('../src/desk/for-you.js')
+    const navAway = new Function('searchOf', `${source}; return navAway`)(searchOf) as (
+      nav: unknown,
+      leave: (to: string) => void,
+    ) => void
+    const buttons = ['you', 'tasks', 'history'].map((view) => {
+      const current: Record<string, string> = { 'aria-current': view === 'you' ? 'page' : 'false' }
+      return {
+        dataset: { view },
+        current,
+        setAttribute: (name: string, value: string) => {
+          current[name] = value
+        },
+      }
+    })
+    const nav = {
+      hidden: true,
+      querySelectorAll: () => buttons,
+      onclick: null as null | ((event: unknown) => void),
+    }
+    const left: string[] = []
+    navAway(nav, (to) => left.push(to))
+    expect(nav.hidden).toBe(false)
+    expect(buttons.map((one) => one.current['aria-current'])).toEqual(['false', 'false', 'false'])
+    for (const button of buttons) nav.onclick!({ target: button })
+    nav.onclick!({ target: { dataset: {} } })
+    expect(left).toEqual(['/', '/?v=tasks', '/?v=history'])
+    // Shown on /you and /people for somebody signed in, and never at /join.
+    expect(page).toContain("if (page !== '/join')")
+    expect(page).toContain('navAway(nav, (to) => location.assign(to))')
+  })
+
   it('takes nobody up while the server is personal', async () => {
     const { server, url, home } = await teamServer()
     const owner = new Person(url)
