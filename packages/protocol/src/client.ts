@@ -115,7 +115,17 @@ export interface ClientOptions {
   openMs?: number
   /** For a node: how long it gives itself to open a lane it was asked for before it says it could not. */
   nodeOpenMs?: number
+  /** How long one dial may take — a session minted, the socket opened and welcomed — before it is given up and tried again. */
+  dialMs?: number
 }
+
+/**
+ * How long one dial may take before it is given up and tried again. A dial
+ * with no deadline waited for ever: on ipax (14 Dec) the node dialled while its
+ * server was being restarted, and stayed `connecting` with no line after it —
+ * no boxes reopened, nothing started — until somebody restarted the node.
+ */
+export const DIAL_MS = 20_000
 
 /**
  * How long a device waits for a terminal to open: longer than the server's
@@ -281,6 +291,8 @@ export class LinkClient {
   private attempt = 0
   private stopped = false
   private retry: ReturnType<typeof setTimeout> | null = null
+  /** The dial under way's deadline (`DIAL_MS`), cleared once it is welcomed or has failed. */
+  private dialing: ReturnType<typeof setTimeout> | null = null
   private renewal: ReturnType<typeof setTimeout> | null = null
   private next = 0
   private readonly subs = new Map<string, Sub>()
@@ -590,6 +602,7 @@ export class LinkClient {
     this.stopped = true
     if (this.retry) clearTimeout(this.retry)
     if (this.renewal) clearTimeout(this.renewal)
+    this.endDial()
     this.retry = null
     const socket = this.socket
     this.socket = null
@@ -659,12 +672,17 @@ export class LinkClient {
     return this.opts.origin ?? new URL(this.opts.url).origin
   }
 
-  private async post(path: string, body: unknown): Promise<{ status: number; json: unknown }> {
+  private async post(
+    path: string,
+    body: unknown,
+    signal?: AbortSignal,
+  ): Promise<{ status: number; json: unknown }> {
     const fetcher = this.opts.fetch ?? globalThis.fetch
     const response = await fetcher(new URL(path, this.opts.url), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
+      ...(signal ? { signal } : {}),
     })
     const json: unknown = await response.json().catch(() => null)
     return { status: response.status, json }
@@ -674,15 +692,15 @@ export class LinkClient {
    * A new session, signed by the device. Null only where the server says it no longer knows the
    * device (`SESSION_REFUSED.device`); any other refusal throws, and the dial is tried again.
    */
-  private async mint(): Promise<Session | null> {
+  private async mint(signal?: AbortSignal): Promise<Session | null> {
     const device = this.opts.device
-    const asked = await this.post('/v1/sessions/challenge', { device })
+    const asked = await this.post('/v1/sessions/challenge', { device }, signal)
     if (gone(asked)) return null
     const nonce = (asked.json as { nonce?: unknown } | null)?.nonce
     if (asked.status !== 200 || typeof nonce !== 'string')
       throw new Error(`the server would not hand out a session challenge (${asked.status})`)
     const signature = await this.opts.sign(proofOf(this.origin(), device, nonce))
-    const minted = await this.post('/v1/sessions', { device, nonce, signature })
+    const minted = await this.post('/v1/sessions', { device, nonce, signature }, signal)
     if (gone(minted)) return null
     if (minted.status === 401 && whyOf(minted) === SESSION_REFUSED.nonce)
       throw new Error('the server’s session nonce lapsed or was lost; asking for a fresh one')
@@ -704,17 +722,38 @@ export class LinkClient {
     this.retry = null
     if (this.stopped) return
     this.setState('connecting', null)
+    // One deadline over the whole dial: the session's requests are aborted,
+    // and a socket not yet welcomed is closed, which drops it and dials again.
+    const ms = this.opts.dialMs ?? DIAL_MS
+    const late = `the server did not answer within ${ms < 1000 ? `${ms}ms` : `${Math.round(ms / 1000)}s`}`
+    const gaveUp = new AbortController()
+    this.endDial()
+    this.dialing = setTimeout(() => {
+      this.dialing = null
+      gaveUp.abort()
+      const socket = this.socket
+      if (socket !== null && this.welcomed === null) {
+        this.droppedFor = late
+        socket.close()
+      }
+    }, ms)
     try {
-      this.session = await this.mint()
+      this.session = await this.mint(gaveUp.signal)
     } catch (cause) {
-      return this.later(words(cause))
+      this.endDial()
+      return this.later(gaveUp.signal.aborted ? late : words(cause))
     }
-    if (this.session === null) return this.revoked('the server no longer knows this device')
+    if (this.stopped) return this.endDial()
+    if (this.session === null) {
+      this.endDial()
+      return this.revoked('the server no longer knows this device')
+    }
     const Maker = this.opts.WebSocket ?? (globalThis.WebSocket as SocketMaker)
     let socket: WebSocket
     try {
       socket = new Maker(this.socketUrl())
     } catch (cause) {
+      this.endDial()
       return this.later(words(cause))
     }
     socket.binaryType = 'arraybuffer'
@@ -743,7 +782,14 @@ export class LinkClient {
   /** Why the socket that is closing was closed here, where it says more than that it dropped. */
   private droppedFor: string | null = null
 
+  /** The dial under way is over, welcomed or failed: its deadline goes. */
+  private endDial(): void {
+    if (this.dialing) clearTimeout(this.dialing)
+    this.dialing = null
+  }
+
   private dropped(): void {
+    this.endDial()
     const why = this.droppedFor ?? 'the link dropped'
     this.droppedFor = null
     if (this.renewal) clearTimeout(this.renewal)
@@ -1124,6 +1170,7 @@ export class LinkClient {
   }
 
   private welcome_(frame: Extract<ServerFrame, { t: 'welcome' }>): void {
+    this.endDial()
     this.welcomed = frame
     this.attempt = 0
     this.setState('open', null)
