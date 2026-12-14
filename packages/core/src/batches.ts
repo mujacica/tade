@@ -145,8 +145,7 @@ export function nextToTry(narrowing: Narrowing): string | null {
  * tool updated since the last green run, which no commit carries.
  */
 export type Culprit =
-  | { commit: string }
-  | { commit: null; because: string; flaky?: boolean; before?: boolean }
+  { commit: string } | { commit: null; because: string; flaky?: boolean; before?: boolean }
 
 /** What a finished narrowing comes to. Asked only once `nextToTry` says null. */
 export function culpritOf(narrowing: Narrowing): Culprit {

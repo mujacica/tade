@@ -38,15 +38,7 @@ export interface PlanWhy extends PlanWait {
 
 /** How a part of the drawing is painted, named by what it is rather than its colour. */
 export type PlanTone =
-  | 'busy'
-  | 'hint'
-  | 'waiting'
-  | 'bad'
-  | 'done'
-  | 'faded'
-  | 'line'
-  | 'label'
-  | 'here'
+  'busy' | 'hint' | 'waiting' | 'bad' | 'done' | 'faded' | 'line' | 'label' | 'here'
 
 /** A piece of a drawn row: text in one tone, and whose box it is part of. */
 export interface PlanRun {

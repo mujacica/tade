@@ -55,9 +55,7 @@ export interface StartAsk {
 
 /** A repository on a forge and how to ask about it; a problem placing it; null for none. */
 export type StartRepo =
-  | { name: string; rights(login: string): Promise<Rights> }
-  | { problem: string }
-  | null
+  { name: string; rights(login: string): Promise<Rights> } | { problem: string } | null
 
 export interface StartDecision {
   /** Why it does not start, in words; null where it does. */

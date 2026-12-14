@@ -322,8 +322,7 @@ const Line = z.discriminatedUnion('kind', [
 type ReadLine = z.infer<typeof Line>
 /** A line as this Tade writes it, with only its own words for a revoke. */
 export type DeviceLine =
-  | Exclude<ReadLine, { kind: 'revoked' }>
-  | (z.infer<typeof RevokedLine> & { why: Revoking })
+  Exclude<ReadLine, { kind: 'revoked' }> | (z.infer<typeof RevokedLine> & { why: Revoking })
 export type Paired = z.infer<typeof PairedLine>
 
 /** A code written by the terminal and not yet claimed or revoked, as the fold has it. */

@@ -8,8 +8,7 @@ import { GIT_ENV, GIT_MS } from './git.ts'
 
 /** What came of it: the bytes, or why there are none. */
 export type GitBytes =
-  | { ok: true; bytes: Buffer }
-  | { ok: false; why: 'slow' | 'failed'; said: string }
+  { ok: true; bytes: Buffer } | { ok: false; why: 'slow' | 'failed'; said: string }
 
 /**
  * `length` bytes of what git prints, from `from`. Git is ended once they are

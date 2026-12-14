@@ -39,9 +39,7 @@ export interface PushRead {
 }
 
 export type PushParse =
-  | { kind: 'more' }
-  | { kind: 'read'; push: PushRead }
-  | { kind: 'bad'; why: string }
+  { kind: 'more' } | { kind: 'read'; push: PushRead } | { kind: 'bad'; why: string }
 
 /** The most the command list may be before the push is refused unread: thousands of refs. */
 export const COMMANDS_MOST = 1024 * 1024

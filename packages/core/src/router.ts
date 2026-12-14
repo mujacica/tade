@@ -81,8 +81,7 @@ export interface Want {
 }
 
 export type Placed =
-  | { device: string; name: string; hosted: boolean; why: string }
-  | { device: null; why: string }
+  { device: string; name: string; hosted: boolean; why: string } | { device: null; why: string }
 
 const hostedOf = (node: NodeSeen) => node.provider.billing !== 'own-hardware'
 

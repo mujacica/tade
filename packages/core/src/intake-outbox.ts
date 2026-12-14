@@ -157,8 +157,7 @@ export function repoOfExternal(externalId: string): string | null {
  * rather than getting it because they turned replies on.
  */
 export type IntakeSayFacts =
-  | { names: false }
-  | { names: true; task: string | null; machine: string }
+  { names: false } | { names: true; task: string | null; machine: string }
 
 /** One of the fixed sentences, said about one request. */
 export function intakeSays(saying: IntakeSaying, facts: IntakeSayFacts): string {

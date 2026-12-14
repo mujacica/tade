@@ -38,8 +38,7 @@ export interface AppMade {
 
 /** How the return came out: made, or why not, in words for the page. */
 export type MakingAnswer =
-  | { ok: true; made: AppMade }
-  | { ok: false; status: 404 | 409 | 502; why: string }
+  { ok: true; made: AppMade } | { ok: false; status: 404 | 409 | 502; why: string }
 
 interface Making {
   until: number
