@@ -78,6 +78,47 @@ describe('a boxed task whose file says it shares the checkout', () => {
     })
   })
 
+  // On ipax (14 Dec) a task made at e650ab78 had its box's branch cut at
+  // 4b112ada, 142 commits on: jev_review read the recorded base's range, 60
+  // files of other agents' work for the task's own 6.
+  it('is read from where its branch left the base, not an older base its file recorded', async () => {
+    const repo = mkrepo()
+    const made = repo.head()
+    const worktree = repo.addTask('add-refunds', {
+      project: 'shop',
+      rawTaskYaml: stringify({
+        id: 'shop/add-refunds',
+        project: 'shop',
+        intent_spoken: 'add refunds',
+        created: '2026-09-11T09:14:22Z',
+        base: made,
+        workspace: 'checkout',
+        parked: false,
+      }),
+    })
+    runGit(repo.root, 'worktree', 'remove', '--force', worktree)
+    repo.commit('someone else’s work', { 'src/other.ts': 'exec("other " + id)\n' })
+    runGit(repo.root, 'branch', '-f', 'tade/add-refunds', 'main')
+    const box = join(tmp('tade-box-'), 'w')
+    runGit(repo.root, 'clone', '-q', '--no-hardlinks', '-b', 'tade/add-refunds', repo.root, box)
+    repo.commit('refund by id', { 'src/refund.ts': 'exec("refund " + id)\n' }, box)
+    const loaded = await host({
+      home: repo.home,
+      projects: { shop: { root: repo.root } },
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe({ shell_injection: 0.93 }),
+    })
+    const tade = {
+      bringBack: async () => {
+        runGit(repo.root, 'fetch', '-q', box, 'tade/add-refunds:tade/add-refunds')
+      },
+    } as unknown as ExtensionWorkbench
+    const caller = { kind: 'agent', task: 'shop/add-refunds', project: 'shop', cwd: box } as const
+    const own = await loaded.call('jev_review', {}, { caller, tade })
+    expect(own.text).toMatch(/\*\*shop\/add-refunds\*\* — 1 file\(s\)/)
+    expect(own.text).not.toMatch(/src\/other\.ts/)
+  })
+
   it('still has nothing to read where it has no branch of its own', async () => {
     const repo = mkrepo()
     const dir = join(repo.home, 'projects', 'shop', 'tasks', 'tidy')

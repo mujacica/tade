@@ -855,6 +855,15 @@ export async function branchUnit(
 /**
  * What a unit is measured from: the commit its task file says it branched at,
  * when that is still in the history, and otherwise where it left the base.
+ *
+ * Where it left the base wins over a recorded commit older than that: the
+ * record is when the task was *made*, and its branch may start later — a boxed
+ * agent's clone is cut from the base when its box starts, and a branch can be
+ * rebased or have the base merged in. On ipax (14 Dec) a task made at
+ * e650ab78 had its branch start at 4b112ada, 142 commits on, and jev_review
+ * read 60 files of other agents' work for its own 6. A recorded commit that is
+ * not behind where it left the base — a branch off another branch, or work
+ * already merged, where that is the head itself — still stands.
  */
 async function baseOf(
   ctx: ExtensionContext,
@@ -863,12 +872,16 @@ async function baseOf(
   head: string,
   baseRef: string,
 ): Promise<string> {
+  const found = await git(ctx, root, ['merge-base', baseRef, head])
+  const left = found.ok ? found.out.trim() : ''
   for (const said of recorded) {
     const ancestor = await git(ctx, root, ['merge-base', '--is-ancestor', said, head])
-    if (ancestor.ok) return said
+    if (!ancestor.ok) continue
+    if (!left || left === head || left === said) return said
+    const behind = await git(ctx, root, ['merge-base', '--is-ancestor', said, left])
+    return behind.ok ? left : said
   }
-  const found = await git(ctx, root, ['merge-base', baseRef, head])
-  return found.ok ? found.out.trim() : ''
+  return left
 }
 
 /**
