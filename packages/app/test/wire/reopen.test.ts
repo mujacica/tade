@@ -1,4 +1,4 @@
-import { ConfigSchema } from '@tade/core'
+import { ConfigSchema, WORKTREE_MISSING } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { type AppState, focusTask, initialState, withTasks } from '../../src/model.ts'
 import { Agents, type AgentsDeps } from '../../src/wire/agents.ts'
@@ -13,6 +13,9 @@ import type { Wiring } from '../../src/wire/context.ts'
 // look taken while git was still at it listed the task one more time — failed,
 // "worktree missing", in front of you, with no lane. That is exactly an agent
 // that stopped, so the window opened it again, in a folder that was gone.
+// Removed from anywhere else — the orchestrator, the CLI — the window has no
+// close of its own to remember, so the reason is what says there is nowhere
+// to open it (`WORKTREE_MISSING`).
 //
 // Over a stubbed workbench rather than a real one, because what is under test
 // is which of the window's own rules fires on a look it was handed — and a look
@@ -21,9 +24,10 @@ import type { Wiring } from '../../src/wire/context.ts'
 
 const TASK = 'app/refunds'
 
-/** One task, in front of you, as a look taken mid-removal saw it: failed, with no lane. */
+/** One task, in front of you, failed with no lane: its agent exited, unless `reason` says otherwise. */
 function windowWith(
   opts: {
+    reason?: string
     limit?: number
     running?: string[]
     lost?: boolean
@@ -36,7 +40,7 @@ function windowWith(
       {
         task: TASK,
         state: 'failed',
-        reason: 'worktree missing',
+        reason: opts.reason ?? 'agent exited with code 1',
         branch: 'tade/refunds',
         lane: null,
         ...(opts.finished ? { finished: { by: 'agent', summary: 'wrote it' } } : {}),
@@ -139,6 +143,15 @@ describe('opening an agent again by itself', () => {
     agents.reopenStopped()
     await settled()
     expect(asked).toEqual([`stop ${TASK}`, `remove ${TASK}`])
+  })
+
+  it('never opens one removed from outside the window, read mid-removal as its worktree gone', async () => {
+    // The orchestrator or the CLI took it away: no close here to remember,
+    // and a look between git removing the worktree and the task file going.
+    const { agents, asked } = windowWith({ reason: WORKTREE_MISSING })
+    agents.reopenStopped()
+    await settled()
+    expect(asked).toEqual([])
   })
 
   it('leaves a stopped one shut in a project at its limit, saying so once', async () => {

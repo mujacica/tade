@@ -7,6 +7,7 @@ import {
   expandHome,
   type PastLimit,
   pastLimitSays,
+  WORKTREE_MISSING,
   waitingDocuments,
 } from '@tade/core'
 import { slugify } from '@tade/voice-core'
@@ -931,6 +932,10 @@ export class Agents implements Subject {
     // A task that finished with nothing committed reads `failed` once its lane
     // has gone, so `finished` is what says it is the second of those.
     if (!pane || pane.lane || pane.state !== 'failed' || pane.finished) return
+    // A look taken while git was removing it — by the orchestrator, the CLI,
+    // anything but this window's own close — reads `failed` too, and the task
+    // is gone a moment later: there is no folder left to open it in.
+    if (pane.reason === WORKTREE_MISSING) return
     if (this.reopened.has(pane.task) || this.opening.has(pane.task)) return
     if (!this.wire.live?.worktreeOf(pane.task)) return
     if (this.projectFullFor(pane.task)) {
