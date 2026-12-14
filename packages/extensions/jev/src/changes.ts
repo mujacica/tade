@@ -341,14 +341,7 @@ export async function tasksIn(
   project: string,
   where: { path: string; branch?: string | null; root: string },
 ): Promise<TaskSaid[]> {
-  const dir = join(projectDir(home, project), 'tasks')
-  const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
-  const all: TaskSaid[] = []
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue
-    const found = await taskFile(join(dir, entry.name, 'task.yaml'))
-    if (found) all.push(found)
-  }
+  const all = await tasksOf(home, project)
   if (resolve(where.path) === resolve(where.root)) {
     return all.filter((one) => one.shared).sort((a, b) => a.id.localeCompare(b.id))
   }
@@ -358,6 +351,19 @@ export async function tasksIn(
     [branch, here.startsWith(`${project}-`) ? here.slice(project.length + 1) : ''].filter(Boolean),
   )
   return all.filter((one) => !one.shared && folders.has(taskFolder(one.id)))
+}
+
+/** Every task file in a project, whatever it says about where it works. */
+async function tasksOf(home: string, project: string): Promise<TaskSaid[]> {
+  const dir = join(projectDir(home, project), 'tasks')
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
+  const all: TaskSaid[] = []
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    const found = await taskFile(join(dir, entry.name, 'task.yaml'))
+    if (found) all.push(found)
+  }
+  return all
 }
 
 /** Where a project's work joins the rest of it: what everything is diffed against. */
@@ -636,6 +642,41 @@ export async function unitsIn(
       at: Number(when.out.trim() || 0) * 1000,
     })
   }
+  units.push(...(await branchUnits(ctx, project, worktrees, units)))
+  return units
+}
+
+/**
+ * The tasks whose work is only a branch here — a boxed agent's, `tade/<name>`
+ * fetched into the project's repository with no worktree on it — read off that
+ * branch, as `jev_review` reads one it is asked about by name. Walking only
+ * worktrees, the review watch never read a boxed agent's work at all.
+ *
+ * One `for-each-ref` per look, and `branchUnit` only for a task whose branch
+ * is there, not checked out, and not already a unit of its own.
+ */
+async function branchUnits(
+  ctx: ExtensionContext,
+  project: ProjectRef,
+  worktrees: readonly { branch: string }[],
+  found: readonly Unit[],
+): Promise<Unit[]> {
+  const refs = await git(ctx, project.root, [
+    'for-each-ref',
+    '--format=%(refname:short)',
+    'refs/heads/tade',
+  ])
+  if (!refs.ok) return []
+  const branches = new Set(refs.out.split('\n').map((line) => line.trim()))
+  for (const worktree of worktrees) branches.delete(worktree.branch)
+  const read = new Set(found.flatMap((unit) => unit.tasks))
+  const units: Unit[] = []
+  for (const task of await tasksOf(ctx.home, project.name)) {
+    if (read.has(task.id)) continue
+    if (!branches.has(`tade/${task.id.slice(task.id.indexOf('/') + 1)}`)) continue
+    const unit = await branchUnit(ctx, project, task.id)
+    if (unit) units.push(unit)
+  }
   return units
 }
 
@@ -762,8 +803,9 @@ export const HISTORY_LIMIT = 500
  * worktree there has it checked out: a boxed agent's, which works in a clone
  * in its box and reaches the project's repository only as a branch
  * (`bringBack` fetches `tade/<name>` there, which is what a push reads too).
- * `unitsIn` walks worktrees, so on a Tade Server it never saw one, and a boxed
- * agent that had committed was told it had nothing committed.
+ * Walking only worktrees, on a Tade Server `unitsIn` never saw one, and a
+ * boxed agent that had committed was told it had nothing committed; it reads
+ * these too now (`branchUnits`).
  *
  * Git runs in the project's repository, never in the box's clone, whose config
  * is its agent's to write. Null where the task has no branch here, or has
