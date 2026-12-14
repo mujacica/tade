@@ -32,6 +32,7 @@ import {
 } from './ask.ts'
 import { BEFORE_START, beforeReview, beforeStart, contextRead } from './before.ts'
 import {
+  branchUnit,
   CHARS_PER_TOKEN,
   changesFor,
   HISTORY_LIMIT,
@@ -548,10 +549,13 @@ export const jevExtension: TadeExtension = {
         // just committed still in its box — so it is brought back first.
         if (root === null && asked === mine && mine) await ctx.tade?.bringBack?.(mine)
         const bounded = new Set<string>()
+        // A task no worktree here has checked out — a boxed agent's, whose
+        // work is only ever a branch in the project's repository — is read
+        // off that branch.
         const unit = asked
           ? ((await unitsIn(ctx, found, bounded)).find(
               (one) => one.key === asked || one.tasks.includes(asked),
-            ) ?? null)
+            ) ?? (await branchUnit(ctx, found, asked)))
           : root !== null
             ? await unitFor(ctx, found, { root, ref: ref || null })
             : null
