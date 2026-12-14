@@ -1,6 +1,8 @@
 import type { Glance, GlanceProject, GlanceQueued, GlanceTask } from '@tade/protocol/glance'
 import { describe, expect, it } from 'vitest'
 import { Glances, NOBODY_GLANCING } from '../src/glances.ts'
+import { mayRead, setGrant } from '../src/grants.ts'
+import type { People } from '../src/home.ts'
 
 const project = (name: string): GlanceProject => ({
   name,
@@ -49,29 +51,36 @@ const everything: Glance = {
 }
 
 describe('a glance is held to its person grants', () => {
-  // Only `ana` is granted payments; their Tade, like every user's, reads it all.
-  const grants: Record<string, string[]> = { ana: ['app', 'payments'], bo: ['app'] }
+  // The owner restricts payments to `u_2`; `u_3`'s Tade, like every user's, reads it all.
+  const team: People = {
+    users: [
+      { id: 'u_1', role: 'owner' },
+      { id: 'u_2', role: 'member' },
+      { id: 'u_3', role: 'member' },
+    ],
+  }
+  const people = setGrant(team, 'team', 'u_1', 'payments', 'u_2', 'read').people
   const glances = new Glances({
-    mayRead: (user, name) => grants[user]?.includes(name) ?? false,
+    mayRead: (user, name) => mayRead(people, 'team', user, name),
   })
-  glances.hold('ana', async () => everything)
-  glances.hold('bo', async () => everything)
+  glances.hold('u_2', async () => everything)
+  glances.hold('u_3', async () => everything)
 
   it('names, counts and queues no project restricted to others', async () => {
-    const said = (await glances.glance('bo')) as Glance
+    const said = (await glances.glance('u_3')) as Glance
     expect(said.projects.map((one) => one.name)).toEqual(['app'])
     expect(said.tasks.map((one) => one.task)).toEqual(['app/fix'])
     expect(said.queue.map((one) => one.task)).toEqual(['app/next'])
   })
 
   it('says everything a granted user may read', async () => {
-    const said = (await glances.glance('ana')) as Glance
+    const said = (await glances.glance('u_2')) as Glance
     expect(said.projects.map((one) => one.name)).toEqual(['app', 'payments'])
     expect(said.tasks).toHaveLength(2)
     expect(said.queue).toHaveLength(2)
   })
 
   it('still says why in words when nobody holds the glance', async () => {
-    expect(await glances.glance('cy')).toBe(NOBODY_GLANCING)
+    expect(await glances.glance('u_4')).toBe(NOBODY_GLANCING)
   })
 })
