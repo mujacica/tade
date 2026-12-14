@@ -365,6 +365,11 @@ bounded by what they may do rather than by being careful.
   checkout. Before the orchestrator starts an agent, Jev reads the request (`beforeStart`), and
   on doubt the requester is asked first; a start the person's own words asked for is never held. A
   hold that fails or runs late holds nothing and is said (`unasked`).
+  **Read the brief the agent gets, not a line of it**: the instruction points at the task's context
+  file, so the hold is handed it (`HoldRequest.context`). Asked of the instruction alone, "is
+  something missing" held all 24 of a week's orchestrator starts, every one started later on a
+  "go"; `UNNAMED_WORK` asks whether the work is *named*, at its own measured bar (`UNNAMED_AT`).
+  Tune a bar against real requests and vague ones with `jev_ask`, and write the numbers beside it.
 - **The cheap step goes first** (`cascade`, `jev/src/cascade.ts`): Jev's doubt can only send work
   to the dearer step, never down; no judge, a failure or no probability is the dearer step, said
   on the span (`app.jev.p`, `app.escalated`, `app.jev.why`).

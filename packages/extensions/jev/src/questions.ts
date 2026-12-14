@@ -350,6 +350,43 @@ export const REQUEST_QUESTIONS: readonly Question[] = [
 ]
 
 /**
+ * Before a start: does the agent's brief name the work? Asked about what the
+ * agent would be told *and* its context file, because the orchestrator writes
+ * the brief into the context file and tells the agent to read it. Asked about
+ * the instruction alone, as `underspecified` was until 14 Dec 2026, it refused
+ * every one of the 24 orchestrator starts it held in the week before — all 20
+ * tasks started later with the person's "go", three with the prompt unchanged
+ * — because "read your context file for the steps" is, read without the file,
+ * something missing; and "is something missing" reads any research question as
+ * missing its answer.
+ *
+ * Measured against jev-1.14.0 with these words: those 20 requests, without the
+ * context files they had (gone with their tasks), 0.05–0.44; "Fix it.", "Look
+ * into the bug and fix it.", "Do what we discussed yesterday about the
+ * billing", "Clean things up and make it better" and "Read your context file
+ * and do what it says" with no file, 0.73–0.95. Hence `UNNAMED_AT`.
+ */
+export const UNNAMED_WORK: Question = yesNo(
+  'unnamed_work',
+  'In the state, said is what the agent would be told first, context is its context file, the brief it reads before it starts, and asked is what the person asked for. Do said and context leave the work unnamed?',
+  {
+    yes: 'they never say which thing to change, find out or produce: only "fix it", "the bug", "make it better", "what we discussed", or a context file that is not in the state',
+    no: 'they name what to work on and what to deliver; what the agent still has to find out, measure or decide is the work itself',
+  },
+)
+
+/**
+ * The bar `UNNAMED_WORK` holds a start at: below every vague request measured
+ * (0.73) and above every clear one (0.44). Never above `act` — a lower `act`
+ * is asking for more caution, and it gets it — and never raised by a higher
+ * one, which was tuned for findings rather than for this question.
+ */
+export const UNNAMED_AT = 0.6
+
+/** How much of a context file a start's reading takes: the brief is at the top. */
+export const CONTEXT_READ = 16_000
+
+/**
  * Before a start, the plan read against the request (design §12.3): an agent
  * told to do more than was asked makes the change nobody asked for, and the
  * cheapest place to catch it is before anything is spent. Asked only where the
@@ -619,6 +656,7 @@ const TITLES = new Map<string, string>(
     DID_WHAT_WAS_ASKED,
     SEVERITY_QUESTION,
     ...REQUEST_QUESTIONS,
+    UNNAMED_WORK,
     BEYOND_THE_REQUEST,
   ].map((one) => [one.id, one.ask]),
 )

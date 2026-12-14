@@ -34,6 +34,13 @@ export interface HoldRequest {
    * the plan — is read against for what it adds (design §12.3).
    */
   asked?: string
+  /**
+   * The task's context file, for a `start`: the brief the agent reads before
+   * it begins, which the instruction usually points at rather than repeats. A
+   * request read without it reads "the steps are in your context file" as
+   * steps missing.
+   */
+  context?: string
   /** Dropped when the answer is no longer wanted: somebody is waiting on this. */
   signal: AbortSignal
 }

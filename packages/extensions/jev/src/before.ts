@@ -1,5 +1,5 @@
 import { findingsAbout, findingsOf } from './loop.ts'
-import { titleOf } from './questions.ts'
+import { CONTEXT_READ, titleOf, UNNAMED_AT } from './questions.ts'
 import type { Review } from './reviews.ts'
 
 // Jev before a review opens (Tade Server design §12.3): the agent fixes or
@@ -47,9 +47,9 @@ export function beforeReview(reviews: readonly Review[], task: string, act: numb
 
 // ── Before a start ──────────────────────────────────────────────────────────
 //
-// Before an agent is started on a change (design §12.3): is the request
-// specific enough to act on, and does the plan — what the agent would be told —
-// ask for more than the request did? On doubt, the requester is asked first, and
+// Before an agent is started on a change (design §12.3): does its brief — what
+// it would be told, and its context file — name the work, and does the plan ask
+// for more than the request did? On doubt, the requester is asked first, and
 // nothing is spent on an agent or a sandbox meanwhile. Only the orchestrator's
 // own starts are asked about — a person who pressed start, or whose own words
 // said to start it, has already been asked.
@@ -58,13 +58,38 @@ export function beforeReview(reviews: readonly Review[], task: string, act: numb
 // never a probability and never "Jev said so".
 
 /**
- * The questions asked before a start, by their id in `REQUEST_QUESTIONS` or
- * `BEYOND_THE_REQUEST`, and what each means when it holds.
+ * The questions asked before a start, by their id — `UNNAMED_WORK`,
+ * `needs_decision` in `REQUEST_QUESTIONS`, `BEYOND_THE_REQUEST` — and what each
+ * means when it holds.
  */
 export const BEFORE_START: Readonly<Record<string, string>> = {
-  underspecified: 'something needed to start it may be missing from what was asked',
+  unnamed_work:
+    'neither what its agent would be told nor its context file says what to work on or what to deliver',
   needs_decision: 'it may need a choice only the person who asked can make',
   beyond_request: 'what its agent would be told may change something the request did not mention',
+}
+
+/**
+ * The bar each question holds a start at: `act`, but `unnamed_work` at its own
+ * measured bar where that is lower (`UNNAMED_AT`). Only ever lower: a bar is
+ * how much caution, and nothing here can be told to take any away.
+ */
+export function startBar(id: string, act: number): number {
+  return id === 'unnamed_work' ? Math.min(act, UNNAMED_AT) : act
+}
+
+/**
+ * A context file as a start's reading takes it: whole up to `CONTEXT_READ`,
+ * past that its head with what was left out said, and nothing for none.
+ */
+export function contextRead(context: string): { context?: string; context_cut?: string } {
+  const whole = context.trim()
+  if (!whole) return {}
+  if (whole.length <= CONTEXT_READ) return { context: whole }
+  return {
+    context: whole.slice(0, CONTEXT_READ),
+    context_cut: `the context file goes on for ${whole.length - CONTEXT_READ} more characters than are shown here`,
+  }
 }
 
 /** Why a start should wait for its requester, or null. Pure: the answers in, a sentence out. */
@@ -76,7 +101,7 @@ export function beforeStart(
   const why = Object.entries(BEFORE_START)
     .filter(([id]) => {
       const answer = answers[id]
-      return answer?.kind === 'yes-no' && (answer.probability ?? 0) >= act
+      return answer?.kind === 'yes-no' && (answer.probability ?? 0) >= startBar(id, act)
     })
     .map(([, says]) => says)
   if (why.length === 0) return null

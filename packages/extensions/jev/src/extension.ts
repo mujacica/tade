@@ -30,7 +30,7 @@ import {
   readyProblem,
   thresholds,
 } from './ask.ts'
-import { BEFORE_START, beforeReview, beforeStart } from './before.ts'
+import { BEFORE_START, beforeReview, beforeStart, contextRead } from './before.ts'
 import {
   CHARS_PER_TOKEN,
   changesFor,
@@ -64,6 +64,7 @@ import {
   REQUEST_QUESTIONS,
   reviewQuestions,
   titleOf,
+  UNNAMED_WORK,
 } from './questions.ts'
 import { forgetRead, recordOf, whoseRecordOf } from './record.ts'
 import { judgeReplayFacts, replayTools } from './replay.ts'
@@ -1062,10 +1063,20 @@ export const jevExtension: TadeExtension = {
     // words than its agent would be told: the same words are no plan to read.
     const asked = request.asked?.trim() ?? ''
     const plan = asked !== '' && asked !== said
+    // With the brief the instruction points at: read without it, "your context
+    // file has the steps" is steps missing (`UNNAMED_WORK`).
+    const context = contextRead(request.context ?? '')
     const asking = Asking.from(ctx)
     const judged = await asking.askAll(
-      { said, task: request.task, project: request.project, ...(plan ? { asked } : {}) },
+      {
+        said,
+        task: request.task,
+        project: request.project,
+        ...(plan ? { asked } : {}),
+        ...context,
+      },
       [
+        UNNAMED_WORK,
         ...REQUEST_QUESTIONS.filter((one) => one.id in BEFORE_START),
         ...(plan ? [BEYOND_THE_REQUEST] : []),
       ],

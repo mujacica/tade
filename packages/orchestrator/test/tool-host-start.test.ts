@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Arm, Workspace } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
@@ -152,6 +153,35 @@ describe('what should happen before the orchestrator starts an agent', () => {
     await host.act('worker/start', { task: 'app/refunds', prompt: 'do refunds' }, HERE)
     expect(asked).toEqual([
       { act: 'start', project: 'app', task: 'app/refunds', request: 'do refunds' },
+    ])
+  })
+
+  it('hands over the context file the instruction points at, so the brief is read whole', async () => {
+    // 14 Dec 2026: every start Jev held in a week said "read your context
+    // file", and the hold was never shown one.
+    const repo = mkrepo()
+    queued(repo, 'refunds')
+    const brief = 'Make refunds retry three times in src/refund.ts, with a test.\n'
+    writeFileSync(join(repo.home, 'projects', 'app', 'tasks', 'refunds', 'context.md'), brief)
+    const asked: unknown[] = []
+    const { host } = await listen(repo, async (request) => {
+      asked.push(request)
+      return { wait: null, problems: [] }
+    })
+    await host.act(
+      'worker/start',
+      { task: 'app/refunds', prompt: 'Read your context file and do what it says.' },
+      HERE,
+    )
+    expect(asked).toEqual([
+      {
+        act: 'start',
+        project: 'app',
+        task: 'app/refunds',
+        request: 'Read your context file and do what it says.',
+        asked: 'do refunds',
+        context: brief,
+      },
     ])
   })
 

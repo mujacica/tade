@@ -1,4 +1,4 @@
-import { chmod, mkdir, rm, stat } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rm, stat } from 'node:fs/promises'
 import { createServer, type Server, type Socket } from 'node:net'
 import { dirname } from 'node:path'
 import {
@@ -30,6 +30,7 @@ import {
   openChat,
   readTaskFile,
   reopenClosedChat,
+  taskContextPath,
   theirLine,
   toldAnything,
   type Workbench,
@@ -208,6 +209,8 @@ export interface ToolHostOptions {
     request: string
     /** The words the task was made with, where the instruction says something else. */
     asked?: string
+    /** The task's context file, where it has one: the brief the instruction points at. */
+    context?: string
   }) => Promise<{ wait: string | null; problems: readonly string[] }>
   /** Runs the orchestrator's extension tools. Without it, it has none. */
   extensions?: (call: {
@@ -530,6 +533,7 @@ export class ToolHost {
                 task: String(p.task),
                 request: prompt,
                 ...(await askedOf(tade, String(p.task), prompt)),
+                ...(await contextOf(tade, String(p.task))),
               })
             : { wait: null, problems: [] }
         if (held.wait) throw new Error(`not started: ${held.wait}`)
@@ -865,6 +869,22 @@ async function askedOf(tade: Workbench, task: string, prompt: string): Promise<{
   const file = await readTaskFile(tade.home, task)
   const asked = file?.intent_spoken.trim() ?? ''
   return asked && asked !== prompt.trim() ? { asked } : {}
+}
+
+/**
+ * The task's context file, for the hold to read beside the instruction that
+ * points at it. None is nothing to hand over; one that is there and cannot be
+ * read is a failed look, and refuses the start with why — its agent could not
+ * read it either.
+ */
+async function contextOf(tade: Workbench, task: string): Promise<{ context?: string }> {
+  const context = await readFile(taskContextPath(tade.home, task), 'utf8').catch(
+    (err: NodeJS.ErrnoException) => {
+      if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return ''
+      throw err
+    },
+  )
+  return context.trim() ? { context } : {}
 }
 
 /**
