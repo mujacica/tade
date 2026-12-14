@@ -41,7 +41,7 @@ export interface LooksOptions {
    * every ask. Their Tade reads the server's projects, every one of them, so
    * the grant is enforced here, before it is asked, never left to it.
    */
-  mayRead?: (user: string, project: string) => boolean
+  mayRead: (user: string, project: string) => boolean
 }
 
 export class Looks {
@@ -49,8 +49,8 @@ export class Looks {
   private readonly peeks = new Map<string, Peek>()
   private readonly mayRead: (user: string, project: string) => boolean
 
-  constructor(opts: LooksOptions = {}) {
-    this.mayRead = opts.mayRead ?? (() => true)
+  constructor(opts: LooksOptions) {
+    this.mayRead = opts.mayRead
   }
 
   /** A Tade holds its user's looks while it runs; the function given back lets go. */
