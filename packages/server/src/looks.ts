@@ -31,9 +31,27 @@ export type Look = (project: string) => Promise<ProjectStanding | string>
 /** A user's Tade's reader of a project's checkout and notes, or why not in words. */
 export type Peek = (ask: PeekAsk) => Promise<PeekNow | string>
 
+/** Why a look or a peek at a project the user has no grant on is not answered. */
+export const notYours = (project: string): string =>
+  `you have no grant on ${project}, so nothing is said of it: an admin grants one`
+
+export interface LooksOptions {
+  /**
+   * Whether `user` may see `project` now (`grants.ts`'s `mayRead`), read at
+   * every ask. Their Tade reads the server's projects, every one of them, so
+   * the grant is enforced here, before it is asked, never left to it.
+   */
+  mayRead: (user: string, project: string) => boolean
+}
+
 export class Looks {
   private readonly by = new Map<string, Look>()
   private readonly peeks = new Map<string, Peek>()
+  private readonly mayRead: (user: string, project: string) => boolean
+
+  constructor(opts: LooksOptions) {
+    this.mayRead = opts.mayRead
+  }
 
   /** A Tade holds its user's looks while it runs; the function given back lets go. */
   hold(user: string, look: Look): () => void {
@@ -54,6 +72,7 @@ export class Looks {
   async peek(user: string, ask: PeekAsk): Promise<PeekNow | string> {
     const peek = this.peeks.get(user)
     if (peek === undefined) return NOBODY_PEEKING
+    if (!this.mayRead(user, ask.project)) return notYours(ask.project)
     try {
       const peeked = await peek(ask)
       if (typeof peeked === 'string') return peeked
@@ -83,6 +102,7 @@ export class Looks {
   async look(user: string, project: string): Promise<ProjectStanding | string> {
     const look = this.by.get(user)
     if (look === undefined) return NOBODY_LOOKING
+    if (!this.mayRead(user, project)) return notYours(project)
     try {
       const looked = await look(project)
       if (typeof looked === 'string') return looked
