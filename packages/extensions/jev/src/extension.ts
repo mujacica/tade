@@ -30,8 +30,9 @@ import {
   readyProblem,
   thresholds,
 } from './ask.ts'
-import { BEFORE_START, beforeReview, beforeStart, contextRead } from './before.ts'
+import { BEFORE_START, beforeReview, beforeStart, contextRead, startHeldBy } from './before.ts'
 import {
+  branchUnit,
   CHARS_PER_TOKEN,
   changesFor,
   HISTORY_LIMIT,
@@ -63,6 +64,7 @@ import {
   REPEATS,
   REQUEST_QUESTIONS,
   reviewQuestions,
+  rubricOf,
   titleOf,
   UNNAMED_WORK,
 } from './questions.ts'
@@ -71,6 +73,7 @@ import { judgeReplayFacts, replayTools } from './replay.ts'
 import { answersTable, describe, statusLine } from './report.ts'
 import { notAsked, raisedIn, readChange, reviewLine, reviewWatch } from './review.ts'
 import { readReviews, recordReview } from './reviews.ts'
+import { recordStart } from './starts.ts'
 import { standingsOf, stuckSays } from './stuck.ts'
 import { loopTools, verdictsWatch } from './verdicts.ts'
 
@@ -548,10 +551,13 @@ export const jevExtension: TadeExtension = {
         // just committed still in its box — so it is brought back first.
         if (root === null && asked === mine && mine) await ctx.tade?.bringBack?.(mine)
         const bounded = new Set<string>()
+        // A task no worktree here has checked out — a boxed agent's, whose
+        // work is only ever a branch in the project's repository — is read
+        // off that branch.
         const unit = asked
           ? ((await unitsIn(ctx, found, bounded)).find(
               (one) => one.key === asked || one.tasks.includes(asked),
-            ) ?? null)
+            ) ?? (await branchUnit(ctx, found, asked)))
           : root !== null
             ? await unitFor(ctx, found, { root, ref: ref || null })
             : null
@@ -1067,6 +1073,11 @@ export const jevExtension: TadeExtension = {
     // file has the steps" is steps missing (`UNNAMED_WORK`).
     const context = contextRead(request.context ?? '')
     const asking = Asking.from(ctx)
+    const questions = [
+      UNNAMED_WORK,
+      ...REQUEST_QUESTIONS.filter((one) => one.id in BEFORE_START),
+      ...(plan ? [BEYOND_THE_REQUEST] : []),
+    ]
     const judged = await asking.askAll(
       {
         said,
@@ -1075,14 +1086,29 @@ export const jevExtension: TadeExtension = {
         ...(plan ? { asked } : {}),
         ...context,
       },
-      [
-        UNNAMED_WORK,
-        ...REQUEST_QUESTIONS.filter((one) => one.id in BEFORE_START),
-        ...(plan ? [BEYOND_THE_REQUEST] : []),
-      ],
+      questions,
       request.signal,
     )
     const wait = beforeStart(judged.answers, request.task, limits.act)
+    // Held or let through, written down: a held start is nothing anywhere else
+    // (`starts.ts`), and one let through is how a bar is argued about.
+    recordStart(ctx.home, {
+      at: new Date(ctx.now()).toISOString(),
+      project: request.project,
+      task: request.task,
+      read: { said, ...(plan ? { asked } : {}), ...context },
+      version: judged.version,
+      rubric: rubricOf(questions),
+      answers: Object.fromEntries(
+        Object.entries(judged.answers).flatMap(([id, answer]) =>
+          answer.kind === 'yes-no' ? [[id, answer.probability]] : [],
+        ),
+      ),
+      held: startHeldBy(judged.answers, limits.act),
+      wait,
+      requests: asking.requests,
+      cost_usd: asking.usd,
+    })
     return wait ? { wait, version: judged.version } : null
   },
   caution: async (ctx, request) => {

@@ -90,6 +90,41 @@ describe('what an agent left, reported to Tade', () => {
     expect(context).toContain('- Where: tade setup on Debian')
   })
 
+  it('makes each item parked from the start, so no queue pass between making and parking finds it ready', async () => {
+    // What a queue pass reads the moment the task is made, before the park
+    // that follows: made queued, the window's queue started its agent there.
+    const seen: (boolean | undefined)[] = []
+    const looking = {
+      createTask: async (req: Parameters<Workbench['createTask']>[0]) => {
+        const task = await tade.createTask(req)
+        seen.push((await readTaskFile(home, task.id))?.parked)
+        return task
+      },
+      parkTask: tade.parkTask.bind(tade),
+      log: tade.log,
+    }
+    await answerAgentTool(
+      { home, log: tade.log, tasks: () => looking as unknown as Workbench },
+      {
+        run: 'r1',
+        task: 'tade/remote-headless-linux',
+        cwd: home,
+        tool: LEFTOVERS,
+        input: { items: [LAN] },
+        callId: 'c3',
+      },
+    )
+    expect(seen).toEqual([true])
+    // Parked again through the one door, for the line that says who parked it.
+    const parks = await tade.log.read({
+      task: 'tade/bind-lan-refuses-the-phone-s-own-lan',
+      types: ['state_change'],
+    })
+    expect(parks.map((one) => one.detail)).toEqual([
+      { state: 'parked', by: 'agent:tade/remote-headless-linux' },
+    ])
+  })
+
   it('makes none of a report twice, however it is sent again', async () => {
     await report({ items: [LAN] })
     // `tade_leftovers` before finishing, then `tade_done` with the same list.

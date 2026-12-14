@@ -69,6 +69,37 @@ describe('a check the orchestrator proposes', () => {
     ).rejects.toThrow(/parked/)
   })
 
+  it('is parked from the moment it is made, so no queue pass before its park finds it ready', async () => {
+    // What a queue pass reads the moment the task is made, before the park
+    // that follows: made queued, the window's queue could start its agent there.
+    const seen: (boolean | undefined)[] = []
+    const looking = {
+      config: tade.config,
+      log: tade.log,
+      createTask: async (req: Parameters<Workbench['createTask']>[0]) => {
+        const task = await tade.createTask(req)
+        seen.push((await readTaskFile(home, task.id))?.parked)
+        return task
+      },
+      parkTask: tade.parkTask.bind(tade),
+    }
+    const method = lessonMethods(looking as unknown as Workbench)['check/propose']
+    if (!method) throw new Error('no check/propose method')
+    await method({
+      project: 'shop',
+      name: 'floating-promises',
+      mistake: 'A promise is started and never awaited.',
+      tasks: ['shop/refunds', 'shop/payouts'],
+    })
+    expect(seen).toEqual([true])
+    // Parked again through the one door, for the line that says who parked it.
+    const parks = await tade.log.read({
+      task: 'shop/check-floating-promises',
+      types: ['state_change'],
+    })
+    expect(parks.map((one) => one.detail)).toEqual([{ state: 'parked', by: 'orchestrator' }])
+  })
+
   it('refuses a mistake seen once: that is a lesson, not a check', async () => {
     await expect(
       propose({

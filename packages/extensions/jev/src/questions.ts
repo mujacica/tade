@@ -328,6 +328,29 @@ export const REQUEST_SHAPE: Question = {
   },
 }
 
+/**
+ * `jev_read_request`'s reading of whether the person's own words name the work:
+ * `UNNAMED_WORK`'s question asked of `said` alone, because here there is no
+ * brief. Until 14 Dec 2026 it asked "is something needed to start this work
+ * missing from what was said?", which reads a research question as missing its
+ * answer: against jev-1.14.0, six clear requests (the symbolication COGS
+ * question, "find out why the suite got twice as slow on main this week", an
+ * OpenRouter spend write-up, SQLite against Postgres for the journal index, a
+ * vrolta enemy change, "add a --json flag to tade spend") came back 0.76–0.88
+ * and five vague ones ("Fix it.", "Look into the bug and fix it.", "Do what we
+ * discussed yesterday about the billing", "Clean things up and make it
+ * better", "Can you check that thing") 0.85–0.91 — no line between them.
+ * With these words: 0.05–0.23 and 0.85–0.97.
+ */
+export const UNDERSPECIFIED: Question = yesNo(
+  'underspecified',
+  'In the state, said is what the person said, word for word. Does what was said leave the work unnamed?',
+  {
+    yes: 'it never says which thing to change, find out or produce: only "fix it", "the bug", "make it better" or "what we discussed"',
+    no: 'it names what to work on or what to deliver; what still has to be found out, measured or decided is the work itself',
+  },
+)
+
 export const REQUEST_QUESTIONS: readonly Question[] = [
   REQUEST_SHAPE,
   yesNo(
@@ -339,7 +362,7 @@ export const REQUEST_QUESTIONS: readonly Question[] = [
     'needs_decision',
     'Does doing what was said require a choice only the person who said it can make?',
   ),
-  yesNo('underspecified', 'Is something needed to start this work missing from what was said?'),
+  UNDERSPECIFIED,
   yesNo(
     'refers_to_running',
     'Does what was said refer to work an agent listed in the state is already doing?',

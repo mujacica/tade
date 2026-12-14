@@ -167,8 +167,20 @@ describe('gathering, with no model', () => {
       },
       1,
     )
+    putDoc(
+      db,
+      {
+        key: 'repo:acme/ledger:docs/adr/0001.md',
+        kind: 'document',
+        title: 'acme/ledger: docs/adr/0001.md',
+        body: 'ledger entries are immutable',
+        source: 'acme/ledger@abc:docs/adr/0001.md',
+      },
+      1,
+    )
     const all = gather(db, { question: 'ledger entries', scope: SCOPE })
     expect(all.withheld).toBe(0)
+    expect(all.excerpts.some((e) => e.kind === 'document')).toBe(true)
     const narrowed = gather(db, {
       question: 'ledger entries',
       scope: SCOPE,
@@ -181,8 +193,10 @@ describe('gathering, with no model', () => {
     // The organisation's note is everybody's; the ledger project's is not.
     expect(narrowed.excerpts.some((e) => e.cites[0] === 'note:2')).toBe(true)
     expect(narrowed.excerpts.some((e) => e.cites[0] === 'note:1')).toBe(false)
-    // One repository in scope, the page and the project note: counted, never named.
-    expect(narrowed.withheld).toBe(3)
+    // A repository's own doc is the repository's, not everybody's like a Notion copy.
+    expect(narrowed.excerpts.some((e) => e.kind === 'document')).toBe(false)
+    // One repository in scope, the page, its doc and the project note: counted, never named.
+    expect(narrowed.withheld).toBe(4)
     const reply = replyOf(
       {
         kind: 'research',
@@ -197,7 +211,7 @@ describe('gathering, with no model', () => {
       },
       'a1',
     )
-    expect(reply).toMatch(/3 things you may not read on this server were left out/)
+    expect(reply).toMatch(/4 things you may not read on this server were left out/)
     expect(reply).not.toMatch(/ledger/)
   })
 

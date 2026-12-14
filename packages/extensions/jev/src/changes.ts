@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
-import { projectDir, taskFolder } from '@tade/core'
+import { projectDir, taskDir, taskFolder } from '@tade/core'
 import type { ExtensionContext, ProjectRef } from '@tade/extensions-core'
 import { parse as parseYaml } from 'yaml'
 
@@ -756,6 +756,59 @@ async function oldestBase(
 
 /** How far back a shared checkout with no base anywhere is looked through for a task's own commits. */
 export const HISTORY_LIMIT = 500
+
+/**
+ * A task's work read off its branch in the project's repository, where no
+ * worktree there has it checked out: a boxed agent's, which works in a clone
+ * in its box and reaches the project's repository only as a branch
+ * (`bringBack` fetches `tade/<name>` there, which is what a push reads too).
+ * `unitsIn` walks worktrees, so on a Tade Server it never saw one, and a boxed
+ * agent that had committed was told it had nothing committed.
+ *
+ * Git runs in the project's repository, never in the box's clone, whose config
+ * is its agent's to write. Null where the task has no branch here, or has
+ * nothing on it since its base.
+ *
+ * What its task file says about where it works does not decide it: a boxed
+ * agent works on a branch of its own whatever its project said when the task
+ * was made, and on ipax (14 Dec) every task file said `checkout`, so this read
+ * none of them and every boxed agent was still refused a review. In a shared
+ * checkout Tade makes no `tade/<name>` branch, and a task's name is never used
+ * twice, so a branch of that name with work on it is that task's.
+ */
+export async function branchUnit(
+  ctx: ExtensionContext,
+  project: ProjectRef,
+  task: string,
+): Promise<Unit | null> {
+  const said = await taskFile(join(taskDir(ctx.home, task), 'task.yaml'))
+  if (!said) return null
+  const branch = `tade/${task.slice(task.indexOf('/') + 1)}`
+  const at = await git(ctx, project.root, [
+    'rev-parse',
+    '--verify',
+    '--quiet',
+    `refs/heads/${branch}^{commit}`,
+  ])
+  const head = at.ok ? at.out.trim() : ''
+  if (!head) return null
+  const baseRef = await baseRefOf(ctx, project.root)
+  const base = await baseOf(ctx, project.root, [said.base].filter(Boolean), head, baseRef)
+  if (!base || base === head) return null
+  const when = await git(ctx, project.root, ['log', '-1', '--format=%ct', head])
+  return {
+    project: project.name,
+    root: project.root,
+    branch,
+    base,
+    key: said.id,
+    tasks: [said.id],
+    intent: said.intent,
+    head,
+    commits: [],
+    at: Number(when.out.trim() || 0) * 1000,
+  }
+}
 
 /**
  * What a unit is measured from: the commit its task file says it branched at,

@@ -250,6 +250,9 @@ const ALLOWED: Record<string, number> = {
   'packages/extensions/jev/src/replay.ts': 3,
   'packages/extensions/jev/src/review.ts': 1,
   'packages/extensions/jev/src/reviews.ts': 3,
+  // A start's record that will not write is not a reason to hold or not hold
+  // it — throwing from a hold drops the hold — and a bad line is skipped.
+  'packages/extensions/jev/src/starts.ts': 2,
   'packages/extensions/resources/src/extension.ts': 1,
   // `MachineEye`: a reading that throws is null, "this machine cannot say",
   // drawn as a dash and never as nought (`UNRECORDED`) — the memory, a disk

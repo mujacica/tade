@@ -1,0 +1,84 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { ExtensionWorkbench } from '@tade/extensions-core'
+import { describe, expect, it } from 'vitest'
+import { stringify } from 'yaml'
+import { mkrepo, runGit, tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { host, typesafe } from './harness.ts'
+
+// On ipax (14 Dec) every task file said `workspace: checkout` — what the
+// project said when each was made — while its agent worked on a branch of its
+// own in a box. jev_review read a boxed task off its branch only where the
+// file said it had one, so it read none of them, and every boxed agent that
+// asked for a review was told it had nothing committed and refused.
+
+describe('a boxed task whose file says it shares the checkout', () => {
+  it('is read off its branch in the project’s repository all the same', async () => {
+    const repo = mkrepo()
+    const base = repo.head()
+    const worktree = repo.addTask('add-refunds', {
+      project: 'shop',
+      rawTaskYaml: stringify({
+        id: 'shop/add-refunds',
+        project: 'shop',
+        intent_spoken: 'add refunds',
+        created: '2026-09-11T09:14:22Z',
+        base,
+        workspace: 'checkout',
+        parked: false,
+      }),
+    })
+    runGit(repo.root, 'worktree', 'remove', '--force', worktree)
+    const box = join(tmp('tade-box-'), 'w')
+    runGit(repo.root, 'clone', '-q', '--no-hardlinks', '-b', 'tade/add-refunds', repo.root, box)
+    repo.commit('refund by id', { 'src/refund.ts': 'exec("refund " + id)\n' }, box)
+    const loaded = await host({
+      home: repo.home,
+      projects: { shop: { root: repo.root } },
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe({ shell_injection: 0.93 }),
+    })
+    const tade = {
+      bringBack: async () => {
+        runGit(repo.root, 'fetch', '-q', box, 'tade/add-refunds:tade/add-refunds')
+      },
+    } as unknown as ExtensionWorkbench
+    const caller = { kind: 'agent', task: 'shop/add-refunds', project: 'shop', cwd: box } as const
+    const own = await loaded.call('jev_review', {}, { caller, tade })
+    expect(own.text).toMatch(/\*\*shop\/add-refunds\*\* — 1 file\(s\)/)
+    expect(own.text).toMatch(/\| shell_injection \| 0\.93 \| src\/refund\.ts \|/)
+  })
+
+  it('still has nothing to read where it has no branch of its own', async () => {
+    const repo = mkrepo()
+    const dir = join(repo.home, 'projects', 'shop', 'tasks', 'tidy')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(
+      join(dir, 'task.yaml'),
+      stringify({
+        id: 'shop/tidy',
+        project: 'shop',
+        intent_spoken: 'tidy',
+        created: '2026-09-11T09:14:22Z',
+        base: repo.head(),
+        workspace: 'checkout',
+        parked: false,
+      }),
+    )
+    const loaded = await host({
+      home: repo.home,
+      projects: { shop: { root: repo.root } },
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe({}),
+    })
+    const caller = {
+      kind: 'agent',
+      task: 'shop/tidy',
+      project: 'shop',
+      cwd: tmp('tade-box-'),
+    } as const
+    await expect(
+      loaded.call('jev_review', {}, { caller, tade: {} as ExtensionWorkbench }),
+    ).rejects.toThrow(/shop\/tidy has nothing committed in shop/)
+  })
+})
