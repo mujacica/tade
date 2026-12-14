@@ -550,6 +550,29 @@ describe('advising, never deciding', () => {
     expect(answer.text).toMatch(/you choose the route/)
   })
 
+  // "Is something missing" read every clear research request as missing its
+  // answer (`UNDERSPECIFIED` has the measurement): what is asked is whether
+  // the person's words name the work.
+  it('asks whether the request names the work, not whether something is missing', async () => {
+    const seen: unknown[] = []
+    const loaded = await host({
+      home: tmp('tade-jev-'),
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe({}, seen),
+    })
+    await loaded.call(
+      'jev_read_request',
+      { said: 'Find out why the suite got twice as slow on main this week' },
+      asked,
+    )
+    const body = seen.find((one) => (one as { questions?: object }).questions) as {
+      questions: Record<string, { instructions?: string }>
+    }
+    const instructions = body.questions.underspecified?.instructions ?? ''
+    expect(instructions).toMatch(/leave the work unnamed\? Yes means it never says which thing/)
+    expect(instructions).not.toMatch(/missing from what was said/)
+  })
+
   it('reads a plan pair by pair, and says when a plan is too big to reason about', async () => {
     const loaded = await host({
       home: tmp('tade-jev-'),
