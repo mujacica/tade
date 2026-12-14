@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer as createHttp, type Server as HttpServer } from 'node:http'
 import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { loadConfig, parseSetting, settingsOf, writeSetting } from '@tade/core'
 import { taskDir } from '@tade/core/home'
 import type { Forge } from '@tade/forges-core'
@@ -13,6 +13,7 @@ import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
 import type { NodeVerb } from '@tade/protocol/node'
 import type { NodeSession } from '@tade/protocol/serve'
+import { mkrepo } from '../../../test/fixtures/mkrepo.ts'
 import { exitFor, type Finding, said, worstOf } from '../../web/test/browser-plan.ts'
 import { setupPath } from '../src/desk.ts'
 import { keysPath, writeNodeKey } from '../src/node-keys.ts'
@@ -36,7 +37,10 @@ import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 // tunnel form and Cloudflare's refusal), Apps (Slack over Socket Mode, the
 // apps that need a name locked), Extras, the restart bar, the checklist with
 // the node first, and For you saying a node holds Setup up and its "Finish
-// setup" opening the next step; then Settings (`settings-view.js`) — read off
+// setup" opening the next step, and each project's environment under the
+// checklist — a row per project in its state, Work it out pressed on one with
+// none, and a blueprint card per proposal drawn as a diff, one dismissed and
+// one applied; then Settings (`settings-view.js`) — read off
 // config.yaml with nothing writable while the server's own Tade is not
 // running, found by a word, no key's value on the page — and, once a Tade
 // holds it, `boxes.allow` changed with the passkey and read back. Every write
@@ -1072,6 +1076,105 @@ async function main(): Promise<void> {
       await page.click('[data-finish] >> button:has-text("Start setup")')
       await screen('done')
       return 'For you says a node is what holds Setup up, and opens the checklist'
+    })
+
+    await step('environments', async () => {
+      // Two projects of the owner's Tade, each a real repository: `shop` with two
+      // proposals waiting, `docs` with none. Let go of afterwards, so every later
+      // step sees the server as it was.
+      const shop = mkrepo()
+      const docs = mkrepo()
+      const started: string[] = []
+      const unprojects = server.holdProjects(() => ({
+        shop: { root: shop.root },
+        docs: { root: docs.root },
+      }))
+      const unsetup = server.holdEnvironmentSetup(async (project) => {
+        started.push(project)
+        return `${project}/work-out-its-environment`
+      })
+      try {
+        const kept = await server.environments.propose(
+          'shop',
+          'test: pnpm test\ninstall: [pnpm install]',
+          { by: 'shop/work-out', why: 'pnpm test passed in the box' },
+        )
+        const aside = await server.environments.propose('shop', 'test: make test\n', {
+          by: 'orchestrator',
+          why: '',
+        })
+        await page.goto(`${origin}/`)
+        await linked()
+        await page.click('button[data-view="setup"]')
+        await screen('done')
+        await page.waitForSelector('h3:has-text("Projects"):has-text("0 of 2 set up")', {
+          timeout: WAIT,
+        })
+        const row = (project: string) => `li[data-project="${project}"]`
+        await page.waitForSelector(
+          `${row('shop')}[data-environment="proposed"]:has-text("proposed")`,
+          {
+            timeout: WAIT,
+          },
+        )
+        await page.waitForSelector(
+          `${row('docs')}[data-environment="none"]:has-text("no environment")`,
+          { timeout: WAIT },
+        )
+        if (await page.evaluate<boolean>(`!!document.querySelector('${row('shop')} button')`))
+          throw new Error('a project with a proposal waiting offers Work it out')
+        // A card per proposal: whose and why, and what it adds against nothing applied.
+        const card = (id: string) => `.card.blueprint[data-proposal="${id}"]`
+        await page.waitForSelector(`${card(kept.id)} h3:has-text("shop environment")`, {
+          timeout: WAIT,
+        })
+        await page.waitForSelector(
+          `${card(kept.id)} p:has-text("shop/work-out · pnpm test passed in the box")`,
+          { timeout: WAIT },
+        )
+        await page.waitForSelector(`${card(kept.id)} pre.diff .add:has-text("pnpm install")`, {
+          timeout: WAIT,
+        })
+        await page.waitForSelector(`${card(aside.id)} pre.diff .add:has-text("make test")`, {
+          timeout: WAIT,
+        })
+        if (SHOTS) await pictures(page, 'setup-environments')
+
+        await once(
+          () => page.click(`${row('docs')} >> button:has-text("Work it out")`),
+          () =>
+            page.waitForSelector(
+              `${row('docs')} .told.is-good:has-text("docs/work-out-its-environment is on it.")`,
+              { timeout: WAIT },
+            ),
+        )
+        if (started.join(' ') !== 'docs')
+          throw new Error(`an agent was put to work on: ${started.join(' ') || 'nothing'}`)
+
+        await once(
+          () => page.click(`${card(aside.id)} >> button:has-text("Dismiss")`),
+          () => page.waitForSelector(card(aside.id), { state: 'detached', timeout: WAIT }),
+        )
+        await page.waitForSelector(card(kept.id), { timeout: WAIT })
+        await once(
+          () => page.click(`${card(kept.id)} >> button:has-text("Apply")`),
+          () => page.waitForSelector(card(kept.id), { state: 'detached', timeout: WAIT }),
+        )
+        // Applied, and with no node to build it on, not built: never "ready".
+        await page.waitForSelector(
+          `${row('shop')}:is([data-environment="unbuilt"], [data-environment="building"])`,
+          { timeout: WAIT },
+        )
+        const now = await server.environments.proposals('shop')
+        if (now.open.length !== 0) throw new Error(`${now.open.length} proposals still wait`)
+        if (now.applied === null) throw new Error('no blueprint is applied for shop')
+        return 'each project in its state, Work it out putting one agent on the one with none, and a card per proposal drawn as a diff, one dismissed and one applied, each with one press'
+      } finally {
+        unsetup()
+        unprojects()
+        await rm(dirname(shop.root), { recursive: true, force: true })
+        await rm(dirname(docs.root), { recursive: true, force: true })
+      }
     })
 
     // --- Settings: the server's own config, through its Tade's one write ---
