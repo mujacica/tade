@@ -293,6 +293,11 @@ describe('the cascade, end to end (design §5.4)', () => {
     expect(reply).toMatch(/Sources \(at acme\/payments@[0-9a-f]{7}, acme\/ledger@[0-9a-f]{7}\)/)
     expect(reply).toMatch(/confidence: high · [\d.]+¢ · claude-haiku-5-5 · answer a_test/)
     expect(reply).toMatch(/\[Go deeper\] \[Correct this\]/)
+    // Save to Notion sits between them, and only where there is a Notion to save to.
+    expect(reply).not.toContain('Save to Notion')
+    expect(replyOf(got, 'a_test', { notion: true })).toMatch(
+      /\[Go deeper\] \[Save to Notion\] \[Correct this\]$/,
+    )
   })
 
   it('re-drafts dear on doubt, and checks the dear draft too', async () => {

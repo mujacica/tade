@@ -149,6 +149,27 @@ describe('knowledge_ask', () => {
     expect(got.said).toBe('That wants research.')
   })
 
+  it('offers Save to Notion under an answer only where Notion is set up to save it', async () => {
+    const question = {
+      question: 'how does payments integrate with ledger?',
+      repos: ['acme/payments', 'acme/ledger'],
+    }
+    const without = await (await parts()).host.call('knowledge_ask', question, asOrchestrator)
+    expect(without.text).toMatch(/\[Go deeper\] \[Correct this\]$/)
+    const off = await (await parts({ notion: () => false })).host.call(
+      'knowledge_ask',
+      question,
+      asOrchestrator,
+    )
+    expect(off.text).not.toContain('Save to Notion')
+    const on = await (await parts({ notion: () => true })).host.call(
+      'knowledge_ask',
+      question,
+      asOrchestrator,
+    )
+    expect(on.text).toMatch(/\[Go deeper\] \[Save to Notion\] \[Correct this\]$/)
+  })
+
   it('refuses a repository that is not owner/name', async () => {
     const { host } = await parts()
     await expect(
