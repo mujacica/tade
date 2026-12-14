@@ -17,10 +17,12 @@ export interface Did {
   ok: boolean | null
 }
 
-/** How one of its turns ended. */
+/** How one of its turns ended, and whether it got anywhere where that was seen. */
 export interface Ended {
   at: number
   status: 'ok' | 'error' | 'aborted'
+  /** It wrote a file or got a call through that had failed before; absent is "nobody saw". */
+  moved?: boolean
 }
 
 /** The same call, however many times it was made. */
@@ -43,6 +45,12 @@ export interface Circling {
   failed: number
   /** How many of its last turns ended badly, counting back from the newest. */
   badTurns: number
+  /**
+   * How many of its last turns got nowhere, counting back from the newest: no
+   * file written and no call that had failed before working. A turn nobody saw
+   * whole stops the count, so it is never more than was seen.
+   */
+  stillTurns: number
   /** Everything it did, oldest first, for whoever reads it. */
   steps: Step[]
 }
@@ -51,16 +59,19 @@ export interface Circling {
  * What is going round in what an agent did, or null for nothing worth asking
  * about.
  *
- * Two things bring an agent here, and neither is an opinion: the same call
+ * Three things bring an agent here, and none is an opinion: the same call
  * made `least` times with at least one of them failing — a repeat where
- * nothing ever failed is a method, not a loop — or `badTurns` turns in a row
- * that ended badly, which is an agent that cannot get through a turn at all.
+ * nothing ever failed is a method, not a loop — `badLeast` turns in a row
+ * that ended badly, which is an agent that cannot get through a turn at all,
+ * or `stillLeast` turns in a row with no new diff and no newly passing call
+ * (design §12.6), which is an agent getting nowhere however its turns end.
  */
 export function circlingIn(
   did: readonly Did[],
   ends: readonly Ended[],
   least: number,
   badLeast: number,
+  stillLeast: number,
 ): Circling | null {
   const steps: Step[] = []
   const by = new Map<string, Step>()
@@ -80,11 +91,16 @@ export function circlingIn(
     if (ends[at]?.status !== 'error') break
     badTurns += 1
   }
+  let stillTurns = 0
+  for (let at = ends.length - 1; at >= 0; at--) {
+    if (ends[at]?.moved !== false) break
+    stillTurns += 1
+  }
   const worst = [...by.entries()].sort(
     ([, a], [, b]) => b.times - a.times || b.failed - a.failed,
   )[0]
   const repeating = worst && worst[1].times >= least && worst[1].failed > 0 ? worst : null
-  if (!repeating && badTurns < badLeast) return null
+  if (!repeating && badTurns < badLeast && stillTurns < stillLeast) return null
   const last = did.at(-1)
   const [key, step] = repeating ?? [last ? signatureOf(last) : 'nothing', null]
   return {
@@ -92,6 +108,7 @@ export function circlingIn(
     times: step?.times ?? 0,
     failed: step?.failed ?? 0,
     badTurns,
+    stillTurns,
     steps,
   }
 }
