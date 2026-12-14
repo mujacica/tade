@@ -5,6 +5,7 @@ import { ExtensionHost } from '@tade/extensions-core'
 import { latestIndexed, openKnowledgeDb } from '@tade/knowledge'
 import { Server } from '@tade/server'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { githubReplay } from '../../../test/fixtures/forge/github.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { serverKnowledge } from '../src/server-knowledge.ts'
 
@@ -14,8 +15,9 @@ import { serverKnowledge } from '../src/server-knowledge.ts'
 // `sync_repo` asked of the forge, and a member's reach into the index. Against
 // a real server, real repositories and real git. Nothing reaches GitHub: the
 // projects' remotes are github.com addresses git is told to find in folders
-// here (`url.<folder>.insteadOf`, a setting git reads from the environment), and
-// `gh` is a stand-in on the PATH that answers the one question it is asked.
+// here (`url.<folder>.insteadOf`, a setting git reads from the environment),
+// GitHub's API is a replay handed to the forge, and `gh` is a stand-in on the
+// PATH that is signed in to nothing, so the forge never reaches past it.
 
 let saved: NodeJS.ProcessEnv
 const running: Server[] = []
@@ -33,8 +35,8 @@ afterEach(async () => {
 })
 
 /**
- * `gh` as GitHub would answer it about these repositories: acme/notes is
- * public, and anything else is not found. Every call is written to its log.
+ * `gh` signed in to nothing: every question fails as it would there. Every
+ * call is written to its log.
  */
 function fakeGh(): { log: string } {
   const bin = tmp('tade-fake-gh-')
@@ -44,8 +46,7 @@ function fakeGh(): { log: string } {
     [
       '#!/bin/sh',
       `echo "$*" >> "${log}"`,
-      'if [ "$1 $2" = "api repos/acme/notes" ]; then echo false; exit 0; fi',
-      'echo "HTTP 404: Not Found" >&2',
+      'echo "gh: not logged in to github.com" >&2',
       'exit 1',
       '',
     ].join('\n'),
@@ -89,25 +90,32 @@ async function server(): Promise<Server> {
   return opened
 }
 
-/** The extension as the server's Tade for `user` loads it, over these projects and settings. */
+const noNetwork: typeof fetch = async (input) => {
+  throw new Error(`no network in tests: ${String(input)}`)
+}
+
+/**
+ * The extension as the server's Tade for `user` loads it, over these projects
+ * and settings, its forges reaching GitHub through `github` — no network unless
+ * a test hands it a replay.
+ */
 async function knowledgeFor(
   on: Server,
   user: string,
   projects: Record<string, { root: string }>,
   settings: Record<string, unknown> = {},
   env: Record<string, string> = {},
+  github: typeof fetch = noNetwork,
 ) {
   const config = ConfigSchema.parse({ projects, extensions: { knowledge: settings } })
-  const made = serverKnowledge({ server: on, user, config, env })
+  const made = serverKnowledge({ server: on, user, config, env, fetch: github })
   closing.push(made.close)
   const host = await ExtensionHost.load({
     builtin: [made.extension],
     config: { extensions: config.extensions, projects },
     home: tmp('tade-server-knowledge-tade-'),
     env: {},
-    fetch: async (input) => {
-      throw new Error(`no network in tests: ${String(input)}`)
-    },
+    fetch: noNetwork,
   })
   return host
 }
@@ -123,6 +131,9 @@ const look = (project: string, rang?: string[]) => ({
 describe('the server’s knowledge, kept by its owner', () => {
   it('mirrors and indexes a project’s repository at a push, and stops a sync with a public repository, saying why', async () => {
     const { log } = fakeGh()
+    // GitHub, asked with a token the server has: acme/notes is public.
+    const github = githubReplay()
+    const asked = () => github.calls.filter((one) => one.endsWith('/repos/acme/notes'))
     const ledger = project('ledger')
     githubIsHere({ 'acme/ledger': ledger.pushed.root })
     const on = await server()
@@ -131,6 +142,8 @@ describe('the server’s knowledge, kept by its owner', () => {
       on.owner,
       { ledger: { root: ledger.checkout.root } },
       { sync_repo: 'acme/notes' },
+      { GITHUB_TOKEN: 'ghp_server' },
+      github.fetch,
     )
 
     const rung = await host.look('knowledge.mirrors', look('ledger', ['acme/ledger']))
@@ -146,13 +159,15 @@ describe('the server’s knowledge, kept by its owner', () => {
     expect(
       JSON.parse(readFileSync(join(on.home, 'knowledge-sync-state.json'), 'utf8')),
     ).toMatchObject({ status: 'stopped', why })
-    expect(readFileSync(log, 'utf8')).toBe('api repos/acme/notes --jq .private\n')
+    // Asked of the forge, once, and never of whatever `gh` this machine has.
+    expect(asked()).toEqual(['GET https://api.github.com/repos/acme/notes'])
+    expect(existsSync(log)).toBe(false)
 
     // Within five minutes it does not ask the forge again, and nothing new was pushed.
     const again = await host.look('knowledge.mirrors', look('ledger'))
     expect(again.found).toEqual([])
     expect(again.said ?? null).toBeNull()
-    expect(readFileSync(log, 'utf8').split('\n').filter(Boolean)).toHaveLength(1)
+    expect(asked()).toHaveLength(1)
   })
 
   it('waits where the forge cannot say whether the sync repository is private', async () => {

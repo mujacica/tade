@@ -113,6 +113,8 @@ export function serverKnowledge(opts: {
   user: string
   config: Config
   env?: Readonly<Record<string, string | undefined>>
+  /** How the forges reach their APIs: the platform's, but for a test standing in for GitHub. */
+  fetch?: typeof fetch
 }): { extension: TadeExtension; close(): void } {
   const { server, user, config } = opts
   const env = opts.env ?? process.env
@@ -121,7 +123,8 @@ export function serverKnowledge(opts: {
   // the App about their linked account, kept a while, and which of the
   // server's projects each repository is checked out as, read off their remotes.
   const apps = appsKept(config.extensions, env)
-  const github = forgeOnHost('github.com', { exec, env, apps })
+  const reach = { exec, env, apps, ...(opts.fetch ? { fetch: opts.fetch } : {}) }
+  const github = forgeOnHost('github.com', reach)
   const rights = rightsKept(async (repo, login) =>
     github
       ? github.rights(repo, login)
@@ -133,7 +136,7 @@ export function serverKnowledge(opts: {
     const of = new Map<string, string[]>()
     for (const [name, project] of Object.entries(config.projects)) {
       if (!project.root) continue
-      const place = await forgeAt(expandHome(project.root), { exec, env, apps })
+      const place = await forgeAt(expandHome(project.root), reach)
       if ('problem' in place) continue
       const key = place.repo.toLowerCase()
       of.set(key, [...(of.get(key) ?? []), name])
@@ -245,7 +248,7 @@ export function serverKnowledge(opts: {
     ...(keeping
       ? {
           keep: async (project, look) => {
-            const place = await forgeAt(expandHome(project.root), { exec, env, apps })
+            const place = await forgeAt(expandHome(project.root), reach)
             if ('problem' in place) return { found: [], said: place.problem }
             if (look.pushed) keeping.pushed(place.repo)
             const fetchAs = remoteCredentials(
