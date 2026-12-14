@@ -106,9 +106,11 @@ export async function reportLeftovers(
 /**
  * One item made parked work: named for what it is and numbered where that is
  * taken, told what `leftoverWork` says with the report in its context file,
- * and parked through the one door that writes a park, straight after it is
- * made — a queue that read the tasks in between still finds it parked,
- * because starting reads the task file again (`startQueued`).
+ * **made parked**, and parked again through the one door that writes a park,
+ * for its journal line — as a watch's proposal is (`found.ts`). Made queued
+ * and parked a moment later, a queue pass that read the file in between, and
+ * `startQueued`'s own read of it, both found it ready and started its agent
+ * (CI, 14 Dec: the decision on it then met "already settled: it has started").
  */
 async function makeLeftover(
   tade: Pick<Workbench, 'createTask' | 'parkTask'>,
@@ -130,6 +132,7 @@ async function makeLeftover(
         by,
         context,
         start: { after: [], prompt, touches: [] },
+        parked: true,
       })
     } catch (err) {
       if (/already exists|used before/.test(err instanceof Error ? err.message : '')) continue
