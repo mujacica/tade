@@ -32,6 +32,7 @@ Everything below is one rule read at different distances: **a judge answers, it 
 | `packages/core/src/mistakes.ts` · `extensions/jev/src/mistakes.ts` | a mistake made twice becomes a proposed check, parked for the orchestrator to decide: `madeTwice` (out of the precision table), `checkProposal`, `seenTwiceProblem`, `CHECKABLE`, the standing `jev.mistakes` watch |
 | `packages/extensions/core/src/findings.ts` | `askFindings`: the `findings` hook on the extension port, which is how the races, Evaluations and the away view read what any judge found, out of its own record and never by asking a model. Counted by what became of each — never ordered by a probability — and `asked: 0` is no judge here, not none found |
 | `packages/extensions/jev/src/reviews.ts` | `reviews.jsonl` — readings, accounts and verdicts, the one thing that cannot be asked again |
+| `packages/extensions/jev/src/starts.ts` | `starts.jsonl` — every start read before the orchestrator's agent, held or let through: the words read, every answer, the hold. A held start is nowhere else |
 | `packages/core/src/policy.ts` | `withCaution`: the only thing a reading may do to a command |
 | `packages/app/src/meant.ts` | `isSentence`, `worthAsking`, `shortlist`, `wordsIn`: the recall a judge adds precision to |
 

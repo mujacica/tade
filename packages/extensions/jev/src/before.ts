@@ -92,18 +92,24 @@ export function contextRead(context: string): { context?: string; context_cut?: 
   }
 }
 
+/** The questions whose answers hold a start, in `BEFORE_START`'s order: none lets it start. */
+export function startHeldBy(
+  answers: Readonly<Record<string, { kind: string; probability?: number }>>,
+  act: number,
+): string[] {
+  return Object.keys(BEFORE_START).filter((id) => {
+    const answer = answers[id]
+    return answer?.kind === 'yes-no' && (answer.probability ?? 0) >= startBar(id, act)
+  })
+}
+
 /** Why a start should wait for its requester, or null. Pure: the answers in, a sentence out. */
 export function beforeStart(
   answers: Readonly<Record<string, { kind: string; probability?: number }>>,
   task: string,
   act: number,
 ): string | null {
-  const why = Object.entries(BEFORE_START)
-    .filter(([id]) => {
-      const answer = answers[id]
-      return answer?.kind === 'yes-no' && (answer.probability ?? 0) >= startBar(id, act)
-    })
-    .map(([, says]) => says)
+  const why = startHeldBy(answers, act).flatMap((id) => BEFORE_START[id] ?? [])
   if (why.length === 0) return null
   return `ask whoever asked before starting ${task}: ${why.join(', and ')}. Nothing was started; start it with their answer in the prompt, or once they say to start it as it is.`
 }

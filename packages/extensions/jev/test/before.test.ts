@@ -3,6 +3,7 @@ import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
 import { beforeReview, beforeStart, contextRead } from '../src/before.ts'
 import { CONTEXT_READ, RUBRIC, UNNAMED_AT } from '../src/questions.ts'
 import { type Review, recordReview } from '../src/reviews.ts'
+import { readStarts } from '../src/starts.ts'
 import { host, offline, typesafe } from './harness.ts'
 
 // Jev before a review opens: a hold while the change was never read, or while
@@ -182,6 +183,34 @@ describe('Jev asked before the orchestrator starts an agent', () => {
       questions: Record<string, unknown>
     }
     expect(Object.keys(once.questions)).not.toContain('beyond_request')
+  })
+
+  it('writes down every start it read, held or let through, with every answer', async () => {
+    const repo = mkrepo()
+    const held = await loaded(repo.home, { unnamed_work: 0.91, needs_decision: 0.2 })
+    await held.hold({ ...starting('fix it'), context: 'the refunds bug' })
+    const clear = await loaded(repo.home, { unnamed_work: 0.1, needs_decision: 0.05 })
+    await clear.hold(starting('make refunds retry three times'))
+    const [first, second, ...rest] = readStarts(repo.home)
+    expect(rest).toEqual([])
+    // A held start is nowhere else: the words it read, the answers, the hold.
+    expect(first).toMatchObject({
+      project: 'shop',
+      task: 'shop/refunds',
+      read: { said: 'fix it', context: 'the refunds bug' },
+      answers: { unnamed_work: 0.91, needs_decision: 0.2 },
+      held: ['unnamed_work'],
+    })
+    expect(first?.wait).toMatch(/^ask whoever asked before starting shop\/refunds/)
+    expect(first?.version).not.toBe('')
+    expect(first?.rubric).toMatch(/^q-/)
+    // One let through keeps its answers too, or no bar could be argued about.
+    expect(second).toMatchObject({
+      read: { said: 'make refunds retry three times' },
+      answers: { unnamed_work: 0.1, needs_decision: 0.05 },
+      held: [],
+      wait: null,
+    })
   })
 
   it('lets a clear request start, and holds nothing with no key', async () => {
