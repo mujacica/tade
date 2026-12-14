@@ -456,6 +456,9 @@ describe('the shape of the rule', () => {
     expect(byTier.never?.sort()).toEqual([
       'approvals.mode',
       'boxes.allow',
+      // Whether a box may go to a node billed by use, and how much: money.
+      'boxes.burst.allowed',
+      'boxes.burst.month_usd',
       // Where what a box serves is published: where Tade sends something.
       'boxes.previews',
       'extensions.sentry.brief',
