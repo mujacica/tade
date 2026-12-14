@@ -116,6 +116,12 @@ export interface TerminalSide {
    */
   pause?(): void
   resume?(): void
+  /**
+   * Call `done` once what was written has gone on and more may be: at once
+   * where nothing holds it, later where the far end takes it slower than it
+   * is written. Absent where nothing can be held back.
+   */
+  sent?(done: () => void): void
 }
 
 /**
@@ -893,10 +899,7 @@ class Peer {
   private readonly following = new Map<string, Following>()
   private readonly lanes = new Map<number, { side: TerminalSide; mode: 'watch' | 'take' }>()
   /** Lanes this socket's node carries for the server, by the channel the server gave each. */
-  private readonly nodeLanes = new Map<
-    number,
-    { bytes: (data: Uint8Array) => void; ended: (why: string) => void }
-  >()
+  private readonly nodeLanes = new Map<number, NodeLane>()
   private readonly attaching = new Map<number, (refused: string | null) => void>()
   /** Channels handed out to a terminal still being opened. */
   private readonly reserved = new Set<number>()
@@ -948,7 +951,10 @@ class Peer {
     this.asking.clear()
     for (const done of this.attaching.values()) done('the node’s link dropped')
     this.attaching.clear()
-    for (const lane of this.nodeLanes.values()) lane.ended('the node’s link dropped')
+    for (const lane of this.nodeLanes.values()) {
+      letGo(lane)
+      lane.ended('the node’s link dropped')
+    }
     this.nodeLanes.clear()
     // And every tool it had called is given up, as its `uncall` gives one up:
     // the node has rejected them, so nothing would read what they came to.
@@ -980,6 +986,7 @@ class Peer {
         glances: caps.glances === true && this.backend.glance !== undefined,
         peeks: caps.peeks === true && this.backend.peek !== undefined,
         renew: true,
+        holds: true,
       },
       why: {
         ...(this.isNode
@@ -1073,7 +1080,7 @@ class Peer {
     let timer: ReturnType<typeof setTimeout> | undefined
     const refused = await new Promise<string | null>((resolve) => {
       this.attaching.set(channel, resolve)
-      this.nodeLanes.set(channel, { bytes, ended })
+      this.nodeLanes.set(channel, { bytes, ended, held: false, unsent: 0, waiting: [] })
       this.out(opening(channel))
       // A node that never says is let go of, and told to let go too, should it open it later.
       timer = setTimeout(() => {
@@ -1088,17 +1095,31 @@ class Peer {
       this.nodeLanes.delete(channel)
       return refused
     }
+    const lane = this.nodeLanes.get(channel) as NodeLane
     return {
       write: (data) => {
         if (!this.nodeLanes.has(channel) || this.ws.readyState !== this.ws.OPEN) return
-        // A frame at most `MAX_FRAME` whole, channel byte included, whatever was handed.
-        for (const piece of piecesOf(data)) this.ws.send(withChannel(channel, piece))
+        // A frame at most `MAX_FRAME` whole, channel byte included, whatever was handed;
+        // each counted until the socket has taken it, so `sent` waits on a slow link too.
+        for (const piece of piecesOf(data)) {
+          lane.unsent++
+          this.ws.send(withChannel(channel, piece), () => {
+            lane.unsent--
+            goOn(lane)
+          })
+        }
+      },
+      sent: (done) => {
+        if (this.nodeLanes.get(channel) !== lane) return done()
+        lane.waiting.push(done)
+        goOn(lane)
       },
       resize: (cols, rows) => {
         if (this.nodeLanes.has(channel)) this.out({ t: 'resize', channel, cols, rows })
       },
       close: () => {
         if (!this.nodeLanes.delete(channel)) return
+        letGo(lane)
         this.out({ t: 'detach', channel })
       },
       pause: () => {
@@ -1240,6 +1261,7 @@ class Peer {
         const lane = this.isNode ? this.nodeLanes.get(frame.channel) : undefined
         if (!lane) return
         this.nodeLanes.delete(frame.channel)
+        letGo(lane)
         // Ended before it was said to be open: it opened and has gone, which
         // is an answer, and the one opening it hears why straight after.
         this.attaching.get(frame.channel)?.(null)
@@ -1264,6 +1286,18 @@ class Peer {
         const device = this.device as Device
         if (this.isNode)
           this.backend.reported?.({ device: device.id, name: device.label }, frame.report)
+        return
+      }
+      case 'pause': {
+        const lane = this.isNode ? this.nodeLanes.get(frame.channel) : undefined
+        if (lane) lane.held = true
+        return
+      }
+      case 'resume': {
+        const lane = this.isNode ? this.nodeLanes.get(frame.channel) : undefined
+        if (!lane) return
+        lane.held = false
+        goOn(lane)
         return
       }
       case 'hello':
@@ -1445,6 +1479,33 @@ class Peer {
     if (lane?.mode !== 'take') return
     lane.side.write(data.subarray(1))
   }
+}
+
+/**
+ * A channel a node carries for the server: what it sends handed to `bytes`,
+ * and what is written to it held back (`sent`) while the node said `pause`
+ * or the socket has not yet taken all of it.
+ */
+interface NodeLane {
+  bytes: (data: Uint8Array) => void
+  ended: (why: string) => void
+  held: boolean
+  /** Pieces handed to the socket that it has not yet written. */
+  unsent: number
+  /** Whoever waits on `sent`, told once it is neither held nor unsent. */
+  waiting: (() => void)[]
+}
+
+/** Those waiting on a lane told to go on, once nothing holds it back. */
+function goOn(lane: NodeLane): void {
+  if (lane.held || lane.unsent > 0) return
+  const waiting = lane.waiting.splice(0)
+  for (const done of waiting) done()
+}
+
+/** A lane gone: nothing will be held back on it again, so nobody waits on it. */
+function letGo(lane: NodeLane): void {
+  for (const done of lane.waiting.splice(0)) done()
 }
 
 /** The most bytes one binary frame carries after its channel: a frame is `MAX_FRAME` whole. */
