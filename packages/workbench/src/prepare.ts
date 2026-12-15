@@ -11,7 +11,10 @@ import {
   type PrepareConfig,
   type PrepareSources,
   readingOf,
+  SETUP_ENDED,
   type Setup,
+  type SetupEnded,
+  setupEndedFrom,
   TaskFile,
   taskDir,
   WORKTREE_INCLUDE,
@@ -45,6 +48,17 @@ export interface Prepared {
 /** Where the setup's output and its ending are written: the task's own folder, never the worktree. */
 export function setupLogPath(home: string, task: string): string {
   return join(taskDir(home, task), 'setup.log')
+}
+
+/** Where the setup writes how it ended (`SetupEnded`), beside its log. */
+export function setupEndedPath(home: string, task: string): string {
+  return join(taskDir(home, task), SETUP_ENDED)
+}
+
+/** How a task's setup ended, as its lane wrote it; null where it has not ended, or never ran. */
+export async function setupEndedOf(home: string, task: string): Promise<SetupEnded | null> {
+  const text = await readOr(setupEndedPath(home, task))
+  return text === null ? null : setupEndedFrom(text)
 }
 
 async function readOr(path: string): Promise<string | null> {
@@ -315,12 +329,21 @@ export async function setupBefore(
   config: Config,
   task: string,
   first: boolean,
-): Promise<{ before?: { setup: Setup; log: string; root: string } }> {
+): Promise<{ before?: { setup: Setup; log: string; ended: string; root: string } }> {
   const project = config.projects[task.split('/')[0] ?? '']
   if (!first || !project) return {}
   const setup = await setupOf(home, task)
   const root = expandHome(project.root)
-  return setup ? { before: { setup, log: setupLogPath(home, task), root } } : {}
+  return setup
+    ? {
+        before: {
+          setup,
+          log: setupLogPath(home, task),
+          ended: setupEndedPath(home, task),
+          root,
+        },
+      }
+    : {}
 }
 
 /** What an agent is told about its worktree's setup, where it has one. */

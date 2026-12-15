@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { IN_LANE_KINDS } from './in-lane.ts'
-import { Setup } from './prepare.ts'
+import { Setup, SetupEnded } from './prepare.ts'
 
 // The object model. These schemas are the single source of truth for the shape
 // of a Task: the CLI, the RPC layer and the orchestrator's tool definitions
@@ -504,6 +504,12 @@ export const Task = z.object({
   produces: z.string().optional(),
   /** When it starts, when it is queued work. */
   start: StartCondition.optional(),
+  /**
+   * How its worktree's setup ended, as its lane wrote it (`SetupEnded`):
+   * present once a setup has ended, absent where none ran or one is running.
+   * `setupSaid` is how it reads beside the state.
+   */
+  setup: SetupEnded.optional(),
   created: z.string(),
   state: TaskState,
   reason: z.string(),

@@ -53,6 +53,8 @@ export interface WorkSummary {
   unheard?: string | null
   /** The last that was said of words it was not given. */
   unsent?: string | null
+  /** That its worktree's setup was stopped at its deadline, so it began on a half-made tree. */
+  setup?: string | null
   /** What became of its temporary folder once it was removed, where somebody may have to look. */
   scratch?: string | null
   /** Why it failed, if it did. */
@@ -86,6 +88,7 @@ export function summariseWork(
     interrupted: null,
     unheard: null,
     unsent: null,
+    setup: null,
     scratch: null,
     failed: null,
     left: [],
@@ -130,6 +133,9 @@ export function summariseWork(
         break
       case 'message_unsent':
         summary.unsent = unsentSaid(event)
+        break
+      case 'setup_cut_short':
+        summary.setup = `Its worktree's setup, ${String(event.detail.command ?? 'its command')}, was stopped at its deadline, so it began with what had been installed by then.`
         break
       case 'egress_refused': {
         // A credential wanted is said once, in its own words; its retries are not news.
@@ -296,6 +302,7 @@ export function describeWork(summary: WorkSummary, now: number): string {
     )
   if (summary.unheard) sentences.push(summary.unheard)
   if (summary.unsent) sentences.push(summary.unsent)
+  if (summary.setup) sentences.push(summary.setup)
   if (summary.scratch) sentences.push(summary.scratch)
   if (summary.failed) sentences.push(`It failed: ${summary.failed}.`)
   if (summary.moved) sentences.push(summary.moved)

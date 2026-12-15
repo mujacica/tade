@@ -1278,6 +1278,14 @@ export class Live {
     await Promise.resolve()
       .then(() => this.opts.client.lookAtChecks())
       .catch(() => {})
+    // A worktree's setup stopped at its deadline, as its lane wrote it: a read per agent lane.
+    await Promise.resolve()
+      .then(() => this.opts.client.lookAtSetups())
+      .catch((err: unknown) =>
+        this.opts.onWarning?.(
+          `Could not look for worktree setups stopped at their deadline, so one would not be written down: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      )
     // An agent working with nobody listening for its calls, found and mended
     // on the same minute: a `stat` per agent lane (`unheard.ts`).
     await Promise.resolve()

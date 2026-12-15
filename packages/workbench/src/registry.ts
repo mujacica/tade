@@ -160,7 +160,7 @@ export interface SpawnRequest {
    * What runs in the lane before it, once: a new worktree's setup
    * (`setupLine`). Never written down, for the opening instruction's reason.
    */
-  before?: { setup: Setup; log: string; root: string }
+  before?: { setup: Setup; log: string; ended: string; root: string }
   env?: Record<string, string>
   cols?: number
   rows?: number
@@ -341,7 +341,16 @@ export class LaneRegistry {
     // that is already up. So the wrapper is re-decided at every launch and
     // the kind is what decides, not the caller.
     const line = { command: req.command, args: [...(req.args ?? []), ...(req.opening ?? [])] }
-    const prepared = req.before ? setupLine({ ...req.before, node: lastingNode(), line }) : line
+    // The opening is the line's last argument, which a setup cut short at its
+    // deadline is said before (`setupLine`).
+    const prepared = req.before
+      ? setupLine({
+          ...req.before,
+          node: lastingNode(),
+          line,
+          opening: (req.opening?.length ?? 0) > 0,
+        })
+      : line
     const launched = lowered(prepared, this.lowerBy(req))
     const spec: LaneSpec = {
       id: req.id,

@@ -56,6 +56,86 @@ export const Setup = z.object({
 })
 export type Setup = z.infer<typeof Setup>
 
+/**
+ * How a setup ended, as `SETUP_JS` writes it beside its log the moment it
+ * does (`SETUP_ENDED`): read by status, and by the window into the journal
+ * (`setup_cut_short`). Written by the lane, because the lane is the only
+ * thing there when it ends — under `tmux` the window may well be closed.
+ *
+ * `deadline` is the one that matters most: the command was stopped part way,
+ * so whatever it installs may be half there and every check after it fails
+ * for a reason that is not the change — and the agent starts anyway.
+ */
+export const SetupEnded = z.object({
+  how: z.enum(['done', 'failed', 'deadline', 'skipped', 'closed', 'unstarted']),
+  command: z.string(),
+  deadline_s: z.number().positive(),
+  /** How long it ran, in seconds. */
+  ran_s: z.number().nonnegative(),
+  /** When it ended, in ms since the epoch: what tells one setup's ending from another's. */
+  at: z.number(),
+  /** The line the lane printed about it: `stopped: it ran past 600s`. */
+  said: z.string(),
+})
+export type SetupEnded = z.infer<typeof SetupEnded>
+
+/** The file a setup's ending is written to, in the task's folder beside its log. */
+export const SETUP_ENDED = 'setup-ended.json'
+
+/**
+ * What `SETUP_JS` exits with when it stopped the setup at its deadline, and
+ * nothing else does: the lane's shell reads it to say so before the agent's
+ * opening instruction. 75 is `EX_TEMPFAIL`.
+ */
+export const CUT_SHORT_EXIT = 75
+
+/** A setup's ending as the file has it; null for a file that is not one, never a throw. */
+export function setupEndedFrom(text: string): SetupEnded | null {
+  // `parseJsonc` never throws: a file cut off mid-write is `undefined`, and so not one.
+  const parsed = SetupEnded.safeParse(parseJsonc(text))
+  return parsed.success ? parsed.data : null
+}
+
+/** A deadline as a person says it: minutes from two of them, seconds below. */
+export function spanOf(secs: number): string {
+  if (secs < 120) return `${Math.round(secs)}s`
+  const min = Math.round(secs / 60)
+  return `${min} minute${min === 1 ? '' : 's'}`
+}
+
+/**
+ * What is said before an agent's opening instruction when its worktree's
+ * setup was stopped at its deadline. Said in the opening rather than left in
+ * the log, because an agent told only where the log is did not read it: it
+ * worked on a `node_modules` with 3,190 of one package's 5,060 files and took
+ * the type errors that made for its own (zahlenzauber, 15 Dec 2026).
+ */
+export function cutShortTold(setup: Pick<Setup, 'command' | 'deadline_s'>, log: string): string {
+  return `Before anything else: your worktree's setup did not finish. Tade stopped \`${setup.command}\` when it reached its deadline of ${spanOf(setup.deadline_s)}, so what it installs may be only partly there. Run \`${setup.command}\` again in your worktree and let it finish before you trust a build, a type check or a test. What it printed before it was stopped is in ${log}.`
+}
+
+/** The mark a task's row carries when its setup was stopped at its deadline: short, since the row is. */
+export const CUT_SHORT_MARK = 'setup cut short'
+
+/** How a setup's ending reads beside its task's state, or null where it finished and there is nothing to say. */
+export function setupSaid(ended: SetupEnded): string | null {
+  switch (ended.how) {
+    case 'done':
+      return null
+    case 'deadline':
+      return `setup cut short at its ${spanOf(ended.deadline_s)} deadline (${ended.command}): dependencies may be partial`
+    case 'failed':
+      // `said` is the lane's own line: `failed: exit 1`.
+      return `setup ${ended.said} (${ended.command})`
+    case 'skipped':
+      return `setup skipped with ctrl+c (${ended.command})`
+    case 'closed':
+      return `setup stopped when its lane closed (${ended.command})`
+    case 'unstarted':
+      return `setup ${ended.said} (${ended.command})`
+  }
+}
+
 /** What a project says a new worktree needs. */
 export interface PrepareReading {
   /** Patterns naming the ignored files to bring across. */
@@ -374,39 +454,47 @@ export function shellQuote(arg: string): string {
  * so the group is its own and `kill(-pid)` reaches all of it; ctrl+c in the
  * lane stops it and the agent starts anyway. Everything it prints goes to the
  * lane and to the log, so the agent can read afterwards what the person saw.
- * It always exits 0: a setup that failed is a fact the agent is told, never a
- * reason the agent does not start.
+ * How it ended is written beside the log as `SetupEnded` (`SETUP_ENDED`),
+ * before it exits. It exits 0, or `CUT_SHORT_EXIT` where the deadline stopped
+ * it, so the lane's shell can say so in the opening: a setup that failed or
+ * was cut short is a fact the agent is told, never a reason it does not start.
  */
 const SETUP_JS = `
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
-const [command, from, secs, log, root] = process.argv.slice(1)
+const [command, from, secs, log, endedAt, root] = process.argv.slice(1)
 const out = fs.createWriteStream(log)
 const say = (s) => { process.stdout.write(s); out.write(s) }
+try { fs.rmSync(endedAt, { force: true }) } catch (err) { say('could not clear how the last setup ended, ' + endedAt + ': ' + err.message + '\\n') }
 say('\\x1b[1mPreparing this worktree before the agent starts\\x1b[0m, as ' + from + ' says (up to ' + (secs >= 120 ? Math.round(secs / 60) + ' min' : secs + 's') + ', ctrl+c skips it):\\n$ ' + command + '\\n\\n')
+const began = Date.now()
 let why = ''
+let how = ''
 let ended = false
-const finish = (end) => {
+const finish = (end, kind) => {
   if (ended) return
   ended = true
   clearTimeout(timer)
   say('\\n' + end + '; the agent starts now.\\n')
-  out.end(() => process.exit(0))
+  const at = Date.now()
+  try { fs.writeFileSync(endedAt, JSON.stringify({ how: kind, command, deadline_s: Number(secs), ran_s: Math.round((at - began) / 1000), at, said: end }) + '\\n') } catch (err) { say('could not write down how it ended, ' + endedAt + ': ' + err.message + '\\n') }
+  out.end(() => process.exit(kind === 'deadline' ? ${CUT_SHORT_EXIT} : 0))
 }
 const child = spawn('/bin/sh', ['-c', command], { detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ROOT_WORKTREE_PATH: root } })
 for (const stream of [child.stdout, child.stderr]) stream.on('data', (b) => { process.stdout.write(b); out.write(b) })
-const stop = (reason) => {
+const stop = (reason, kind) => {
   if (why || ended) return
   why = reason
+  how = kind
   try { process.kill(-child.pid, 'SIGTERM') } catch {}
   setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL') } catch {} }, 5000).unref()
 }
-const timer = setTimeout(() => stop('stopped: it ran past ' + secs + 's'), secs * 1000)
-process.on('SIGINT', () => stop('skipped with ctrl+c'))
-process.on('SIGHUP', () => stop('stopped: the lane closed'))
-child.on('error', (err) => finish('could not start it: ' + err.message))
+const timer = setTimeout(() => stop('stopped: it ran past ' + secs + 's', 'deadline'), secs * 1000)
+process.on('SIGINT', () => stop('skipped with ctrl+c', 'skipped'))
+process.on('SIGHUP', () => stop('stopped: the lane closed', 'closed'))
+child.on('error', (err) => finish('could not start it: ' + err.message, 'unstarted'))
 child.on('exit', (code, signal) =>
-  finish(why || (code === 0 ? 'done' : 'failed: ' + (signal ? 'killed by ' + signal : 'exit ' + code))))
+  finish(why || (code === 0 ? 'done' : 'failed: ' + (signal ? 'killed by ' + signal : 'exit ' + code)), how || (code === 0 ? 'done' : 'failed')))
 `
 
 /**
@@ -416,21 +504,38 @@ child.on('exit', (code, signal) =>
  * been. Said once, like an opening instruction, and written down nowhere —
  * the lane's spec stays the agent's own line, so putting it back never
  * prepares the worktree twice.
+ *
+ * Where the setup was stopped at its deadline and the line ends in the
+ * agent's opening instruction (`opening`), `cutShortTold` is put before that
+ * instruction, so the agent's first words say its dependencies may be half
+ * installed. Decided in the lane, after the setup, because only then is it
+ * known — the opening was composed before the setup began.
  */
 export function setupLine(opts: {
   setup: Setup
   /** Where what it printed, and how it ended, is written. */
   log: string
+  /** Where how it ended is written, as `SetupEnded`. */
+  ended: string
   /** The project's checkout, as `$ROOT_WORKTREE_PATH`. */
   root: string
   /** The Node that runs Tade. */
   node: string
   line: { command: string; args: readonly string[] }
+  /** Whether the line's last argument is the agent's opening instruction. */
+  opening?: boolean
 }): { command: string; args: string[] } {
   // `trap : INT` so ctrl+c reaches the setup and not the shell that will become
   // the agent; a handler rather than an ignore, because an ignored signal stays
-  // ignored across `exec` and the agent would never hear ctrl+c again.
-  const script = 'trap : INT; "$1" -e "$2" "$3" "$4" "$5" "$6" "$7"; trap - INT; shift 7; exec "$@"'
+  // ignored across `exec` and the agent would never hear ctrl+c again. The
+  // `for` rebuilds the arguments with the last one told first: its list is
+  // expanded once, before the `set --` inside it empties them.
+  const script = [
+    `trap : INT; "$1" -e "$2" "$3" "$4" "$5" "$6" "$7" "$8"; s=$?; trap - INT`,
+    'note=$9; shift 9; told=$1; shift',
+    `if [ "$s" = ${CUT_SHORT_EXIT} ] && [ "$told" = 1 ]; then n=$#; i=0; for a do i=$((i+1)); if [ "$i" = 1 ]; then set --; fi; if [ "$i" = "$n" ]; then a="$note$a"; fi; set -- "$@" "$a"; done; fi`,
+    'exec "$@"',
+  ].join('\n')
   return {
     command: '/bin/sh',
     args: [
@@ -443,7 +548,10 @@ export function setupLine(opts: {
       opts.setup.from,
       String(opts.setup.deadline_s),
       opts.log,
+      opts.ended,
       opts.root,
+      `${cutShortTold(opts.setup, opts.log)}\n\n`,
+      opts.opening ? '1' : '0',
       opts.line.command,
       ...opts.line.args,
     ],

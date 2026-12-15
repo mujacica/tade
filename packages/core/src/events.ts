@@ -412,6 +412,15 @@ export const EventType = z.enum([
    */
   'agent_unheard',
   /**
+   * A new worktree's setup was stopped at its deadline and the agent started on
+   * whatever it had installed by then (`SetupEnded`, `core/src/prepare.ts`):
+   * the command, the deadline, how long it ran and where its log is. Written
+   * by the window when it finds the ending the lane wrote, once per ending —
+   * the lane is the only thing there when it happens. The agent was told in
+   * its opening (`cutShortTold`).
+   */
+  'setup_cut_short',
+  /**
    * Words for an agent that were not said to it: kept and tried again, perhaps
    * typed and so not sent again, or never delivered because it ended. The words
    * are in `said`, the one place they still are once its lane is let go of
@@ -1145,6 +1154,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable, not blocking: the window has already mended it, or tried to and
   // tells the orchestrator now (`eventTell`) — nothing waits on a person.
   agent_unheard: 'notable',
+  // Notable: a half-installed tree fails every check for a reason that is not
+  // the change, and whoever reads the failure should be able to find why.
+  setup_cut_short: 'notable',
   message_unsent: 'notable',
   // Routine rather than trace: spend is read back out of the journal, and
   // trace is the first thing dropped when a subscriber falls behind.

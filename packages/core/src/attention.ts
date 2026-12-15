@@ -271,6 +271,8 @@ export function describeEvent(event: TadeEvent): string {
       return event.detail.mended
         ? `could not reach Tade, and was ${String(event.detail.mended)}`
         : 'cannot reach Tade, and could not be mended'
+    case 'setup_cut_short':
+      return `started on a setup that was stopped at its deadline (${String(event.detail.command ?? 'its setup')})`
     case 'message_unsent':
       return event.detail.stands === 'waiting'
         ? 'has a message that waits to be typed'

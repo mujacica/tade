@@ -1,4 +1,5 @@
 import {
+  CUT_SHORT_MARK,
   conflictsOn,
   devServerPorts,
   type Finished,
@@ -88,7 +89,11 @@ export function snapshotsFrom(
         state: task.state,
         // Over status's own: a lane at work with nobody listening reads as an
         // agent at work, and that is the four hours nobody was told about.
-        reason: unheard.get(task.id) ?? task.reason,
+        // A setup stopped at its deadline is marked for as long as the task is
+        // drawn: what it began on is not something any later look can see.
+        reason:
+          unheard.get(task.id) ??
+          (task.setup?.how === 'deadline' ? `${task.reason} · ${CUT_SHORT_MARK}` : task.reason),
         ...(done ? { finished: { by: done.by, summary: done.summary } } : {}),
         ...(task.done ? { done: task.done } : {}),
         ...(task.by ? { by: task.by } : {}),

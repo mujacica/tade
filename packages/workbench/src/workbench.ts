@@ -156,7 +156,15 @@ import { Memory, type Noted } from './memory.ts'
 import { type RetireRequest, retireNote, settleNotes } from './notes.ts'
 import { notStartable, type ParkedBy, park } from './parked.ts'
 import { makePlan, type PlanMade } from './plans.ts'
-import { BOX_SETUP_LOG, boxSetupLine, preparedDetail, setupBefore, setupTold } from './prepare.ts'
+import {
+  BOX_SETUP_LOG,
+  boxSetupLine,
+  preparedDetail,
+  setupBefore,
+  setupEndedOf,
+  setupLogPath,
+  setupTold,
+} from './prepare.ts'
 import { runningCheckout, runningVersion } from './programs.ts'
 import { changeQueued, type HeldHow, holdQueued, type QueueChangeRequest } from './queue-changes.ts'
 import { READ_FOR_BOX, READ_FOR_BOX_TOOL } from './read-for-box.ts'
@@ -436,6 +444,8 @@ export class Workbench {
   private lookingAtCommits: Promise<void> | null = null
   /** The look at check runs still going, which a second caller joins (`lookAtChecks`). */
   private lookingAtChecks: Promise<void> | null = null
+  /** The look at how setups ended, which a second caller joins (`lookAtSetups`). */
+  private lookingAtSetups: Promise<void> | null = null
   /** The look for agents nobody hears, which a second caller joins (`mendChannels`). */
   private mending: Promise<void> | null = null
   /** What the last look for unheard agents found, to be found again before it is mended. */
@@ -722,6 +732,14 @@ export class Workbench {
       await workbench.reconcileSpend().catch(() => {})
       await workbench.lookAtCommits().catch(() => {})
       await workbench.lookAtChecks().catch(() => {})
+      await workbench.lookAtSetups().catch((err: unknown) =>
+        log.append({
+          type: 'warning',
+          detail: {
+            message: `no worktree setup stopped at its deadline was looked for: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        }),
+      )
       await settleDocuments(workbench, config.documents.keep_days)
       await settleNotes({ home: opts.home, memory: workbench.memory, log }, config.notes.keep_days)
       await workbench.settleRunFiles()
@@ -1099,6 +1117,55 @@ export class Workbench {
           })
           .catch(() => {})
       }
+    }
+  }
+
+  /**
+   * Write down each worktree setup that was stopped at its deadline
+   * (`setup_cut_short`), as its lane wrote the ending (`setupEndedOf`).
+   *
+   * The lane is the only thing there when a setup ends, and only whoever holds
+   * the home may append, so the lane writes a file and this reads it — at
+   * open, and on the window's minute with the commits and the checks. Keyed by
+   * the task and when it ended, so looking again only ever adds, and a look a
+   * caller joins while it runs, like `lookAtChecks`. Every agent lane the
+   * registry keeps is looked at, a dead one's too: an agent that finished
+   * while the window was closed still began on a half-made tree.
+   */
+  lookAtSetups(): Promise<void> {
+    this.lookingAtSetups ??= this.lookAtSetupsOnce().finally(() => {
+      this.lookingAtSetups = null
+    })
+    return this.lookingAtSetups
+  }
+
+  private async lookAtSetupsOnce(): Promise<void> {
+    // Thrown rather than read as none: a look that could not read what it wrote
+    // before would write every ending again.
+    const written = await this.log.read({ types: ['setup_cut_short'] })
+    const seen = new Set(written.map((event) => `${event.task}\0${String(event.detail.at)}`))
+    const looked = new Set<string>()
+    for (const lane of this.registry.list()) {
+      if (lane.kind !== 'agent' || looked.has(lane.task)) continue
+      looked.add(lane.task)
+      const ended = await setupEndedOf(this.home, lane.task)
+      if (ended?.how !== 'deadline') continue
+      const key = `${lane.task}\0${String(ended.at)}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      // Thrown to whoever looked: the next look finds it unwritten and tries again.
+      await this.log.append({
+        type: 'setup_cut_short',
+        task: lane.task,
+        lane: lane.id,
+        detail: {
+          command: ended.command,
+          deadline_s: ended.deadline_s,
+          ran_s: ended.ran_s,
+          at: ended.at,
+          log: setupLogPath(this.home, lane.task),
+        },
+      })
     }
   }
 

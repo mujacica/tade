@@ -207,6 +207,36 @@ describe('collectStatus', () => {
     expect(task(ws, 'app/agent-1')?.branch).toBe('tade/refund-retries')
   })
 
+  it('shows how a worktree’s setup ended, as its lane wrote it beside its log', async () => {
+    const r = mkrepo()
+    const yaml = (name: string, setup: boolean) =>
+      `id: app/${name}\nproject: app\nintent_spoken: ""\ncreated: 2026-09-11T11:00:00Z\n${
+        setup ? 'setup:\n  command: npm ci\n  from: package-lock.json\n  deadline_s: 600\n' : ''
+      }`
+    r.addTask('cut', { project: 'app', rawTaskYaml: yaml('cut', true) })
+    r.addTask('none', { project: 'app', rawTaskYaml: yaml('none', false) })
+    const ended = {
+      how: 'deadline',
+      command: 'npm ci',
+      deadline_s: 600,
+      ran_s: 601,
+      at: NOW - 60_000,
+      said: 'stopped: it ran past 600s',
+    }
+    const look = () => collectStatus(opts({ config: config({ app: r.root }), tadeHome: r.home }))
+    // Still running, or never run: nothing to show, and nothing made up.
+    expect(task(await look(), 'app/cut')?.setup).toBeUndefined()
+    for (const name of ['cut', 'none'])
+      writeFileSync(
+        join(r.home, 'projects', 'app', 'tasks', name, 'setup-ended.json'),
+        JSON.stringify(ended),
+      )
+    const ws = await look()
+    expect(task(ws, 'app/cut')?.setup).toEqual(ended)
+    // A task whose file names no setup is not asked: no setup of Tade's ran there.
+    expect(task(ws, 'app/none')?.setup).toBeUndefined()
+  })
+
   it('reads only a user’s own tasks for their Tade on a server, and the owner’s and nobody’s for the owner', async () => {
     const r = mkrepo()
     for (const [slug, whose] of [

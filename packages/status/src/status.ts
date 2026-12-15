@@ -11,13 +11,18 @@ import {
   type Project,
   projectDir,
   recordsDir,
+  SETUP_ENDED,
+  type SetupEnded,
+  setupEndedFrom,
   type Task,
   type TaskFile,
   TaskId,
   type ToolServers,
+  taskDir,
   taskFolder,
   type Workspace,
 } from '@tade/core'
+import { KeptFile } from '@tade/core/kept-read'
 import { readTaskFileAt } from '@tade/core/task-file-read'
 import { type AdoptedSession, scanTranscripts, type TranscriptReads } from './adoption.ts'
 import { type ConflictsHeld, forecastConflicts } from './conflicts.ts'
@@ -460,6 +465,7 @@ async function buildTask(
     ...(tf?.effort ? { effort: tf.effort } : {}),
     ...(tf?.race ? { race: tf.race } : {}),
     ...(tf?.harness ? { harness: tf.harness } : {}),
+    ...(await setupEndedIn(opts.tadeHome, id, tf, warnings)),
     worktree: wt.path,
     created: tf ? tf.created.toISOString() : '',
     ...derived,
@@ -609,6 +615,33 @@ async function sweptTasks(
     })
   }
   return out
+}
+
+// Read once for as long as it stays the same file, as a task file is: a stat a beat.
+const endings = new KeptFile<SetupEnded | null>(setupEndedFrom)
+
+/**
+ * How a task's worktree setup ended, as its lane wrote it beside its log
+ * (`SETUP_ENDED`). Asked only of a task whose file names a setup, so a beat
+ * stats nothing for the rest; one still running, or never run, has no file.
+ */
+async function setupEndedIn(
+  home: string,
+  id: string,
+  tf: TaskFile | null | undefined,
+  warnings: string[],
+): Promise<{ setup?: SetupEnded }> {
+  if (!tf?.setup) return {}
+  try {
+    const ended = (await endings.read(join(taskDir(home, id), SETUP_ENDED)))?.value ?? null
+    return ended ? { setup: ended } : {}
+  } catch (err) {
+    // Could not look, which is not "it finished": said, and the rest of the task stands.
+    warnings.push(
+      `${id}: how its setup ended could not be read: ${err instanceof Error ? err.message : String(err)}`,
+    )
+    return {}
+  }
 }
 
 /**
