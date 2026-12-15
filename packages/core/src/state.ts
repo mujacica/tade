@@ -81,6 +81,9 @@ export const IDLE_REASON = 'agent idle, waiting for input'
 /** A task whose worktree the disk sweep took, done and merged, its branch kept. */
 export const SWEPT_REASON = 'merged; worktree cleaned up'
 
+/** A task whose worktree git says is gone: there is nowhere left to open its agent. */
+export const WORKTREE_MISSING = 'worktree missing'
+
 const d = (state: TaskState, reason: string, stalled = false): Derived => ({
   state,
   reason,
@@ -118,7 +121,7 @@ export function deriveState(b: ProbeBundle): Derived {
   // git said to go on, the task is where its agent is, as a shared one is.
   if (git === null) {
     return b.unread === undefined
-      ? d('failed', 'worktree missing')
+      ? d('failed', WORKTREE_MISSING)
       : byAgents(b, 'agent stopped; git could not look')
   }
 
