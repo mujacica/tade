@@ -58,6 +58,7 @@ import {
   runtimeDir,
   type Schedule,
   type Scopes,
+  type SetupEnded,
   type SinceSaid,
   type StartCondition,
   signInChosen,
@@ -166,6 +167,7 @@ import {
   setupEndedOf,
   setupLogPath,
   setupTold,
+  writeSetupEnded,
 } from './prepare.ts'
 import { runningCheckout, runningVersion } from './programs.ts'
 import { changeQueued, type HeldHow, holdQueued, type QueueChangeRequest } from './queue-changes.ts'
@@ -192,6 +194,7 @@ import {
   createTask,
   guardName,
   nameTask,
+  nameTaskSetup,
   type ParkResult,
   producedDetail,
   type RemoveResult,
@@ -3498,7 +3501,7 @@ export class Workbench {
    */
   private async readyBox(
     task: string,
-    setup: { command: string; ms: number },
+    setup: { command: string; ms: number; from: string },
   ): Promise<{ command: string; log: string; told?: string } | null> {
     const shell = await this.inBox(task)
     if (!shell) return null
@@ -3518,8 +3521,21 @@ export class Workbench {
     )
     const log = join(shell.root, BOX_SETUP_LOG)
     const deadline_s = Math.round(setup.ms / 1000)
+    const at = Date.now()
+    await this.boxSetupEnded(task, setup, {
+      how: ended === null ? 'done' : ended === 'deadline' ? 'deadline' : ended.how,
+      command: setup.command,
+      deadline_s,
+      ran_s: Math.round((at - began) / 1000),
+      at,
+      said:
+        ended === null
+          ? 'done'
+          : ended === 'deadline'
+            ? `stopped: it ran past ${deadline_s}s`
+            : ended.said,
+    })
     if (ended === 'deadline') {
-      const at = Date.now()
       await this.log.append({
         type: 'setup_cut_short',
         task,
@@ -3555,6 +3571,35 @@ export class Workbench {
         log,
         'why' in ended ? ended.why : undefined,
       ),
+    }
+  }
+
+  /**
+   * How a box's setup ended, written where a worktree's lane writes its own
+   * (`writeSetupEnded`) and its setup named in the task's file (`nameTaskSetup`),
+   * so status says it beside the task as it says a worktree's (`setupSaid`).
+   * One that could not be written is a `warning`: the agent starts all the same.
+   */
+  private async boxSetupEnded(
+    task: string,
+    setup: { command: string; from: string },
+    ended: SetupEnded,
+  ): Promise<void> {
+    try {
+      await nameTaskSetup(this.home, task, {
+        command: setup.command,
+        from: setup.from,
+        deadline_s: ended.deadline_s,
+      })
+      await writeSetupEnded(this.home, task, ended)
+    } catch (err) {
+      await this.log.append({
+        type: 'warning',
+        task,
+        detail: {
+          message: `${task}'s box's setup (${setup.command}) ${ended.said}, and that could not be written down for status: ${err instanceof Error ? err.message : String(err)}`,
+        },
+      })
     }
   }
 

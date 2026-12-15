@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { copyFile, lstat, mkdir, readFile, realpath, symlink } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { setupLine as boxChecksSetupLine } from '@tade/checks-box'
 import {
@@ -59,6 +59,21 @@ export function setupEndedPath(home: string, task: string): string {
 export async function setupEndedOf(home: string, task: string): Promise<SetupEnded | null> {
   const text = await readOr(setupEndedPath(home, task))
   return text === null ? null : setupEndedFrom(text)
+}
+
+/**
+ * Write how a box's setup ended where a worktree's lane writes its own
+ * (`setupEndedPath`), so status reads both the same way: the box is not where
+ * the home is, so whatever ran it here writes it (`Workbench.readyBox`).
+ */
+export async function writeSetupEnded(
+  home: string,
+  task: string,
+  ended: SetupEnded,
+): Promise<void> {
+  const path = setupEndedPath(home, task)
+  await mkdir(dirname(path), { recursive: true })
+  await writeFile(path, `${JSON.stringify(ended)}\n`)
 }
 
 async function readOr(path: string): Promise<string | null> {

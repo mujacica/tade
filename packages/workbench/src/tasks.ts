@@ -981,6 +981,20 @@ export async function setTaskBudget(home: string, id: string, usd: number): Prom
   })
 }
 
+/**
+ * Name the setup a box ran in its task's file, where it names none
+ * (`Workbench.readyBox`): a box's task in the project's checkout was made with
+ * no setup, and status asks how a setup ended only of a task whose file names
+ * one. A task with no file is left so — there is nothing to name it in.
+ */
+export async function nameTaskSetup(home: string, id: string, setup: Setup): Promise<void> {
+  const path = taskFilePath(home, id)
+  if (!existsSync(path)) return
+  await updateTaskFile(path, (file) => {
+    file.setup ??= setup
+  })
+}
+
 /** Run a task's agent as an account from its next start on; `null` for its harness's usual one. */
 export async function setTaskAccount(
   home: string,

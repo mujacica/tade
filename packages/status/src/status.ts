@@ -548,6 +548,8 @@ async function sharedTasks(
       ...(tf.effort ? { effort: tf.effort } : {}),
       ...(tf.race ? { race: tf.race } : {}),
       ...(tf.harness ? { harness: tf.harness } : {}),
+      // A boxed agent's task is in the checkout and readies its box with a setup (`Workbench.readyBox`).
+      ...(await setupEndedIn(opts.tadeHome, id, tf, warnings)),
       workspace: 'checkout',
       worktree: ref.root,
       created: tf.created.toISOString(),
@@ -621,9 +623,10 @@ async function sweptTasks(
 const endings = new KeptFile<SetupEnded | null>(setupEndedFrom)
 
 /**
- * How a task's worktree setup ended, as its lane wrote it beside its log
- * (`SETUP_ENDED`). Asked only of a task whose file names a setup, so a beat
- * stats nothing for the rest; one still running, or never run, has no file.
+ * How a task's setup ended, as its worktree's lane wrote it beside its log, or
+ * whatever readied its box did (`SETUP_ENDED`). Asked only of a task whose
+ * file names a setup, so a beat stats nothing for the rest; one still running,
+ * or never run, has no file.
  */
 async function setupEndedIn(
   home: string,

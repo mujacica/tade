@@ -252,7 +252,10 @@ export const TaskFile = z.object({
   produces: z.string().optional(),
   /** When it starts, for work asked for now and started later. */
   start: StartCondition.optional(),
-  /** What its worktree runs before its first agent starts, as read when it was made. */
+  /**
+   * What its worktree runs before its first agent starts, as read when it was
+   * made — or, for a boxed agent's task that had none, what its box ran (`nameTaskSetup`).
+   */
   setup: Setup.optional(),
   /**
    * The disk sweep took its worktree, the task being done, its branch merged
@@ -505,7 +508,7 @@ export const Task = z.object({
   /** When it starts, when it is queued work. */
   start: StartCondition.optional(),
   /**
-   * How its worktree's setup ended, as its lane wrote it (`SetupEnded`):
+   * How its setup ended, as its worktree's lane or its box's readying wrote it (`SetupEnded`):
    * present once a setup has ended, absent where none ran or one is running.
    * `setupSaid` is how it reads beside the state.
    */

@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { cutShortTold, endingTold } from '@tade/core'
+import { ConfigSchema, cutShortTold, endingTold, setupSaid } from '@tade/core'
+import { collectStatus } from '@tade/status'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
 import type { BoxedAgents, BoxedLine, BoxedStart, BoxedTold } from '../src/boxed.ts'
@@ -31,8 +32,9 @@ afterEach(async () => {
 /**
  * `cutAt`: the box stops a line after that many ms, as it would at the setup's deadline.
  * `unreached`: a line never reaches the box, and its run throws that.
+ * `filed`: its task is made first, in the project's checkout, as a server's is.
  */
-async function boxed(prepare: string, cutAt?: number, unreached?: string) {
+async function boxed(prepare: string, cutAt?: number, unreached?: string, filed = false) {
   const repo = mkrepo()
   const box = join(tmp('tade-box-'), 'checkout')
   runGit(repo.root, 'clone', '-q', '--no-hardlinks', '--', repo.root, box)
@@ -69,12 +71,14 @@ async function boxed(prepare: string, cutAt?: number, unreached?: string) {
   }
   journal = await EventLog.open({ path: join(home, 'events.jsonl') })
   client = await Workbench.open({ home, version: '9.9.9', held: { journal, agents } })
+  if (filed)
+    await client.createTask({ project: 'demo', slug: 'fix', intent: 'go', workspace: 'checkout' })
   await client.startAgent({ task: TASK as never, cwd: repo.root, prompt: 'go', pastLimit: true })
   const warnings = async () =>
     ((await client?.events({ types: ['warning'], task: TASK })) ?? []).map((one) =>
       String((one.detail as { message?: unknown }).message),
     )
-  return { box, started, ran, warnings }
+  return { box, started, ran, warnings, repo, home }
 }
 
 describe('a new box’s checkout', () => {
@@ -149,6 +153,32 @@ describe('a new box’s checkout', () => {
     ])
     // Not a warning as well: one ending, said once.
     expect(await warnings()).toEqual([])
+  })
+
+  it('that ended is said by status beside its task, as a worktree’s is', async () => {
+    const command = 'echo no registry; exit 3'
+    const { box, started, repo, home } = await boxed(command, undefined, undefined, true)
+    const look = async () =>
+      (
+        await collectStatus({
+          config: ConfigSchema.parse({ projects: { demo: { root: repo.root } } }),
+          now: Date.now(),
+          home: tmp('tade-box-setup-status-'),
+          tadeHome: home,
+          pr: false,
+          processes: async () => ({
+            processes: [],
+            servers: { looked: true, alive: 0 },
+            warnings: [],
+          }),
+        })
+      ).projects[0]?.tasks.find((t) => t.id === TASK)
+    // Made in the checkout with no setup of its own, and none has run yet.
+    expect((await look())?.setup).toBeUndefined()
+    await started[0]?.told?.(box)
+    const setup = (await look())?.setup
+    expect(setup).toMatchObject({ how: 'failed', command, deadline_s: 600 })
+    expect(setup && setupSaid(setup)).toBe(`setup failed with exit 3 (${command})`)
   })
 
   it('is left alone where the project has no setup, and its agent is told of none', async () => {
