@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { type Config, ConfigSchema, cutShortTold, setupLine, taskDir } from '@tade/core'
+import { type Config, ConfigSchema, cutShortTold, endingTold, setupLine, taskDir } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -251,13 +251,51 @@ describe('the setup line, run', () => {
     expect(log).not.toContain('agent ran')
   })
 
-  it('hands the agent its opening as it was where the setup finished or failed, and writes how it ended', async () => {
+  it('hands the agent its opening as it was where the setup finished, and writes how it ended', async () => {
     const fine = await run('echo installed', 60, ARGS, 'do the work')
     expect(fine.ran.stdout).toContain('[its own][do the work]')
     expect(fine.ended).toMatchObject({ how: 'done', command: 'echo installed', deadline_s: 60 })
-    const failed = await run('exit 3', 60, ARGS, 'do the work')
-    expect(failed.ran.stdout).toContain('[its own][do the work]')
+  })
+
+  it('says a setup that failed before the agent’s opening, as it says one cut short', async () => {
+    const dir = tmp('tade-setup-failed-')
+    const failed = await run('exit 3', 60, ARGS, 'do the work', dir)
+    const told = endingTold('failed', { command: 'exit 3', deadline_s: 60 }, join(dir, 'setup.log'))
+    expect(failed.ran.stdout).toContain(`[its own][${told}\n\ndo the work]`)
     expect(failed.ended).toMatchObject({ how: 'failed', said: 'failed: exit 3' })
+  })
+
+  it('says a setup skipped with ctrl+c before the agent’s opening', async () => {
+    const dir = tmp('tade-setup-skipped-')
+    const log = join(dir, 'setup.log')
+    const command = 'echo installing; sleep 60'
+    const line = setupLine({
+      setup: { command, from: 'a test', deadline_s: 120 },
+      log,
+      ended: join(dir, 'setup-ended.json'),
+      root: dir,
+      node: process.execPath,
+      line: { command: '/bin/sh', args: ['-c', ARGS, 'agent', 'its own', 'do the work'] },
+      opening: true,
+    })
+    // Its own group, so ctrl+c reaches the lane's shell and the setup as a
+    // terminal sends it; paced by the setup having begun, never by a sleep.
+    const child = spawn(line.command, line.args, { cwd: dir, detached: true })
+    let stdout = ''
+    const exited = new Promise<void>((done) => child.on('exit', () => done()))
+    await new Promise<void>((begun) =>
+      child.stdout.on('data', (b: Buffer) => {
+        stdout += b.toString()
+        if (stdout.includes('installing\n')) begun()
+      }),
+    )
+    process.kill(-child.pid!, 'SIGINT')
+    await exited
+    const told = endingTold('skipped', { command, deadline_s: 120 }, log)
+    expect(stdout).toContain(`[its own][${told}\n\ndo the work]`)
+    expect(JSON.parse(readFileSync(join(dir, 'setup-ended.json'), 'utf8'))).toMatchObject({
+      how: 'skipped',
+    })
   })
 
   it('says a setup stopped at its deadline before the agent’s opening, with the command and where its log is', async () => {

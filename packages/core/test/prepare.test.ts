@@ -3,6 +3,7 @@ import {
   ConfigSchema,
   composeAgentPrompt,
   cutShortTold,
+  endingTold,
   fromCursor,
   fromDevcontainer,
   fromLockfiles,
@@ -10,6 +11,7 @@ import {
   type PrepareSources,
   parseJsonc,
   readingOf,
+  SETUP_TOLD_EXIT,
   setupEndedFrom,
   setupLine,
   setupSaid,
@@ -261,6 +263,25 @@ describe('a setup cut short', () => {
     expect(told).toContain('/home/t/setup.log')
     expect(spanOf(90)).toBe('90s')
     expect(spanOf(60 * 60)).toBe('60 minutes')
+  })
+
+  it('tells the agent a setup that failed, was skipped or never started, each by its own exit', () => {
+    const setup = { command: 'npm ci', deadline_s: 600 }
+    const log = '/home/t/setup.log'
+    expect(endingTold('deadline', setup, log)).toBe(cutShortTold(setup, log))
+    expect(endingTold('failed', setup, log)).toContain(
+      'setup failed. `npm ci` exited with an error',
+    )
+    expect(endingTold('skipped', setup, log)).toContain('skipped with ctrl+c')
+    expect(endingTold('unstarted', setup, log)).toContain('Tade could not start `npm ci`')
+    for (const how of ['failed', 'skipped', 'unstarted'] as const) {
+      expect(endingTold(how, setup, log)).toContain(log)
+      expect(endingTold(how, setup, log)).toContain('before you trust a build')
+    }
+    // One exit each, none of them 0 or a shell's own (1, 2, 126 and up).
+    const exits = Object.values(SETUP_TOLD_EXIT)
+    expect(new Set(exits).size).toBe(exits.length)
+    expect(exits.every((code) => code > 2 && code < 126)).toBe(true)
   })
 
   it('reads beside the task’s state, and a setup that finished says nothing', () => {

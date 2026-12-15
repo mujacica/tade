@@ -291,9 +291,10 @@ against real repositories and real processes.
 - **A setup stopped at its deadline is said three ways, because an agent told only where the log
   is did not read it** (zahlenzauber, 15 Dec 2026: `npm ci` cut at ten minutes, a package with
   3,190 of its 5,060 files, a false type failure). `SETUP_JS` writes how it ended beside the log
-  (`SetupEnded`, `SETUP_ENDED`) and exits `CUT_SHORT_EXIT`; the lane's shell then puts
-  `cutShortTold` before the opening, the line's last argument — decided there, since the opening
-  was composed before the setup began. The window reads the file into `setup_cut_short` once per
+  (`SetupEnded`, `SETUP_ENDED`) and exits that ending's `SETUP_TOLD_EXIT`; the lane's shell then
+  puts its `endingTold` before the opening, the line's last argument — decided there, since the
+  opening was composed before the setup began. A setup that failed, was skipped with ctrl+c or
+  could not start is told the same way, each with its own exit and sentence. The window reads the file into `setup_cut_short` once per
   ending (`lookAtSetups`, keyed by task and `at`), and status carries it as `Task.setup`
   (`setupSaid`, `CUT_SHORT_MARK` on the row) — read only where the task file names a setup.
 - **Ports are derived, never assigned** (`packages/status/src/ports.ts`). A lane's listening ports
