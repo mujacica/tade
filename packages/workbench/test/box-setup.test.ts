@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { cutShortTold } from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
 import type { BoxedAgents, BoxedLine, BoxedStart, BoxedTold } from '../src/boxed.ts'
@@ -27,7 +28,8 @@ afterEach(async () => {
   journal = null
 })
 
-async function boxed(prepare: string) {
+/** `cutAt`: the box stops a line after that many ms, as it would at the setup's deadline. */
+async function boxed(prepare: string, cutAt?: number) {
   const repo = mkrepo()
   const box = join(tmp('tade-box-'), 'checkout')
   runGit(repo.root, 'clone', '-q', '--no-hardlinks', '--', repo.root, box)
@@ -51,7 +53,7 @@ async function boxed(prepare: string) {
       const said = spawnSync('sh', ['-c', line.line], {
         cwd: box,
         encoding: 'utf8',
-        timeout: line.ms,
+        timeout: cutAt ?? line.ms,
       })
       return {
         code: said.status,
@@ -99,6 +101,22 @@ describe('a new box’s checkout', () => {
     expect(await warnings()).toEqual([
       `${TASK}'s box's setup (echo no registry; exit 3) failed with exit 3; its agent starts all the same, told to read ${log} in its box`,
     ])
+  })
+
+  it('stopped at its deadline is said and written down as a worktree’s is', async () => {
+    const { box, started, warnings } = await boxed('echo fetching; sleep 5', 300)
+    const told = (await started[0]?.told?.(box)) as BoxedTold
+    const log = join(box, '.git', 'tade-setup.log')
+    expect(told.instructions).toContain(
+      cutShortTold({ command: 'echo fetching; sleep 5', deadline_s: 600 }, log),
+    )
+    expect(told.instructions).not.toContain('If it failed or was stopped')
+    const cut = (await client?.events({ types: ['setup_cut_short'], task: TASK })) ?? []
+    expect(cut.map((one) => ({ ...one.detail, ran_s: 'n', at: 'n' }))).toEqual([
+      { command: 'echo fetching; sleep 5', deadline_s: 600, ran_s: 'n', at: 'n', log },
+    ])
+    // Not a warning as well: one ending, said once.
+    expect(await warnings()).toEqual([])
   })
 
   it('is left alone where the project has no setup, and its agent is told of none', async () => {

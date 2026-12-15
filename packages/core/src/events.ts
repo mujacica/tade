@@ -417,7 +417,9 @@ export const EventType = z.enum([
    * the command, the deadline, how long it ran and where its log is. Written
    * by the window when it finds the ending the lane wrote, once per ending —
    * the lane is the only thing there when it happens. The agent was told in
-   * its opening (`cutShortTold`).
+   * its opening (`cutShortTold`). A new box's setup the same, written as it
+   * ends (`Workbench.readyBox`) and told in its agent's instructions, with no
+   * `lane`: its log is in the box.
    */
   'setup_cut_short',
   /**

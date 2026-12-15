@@ -14,6 +14,7 @@ import {
   ConfigSchema,
   choicesFor,
   composeAgentPrompt,
+  cutShortTold,
   type DoneRule,
   type EventFilter,
   expandHome,
@@ -2249,7 +2250,7 @@ export class Workbench {
     harness: string,
     workdir: string | null,
     /** The setup run in its box before it started, and where what it printed is there (`readyBox`). */
-    setup: { command: string; log: string } | null = null,
+    setup: { command: string; log: string; told?: string } | null = null,
   ): Promise<BoxedTold> {
     const name = req.task.slice(req.task.indexOf('/') + 1)
     const extras = withTade(
@@ -2559,7 +2560,11 @@ export class Workbench {
      * nothing of this machine's — the setup it was readied with too, whose log
      * is in the box, never a worktree's here, which it cannot read.
      */
-    inBox?: { worktree: string; branch: string; setup?: { command: string; log: string } },
+    inBox?: {
+      worktree: string
+      branch: string
+      setup?: { command: string; log: string; told?: string }
+    },
   ): Promise<string> {
     const project = task.split('/')[0] ?? ''
     const configured = this.config.projects[project]
@@ -3482,32 +3487,57 @@ export class Workbench {
    * as a new worktree's runs in its lane (`setupBefore`), run in the box as its
    * user — never here, where its install scripts would run as the server — so
    * its agent does not find a bare clone and go looking for a package manager.
-   * What it said is said to the agent where it can read it; one that failed or
-   * ran out of time is a `warning` too, and its agent starts all the same, told
-   * to deal with it, as a worktree's does. Null where nothing ran.
+   * What it said is said to the agent where it can read it; one that failed is
+   * a `warning` too, and its agent starts all the same, told to deal with it,
+   * as a worktree's does. One stopped at its deadline is said and written down
+   * as a worktree's is: `cutShortTold` in what its agent is told, and a
+   * `setup_cut_short` — written here, since this is where it ended and this
+   * holds the home, where a worktree's lane can only leave a file for the
+   * window to find (`lookAtSetups`). Null where nothing ran.
    */
   private async readyBox(
     task: string,
     setup: { command: string; ms: number },
-  ): Promise<{ command: string; log: string } | null> {
+  ): Promise<{ command: string; log: string; told?: string } | null> {
     const shell = await this.inBox(task)
     if (!shell) return null
-    const why = await shell.run(boxSetupLine(setup.command), { ms: setup.ms }).then(
+    const began = Date.now()
+    const ended = await shell.run(boxSetupLine(setup.command), { ms: setup.ms }).then(
       (ran) =>
         ran.code === 0
           ? null
           : ran.timedOut
-            ? `ran out of time after ${Math.round(setup.ms / 1000)}s`
+            ? ('deadline' as const)
             : `failed with exit ${ran.code ?? 'unknown'}`,
       (cause: Error) => `could not be run there: ${cause.message}`,
     )
     const log = join(shell.root, BOX_SETUP_LOG)
-    if (why)
+    if (ended === 'deadline') {
+      const at = Date.now()
+      const deadline_s = Math.round(setup.ms / 1000)
+      await this.log.append({
+        type: 'setup_cut_short',
+        task,
+        detail: {
+          command: setup.command,
+          deadline_s,
+          ran_s: Math.round((at - began) / 1000),
+          at,
+          log,
+        },
+      })
+      return {
+        command: setup.command,
+        log,
+        told: cutShortTold({ command: setup.command, deadline_s }, log),
+      }
+    }
+    if (ended)
       await this.log.append({
         type: 'warning',
         task,
         detail: {
-          message: `${task}'s box's setup (${setup.command}) ${why}; its agent starts all the same, told to read ${log} in its box`,
+          message: `${task}'s box's setup (${setup.command}) ${ended}; its agent starts all the same, told to read ${log} in its box`,
         },
       })
     return { command: setup.command, log }

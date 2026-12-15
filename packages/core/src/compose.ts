@@ -580,8 +580,12 @@ export interface AgentPromptInput {
   context: string | null
   /** How this project checks its work, when the config says. */
   testCommand?: string
-  /** The setup its new worktree ran in its lane before it started, and where what it printed is. */
-  setup?: { command: string; log: string }
+  /**
+   * The setup its new worktree ran in its lane before it started, and where what it printed is.
+   * `told` is how it ended, said in place of the general line where that ending was known before
+   * this was composed — a box's (`Workbench.readyBox`); a worktree's lane says it before the opening.
+   */
+  setup?: { command: string; log: string; told?: string }
   /**
    * The checks this project has, and the rule about when they run. Said
    * instead of the one test command when a project has a manifest: an agent
@@ -671,7 +675,8 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
             ? `Your branch is ${input.branch}. Do not switch branches or create new ones.`
             : 'You have no branch yet. Tade creates one, named after your work, the first time you change something: do not create, switch or rename branches yourself.',
           input.setup
-            ? `Before you started, Tade ran this project's setup, \`${input.setup.command}\`, in your worktree; what it printed and how it ended are in ${input.setup.log}. If it failed or was stopped, deal with that before you trust a test.`
+            ? (input.setup.told ??
+              `Before you started, Tade ran this project's setup, \`${input.setup.command}\`, in your worktree; what it printed and how it ended are in ${input.setup.log}. If it failed or was stopped, deal with that before you trust a test.`)
             : null,
         ]),
     COMMIT_TELLS[input.commit ?? (input.workspace === 'checkout' ? 'own-files' : 'as-you-go')],
