@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { cutShortTold } from '@tade/core'
+import { cutShortTold, endingTold } from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
 import type { BoxedAgents, BoxedLine, BoxedStart, BoxedTold } from '../src/boxed.ts'
@@ -28,8 +28,11 @@ afterEach(async () => {
   journal = null
 })
 
-/** `cutAt`: the box stops a line after that many ms, as it would at the setup's deadline. */
-async function boxed(prepare: string, cutAt?: number) {
+/**
+ * `cutAt`: the box stops a line after that many ms, as it would at the setup's deadline.
+ * `unreached`: a line never reaches the box, and its run throws that.
+ */
+async function boxed(prepare: string, cutAt?: number, unreached?: string) {
   const repo = mkrepo()
   const box = join(tmp('tade-box-'), 'checkout')
   runGit(repo.root, 'clone', '-q', '--no-hardlinks', '--', repo.root, box)
@@ -50,6 +53,7 @@ async function boxed(prepare: string, cutAt?: number) {
     run: async (task, line) => {
       if (task !== TASK) throw new Error(`nothing holds ${task}'s box`)
       ran.push(line)
+      if (unreached) throw new Error(unreached)
       const said = spawnSync('sh', ['-c', line.line], {
         cwd: box,
         encoding: 'utf8',
@@ -97,9 +101,37 @@ describe('a new box’s checkout', () => {
     const told = (await started[0]?.told?.(box)) as BoxedTold
     const log = join(box, '.git', 'tade-setup.log')
     expect(readFileSync(log, 'utf8')).toBe('no registry\n')
-    expect(told.instructions).toContain(`how it ended are in ${log}. If it failed`)
+    // That ending's sentence, as a worktree's agent is told, in place of the general line.
+    expect(told.instructions).toContain(
+      endingTold('failed', { command: 'echo no registry; exit 3', deadline_s: 600 }, log),
+    )
+    expect(told.instructions).not.toContain('If it failed or was stopped')
     expect(await warnings()).toEqual([
       `${TASK}'s box's setup (echo no registry; exit 3) failed with exit 3; its agent starts all the same, told to read ${log} in its box`,
+    ])
+  })
+
+  it('that could not be run there is said, and its agent is told why, since no log was written', async () => {
+    const { box, started, warnings } = await boxed(
+      'echo installed',
+      undefined,
+      'the node went away',
+    )
+    const told = (await started[0]?.told?.(box)) as BoxedTold
+    const log = join(box, '.git', 'tade-setup.log')
+    expect(existsSync(log)).toBe(false)
+    expect(told.instructions).toContain(
+      endingTold(
+        'unstarted',
+        { command: 'echo installed', deadline_s: 600 },
+        log,
+        'the node went away',
+      ),
+    )
+    expect(told.instructions).toContain('Why: the node went away.')
+    expect(told.instructions).not.toContain('If it failed or was stopped')
+    expect(await warnings()).toEqual([
+      `${TASK}'s box's setup (echo installed) could not be run there: the node went away; its agent starts all the same, told why`,
     ])
   })
 

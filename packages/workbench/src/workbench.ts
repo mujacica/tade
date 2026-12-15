@@ -17,6 +17,7 @@ import {
   cutShortTold,
   type DoneRule,
   type EventFilter,
+  endingTold,
   expandHome,
   extensionsRoot,
   finishedFrom,
@@ -3487,9 +3488,9 @@ export class Workbench {
    * as a new worktree's runs in its lane (`setupBefore`), run in the box as its
    * user — never here, where its install scripts would run as the server — so
    * its agent does not find a bare clone and go looking for a package manager.
-   * What it said is said to the agent where it can read it; one that failed is
-   * a `warning` too, and its agent starts all the same, told to deal with it,
-   * as a worktree's does. One stopped at its deadline is said and written down
+   * What it said is said to the agent where it can read it; one that failed or
+   * could not be run is a `warning` too, and its agent starts all the same,
+   * told that ending's sentence (`endingTold`) as a worktree's is. One stopped at its deadline is said and written down
    * as a worktree's is: `cutShortTold` in what its agent is told, and a
    * `setup_cut_short` — written here, since this is where it ended and this
    * holds the home, where a worktree's lane can only leave a file for the
@@ -3508,13 +3509,17 @@ export class Workbench {
           ? null
           : ran.timedOut
             ? ('deadline' as const)
-            : `failed with exit ${ran.code ?? 'unknown'}`,
-      (cause: Error) => `could not be run there: ${cause.message}`,
+            : { how: 'failed' as const, said: `failed with exit ${ran.code ?? 'unknown'}` },
+      (cause: Error) => ({
+        how: 'unstarted' as const,
+        said: `could not be run there: ${cause.message}`,
+        why: cause.message,
+      }),
     )
     const log = join(shell.root, BOX_SETUP_LOG)
+    const deadline_s = Math.round(setup.ms / 1000)
     if (ended === 'deadline') {
       const at = Date.now()
-      const deadline_s = Math.round(setup.ms / 1000)
       await this.log.append({
         type: 'setup_cut_short',
         task,
@@ -3532,15 +3537,25 @@ export class Workbench {
         told: cutShortTold({ command: setup.command, deadline_s }, log),
       }
     }
-    if (ended)
-      await this.log.append({
-        type: 'warning',
-        task,
-        detail: {
-          message: `${task}'s box's setup (${setup.command}) ${ended}; its agent starts all the same, told to read ${log} in its box`,
-        },
-      })
-    return { command: setup.command, log }
+    if (!ended) return { command: setup.command, log }
+    await this.log.append({
+      type: 'warning',
+      task,
+      detail: {
+        message: `${task}'s box's setup (${setup.command}) ${ended.said}; its agent starts all the same, told ${'why' in ended ? 'why' : `to read ${log} in its box`}`,
+      },
+    })
+    return {
+      command: setup.command,
+      log,
+      // A run that never reached the box wrote no log: why is said instead.
+      told: endingTold(
+        ended.how,
+        { command: setup.command, deadline_s },
+        log,
+        'why' in ended ? ended.why : undefined,
+      ),
+    }
   }
 
   /**

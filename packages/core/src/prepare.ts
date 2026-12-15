@@ -130,11 +130,14 @@ export function cutShortTold(setup: Pick<Setup, 'command' | 'deadline_s'>, log: 
  * worktree's setup ended short of done (`SetupTold`): the deadline's
  * (`cutShortTold`), and a setup that failed, was skipped with ctrl+c, or could
  * not be started — each as much a reason not to trust a build as the first.
+ * `why` is why one could not be started where that is known here and the log
+ * was never written — a box whose run never reached it (`Workbench.readyBox`).
  */
 export function endingTold(
   how: SetupTold,
   setup: Pick<Setup, 'command' | 'deadline_s'>,
   log: string,
+  why?: string,
 ): string {
   const again = `before you trust a build, a type check or a test`
   switch (how) {
@@ -145,7 +148,7 @@ export function endingTold(
     case 'skipped':
       return `Before anything else: your worktree's setup did not finish. It was skipped with ctrl+c while \`${setup.command}\` was running, so what it installs may be missing or only partly there. Run \`${setup.command}\` in your worktree and let it finish ${again}. What it printed before it was skipped is in ${log}.`
     case 'unstarted':
-      return `Before anything else: your worktree's setup never ran. Tade could not start \`${setup.command}\`, so nothing it installs is there. Why is in ${log}. Run \`${setup.command}\` in your worktree and let it finish ${again}.`
+      return `Before anything else: your worktree's setup never ran. Tade could not start \`${setup.command}\`, so nothing it installs is there. ${why === undefined ? `Why is in ${log}.` : `Why: ${why}.`} Run \`${setup.command}\` in your worktree and let it finish ${again}.`
   }
 }
 
