@@ -192,6 +192,18 @@ export async function youPage(d) {
 }
 
 /**
+ * The roles somebody's row offers to move them to: each of admin, member and
+ * viewer but the one they have, and nothing for the owner. Who may make or
+ * unmake an admin (only the owner) is the server's to refuse, in its words.
+ */
+export function roleChanges(role) {
+  if (role === 'owner') return []
+  return ['admin', 'member', 'viewer']
+    .filter((one) => one !== role)
+    .map((one) => ({ role: one, label: one === 'admin' ? 'Make an admin' : `Make a ${one}` }))
+}
+
+/**
  * `/people`: who uses the server and the invitations waiting, for an owner
  * or admin, with invite, role, take off and put back — each with the passkey.
  */
@@ -239,17 +251,14 @@ export async function peoplePage(d) {
       one.role === 'owner'
         ? null
         : [
-            ' ',
-            h(
-              'button',
-              {
-                onclick: act('/v1/people/role', {
-                  user: one.id,
-                  role: one.role === 'viewer' ? 'member' : 'viewer',
-                }),
-              },
-              one.role === 'viewer' ? 'Make a member' : 'Make a viewer',
-            ),
+            ...roleChanges(one.role).flatMap((change) => [
+              ' ',
+              h(
+                'button',
+                { onclick: act('/v1/people/role', { user: one.id, role: change.role }) },
+                change.label,
+              ),
+            ]),
             ' ',
             one.disabled
               ? h('button', { onclick: act('/v1/people/enable', { user: one.id }) }, 'Put back')
