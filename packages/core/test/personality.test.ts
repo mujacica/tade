@@ -31,7 +31,8 @@ describe('the personality section', () => {
   })
 
   it('always opens with what may not move, said by Tade and not by the personality', () => {
-    for (const name of PERSONALITIES.filter((one) => one !== 'vanilla')) {
+    // `you` is the same, once it has a profile (`personality-you.test.ts`).
+    for (const name of PERSONALITIES.filter((one) => one !== 'vanilla' && one !== 'you')) {
       const section = personalitySection(name)
       expect(section.startsWith(PERSONALITY_PREAMBLE)).toBe(true)
       // The first sentence is the one read out loud.
@@ -53,8 +54,9 @@ describe('the personality section', () => {
   })
 
   it('is different for each, and names each for choosing', () => {
-    const sections = PERSONALITIES.map(personalitySection)
-    expect(new Set(sections).size).toBe(PERSONALITIES.length)
+    const built = PERSONALITIES.filter((one) => one !== 'you')
+    const sections = built.map((one) => personalitySection(one))
+    expect(new Set(sections).size).toBe(built.length)
     for (const name of PERSONALITIES) expect(PERSONALITY_ABOUT[name].label).not.toBe('')
   })
 })

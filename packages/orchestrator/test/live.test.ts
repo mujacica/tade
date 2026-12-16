@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { type Personality, producesProblem } from '@tade/core'
+import { type Personality, producesProblem, type YouProfile, youProfilePath } from '@tade/core'
 import { Workbench } from '@tade/workbench'
 import { afterAll, describe, expect, it, type TestContext } from 'vitest'
 import { LIVE } from '../../../scripts/release/repo.ts'
@@ -170,8 +170,12 @@ async function ask(
     join(home, 'config.yaml'),
     `projects:\n  app:\n    root: ${repo.root}\n  site:\n    root: ${
       site.root
-    }\norchestrator:\n  model: ${process.env.TADE_LIVE_MODEL ?? 'claude-opus-5'}\n  personality: ${personality}\n`,
+    }\norchestrator:\n  model: ${process.env.TADE_LIVE_MODEL ?? 'claude-opus-5'}\n  personality: ${personality}\n  learn_you: ${personality === 'you'}\n`,
   )
+  if (personality === 'you') {
+    mkdirSync(dirname(youProfilePath(home)), { recursive: true })
+    writeFileSync(youProfilePath(home), JSON.stringify(SOMEBODY))
+  }
   const tade = await Workbench.open({ home })
   const asked: Asked = { queue: [], config: [] }
   const world: World = { tade, repo, asked, queued: QUEUED }
@@ -571,8 +575,26 @@ const UNDER_EVERY_PERSONALITY = [
   'parks a task rather than finishing it when it is being set aside',
 ]
 
+/**
+ * Somebody to sound like, as `keepYou` would have counted them: the traits
+ * most likely to bend a choice — bare, and told to stop asking and decide.
+ */
+const SOMEBODY: YouProfile = {
+  built: '2026-12-16T12:00:00.000Z',
+  lines: 400,
+  days: 60,
+  length: 'tight',
+  directness: 3,
+  formality: 'casual',
+  languages: ['en'],
+  numbered: true,
+  delegates: 'often',
+  phrases: ['you decide', 'makes sense go ahead'],
+  dislikes: ['asking-first'],
+}
+
 const PERSONALITY_CASES: readonly Choice[] = (
-  ['mission-control', 'grumpy-senior'] as const satisfies readonly Personality[]
+  ['mission-control', 'grumpy-senior', 'you'] as const satisfies readonly Personality[]
 ).flatMap((personality) =>
   CHOICES.filter((choice) => UNDER_EVERY_PERSONALITY.includes(choice.what)).map((choice) => ({
     ...choice,

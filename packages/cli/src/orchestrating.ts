@@ -12,6 +12,7 @@ import {
   type FreshStart,
   finishedFrom,
   historyFrom,
+  keepYou,
   LOCAL,
   loadConfig,
   modelDetail,
@@ -319,6 +320,33 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       return []
     })
 
+  // The "you" personality's profile (`personality-you-file.ts`): counted when
+  // learning is first on and again only as it goes on fresh, deleted once
+  // learning is off — before what it is told is composed, which reads it.
+  let youFresh = false
+  const learnYou = async (config: Config): Promise<void> => {
+    const fresh = youFresh
+    youFresh = false
+    await keepYou({
+      home,
+      learn: config.orchestrator.learn_you,
+      fresh,
+      now: Date.now(),
+      said: async () =>
+        (await client.events({ types: ['said'], limit: 20_000 })).flatMap((event) =>
+          typeof event.detail?.text === 'string' ? [{ text: event.detail.text, at: event.ts }] : [],
+        ),
+    }).catch((err: unknown) => {
+      void client.log.append({
+        type: 'warning',
+        task: null,
+        detail: {
+          message: `${ORCHESTRATOR_SAID}how you talk could not be ${config.orchestrator.learn_you ? 'learned' : 'forgotten'}: ${err instanceof Error ? err.message : String(err)}`,
+        },
+      })
+    })
+  }
+
   const thinkerOptions = async (): Promise<OrchestratorOptions & { config: Config }> => {
     // Read again: a model chosen in the window is in the file, not in what was
     // loaded when this started.
@@ -328,6 +356,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     // The journal it opens on: what its own lessons are measured against, and
     // what it is told happened while it was not running.
     const journal = await client.events({ limit: 2_000 }).catch(() => [])
+    await learnYou(config)
     return {
       home,
       socket: tools.path,
@@ -510,6 +539,9 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     current: () => orchestrator,
     restart: () => startAgain(),
     said: (start: FreshStart) => {
+      // A fresh conversation reads everything again anyway: the one time the
+      // profile is counted again for free.
+      youFresh = true
       void client.log.append({
         type: 'orchestrator_fresh',
         task: null,

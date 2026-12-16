@@ -161,6 +161,13 @@ const NEVER: readonly (readonly [string, string])[] = [
     'an MCP server is somebody else’s code with tools your agents will call, and only a person turns one on',
   ],
   ['orchestrator.extensions', 'that is the folder my own tools are read from'],
+  // Which personality I sound like is `asked`; whether Tade reads what the
+  // person said to learn how they talk is not, because it decides what is
+  // read about somebody (`personality-you.ts`).
+  [
+    'orchestrator.learn_you',
+    'learning how you talk means reading everything you have said to me, and only you decide that',
+  ],
   // Where my own conversation is sent, as a route's provider is where an
   // agent's work is. My `Model` row writes it beside the model it is chosen
   // with (`modelChosen`), so the row stays `asked` and the window refuses a

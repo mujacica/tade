@@ -9,6 +9,9 @@ import { accountsAbout, ownSignInSaid } from './settings-models.ts'
 // conversation shorter. Its own file because `settings.ts` is at its budget,
 // the reason `settings-keep.ts` gives.
 
+/** Where the profile is, as the person would find it: `youProfilePath` under the usual home. */
+const YOU_FILE_SAID = '~/.tade/personality/you.json'
+
 /** `levels` is what its harness can be told to think at, least to most. */
 export function orchestratorGroup(config: Config, levels: readonly ThinkingLevel[]): SettingGroup {
   return {
@@ -87,6 +90,19 @@ export function orchestratorGroup(config: Config, levels: readonly ThinkingLevel
           'grumpy',
           'grumpy senior',
         ],
+        live: true,
+      },
+      {
+        // `never` (`reach.ts`): only the person decides what is read about
+        // them. Read at the orchestrator's next start or the next look at
+        // what it would be told, which is when an off deletes the file.
+        path: 'orchestrator.learn_you',
+        title: 'Learn how you talk',
+        means: `for the You personality: count your habits out of what you say to it — how long, how direct, which languages, a few common phrases, never a sentence of yours — into ${YOU_FILE_SAID}. Counted again when its conversation starts fresh; off deletes it`,
+        value: String(config.orchestrator.learn_you),
+        fallback: 'false',
+        type: { kind: 'flag' },
+        keywords: ['learn', 'my style', 'how i talk', 'sound like me', 'profile'],
         live: true,
       },
       {

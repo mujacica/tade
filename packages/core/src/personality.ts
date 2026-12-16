@@ -30,12 +30,14 @@
 //
 // Pure: a name in, a section out.
 
+import { renderYou, type YouProfile } from './personality-you.ts'
+
 /** The one sentence, said once so every recipe and refusal quotes it. */
 export const PERSONALITY_RULE =
   'A personality says how the orchestrator sounds; it never says what it does, what it may do, or what is true.'
 
 /** The ones there are. `vanilla` is today's voice, and the default. */
-export const PERSONALITIES = ['vanilla', 'mission-control', 'grumpy-senior'] as const
+export const PERSONALITIES = ['vanilla', 'mission-control', 'grumpy-senior', 'you'] as const
 export type Personality = (typeof PERSONALITIES)[number]
 
 /** What each is called where somebody chooses one, and a note beside it. */
@@ -48,6 +50,10 @@ export const PERSONALITY_ABOUT: Readonly<Record<Personality, { label: string; no
   'grumpy-senior': {
     label: 'Grumpy Senior',
     note: 'deadpan and blunt; says what it would do',
+  },
+  you: {
+    label: 'You',
+    note: 'sounds like you, learned from what you say to it; vanilla until it has learned enough',
   },
 }
 
@@ -66,7 +72,7 @@ export const PERSONALITY_PREAMBLE = [
   'Never swear. A jokingly censored one (f***, #$%!) is the most there is, after the finding, and never in anything written down.',
 ].join(' ')
 
-const VOICES: Readonly<Record<Exclude<Personality, 'vanilla'>, string>> = {
+const VOICES: Readonly<Record<Exclude<Personality, 'vanilla' | 'you'>, string>> = {
   'mission-control': [
     'You sound like a flight controller in mission control: calm, clipped, exact.',
     'Report by station — what is working, what is holding, what needs them — and put every decision that is theirs as a go or no-go call: "Go or no-go on restarting it?".',
@@ -81,8 +87,15 @@ const VOICES: Readonly<Record<Exclude<Personality, 'vanilla'>, string>> = {
   ].join(' '),
 }
 
-/** The section the orchestrator is told, or nothing for vanilla. */
-export function personalitySection(personality: Personality): string {
+/**
+ * The section the orchestrator is told, or nothing for vanilla — and nothing
+ * for `you` until there is a profile (`personality-you.ts`) to sound like.
+ */
+export function personalitySection(
+  personality: Personality,
+  you: YouProfile | null = null,
+): string {
   if (personality === 'vanilla') return ''
+  if (personality === 'you') return you ? `${PERSONALITY_PREAMBLE}\n${renderYou(you)}` : ''
   return `${PERSONALITY_PREAMBLE}\n${VOICES[personality]}`
 }

@@ -433,6 +433,12 @@ export const ConfigSchema = z
          * (`PERSONALITY_RULE`). Vanilla adds nothing to its instructions.
          */
         personality: z.enum(PERSONALITIES).default('vanilla'),
+        /**
+         * Whether Tade counts how you talk out of what you said to it, for the
+         * `you` personality (`personality-you.ts`). Off unless you turn it on,
+         * never the orchestrator's to turn on, and off deletes what was kept.
+         */
+        learn_you: z.boolean().default(false),
       })
       .prefault({}),
     workers: z

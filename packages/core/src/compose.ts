@@ -6,6 +6,7 @@ import { PLAN_TIGHT } from './limits.ts'
 import { machineLabel } from './machine-name.ts'
 import { type Note, scopesOf } from './memory.ts'
 import { personalitySection } from './personality.ts'
+import type { YouProfile } from './personality-you.ts'
 import type { PushMode } from './project.ts'
 import { NEVER_GO_QUIET } from './quiet.ts'
 import { type Skill, skillText } from './skills.ts'
@@ -31,6 +32,8 @@ export interface ComposeInput {
   maxNotes?: number
   /** What its extensions let it do, as they describe themselves. */
   extensions?: string
+  /** How the person talks, where they let Tade learn it and chose to be sounded like. */
+  you?: YouProfile | null
 }
 
 const ROLE = [
@@ -133,7 +136,7 @@ export function composePrompt(input: ComposeInput): string {
     input.extensions ?? '',
     // Before the rules, so they have the last word on everything it may not
     // move (`personality.ts`); nothing at all for vanilla.
-    personalitySection(input.config.orchestrator.personality),
+    personalitySection(input.config.orchestrator.personality, input.you ?? null),
     RULES,
   ]
   return sections.filter((section) => section !== '').join('\n\n')

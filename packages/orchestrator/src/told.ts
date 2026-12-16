@@ -1,7 +1,13 @@
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { composePrompt, livingSkills, NOTES_IN_CONVERSATION, type ToldPrint } from '@tade/core'
+import {
+  composePrompt,
+  livingSkills,
+  NOTES_IN_CONVERSATION,
+  readYouProfile,
+  type ToldPrint,
+} from '@tade/core'
 import { composeBriefing } from './briefing.ts'
 import { activeSkills } from './extensions.ts'
 import { skillsRoot } from './launch.ts'
@@ -85,10 +91,17 @@ export function tellingOf(opts: TellingInput): Telling {
         now,
       )
     : []
+  // Read, never counted here: what it is told must be the same bytes at every
+  // start while nothing changed, and counting is `keepYou`'s, at a fresh start.
+  const you =
+    config?.orchestrator.personality === 'you' && config.orchestrator.learn_you
+      ? readYouProfile(opts.home)
+      : null
   const standing = config
     ? composePrompt({
         config,
         skills,
+        you,
         ...(opts.extensions?.prompt ? { extensions: opts.extensions.prompt } : {}),
       })
     : ''

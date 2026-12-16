@@ -198,6 +198,14 @@ nobody's conversation is re-cached for a feature they never chose.
 - **A new one**: add it to `PERSONALITIES`, `PERSONALITY_ABOUT` and `VOICES`, and it joins
   `PERSONALITY_CASES` in `live.test.ts`. Run that test (`TADE_LIVE=1`): it is the only evidence that
   a voice did not bend which tool gets picked.
+- **`you` is counted, never written** (`personality-you.ts`). It's built from the journal's `said`
+  lines only: the person's own words to the orchestrator, never an agent's terminal or a note. What
+  is kept is traits plus at most eight phrases made only of `COMMON` words and used on
+  `PHRASE_MIN_DAYS` different days, so no name, path or number survives. `renderYou` turns that into
+  fixed sentences. The profile is recounted only at a fresh start (`keepYou`, wired in
+  `cli/src/orchestrating.ts`), so it never moves the instructions mid-conversation.
+  `orchestrator.learn_you` is `never`: only the person decides what is read about them, and off
+  deletes the file. A server's per-user profiles, and erasure reaching them, are not built.
 - **Switching it** is an `asked` setting, so the person's own words have to name it. It restarts the
   orchestrator on its conversation between turns (`wire/keeping.ts`), which reads the whole
   conversation again once. That cost is said in its `means`.
