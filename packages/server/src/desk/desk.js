@@ -15,8 +15,8 @@
 // boxed commit's `Tade-Session:` names) the desk opened on that task's agent.
 
 import { LinkClient, newKey } from '/desk/client.js'
-import { placeFrom } from '/desk/for-you.js'
-import { forYouScreens, searchOf } from '/desk/for-you-view.js'
+import { nameOf, placeFrom } from '/desk/for-you.js'
+import { agoOf, forYouScreens, searchOf } from '/desk/for-you-view.js'
 import { answerOf, creationIn, refusedBy, requestIn, textOf } from '/desk/passkey.js'
 import { joinPage, peoplePage, youPage } from '/desk/people-view.js'
 import { settingsScreen } from '/desk/settings-view.js'
@@ -26,6 +26,8 @@ import { shownCard } from '/desk/shown-view.js'
 const main = document.getElementById('main')
 const stateChip = document.getElementById('state')
 const nav = document.getElementById('nav')
+const tabs = document.getElementById('tabs')
+const more = document.getElementById('more')
 
 /** Make an element: `h('li', {class: 'x'}, 'text', child)`. Text is always text, never markup. */
 function h(tag, attrs = {}, ...children) {
@@ -423,6 +425,66 @@ const STATES = {
   closed: 'closed',
 }
 
+/** The views a tab on a phone opens; every other is under More. */
+const TABS = ['inbox', 'tade', 'agents', 'projects']
+
+/** One of the page's icons (`desk.html`'s sprite), by name. */
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('class', 'i')
+  svg.setAttribute('aria-hidden', 'true')
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use')
+  use.setAttribute('href', `#i-${name}`)
+  svg.append(use)
+  return svg
+}
+
+/**
+ * One more press before an act that cannot be undone, or that changes more
+ * than the press says: the confirm sheet, naming what changes and what does
+ * not. Answers whether it was given; Escape, the backdrop and the other button
+ * all say no.
+ */
+function confirmAct({
+  title,
+  from,
+  to,
+  note,
+  bullets = [],
+  yes,
+  no = 'Keep it as it is',
+  tone = 'danger',
+}) {
+  const sheet = document.getElementById('confirm')
+  document.getElementById('confirm-h').textContent = title
+  const what = document.getElementById('confirm-what')
+  what.replaceChildren(
+    ...[
+      from ? h('span', { class: 'from' }, from) : null,
+      to ? h('span', { class: 'to' }, to) : null,
+      note ? h('span', { class: 'dim' }, note) : null,
+    ].filter(Boolean),
+  )
+  what.dataset.tone = tone
+  what.hidden = what.childNodes.length === 0
+  document.getElementById('confirm-bul').replaceChildren(...bullets.map((one) => h('li', {}, one)))
+  const press = document.getElementById('confirm-yes')
+  press.textContent = yes
+  press.className = tone
+  document.getElementById('confirm-no').textContent = no
+  sheet.returnValue = ''
+  return new Promise((resolve) => {
+    sheet.addEventListener('close', () => resolve(sheet.returnValue === 'yes'), { once: true })
+    sheet.showModal()
+  })
+}
+
+/** A sheet closes when its backdrop is pressed, as Escape closes it. */
+for (const sheet of document.querySelectorAll('dialog.sheet'))
+  sheet.addEventListener('click', (event) => {
+    if (event.target === sheet) sheet.close('')
+  })
+
 function titleOf(conversation, user) {
   if (conversation === `orchestrator:${user}`) return 'Your Tade'
   if (conversation.startsWith('agent:')) return `Agent · ${conversation.slice(6)}`
@@ -456,10 +518,13 @@ function taskOfPage(path) {
   }
 }
 
-async function deskPage(start = 'talk', task = null, returned = null) {
+async function deskPage(start = 'tade', task = null, returned = null) {
   const me = await held('get')
   if (!me) return signInPage()
   nav.hidden = false
+  // The server's own name, at the head of the sidebar and the More sheet: this page knows only itself.
+  for (const at of document.querySelectorAll('#place, #more-place'))
+    at.textContent = location.hostname
   const client = new LinkClient({
     url: location.origin,
     device: me.device,
@@ -484,13 +549,17 @@ async function deskPage(start = 'talk', task = null, returned = null) {
   const tasks = new Map()
   let open = task ? `agent:${task}` : `orchestrator:${user}`
   let openSub = null
-  let view = 'talk'
+  let view = 'tade'
+  /** Whether a row was pressed, so a phone shows its pane rather than the list. */
+  let picked = task !== null
   // Where the page is — a view, the projects it is filtered to, the project open —
   // said in its address (`for-you.js`), so a link, a reload and Back keep it.
   let place = placeFrom(location.search)
-  if (start === 'talk' && task === null) start = place.view
+  if (task !== null) start = 'agents'
+  else if (start === 'tade') start = place.view
 
-  const list = h('ul', { class: 'list', role: 'listbox' })
+  // --- a conversation, in the pane: Tade's and every agent's ---
+
   const messages = h('div', { class: 'messages', 'aria-live': 'polite' })
   const title = h('h2')
   const words = h('textarea', { placeholder: 'Say something…', 'aria-label': 'Say something' })
@@ -499,7 +568,7 @@ async function deskPage(start = 'talk', task = null, returned = null) {
     'form',
     { class: 'say' },
     words,
-    h('button', { class: 'primary', type: 'submit' }, 'Send'),
+    h('button', { class: 'primary send', type: 'submit', 'aria-label': 'Send' }, icon('up')),
   )
   form.addEventListener('submit', async (event) => {
     event.preventDefault()
@@ -547,52 +616,193 @@ async function deskPage(start = 'talk', task = null, returned = null) {
   }
   // What an agent's box showed — its previews and recordings — under its conversation (`shown-view.js`).
   const shownAt = h('div')
-  const talk = h(
+  const talkBody = h('div', { class: 'pane-body' }, messages, shownAt)
+  const talkPane = h(
     'div',
-    { class: 'desk' },
-    h('div', { class: 'card' }, list),
-    h('div', {}, h('div', { class: 'card' }, title, messages, form, said), shownAt),
+    { class: 'pane' },
+    h(
+      'div',
+      { class: 'pane-head' },
+      h(
+        'button',
+        {
+          class: 'icon back',
+          type: 'button',
+          'aria-label': 'Back',
+          onclick: () => {
+            picked = false
+            drawSplit()
+          },
+        },
+        icon('back'),
+      ),
+      title,
+    ),
+    talkBody,
+    form,
+    said,
   )
-  const taskTable = h('tbody')
-  const taskTableAt = h(
-    'table',
-    {},
-    h('thead', {}, h('tr', {}, h('th', {}, 'Task'), h('th', {}, 'Last'), h('th', {}, 'When'))),
-    taskTable,
-  )
-  const noTasks = h(
+
+  // --- Tade: your conversation with the server's Tade, and the threads it holds; Agents: each agent's ---
+
+  const tadeList = h('section', { class: 'list' })
+  const agentList = h('section', { class: 'list' })
+  const tadeView = h('div', { class: 'split' })
+  const agentView = h('div', { class: 'split' })
+  const agentNone = h(
     'div',
-    { class: 'empty' },
-    h('p', { class: 'what' }, 'No tasks yet'),
-    h('p', { class: 'muted' }, 'Each piece of work your Tade starts shows here, newest first.'),
-    h('button', { class: 'quiet', onclick: () => go('talk') }, 'Ask Tade for something'),
+    { class: 'pane' },
+    h('div', { class: 'pane-empty' }, 'Choose an agent to read its conversation and carry it on.'),
   )
-  const taskView = h('div', { class: 'card' }, h('h2', {}, 'Tasks'), taskTableAt, noTasks)
-  // --- For you, Projects and one project's screen (`for-you-view.js`), over `glance` ---
+
+  /** A row in a conversation list: pressed anywhere, its conversation opens in the pane. */
+  function talkRow({ conversation, glyph, tone, name, age, line, meta = [] }) {
+    return h(
+      'div',
+      {
+        class: 'row',
+        'data-conversation': conversation,
+        'aria-current': conversation === open ? 'true' : null,
+        onclick: (event) => {
+          if (event.target.closest('.pill')) return
+          picked = true
+          choose(conversation)
+        },
+      },
+      h('span', { class: `g t-${tone}`, 'aria-hidden': 'true' }, glyph),
+      h('button', { class: 'title', type: 'button' }, name),
+      h('span', { class: 'age' }, age),
+      h('span', { class: 'line' }, line),
+      meta.length > 0 ? h('span', { class: 'meta' }, ...meta) : null,
+    )
+  }
+
+  function drawList() {
+    const talks = [...heads.entries()]
+      .filter(([conversation]) => !conversation.startsWith('agent:'))
+      .sort(([a, x], [b, y]) => {
+        if (a === `orchestrator:${user}`) return -1
+        if (b === `orchestrator:${user}`) return 1
+        return (y?.seq ?? 0) - (x?.seq ?? 0)
+      })
+    tadeList.replaceChildren(
+      h(
+        'div',
+        { class: 'list-head' },
+        h('h1', {}, 'Tade'),
+        h('span', { class: 'sub' }, 'the server’s own'),
+      ),
+      ...talks.map(([conversation, last]) =>
+        talkRow({
+          conversation,
+          glyph: conversation.startsWith('thread:') ? '#' : '›',
+          tone: conversation.startsWith('thread:') ? 'idle' : 'here',
+          name: titleOf(conversation, user),
+          age: agoOf(last?.ts),
+          line: last?.message?.text ?? 'nothing said yet',
+        }),
+      ),
+    )
+    // Every task the `tasks` stream told of, and every agent somebody spoke with, newest first.
+    const agents = new Map()
+    for (const [one, last] of tasks)
+      agents.set(one, { seq: last.seq, ts: last.ts, type: last.type, text: null })
+    for (const [conversation, last] of heads) {
+      if (!conversation.startsWith('agent:') || last === null) continue
+      const one = conversation.slice('agent:'.length)
+      const known = agents.get(one)
+      agents.set(one, {
+        seq: Math.max(known?.seq ?? 0, last.seq ?? 0),
+        ts: known && (known.seq ?? 0) > (last.seq ?? 0) ? known.ts : last.ts,
+        type: known?.type ?? null,
+        text: last.message?.text ?? null,
+      })
+    }
+    const rows = [...agents.entries()].sort(([, a], [, b]) => (b.seq ?? 0) - (a.seq ?? 0))
+    agentList.replaceChildren(
+      h(
+        'div',
+        { class: 'list-head' },
+        h('h1', {}, 'Agents'),
+        rows.length > 0 ? h('span', { class: 'sub' }, `${rows.length}`) : null,
+      ),
+      ...(rows.length === 0
+        ? [
+            h(
+              'div',
+              { class: 'empty' },
+              h('p', { class: 'what' }, 'No agents yet'),
+              h(
+                'p',
+                { class: 'muted' },
+                'Each piece of work your Tade starts shows here, newest first.',
+              ),
+              h('button', { class: 'quiet', onclick: () => go('tade') }, 'Ask Tade for something'),
+            ),
+          ]
+        : rows.map(([one, last]) =>
+            talkRow({
+              conversation: `agent:${one}`,
+              glyph: last.type === 'task_done' ? '✓' : '⠿',
+              tone: last.type === 'task_done' ? 'done' : 'work',
+              name: nameOf(one),
+              age: agoOf(last.ts),
+              line: last.text ?? (last.type ? last.type.replace(/_/g, ' ') : 'nothing said yet'),
+              meta: [
+                h(
+                  'button',
+                  {
+                    class: 'pill proj',
+                    type: 'button',
+                    onclick: () => goTo({ ...place, view: 'project', project: one.split('/')[0] }),
+                  },
+                  one.split('/')[0],
+                ),
+              ],
+            }),
+          )),
+    )
+  }
+
+  /** Tade's and Agents' two columns, the list and the conversation open, as they are now. */
+  function drawSplit() {
+    drawList()
+    if (view === 'tade') {
+      tadeView.replaceChildren(tadeList, talkPane)
+      tadeView.classList.toggle('picked', picked)
+    } else if (view === 'agents') {
+      const agent = open.startsWith('agent:')
+      agentView.replaceChildren(agentList, agent ? talkPane : agentNone)
+      agentView.classList.toggle('picked', picked && agent)
+    }
+  }
+
+  // --- Inbox, Projects and one project, and History (`for-you-view.js`), over `glance` ---
 
   const screens = forYouScreens({
     h,
+    icon,
     client,
-    authed: {
-      get: async (path) => {
-        const token = await sessionOf(me)
-        const got = token
-          ? await fetch(path, { headers: { authorization: `Bearer ${token}` } })
-          : null
-        return got?.ok ? got.json() : null
-      },
-      post: async (path, body) => post(path, body, await sessionOf(me)),
-    },
+    authed,
     place: () => place,
-    go: (next) => {
-      place = next
-      go(next.view)
-    },
+    go: (next) => goTo(next),
     openTask: (one) => {
-      go('talk')
+      go('agents')
+      picked = true
       choose(`agent:${one}`)
     },
+    confirm: confirmAct,
+    count: (n) => {
+      for (const at of document.querySelectorAll('[data-count="inbox"]'))
+        at.textContent = n > 0 ? String(n) : ''
+    },
   })
+
+  /** Move to a place the address can say: its view, its filter, its project. */
+  function goTo(next) {
+    place = next
+    go(next.view)
+  }
 
   // --- Setup, guided (`setup-view.js`): each write the passkey pressed for exactly that step ---
 
@@ -633,10 +843,7 @@ async function deskPage(start = 'talk', task = null, returned = null) {
     write: setupWrite,
     post: async (path, body, ms) => post(path, body, await sessionOf(me), ms),
     place: () => place,
-    go: (next) => {
-      place = next
-      go(next.view)
-    },
+    go: (next) => goTo(next),
     leave: (next) => {
       place = { ...place, step: null }
       go(next)
@@ -672,60 +879,44 @@ async function deskPage(start = 'talk', task = null, returned = null) {
     },
   })
 
+  // --- Devices: every browser and computer that can reach the server ---
+
   const deviceTable = h('tbody')
   const deviceSaid = h('p', { class: 'said' })
   const deviceView = h(
     'div',
-    { class: 'card' },
-    h('h2', {}, 'Devices'),
+    { class: 'pane solo' },
+    h('div', { class: 'pane-head' }, h('h2', {}, 'Devices')),
     h(
-      'p',
-      { class: 'muted' },
-      'Every browser and computer that can reach your server. To link another, run ',
-      h('code', {}, `tade server link ${location.origin}`),
-      ' on it, then approve the code it shows here.',
-    ),
-    h(
-      'table',
-      {},
+      'div',
+      { class: 'pane-body' },
       h(
-        'thead',
+        'p',
+        { class: 'muted' },
+        'Every browser and computer that can reach your server. To link another, run ',
+        h('code', {}, `tade server link ${location.origin}`),
+        ' on it, then approve the code it shows here.',
+      ),
+      h(
+        'table',
         {},
         h(
-          'tr',
+          'thead',
           {},
-          h('th', {}, 'Device'),
-          h('th', {}, 'Kind'),
-          h('th', {}, 'Linked'),
-          h('th', {}, ''),
+          h(
+            'tr',
+            {},
+            h('th', {}, 'Device'),
+            h('th', {}, 'Kind'),
+            h('th', {}, 'Linked'),
+            h('th', {}, ''),
+          ),
         ),
+        deviceTable,
       ),
-      deviceTable,
+      deviceSaid,
     ),
-    deviceSaid,
   )
-
-  function drawList() {
-    const rows = [...heads.entries()].sort(([a, x], [b, y]) => {
-      if (a === `orchestrator:${user}`) return -1
-      if (b === `orchestrator:${user}`) return 1
-      return (y?.seq ?? 0) - (x?.seq ?? 0)
-    })
-    list.replaceChildren(
-      ...rows.map(([conversation, last]) =>
-        h(
-          'li',
-          {
-            role: 'option',
-            'aria-selected': conversation === open,
-            onclick: () => choose(conversation),
-          },
-          h('div', { class: 'what' }, titleOf(conversation, user)),
-          h('div', { class: 'last' }, last?.message?.text ?? 'nothing said yet'),
-        ),
-      ),
-    )
-  }
 
   function choose(conversation) {
     open = conversation
@@ -737,7 +928,7 @@ async function deskPage(start = 'talk', task = null, returned = null) {
     )
     messages.replaceChildren()
     title.textContent = titleOf(conversation, user)
-    drawList()
+    drawSplit()
     openSub = client.subscribe(streamOf(conversation), null, {
       item: (item) => {
         if (!item.message) return
@@ -760,44 +951,40 @@ async function deskPage(start = 'talk', task = null, returned = null) {
             m.text ?? '(no longer kept)',
           ),
         )
-        messages.scrollTop = messages.scrollHeight
+        talkBody.scrollTop = talkBody.scrollHeight
       },
       resync: () => messages.replaceChildren(),
       refused: (why) => messages.replaceChildren(h('p', { class: 'said' }, why)),
     })
   }
 
-  function drawTasks() {
-    taskTableAt.hidden = tasks.size === 0
-    noTasks.hidden = tasks.size > 0
-    taskTable.replaceChildren(
-      ...[...tasks.entries()]
-        .sort(([, a], [, b]) => b.seq - a.seq)
-        .map(([task, last]) =>
-          h(
-            'tr',
-            {},
-            h(
-              'td',
-              {},
-              h(
-                'a',
-                {
-                  href: '#',
-                  onclick: (event) => {
-                    event.preventDefault()
-                    go('talk')
-                    choose(`agent:${task}`)
-                  },
-                },
-                task,
-              ),
-            ),
-            h('td', {}, last.type.replace(/_/g, ' ')),
-            h('td', { class: 'muted' }, last.ts.slice(0, 16).replace('T', ' ')),
-          ),
-        ),
-    )
+  async function revoke(one) {
+    const sure = await confirmAct({
+      title: `Revoke ${one.label}?`,
+      from: `${one.label} · ${one.kind}`,
+      to: 'Revoked',
+      note: 'it can no longer reach this server',
+      bullets: [
+        'It stops reading and carrying on your conversations at once.',
+        `To use it again, link it anew with tade server link ${location.origin}.`,
+      ],
+      yes: 'Revoke it',
+      no: 'Keep it',
+    })
+    if (!sure) return
+    try {
+      const fresh = await sessionOf(me)
+      const proved = await proveFor(`/v1/devices/${one.id}/revoke/challenge`, {}, fresh)
+      const done = await post(
+        `/v1/devices/${one.id}/revoke`,
+        { ceremony: proved.ceremony, assertion: proved.assertion },
+        fresh,
+      )
+      if (done.status !== 200) throw new Error('Not revoked.')
+      await drawDevices()
+    } catch (error) {
+      deviceSaid.textContent = error.message
+    }
   }
 
   async function drawDevices() {
@@ -825,43 +1012,29 @@ async function deskPage(start = 'talk', task = null, returned = null) {
             {},
             one.revoked
               ? null
-              : h(
-                  'button',
-                  {
-                    class: 'quiet',
-                    onclick: async () => {
-                      try {
-                        const fresh = await sessionOf(me)
-                        const proved = await proveFor(
-                          `/v1/devices/${one.id}/revoke/challenge`,
-                          {},
-                          fresh,
-                        )
-                        const done = await post(
-                          `/v1/devices/${one.id}/revoke`,
-                          { ceremony: proved.ceremony, assertion: proved.assertion },
-                          fresh,
-                        )
-                        if (done.status !== 200) throw new Error('Not revoked.')
-                        await drawDevices()
-                      } catch (error) {
-                        deviceSaid.textContent = error.message
-                      }
-                    },
-                  },
-                  'Revoke',
-                ),
+              : h('button', { class: 'quiet small', onclick: () => revoke(one) }, 'Revoke'),
           ),
         ),
       ),
     )
   }
 
+  /** The view open, lit wherever it can be chosen: its sidebar row, its tab, or More. */
+  function light(lit) {
+    for (const button of nav.querySelectorAll('[data-view]'))
+      button.setAttribute('aria-current', button.dataset.view === lit ? 'page' : 'false')
+    const tab = TABS.includes(lit) ? lit : 'more'
+    for (const button of tabs.querySelectorAll('[data-tab]'))
+      button.setAttribute('aria-current', button.dataset.tab === tab ? 'page' : 'false')
+    for (const button of more.querySelectorAll('[data-more]'))
+      button.setAttribute('aria-current', button.dataset.more === lit ? 'page' : 'false')
+  }
+
   function go(next, remember = true) {
     view = next
     place = { ...place, view: next }
-    // A task's own page keeps its address while its conversation is open.
-    const path = view === 'talk' ? location.pathname : '/'
+    // A task's own page keeps its address while its agent's conversation is open.
+    const path = view === 'agents' ? location.pathname : '/'
     const address = `${path}${searchOf(place)}`
     if (remember && address !== `${location.pathname}${location.search}`)
       history.pushState(null, '', address)
@@ -869,31 +1042,49 @@ async function deskPage(start = 'talk', task = null, returned = null) {
       place = { ...place, step: null }
       setup.close()
     }
-    const lit = view === 'project' ? 'projects' : view
-    for (const button of nav.querySelectorAll('button'))
-      button.setAttribute('aria-current', button.dataset.view === lit ? 'page' : 'false')
+    light(view === 'project' ? 'projects' : view)
+    // Tade is your own conversation first: an agent's goes back to Agents.
+    if (view === 'tade') {
+      picked = true
+      if (open.startsWith('agent:')) choose(`orchestrator:${user}`)
+    }
     show(
       screens.open(view) ??
-        (view === 'talk'
-          ? talk
-          : view === 'tasks'
-            ? taskView
+        (view === 'tade'
+          ? tadeView
+          : view === 'agents'
+            ? agentView
             : view === 'setup'
               ? setup.open()
               : view === 'settings'
                 ? settings.open()
                 : deviceView),
     )
+    if (view === 'tade' || view === 'agents') drawSplit()
     if (view === 'devices') void drawDevices()
-    if (view === 'tasks') drawTasks()
+  }
+
+  /** A view chosen from the sidebar, a tab or More, as it is first met: Setup on its first screen. */
+  function chosen(next) {
+    place = { ...place, step: null }
+    if (next === 'agents' && !open.startsWith('agent:')) picked = false
+    if (next !== 'tade' && next !== 'agents') picked = false
+    go(next)
   }
   nav.onclick = (event) => {
-    const view = event.target?.dataset?.view
-    if (!view) return
-    // A tab opens its view as it is first met: Setup on its first screen, not the one left open.
-    place = { ...place, step: null }
-    go(view)
+    const next = event.target.closest('[data-view]')?.dataset.view
+    if (next) chosen(next)
   }
+  tabs.onclick = (event) => {
+    const next = event.target.closest('[data-tab]')?.dataset.tab
+    if (next === 'more') more.showModal()
+    else if (next) chosen(next)
+  }
+  more.addEventListener('close', () => {
+    const next = more.returnValue
+    more.returnValue = ''
+    if (next) chosen(next)
+  })
   window.addEventListener('popstate', () => {
     place = placeFrom(location.search)
     go(place.view, false)
@@ -910,10 +1101,10 @@ async function deskPage(start = 'talk', task = null, returned = null) {
   client.subscribe('tasks', null, {
     item: (item) => {
       tasks.set(item.task, item)
-      if (view === 'tasks') drawTasks()
+      if (view === 'agents') drawList()
       screens.moved()
     },
-    caught: () => drawTasks(),
+    caught: () => drawList(),
     resync: () => tasks.clear(),
   })
   go(start)
@@ -1000,4 +1191,4 @@ else if (page === '/join' || page === '/you' || page === '/people') {
     answerOf,
   }
   void (page === '/join' ? joinPage(d) : page === '/you' ? youPage(d) : peoplePage(d))
-} else void deskPage('talk', taskOfPage(page))
+} else void deskPage('tade', taskOfPage(page))

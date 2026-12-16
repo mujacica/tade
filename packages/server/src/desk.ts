@@ -82,7 +82,7 @@ const DESK_DIR = join(dirname(fileURLToPath(import.meta.url)), 'desk')
 
 const require = createRequire(import.meta.url)
 
-/** The desk's modules beside `desk.js`: For you, Projects and a project's screen, Settings, and the guided Setup. */
+/** The desk's modules beside `desk.js`: the Inbox, Projects and a project's screen, History, Settings, and the guided Setup. */
 const DESK_MODULES = new Set([
   'for-you.js',
   'for-you-view.js',
@@ -93,7 +93,10 @@ const DESK_MODULES = new Set([
   'setup-view.js',
 ])
 
-/** The fonts `desk.html` names, and the only files under `/desk/fonts/`. */
+/**
+ * The fonts `desk.html` names — Ledger's, which are the away view's own files
+ * byte for byte — and the only files under `/desk/fonts/`.
+ */
 const DESK_FONTS = new Set([
   'schibsted-grotesk-latin-wght-normal.woff2',
   'schibsted-grotesk-latin-ext-wght-normal.woff2',

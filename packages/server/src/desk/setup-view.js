@@ -348,7 +348,7 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
         STEPS.includes(open)
           ? h('span', { class: 'wiz-count' }, `Step ${STEPS.indexOf(open) + 1} of ${STEPS.length}`)
           : null,
-        button('Exit setup', () => leave('you'), 'bare exit'),
+        button('Exit setup', () => leave('inbox'), 'bare exit'),
       ),
       h('div', { class: 'wiz-body' }, h('div', { class: 'wiz-col' }, ...children)),
     )
@@ -1420,7 +1420,7 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
       ),
       wizard.ready
         ? acts(
-            button('Talk to Tade', () => leave('talk')),
+            button('Talk to Tade', () => leave('tade')),
             button('Link your phone', () => leave('devices'), 'quiet'),
           )
         : acts(

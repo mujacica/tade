@@ -1,4 +1,4 @@
-// The server desk's "For you" and a project's screen, out of what the
+// The server desk's Inbox and a project's screen, out of what the
 // server's own Tade says (`glance` over `tade/1`, `@tade/protocol`'s
 // `glance.ts`) and what somebody nobody linked asked (`/v1/proposals`).
 //
@@ -16,7 +16,7 @@
 //
 // Pure: no DOM, no clock, no import (`test/desk-for-you.test.ts`).
 
-/** The groups of For you, in the order they are answered. */
+/** The groups of the Inbox, in the order they are answered. */
 export const FOR_YOU = [
   { key: 'asks', word: 'Asks you' },
   { key: 'proposed', word: 'Asked of you by others' },
@@ -24,23 +24,31 @@ export const FOR_YOU = [
   { key: 'held', word: 'Held or set aside' },
 ]
 
-/** The views the address may name; anything else is For you. */
+/** The views the address may name; anything else is the Inbox. */
 export const VIEWS = [
-  'you',
+  'inbox',
   'projects',
   'project',
-  'talk',
-  'tasks',
+  'tade',
+  'agents',
   'history',
   'devices',
   'settings',
   'setup',
 ]
 
+/**
+ * The words an older address named a view by, before the views took Ledger's
+ * names: a link kept from then opens the same view under its new one.
+ */
+export const RENAMED = { you: 'inbox', talk: 'tade', tasks: 'agents' }
+
 /** Where the page is, out of its address: the view, the projects it is filtered to, the project open. */
 export function placeFrom(search) {
   const query = new URLSearchParams(search)
-  const view = VIEWS.includes(query.get('v') ?? '') ? query.get('v') : 'you'
+  const asked = query.get('v') ?? ''
+  const named = Object.hasOwn(RENAMED, asked) ? RENAMED[asked] : asked
+  const view = VIEWS.includes(named) ? named : 'inbox'
   const only = (query.get('p') ?? '')
     .split(',')
     .map((one) => one.trim())
@@ -63,7 +71,7 @@ export function placeFrom(search) {
 /** The address a place is at: the same place comes back from it (`placeFrom`). */
 export function searchOf(place) {
   const query = new URLSearchParams()
-  if (place.view !== 'you') query.set('v', place.view)
+  if (place.view !== 'inbox') query.set('v', place.view)
   if (place.view === 'project' && place.project) query.set('name', place.project)
   if (place.view === 'setup' && place.step) query.set('s', place.step)
   if (place.view === 'history' && place.find) query.set('q', place.find)
@@ -89,7 +97,7 @@ export const shownWhole = (approval) =>
   approval.command.trim() !== '' &&
   approval.notShown === 0
 
-/** The group one task goes in, or null where it is not For you's. */
+/** The group one task goes in, or null where it is not the Inbox's. */
 function groupOfTask(task) {
   if (asksOf(task)) return 'asks'
   if (task.mark === 'failed' || task.stalled) return 'stuck'
@@ -102,7 +110,7 @@ const heldQueued = (row) =>
   row.state.kind === 'held' || (row.state.kind === 'paused' && row.state.parked)
 
 /**
- * For you's sections inside the filter, each with its rows, and how many rows
+ * The Inbox's sections inside the filter, each with its rows, and how many rows
  * are outside it. A proposal is about no project, so no filter leaves it out.
  * A task that is also queued is one row: its queue row, which says why it waits.
  */

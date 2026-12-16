@@ -18,19 +18,20 @@ import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 // Tade Server's desk (`src/desk/desk.js`), in a real browser, end to end: the
 // owner's passkey made at `/setup`, which signs this browser in by the same
 // press — its own device key made by WebCrypto and kept in IndexedDB — onto
-// Setup's welcome; the desk again after a reload with nothing asked; For you —
+// Setup's welcome; the desk again after a reload with nothing asked; the Inbox —
 // the "Set up your server" card, what asks the person, what failed and what is
 // set aside, filtered by project in the address, a Deny pressed and answered
-// under its row, and a project's queue in order; something said and read back
+// under its row, and a project's queue in order with Close confirmed in the
+// sheet; something said to Tade and read back
 // over `tade/1`; a device's code approved at `/link`, one act pressed at
-// `/prove`, that device revoked under Devices; and the guided Setup walked
+// `/prove`, that device revoked under Devices after the confirm sheet; and the guided Setup walked
 // (`setup-view.js`) — Node (the line that links one, and a look saying why none is), Models (a key refused and explained, then kept, then a
 // subscription signed in to in a box after a refusal), GitHub (an App made
 // through GitHub's two return pages, each landing back on step 3, and a return
 // that comes twice answered as made with GitHub asked once), Address (the
 // tunnel form and Cloudflare's refusal), Apps (Slack over Socket Mode, the
 // apps that need a name locked), Extras, the restart bar, the checklist with
-// the node first, and For you saying a node holds Setup up and its "Finish
+// the node first, and the Inbox saying a node holds Setup up and its "Finish
 // setup" opening the next step; then Settings (`settings-view.js`) — read off
 // config.yaml with nothing writable while the server's own Tade is not
 // running, found by a word, no key's value on the page — and, once a Tade
@@ -53,8 +54,8 @@ import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 //   TADE_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs \
 //   TADE_BROWSER=/path/to/chrome node packages/server/scripts/browser-desk.ts
 //
-// With `TADE_SHOTS=<folder>` it also puts pictures of every Setup screen, For
-// you, a project, History, Tasks, Devices and Settings there, at a desk's size and a phone's, to
+// With `TADE_SHOTS=<folder>` it also puts pictures of every Setup screen, the
+// Inbox, a project, History, Agents, Devices and Settings there, at a desk's size and a phone's, to
 // be looked at.
 
 const PLAYWRIGHT = process.env.TADE_PLAYWRIGHT ?? 'playwright'
@@ -469,10 +470,10 @@ async function main(): Promise<void> {
       return 'reloaded and linked again by signing, with nothing asked'
     })
 
-    await step('for you', async () => {
+    await step('inbox', async () => {
       await page.goto(`${origin}/`)
       await linked()
-      // Before a model is kept, For you says what to do first, and opens it.
+      // Before a model is kept, the Inbox says what to do first, and opens it.
       await page.waitForSelector('[data-finish]:has-text("Set up your server")', { timeout: WAIT })
       // Before the server's own Tade runs, nothing is said of what waits: in words, never "nothing".
       await shows('your Tade on the server is not running')
@@ -517,7 +518,7 @@ async function main(): Promise<void> {
     })
 
     await step('project', async () => {
-      await page.click('[data-task="pay/refunds"] >> button.link:has-text("pay")')
+      await page.click('[data-task="pay/refunds"] >> button.pill:has-text("pay")')
       await page.waitForSelector('h2:has-text("pay")', { timeout: WAIT })
       await page.waitForSelector('[data-group="queue"] [data-task="pay/later"] .next', {
         timeout: WAIT,
@@ -529,16 +530,13 @@ async function main(): Promise<void> {
       await page.waitForSelector('[data-group="held"] [data-task="pay/aside"]', { timeout: WAIT })
       await shows('your Tade on the server is not running, so nothing can be said of a project')
       if (SHOTS) await pictures(page, 'project')
-      // Closing it is two presses, the second sending `close` over `tade/1`;
-      // with no Tade of the owner's holding the server, its answer is in words.
+      // Closing it is two presses, the second in the confirm sheet sending `close`
+      // over `tade/1`; with no Tade of the owner's holding the server, its answer is in words.
       await page.click('[data-group="close"] >> text=Close on the server…')
-      await page.waitForSelector(
-        '[data-group="close"] .reason:has-text("none of its agents stop")',
-        {
-          timeout: WAIT,
-        },
-      )
-      await page.click('[data-group="close"] >> text=Close it')
+      await page.waitForSelector('#confirm .bul:has-text("None of its agents stop")', {
+        timeout: WAIT,
+      })
+      await page.click('#confirm >> text=Close it')
       await page.waitForSelector(
         '[data-group="close"] .said:has-text("your Tade on it is not running")',
         {
@@ -546,9 +544,9 @@ async function main(): Promise<void> {
         },
       )
       await page.goBack()
-      await page.waitForSelector('h2:has-text("For you")', { timeout: WAIT })
-      if (SHOTS) await pictures(page, 'for-you')
-      return 'pay’s screen: its queue in order with the next marked and why the rest waits, what is set aside, Close asked twice and answered in the server’s words, Back to For you'
+      await page.waitForSelector('h1:has-text("Inbox")', { timeout: WAIT })
+      if (SHOTS) await pictures(page, 'inbox')
+      return 'pay’s screen: its queue in order with the next marked and why the rest waits, what is set aside, Close confirmed in the sheet and answered in the server’s words, Back to the Inbox'
     })
 
     await step('history', async () => {
@@ -564,7 +562,7 @@ async function main(): Promise<void> {
         detail: { by: 'rule', rule: 'merged', summary: '' },
       })
       await page.click('nav >> text=History')
-      await page.waitForSelector('h2:has-text("History")', { timeout: WAIT })
+      await page.waitForSelector('h1:has-text("History")', { timeout: WAIT })
       await page.waitForSelector(
         '[data-task="pay/fix-refunds"]:has-text("its agent said so"):has-text("Refunds round to the cent.")',
         { timeout: WAIT },
@@ -602,7 +600,7 @@ async function main(): Promise<void> {
     })
 
     await step('says', async () => {
-      await page.click('button[data-view="talk"]')
+      await page.click('button[data-view="tade"]')
       await shows('Your Tade')
       const words = 'hello from the browser harness'
       await page.fill('textarea', words)
@@ -613,11 +611,11 @@ async function main(): Promise<void> {
       return 'said and read back in the open conversation, as yours'
     })
 
-    await step('tasks', async () => {
-      await page.click('button[data-view="tasks"]')
-      await page.waitForSelector('h2:has-text("Tasks")', { timeout: WAIT })
-      if (SHOTS) await pictures(page, 'tasks')
-      return 'Tasks has a heading, and says what an empty list means'
+    await step('agents', async () => {
+      await page.click('button[data-view="agents"]')
+      await page.waitForSelector('h1:has-text("Agents")', { timeout: WAIT })
+      if (SHOTS) await pictures(page, 'agents')
+      return 'Agents has a heading, and says what an empty list means'
     })
 
     const key = makeDeviceKey()
@@ -716,6 +714,8 @@ async function main(): Promise<void> {
       await page.click('button[data-view="devices"]')
       await page.waitForSelector('td:has-text("laptop")', { timeout: WAIT })
       await page.click('tr:has-text("laptop") >> text=Revoke')
+      // Revoking cannot be undone, so the confirm sheet asks once more before the passkey.
+      await page.click('#confirm >> text=Revoke it')
       await page.waitForSelector('tr:has-text("laptop") >> td:has-text("revoked")', {
         timeout: WAIT,
       })
@@ -996,8 +996,8 @@ async function main(): Promise<void> {
     })
 
     await step('finish setup', async () => {
-      await page.click('button[data-view="you"]')
-      // No node linked, so not ready: For you says the node comes first, and opens the checklist.
+      await page.click('button[data-view="inbox"]')
+      // No node linked, so not ready: the Inbox says the node comes first, and opens the checklist.
       await page.waitForSelector('[data-finish]:has-text("Set up your server")', {
         timeout: WAIT,
       })
@@ -1009,7 +1009,7 @@ async function main(): Promise<void> {
       )
       await page.click('[data-finish] >> button:has-text("Start setup")')
       await screen('done')
-      return 'For you says a node is what holds Setup up, and opens the checklist'
+      return 'the Inbox says a node is what holds Setup up, and opens the checklist'
     })
 
     // --- Settings: the server's own config, through its Tade's one write ---

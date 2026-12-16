@@ -74,6 +74,7 @@ export function choiceSaid(row, option) {
 export function settingsScreen({ h, read, write }) {
   const find = h('input', {
     type: 'search',
+    class: 'find',
     placeholder: 'Find a setting — boxes, push, model…',
     'aria-label': 'Find a setting',
   })
@@ -81,16 +82,20 @@ export function settingsScreen({ h, read, write }) {
   const body = h('div', {})
   const view = h(
     'div',
-    { class: 'card settings' },
-    h('h2', {}, 'Settings'),
+    { class: 'pane solo settings' },
+    h('div', { class: 'pane-head' }, h('h2', {}, 'Settings')),
     h(
-      'p',
-      { class: 'muted' },
-      'This server’s own config.yaml, changed the way Settings in a Tade window changes it: one write, recorded in its journal. Each change asks for your passkey.',
+      'div',
+      { class: 'pane-body' },
+      h(
+        'p',
+        { class: 'muted' },
+        'This server’s own config.yaml, changed the way Settings in a Tade window changes it: one write, recorded in its journal. Each change asks for your passkey.',
+      ),
+      find,
+      said,
+      body,
     ),
-    find,
-    said,
-    body,
   )
   /** What the server last answered, and which groups are open, kept across a redraw. */
   let held = null
@@ -176,16 +181,16 @@ export function settingsScreen({ h, read, write }) {
     })
     return h(
       'div',
-      { class: 'row setting' },
+      { class: 'kv setting' },
       h(
         'div',
-        { class: 'where' },
-        h('span', { class: 'what' }, row.scope ? `${row.scope} · ${row.title}` : row.title),
-        h('code', { class: 'n' }, row.path),
-        row.live ? null : h('span', { class: 'next' }, 'on restart'),
+        { class: 'name' },
+        h('span', {}, row.scope ? `${row.scope} · ${row.title}` : row.title),
+        h('code', {}, row.path),
+        row.live ? null : h('span', { class: 'when' }, 'on restart'),
       ),
       h('p', { class: 'reason' }, row.means),
-      h('p', { class: 'now' }, h('span', { class: 'muted' }, 'Now: '), nowSaid(row)),
+      h('p', { class: 'now' }, 'Now: ', nowSaid(row)),
       form,
       answer,
     )
@@ -198,7 +203,7 @@ export function settingsScreen({ h, read, write }) {
     said.textContent = held.problem ?? ''
     body.replaceChildren(
       ...(groups.length === 0
-        ? [h('p', { class: 'muted nothing' }, asked ? `No setting has “${asked}” in it.` : '')]
+        ? [h('p', { class: 'muted' }, asked ? `No setting has “${asked}” in it.` : '')]
         : groups.map((group) => {
             const section = h(
               'details',

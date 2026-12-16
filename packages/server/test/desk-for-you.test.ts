@@ -12,7 +12,7 @@ import {
   toldOf,
 } from '../src/desk/for-you.js'
 
-// The server desk's For you and a project's screen, sorted out of a glance:
+// The server desk's Inbox and a project's screen, sorted out of a glance:
 // each row in the group the approved Desk puts it in, read off the
 // projection's own answers, and a project filter that counts what it leaves
 // out. The drawing is `scripts/browser-desk.ts`'s.
@@ -88,7 +88,7 @@ const glance: Glance = {
   queueMore: 0,
 }
 
-describe('For you', () => {
+describe('the Inbox', () => {
   it('puts each row in its group, a queued task once, by its queue row', () => {
     const folded = forYouOf(glance, [], [])
     const groups = Object.fromEntries(
@@ -99,7 +99,7 @@ describe('For you', () => {
       stuck: ['task:web/broke', 'task:web/quiet'],
       held: ['task:web/kept', 'queued:pay/aside', 'queued:pay/trouble'],
     })
-    // Working and queued work is a project's, not For you's.
+    // Working and queued work is a project's, not the Inbox's.
     expect(folded.count).toBe(6)
     expect(folded.outside).toBe(0)
   })
@@ -192,25 +192,36 @@ describe('what queued work and a schedule are for', () => {
 describe('the address', () => {
   it('comes back the same from where the page is', () => {
     for (const place of [
-      { view: 'you', only: [], project: null, step: null, find: '' },
-      { view: 'you', only: ['pay', 'web'], project: null, step: null, find: '' },
+      { view: 'inbox', only: [], project: null, step: null, find: '' },
+      { view: 'inbox', only: ['pay', 'web'], project: null, step: null, find: '' },
       { view: 'project', only: ['pay'], project: 'pay', step: null, find: '' },
-      { view: 'talk', only: [], project: null, step: null, find: '' },
+      { view: 'tade', only: [], project: null, step: null, find: '' },
+      { view: 'agents', only: [], project: null, step: null, find: '' },
       { view: 'setup', only: [], project: null, step: 'models', find: '' },
       { view: 'history', only: ['pay'], project: null, step: null, find: 'refund ä&' },
     ])
       expect(placeFrom(searchOf(place))).toEqual(place)
   })
 
-  it('reads anything it does not know as For you, and a project with no name as Projects', () => {
-    expect(placeFrom('?v=proposals').view).toBe('you')
+  it('reads anything it does not know as the Inbox, and a project with no name as Projects', () => {
+    expect(placeFrom('?v=proposals').view).toBe('inbox')
     expect(placeFrom('?v=project').view).toBe('projects')
     expect(placeFrom('?p=a,,a,b').only).toEqual(['a', 'b'])
     // Setup's screen is a word, and only Setup's.
     expect(placeFrom('?v=setup&s=../x').step).toBeNull()
-    expect(placeFrom('?v=you&s=models').step).toBeNull()
+    expect(placeFrom('?v=inbox&s=models').step).toBeNull()
     // The words a finished task is found by are the History's alone.
-    expect(placeFrom('?v=you&q=x').find).toBe('')
+    expect(placeFrom('?v=inbox&q=x').find).toBe('')
+  })
+
+  it('opens a link kept from before the views were renamed on the same view, under its new name', () => {
+    expect(placeFrom('?v=you').view).toBe('inbox')
+    expect(placeFrom('?v=talk').view).toBe('tade')
+    expect(placeFrom('?v=tasks&p=pay').view).toBe('agents')
+    expect(searchOf(placeFrom('?v=talk'))).toBe('?v=tade')
+    expect(searchOf(placeFrom('?v=you'))).toBe('')
+    // A word that is only a name an object already has is no view.
+    expect(placeFrom('?v=toString').view).toBe('inbox')
   })
 
   it('asks the history for the projects and words the page is at', () => {
