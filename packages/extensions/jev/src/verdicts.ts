@@ -217,7 +217,7 @@ export const verdictsWatch: ExtensionWatch = {
   id: 'verdicts',
   title: 'Findings nobody has answered',
   means:
-    'tells the orchestrator about each finding the moment it is ready to judge — accounted for by its agent, its agent gone, or about a change nobody in particular wrote — and looks hourly for any it missed',
+    'tells the orchestrator about each finding the moment it is ready to judge — accounted for by its agent, or its agent gone — and looks hourly for any it missed, and for a finding about a change nobody in particular wrote that the review did not ask about',
   every: '1h',
   // Nothing to start: what to do about a finding is a decision, and a
   // decision is a person's or the orchestrator's. This asks; it never
@@ -228,12 +228,14 @@ export const verdictsWatch: ExtensionWatch = {
   // on 2026-12-16 while it told eight. So it starts nothing and caps nothing —
   // a look that tells, tells all it found, in one message (`Schedules`) — and
   // it is woken by each thing that makes a finding ready: an agent accounting
-  // for one, an agent finishing or its lane going, and a reading that raised
-  // one about a change that is nobody's in particular. The hour is the net for
-  // whatever a wake misses, and what says the 1d, 3d and 7d rungs.
+  // for one, and an agent finishing or its lane going. Not by `jev.review`: a
+  // finding about a change nobody in particular wrote is ready the moment it
+  // is raised, and the review's own line about it asks for the verdict
+  // (`NOBODYS`), so being woken by it told the orchestrator the same finding
+  // twice, seconds apart. The hour is the net for whatever a wake misses, and
+  // what says the 1d, 3d and 7d rungs.
   wokenBy: {
     tools: ['jev_account'],
-    watches: ['review'],
     events: ['task_done', 'run_exited'],
   },
   // On beside the reading it closes the loop on, because half a loop is what

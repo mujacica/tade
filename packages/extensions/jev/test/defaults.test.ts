@@ -100,13 +100,13 @@ describe('the watches that are on without anybody turning one on', () => {
     // A ceiling is on agents started, never on questions asked: a look that
     // tells tells all it found, so neither says a number of its own. And the
     // sweep is woken the moment a finding is ready to judge — an account, an
-    // agent finishing, a reading of a change nobody owns — with the hour only
-    // the net: metered, fifty findings waited hours on 2026-12-16.
+    // agent finishing — with the hour only the net: metered, fifty findings
+    // waited hours on 2026-12-16. Not by the review: what it raises about a
+    // change nobody owns it asks a verdict for itself, and a wake told it twice.
     expect(made[0]?.does).toMatchObject({ most: DEFAULT_MOST })
     expect(made[2]?.does).toMatchObject({ most: DEFAULT_MOST })
     expect(loaded.watches().find((one) => one.id === 'jev.verdicts')?.wokenBy).toEqual({
       tools: ['jev_account'],
-      watches: ['review'],
       events: ['task_done', 'run_exited'],
     })
     // The one that makes work makes it parked (`mistakes.test.ts`): a check a

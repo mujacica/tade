@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import type { Unit } from '../src/changes.ts'
 import { findingsOf, type OpenFinding, RUNGS, rungOf, sweepFindings, sweepOf } from '../src/loop.ts'
 import { JEV_TABS, jevPage, readOf } from '../src/page.ts'
 import { bandOf, ENOUGH, precisionOf, precisionSaid, worthOf } from '../src/precision.ts'
 import { RUBRIC } from '../src/questions.ts'
 import { type ReviewRecord, statusLine } from '../src/report.ts'
+import { findingsIn, NOBODYS } from '../src/review.ts'
 import type { Review } from '../src/reviews.ts'
 import { standingsOf, stuckOf, stuckSays, stuckTally, type Whose } from '../src/stuck.ts'
 import { named } from './harness.ts'
@@ -549,6 +551,59 @@ describe('the sweep asks again rather than going quiet', () => {
     expect(sweepFindings(swept, NOW).map((found) => found.key)).toEqual([
       'shop/one:test_missing#unowned',
     ])
+  })
+
+  it('leaves the first ask about a change nobody wrote to the review that told it, and asks at 1d', () => {
+    // The review watch's own line about it asks for the verdict (`NOBODYS`);
+    // asked here as well, the orchestrator heard one finding twice, seconds apart.
+    const owned = (finding: OpenFinding) =>
+      finding.tasks.length === 1 && finding.tasks[0] === finding.unit
+    const line = (at: number, over: Partial<Review> = {}) =>
+      review(at, 'shop:main', {
+        tasks: ['shop/one', 'shop/two'],
+        raised: ['test_missing'],
+        answers: { test_missing: 0.8 },
+        ...over,
+      })
+    const sweep = (reviews: Review[]) =>
+      sweepFindings(
+        sweepOf(findingsOf(reviews), { now: NOW, after: 3_600_000, gone: () => false, owned }),
+        NOW,
+      ).map((found) => named(found.key))
+    expect(findingsOf([line(NOW - 60_000, { told: true })])[0]?.told).toBe(true)
+    expect(sweep([line(NOW - 60_000, { told: true })])).toEqual([])
+    expect(sweep([line(NOW - 2 * DAY, { told: true })])).toEqual([
+      'shop:main:test_missing#unowned@1d',
+    ])
+    // Read by jev_review rather than the watch, nobody was told it, and it is asked now.
+    expect(sweep([line(NOW - 60_000)])).toEqual(['shop:main:test_missing#unowned'])
+  })
+
+  it('asks for the verdict in the review’s own line only about a change nobody in particular wrote', () => {
+    const reading = {
+      version: 'jev-1.14.0',
+      answers: { test_missing: 0.8 },
+      where: { test_missing: 'src/a.ts' },
+      severity: null,
+      files: 1,
+      part: null,
+    }
+    const unit = (key: string, tasks: string[]): Unit => ({
+      key,
+      project: 'shop',
+      tasks,
+      intent: '',
+      root: '/nowhere',
+      branch: 'main',
+      head: 'b'.repeat(40),
+      base: 'a'.repeat(40),
+      commits: [],
+      at: NOW,
+    })
+    const title = (one: Unit) => findingsIn(reading, one, { report: 0.5, act: 0.9 })[0]?.title
+    expect(title(unit('shop:main', ['shop/one', 'shop/two']))).toContain(NOBODYS)
+    expect(title(unit('shop:main', []))).toContain(NOBODYS)
+    expect(title(unit('shop/one', ['shop/one']))).not.toContain(NOBODYS)
   })
 
   it('asks about every accounted finding at once, however many, however fresh', () => {

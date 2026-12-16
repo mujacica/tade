@@ -316,6 +316,8 @@ describe('a change read again that nobody touched', () => {
       })
     const first = await look('jev.review')
     expect(first.found).toHaveLength(1)
+    // The watch tells what it raises as it raises it, and says so in the record.
+    expect(readReviews(repo.home)[0]?.told).toBe(true)
     // Offered again by a look that lost its place, it is the same key, which is
     // what the window's "seen" is kept by.
     expect((await look('jev.review')).found.map((one) => one.key)).toEqual(

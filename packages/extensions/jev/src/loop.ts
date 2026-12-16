@@ -111,6 +111,8 @@ export interface OpenFinding {
   verdict: Verdict | null
   /** The later changes that hold all of this one and were flagged for the same question. */
   within: readonly string[]
+  /** Whether the review watch raised it, and so told it the moment it did (`Review.told`). */
+  told?: boolean
 }
 
 /** Which commits a reading read, kept: the record is folded on the window's beat. */
@@ -183,6 +185,7 @@ function raised(reviews: readonly Review[]): { ofName: Map<string, Raising[]>; a
         earlier: null,
         verdict: null,
         within: [],
+        ...(review.told || had?.finding.told ? { told: true } : {}),
       }
       if (had) {
         had.finding = finding
@@ -481,7 +484,10 @@ export function sweepFindings(sweep: Sweep, now: number): Finding[] {
     ),
     detail: accountDetail(one, now),
   }))
-  const unowned = sweep.unowned.map((one) => ({
+  // The review watch's own line about one of these already asked for its
+  // verdict (`NOBODYS`), so the first rung is its and not said again here.
+  const unasked = sweep.unowned.filter((one) => !one.told || rungOf(since(one.at)) !== '')
+  const unowned = unasked.map((one) => ({
     key: sweepKey(one.key, 'unowned', since(one.at)),
     title: shorten(
       `${one.key}: flagged at ${one.probability.toFixed(2)} ${waited(one.at)} ago about a change that is nobody's in particular — ${one.tasks.length === 0 ? 'no commit in its range names a task' : `${one.tasks.length} task(s) share it`} — so no agent will account for it.`,

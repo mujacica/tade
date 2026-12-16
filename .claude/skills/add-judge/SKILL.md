@@ -250,8 +250,10 @@ sight for good. It starts nothing, and **nothing becomes a false positive by get
   Ready is accounted for, its agent finished by the journal's word, or its change nobody's — and
   then no grace is owed (`sweepOf`'s `finished`); only an agent merely absent from the window still
   gets its hour, since it may be opened again. The watch is woken by what makes one ready
-  (`wokenBy`: `jev_account` answering, `jev.review` finding something, `task_done`, `run_exited`),
-  and a look that tells tells everything new in one message, never `most` of it: an hourly look
+  (`wokenBy`: `jev_account` answering, `task_done`, `run_exited`). A change nobody's is ready as
+  it is raised, so `jev.review`'s own line asks for that verdict (`NOBODYS`) and the sweep skips
+  its first rung (`Review.told`): woken by the review as well, it told one finding twice.
+  A look that tells tells everything new in one message, never `most` of it: an hourly look
   telling eight left fifty waiting for hours on 2026-12-16. The hour is only the net, and the rungs'.
 
 ## Why a finding has not closed
