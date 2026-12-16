@@ -10,6 +10,7 @@ import {
   whereYouWere,
   worthKeeping,
 } from '../layout.ts'
+import { type Machines, withoutHidden } from '../machines.ts'
 import {
   type AgentMark,
   type AppState,
@@ -25,6 +26,7 @@ import { narrowing } from '../queue-view.ts'
 import { type TabProgress, type TitleFacts, tabProgress, windowTitle } from '../title.ts'
 import { type Entry, onATurn } from '../transcript.ts'
 import { type Shown, turnedSince, turning, untilTurns } from '../turning.ts'
+import { countedThere } from '../view/machine-view.ts'
 import {
   type Actions,
   clockOf,
@@ -57,6 +59,11 @@ export interface WindowDeps {
   stop(): Promise<void>
   /** A frame for news (`TimedScreen.requestNews`): what the spinner's clock asks for. */
   news(): void
+  /**
+   * The linked Tade Servers, whose agents the title and the tab's bar count
+   * beside this machine's own; none linked where absent.
+   */
+  machines?(): Machines
 }
 
 /** The lanes ending this Tade now would end, counting `besides` beside the agents' own. */
@@ -421,11 +428,19 @@ export class Window implements Subject {
     const now = this.wire.now()
     const count = (mark: AgentMark) =>
       this.wire.state.panes.filter((pane) => markOf(pane) === mark).length
+    // Every machine's agents, not only this one's: one asking for you on vps
+    // is as much somebody waiting as one here, and the bar is what is seen
+    // from another tab. Counted as the top row's tabs count them, the
+    // projects hidden here left out as the top row leaves them out.
+    const machines = this.deps.machines?.()
+    const there = countedThere(
+      machines === undefined ? [] : withoutHidden(machines, this.wire.state.there).remotes,
+    )
     const facts: TitleFacts = {
-      working: count('working'),
-      waiting: count('needs-you'),
-      failed: count('failed'),
-      agents: this.wire.state.panes.length,
+      working: count('working') + there.working,
+      waiting: count('needs-you') + there.waiting,
+      failed: count('failed') + there.failed,
+      agents: this.wire.state.panes.length + there.agents,
       // The same rule the tab at the foot draws its mark from (`onATurn`), so
       // the title and the window can never say two things about one turn. The
       // microphone wins it: that is never something to have to infer.

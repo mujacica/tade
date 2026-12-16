@@ -101,7 +101,7 @@ export function hereView(state: AppState, frame: Frame): MachineView {
 }
 
 /** A linked server, out of what it said and the tab its subject folded for it. */
-export function remoteView(machine: Machine, frame: Frame): MachineView {
+export function remoteView(machine: Machine, frame: Pick<Frame, 'talkTabs'>): MachineView {
   const tab = talkTab(machine.name)
   const view = {
     name: machine.name,
@@ -118,6 +118,35 @@ export function remoteView(machine: Machine, frame: Frame): MachineView {
       standing: remoteStanding(project),
     })),
   )
+}
+
+/** What every other machine's agents add up to, by what the title says of them. */
+export interface CountedThere {
+  working: number
+  waiting: number
+  failed: number
+  /** Every agent counted at all, whatever it is doing. */
+  agents: number
+}
+
+/**
+ * The agents on every linked machine, counted the way their tabs count them
+ * (`remoteStanding`: what its side lists, and the finished): what the
+ * window's title and the tab's bar add to this machine's own. An agent there
+ * that wants you wants you as much as one here, and a bar that stayed clear
+ * because the one asking was on vps is the bar saying nothing is.
+ */
+export function countedThere(remotes: readonly Machine[]): CountedThere {
+  const counted: CountedThere = { working: 0, waiting: 0, failed: 0, agents: 0 }
+  for (const machine of remotes)
+    for (const { standing } of remoteView(machine, {}).projects) {
+      if (standing === undefined) continue
+      counted.working += standing.counts.working
+      counted.waiting += standing.counts['needs-you']
+      counted.failed += standing.counts.failed
+      counted.agents += standing.outstanding + standing.counts.done
+    }
+  return counted
 }
 
 /** What is happening in each of a machine's projects, by name, where anything is. */
