@@ -1804,3 +1804,89 @@ declare module '*/assets/full-keys.js' {
 declare module '*/assets/full-grid.js' {
   export function safeLink(url: unknown): string | null
 }
+
+declare module '*/assets/next/rail.js' {
+  export const HERE: 'here'
+  /** A rail's place, as `PlaceRowSchema` sends one. */
+  export interface PlaceAgentRow {
+    task: string
+    title: string | null
+    mark: string
+    reason: string
+    movedAt: string | null
+    rev: string | null
+    queued: boolean
+    parked: boolean
+    can: string[]
+    cannot: { verb: string; why: string }[]
+  }
+  export interface PlaceRow {
+    id: string
+    name: string
+    kind: 'this' | 'server'
+    state: 'live' | 'stale' | 'down'
+    asOf: string | null
+    said: string | null
+    inbox: number | null
+    rev: number | null
+    verbs: string[]
+    projects: {
+      name: string
+      title: string | null
+      rev: string | null
+      can: string[]
+      cannot: { verb: string; why: string }[]
+      agents: PlaceAgentRow[]
+    }[]
+  }
+  export interface Tile {
+    id: string
+    name: string
+    mono: string
+    state: 'live' | 'stale' | 'down'
+    kind: 'this' | 'server'
+    need: number | null
+    on: boolean
+    line: string
+    said: string
+    href: string
+  }
+  export interface PlaceSection {
+    key: string
+    name: string
+    rows: {
+      key: string
+      agent: PlaceAgentRow
+      group: string
+      name: string
+      what: string
+      ago: string
+      presses: { verb: string; word: string; sure: boolean }[]
+    }[]
+  }
+  export function placesIn(places: unknown): PlaceRow[]
+  export function railShown(places: unknown): boolean
+  export function chosenOf(search: string, places: unknown): string
+  export function placePath(id: string): string
+  export function monogramOf(name: string): string
+  export function placeLine(place: PlaceRow, need: number | null, now: number): string
+  export function tileSaid(place: PlaceRow, need: number | null, now: number): string
+  export function badgeSaid(need: number | null): string
+  export function tilesOf(
+    places: unknown,
+    chosen: string,
+    hereNeed: number | null,
+    now: number,
+  ): Tile[]
+  export function elsewhereNeed(tiles: readonly Tile[]): number
+  export function pressesThere(
+    agent: PlaceAgentRow,
+  ): { verb: string; word: string; sure: boolean }[]
+  export function bodyThere(
+    verb: string,
+    place: PlaceRow,
+    agent: PlaceAgentRow,
+    key: string,
+  ): Record<string, unknown> | null
+  export function placeView(place: PlaceRow, now: number): PlaceSection[]
+}

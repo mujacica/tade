@@ -797,6 +797,8 @@ export function webServer(opts: ServerOptions): WebServer {
       (body) =>
         carryOut(route, body, {
           acting,
+          // A verb naming another place on the rail is carried there (`places.ts`).
+          ...(opts.places ? { places: opts.places } : {}),
           prove: (act, proof) => passkeys.proveAct(at.origin, device, act, proof),
           ...standing(device, at, () => acting.unlocked()),
         }),

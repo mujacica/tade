@@ -60,6 +60,18 @@ import {
   treePlace,
 } from './place.js'
 import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
+import {
+  chosenOf,
+  HERE,
+  pillOf,
+  placePath,
+  placeScreenOf,
+  placesIn,
+  railOf,
+  railShown,
+  sheetOf,
+  tilesOf,
+} from './rail.js'
 import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
 import { standingScreen, standingView } from './standing.js'
@@ -165,6 +177,15 @@ const ctx = {
     ctx.screen('tade')
     void one.open()
   },
+  /** Choose a place on the machine rail: this machine's Desk, or another's screen. */
+  choose: (id) => choose(id),
+  openSheet: () => {
+    sheet.open()
+  },
+  closeSheet: () => {
+    sheet.close()
+    pill.node.focus()
+  },
 }
 
 /** Reviews that wait for the person and are nobody's task here. */
@@ -200,6 +221,21 @@ list.node.append(allDocs, allSettings, foot.node)
 frame.list.append(list.node)
 
 const narrow = () => globalThis.matchMedia('(max-width: 720px)').matches
+
+/** The machine rail (`rail.js`): drawn only where there is more than one place. */
+const rail = railOf(ctx)
+const pill = pillOf(ctx)
+const sheet = sheetOf(ctx)
+const placeScreen = placeScreenOf(ctx)
+/** The place on the rail that is chosen: this machine unless the address says another. */
+let chosen = HERE
+
+/** Choose a place: the address says it, so a reload and the back button land there. */
+function choose(id) {
+  const path = id === HERE ? pathOf(place) : placePath(id)
+  if (`${location.pathname}${location.search}` !== path) history.pushState({}, '', path)
+  paint()
+}
 
 // ── where we are ────────────────────────────────────────────────────────────
 
@@ -574,6 +610,7 @@ function draw() {
     ...one,
     need: needCount(rows),
   }))
+  railIn(all.need, now)
   const projects = projectsIn(held.store, rows).map((one) => ({
     ...one,
     need: needIn('project', one.name),
@@ -622,6 +659,31 @@ function draw() {
   talk.update({ store: held.store, rows, now, on: onTalk(), alone })
   titleIn()
   keep(now)
+}
+
+/**
+ * The machine rail, the phone's pill and sheet, and another place's screen
+ * where one is chosen: this machine's badge is its own Inbox count (`need`).
+ */
+function railIn(need, now) {
+  const places = placesIn(held.store.places)
+  chosen = chosenOf(location.search, places)
+  const shown = railShown(places)
+  const tiles = shown ? tilesOf(places, chosen, need, now) : []
+  document.body.classList.toggle('has-rail', shown)
+  rail.update(tiles)
+  pill.update(tiles)
+  sheet.update(tiles)
+  if (!shown) sheet.close()
+  const there = chosen === HERE ? undefined : places.find((one) => one.id === chosen)
+  const tile = tiles.find((one) => one.on)
+  document.body.classList.toggle('elsewhere', there !== undefined)
+  placeScreen.node.hidden = there === undefined
+  if (there !== undefined && tile !== undefined) placeScreen.update({ place: there, tile, now })
+  else placeScreen.rest()
+  // The pill heads whichever is shown: another place's screen, or this machine's list.
+  const head = there === undefined ? frame.list.querySelector('.lh') : placeScreen.head
+  if (head !== null && pill.node.parentNode !== head) head.prepend(pill.node)
 }
 
 /** The last view, kept on this device where the machine allows it: counts and a time (`offline.js`). */
@@ -822,6 +884,7 @@ function opens(devices) {
   const sprite = document.querySelector('svg.sprite')
   document.body.replaceChildren(
     sprite,
+    rail.node,
     frame.side.node,
     frame.list,
     pane.node,
@@ -832,6 +895,8 @@ function opens(devices) {
     frame.tabs.node,
     filter.node,
     find.node,
+    placeScreen.node,
+    sheet.node,
     frame.announce,
   )
   wireLinks()

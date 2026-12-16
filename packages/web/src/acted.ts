@@ -14,6 +14,7 @@ import { admit, type Standing } from './acts.ts'
 import { DevicesUnread } from './devices.ts'
 import { type Refusal, refuse, refuseUnread } from './errors.ts'
 import { proven } from './guard.ts'
+import { bodyPlace, HERE, NoSuchPlace, PLACE_ID, type PlaceSource } from './places.ts'
 import type { Claimed, Receipts } from './receipts.ts'
 import type { Route } from './routes.ts'
 import { type Asked, boundTo, provedFor, targetOf, type Verb, verbFor } from './verbs.ts'
@@ -79,7 +80,10 @@ export interface Did {
    * task read a task by that name. `project` is in telemetry's `KEPT` list.
    */
   project?: string
-  /** The other machine an answer went to, and the task there: none now, read in older lines. */
+  /**
+   * The other place on the rail a verb was carried to (`places.ts`); the
+   * target is that place's own. Older lines may carry a machine a link went to.
+   */
   machine?: string
   about?: string
   /** Who pressed it and on which machine, for an act a machine's link carried: none now, read in older lines. */
@@ -110,6 +114,11 @@ export interface Acted extends Standing {
   receipts: Receipts
   /** The authenticated device. The first thing a key is bound to. */
   device: string
+  /**
+   * The machine rail's places: where a verb whose body names another place
+   * is carried. Absent, a body naming one is no such place.
+   */
+  places?: PlaceSource
   /** When this device last used its passkey, or null for never: what `fresh` asks. */
   proved?: number | null
   /**
@@ -137,10 +146,13 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
   // acting wiring, and whoever is probing learns nothing either way.
   if (verb === null) return nothing(ctx, refuse('no_such'))
 
-  const { sent, proof } = unproved(verb, body)
+  // Which place on the rail it is for (`places.ts`): never part of what is asked.
+  const { place, rest } = bodyPlace(body)
+  const { sent, proof } = unproved(verb, rest)
   const reading = verb.read(sent)
   if (!reading.ok) return nothing(ctx, refuse('malformed'), route.verb ?? '')
   const asked = reading.asked
+  if (place !== HERE) return carryElsewhere(place, asked, sent, ctx)
 
   // A passkey used minutes ago, from the public name, for what changes more than work.
   if (
@@ -256,6 +268,90 @@ function unproved(verb: Verb, body: unknown): { sent: unknown; proof: unknown } 
   }
   const { proof, ...sent } = body as Record<string, unknown>
   return { sent, proof }
+}
+
+/**
+ * A verb for another place on the machine rail (`places.ts`): checked here as
+ * far as this door goes — the setting, the project, the origin — and claimed
+ * under its key, then **carried**, never run: the place that holds the agents
+ * runs its own verb table, its own `was` check and its own receipts, so its
+ * revision is not asked here (the screen's `rev` is that place's).
+ *
+ * What it answered is kept by the key like any act's: done, or not done in
+ * its own words (a `200` with `did: false`, which no retry turns into a yes);
+ * one that may have been done there is `unsure`, and that key is never
+ * carried again.
+ */
+async function carryElsewhere(
+  place: string,
+  asked: Asked,
+  body: unknown,
+  ctx: Acted,
+): Promise<Answered> {
+  const places = ctx.places
+  const listed =
+    places !== undefined &&
+    PLACE_ID.test(place) &&
+    places.places().some((one) => one.id === place && one.id !== HERE)
+  if (!listed || places === undefined) return onPlace(no(ctx, asked, refuse('no_such')), place)
+  const allowed = admit(asked, { ...ctx, rev: asked.rev })
+  if (!allowed.ok) return onPlace(no(ctx, asked, allowed.refusal), place)
+
+  // Bound to the place too: one key carried to two places is two acts, refused as reused.
+  const bound = `${place}\n${boundTo(ctx.device, asked)}`
+  let claim: Claimed
+  try {
+    claim = await ctx.receipts.claim({
+      key: asked.key,
+      bound,
+      device: ctx.device,
+      verb: asked.verb,
+      task: targetOf(asked),
+      now: ctx.now,
+    })
+  } catch (error) {
+    return {
+      ...onPlace(no(ctx, asked, refuse('broke', { request: ctx.request })), place),
+      warning: `the away view could not write down that ${asked.verb} was asked for on ${place}: ${String(error).slice(0, 200)}`,
+    }
+  }
+  if (claim.kind === 'reused') return onPlace(no(ctx, asked, refuse('reused')), place)
+  if (claim.kind === 'unsure') return onPlace(no(ctx, asked, refuse('unsure')), place)
+  if (claim.kind === 'again') return onPlace(did(ctx, asked, claim.outcome, 'already done'), place)
+  if (claim.kind === 'running') {
+    try {
+      return onPlace(did(ctx, asked, await claim.outcome, 'already going'), place)
+    } catch {
+      return onPlace(no(ctx, asked, refuse('unsure')), place)
+    }
+  }
+
+  let outcome: Outcome
+  try {
+    outcome = await ctx.receipts.while(asked.key, async () => {
+      const acted = await places.act(place, asked.verb, body as Record<string, unknown>, {
+        how: 'remote',
+        device: ctx.device,
+      })
+      if (acted.kind === 'did') return acted.outcome
+      if (acted.kind === 'not') return { did: false, rev: '', said: acted.said }
+      throw new Unsure(acted.said)
+    })
+  } catch (error) {
+    if (error instanceof Unsure) return onPlace(no(ctx, asked, refuse('unsure')), place)
+    if (error instanceof NoSuchPlace) return onPlace(no(ctx, asked, refuse('no_such')), place)
+    return {
+      ...onPlace(no(ctx, asked, refuse('broke', { request: ctx.request })), place),
+      warning: `the away view could not carry ${asked.verb} to ${place}: ${String(error).slice(0, 200)}`,
+    }
+  }
+  await ctx.receipts.came(asked.key, bound, outcome, ctx.now)
+  return onPlace(did(ctx, asked, outcome, outcome.did ? 'done' : 'nothing to do'), place)
+}
+
+/** An answer's journal line, naming the place the verb was carried to. */
+function onPlace(answered: Answered, place: string): Answered {
+  return { ...answered, did: { ...answered.did, machine: place } }
 }
 
 /** What came of it: the body, and the line that says it happened. */
