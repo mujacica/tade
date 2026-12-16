@@ -1,17 +1,14 @@
 import type { Frame, LaneView, McpState } from '../frame.ts'
 import { pointingIn, sameTarget, type Target } from '../hits.ts'
 import { keyCaps } from '../keys.ts'
-import { elsewhereOf, type Machine, machineMark, type Place } from '../machines.ts'
+import { elsewhereOf, type Place } from '../machines.ts'
 import {
-  type AgentPane,
   type AppState,
   activeTerminal,
   agentHasKeyboard,
   laneWithKeyboard,
   markGlyph,
-  markOf,
   paneLane,
-  projects,
   STALLED,
   shownName,
   shownProject,
@@ -20,14 +17,8 @@ import {
 import { MARK, type Skin } from '../skin.ts'
 import { blank, box, type Drawn, type Pointer, Row, stack } from '../ui.ts'
 import { approvalRows, offersAllow } from './approval.ts'
-import {
-  MARKS,
-  noneYet,
-  type ProjectMark,
-  type ProjectStanding,
-  remoteStanding,
-  standingOf,
-} from './standing.ts'
+import { type MachineView, machineViews, standingsOf } from './machine-view.ts'
+import { MARKS, noneYet, type ProjectMark, type ProjectStanding, standingOf } from './standing.ts'
 import { clock, shortened } from './text.ts'
 
 // Along the top: the projects you are in one of, the agent that needs you, and
@@ -108,31 +99,6 @@ export function toastFor(
 }
 
 /**
- * What is happening in every project, in one pass over the panes.
- *
- * Derived and never kept: the panes are what status last said, so a tally held
- * anywhere would be a second answer to a question `deriveState` has already
- * answered, and wrong the moment an agent finished. One pass because this is
- * drawn every frame, for every project, whether or not you are in it.
- */
-export function projectStandings(state: AppState): Map<string, ProjectStanding> {
-  const tallies = new Map<string, Record<ProjectMark, number>>()
-  const stalled = new Map<string, number>()
-  for (const pane of state.panes) {
-    const tally = tallies.get(pane.project) ?? noneYet()
-    tallies.set(pane.project, tally)
-    const mark = projectMark(pane)
-    tally[mark] += 1
-    if (mark === 'working' && pane.stalled === true)
-      stalled.set(pane.project, (stalled.get(pane.project) ?? 0) + 1)
-  }
-  const standings = new Map<string, ProjectStanding>()
-  for (const [project, counts] of tallies)
-    standings.set(project, standingOf(counts, stalled.get(project) ?? 0))
-  return standings
-}
-
-/**
  * A mark as a count of agents draws it: working turns while any of them is
  * still saying something, and holds still (`STALLED`, as `glyph` draws one
  * agent) once every one of them has stalled — so nothing on screen turns for
@@ -144,19 +110,6 @@ function countedGlyph(mark: ProjectMark, working: number, stalled: number, now: 
 
 const standingGlyph = (standing: ProjectStanding, mark: ProjectMark, now: number): string =>
   countedGlyph(mark, standing.counts.working, standing.stalled, now)
-
-/**
- * What one task counts as. Queued work is what `markOf` cannot answer for — it
- * reads as stopped, which is why the queue draws its own glyph — so it is
- * named here: held, somebody has to decide about it, which is what `!` means
- * everywhere else and what `markOf` already says; paused, it has been set
- * aside, which is what `‖` means; otherwise it has not started.
- */
-function projectMark(pane: AgentPane): ProjectMark {
-  const mark = markOf(pane)
-  if (!pane.queued || mark === 'needs-you') return mark
-  return pane.queued.state.kind === 'paused' ? 'parked' : 'queued'
-}
 
 /** How much a project tab says about what is happening in it. */
 type TabDetail = 'counts' | 'marks' | 'busiest' | 'none'
@@ -246,17 +199,17 @@ function whose(
  */
 function totalledStandings(
   standings: Map<string, ProjectStanding>,
-  machines: readonly Machine[],
+  machines: readonly MachineView[],
 ): Map<string, ProjectStanding> {
   const totalled = new Map(standings)
   for (const machine of machines)
     for (const project of machine.projects) {
-      const counts = remoteStanding(project)?.counts
+      const counts = project.standing?.counts
       const working = counts?.working ?? 0
       const waiting = counts?.['needs-you'] ?? 0
       if (working === 0 && waiting === 0) continue
       totalled.set(
-        `${project.title ?? project.name} on ${machine.name}`,
+        `${project.shown} on ${machine.name}`,
         standingOf({ ...noneYet(), working, 'needs-you': waiting }),
       )
     }
@@ -496,11 +449,14 @@ export function renderTop(
   pointer: Pointer,
 ): Drawn {
   const now = frame.now ?? 0
-  const standings = projectStandings(state)
-  const open = projects(state)
+  // Every machine, this one first: its tabs carry no name, and the others'
+  // are grouped under theirs.
+  const [here, ...machines] = machineViews(state, frame) as [MachineView, ...MachineView[]]
+  const standings = standingsOf(here)
+  const open = here.projects.map((project) => project.name)
+  const ownTabs = new Map(here.projects.map((project) => [project.name, project]))
   // Another machine's project in front of you, where no tab here is lit.
   const away = elsewhereOf(state)
-  const machines = frame.machines?.remotes ?? []
   const totalled = totalledStandings(standings, machines)
   // One project is never ambiguous, and is never told whose its own figures
   // are: the clause would be a caveat on something nobody could misread. A
@@ -583,7 +539,7 @@ export function renderTop(
     if (already) return already
     const made = new Map<string, string>()
     for (const project of open) {
-      const name = shownProject(state, project)
+      const name = ownTabs.get(project)?.shown ?? project
       const whole = fits.cut === undefined || (away === null && project === state.project)
       const shown = whole ? name : shortened(name, fits.cut ?? 0)
       made.set(project, tabLabel(shown, standings.get(project), fits.tabs, now))
@@ -718,7 +674,8 @@ export function renderTop(
 
 /**
  * Another machine's projects along the top: its name, then a tab per project
- * carrying the marks that machine drew (`remoteStanding`) — the tabs grouped
+ * carrying the marks that machine drew (`remoteStanding`, read off its
+ * `MachineView`) — the tabs grouped
  * under the machine they are on, so two projects called `tade` are never two
  * tabs nobody can tell apart.
  *
@@ -730,7 +687,7 @@ export function renderTop(
  */
 function remoteGroup(
   r: Row,
-  machine: Machine,
+  machine: MachineView,
   how: {
     tabs: TabDetail
     manage: Manage
@@ -745,10 +702,10 @@ function remoteGroup(
   const shown = machine.projects.filter((project) => !how.folded || here(project.name))
   const tucked = machine.projects.filter((project) => !shown.includes(project))
   const mark = MARKS.find((one) =>
-    tucked.some((project) => (remoteStanding(project)?.counts[one] ?? 0) > 0),
+    tucked.some((project) => (project.standing?.counts[one] ?? 0) > 0),
   )
   const name = [
-    machineMark(machine),
+    machine.mark,
     machine.name,
     tucked.length > 0 ? `⋯${tucked.length}` : '',
     mark === undefined ? '' : markGlyph(mark, how.now),
@@ -759,8 +716,7 @@ function remoteGroup(
   })
   if (shown.length > 0) r.space()
   for (const project of shown) {
-    const standing = remoteStanding(project)
-    const label = tabLabel(project.title ?? project.name, standing, how.tabs, how.now)
+    const label = tabLabel(project.shown, project.standing, how.tabs, how.now)
     const target: Target = { kind: 'remote-project', machine: machine.name, project: project.name }
     // Its `≡` as a tab here has it, by the same rung of the ladder: what the
     // server lets be done, with what is the server's own said there. No `×`:

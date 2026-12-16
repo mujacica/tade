@@ -18,13 +18,8 @@ import {
 } from '../src/model.ts'
 import { COLOUR, MARK, PLAIN } from '../src/skin.ts'
 import { NO_POINTER } from '../src/ui.ts'
-import {
-  projectSays,
-  projectStandings,
-  renderTop,
-  searchIsTheLanes,
-  tabsShown,
-} from '../src/view/top.ts'
+import { projectStandings } from '../src/view/standing.ts'
+import { projectSays, renderTop, searchIsTheLanes, tabsShown } from '../src/view/top.ts'
 
 // What the row along the top says about the projects you are not looking at.
 //

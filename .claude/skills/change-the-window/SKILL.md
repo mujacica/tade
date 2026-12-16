@@ -1071,6 +1071,13 @@ A Tade Server this machine is linked to (`tade server link`, design §8.4) is dr
 its own: a tab per project under its name, its agents down the side, its orchestrator's tab in the
 strip. It is the only other machine the window draws; no Tade links another Tade.
 
+- **This machine is a machine too** (`view/machine-view.ts`). The top row and the strip read every
+  machine as one `MachineView` — its projects with what each tab says, its link's mark, its
+  orchestrator's tab — this one's built from `AppState`, a server's from `frame.machines`, this one
+  first (`machineViews`). Anything new drawn per machine is a field there, never a second reading of
+  `state.panes` beside `frame.machines`. Built in the region that reads it and never handed on, and
+  its projects worked out only when read, or the strip would be kept over the panes.
+
 - **The window does not speak `tade/1`.** The CLI does (`cli/src/linked-servers.ts`,
   `AppOptions.linkedServers`) and hands it each server's lines (`ServerSource`), its copy under
   `servers/<name>/` first. `servers.ts` is the one pure fold of them into `Machine` (`serverMachine`),

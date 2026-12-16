@@ -50,7 +50,8 @@ import {
   whatIsAt,
 } from '../projects.ts'
 import { addProject } from '../settings.ts'
-import { projectSays, projectStandings } from '../view/top.ts'
+import { projectStandings } from '../view/standing.ts'
+import { projectSays } from '../view/top.ts'
 import {
   type Actions,
   configPathOf,
