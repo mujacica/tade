@@ -198,7 +198,7 @@ export interface WatchContext extends ExtensionContext {
   /**
    * What deliveries that rang its doorbell named and no look has read yet
    * (`HookAddress.item`), oldest first: things this look cannot see by
-   * looking the way its clock does — a Sentry issue Seer finished with. Ids,
+   * looking the way its clock does — a Notion page that changed. Ids,
    * never a word of the delivery, and read like anything else this look
    * reads: from the source, with its own credentials. Unsaid, there are none.
    */

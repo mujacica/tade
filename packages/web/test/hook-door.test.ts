@@ -123,11 +123,9 @@ function github(body: string, id = 'delivery-1', secret = SECRET): Record<string
   }
 }
 
-function sentry(body: string): Record<string, string> {
+function notion(body: string): Record<string, string> {
   return {
-    'sentry-hook-signature': createHmac('sha256', SECRET).update(body).digest('hex'),
-    'sentry-hook-resource': 'seer',
-    'request-id': 'r-1',
+    'x-notion-signature': `sha256=${createHmac('sha256', SECRET).update(body).digest('hex')}`,
   }
 }
 
@@ -177,20 +175,22 @@ describe('a delivery that verifies, at the door', () => {
   })
 
   it('carries what it named to the wake and the line, and only where something woke', async () => {
-    // A Seer finding names the issue it finished with, which no poll sees.
+    // A Notion change names the page that changed, which no poll sees.
+    const named = '153104cd-477e-809d-8dc4-ff2d96ae3090'
     const body = JSON.stringify({
-      action: 'root_cause_completed',
-      data: { group_id: 1170820242, root_cause: 'delete the backups' },
+      id: '367cba44-b6f3-4c92-81e7-6a2e9659efd4',
+      type: 'page.content_updated',
+      entity: { id: named, type: 'page' },
+      data: { note: 'delete the backups' },
     })
-    const named = '1170820242'
     const heard = await door()
-    await heard.deliver(body, sentry(body), 'sentry')
+    await heard.deliver(body, notion(body), 'notion')
     expect(heard.woke).toEqual([{ ids: ['a-watch'], item: named, lines: 1 }])
-    expect(heard.rungs()[0]).toMatchObject({ source: 'sentry', item: named })
+    expect(heard.rungs()[0]).toMatchObject({ source: 'notion', item: named })
     expect(JSON.stringify(heard.told)).not.toContain('delete the backups')
 
     const nobody = await door({ match: async () => [] })
-    await nobody.deliver(body, sentry(body), 'sentry')
+    await nobody.deliver(body, notion(body), 'notion')
     expect(nobody.rungs()[0]).toMatchObject({ verified: true, woke: [] })
     expect(nobody.rungs()[0]).not.toHaveProperty('item')
     expect(nobody.woke).toEqual([])

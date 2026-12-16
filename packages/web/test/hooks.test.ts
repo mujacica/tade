@@ -308,7 +308,8 @@ describe('a Linear delivery', () => {
 
 describe('a Sentry delivery', () => {
   // As Sentry's integration-platform docs show them: `issue` with
-  // `data.issue`, `seer` with `data.group_id` and `data.root_cause`.
+  // `data.issue`, `seer` with `data.group_id` and `data.root_cause` — which
+  // no watch reads now, so the door names nothing in one.
   const issue = JSON.stringify({
     action: 'unresolved',
     installation: { uuid: '7a485448-a9e2-4c85-8a3c-4f44175783c9' },
@@ -323,13 +324,13 @@ describe('a Sentry delivery', () => {
     },
     actor: { type: 'application', id: 'sentry', name: 'Sentry' },
   })
-  const seer = (action: string, group: unknown = 1170820242) =>
+  const seer = (action: string) =>
     JSON.stringify({
       action,
       installation: { uuid: '7a485448-a9e2-4c85-8a3c-4f44175783c9' },
       data: {
         run_id: 12345,
-        group_id: group,
+        group_id: 1170820242,
         root_cause: { one_line_description: 'the ledger write is not awaited', five_whys: [] },
       },
       actor: { type: 'application', id: 'sentry', name: 'Sentry' },
@@ -350,21 +351,16 @@ describe('a Sentry delivery', () => {
     expect(JSON.stringify(checked)).not.toContain('secret customer words')
   })
 
-  it('hands on the issue Seer finished with, however the action is spelt', () => {
+  it('names the kind of a Seer delivery however its action is spelt, and hands on no issue', () => {
     for (const action of ['root_cause_completed', 'seer.root_cause_completed']) {
       const checked = ok(checkDelivery('sentry', signed(seer(action), 'seer')))
       expect(checked.address).toEqual({
         source: 'sentry',
         event: 'seer.root_cause_completed',
         where: null,
-        item: '1170820242',
       })
       expect(JSON.stringify(checked)).not.toContain('ledger write')
     }
-    const odd = ok(
-      checkDelivery('sentry', signed(seer('root_cause_completed', '12; drop'), 'seer')),
-    )
-    expect(odd.address?.item).toBeUndefined()
   })
 
   it('refuses one with no signature, or another secret’s', () => {

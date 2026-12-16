@@ -23,10 +23,10 @@ import { type Due, dueNow, intervalOf, type When } from './schedule.ts'
 // or handed on: the look reads the real thing.
 //
 // **One address goes further, because a poll cannot see what it names**: a
-// Sentry issue Seer finished with (`HookAddress.item`). Its id is handed to the
-// next look and written on the delivery's line, so a window closed before a
-// look could read it hands it to the first look after it opens
-// (`ScheduleFold`). An id, never a word of the payload.
+// Notion page that changed since the last reconcile (`HookAddress.item`). Its
+// id is handed to the next look and written on the delivery's line, so a
+// window closed before a look could read it hands it to the first look after
+// it opens (`ScheduleFold`). An id, never a word of the payload.
 //
 // **A delivery is a Tade Server's** (design §16): its door is `@tade/web`'s
 // `HookDoor`, over the checks in `hooks.ts` beside it, held at the server's own
@@ -141,22 +141,10 @@ export interface HookAddress {
   where: string | null
   /**
    * The one thing there it names, where a look cannot see it by looking the
-   * way its clock does: a Sentry issue Seer finished with (`sentryItem`), or
-   * a Notion page that changed since the last reconcile (`notionItem`). An
-   * id and nothing else; absent for everything a poll finds.
+   * way its clock does: a Notion page that changed since the last reconcile
+   * (`notionItem`). An id and nothing else; absent for everything a poll finds.
    */
   item?: string
-}
-
-/**
- * A Sentry issue a delivery names, as the look reads it: its numeric id
- * (`group_id` in a Seer delivery). A poll of issues cannot see that Seer has
- * finished with one, so a `seer.*` delivery hands the issue to the look, which
- * asks Sentry for Seer's state itself. Null for anything that is not an id.
- */
-export function sentryItem(id: unknown): string | null {
-  const said = typeof id === 'number' ? String(id) : id
-  return typeof said === 'string' && /^\d{1,20}$/.test(said) ? said : null
 }
 
 /**
@@ -193,9 +181,12 @@ export function verificationToken(body: unknown): string | null {
   return typeof token === 'string' && /^secret_[A-Za-z0-9]{20,200}$/.test(token) ? token : null
 }
 
-/** The one thing a delivery's line may name, as its source spells it; null for anything else. */
+/**
+ * The one thing a delivery's line may name, as its source spells it; null for
+ * anything else — an old Sentry line's issue Seer finished with too, which no
+ * look reads now.
+ */
 function itemOf(source: HookSource, item: unknown): string | null {
-  if (source === 'sentry') return sentryItem(item)
   if (source === 'notion' && typeof item === 'string') {
     const raw = item.startsWith('ds:') ? item.slice(3) : item
     const spelt = notionItem({ id: raw, type: item.startsWith('ds:') ? 'data_source' : 'page' })

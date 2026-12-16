@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
-import { type HookAddress, type HookSource, notionItem, sentryItem } from '@tade/core'
+import { type HookAddress, type HookSource, notionItem } from '@tade/core'
 
 // What one webhook delivery is, checked before anything in it is believed: the
 // signature over its raw bytes, the window its source allows, and the address
@@ -25,13 +25,12 @@ import { type HookAddress, type HookSource, notionItem, sentryItem } from '@tade
 //   guide says; `Linear-Delivery` names it.
 // - **Sentry** (an internal integration's webhooks): `Sentry-Hook-Signature:
 //   <hex>`, an HMAC-SHA256 of the raw body under the integration's Client
-//   Secret; `Sentry-Hook-Resource` says what it is about (`issue`, `seer`) and
+//   Secret; `Sentry-Hook-Resource` says what it is about (`issue`) and
 //   the body's `action` what happened; `Request-ID` names it. Its
 //   `Sentry-Hook-Timestamp` is not covered by the signature, so it is no
 //   window: a replay is met by the ring of signed bodies, as GitHub's is. It
 //   names no project a look could be picked by (`where: null`, so it rings
-//   every Sentry watch, each reading its own projects); a Seer delivery names
-//   the issue Seer finished with (`sentryItem`), which no poll can see.
+//   every Sentry watch, each reading its own projects), and nothing in it.
 // - **Notion**: `X-Notion-Signature: sha256=<hex>`, an HMAC-SHA256 of the raw
 //   body under the subscription's verification token, as Notion's webhooks
 //   page says. No timestamp is signed, so no window: the body's own `id`
@@ -244,22 +243,16 @@ const CHECKS: Readonly<Record<HookSource, (delivery: HookDelivery) => HookChecke
     const body = objectOf(jsonOf(delivery.raw))
     if (body === null) return no('unreadable', true)
     const resource = wordOf(delivery.header('sentry-hook-resource'))
-    // Seer's actions are listed as `seer.root_cause_completed` and sent, in
-    // the examples, as `root_cause_completed`: one spelling either way.
+    // An action may be sent with its resource in front or without: one
+    // spelling either way.
     const action = wordOf(body.action)
     const event = action.startsWith(`${resource}.`) ? action : `${resource}.${action}`
-    const item = resource === 'seer' ? sentryItem(objectOf(body.data)?.group_id) : null
     return {
       ok: true,
       delivery: delivery.header('request-id') ?? '',
       kept: bodyKept(delivery.raw),
       event: wordOf(event),
-      address: {
-        source: 'sentry',
-        event: wordOf(event),
-        where: null,
-        ...(item === null ? {} : { item }),
-      },
+      address: { source: 'sentry', event: wordOf(event), where: null },
       answer: {},
     }
   },
