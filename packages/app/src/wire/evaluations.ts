@@ -1,4 +1,5 @@
 import { EVALUATION_EVENTS, pricesFrom, spendFrom, type TadeEvent } from '@tade/core'
+import type { JudgeReplayFact } from '@tade/extensions-core'
 import { type EvaluationsOut, evaluationsFor } from '@tade/web'
 import { type EvalsView, evalsView } from '../evaluations.ts'
 import type { Frame } from '../frame.ts'
@@ -7,8 +8,6 @@ import type { SpendWindow } from '../spend.ts'
 import type { Actions, Subject, Wiring } from './context.ts'
 import { heldFindings } from './findings.ts'
 import { Kept } from './kept.ts'
-import { racesHeld, usdByTask } from './races.ts'
-import { heldJudgeReplays, replaysHeld } from './replays.ts'
 
 // The Evaluations panel, and the scorecards the away view reads too.
 //
@@ -23,7 +22,7 @@ import { heldJudgeReplays, replaysHeld } from './replays.ts'
 // Merges are what status's last look said (a review's state is the forge's to
 // keep, so it is asked rather than journalled); what each task cost is the
 // window's own usage fold; what the judges raised is `heldFindings`, the same
-// answer the races and the away view draw.
+// answer the away view draws.
 
 /** How often the journal's lines are read again while somebody is looking. */
 export const JOURNAL_MS = 30_000
@@ -117,10 +116,54 @@ export function evaluationsNow(
  * range there is (`evaluationsFor`). Every paired device reads all of it.
  */
 export function evaluationsAnswer(wire: Wiring): EvaluationsOut {
-  return evaluationsFor(
-    () => evaluationsNow(wire, 'all')?.evaluations ?? null,
-    () => racesHeld(wire, usdByTask(wire)),
-  )
+  return evaluationsFor(() => evaluationsNow(wire, 'all')?.evaluations ?? null)
+}
+
+/** How often the extensions are asked what candidate judges answered: a file, read rarely. */
+export const JUDGE_REPLAYS_MS = 60_000
+
+interface HeldJudges {
+  replays: readonly JudgeReplayFact[] | null
+  at: number
+  asking: boolean
+}
+
+const judges = new WeakMap<object, HeldJudges>()
+
+/**
+ * What candidate judges answered when asked again (`jev_replay`), as the
+ * extensions keep it, or null before any has answered or where none keeps any.
+ * Asked on the beat and only while something reads it, like the findings.
+ */
+export function heldJudgeReplays(wire: Wiring): readonly JudgeReplayFact[] | null {
+  const host = wire.opts.extensions
+  if (!host) return null
+  let one = judges.get(host)
+  if (!one) {
+    one = { replays: null, at: Number.NEGATIVE_INFINITY, asking: false }
+    judges.set(host, one)
+  }
+  const kept = one
+  wire.live?.keepAsking('judge-replays', () => {
+    if (kept.asking || wire.now() - kept.at < JUDGE_REPLAYS_MS) return
+    kept.asking = true
+    kept.at = wire.now()
+    void host
+      .judgeReplays()
+      .then(({ replays, problems, asked }) => {
+        // A judge that could not say keeps what it said before; none at all is nothing read.
+        if (problems.length > 0 && replays.length === 0 && kept.replays !== null) return
+        const now = asked === 0 ? null : replays
+        if (JSON.stringify(now) === JSON.stringify(kept.replays)) return
+        kept.replays = now
+        wire.draw()
+      })
+      .catch((err: unknown) => wire.note(err))
+      .finally(() => {
+        kept.asking = false
+      })
+  })
+  return kept.replays
 }
 
 export class Evaluations implements Subject {
@@ -136,10 +179,8 @@ export class Evaluations implements Subject {
     if (panel?.kind !== 'evaluations') return {}
     return {
       evaluations: evaluationsNow(this.wire, panel.window),
-      // Only on their own tab: a fold nobody is reading is a fold for nobody.
-      ...(panel.tab === 'replays'
-        ? { replays: { replays: replaysHeld(this.wire), judges: heldJudgeReplays(this.wire) } }
-        : {}),
+      // Only on their own tab: asking for something nobody is reading is asking for nobody.
+      ...(panel.tab === 'judge' ? { judgesAgain: heldJudgeReplays(this.wire) } : {}),
     }
   }
 

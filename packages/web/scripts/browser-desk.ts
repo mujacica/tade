@@ -103,7 +103,6 @@ const acting: WebActing = {
   enable: (call) => did('enable', call),
   publish: (call) => did('publish', call),
   agent: (call) => did('agent', call),
-  pick: (call) => did('pick', call),
   timer: (call) => did('timer', call),
   retell: (call) => did('retell', call),
   branch: (call) => did('branch', call),

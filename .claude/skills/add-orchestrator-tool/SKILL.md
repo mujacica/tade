@@ -105,10 +105,9 @@ these: it is an extension (see `add-extension`), which agents can use too and th
   description and in `RULES`; it adds nothing to the tool list or to `origin.ts`'s tables, and the
   golden diff is two sentences.
 
-- **A tool that spends money for the person takes their words and their ceiling.** `tade_replay`
-  is refused in the window unless a `said` line asks for an eval (`REPLAY_START`, `replayNamedBy`),
-  and the host refuses it with no `ceiling_usd` before the window is even asked — a ceiling the
-  model made up is a ceiling nobody set, so the description tells it to ask for one.
+- **A tool that spends money for the person takes their ceiling.** `jev_replay` is
+  orchestrator-only and refuses a call with no `ceiling_usd` — a ceiling the model made up is a
+  ceiling nobody set, so the description tells it to ask them for one, in their words.
 
 ## A tool is reachable from away only if somebody decided it is
 

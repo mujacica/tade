@@ -81,9 +81,6 @@ export interface CreateTaskOptions {
   workspace?: 'checkout' | 'worktree'
   /** The change this is one repository's share of, by its slug. */
   effort?: string
-  /** The race or the replay this is one entrant in, by its slug: always in a worktree of its own. */
-  race?: string
-  replay?: string
   /**
    * The branch whose two machines' copies it brings together (`mergeProposal`):
    * its push is that branch, never a review, whatever the project's `push` says.
@@ -232,8 +229,6 @@ async function writeOwnFiles(
       start: opts.start,
       parked: opts.parked,
       effort: opts.effort,
-      race: opts.race,
-      replay: opts.replay,
       merges: opts.merges,
       harness: opts.harness,
       for: opts.for,
@@ -313,8 +308,6 @@ async function writeTaskFile(
     | 'kind'
     | 'start'
     | 'effort'
-    | 'race'
-    | 'replay'
     | 'merges'
     | 'harness'
     | 'parked'
@@ -336,8 +329,6 @@ async function writeTaskFile(
       parked: kept.parked === true,
       ...(task.workspace === 'checkout' ? { workspace: 'checkout' } : {}),
       ...(kept.effort ? { effort: kept.effort } : {}),
-      ...(kept.race ? { race: kept.race } : {}),
-      ...(kept.replay ? { replay: kept.replay } : {}),
       ...(kept.merges ? { merges: kept.merges } : {}),
       ...(kept.harness ? { harness: kept.harness } : {}),
       ...(links.length > 0 ? { links: links.map(({ title, url }) => ({ title, url })) } : {}),

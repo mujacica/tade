@@ -247,9 +247,8 @@ export const FROM_AWAY: Readonly<Record<string, string>> = {
   '/away':
     'The devices let in are here: open Find and choose Devices. A new one is paired from there too.',
   '/workflows': 'Workflows are here: open Find and choose Templates.',
-  '/evals': 'Evaluations are here: open Find and choose Races and evaluations.',
+  '/evals': 'Evaluations are here: open Find and choose Evaluations.',
   '/plans': 'Plans are here: open Find and choose Requests from outside. They are its Runs tab.',
-  '/race': 'Races are here: open Find and choose Races and evaluations.',
   '/help': 'Everything this page can do is in Find. Its keys are the machine’s own window’s only.',
   '/quit':
     "Closing the window is done at the machine: type /quit on Tade's own line there. Agents carry on if they can.",

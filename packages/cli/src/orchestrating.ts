@@ -234,19 +234,6 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       list: async (find) => watches().watches(find),
       change: async (req) => watches().change(req),
     },
-    // A race is a plan the queue starts, and its pick is checked there against
-    // the person's own lines.
-    race: {
-      start: async (req) => queue().race.start(req),
-      standing: async (req) => queue().race.standing(req),
-      pick: async (req) => queue().race.pick(req),
-    },
-    // A replay is a plan the queue starts and paces, and starting one is
-    // checked there against the person's own lines.
-    replay: {
-      start: async (req) => queue().replay.start(req),
-      standing: async (req) => queue().replay.standing(req),
-    },
     updates: {
       read: async (check) => updates().read(check),
       run: async (req) => updates().run(req),

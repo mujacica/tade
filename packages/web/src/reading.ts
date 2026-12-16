@@ -1,11 +1,6 @@
 import { AGENT, type AgentIn, agentOf } from './agent.ts'
 import { revise, tick } from './delta.ts'
-import {
-  type EvaluationsFor,
-  type EvaluationsOut,
-  evaluationsFor,
-  type RacesFor,
-} from './evaluations.ts'
+import { type EvaluationsFor, type EvaluationsOut, evaluationsFor } from './evaluations.ts'
 import type { SnapshotInput } from './input.ts'
 import { BUDGET, type Budget } from './page.ts'
 import type { AgentOut, ChatPage, Delta, Snapshot } from './protocol.ts'
@@ -125,8 +120,6 @@ export interface ProjectorOptions {
   agent?: (task: string) => AgentIn | null
   /** The scorecards over the projects named, out of what the window already holds. */
   evaluations?: EvaluationsFor
-  /** Every race over the projects named, out of what the window already holds. */
-  races?: RacesFor
 }
 
 /**
@@ -162,7 +155,7 @@ export function projector(
       return agentOf(input.tasks, task, opts.agent?.(task) ?? null, AGENT, seen)
     },
     evaluations(): EvaluationsOut {
-      return evaluationsFor(opts.evaluations, opts.races)
+      return evaluationsFor(opts.evaluations)
     },
     beat(next: SnapshotInput, at: number): Delta | null {
       input = next

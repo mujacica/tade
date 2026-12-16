@@ -205,9 +205,6 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   // Makes work, parked for the person: it is still work, and work is theirs to ask for.
   tade_propose_check: { kind: 'local', because: EXECUTES },
   tade_template_use: { kind: 'local', because: EXECUTES },
-  tade_race: { kind: 'local', because: EXECUTES },
-  // Spends real money on work that already landed, on a line of theirs (`REPLAY_START`).
-  tade_replay: { kind: 'local', because: EXECUTES },
   tade_schedule: { kind: 'local', because: EXECUTES },
   // Starts the work a schedule or a watch proposed, or drops it.
   tade_proposal_decide: { kind: 'local', because: EXECUTES },
@@ -270,11 +267,6 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   tade_queue: { kind: 'local', because: READS_WIDE },
   tade_templates: { kind: 'local', because: READS_WIDE },
   tade_template_dry_run: { kind: 'local', because: READS_WIDE },
-  // What every entrant was asked, verbatim, and what each cost: the request and
-  // the money are each a grant of their own on the away view.
-  tade_race_standing: { kind: 'local', because: READS_WIDE },
-  // Every replayed task's words, verbatim, and what each cost: the same two grants.
-  tade_replay_standing: { kind: 'local', because: READS_WIDE },
 
   // Its own clause, because it is the only one here that is not about what a
   // call can reach.
@@ -283,9 +275,6 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   // theirs the window checks — a decision about their notes they never saw
   // proposed, if a phone could make it.
   tade_notes_retire: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
-  // Which entrant a race keeps is the person's, and the window holds even the
-  // orchestrator to a line of theirs (`RACE_PICK`).
-  tade_race_pick: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
   // Deleting a document cannot be asked back, and the one who decides it is
   // the person at this machine — the second press is theirs, like `tade_done`.
   tade_document_delete: { kind: 'local', because: CONFIRMS },
@@ -413,11 +402,6 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'template/list': never(READS_WIDE),
   'template/dry-run': never(READS_WIDE),
   'template/use': never(EXECUTES),
-  'race/start': never(EXECUTES),
-  'race/standing': never(READS_WIDE),
-  'race/pick': never(DECIDES_FOR_SOMEBODY),
-  'replay/start': never(EXECUTES),
-  'replay/standing': never(READS_WIDE),
   'intake/list': never(GRANTS),
   'intake/show': never(GRANTS),
   'config/settings': never(GRANTS),

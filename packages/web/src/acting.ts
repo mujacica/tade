@@ -507,7 +507,6 @@ export interface WebActing {
   timer(call: TimerCall, from: From): Promise<Outcome>
   retell(call: RetellCall, from: From): Promise<Outcome>
   branch(call: BranchCall, from: From): Promise<Outcome>
-  pick(call: PickCall, from: From): Promise<Outcome>
 }
 
 /** One setting, by its dotted name, and what it should be. Empty puts it back. */
@@ -606,13 +605,6 @@ export interface BranchCall {
   was: string
   change: 'switch' | 'new' | 'rename' | 'pull'
   branch: string
-}
-
-/** One entrant of a race. */
-export interface PickCall {
-  project: string
-  was: string
-  task: string
 }
 
 /** That the thing moved on since the caller looked. Thrown by a verb. */

@@ -81,8 +81,8 @@ yours or the orchestrator's, and a mistake made twice becomes a proposed hook li
 ## Evaluations: which way of working lands work
 
 Per harness, model, persona and template: how many agents landed work, how often the first push was
-green, and what a landed task cost — counted from what was recorded. `tade eval` replays your own
-landed tasks on a candidate model, and a race gives one request to several agents for you to pick.
+green, and what a landed task cost — counted from what was recorded. `tade eval judge` asks a
+candidate judge the questions Jev already asked, counted against the verdicts people wrote.
 
 ![Evaluations by harness: agents, done and landed, first push green, the judge's findings and cost per landed agent](https://raw.githubusercontent.com/mujacica/tade/main/images/evaluations.svg)
 

@@ -30,7 +30,7 @@ Everything below is one rule read at different distances: **a judge answers, it 
 | `packages/core/src/calibration.ts` | the rule itself, in core so the window's Evaluations surface reads it without importing an extension: `ENOUGH`, `Tally`, `worthOf`, `bandOf`, `calibrationOf`, `precisionSaid`, `worthSaid` |
 | `packages/extensions/jev/src/precision.ts` | whether a question earns its place over Jev's own record: `precisionOf` (the per-day table), re-exporting core's rule |
 | `packages/core/src/mistakes.ts` · `extensions/jev/src/mistakes.ts` | a mistake made twice becomes a proposed check, parked for the orchestrator to decide: `madeTwice` (out of the precision table), `checkProposal`, `seenTwiceProblem`, `CHECKABLE`, the standing `jev.mistakes` watch |
-| `packages/extensions/core/src/findings.ts` | `askFindings`: the `findings` hook on the extension port, which is how the races, Evaluations and the away view read what any judge found, out of its own record and never by asking a model. Counted by what became of each — never ordered by a probability — and `asked: 0` is no judge here, not none found |
+| `packages/extensions/core/src/findings.ts` | `askFindings`: the `findings` hook on the extension port, which is how Evaluations and the away view read what any judge found, out of its own record and never by asking a model. Counted by what became of each — never ordered by a probability — and `asked: 0` is no judge here, not none found |
 | `packages/extensions/jev/src/reviews.ts` | `reviews.jsonl` — readings, accounts and verdicts, the one thing that cannot be asked again |
 | `packages/extensions/jev/src/starts.ts` | `starts.jsonl` — every start read before the orchestrator's agent, held or let through: the words read, every answer, the hold. A held start is nowhere else |
 | `packages/core/src/policy.ts` | `withCaution`: the only thing a reading may do to a command |
@@ -179,8 +179,8 @@ way, and no agent could account for the answer because none of it was only their
   branch, exactly as before, filed under no task, and uncommitted work is in no unit at all.
 - **A reading's `tasks` is read back, never trusted.** Older lines filed a shared branch under every
   task in the checkout, and the record is never rewritten, so everything that says whose a finding is
-  — `jev_findings`, the sweep, `jev_replay`, and the Jev page, the brief and the `findings` hook the
-  races, Evaluations and the away view read — takes a reading that is not one task's own as whose trailers are
+  — `jev_findings`, the sweep, `jev_replay`, and the Jev page, the brief and the `findings` hook
+  Evaluations and the away view read — takes a reading that is not one task's own as whose trailers are
   in its range (`whose.ts`). Those last three are on the window's beat, so they read through
   `whoseInTime`: late is the filed list, on time, and the read goes on for the next beat.
 - It is also what unsticks the reading: the cursor and the settling are each agent's own, so one
@@ -310,16 +310,7 @@ a lint rule or a test — never a lesson (`core/src/mistakes.ts`, the reasons be
   the same tool and an undecided one is in the next briefing. What was said about each time goes in
   the context file as material, never in the prompt.
 
-## A race reads the judge, and the judge never picks
-
-A race (`core/src/race.ts`) orders its entrants by facts: checks at the head, then whether
-`did_what_was_asked` still stands about the change (`strayedIn`), then findings nobody settled, then
-finished, then size. The judge's answers can only move an entrant **down**; nothing is drawn as a
-winner until somebody picks, and picking is `race_won` — the person's press, or the orchestrator's
-on a line of theirs (`RACE_PICK`, checked in the window). On the away view, a device without the
-`findings` grant gets the races ordered with the judge's part taken out before the order.
-
-## A judge asked again, and the judge leg of a replay
+## A judge asked again
 
 `jev_replay` (`extensions/jev/src/replay.ts`, orchestrator-only, and `tade eval judge`) puts the
 questions Jev already asked about recorded changes to a **candidate** judge — another registry
@@ -332,11 +323,7 @@ dismissed ones it raised again. **Counting, never grading** — a judge does not
   could not read — ceiling, git, a refusal — is named as unread and never counted as a disagreement.
 - **It raises nothing and records no reading**: the result goes to `jev/replays.jsonl` and comes back
   to the window through the `judgeReplays` hook on the extension port (`askJudgeReplays`, the way
-  `findings` does), drawn on `/evals` under Replays with no rate under `ENOUGH`.
-
-In an agent replay (`core/src/replay.ts`) the judge only ever adds a red: `did_what_was_asked`
-still raised about an entrant (`strayedIn`, the race's own reading) fails it, and no answer of a
-judge's can pass one.
+  `findings` does), drawn on `/evals` under the Judge tab with no rate under `ENOUGH`.
 
 ## Where a judgement already sits
 

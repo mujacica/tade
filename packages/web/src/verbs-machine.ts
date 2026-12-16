@@ -6,7 +6,6 @@ import {
   type ChatCall,
   type NoteCall,
   type OpenCall,
-  type PickCall,
   type PublishCall,
   type RetellCall,
   type SetCall,
@@ -22,7 +21,7 @@ import type { Asked, Reading, Verb } from './verbs.ts'
 // The verbs about this machine rather than one task or project: a setting, a
 // note, an extension, an update, a chat, a project opened, a template.
 //
-// And two more about a project: a new agent, and a race picked.
+// And one more about a project: a new agent.
 //
 // Every one is a **person's alone** (`person`), so another machine's link is
 // refused it, and every one names what it expects in `was`, as the others do.
@@ -121,7 +120,6 @@ const OnProject = {
 }
 /** Empty is an agent to look around with, as it is at the machine. */
 const AgentBody = z.strictObject({ ...OnProject, words: z.string().max(WORDS) })
-const PickBody = z.strictObject({ ...OnProject, task: TaskId })
 
 const TimerBody = z
   .strictObject({
@@ -388,19 +386,6 @@ export const NEW_AGENT: Verb = onProject(
   },
 )
 
-/** Pick a race's entrant: the others are stopped and marked finished, their branches kept. */
-export const PICK: Verb = onProject(
-  'pick',
-  'pick one entrant of a race, which stops the others and keeps their branches',
-  PickBody,
-  ({ task }) => ({ task }),
-  () => 'picked one of a race',
-  ({ project, was, task }): Asked['run'] => {
-    const call: PickCall = { project, was, task }
-    return (acting, from) => acting.pick(call, from)
-  },
-)
-
 const TIMER_SAID = {
   run: 'ran a schedule',
   rename: 'renamed a schedule',
@@ -467,7 +452,6 @@ export const MACHINE_VERBS: readonly Verb[] = [
   ENABLE,
   PUBLISH,
   NEW_AGENT,
-  PICK,
   TIMER,
   RETELL,
   BRANCH,

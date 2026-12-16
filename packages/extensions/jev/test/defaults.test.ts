@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DEFAULT_MOST, findingsFor, runProgram, standingSchedules } from '@tade/core'
+import { DEFAULT_MOST, runProgram, standingSchedules } from '@tade/core'
 import type { HostOptions } from '@tade/extensions-core'
 import { describe, expect, it, vi } from 'vitest'
 import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
@@ -503,16 +503,24 @@ describe('whose a change is, is whose commits are in it', () => {
       fetch: offline,
       now: NOW + 2 * 3_600_000,
     })
-    // The races and the away view read the `findings` hook, and a race counts
-    // what is about a task with `findingsFor`: add-refunds has one finding of
-    // its own, not tidy-receipts' as well.
+    // Evaluations and the away view read the `findings` hook, and what is
+    // about a task is what names it: add-refunds has one open finding of its
+    // own, not tidy-receipts' as well.
     const { findings, problems } = await loaded.findings()
     expect(problems).toEqual([])
     expect(findings.find((one) => named(one.key) === `${range}:test_missing`)?.tasks).toEqual([
       'shop/tidy-receipts',
     ])
-    expect(findingsFor(findings, 'shop/add-refunds')).toMatchObject({ open: 1 })
-    expect(findingsFor(findings, 'shop/tidy-receipts')).toMatchObject({ open: 1 })
+    const openAbout = (task: string) =>
+      findings.filter(
+        (one) =>
+          one.tasks.includes(task) &&
+          one.stillThere &&
+          one.verdict === null &&
+          one.account === null,
+      ).length
+    expect(openAbout('shop/add-refunds')).toBe(1)
+    expect(openAbout('shop/tidy-receipts')).toBe(1)
 
     // The Jev page, with add-refunds still at work and tidy-receipts gone: the
     // range is tidy-receipts' commit, so add-refunds' agent is not the one

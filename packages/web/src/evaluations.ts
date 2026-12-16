@@ -8,10 +8,6 @@ import {
   perLanded,
   perLandedCost,
   precisionSaid,
-  type Race,
-  raceDollars,
-  racerRunsOn,
-  raceSpentSays,
   type Scorecard,
   scorecardsBy,
   UNRECORDED,
@@ -33,10 +29,6 @@ import { z } from 'zod'
 // Every figure that is a count out of a count arrives with the machine's own
 // words for it (`countSaid`, `precisionSaid`), so the page draws and decides
 // nothing — and a rate is said only from `ENOUGH`, after its counts.
-//
-// **And the races**, the head-to-head version of the same question — one
-// request, several harnesses or models — read-only here: picking is a press in
-// the window or a line to the orchestrator.
 
 /** A count out of a count, and the machine's words for it. */
 export interface RateOut {
@@ -93,48 +85,14 @@ export interface EvaluationsOut {
   total: CardOut | null
   by: Readonly<Record<EvalBy, CardOut[]>>
   calibration: CalibrationOut | null
-  /** Every race over the projects this device reads, undecided first. */
-  races: RaceOut[]
 }
-
-/** One entrant of a race, as the page draws it. */
-export interface RacerOut {
-  task: string
-  /** Where the facts this device may read put it, from 1: an order, never a verdict. */
-  place: number
-  /** What it runs on: `codex · gpt-5-codex`. */
-  runsOn: string
-  won: boolean
-  closed: boolean
-  /** Every figure this device may read, in the machine's words. */
-  says: string[]
-  usd: string | null
-}
-
-/** One race, as the page draws it. */
-export interface RaceOut {
-  name: string
-  project: string
-  /** What every entrant was asked, verbatim. */
-  said: string | null
-  finished: number
-  /** What it has cost so far, in a clause. */
-  spent: string | null
-  /** Who picked, and why. */
-  won: { task: string; by: string; why: string | null } | null
-  racers: RacerOut[]
-}
-
-/** What the window hands over for the races: every one over the projects named. */
-export type RacesFor = (projects: ReadonlySet<string> | null) => readonly Race[]
 
 /** What the window hands over: the fold over the projects one device reads, or null before reading. */
 export type EvaluationsFor = (projects: ReadonlySet<string> | null) => Evaluations | null
 
 /** The answer for one device. */
-export function evaluationsFor(fold: EvaluationsFor | undefined, races?: RacesFor): EvaluationsOut {
-  // Every paired device reads every project, so the folds are over all of them.
-  const raced = racesOut(races?.(null) ?? [])
+export function evaluationsFor(fold: EvaluationsFor | undefined): EvaluationsOut {
+  // Every paired device reads every project, so the fold is over all of them.
   const evals = fold?.(null) ?? null
   const empty = { harness: [], model: [], persona: [], template: [] }
   if (evals === null) {
@@ -145,7 +103,6 @@ export function evaluationsFor(fold: EvaluationsFor | undefined, races?: RacesFo
       total: null,
       by: empty,
       calibration: null,
-      races: raced,
     }
   }
   const card = (row: Scorecard, by: EvalBy | null): CardOut => cardOut(row, by)
@@ -158,53 +115,7 @@ export function evaluationsFor(fold: EvaluationsFor | undefined, races?: RacesFo
       EVAL_BY.map(({ id }) => [id, scorecardsBy(evals, id).map((row) => card(row, id))]),
     ) as Record<EvalBy, CardOut[]>,
     calibration: evals.calibration !== null ? calibrationOut(evals.calibration) : null,
-    races: raced,
   }
-}
-
-/** The races, each with every figure the machine has about its entrants. */
-function racesOut(races: readonly Race[]): RaceOut[] {
-  return races.map((race) => ({
-    name: race.name,
-    project: race.project,
-    said: race.said,
-    finished: race.finished,
-    spent: raceSpentSays(race),
-    won: race.won ? { task: race.won.task, by: race.won.by, why: race.won.why } : null,
-    racers: race.racers.map((one) => {
-      const facts = one.facts
-      const says = [
-        facts.finished ? 'finished' : facts.state,
-        facts.checks === 'pass'
-          ? 'checks green'
-          : facts.checks === 'fail'
-            ? 'checks red'
-            : facts.checks === 'unknown'
-              ? 'checks not run'
-              : 'checks not looked at',
-        facts.strayed === null
-          ? 'no judge reads it'
-          : facts.strayed
-            ? 'strayed from what was asked'
-            : 'kept to what was asked',
-        facts.findings === null
-          ? 'findings not read'
-          : `${facts.findings.open + facts.findings.answered + facts.findings.confirmed} findings open`,
-        facts.size && facts.size.added !== null && facts.size.removed !== null
-          ? `+${facts.size.added} −${facts.size.removed}`
-          : 'size not counted',
-      ]
-      return {
-        task: facts.task,
-        place: one.place,
-        runsOn: racerRunsOn(facts),
-        won: one.won,
-        closed: one.closed,
-        says,
-        usd: raceDollars(facts.usd),
-      }
-    }),
-  }))
 }
 
 function cardOut(row: Scorecard, by: EvalBy | null): CardOut {
@@ -263,7 +174,7 @@ function labelOf(key: string, by: EvalBy): string {
 //
 // What an owner's window on another machine reads of this answer, over the link
 // it holds (`GET /api/evaluations`): read **for its shape and nothing more** — a
-// field a newer Tade adds is let be, the races are not read at all — and every
+// field a newer Tade adds, or an older one's `races`, is let be — and every
 // value bounded, because the machine that reads it reads it as another
 // machine's, and draws it as that machine's section beside its own. It is never
 // added into the reader's own figures: two machines' scorecards are two folds

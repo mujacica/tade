@@ -128,11 +128,7 @@ function holding(asked: Asked, whole = true) {
   const kept: unknown[] = []
   const moved: Array<[unknown, string]> = []
   const refused: Array<[string, string]> = []
-  const queue = {
-    ...recorder(asked, 'queue', ['describe', 'change', 'plan', 'schedule', 'decide']),
-    race: recorder(asked, 'race', ['start', 'standing', 'pick']),
-    replay: recorder(asked, 'replay', ['start', 'standing']),
-  }
+  const queue = recorder(asked, 'queue', ['describe', 'change', 'plan', 'schedule', 'decide'])
   const settings = {
     ...recorder(asked, 'settings', [
       'settings',
@@ -294,11 +290,6 @@ describe('the orchestrator for whatever holds the home', () => {
       ['project/sync', { project: 'app' }, 'settings.syncProject'],
       ['watch/list', {}, 'watches.watches'],
       ['watch/change', { watch: 'w', project: 'app', on: true }, 'watches.change'],
-      ['race/start', { project: 'app', name: 'r', entrants: [] }, 'race.start'],
-      ['race/standing', { race: 'r' }, 'race.standing'],
-      ['race/pick', { race: 'r', task: 'app/r-1' }, 'race.pick'],
-      ['replay/start', { project: 'app', name: 'p', ceiling_usd: 5 }, 'replay.start'],
-      ['replay/standing', {}, 'replay.standing'],
       ['updates/read', {}, 'updates.read'],
       ['updates/run', { which: ['tade'] }, 'updates.run'],
       ['window/reload', {}, 'updates.reload'],

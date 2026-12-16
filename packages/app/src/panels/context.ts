@@ -1,7 +1,8 @@
-import type { Race, SettingGroup } from '@tade/core'
+import type { SettingGroup } from '@tade/core'
+import type { JudgeReplayFact } from '@tade/extensions-core'
 import type { LineComment } from '../comments.ts'
 import type { ParsedDiff } from '../diff.ts'
-import type { EvalsView, ReplaysView } from '../evaluations.ts'
+import type { EvalsView } from '../evaluations.ts'
 import type { Change, RowSummaryView, Spend, WorkflowView } from '../frame.ts'
 import type { ScrollArea } from '../hits.ts'
 import type { Machines } from '../machines.ts'
@@ -30,7 +31,6 @@ import type { ModelChoice } from './models/state.ts'
 import { models } from './models/view.ts'
 import type { OpenRowView } from './project/state.ts'
 import { openProject } from './project/view.ts'
-import { race } from './race/view.ts'
 import { search } from './search/view.ts'
 import type { AccountShown } from './settings/accounts.ts'
 import type { ConnectView } from './settings/connect.ts'
@@ -94,12 +94,10 @@ export interface PanelContext {
   items: readonly MenuItem[]
   /** What a task has changed, for the question before removing it. */
   changes: readonly Change[]
-  /** Every race, undecided first (`Frame.races`). */
-  races: readonly Race[]
   /** The scorecards and the judge's calibration, once the journal has been read. */
   evaluations: EvalsView | null
-  /** Every replay, newest first, and the judges asked again (`Frame.replays`). */
-  replays: ReplaysView | null
+  /** Candidate judges asked Jev's questions again, newest first (`Frame.judgesAgain`). */
+  judgesAgain: readonly JudgeReplayFact[] | null
   /** The frame's moment, which every age on a panel is counted to. */
   now: number
   /** Commits the task's branch has that its base does not. */
@@ -325,7 +323,5 @@ export function drawPanel(panel: Panel, ctx: PanelContext): PanelDrawing {
       return { panel: waits(panel, ctx), popups: [] }
     case 'evaluations':
       return { panel: evaluations(panel, ctx), popups: [] }
-    case 'race':
-      return { panel: race(panel, ctx), popups: [] }
   }
 }

@@ -1,6 +1,7 @@
-import type { OnPlan, PlanStanding, Race, Runtime, WorkflowField, WorkflowPlace } from '@tade/core'
+import type { OnPlan, PlanStanding, Runtime, WorkflowField, WorkflowPlace } from '@tade/core'
 import type { LanePointing, LaneScrolling } from '@tade/drivers-core'
-import type { EvalsView, ReplaysView } from './evaluations.ts'
+import type { JudgeReplayFact } from '@tade/extensions-core'
+import type { EvalsView } from './evaluations.ts'
 import type { FileEntry } from './files.ts'
 import type { LayoutPrefs } from './layout.ts'
 import type { Linker } from './links.ts'
@@ -479,17 +480,16 @@ export interface Frame {
   talkTabs?: readonly TalkTab[]
   /** That machine's conversation, while its orchestrator's tab is in front (`wire/server-talk.ts`). */
   talk?: TalkShown
-  /**
-   * Every race the window can see: the entrants given one request, in the
-   * order the facts put them, undecided races first (`racesIn`).
-   */
-  races?: readonly Race[]
   /** The Spend panel's view, when it is open. */
   spendView?: SpendView | null
   /** The Evaluations panel's view, while it is open and once the journal is read. */
   evaluations?: EvalsView | null
-  /** Every replay, newest first, and the judges asked again, while the Evaluations panel is on them. */
-  replays?: ReplaysView | null
+  /**
+   * What candidate judges answered when asked Jev's questions again
+   * (`jev_replay`), newest first, while the Evaluations panel is on the Judge
+   * tab — null where no judge here keeps any.
+   */
+  judgesAgain?: readonly JudgeReplayFact[] | null
   /** What the open panel needs that the window does not: a menu, a diff, models. */
   panel?: Partial<
     Pick<

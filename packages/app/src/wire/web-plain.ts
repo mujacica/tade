@@ -1,7 +1,6 @@
 import { homedir } from 'node:os'
 import { dirname } from 'node:path'
 import {
-  type Asker,
   HARNESS_CHOICES,
   previewPublish,
   readDraft,
@@ -31,7 +30,6 @@ import { expand, listFolders, readRecents, recentProjects } from '../projects.ts
 import { scheduleViews } from '../queue.ts'
 import { tilde, type Wiring } from './context.ts'
 import { evaluationsNow } from './evaluations.ts'
-import { pickPressed, racesHeld, usdByTask } from './races.ts'
 import type { Settings } from './settings.ts'
 import { type AgentFolder, agentBranches } from './web-agent-branch.ts'
 import { type PlainDoors, plainActing } from './web-plain-acts.ts'
@@ -252,10 +250,7 @@ export function plainWired(
     },
     evaluations: (wanted) =>
       evaluationsPage(
-        evaluationsFor(
-          () => evaluationsNow(wire, 'all')?.evaluations ?? null,
-          () => racesHeld(wire, usdByTask(wire)),
-        ),
+        evaluationsFor(() => evaluationsNow(wire, 'all')?.evaluations ?? null),
         wanted,
       ),
     intake: (wanted) => intakePage(intakeOf(of.factory()), wanted),
@@ -288,8 +283,6 @@ export function plainWired(
       openAt: of.openAt,
       projectRev: of.projectRev,
       work,
-      races: () => racesHeld(wire, {}),
-      pick: (task, by) => pickPressed(wire, task, by as Asker),
     }),
   }
 }

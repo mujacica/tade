@@ -4,7 +4,6 @@ import {
   DOCUMENT_EVENTS,
   INTAKE_EVENTS,
   OVERRIDE_TOOL,
-  REPLAY_EVENTS,
   type ReadableEventType,
   RUNTIME_EVENTS,
   SETTLED_READS,
@@ -79,10 +78,6 @@ export const QUEUE_READS = [
   // Whether the person approved a document queued work waits on (`approvedFrom`),
   // which is a fold over every line about documents and not only the triage.
   ...DOCUMENT_EVENTS,
-  // Which entrant a race kept, which closes the rest: told once, and never in a tail.
-  'race_won',
-  // What a replay took, graded and stopped at: its whole record, never a tail of it.
-  ...REPLAY_EVENTS,
   // Where a task went and where one came from, as moving work wrote them:
   // why a task taken here was placed here (`placedFrom`) is read off its take.
   'task_moved',

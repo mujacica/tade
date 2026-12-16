@@ -47,8 +47,6 @@ import {
 } from './host-machine.ts'
 import { noteMethods } from './host-notes.ts'
 import { doneRuleOf, scheduleMethods } from './host-queue.ts'
-import { type RaceHost, raceMethods } from './host-race.ts'
-import { type ReplayHost, replayMethods } from './host-replay.ts'
 import { templateMethods } from './host-templates.ts'
 import { type Arming, allowMethod, allowTool, waiting } from './origin.ts'
 
@@ -192,10 +190,6 @@ export interface ToolHostOptions {
   updates?: UpdateHost
   /** What each machine has, and moving keys into one file: the window's (`host-machine.ts`). */
   inventory?: InventoryHost
-  /** Starting, reading and picking a race: the window's (`host-race.ts`). */
-  race?: RaceHost
-  /** Starting a replay and reading one: the window's (`host-replay.ts`). */
-  replay?: ReplayHost
   /**
    * What the extensions say should happen before the orchestrator starts an
    * agent with something to do (`@tade/extensions-core` `hold.ts`; design
@@ -283,10 +277,6 @@ export class ToolHost {
       'queue/list': async () => queueOf(opts).describe(),
       // Stored workflows: `host-templates.ts`, where the boundary is.
       ...templateMethods(tade),
-      // Races, which the window's queue starts and the person picks: `host-race.ts`.
-      ...raceMethods(() => opts.race),
-      // Replays, which the window's queue starts and paces: `host-replay.ts`.
-      ...replayMethods(() => opts.replay),
       // Work that arrived from outside, read and never acted on. Two methods
       // and deliberately not a third: there is no way from here to approve,
       // refuse or retry one, and no way to change a grant — `settingReach`

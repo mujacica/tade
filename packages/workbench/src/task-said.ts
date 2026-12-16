@@ -12,8 +12,6 @@ export interface TaskSaid {
   chosen: string | null
   produces: string
   workspace: 'checkout' | 'worktree'
-  /** It is a replay's entrant, a measurement: nothing of it is pushed. */
-  replay: boolean
   /** It merges two machines' copies of a branch: pushed onto it in its own words, never put up for review. */
   merges: boolean
   /** Its done rule is `settled`: it finishes when the review it opened is merged or closed. */
@@ -27,7 +25,6 @@ const NONE: TaskSaid = {
   chosen: null,
   produces: '',
   workspace: 'worktree',
-  replay: false,
   merges: false,
   settles: false,
   reads: null,
@@ -43,7 +40,6 @@ export async function taskSaid(home: string, task?: string): Promise<TaskSaid> {
       title_named?: unknown
       produces?: unknown
       workspace?: unknown
-      replay?: unknown
       merges?: unknown
       done?: unknown
       kind?: unknown
@@ -53,7 +49,6 @@ export async function taskSaid(home: string, task?: string): Promise<TaskSaid> {
       chosen: file?.title_named === true && typeof file.title === 'string' ? file.title : null,
       produces: typeof file?.produces === 'string' ? file.produces : '',
       workspace: file?.workspace === 'checkout' ? 'checkout' : 'worktree',
-      replay: typeof file?.replay === 'string',
       merges: typeof file?.merges === 'string',
       settles: file?.done === 'settled',
       reads: file?.kind === 'research' || file?.kind === 'investigate' ? file.kind : null,

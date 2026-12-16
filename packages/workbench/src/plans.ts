@@ -173,11 +173,6 @@ export async function makePlan(
           intent: agent.said,
           by,
           ...(plan.effort ? { effort: plan.effort } : {}),
-          // An entrant in a race gets a worktree of its own wherever the
-          // project has its agents work — never wider (`raceProblems`).
-          ...(plan.race ? { race: plan.race, workspace: 'worktree' as const } : {}),
-          // And so does a replayed task, at the commit its original began on.
-          ...(plan.replay ? { replay: plan.replay, workspace: 'worktree' as const } : {}),
           ...(agent.harness ? { harness: agent.harness } : {}),
           ...(agent.done ? { done: agent.done } : {}),
           ...(agent.produces ? { produces: agent.produces } : {}),

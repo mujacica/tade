@@ -463,7 +463,6 @@ async function buildTask(
     ...(tf?.produces ? { produces: tf.produces } : {}),
     ...(tf?.start ? { start: tf.start } : {}),
     ...(tf?.effort ? { effort: tf.effort } : {}),
-    ...(tf?.race ? { race: tf.race } : {}),
     ...(tf?.harness ? { harness: tf.harness } : {}),
     ...(await setupEndedIn(opts.tadeHome, id, tf, warnings)),
     worktree: wt.path,
@@ -546,7 +545,6 @@ async function sharedTasks(
       ...(tf.produces ? { produces: tf.produces } : {}),
       ...(tf.start ? { start: tf.start } : {}),
       ...(tf.effort ? { effort: tf.effort } : {}),
-      ...(tf.race ? { race: tf.race } : {}),
       ...(tf.harness ? { harness: tf.harness } : {}),
       // A boxed agent's task is in the checkout and readies its box with a setup (`Workbench.readyBox`).
       ...(await setupEndedIn(opts.tadeHome, id, tf, warnings)),
@@ -605,7 +603,6 @@ async function sweptTasks(
       ...(tf.done ? { done: tf.done } : {}),
       ...(tf.produces ? { produces: tf.produces } : {}),
       ...(tf.effort ? { effort: tf.effort } : {}),
-      ...(tf.race ? { race: tf.race } : {}),
       ...(tf.harness ? { harness: tf.harness } : {}),
       workspace: 'worktree',
       worktree: tf.swept.worktree,

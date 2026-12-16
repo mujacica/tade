@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { parseTemplate, type Race, readDraft, templateDirs, writeDraft } from '@tade/core'
+import { parseTemplate, readDraft, templateDirs, writeDraft } from '@tade/core'
 import { evaluationsFor, type PlainPage, type PlainPress } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -34,81 +34,12 @@ type Doors = Parameters<typeof plainActing>[0]
 const doing = (over: Partial<Record<keyof Doors, unknown>>) =>
   plainActing({ known: () => [], face: () => ({}), ...over } as unknown as Doors)
 
-describe('a race', () => {
-  const racer = (task: string, place: number, over: Record<string, unknown> = {}) => ({
-    place,
-    won: false,
-    closed: false,
-    facts: {
-      task,
-      finished: false,
-      state: 'working',
-      checks: null,
-      strayed: null,
-      findings: null,
-      size: null,
-      usd: null,
-      harness: 'pi',
-      model: 'a-model',
-    },
-    ...over,
-  })
-  const race = (racers: unknown[], won: Race['won'] = null) =>
-    ({
-      name: 'fix-it',
-      project: 'app',
-      said: 'Fix it',
-      began: '2026-12-03T09:00:00.000Z',
-      racers,
-      won,
-      finished: 0,
-      usd: { sum: null, atLeast: false },
-    }) as unknown as Race
-  const pageOf = (one: Race) =>
-    evaluationsPage(
-      evaluationsFor(
-        () => null,
-        () => [one],
-      ),
-      WANTED,
-    )
-  const two = [racer('app/one', 1), racer('app/two', 2)]
-
-  it('is picked once, whatever order its entrants are placed in', async () => {
-    const picked: string[] = []
-    const press = pressesOf(pageOf(race(two)))[0] as PlainPress
-    expect(press.words).toBe('Pick this one')
-    const acting = doing({
-      // The other way round, as a read with no costs in it may place them.
-      races: () => [race([...two].reverse())],
-      pick: async (task: string, by: string) => {
-        picked.push(`${task} by ${by}`)
-        return `${task} is picked.`
-      },
-    })
-    const call = { project: 'app', was: press.was, task: 'app/one' }
-    expect(await acting.pick(call, FROM)).toMatchObject({ did: true, said: 'app/one is picked.' })
-    expect(picked).toEqual([`app/one by device ${FROM.device}`])
-    await expect(acting.pick({ ...call, was: 'r1' }, FROM)).rejects.toThrow('moved on')
-    await expect(acting.pick({ ...call, project: 'other' }, FROM)).rejects.toThrow('not in a race')
-  })
-
-  it('is not picked twice', async () => {
-    const won = { task: 'app/two', by: 'you', why: null, at: '' } as unknown as Race['won']
-    const decided = race(two, won)
-    const page = pageOf(decided)
-    expect(pressesOf(page)).toEqual([])
-    expect(page.parts[0]?.said).toContain('Picked: app/two.')
-    const acting = doing({ races: () => [decided], pick: () => Promise.reject(new Error('never')) })
-    const { was } = pressesOf(pageOf(race(two)))[0] as PlainPress
-    await expect(acting.pick({ project: 'app', was, task: 'app/one' }, FROM)).rejects.toThrow()
-  })
-
+describe('the scorecards', () => {
   it('says what is not read yet, rather than that there is none', () => {
     const nothing = evaluationsFor(() => null)
-    expect(evaluationsPage(nothing, WANTED).parts[0]?.said).toContain(
-      'Tade has not finished reading its record',
-    )
+    expect(evaluationsPage(nothing, WANTED).why).toBe('early')
+    // A tab an older page asks for opens on the scorecards rather than on nothing.
+    expect(evaluationsPage(nothing, { ...WANTED, at: 'races' }).at).toBe('cards/harness')
     expect(evaluationsPage(nothing, { ...WANTED, at: 'cards' }).why).toBe('early')
     expect(evaluationsPage(nothing, { ...WANTED, at: 'judge' }).why).toBe('early')
   })

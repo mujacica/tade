@@ -364,11 +364,8 @@ export interface CreateTaskRequest {
   workspace?: 'checkout' | 'worktree'
   /** The change this task is one repository's share of, by its slug. */
   effort?: string
-  /** The race it is one entrant in (`race.ts`), and its harness when that is not the route's. */
-  race?: string
+  /** Its harness, when that is not the route's. */
   harness?: string
-  /** The replay it is one entrant in (`replay.ts`): never pushed, never put up for review. */
-  replay?: string
   /** The branch two machines' copies of it are merged on (`mergeProposal`): pushed there, never put up for review. */
   merges?: string
   /** Who asked for it, as `TaskOrigin` says it: kept with the task and in the journal. */
@@ -1528,8 +1525,6 @@ export class Workbench {
       ...(req.start ? { start: req.start } : {}),
       ...(req.parked ? { parked: true } : {}),
       ...(req.effort ? { effort: req.effort } : {}),
-      race: req.race,
-      replay: req.replay,
       ...(req.merges ? { merges: req.merges } : {}),
       harness: req.harness,
       prepare: configured?.prepare,
@@ -1548,8 +1543,6 @@ export class Workbench {
         // The journal is where "what was that about" gets answered.
         intent_spoken: req.intent,
         ...(req.effort ? { effort: req.effort } : {}),
-        ...(req.race ? { race: req.race } : {}),
-        ...(req.replay ? { replay: req.replay } : {}),
         ...(req.by ? { by: req.by } : {}),
         ...(req.asked ? { asked: req.asked } : {}),
         ...(done ? { done } : {}),
@@ -2614,14 +2607,13 @@ export class Workbench {
     const project = task.split('/')[0] ?? ''
     const configured = this.config.projects[project]
     const said = await taskSaid(this.home, task)
-    const { intent, produces, replay, merges } = said
+    const { intent, produces, merges } = said
     // A box's checkout is its own, whatever the project's agents share here.
     const workspace = inBox ? 'worktree' : said.workspace
-    // A replay's entrant is a measurement of a candidate: it is never pushed.
     // A parted branch's merge is told its own push in its own words — onto
     // the branch itself, never a review — so no sentence here may tell it to
     // push its branch and open one (`mergeProposal`).
-    const push = replay || merges ? 'never' : pushFor(this.config, project, workspace).mode
+    const push = merges ? 'never' : pushFor(this.config, project, workspace).mode
     const head = await git(cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
     const context = taskContextPath(this.home, task)
     const { checks } = await checksTold(

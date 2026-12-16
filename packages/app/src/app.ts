@@ -55,7 +55,6 @@ import { kittyActive, Repaint, repaintScreen, type Screen, screenFor } from './w
 import { Plans } from './wire/plans.ts'
 import type { Projects, ProjectTools } from './wire/projects.ts'
 import type { Queue, QueueTools } from './wire/queue.ts'
-import { Races } from './wire/race-panel.ts'
 import { Routes } from './wire/routes.ts'
 import type { Schedules, WatchTools } from './wire/schedules.ts'
 import { Screens } from './wire/screens.ts'
@@ -494,7 +493,6 @@ export class App {
       this.checks,
       new Spend(this.wire),
       this.plans,
-      new Races(this.wire),
       new Evaluations(this.wire),
       this.notes,
       this.schedules,

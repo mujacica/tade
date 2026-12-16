@@ -43,10 +43,6 @@ export const FEED_TYPES: readonly EventType[] = [
   'task_handing',
   'effort_named',
   'template_used',
-  'race_won',
-  'replay_started',
-  'replay_graded',
-  'replay_stopped',
   'state_change',
   'task_done',
   // Why a task finished by its `settled` rule, beside the `task_done` it led to.

@@ -136,31 +136,6 @@ export const EventType = z.enum([
    * made in March reads as having come from whatever the file says today.
    */
   'template_used',
-  /**
-   * A race was decided: which of the agents given the same request is the
-   * one kept, who chose it, the sentence they gave, and the others, which
-   * were stopped and marked finished with their branches kept. Told, like a
-   * note — a person's choice, or the orchestrator's on a line of theirs — so
-   * nothing can derive it again; the race itself is the fold of the task
-   * files that name it (`race.ts`).
-   */
-  'race_won',
-  /**
-   * A replay was started (`replay.ts`): landed work asked for again on a
-   * candidate model or harness, with the ceiling the person set, and every
-   * case it took — its entrant, or why it could not be replayed. Told, because
-   * which cases were taken and what was refused before anything ran is not in
-   * any task file.
-   */
-  'replay_started',
-  /**
-   * One replay entrant's grading run: the project's checks at its head with the
-   * original change's tests laid over it. Written once, because the run it
-   * describes is undone as soon as it ends.
-   */
-  'replay_graded',
-  /** A replay reached its ceiling, and the entrants that were stopped for it. */
-  'replay_stopped',
   'state_change',
   /**
    * A task finished: its agent said so, a person marked it, or Tade saw its
@@ -1102,11 +1077,6 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   task_handing: 'notable',
   effort_named: 'notable',
   template_used: 'notable',
-  race_won: 'notable',
-  replay_started: 'notable',
-  replay_graded: 'routine',
-  // Notable: money stopped something somebody asked for.
-  replay_stopped: 'notable',
   state_change: 'notable',
   task_done: 'notable',
   // Routine: what it means is the `task_done` the rule writes after it.
@@ -1370,6 +1340,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
 export {
   type LegacyEventType,
   RENAMED_TYPES,
+  RETIRED_TYPES,
   type ReadableEventType,
   typeNames,
   typeNow,
