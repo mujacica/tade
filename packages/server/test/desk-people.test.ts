@@ -266,6 +266,10 @@ describe('the desk for many people', () => {
       expect(response.status, path).toBe(200)
       await response.text()
     }
+    // Found from the desk's side nav, not only by typing the address; `/you` links on to `/people`
+    // for whoever may see it.
+    const desk = await (await fetch(new URL('/', url))).text()
+    expect(/<nav id="nav"[\s\S]*?<\/nav>/.exec(desk)?.[0]).toContain('href="/you"')
   })
 
   it('takes nobody up while the server is personal', async () => {
