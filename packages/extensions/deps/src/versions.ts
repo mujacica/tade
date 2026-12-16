@@ -60,10 +60,15 @@ export function behind(current: Version, latest: Version): Behind {
   return 'patch'
 }
 
-/** A version written with as many numbers as another was: `~1.2` moves to `~2.0`, not `~2.0.1`. */
+/**
+ * A version written with as many numbers as another was: `~1.2` moves to `~2.0`, not `~2.0.1`.
+ * A pre-release keeps its label and all three numbers, because `1.2.0-beta.19` without its
+ * label is `1.2.0`, a release that may not exist, and a label belongs to a whole version.
+ */
 export function writeLike(like: Version, version: Version, prefix = ''): string {
-  const numbers = [version.major, version.minor, version.patch].slice(0, Math.max(1, like.parts))
-  return `${prefix}${numbers.join('.')}`
+  const numbers = [version.major, version.minor, version.patch]
+  if (version.pre !== '') return `${prefix}${numbers.join('.')}-${version.pre}`
+  return `${prefix}${numbers.slice(0, Math.max(1, like.parts)).join('.')}`
 }
 
 /** What a requirement says: the version it starts from, and how to move it. */
@@ -95,7 +100,7 @@ export function readRequirement(ecosystem: Ecosystem, raw: string): Requirement 
     return {
       version,
       // A new major is a new module path in Go, not a new number.
-      rewrite: (to) => (to.major === version.major ? `v${to.major}.${to.minor}.${to.patch}` : spec),
+      rewrite: (to) => (to.major === version.major ? `v${writeLike(to, to)}` : spec),
       leftAlone: null,
     }
   }

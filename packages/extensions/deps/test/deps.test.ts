@@ -127,6 +127,17 @@ describe('reading requirements', () => {
     expect(readRequirement('go', 'v1.2.3')?.rewrite?.(parseVersion('v2.0.0')!)).toBe('v1.2.3')
   })
 
+  it('moves to a pre-release with its label, never to the release it precedes', () => {
+    const beta = parseVersion('1.2.0-beta.19')!
+    expect(readRequirement('npm', '1.2.0-beta.18')?.rewrite?.(beta)).toBe('1.2.0-beta.19')
+    expect(readRequirement('npm', '^1.2.0-beta.18')?.rewrite?.(beta)).toBe('^1.2.0-beta.19')
+    expect(readRequirement('npm', '~1.1')?.rewrite?.(beta)).toBe('~1.2.0-beta.19')
+    expect(readRequirement('cargo', '=1.2.0-beta.18')?.rewrite?.(beta)).toBe('=1.2.0-beta.19')
+    expect(
+      readRequirement('go', 'v1.2.0-beta.18')?.rewrite?.(parseVersion('v1.2.0-beta.19')!),
+    ).toBe('v1.2.0-beta.19')
+  })
+
   it('says how far behind a version is, and never that a pre-release is ahead of its release', () => {
     expect(behind(parseVersion('1.2.3')!, parseVersion('1.2.4')!)).toBe('patch')
     expect(behind(parseVersion('1.2.3')!, parseVersion('1.3.0')!)).toBe('minor')
