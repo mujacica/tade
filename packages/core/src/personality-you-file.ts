@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { TadeEvent } from './events.ts'
 import {
   distilYou,
   isProfile,
@@ -27,9 +28,44 @@ import {
 // **Turning learning off deletes it**, at the next start or the next look at
 // what the orchestrator would be told — whichever is first.
 
-/** Where it is kept. */
-export function youProfilePath(home: string): string {
-  return join(home, 'personality', 'you.json')
+/**
+ * Where it is kept: the home's one person's at `you.json`, and on a Tade
+ * Server, where every user's Tade shares one home, each other user's in a file
+ * of their own — one profile is one person, never a fold of everybody who
+ * talks to the server.
+ */
+export function youProfilePath(home: string, person?: string | null): string {
+  return join(home, 'personality', person ? `you-${safeName(person)}.json` : 'you.json')
+}
+
+/** Whose Tade on a Tade Server: its user, and whether they are its owner. */
+export interface YouPerson {
+  user: string
+  owner: boolean
+}
+
+/**
+ * The `said` lines a profile is counted from: on a server, the one user's
+ * alone — the owner's Tade reads the whole journal, everybody's words in it —
+ * and a line with nobody named is one a laptop wrote before, the owner's.
+ * Without a person, every line: a home with one person in it.
+ */
+export function saidLinesOf(
+  events: readonly TadeEvent[],
+  person?: YouPerson | null,
+): readonly SaidLine[] {
+  return events.flatMap((event) =>
+    event.type === 'said' &&
+    (!person || event.for === person.user || (person.owner && event.for == null)) &&
+    typeof event.detail?.text === 'string'
+      ? [{ text: event.detail.text, at: event.ts }]
+      : [],
+  )
+}
+
+/** A server's user ids are already `u_…`; anything else cannot climb out of the folder. */
+function safeName(person: string): string {
+  return encodeURIComponent(person).replaceAll('.', '%2E')
 }
 
 /** What is kept: a profile, how far from one, or nothing (never learned, or unreadable). */
@@ -40,10 +76,10 @@ export type YouKept = YouProfile | YouShort | null
  * is told. A file that is not a profile is no profile: it sounds like vanilla
  * rather than like a half-read person.
  */
-export function readYouProfile(home: string): YouProfile | null {
+export function readYouProfile(home: string, person?: string | null): YouProfile | null {
   let text: string
   try {
-    text = readFileSync(youProfilePath(home), 'utf8')
+    text = readFileSync(youProfilePath(home, person), 'utf8')
   } catch (err) {
     // Not there is never learned, or learning turned off; anything else is
     // a home Tade cannot read, which every other read of it will say too.
@@ -71,10 +107,10 @@ function isMissing(err: unknown): boolean {
   return (err as NodeJS.ErrnoException | null)?.code === 'ENOENT'
 }
 
-async function readKept(home: string): Promise<YouKept> {
+async function readKept(path: string): Promise<YouKept> {
   let text: string
   try {
-    text = await readFile(youProfilePath(home), 'utf8')
+    text = await readFile(path, 'utf8')
   } catch (err) {
     if (isMissing(err)) return null
     throw err
@@ -92,6 +128,11 @@ function isShort(raw: unknown): raw is YouShort {
 
 export interface KeepYou {
   home: string
+  /**
+   * Whose profile, on a Tade Server: a user other than its owner. None is the
+   * home's one person. `said` must answer that person's lines alone.
+   */
+  person?: string | null
   /** `orchestrator.learn_you`: the person's own switch. */
   learn: boolean
   /** Whether the orchestrator is going on fresh, which is when a profile is counted again. */
@@ -108,12 +149,12 @@ export interface KeepYou {
  * there rather than have it quietly kept.
  */
 export async function keepYou(opts: KeepYou): Promise<YouKept> {
-  const path = youProfilePath(opts.home)
+  const path = youProfilePath(opts.home, opts.person)
   if (!opts.learn) {
     await rm(path, { force: true })
     return null
   }
-  const kept = await readKept(opts.home)
+  const kept = await readKept(path)
   if (kept && isProfile(kept) && !opts.fresh) return kept
   const counted = distilYou(await opts.said(), opts.now)
   // A recount that has fallen below the threshold keeps the profile it had:

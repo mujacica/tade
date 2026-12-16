@@ -130,6 +130,11 @@ export interface OrchestratorOptions {
   activity?: SkillActivity
   /** Supplied so the same facts always compose the same prompt. */
   now?: number
+  /**
+   * Whose "you" profile it reads (`youProfilePath`), on a Tade Server: a user
+   * other than its owner. None is the home's one person.
+   */
+  person?: string
   model?: WorkerModel
   /**
    * What extensions add: the tools it may call (run by the window), what it is

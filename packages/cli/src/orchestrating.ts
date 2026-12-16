@@ -18,10 +18,12 @@ import {
   modelDetail,
   ORCHESTRATOR_SAID,
   readFreshStarts,
+  saidLinesOf,
   type ThinkingLevel,
   TOLD_EVENTS,
   type ToldPrint,
   tadeHome,
+  type YouPerson,
 } from '@tade/core'
 import type { ExtensionHost, ExtensionWorkbench } from '@tade/extensions-core'
 import type { HarnessModels, WorkerAdapter } from '@tade/harnesses-core'
@@ -107,6 +109,13 @@ export interface OrchestratingOptions {
    * its own (`SpentBy`).
    */
   env?: (config: Config) => Promise<NodeJS.ProcessEnv | undefined>
+  /**
+   * Whose Tade it is, on a Tade Server, where every user's shares one home and
+   * the owner's reads the whole journal: the "you" profile is counted from
+   * this user's own `said` lines alone, and kept apart unless they are the
+   * owner. None is a home with one person in it.
+   */
+  person?: YouPerson
 }
 
 export interface Orchestrating {
@@ -311,18 +320,19 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
   // learning is first on and again only as it goes on fresh, deleted once
   // learning is off — before what it is told is composed, which reads it.
   let youFresh = false
+  // On a server, this user's own, counted from their lines alone (`saidLinesOf`).
+  const youOf = o.person && !o.person.owner ? o.person.user : null
   const learnYou = async (config: Config): Promise<void> => {
     const fresh = youFresh
     youFresh = false
     await keepYou({
       home,
+      person: youOf,
       learn: config.orchestrator.learn_you,
       fresh,
       now: Date.now(),
       said: async () =>
-        (await client.events({ types: ['said'], limit: 20_000 })).flatMap((event) =>
-          typeof event.detail?.text === 'string' ? [{ text: event.detail.text, at: event.ts }] : [],
-        ),
+        saidLinesOf(await client.events({ types: ['said'], limit: 20_000 }), o.person),
     }).catch((err: unknown) => {
       void client.log.append({
         type: 'warning',
@@ -390,6 +400,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
         new Set(finishedFrom(journal).keys()),
       ),
       safe: o.safe,
+      ...(youOf ? { person: youOf } : {}),
       ...(o.ownTools === false ? { ownTools: false as const } : {}),
       ...(o.intake ? { intake: true as const } : {}),
       ...(o.adapter ? { adapter: o.adapter } : {}),

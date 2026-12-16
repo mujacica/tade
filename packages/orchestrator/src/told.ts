@@ -52,7 +52,7 @@ export interface Telling {
 
 export type TellingInput = Pick<
   OrchestratorOptions,
-  'config' | 'activity' | 'now' | 'extensions' | 'journal' | 'queue' | 'efforts'
+  'config' | 'activity' | 'now' | 'extensions' | 'journal' | 'queue' | 'efforts' | 'person'
 > & {
   home: string
   /** The tools it wrote for itself that load beside Tade's own. */
@@ -95,7 +95,7 @@ export function tellingOf(opts: TellingInput): Telling {
   // start while nothing changed, and counting is `keepYou`'s, at a fresh start.
   const you =
     config?.orchestrator.personality === 'you' && config.orchestrator.learn_you
-      ? readYouProfile(opts.home)
+      ? readYouProfile(opts.home, opts.person)
       : null
   const standing = config
     ? composePrompt({

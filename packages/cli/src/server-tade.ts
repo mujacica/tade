@@ -411,6 +411,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       without: WITHOUT,
       ownTools: false,
       intake: true,
+      // Its "you" profile is this user's alone, counted from their own words.
+      person: { user, owner: user === server.owner },
       // Its way to a model, lent at every start by this machine's node: what
       // the owner kept in Setup › Models (`Lending`), or for anybody else
       // their own key or seat first. Where there is none, its

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { composePrompt } from '../src/compose.ts'
 import { ConfigSchema } from '../src/config.ts'
+import { TadeEvent } from '../src/events.ts'
 import { PERSONALITY_PREAMBLE, personalitySection } from '../src/personality.ts'
 import {
   distilYou,
@@ -15,7 +16,12 @@ import {
   YOU_MIN_LINES,
   YouProfile,
 } from '../src/personality-you.ts'
-import { keepYou, readYouProfile, youProfilePath } from '../src/personality-you-file.ts'
+import {
+  keepYou,
+  readYouProfile,
+  saidLinesOf,
+  youProfilePath,
+} from '../src/personality-you-file.ts'
 import { settingReach } from '../src/reach.ts'
 import { settingsOf } from '../src/settings.ts'
 
@@ -235,5 +241,82 @@ describe('keepYou', () => {
     mkdirSync(join(at, 'personality'), { recursive: true })
     writeFileSync(youProfilePath(at), '{"directness": 9, "phrases": ["anything at all"]}')
     expect(readYouProfile(at)).toBeNull()
+  })
+})
+
+describe('on a Tade Server, one profile is one person', () => {
+  const home = () => tmp('tade-you-')
+  const line = (text: string, who?: string | null): TadeEvent =>
+    TadeEvent.parse({
+      seq: 1,
+      ts: new Date(NOW).toISOString(),
+      type: 'said',
+      task: null,
+      lane: null,
+      urgency: 'routine',
+      detail: { text },
+      ...(who !== undefined ? { for: who } : {}),
+    })
+  const journal = [
+    line('the owner, from the server', 'u_owner'),
+    line('the owner, from a laptop before'),
+    line('also nobody named', null),
+    line('a member, in their own words', 'u_member'),
+  ]
+
+  it("counts the owner's Tade from the owner's lines, never a member's", () => {
+    expect(saidLinesOf(journal, { user: 'u_owner', owner: true }).map((one) => one.text)).toEqual([
+      'the owner, from the server',
+      'the owner, from a laptop before',
+      'also nobody named',
+    ])
+  })
+
+  it("counts a member's Tade from that member's lines alone", () => {
+    expect(saidLinesOf(journal, { user: 'u_member', owner: false }).map((one) => one.text)).toEqual(
+      ['a member, in their own words'],
+    )
+  })
+
+  it('counts every line in a home with one person in it, and only said lines', () => {
+    expect(saidLinesOf([...journal, { ...line('x'), type: 'warning' as const }])).toHaveLength(4)
+  })
+
+  it("keeps a member's profile apart from the owner's, and forgets only theirs", async () => {
+    const at = home()
+    await keepYou({
+      home: at,
+      learn: true,
+      fresh: false,
+      said: async () => said(AMIRISH),
+      now: NOW,
+    })
+    const member = await keepYou({
+      home: at,
+      person: 'u_member',
+      learn: true,
+      fresh: false,
+      said: async () => said(['Could you please look at this when you have a moment?']),
+      now: NOW,
+    })
+    expect(youProfilePath(at, 'u_member')).not.toBe(youProfilePath(at))
+    expect(readYouProfile(at, 'u_member')).toEqual(member)
+    expect(readYouProfile(at)).not.toEqual(member)
+    await keepYou({
+      home: at,
+      person: 'u_member',
+      learn: false,
+      fresh: false,
+      said: async () => [],
+      now: NOW,
+    })
+    expect(existsSync(youProfilePath(at, 'u_member'))).toBe(false)
+    expect(existsSync(youProfilePath(at))).toBe(true)
+  })
+
+  it('never names a file outside the folder, whatever the user is called', () => {
+    expect(youProfilePath('/h', '../../etc/x')).toBe(
+      '/h/personality/you-%2E%2E%2F%2E%2E%2Fetc%2Fx.json',
+    )
   })
 })
