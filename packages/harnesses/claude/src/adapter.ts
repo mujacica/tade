@@ -366,6 +366,13 @@ interface Run {
   expects?: { before: number; by: number } | null
 }
 
+/**
+ * How long after its transcript says a form was asked Claude Code has surely
+ * drawn it: a form found older than this, as a window takes a run back, is
+ * pressed at once rather than after its Notification (`answerInLane`).
+ */
+const FORM_DRAWN_MS = 5_000
+
 /** How long Claude Code is given to put a form away and draw its box again. */
 const FORM_CLOSES_MS = 400
 
@@ -988,7 +995,14 @@ export class ClaudeAdapter implements WorkerAdapter {
       const under = spec.alreadyRunning ? turnIn(text) : null
       taken = () => {
         this.answeredAway(run, away.answered)
-        if (spec.alreadyRunning) this.takenBack(run, missed, under)
+        if (spec.alreadyRunning) {
+          this.takenBack(run, missed, under)
+          this.formTakenBack(run).catch((err: unknown) =>
+            this.opts.onWarning(
+              `could not tell whether a Claude Code agent taken back has a question up, so it may read as working: ${(err as Error).message}`,
+            ),
+          )
+        }
       }
       return { ...run.handle }
     } finally {
@@ -2004,6 +2018,47 @@ export class ClaudeAdapter implements WorkerAdapter {
     entry.turn = 'idle'
     this.say(entry, { type: 'idle' })
     setTimeout(() => void this.flush(entry), 300).unref?.()
+  }
+
+  /**
+   * A form it put up while nobody heard, said once the run is taken back, as
+   * its hook would have said it (`PreToolUse`): otherwise a window that opens
+   * on an agent waiting on a question draws it as working, and nothing can be
+   * pressed to answer it, until somebody looks at its lane. Read off its
+   * transcript (`formOn`); where that cannot tell, or a hook has said since,
+   * nothing is said, and what is typed to it asks the transcript again.
+   */
+  private async formTakenBack(entry: Run): Promise<void> {
+    if (entry.child || entry.asking !== 'unheard') return
+    const form = await formOn(this.filed(entry.handle.task), this.opts.configDir, entry.transcript)
+    if (this.runs.get(entry.handle.run) !== entry || entry.asking !== 'unheard') return
+    if ('why' in form || form.asking === null) return
+    const { call, whole, tool: named, input, at } = form.asking
+    const asks = formAsks(named, input)
+    if (asks === null) return
+    entry.asking = { call, whole }
+    // Up since it was written, and drawn by now unless that was a moment ago.
+    entry.up = formInLane(call, named, input, asks)
+    entry.upAt = Date.now()
+    entry.drawn = at !== null && entry.upAt - at >= FORM_DRAWN_MS
+    if (entry.turn !== 'running') {
+      entry.turn = 'running'
+      this.say(entry, { type: 'turn_started' }, at ?? undefined)
+    }
+    const tool = toolName(named)
+    this.say(
+      entry,
+      {
+        type: 'tool_call',
+        callId: call,
+        tool,
+        input,
+        writes: writesOf(tool, input),
+        asks,
+        ...(entry.up === null ? {} : { form: entry.up }),
+      },
+      at ?? undefined,
+    )
   }
 
   /** The prompts its hooks answered by rule while Tade was away, each when it was. */

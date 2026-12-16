@@ -45,7 +45,10 @@ function wrote(entries: readonly object[], tail = '', account = tmp('tade-claude
 }
 const inThese = (entries: readonly object[], tail = '') => formIn(wrote(entries, tail).file)
 
-const up = (id: string, whole: boolean) => ({ asking: { call: id, whole }, turn: true })
+const up = (id: string, whole: boolean) => ({
+  asking: expect.objectContaining({ call: id, whole }),
+  turn: true,
+})
 const none = { asking: null, turn: expect.any(Boolean) }
 const cannot = { why: expect.any(String) }
 
@@ -112,6 +115,25 @@ describe('the question a transcript says is up', () => {
     ['it ran a command of its own', [ended, said('<command-name>/rename</command-name>')], false],
   ])('says whether a turn is under way where %s', async (_, entries, turn) => {
     expect(await inThese(entries)).toEqual({ asking: null, turn })
+  })
+
+  it('carries the tool that put it up, what it was handed and when, so it can be said whole', async () => {
+    const at = '2026-12-16T09:00:05.000Z'
+    const stamped = { ...reply('m1', asks('a')), timestamp: at }
+    expect(await inThese([said('go'), stamped])).toEqual({
+      asking: {
+        call: 'a',
+        whole: true,
+        tool: 'AskUserQuestion',
+        input: { questions: [one] },
+        at: Date.parse(at),
+      },
+      turn: true,
+    })
+    const unstamped = await inThese([reply('m1', call('p', 'ExitPlanMode', { plan: 'x' }))])
+    expect(unstamped).toMatchObject({
+      asking: { tool: 'ExitPlanMode', input: { plan: 'x' }, at: null },
+    })
   })
 
   it('is found behind more than is read at a time', async () => {

@@ -18,8 +18,19 @@ export interface Asking {
   whole: boolean
 }
 
+/**
+ * A question read off its transcript: also the tool that put it up and what it
+ * was handed, so it can be said whole (`formInLane`), and when it was written —
+ * null where its line did not say.
+ */
+export interface Asked extends Asking {
+  tool: string
+  input: unknown
+  at: number | null
+}
+
 /** The form that is up, or null for none, and whether a turn is under way; `why` where it cannot be told. */
-export type Form = { asking: Asking | null; turn: boolean } | { why: string }
+export type Form = { asking: Asked | null; turn: boolean } | { why: string }
 
 /** The tools that put a form up and wait for a person. */
 export function isForm(tool: unknown): boolean {
@@ -120,7 +131,7 @@ function isRunning(pid: number): boolean {
  */
 export async function formIn(file: string): Promise<Form> {
   const answered = new Set<string>()
-  const open: Asking[] = []
+  const open: Asked[] = []
   let reply: unknown = null
   // Something said after that reply.
   let words = false
@@ -146,10 +157,14 @@ export async function formIn(file: string): Promise<Form> {
     // A reply is several lines of one id; another reply before it was settled by it.
     if (reply !== null && reply !== (message?.id ?? '')) break
     reply = message?.id ?? ''
+    const stamped = typeof entry.timestamp === 'string' ? Date.parse(entry.timestamp) : Number.NaN
+    const at = Number.isFinite(stamped) ? stamped : null
     for (const part of parts) {
       if (part?.type !== 'tool_use' || !isForm(part.name)) continue
       const call = String(part.id)
-      if (!answered.has(call)) open.push({ call, whole: isWhole(part.name, part.input) })
+      if (answered.has(call)) continue
+      const whole = isWhole(part.name, part.input)
+      open.push({ call, whole, tool: String(part.name), input: part.input ?? {}, at })
     }
   }
   const [asking] = open

@@ -1248,6 +1248,49 @@ describe('ClaudeAdapter', () => {
       expect(typed).toEqual([...before, ...pasted('A')])
     })
 
+    it('says a form asked while nobody heard as up, whole, so it reads as asking and can be answered by its keys', async () => {
+      // The Inbox drew such an agent as working, with nothing to press, until
+      // a hook happened to say something: a window restarts far more often
+      // than an agent answers its own question.
+      const was = await setUp()
+      await was.adapter.detach()
+      const colour = {
+        question: 'Which colour?',
+        header: 'Colour',
+        options: [{ label: 'Red', description: 'warm' }, { label: 'Blue' }],
+      }
+      const at = '2026-12-16T09:00:05.000Z'
+      transcribed(was, [asked, { ...asking([colour]), timestamp: at }])
+      const { back, signals, typed } = await comeBack(was)
+      await until(() => signals.some((one) => one.type === 'tool_call'))
+      const call = signals.find((one) => one.type === 'tool_call')
+      expect(call).toMatchObject({
+        callId: 'ask-1',
+        tool: 'AskUserQuestion',
+        asks: 'Which colour?',
+        at: Date.parse(at),
+        form: {
+          id: 'ask-1',
+          kind: 'question',
+          pressable: true,
+          questions: [
+            {
+              ask: 'Which colour?',
+              header: 'Colour',
+              options: [
+                { label: 'Red', detail: 'warm' },
+                { label: 'Blue', detail: null },
+              ],
+            },
+          ],
+        },
+      })
+      // Asked a while ago, so it is drawn: pressed at once.
+      await back.answerInLane(was.spec.run, 'ask-1', [[1]])
+      expect(typed).toEqual(['2'])
+      await expect(back.answerInLane(was.spec.run, 'ask-1', [[1]])).rejects.toThrow('nothing is up')
+    })
+
     it('types nothing where it cannot tell whether a form is up, and says why, until a hook tells it', async () => {
       const was = await setUp()
       await was.adapter.detach()
