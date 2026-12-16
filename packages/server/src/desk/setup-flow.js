@@ -45,7 +45,7 @@ export const NEXT_SAID = {
   models: 'Pick how your agents think.',
   github: 'Let Tade read and push your code.',
   address: 'Give your server a name, so your phone can reach it.',
-  apps: 'Talk to Tade from Slack, Linear or Jira, and let agents read Notion.',
+  apps: 'Talk to Tade from Slack, Linear or Jira, turn Sentry issues into tasks, and let agents read Notion.',
   extras: 'Turn on error reports and second opinions.',
 }
 
