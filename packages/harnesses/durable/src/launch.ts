@@ -1,0 +1,45 @@
+import { readFileSync } from 'node:fs'
+import { THINKING_LEVELS } from '@tade/core'
+import { z } from 'zod'
+
+// What the adapter hands a durable lane, in a file beside the run: written by `launchSpec`, read
+// by `lane.ts` as it starts. A file rather than arguments, so the line Tade writes down to come
+// back to an agent stays short and the same every time.
+
+const Ref = z.object({ provider: z.string().min(1), modelId: z.string().min(1) })
+
+export const DurableLaunch = z.object({
+  /** The task's own Pi Durable store: one SQLite file, one writer — this lane. */
+  store: z.string().min(1),
+  /** What the lane heard, in the record Tade's readers read (`history`, `work`, `spent`). */
+  record: z.string().min(1),
+  /** Where the lane leaves the last plan reading it heard, for the adapter's `limits()`. */
+  limits: z.string().min(1),
+  /** The model a new conversation starts on; a conversation it comes back to keeps its own. */
+  model: Ref.nullable(),
+  /** The family that model came from, where it came from one. */
+  family: z.string().nullable().default(null),
+  thinking: z.enum(THINKING_LEVELS).nullable().default(null),
+  /** What Tade's extensions and Tade itself tell the agent, after its own instructions. */
+  instructions: z.string().default(''),
+  /** Skill folders extensions give it. */
+  skills: z.array(z.string()).default([]),
+  /** pi's own sign-ins (`auth.json`), for every provider but Claude Code; null is pi's default. */
+  auth: z.string().nullable().default(null),
+})
+export type DurableLaunch = z.infer<typeof DurableLaunch>
+
+/** A launch file, read and checked; throws in words a person can act on. */
+export function readLaunch(path: string): DurableLaunch {
+  let raw: unknown
+  try {
+    raw = JSON.parse(readFileSync(path, 'utf8'))
+  } catch (err) {
+    throw new Error(`could not read ${path}: ${(err as Error).message}`)
+  }
+  const parsed = DurableLaunch.safeParse(raw)
+  if (!parsed.success) {
+    throw new Error(`${path} is not a launch Tade wrote: ${parsed.error.issues[0]?.message}`)
+  }
+  return parsed.data
+}

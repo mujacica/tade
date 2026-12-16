@@ -1,0 +1,293 @@
+import type { Said } from '@tade/harnesses-acp/client'
+import type { RecordLine } from '@tade/harnesses-acp/record'
+import type { PlanLimits } from '@tade/harnesses-core'
+import { limitsOf } from './limits.ts'
+import { SUBSCRIPTIONS } from './models.ts'
+
+// What a durable agent is doing, read off its conversation as Pi Durable commits it.
+//
+// Pi Durable shows nothing before it is stored: every message, tool call and result is an entry,
+// and what is running now is the `pi.live` document beside them. So Tade's signals are a fold
+// over the same view a UI watches (`conversation.watch()`): a new assistant entry is a `message`
+// and its `usage`, a call in it is a `tool_call`, a tool-result entry is a `tool_result`, the
+// run appearing in `pi.live` is `turn_started` and leaving it is `turn_done` then `idle`, and the
+// partial answer growing is `message_delta`. Nothing is read off a screen, and nothing is said
+// twice: an entry is said once, by id.
+//
+// Pure, so it is tested without a model: the lane feeds it each view and sends what it returns.
+
+/** One entry as a view holds it, as far as this reads it. */
+export interface ViewEntry {
+  id: string
+  kind: string
+  model?: readonly unknown[]
+}
+
+/** The view, as far as this reads it. */
+export interface View {
+  entries: readonly ViewEntry[]
+  docs: Readonly<Record<string, unknown>>
+}
+
+/** What one view said: signals for Tade, lines for the record, and words a person sent. */
+export interface Step {
+  said: Said[]
+  recorded: RecordLine[]
+  /** Somebody's words placed in the conversation — typed here or sent by Tade — to draw. */
+  sent: string[]
+  /** The plan, where an answer carried a reading. */
+  limits: PlanLimits | null
+}
+
+export interface WatcherOptions {
+  now: () => number
+  /** How many tokens a model holds, where it is known: `context`'s percent. */
+  windowOf?: (provider: string, model: string) => number | null
+  /** What the record says was spent before this lane: the record keeps a running total. */
+  spent?: number
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const num = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) ? value : 0
+
+/** The text of a message's content, a string or a list of parts. */
+export function textOf(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return content
+    .filter(
+      (part): part is { type: 'text'; text: string } => isObject(part) && part.type === 'text',
+    )
+    .map((part) => part.text)
+    .join('')
+}
+
+/** Files a call of one of pi's own tools writes, as the tool names them. */
+export function writesOf(tool: string, input: unknown): string[] | undefined {
+  if ((tool === 'write' || tool === 'edit') && isObject(input) && typeof input.path === 'string') {
+    return [input.path]
+  }
+  return undefined
+}
+
+/** One line read back to a person before they approve a call: the exact command, or the path. */
+export function summaryOf(tool: string, input: unknown): string {
+  if (isObject(input)) {
+    if (typeof input.command === 'string') return input.command
+    if (typeof input.path === 'string') return `${tool} ${input.path}`
+  }
+  const said = JSON.stringify(input ?? {})
+  return `${tool} ${said.length > 200 ? `${said.slice(0, 199)}…` : said}`
+}
+
+/** Why a run ended without an answer, from `pi.live.runFailure`, as `turn_done` says it. */
+function endOf(failure: unknown): { status: 'ok' | 'error' | 'aborted'; reason?: string } {
+  if (!isObject(failure)) return { status: 'ok' }
+  const reason = typeof failure.reason === 'string' ? failure.reason : 'failed'
+  if (reason === 'aborted') return { status: 'aborted' }
+  const detail = typeof failure.detail === 'string' ? failure.detail : ''
+  return { status: 'error', reason: detail ? `${reason}: ${detail}` : reason }
+}
+
+/**
+ * The words of a model error that mean the sign-in went, so Tade says `signedOut` and a person
+ * is asked to sign in rather than the agent being nudged into the same refusal again. Read off
+ * pi-claude-code's own words (`LOGIN_HINT`) and the providers' 401s.
+ */
+const SIGNED_OUT =
+  /not logged in|claude auth login|401|unauthori[sz]ed|invalid.*(token|api key)|oauth token/i
+
+/** The one session a durable conversation is, as the record names it. */
+export const SESSION = 'durable'
+
+export class Watcher {
+  private readonly seen = new Set<string>()
+  private started = false
+  private running = false
+  private partial = ''
+  private usd: number
+  private readonly opts: WatcherOptions
+
+  constructor(opts: WatcherOptions) {
+    this.opts = opts
+    this.usd = opts.spent ?? 0
+  }
+
+  /** Whether a run is going, as the last view said. */
+  get working(): boolean {
+    return this.running
+  }
+
+  /**
+   * Fold one view. The first is what was there before this lane looked: it is taken as said,
+   * so a lane opened again on a conversation never says its history over.
+   */
+  step(view: View): Step {
+    const out: Step = { said: [], recorded: [], sent: [], limits: null }
+    const at = this.opts.now()
+    const live = isObject(view.docs['pi.live']) ? view.docs['pi.live'] : {}
+    if (!this.started) {
+      this.started = true
+      for (const entry of view.entries) this.seen.add(entry.id)
+      this.running = live.run !== undefined
+      return out
+    }
+    const nowRunning = live.run !== undefined
+    if (nowRunning && !this.running) {
+      this.running = true
+      this.partial = ''
+      out.said.push({ type: 'turn_started' })
+    }
+    for (const entry of view.entries) {
+      if (this.seen.has(entry.id)) continue
+      this.seen.add(entry.id)
+      this.entry(entry, at, out)
+    }
+    if (nowRunning) this.delta(live, out)
+    if (!nowRunning && this.running) {
+      this.running = false
+      this.partial = ''
+      const end = endOf(live.runFailure)
+      const signedOut = end.status === 'error' && SIGNED_OUT.test(end.reason ?? '')
+      out.said.push({ type: 'turn_done', ...end, ...(signedOut ? { signedOut: true } : {}) })
+      out.recorded.push({
+        type: 'turn',
+        at,
+        stop: end.status === 'ok' ? 'end_turn' : end.status === 'aborted' ? 'cancelled' : 'refusal',
+        ...(end.reason ? { reason: end.reason } : {}),
+      })
+      out.said.push({ type: 'idle' })
+    }
+    return out
+  }
+
+  /** The partial answer, as it grows: only what was added since the last look. */
+  private delta(live: Record<string, unknown>, out: Step): void {
+    const generation = isObject(live.generation) ? live.generation : null
+    const message = generation && isObject(generation.message) ? generation.message : null
+    const text = message ? textOf(message.content) : ''
+    if (text.length > this.partial.length && text.startsWith(this.partial)) {
+      out.said.push({ type: 'message_delta', text: text.slice(this.partial.length) })
+    }
+    this.partial = text
+  }
+
+  private entry(entry: ViewEntry, at: number, out: Step): void {
+    const message = entry.model?.[0]
+    if (!isObject(message)) {
+      if (entry.kind === 'pi.compaction') out.said.push({ type: 'compacted' })
+      return
+    }
+    if (entry.kind === 'pi.compaction') {
+      out.said.push({ type: 'compacted' })
+      return
+    }
+    if (message.role === 'user') {
+      const text = textOf(message.content)
+      if (text) {
+        out.sent.push(text)
+        out.recorded.push({ type: 'sent', at, text })
+      }
+      return
+    }
+    if (message.role === 'assistant') {
+      this.answer(message, at, out)
+      return
+    }
+    if (message.role === 'toolResult') {
+      const callId = typeof message.toolCallId === 'string' ? message.toolCallId : entry.id
+      const result = textOf(message.content)
+      const ok = message.isError !== true
+      const summary = result.length > 500 ? `${result.slice(0, 499)}…` : result
+      out.said.push({ type: 'tool_result', callId, ok, summary })
+      out.recorded.push({ type: 'tool_result', at, id: callId, ok, result })
+    }
+  }
+
+  private answer(message: Record<string, unknown>, at: number, out: Step): void {
+    const content = Array.isArray(message.content) ? message.content : []
+    let text = ''
+    for (const part of content) {
+      if (!isObject(part)) continue
+      if (part.type === 'text' && typeof part.text === 'string') text += part.text
+      else if (part.type === 'thinking' && typeof part.thinking === 'string' && part.thinking) {
+        out.recorded.push({ type: 'thought', at, text: part.thinking })
+      } else if (part.type === 'toolCall' && typeof part.name === 'string') {
+        const callId = typeof part.id === 'string' ? part.id : `${at}`
+        const input = isObject(part.arguments) ? part.arguments : {}
+        const writes = writesOf(part.name, input)
+        out.said.push({
+          type: 'tool_call',
+          callId,
+          tool: part.name,
+          input,
+          ...(writes ? { writes } : {}),
+        })
+        out.recorded.push({
+          type: 'tool',
+          at,
+          id: callId,
+          tool: part.name,
+          title: summaryOf(part.name, input),
+          input,
+        })
+      }
+    }
+    // A message the partial already said in pieces is said whole too: `message` is what Tade keeps.
+    if (text.trim()) {
+      out.said.push({ type: 'message', text })
+      out.recorded.push({ type: 'reply', at, text })
+    }
+    this.partial = ''
+    const provider = typeof message.provider === 'string' ? message.provider : ''
+    const model = typeof message.model === 'string' ? message.model : ''
+    const usage = isObject(message.usage) ? message.usage : null
+    if (usage) {
+      const input = num(usage.input)
+      const output = num(usage.output)
+      const cacheRead = num(usage.cacheRead)
+      const cacheWrite = num(usage.cacheWrite)
+      const tokens = num(usage.totalTokens) || input + output + cacheRead + cacheWrite
+      const plan = SUBSCRIPTIONS.has(provider)
+      // A plan has no price per turn: what pi-ai prices it at list is not money anybody paid.
+      const usd = plan ? 0 : num(isObject(usage.cost) ? usage.cost.total : 0)
+      out.said.push({
+        type: 'usage',
+        model: provider ? `${provider}/${model}` : model || null,
+        input,
+        output,
+        cacheRead,
+        cacheWrite,
+        tokens,
+        usd,
+        ...(plan ? { plan: true } : {}),
+      })
+      const held = input + cacheRead + cacheWrite + output
+      const size = this.opts.windowOf?.(provider, model) ?? null
+      out.said.push({
+        type: 'context',
+        tokens: held || null,
+        percent: size ? Math.min(100, Math.round((held / size) * 100)) : null,
+      })
+      if (!plan && usd > 0) {
+        // The record keeps one running total per session, as an ACP agent says it.
+        this.usd += usd
+        out.recorded.push({
+          type: 'usage',
+          at,
+          sessionId: SESSION,
+          used: held,
+          size: size ?? 0,
+          cost: { amount: this.usd, currency: 'USD' },
+        })
+      }
+    }
+    if (message.stopReason === 'error' && typeof message.errorMessage === 'string') {
+      out.said.push({ type: 'problem', text: message.errorMessage })
+    }
+    out.limits = limitsOf(message, at) ?? out.limits
+  }
+}

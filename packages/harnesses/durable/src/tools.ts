@@ -1,0 +1,160 @@
+import { readFileSync } from 'node:fs'
+import type { Context } from '@earendil-works/chord/context'
+import { defineExtension, defineTool, type ToolRegistration } from '@earendil-works/pi-durable'
+import { LEFTOVER_ITEMS, LEFTOVERS_TOOL, TOOL_CALL_MS } from '@tade/harnesses-core/agent-tools'
+
+// Tade's own tools, as tools of a durable agent.
+//
+// What every other harness reaches through a tool server — `tade_done`, `checks_run`, jev and the
+// rest an extension lends — is a Pi Durable tool here, run in the lane and answered by the window
+// over the run's own socket (`extension_call` up, `extension_result` down), exactly as the ACP
+// lane's tool server does it. The window runs the tool with the extension's settings and keys,
+// so nothing of an extension's runs in the lane.
+
+/** A tool Tade lends, as the extension declares it. */
+export interface ToolSpec {
+  name: string
+  description: string
+  parameters: Record<string, unknown>
+}
+
+/** How the lane reaches Tade for a tool, and says a task is finished. */
+export interface TadeDoor {
+  /** Whether the window is there to ask, now. */
+  connected(): boolean
+  /** Ask the window to run a tool; resolves with what it answered, or a refusal. */
+  call(
+    name: string,
+    input: Record<string, unknown>,
+    cancel: AbortSignal | undefined,
+  ): Promise<Answer>
+  /** Say the task is finished. */
+  done(summary: string): void
+}
+
+export interface Answer {
+  ok: boolean
+  text: string
+}
+
+export const DONE: ToolSpec = {
+  name: 'tade_done',
+  description:
+    'Say that your task is finished: the work is done, and committed if you commit. Tade then starts whatever was waiting on it. Call it once, at the end, with leftovers for anything you found wrong and did not fix. If you need the person — a question, a decision, something you could not do — ask them instead, and do not call this.',
+  parameters: {
+    type: 'object',
+    properties: {
+      summary: {
+        type: 'string',
+        description: 'One line saying what you did, for whoever looks at the task next.',
+      },
+      leftovers: LEFTOVER_ITEMS,
+    },
+    required: ['summary'],
+    additionalProperties: false,
+  },
+}
+
+export const DOCUMENT_READY: ToolSpec = {
+  name: 'tade_document_ready',
+  description:
+    'Hand the person the document your task produces, when it is written or updated and something needs their decision before the work goes on — which option, whether the plan is right, what to do next. Tade tells the orchestrator at once: it reads your document, sums up where things stand for the person and puts your question to them. Then stop and wait: their answer comes to you as a message. Pass wait: false only to say a draft is there to read while you carry on. When the work is finished and nothing needs deciding, call tade_done instead — that hands the document over too.',
+  parameters: {
+    type: 'object',
+    properties: {
+      ask: {
+        type: 'string',
+        description:
+          'The one thing the person needs to decide, in a line: the question, with the options if there are some.',
+      },
+      wait: {
+        type: 'boolean',
+        description:
+          'Whether you have stopped until they answer: leave it out when you need their decision, false only when you carry on regardless.',
+      },
+    },
+    required: ['ask'],
+    additionalProperties: false,
+  },
+}
+
+/** The tools an extension lent this agent, from the file Tade wrote them to; none when unreadable. */
+export function listed(path: string | undefined): ToolSpec[] {
+  if (!path) return []
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (one): one is ToolSpec =>
+        typeof one?.name === 'string' &&
+        typeof one?.description === 'string' &&
+        typeof one?.parameters === 'object' &&
+        one.parameters !== null,
+    )
+  } catch {
+    return []
+  }
+}
+
+/** Every tool Tade gives a durable agent: what extensions lent it, and Tade's own. */
+export function tadeSpecs(lent: readonly ToolSpec[]): ToolSpec[] {
+  const own = [DOCUMENT_READY, LEFTOVERS_TOOL as unknown as ToolSpec, DONE]
+  const names = new Set(own.map((one) => one.name))
+  return [...lent.filter((one) => !names.has(one.name)), ...own]
+}
+
+const text = (said: string, isError = false) => ({
+  output: [{ type: 'text' as const, text: said }],
+  ...(isError ? { isError: true } : {}),
+})
+
+/**
+ * A tool that fails throws: anything else reaches the model as an answer that looks like success.
+ * So a refusal is an error result, which Pi Durable hands the model as one.
+ */
+async function finish(door: TadeDoor, input: Record<string, unknown>, cancel?: AbortSignal) {
+  // What it left goes first, to the door `tade_leftovers` goes to: a report that is refused is
+  // said while nothing is finished yet.
+  let left = ''
+  if (Array.isArray(input.leftovers) && input.leftovers.length > 0) {
+    const items = { items: input.leftovers, finishing: true }
+    const answer = await door.call(LEFTOVERS_TOOL.name, items, cancel)
+    if (!answer.ok) {
+      return text(`Nothing is finished yet: what you left was not taken. ${answer.text}`, true)
+    }
+    left = ` ${answer.text}`
+  }
+  door.done(String(input.summary ?? '').trim())
+  return text(`Tade has it: this task is finished.${left}`)
+}
+
+/** One of Tade's tools, as a Pi Durable tool that asks the window. */
+export function tadeTool(spec: ToolSpec, door: TadeDoor): ToolRegistration {
+  return defineTool({
+    name: spec.name,
+    description: spec.description,
+    parameters: spec.parameters,
+    // Asked again after a crash it would run twice: a check run, a review opened.
+    replay: 'unsafe',
+    async execute(args: unknown, _api: unknown, context: Context) {
+      const input = (typeof args === 'object' && args !== null ? args : {}) as Record<
+        string,
+        unknown
+      >
+      if (!door.connected()) {
+        return text(`Tade is not open, so ${spec.name} cannot run right now`, true)
+      }
+      if (spec.name === DONE.name) return finish(door, input, context.abortSignal)
+      const answer = await door.call(spec.name, input, context.abortSignal)
+      return text(answer.text, !answer.ok)
+    },
+  }) as ToolRegistration
+}
+
+/** Tade's tools as one extension, installed beside Pi Durable's coding tools. */
+export function tadeExtension(specs: readonly ToolSpec[], door: TadeDoor) {
+  return defineExtension({ name: 'tade', tools: specs.map((spec) => tadeTool(spec, door)) })
+}
+
+/** How long a call waits on the window before it gives up: the same as every other harness's. */
+export const CALL_MS = TOOL_CALL_MS

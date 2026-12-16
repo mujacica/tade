@@ -1,3 +1,4 @@
+import { signsInAs } from './borrows.ts'
 import type { TadeEvent } from './events.ts'
 import type { SignInUse } from './project.ts'
 import { noRunFacts, type RunFacts, runFactsOf, UNRECORDED } from './spend.ts'
@@ -666,7 +667,8 @@ export function plansSaidFrom(events: readonly TadeEvent[]): Map<string, PlanSai
     if (harness === UNRECORDED) continue
     const windows = windowsSaid(event.detail.windows)
     if (windows.length === 0) continue
-    const key = planKey(harness, account)
+    // A harness on another's sign-ins (`signsInAs`) read that sign-in's plan.
+    const key = planKey(signsInAs(harness), account)
     const was = last.get(key)
     if (was && was.at > at) continue
     last.set(key, { at, windows, remembered: true })

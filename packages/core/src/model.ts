@@ -358,6 +358,14 @@ export const HARNESS_CHOICES: readonly {
     ready: true,
     orchestrates: true,
   },
+  {
+    id: 'durable',
+    title: 'Pi Durable',
+    about:
+      'Tade’s own agent on Pi Durable, every step stored as it happens: Claude on your Claude Code plan and accounts, or Codex on a ChatGPT one — on trial',
+    ready: true,
+    orchestrates: false,
+  },
 ]
 
 /**

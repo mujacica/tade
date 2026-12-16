@@ -97,6 +97,9 @@ export const FLOOR: Record<string, number> = {
   // 93.9 when it came in, every line of it driven against the scripted ACP
   // agent; 90 -> 93 when it read 94.0 and the ratchet asked.
   'packages/harnesses/acp': 93,
+  // Not measured when it came in (its tests were written, not run, under the rule that agents
+  // run none): the first full run sets it — at or just under what it reads.
+  'packages/harnesses/durable': 75,
   'packages/extensions/sentry': 84,
   // Went up when `checks_propose` went: what a project checks is read from its
   // own CI and its own hook, so the tool that wrote it down had nothing left to
@@ -381,6 +384,9 @@ export const UNSEEN: Record<string, string> = {
   // lane does is `client.ts` and `draw.ts`, which are measured in place.
   'packages/harnesses/acp/src/lane.ts': 'the program in an ACP agent’s lane',
   'packages/harnesses/acp/src/tools.ts': 'run by an ACP agent for the life of a session',
+  // What it does is `signals.ts`, `gate.ts` and `tools.ts`, held against a real Harness in
+  // `durable/test/harness.test.ts`; the lane itself has no test that starts it yet.
+  'packages/harnesses/durable/src/lane.ts': 'the program in a durable agent’s lane',
   // Driven for real by `forked.test.ts`, which forks it and kills it; what it
   // does with its channel is `serve.ts`, which is measured.
   'packages/status/src/child.ts': 'the process a window looks at status in',

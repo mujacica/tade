@@ -2,6 +2,7 @@ import { AcpAdapter } from '@tade/harnesses-acp'
 import { ClaudeAdapter } from '@tade/harnesses-claude'
 import { CodexAdapter } from '@tade/harnesses-codex'
 import type { HarnessAccount, RunId, WorkerAdapter } from '@tade/harnesses-core'
+import { DurableAdapter } from '@tade/harnesses-durable'
 import { GrokAdapter } from '@tade/harnesses-grok'
 import { OpenCodeAdapter } from '@tade/harnesses-opencode'
 import { PiAdapter } from '@tade/harnesses-pi'
@@ -67,4 +68,5 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, (opts: HarnessOptions) =>
   acp: (opts) => new AcpAdapter(opts),
   grok: (opts) => new GrokAdapter(opts),
   opencode: (opts) => new OpenCodeAdapter(opts),
+  durable: (opts) => new DurableAdapter(opts),
 }

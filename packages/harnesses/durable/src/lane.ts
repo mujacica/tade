@@ -1,0 +1,521 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { emitKeypressEvents } from 'node:readline'
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import { ModelRuntime } from '@earendil-works/pi-coding-agent'
+import {
+  type Conversation,
+  createRegistry,
+  Harness,
+  type Report,
+  type TaskId,
+  type WatchCall,
+} from '@earendil-works/pi-durable'
+import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
+import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
+import { createCodingTools } from '@earendil-works/pi-durable/tools'
+import type { Drawn, Said } from '@tade/harnesses-acp/client'
+import {
+  animating,
+  drawn,
+  emptyScreen,
+  frame,
+  paintFor,
+  type Screen,
+  signalled,
+} from '@tade/harnesses-acp/draw'
+import { Link } from '@tade/harnesses-acp/link'
+import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
+import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
+import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
+import { Decision, gateExtension } from './gate.ts'
+import { readLaunch } from './launch.ts'
+import {
+  type Fallback,
+  fallbackFor,
+  fallbackWords,
+  type ModelRef,
+  refName,
+  wanted,
+} from './models.ts'
+import { promptExtension, promptParts } from './prompt.ts'
+import { append, type RecordLine, recordedInSync, SESSION_LINE } from './record.ts'
+import { SESSION, Watcher } from './signals.ts'
+import { CALL_MS, listed, type TadeDoor, tadeExtension, tadeSpecs } from './tools.ts'
+
+// What runs in a durable agent's lane: Tade's own program, holding a Pi Durable Harness on the
+// task's own store, standing where an agent's terminal would be.
+//
+//   node lane.ts <launch.json> [opening instruction]
+//
+// It is the ACP lane's shape with Pi Durable where the ACP agent was: it reports over the run's
+// supervision socket when Tade is there and carries on when it is not, draws the conversation
+// here with the same drawing (`@tade/harnesses-acp/draw`), and has a line to type on — Enter
+// sends, Escape stops the turn, ctrl+c throws away what was typed. The agent is this process, so
+// it lives and dies with the lane; what it was doing is in the store, and a lane started again on
+// the same store carries on from the last step Pi Durable committed.
+
+const [launchPath, opening = ''] = process.argv.slice(2)
+if (!launchPath) {
+  process.stderr.write('usage: lane.ts <launch.json> [opening instruction]\n')
+  process.exit(2)
+}
+
+const RUN = process.env[WORKER_ENV.run] ?? ''
+const SOCKET = process.env[WORKER_ENV.socket]
+/** Decided at launch and never when Tade goes: see `TADE_APPROVALS`. */
+const GATED = process.env[WORKER_ENV.approvals] === 'policy'
+const context = BACKGROUND_CONTEXT
+/** How long a sign-in is looked for before the agent keeps the model it has. */
+const LOGIN_CHECK_MS = 15_000
+
+// What a Claude Code tells the programs it runs about itself: Tade opened from inside one would
+// make every `claude` pi-claude-code starts take itself for that session's child, and every
+// command the agent runs think it is inside Claude Code. The same list the Claude adapter drops.
+for (const name of [
+  'CLAUDECODE',
+  'CLAUDE_CODE_ENTRYPOINT',
+  'CLAUDE_CODE_SESSION_ID',
+  'CLAUDE_CODE_CHILD_SESSION',
+  'CLAUDE_CODE_SESSION_ATTENDED',
+  'CLAUDE_CODE_MESSAGING_SOCKET',
+  'CLAUDE_CODE_MESSAGING_TOKEN',
+  'CLAUDE_CODE_EXECPATH',
+  'CLAUDE_AGENT_SDK_VERSION',
+  'CLAUDE_PID',
+  'CLAUDE_EFFORT',
+  'AI_AGENT',
+]) {
+  delete process.env[name]
+}
+
+const out = process.stdout
+const tty = out.isTTY === true
+const paint = paintFor(tty && !process.env.NO_COLOR)
+let screen: Screen = emptyScreen()
+/** How many lines at the bottom are drawn again in place. */
+let liveRows = 0
+
+function draw(): void {
+  const width = Math.max(20, (out.columns || 80) - 1)
+  const rows = tty ? out.rows || 24 : Number.MAX_SAFE_INTEGER
+  const next = frame(screen, width, rows, paint, Date.now())
+  if (!tty) {
+    for (const line of next.print) out.write(`${line}\n`)
+    screen = { ...screen, printed: next.printed }
+    return
+  }
+  let text = ''
+  if (liveRows > 1) text += `\x1b[${liveRows - 1}A`
+  text += '\r\x1b[J'
+  for (const line of next.print) text += `${line}\r\n`
+  text += next.live.join('\r\n')
+  out.write(text)
+  liveRows = next.live.length
+  screen = { ...screen, printed: next.printed }
+}
+
+let drawing: NodeJS.Timeout | null = null
+function redraw(): void {
+  draw()
+  if (animating(screen) && !drawing) {
+    drawing = setInterval(() => {
+      draw()
+      if (!animating(screen) && drawing) {
+        clearInterval(drawing)
+        drawing = null
+      }
+    }, 100)
+  }
+}
+
+const show = (event: Drawn) => {
+  screen = drawn(screen, event)
+  redraw()
+}
+
+let launch: ReturnType<typeof readLaunch>
+try {
+  launch = readLaunch(launchPath)
+} catch (err) {
+  process.stderr.write(`Tade could not start this agent: ${(err as Error).message}\n`)
+  process.exit(1)
+}
+
+const record = (line: RecordLine) => {
+  try {
+    append(launch.record, line)
+  } catch (err) {
+    show({
+      kind: 'problem',
+      text: `could not write this conversation down: ${(err as Error).message}`,
+    })
+  }
+}
+
+// What was said before, from the record, so a lane opened again is not blank.
+const { recorded, lines: history } = recordedInSync(launch.record)
+for (const line of history.slice(-200)) {
+  if (line.type === 'sent') screen = drawn(screen, { kind: 'you', text: line.text })
+  else if (line.type === 'reply')
+    screen = signalled(screen, { type: 'message', text: line.text }, 0)
+}
+
+let harness: Harness | null = null
+let root: Conversation | null = null
+let modelName: string | null = null
+let thinkingName: string | null = null
+const watcher = new Watcher({
+  now: Date.now,
+  windowOf: (provider, model) => models?.getModel(provider, model)?.contextWindow ?? null,
+  spent: recorded.costs[SESSION] ?? 0,
+})
+
+/** Calls put to Tade's gate, by request id: the tool task parked on each. */
+const parked = new Map<string, TaskId>()
+/** Tool calls waiting on the window's answer, by call id. */
+const answering = new Map<string, (answer: { ok: boolean; text: string }) => void>()
+
+const link = SOCKET
+  ? new Link({
+      path: SOCKET,
+      onCommand: (command) => obey(command),
+      onConnect: () => {
+        if (!root) return
+        sayStarted()
+        link?.send({ type: watcher.working ? 'turn_started' : 'idle', run: RUN, at: Date.now() })
+      },
+      onDisconnect: () => {
+        for (const [, answer] of answering)
+          answer({ ok: false, text: 'Tade closed before it answered' })
+        answering.clear()
+      },
+    })
+  : null
+
+function say(said: Said): void {
+  link?.send({ ...said, run: RUN, at: Date.now() })
+  screen = signalled(screen, said, Date.now())
+  redraw()
+}
+
+function sayStarted(): void {
+  link?.send({
+    type: 'started',
+    run: RUN,
+    at: Date.now(),
+    sessionId: root ? `durable-${root.id}` : null,
+    model: modelName,
+    thinking: thinkingName,
+  })
+}
+
+let calls = 0
+const door: TadeDoor = {
+  connected: () => link?.connected === true,
+  call(name, input, cancel) {
+    const callId = `${process.pid}-${++calls}-${name}`
+    return new Promise((resolve) => {
+      const settle = (answer: { ok: boolean; text: string }) => {
+        clearTimeout(timer)
+        cancel?.removeEventListener('abort', gaveUp)
+        answering.delete(callId)
+        resolve(answer)
+      }
+      const timer = setTimeout(
+        () => settle({ ok: false, text: `${name} did not answer in time` }),
+        CALL_MS,
+      )
+      timer.unref?.()
+      // Stopped by the person: the window is told, so what it started for the call stops too.
+      const gaveUp = () => {
+        link?.send({ type: 'extension_cancelled', run: RUN, at: Date.now(), callId })
+        settle({ ok: false, text: `${name} was stopped` })
+      }
+      cancel?.addEventListener('abort', gaveUp, { once: true })
+      answering.set(callId, settle)
+      link?.send({ type: 'extension_call', run: RUN, at: Date.now(), callId, tool: name, input })
+    })
+  },
+  done(summary) {
+    link?.send({ type: 'done', run: RUN, at: Date.now(), summary })
+  },
+}
+
+function obey(command: WorkerCommand): void {
+  switch (command.type) {
+    case 'steer':
+      void send(command.message, 'steer')
+      return
+    case 'queue':
+      void send(command.message, 'followUp')
+      return
+    case 'abort':
+      void root?.abort(context).catch((err: Error) => trouble('could not stop the turn', err))
+      return
+    case 'shutdown':
+      void end(0)
+      return
+    case 'decision': {
+      const taskId = parked.get(command.requestId)
+      if (!taskId || !harness) return
+      parked.delete(command.requestId)
+      const value = { allow: command.allow, reason: command.reason }
+      void harness
+        .signal(taskId, Decision, command.requestId, value, context)
+        .then(() =>
+          say({
+            type: 'permission_resolved',
+            requestId: command.requestId,
+            allowed: command.allow,
+            reason: command.reason,
+          }),
+        )
+        .catch((err: Error) => trouble('could not hand the call its answer', err))
+      return
+    }
+    case 'model': {
+      const chosen = wanted({ provider: command.provider || undefined, id: command.id }, undefined)
+      if (!chosen.model) return
+      void configure(chosen.model, chosen.thinking)
+      return
+    }
+    case 'thinking':
+      void root
+        ?.configure({ thinkingLevel: command.level as never }, context)
+        .then(() => {
+          thinkingName = command.level
+          sayStarted()
+        })
+        .catch((err: Error) => trouble('could not change how hard it thinks', err))
+      return
+    case 'extension_result':
+      answering.get(command.callId)?.({ ok: command.ok, text: command.text })
+      return
+    default:
+      // A name: a durable conversation is named by its task.
+      return
+  }
+}
+
+/** Words for the agent: placed in the turn under way (`steer`), or after it (`followUp`). */
+async function send(text: string, whenBusy: 'steer' | 'followUp'): Promise<void> {
+  if (!root || !text.trim()) return
+  try {
+    await root.submit({ type: 'input', content: text, whenBusy }, context)
+  } catch (err) {
+    trouble('could not say that to the agent', err as Error)
+  }
+}
+
+async function configure(model: ModelRef, thinking: string | null): Promise<void> {
+  try {
+    await root?.configure(
+      { model, ...(thinking ? { thinkingLevel: thinking as never } : {}) },
+      context,
+    )
+    modelName = refName(model)
+    if (thinking) thinkingName = thinking
+    sayStarted()
+    show({ kind: 'note', text: `now on ${modelName}` })
+  } catch (err) {
+    trouble(`could not move to ${refName(model)}`, err as Error)
+  }
+}
+
+function trouble(what: string, err: Error): void {
+  say({ type: 'problem', text: `${what}: ${err.message}` })
+}
+
+/** The last plan reading this lane heard, left where the adapter looks for it. */
+function keepLimits(limits: unknown): void {
+  try {
+    mkdirSync(dirname(launch.limits), { recursive: true, mode: 0o700 })
+    writeFileSync(launch.limits, `${JSON.stringify(limits)}\n`, { mode: 0o600 })
+  } catch {
+    // A reading not kept is a reading the next answer brings again.
+  }
+}
+
+function heard(call: WatchCall<unknown>): void {
+  if (call.kind !== 'value') return
+  const step = watcher.step(call.value as never)
+  for (const line of step.recorded) record(line)
+  for (const text of step.sent) show({ kind: 'you', text })
+  for (const said of step.said) say(said)
+  if (step.limits) keepLimits(step.limits)
+}
+
+function reported(report: Report): void {
+  // What Pi Durable could not do is said, never swallowed: an extension that threw, a task a
+  // crash loop ended, storage that failed.
+  const error = report.error instanceof Error ? report.error.message : String(report.error ?? '')
+  say({ type: 'problem', text: `${report.kind}${error ? `: ${error}` : ''}` })
+}
+
+let models: ModelRuntime | null = null
+let ended = false
+
+async function end(code: number): Promise<void> {
+  if (ended) return
+  ended = true
+  link?.close()
+  if (drawing) clearInterval(drawing)
+  if (process.stdin.isTTY) process.stdin.setRawMode(false)
+  if (tty) out.write('\r\n')
+  // Closed rather than killed: a step half-done is stored as half-done, and the next lane on
+  // this store carries on from it.
+  await harness?.close(context).catch(() => {})
+  await closeClaudeProcesses().catch(() => {})
+  process.exit(code)
+}
+
+for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT'] as const) process.on(signal, () => void end(0))
+
+// The line you type on.
+if (process.stdin.isTTY) {
+  emitKeypressEvents(process.stdin)
+  process.stdin.setRawMode(true)
+  let pasting = false
+  process.stdin.on(
+    'keypress',
+    (
+      chunk: string | undefined,
+      key: { name?: string; ctrl?: boolean; meta?: boolean } | undefined,
+    ) => {
+      const name = key?.name
+      if (name === 'paste-start') pasting = true
+      else if (name === 'paste-end') pasting = false
+      else if ((name === 'return' || name === 'enter') && !pasting) {
+        const text = screen.draft
+        screen = { ...screen, draft: '' }
+        // Typed here mid-turn, it joins the turn: what a person types is what they mean now.
+        if (text.trim()) void send(text, 'steer')
+      } else if ((name === 'return' || name === 'enter') && pasting) {
+        screen = { ...screen, draft: `${screen.draft}\n` }
+      } else if (name === 'escape') {
+        void root?.abort(context).catch((err: Error) => trouble('could not stop the turn', err))
+      } else if (key?.ctrl && name === 'c') screen = { ...screen, draft: '' }
+      else if (name === 'backspace')
+        screen = { ...screen, draft: [...screen.draft].slice(0, -1).join('') }
+      else if (chunk && !key?.ctrl && !key?.meta && chunk >= ' ') {
+        screen = { ...screen, draft: screen.draft + chunk }
+      }
+      redraw()
+    },
+  )
+  out.on('resize', () => redraw())
+}
+
+async function open(): Promise<void> {
+  const cwd = process.cwd()
+  models = await ModelRuntime.create({
+    ...(launch.auth ? { authPath: launch.auth } : {}),
+    // The catalogs pi ships are enough to run on: refreshing every provider's over the network
+    // held the first word back by a minute and a half on a busy machine.
+    allowModelNetwork: false,
+  })
+  // Claude through the Claude Code a person is signed in to, as whichever account this lane's
+  // `CLAUDE_CONFIG_DIR` names: the account is the lane's, never the window's.
+  models.registerNativeProvider(createClaudeCodeProvider() as never)
+  const registry = createRegistry()
+  registry.install(createCodingTools())
+  registry.install(promptExtension(promptParts(cwd, launch.skills)))
+  registry.install(tadeExtension(tadeSpecs(listed(process.env[WORKER_ENV.tools])), door))
+  registry.install(
+    gateExtension({
+      gated: GATED,
+      reachable: () => link?.connected === true,
+      ask: (asked) => {
+        parked.set(asked.requestId, asked.taskId)
+        say({
+          type: 'permission_request',
+          requestId: asked.requestId,
+          tool: asked.tool,
+          input: asked.input,
+          summary: asked.summary,
+        })
+      },
+    }),
+  )
+  mkdirSync(dirname(launch.store), { recursive: true, mode: 0o700 })
+  const storage = await openNodeSqliteStorage(launch.store)
+  harness = await Harness.open(
+    storage,
+    {
+      models,
+      registry,
+      env: ({ cwd: at }) => new NodeExecutionEnv({ cwd: at ?? cwd }),
+      onReport: reported,
+    },
+    context,
+  )
+  const first = wanted(
+    launch.model ? { provider: launch.model.provider, id: launch.model.modelId } : undefined,
+    launch.thinking ?? undefined,
+  )
+  root = await harness.root(context, {
+    agent: {
+      ...(first.model ? { model: first.model } : {}),
+      ...(first.thinking ? { thinkingLevel: first.thinking as never } : {}),
+    },
+  })
+  // What Tade says may have changed since the conversation began — a note, a new tool — and the
+  // folder is wherever the task works now: both said again at every start. The model is not:
+  // a conversation keeps the one it is on (`resumeKeeps`).
+  await root.configure({ instructions: launch.instructions || null, cwd }, context)
+  const agent = await root.agent(context)
+  let model = agent.model ?? null
+  // Only a sign-in that is known to be missing moves an agent: a check that could not answer
+  // (Claude Code slow to say, a refresh that timed out) keeps the model, as Ultimate does.
+  const missing = model
+    ? await models
+        .checkAuth(model.provider, { signal: AbortSignal.timeout(LOGIN_CHECK_MS) })
+        .then((found) => found === undefined)
+        .catch(() => false)
+    : false
+  if (model && missing) {
+    const available = (await models.getAvailable()).map((one) => ({
+      provider: one.provider,
+      modelId: one.id,
+    }))
+    const fell: Fallback | null = fallbackFor(model, { models: available })
+    if (fell) {
+      show({ kind: 'problem', text: fallbackWords(fell) })
+      link?.send({ type: 'problem', run: RUN, at: Date.now(), text: fallbackWords(fell) })
+      if (fell.to) {
+        await root.configure({ model: fell.to }, context)
+        model = fell.to
+      }
+    }
+  }
+  modelName = model ? refName(model) : null
+  thinkingName = agent.thinkingLevel ?? null
+  if (!recorded.sessionId) {
+    record({ ...SESSION_LINE, at: Date.now(), resumed: false })
+  }
+  show({ kind: 'note', text: `Pi Durable, on ${modelName ?? 'no model yet'}` })
+  const watch = await root.watch(context)
+  heard({ kind: 'value', value: watch.value } as never)
+  watch.start(async (call) => heard(call as never))
+  // Whatever a lane before this one left unfinished goes on: a tool that was running, a model
+  // request it died in, a call parked on Tade's gate.
+  harness.resume()
+  const busy = opening.trim() !== ''
+  if (busy) {
+    // Said once, whatever starts this line again: the same request id finds the same input.
+    await root.submit({ type: 'input', content: opening, requestId: 'tade-opening' }, context)
+  }
+  sayStarted()
+  // Never `idle` with its first instruction about to start a turn: that reads as waiting on you.
+  const working = busy || watcher.working
+  link?.send({ type: working ? 'turn_started' : 'idle', run: RUN, at: Date.now() })
+}
+
+open().catch((err: Error) => {
+  const why = `the durable harness could not start: ${err.message}`
+  show({ kind: 'problem', text: why })
+  link?.send({ type: 'failed', run: RUN, at: Date.now(), error: why })
+  // Kept on screen for whoever looks, and the lane ends so Tade sees it end.
+  setTimeout(() => void end(1), 2_000)
+})

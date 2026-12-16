@@ -14,6 +14,7 @@ import {
   planStandings,
   secretCommand,
   signInUse,
+  signsInAs,
   type TadeEvent,
   windowLabel,
 } from '@tade/core'
@@ -108,6 +109,8 @@ export function planWindows(limits: {
 export function signIns(config: Config): { harness: string; name: string | null }[] {
   const out: { harness: string; name: string | null }[] = []
   for (const harness of Object.keys(HARNESS_ADAPTERS)) {
+    // One that runs on another harness's sign-ins has none of its own to list (`signsInAs`).
+    if (signsInAs(harness) !== harness) continue
     out.push({ harness, name: null })
     for (const [name, account] of Object.entries(config.accounts)) {
       if (account.harness === harness) out.push({ harness, name })

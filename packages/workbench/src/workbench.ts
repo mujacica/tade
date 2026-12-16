@@ -27,6 +27,7 @@ import {
   type InLane,
   type InLanePicks,
   type IntakeCandidate,
+  isAccountOf,
   type LaneId,
   type LookTrouble,
   loadConfig,
@@ -2544,8 +2545,8 @@ export class Workbench {
   /** A harness's sign-ins other than this one: none for one that has only the one. */
   private otherSignIns(harness: string, than: string | undefined): (string | undefined)[] {
     if (!this.adapterFor(harness).capabilities.accounts) return []
-    const added = Object.keys(this.config.accounts).filter(
-      (name) => this.config.accounts[name]?.harness === harness,
+    const added = Object.keys(this.config.accounts).filter((name) =>
+      isAccountOf(this.config, name, harness),
     )
     return [undefined, ...added].filter((one) => one !== than)
   }
@@ -2720,11 +2721,10 @@ export class Workbench {
   ): Promise<string | undefined> {
     const own = await this.taskAccount(task)
     if (own === OWN_SIGN_IN) return undefined
-    if (own) return this.config.accounts[own]?.harness === harness ? own : undefined
+    if (own) return isAccountOf(this.config, own, harness) ? own : undefined
     const ran = this.registry.get(`${task}/agent` as LaneId)
     const usable =
-      ran?.harness === harness &&
-      (!ran.account || this.config.accounts[ran.account]?.harness === harness)
+      ran?.harness === harness && (!ran.account || isAccountOf(this.config, ran.account, harness))
     const last = usable ? ran.account : this.accountUsing(harness, task.split('/')[0] ?? null)
     if ((usable && ran.alive) || this.otherSignIns(harness, last).length === 0) return last
     const kept = await this.keptOn(task, cwd ?? ran?.spec.cwd ?? '', harness, last)
@@ -3039,7 +3039,7 @@ export class Workbench {
   }> {
     const harness = await this.harnessOf(req.task)
     req = { ...req, account: signInChosen(this.config, harness, req.account) }
-    if (req.account && this.config.accounts[req.account]?.harness !== harness) {
+    if (req.account && !isAccountOf(this.config, req.account, harness)) {
       throw new Error(`${req.account} is not a ${harness} account`)
     }
     const current = await this.accountOf(req.task, harness, req.worktree)

@@ -1,0 +1,670 @@
+import { createHash } from 'node:crypto'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { basename, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  lastingNode,
+  type RequiredProgram,
+  type TaskId,
+  THINKING_LEVELS,
+  type ThinkingLevel,
+  type ToolEffect,
+  type Unsubscribe,
+} from '@tade/core'
+import { ACP_WORK } from '@tade/harnesses-acp/work'
+import { ClaudeAdapter } from '@tade/harnesses-claude'
+import {
+  type AccountStatus,
+  forgetRunFiles,
+  type HarnessAccount,
+  type HarnessModel,
+  type HarnessProbe,
+  type HarnessSession,
+  type HarnessSpend,
+  type HistoryAsk,
+  type HistoryPage,
+  type LaunchSpec,
+  type ModelFound,
+  NO_WORK,
+  openingWords,
+  type PermissionDecision,
+  PermissionNotPendingError,
+  type PlanLimits,
+  promptWithImages,
+  type RunId,
+  SignalChannel,
+  type SignIn,
+  type SignInHere,
+  steeredWords,
+  type ToolAnswer,
+  WORKER_ENV,
+  type WorkAsk,
+  type WorkerAdapter,
+  type WorkerCapabilities,
+  type WorkerCommand,
+  type WorkerHandle,
+  type WorkerImage,
+  type WorkerModel,
+  WorkerNotFoundError,
+  type WorkerSignal,
+  type WorkerSignalListener,
+  type WorkerSpec,
+  type WorkPage,
+  type WorkThread,
+  workIn,
+} from '@tade/harnesses-core'
+import type { DurableLaunch } from './launch.ts'
+import { CLAUDE_CODE, FAMILIES, type Offered, OPENAI_CODEX, resolveSaid, wanted } from './models.ts'
+import {
+  answerOf,
+  conversationKey,
+  DURABLE,
+  forgetConversation,
+  historyOf,
+  recordedIn,
+  recordPath,
+  spendOf,
+  storePath,
+} from './record.ts'
+
+// Drives an agent on Pi Durable (`@earendil-works/pi-durable`): Earendil's durable harness, where
+// every message, model turn and tool call is committed to storage before anything is shown, so
+// an agent cut off mid-step carries on from the last one.
+//
+// What runs in the lane is Tade's own program (`lane.ts`), holding the Harness on the task's own
+// store, the way the ACP harness stands in for an agent that has no terminal. Claude is reached
+// through the Claude Code a person is signed in to (pi-claude-code, vendored): the plan pays, and
+// the account is the lane's `CLAUDE_CONFIG_DIR`, so a durable agent runs as whichever Claude Code
+// account Tade picks for it — the same names, the same settings, the same moves. Everything else
+// pi-ai reaches is signed in pi's own way (`auth.json`): Codex by a ChatGPT login, any key.
+
+export const LANE_PATH = fileURLToPath(new URL('./lane.ts', import.meta.url))
+
+export interface DurableAdapterOptions {
+  /** Directory for per-run files, and where each task's store and record are kept. */
+  runDir: string
+  /** Where supervision sockets go; a short path, because a long one fails to bind. */
+  socketDir?: string
+  approvals?: 'bypass' | 'policy'
+  /** The Claude Code account its agents run as: the harness's own sign-in when absent. */
+  account?: HarnessAccount
+  /** pi's sign-ins for every other provider: pi's own `auth.json` when absent. */
+  auth?: string
+  /** For tests: whose home Claude Code's own sign-in is found in. */
+  home?: string
+  env?: NodeJS.ProcessEnv
+  onWarning?: (message: string) => void
+}
+
+interface Run {
+  handle: WorkerHandle
+  spec: WorkerSpec
+  channel: SignalChannel
+  model: string | null
+  thinking: string | null
+  /** Permission requests it is held on, so a decision for one it is not is refused. */
+  held: Set<string>
+}
+
+/** How the policy reads pi's own tools: the same four every pi agent has. */
+const EFFECTS: Readonly<Record<string, ToolEffect>> = {
+  read: 'read',
+  write: 'write',
+  edit: 'write',
+  bash: 'exec',
+}
+
+export class DurableAdapter implements WorkerAdapter {
+  readonly id = DURABLE
+  /** It routes: Claude through Claude Code, OpenAI through a ChatGPT login, anything by key. */
+  readonly provider = null
+  readonly capabilities: WorkerCapabilities = {
+    permissionGate: true,
+    steer: 'live',
+    queue: 'live',
+    answerInLane: 'none',
+    abort: 'live',
+    model: 'live',
+    thinking: 'live',
+    thinkingLevels: THINKING_LEVELS,
+    rename: 'none',
+    images: 'path',
+    visibleUi: true,
+    resume: true,
+    resumeKeeps: true,
+    continues: true,
+    background: false,
+    done: true,
+    nativeExtensions: false,
+    skills: true,
+    tools: true,
+    mcp: false,
+    headless: false,
+    withoutOwnTools: false,
+    commands: null,
+    spend: { usd: 'estimate', tokens: true, limits: 'while-working' },
+    accounts: true,
+    compact: 'none',
+    pins: false,
+    scratch: false,
+    work: {
+      messages: true,
+      calls: true,
+      thinking: true,
+      helpers: false,
+      todo: false,
+      progress: false,
+      questions: false,
+      parts: false,
+      everyMs: 500,
+    },
+    why: {
+      answerInLane:
+        'puts nothing up in its lane for a person to pick from: it asks in words, and its approvals are Tade’s own gate',
+      rename: 'names a conversation by its task, and keeps that name',
+      images: 'is shown a picture as a file it is told about, which its read tool opens',
+      background:
+        'runs every command to its end inside the turn, so nothing it starts is left running after it',
+      nativeExtensions:
+        'runs Pi Durable extensions of its own, not pi’s: an extension’s tools and skills still reach it, its pi code does not',
+      mcp: 'has no MCP client wired in yet: Tade’s own tools reach it directly, an extension’s MCP servers do not',
+      headless:
+        'runs in a lane, where Tade draws its conversation: the thing you talk to needs a harness Tade runs as its own child',
+      withoutOwnTools: 'always has its coding tools: read, write, edit and bash',
+      spend:
+        'prices a turn by its model’s list price, and a plan’s turn — Claude Code, ChatGPT — at nothing, since a plan has no price per turn',
+      limits:
+        'hears a Claude Code plan’s windows with every answer, so there is nothing to say until one of its agents has replied',
+      compact:
+        'compacts by itself as its context fills, before a request would not fit: there is nothing for Tade to ask',
+      pins: 'is told its instructions again at every start, and they reach the model from its next request',
+      scratch:
+        'gives a conversation no temporary folder of its own: its commands use the system’s, which is nobody’s to delete',
+      'work.helpers': 'starts no helpers of its own',
+      'work.todo': 'keeps no list of what there is to do',
+      'work.progress': 'writes down what a call came to, not what it printed on the way',
+      'work.questions':
+        'has no way to ask a person something with answers to choose from: it asks in words',
+      'work.parts':
+        'writes a message down once it is whole, so its words arrive together rather than as they are typed',
+    },
+  }
+
+  readonly programs: readonly RequiredProgram[] = [
+    {
+      command: 'claude',
+      title: 'Claude Code',
+      why: 'reaching Claude on a Claude Code plan, for durable agents on a Claude model',
+      versionArgs: ['--version'],
+      install: { npm: '@anthropic-ai/claude-code' },
+      optional: true,
+    },
+  ]
+
+  /** The Claude Code sign-in this adapter's agents run as: asked who it is, signed in, signed out. */
+  private readonly claude: ClaudeAdapter
+  private readonly runs = new Map<string, Run>()
+  private readonly listeners = new Map<string, Set<WorkerSignalListener>>()
+  private readonly opts: DurableAdapterOptions & {
+    socketDir: string
+    approvals: 'bypass' | 'policy'
+    onWarning: (message: string) => void
+  }
+  private planLimits: PlanLimits | null = null
+
+  constructor(opts: DurableAdapterOptions) {
+    this.opts = {
+      ...opts,
+      socketDir: opts.socketDir ?? opts.runDir,
+      approvals: opts.approvals ?? 'bypass',
+      onWarning: opts.onWarning ?? (() => {}),
+    }
+    this.claude = new ClaudeAdapter({
+      runDir: opts.runDir,
+      ...(opts.socketDir ? { socketDir: opts.socketDir } : {}),
+      ...(opts.account ? { account: opts.account } : {}),
+      ...(opts.home ? { home: opts.home } : {}),
+      ...(opts.env ? { env: opts.env } : {}),
+    })
+  }
+
+  /** Where it keeps its agents' conversations: every task's store and record. */
+  records(): readonly string[] {
+    return [join(this.opts.runDir, DURABLE)]
+  }
+
+  /**
+   * It ships with Tade, so it can always run; Claude Code is what a Claude model needs, and is
+   * asked about but never required — an agent on Codex or a key runs without it.
+   */
+  async probe(): Promise<HarnessProbe> {
+    const claude = await this.claude.probe().catch(() => null)
+    return {
+      ok: true,
+      version: claude?.version
+        ? `Pi Durable 1.10.0, Claude Code ${claude.version}`
+        : 'Pi Durable 1.10.0',
+      problems: [],
+    }
+  }
+
+  effectOf(tool: string): ToolEffect {
+    return EFFECTS[tool] ?? 'other'
+  }
+
+  conversationKey(task: string): string {
+    return conversationKey(task)
+  }
+
+  async hasConversation(task: string, _cwd: string): Promise<boolean> {
+    return (await recordedIn(this.recordOf(task))).sessionId !== null
+  }
+
+  async spent(task: string, _cwd: string): Promise<HarnessSpend> {
+    return spendOf(await recordedIn(this.recordOf(task)))
+  }
+
+  history(task: string, _cwd: string, ask: HistoryAsk): Promise<HistoryPage> {
+    return historyOf(this.recordOf(task), ask)
+  }
+
+  callAnswer(task: string, _cwd: string, call: string): Promise<ToolAnswer | null> {
+    return answerOf(this.recordOf(task), call)
+  }
+
+  async work(task: string, _cwd: string, ask: WorkAsk): Promise<WorkPage> {
+    if ((ask.thread ?? null) !== null) return NO_WORK
+    return workIn(this.recordOf(task), ask, ACP_WORK)
+  }
+
+  /** None: `why['work.helpers']`. */
+  async workThreads(): Promise<WorkThread[]> {
+    return []
+  }
+
+  /**
+   * The families first, then the models each plan reaches, from pi-ai's own catalog: Claude's as
+   * Claude Code offers them, OpenAI's as a ChatGPT login does. Not asked whether each is signed in —
+   * that is a `claude` and a token refresh, and a picker asks this every time it opens; a model
+   * with no sign-in falls back when its agent starts (`fallbackFor`), and says so.
+   */
+  async models(): Promise<HarnessModel[]> {
+    const families: HarnessModel[] = Object.entries(FAMILIES).map(([name, family]) => ({
+      id: `family/${name}`,
+      provider: 'family',
+      name: `${name}: ${family.about}`,
+    }))
+    const { getBuiltinModels } = await import('@earendil-works/pi-ai/providers/all')
+    const claude = getBuiltinModels('anthropic' as never)
+      .filter((model) => model.id.startsWith('claude-'))
+      .map((model) => ({
+        id: `${CLAUDE_CODE}/${model.id}`,
+        provider: CLAUDE_CODE,
+        name: `${model.name} on a Claude Code plan`,
+        contextWindow: model.contextWindow,
+      }))
+    const codex = getBuiltinModels(OPENAI_CODEX as never).map((model) => ({
+      id: `${OPENAI_CODEX}/${model.id}`,
+      provider: OPENAI_CODEX,
+      name: `${model.name} on a ChatGPT plan`,
+      contextWindow: model.contextWindow,
+    }))
+    return [...families, ...claude, ...codex]
+  }
+
+  async resolveModel(said: string): Promise<ModelFound> {
+    const offered: Offered[] = (await this.models()).map((one) => ({
+      provider: one.provider,
+      id: one.id.slice(one.provider.length + 1),
+      name: one.name,
+    }))
+    return resolveSaid(said, offered)
+  }
+
+  /** Who the Claude Code account it runs as is signed in as: Claude Code's own answer. */
+  account(): Promise<AccountStatus> {
+    return this.claude.account()
+  }
+
+  /** Claude Code's own sign-in, for the account its agents run as. */
+  signIn(here?: SignInHere): SignIn | null {
+    return this.claude.signIn(here)
+  }
+
+  signOut(): Promise<void> {
+    return this.claude.signOut()
+  }
+
+  limits(): PlanLimits | null {
+    return this.planLimits
+  }
+
+  /** Nothing: a Claude Code plan is said only with an answer (`why.limits`). */
+  async askLimits(): Promise<PlanLimits | null> {
+    return null
+  }
+
+  prepareAccount(share: boolean): Promise<void> {
+    return this.claude.prepareAccount(share)
+  }
+
+  /**
+   * Nothing to carry: a durable conversation is the task's, in Tade's own folder, whichever
+   * account it runs as — moving it is starting its lane again with another `CLAUDE_CONFIG_DIR`.
+   */
+  async carryConversation(task: string, cwd: string, _to: WorkerAdapter): Promise<boolean> {
+    return this.hasConversation(task, cwd)
+  }
+
+  /** The store and the record, which are Tade's own and go with the task. */
+  forgetRecord(task: string): Promise<boolean> {
+    return forgetConversation(this.opts.runDir, task)
+  }
+
+  /** None: `why.scratch`. */
+  async scratch(): Promise<null> {
+    return null
+  }
+
+  /** Each run's launch file and the pictures it was pointed at: never the conversation. */
+  forgetRuns(runs: readonly RunId[]): Promise<RunId[]> {
+    return forgetRunFiles(join(this.opts.runDir, DURABLE), runs, (run) => [
+      basename(this.launchFile(run)),
+      basename(this.filesDir(run)),
+    ])
+  }
+
+  /** None: a durable conversation is a task's, never a folder's to pick up. */
+  async sessions(_cwd: string, _tasks: readonly TaskId[]): Promise<HarnessSession[]> {
+    return []
+  }
+
+  async carrySession(_session: string, _task: TaskId, _cwd: string): Promise<boolean> {
+    return false
+  }
+
+  /**
+   * Tade's lane program, handed what it needs in a file beside the run: the same line every time,
+   * so it is safe to write down and launch again — and launched again, it comes back to the store.
+   */
+  launchSpec(spec: WorkerSpec): LaunchSpec {
+    const chosen = wanted(spec.model, spec.thinking)
+    const said: DurableLaunch = {
+      store: storePath(this.opts.runDir, spec.task),
+      record: this.recordOf(spec.task),
+      limits: this.limitsFile(),
+      model: chosen.model,
+      family: chosen.family,
+      thinking: chosen.thinking,
+      instructions: spec.extras?.instructions?.trim() ?? '',
+      skills: [...(spec.extras?.skills ?? [])],
+      auth: this.opts.auth ?? null,
+    }
+    mkdirSync(join(this.opts.runDir, DURABLE), { recursive: true, mode: 0o700 })
+    writeFileSync(this.launchFile(spec.run), `${JSON.stringify(said, null, 2)}\n`, { mode: 0o600 })
+    return {
+      command: lastingNode(),
+      args: [LANE_PATH, this.launchFile(spec.run)],
+      env: this.runEnv(spec),
+      ...(spec.prompt
+        ? {
+            opening: [
+              promptWithImages(
+                openingWords(spec.prompt, this.capabilities),
+                spec.images,
+                this.filesDir(spec.run),
+              ),
+            ],
+          }
+        : {}),
+    }
+  }
+
+  async supervise(spec: WorkerSpec): Promise<WorkerHandle> {
+    if (this.runs.has(spec.run)) throw new Error(`run already started: ${spec.run}`)
+    const channel = await SignalChannel.listen({
+      path: runSocket(this.opts.socketDir, spec.run),
+      run: spec.run,
+      onSignal: (signal) => this.dispatch(spec.run, signal),
+      onWarning: this.opts.onWarning,
+    })
+    const handle: WorkerHandle = {
+      run: spec.run,
+      task: spec.task,
+      sessionId: null,
+      startedAt: Date.now(),
+      lane: spec.lane ?? null,
+      harness: DURABLE,
+    }
+    const chosen = wanted(spec.model, spec.thinking)
+    this.runs.set(spec.run, {
+      handle,
+      spec,
+      channel,
+      model: chosen.model ? `${chosen.model.provider}/${chosen.model.modelId}` : null,
+      thinking: chosen.thinking,
+      held: new Set(),
+    })
+    return { ...handle }
+  }
+
+  async start(_spec: WorkerSpec): Promise<WorkerHandle> {
+    throw new Error(`the durable harness ${this.capabilities.why.headless}`)
+  }
+
+  async prompt(
+    run: RunId,
+    message: string,
+    images: readonly WorkerImage[] = [],
+    opts: { whenBusy?: 'steer' | 'queue' } = {},
+  ): Promise<void> {
+    const words = promptWithImages(
+      steeredWords(message, this.capabilities),
+      images,
+      this.filesDir(run),
+    )
+    const type = opts.whenBusy === 'queue' ? 'queue' : 'steer'
+    this.send(this.require(run), { type, message: words })
+  }
+
+  async steer(run: RunId, message: string): Promise<void> {
+    this.send(this.require(run), {
+      type: 'steer',
+      message: steeredWords(message, this.capabilities),
+    })
+  }
+
+  async queue(run: RunId, message: string): Promise<void> {
+    this.send(this.require(run), {
+      type: 'queue',
+      message: steeredWords(message, this.capabilities),
+    })
+  }
+
+  async decide(run: RunId, requestId: string, decision: PermissionDecision): Promise<void> {
+    const entry = this.require(run)
+    if (!entry.held.delete(requestId)) throw new PermissionNotPendingError(requestId)
+    this.send(entry, {
+      type: 'decision',
+      requestId,
+      allow: decision.allow,
+      reason: decision.reason ?? '',
+    })
+  }
+
+  async answer(run: RunId, callId: string, result: { ok: boolean; text: string }): Promise<void> {
+    const entry = this.require(run)
+    if (!entry.channel.connected) return
+    entry.channel.send({ type: 'extension_result', callId, ok: result.ok, text: result.text })
+  }
+
+  async setModel(run: RunId, model: WorkerModel): Promise<void> {
+    this.send(this.require(run), { type: 'model', provider: model.provider ?? '', id: model.id })
+  }
+
+  async setThinking(run: RunId, level: ThinkingLevel): Promise<void> {
+    this.send(this.require(run), { type: 'thinking', level })
+  }
+
+  async modelOf(run: RunId): Promise<WorkerModel | null> {
+    const said = this.require(run).model
+    if (!said) return null
+    const slash = said.indexOf('/')
+    return slash < 0 ? { id: said } : { provider: said.slice(0, slash), id: said.slice(slash + 1) }
+  }
+
+  async name(run: RunId, _title: string): Promise<void> {
+    this.require(run)
+    throw new Error(`the durable harness ${this.capabilities.why.rename}`)
+  }
+
+  async abort(run: RunId): Promise<void> {
+    this.send(this.require(run), { type: 'abort' })
+  }
+
+  async compact(run: RunId): Promise<void> {
+    this.require(run)
+    throw new Error(`the durable harness ${this.capabilities.why.compact}`)
+  }
+
+  async stop(run: RunId): Promise<void> {
+    const entry = this.runs.get(run)
+    if (!entry) return
+    if (entry.channel.connected) entry.channel.send({ type: 'shutdown' })
+    this.runs.delete(run)
+    await entry.channel.close()
+  }
+
+  onSignal(run: RunId, listener: WorkerSignalListener): Unsubscribe {
+    let set = this.listeners.get(run)
+    if (!set) {
+      set = new Set()
+      this.listeners.set(run, set)
+    }
+    set.add(listener)
+    return () => {
+      this.listeners.get(run)?.delete(listener)
+    }
+  }
+
+  async list(): Promise<WorkerHandle[]> {
+    return [...this.runs.values()].map((entry) => ({ ...entry.handle }))
+  }
+
+  /** Let go without ending anything: the lane is its own process, and carries on. */
+  async detach(): Promise<void> {
+    const runs = [...this.runs.values()]
+    this.runs.clear()
+    await Promise.all(runs.map((entry) => entry.channel.close()))
+  }
+
+  async shutdown(): Promise<void> {
+    for (const entry of this.runs.values()) {
+      if (entry.channel.connected) entry.channel.send({ type: 'shutdown' })
+    }
+    await this.detach()
+  }
+
+  private dispatch(run: RunId, signal: WorkerSignal): void {
+    const entry = this.runs.get(run)
+    if (entry) {
+      switch (signal.type) {
+        case 'started':
+          entry.handle.sessionId = signal.sessionId
+          entry.model = signal.model ?? entry.model
+          entry.thinking = signal.thinking ?? entry.thinking
+          break
+        case 'permission_request':
+          entry.held.add(signal.requestId)
+          break
+        case 'permission_resolved':
+          entry.held.delete(signal.requestId)
+          break
+        case 'usage':
+          // A plan's reading arrives with the answer whose usage this is: held before the turn
+          // ends, which is when the supervisor writes it down (`plan_said`).
+          if (signal.plan) void this.readLimits()
+          break
+        default:
+          break
+      }
+    }
+    for (const listener of this.listeners.get(run) ?? []) {
+      try {
+        listener(signal)
+      } catch {
+        // A broken listener must never take the channel down with it.
+      }
+    }
+  }
+
+  /** The newest plan reading a lane of this account left, held for `limits()`. */
+  private async readLimits(): Promise<void> {
+    try {
+      const said = JSON.parse(await readFile(this.limitsFile(), 'utf8')) as PlanLimits
+      if (typeof said?.at === 'number' && Array.isArray(said.windows)) {
+        if (!this.planLimits || said.at >= this.planLimits.at) this.planLimits = said
+      }
+    } catch {
+      // Nothing heard yet, or a reading half-written: the next answer brings another.
+    }
+  }
+
+  private send(entry: Run, command: WorkerCommand): void {
+    if (!entry.channel.connected) {
+      throw new Error(
+        `${entry.spec.run} is not connected to Tade yet: its lane has not started, or has ended`,
+      )
+    }
+    entry.channel.send(command)
+  }
+
+  private require(run: RunId): Run {
+    const entry = this.runs.get(run)
+    if (!entry) throw new WorkerNotFoundError(run)
+    return entry
+  }
+
+  private recordOf(task: string): string {
+    return recordPath(this.opts.runDir, task)
+  }
+
+  private launchFile(run: string): string {
+    return join(this.opts.runDir, DURABLE, `${hashOf(run)}.launch.json`)
+  }
+
+  private filesDir(run: string): string {
+    return join(this.opts.runDir, DURABLE, hashOf(run))
+  }
+
+  /** Where this account's lanes leave their plan reading: one plan per account. */
+  private limitsFile(): string {
+    const account = this.opts.account?.name ?? 'own'
+    return join(this.opts.runDir, DURABLE, 'plans', `${hashOf(account)}.json`)
+  }
+
+  private runEnv(spec: WorkerSpec): Record<string, string> {
+    const account = this.opts.account
+    return {
+      ...(spec.env ?? {}),
+      // The account is the lane's: pi-claude-code hands it to every `claude` it starts.
+      ...(account?.kind === 'subscription' ? { CLAUDE_CONFIG_DIR: account.dir } : {}),
+      [WORKER_ENV.socket]: runSocket(this.opts.socketDir, spec.run),
+      [WORKER_ENV.run]: spec.run,
+      [WORKER_ENV.task]: spec.task,
+      [WORKER_ENV.approvals]: this.opts.approvals,
+      ...(spec.extras?.tools ? { [WORKER_ENV.tools]: spec.extras.tools } : {}),
+      ...(spec.title ? { [WORKER_ENV.title]: spec.title } : {}),
+    }
+  }
+}
+
+function hashOf(text: string): string {
+  return createHash('sha1').update(text).digest('hex').slice(0, 12)
+}
+
+/** Where a run's supervision socket is: derived from the run, so both ends agree untold. */
+export function runSocket(dir: string, run: string): string {
+  return join(dir, `durable-${hashOf(run)}.sock`)
+}

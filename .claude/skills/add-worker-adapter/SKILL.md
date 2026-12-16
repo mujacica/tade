@@ -521,6 +521,29 @@ that is a server with a TUI in front. Each line was seen in OpenCode 2.4.1 in a 
   headless there is no agent's tool server (`configFor({ tools: null })`) and the one handed over
   goes through.
 
+## What Pi Durable taught (`packages/harnesses/durable`)
+
+The sixth shape: Tade's own agent. Pi Durable is a library, not a program, so the lane runs Tade's
+program (`lane.ts`, the ACP lane's shape and drawing) holding a Harness on the task's own SQLite
+store — one writer per store, because Pi Durable has no locking between processes.
+
+- **Signals are a fold over the committed view** (`signals.ts`, `Watcher`): a new assistant entry is
+  `message` and `usage`, a call in it `tool_call`, a tool-result entry `tool_result`, `pi.live.run`
+  appearing and leaving `turn_started` and `turn_done` then `idle`, the partial answer growing
+  `message_delta`. An entry is said once, by id, and the first view is taken as said, so a lane
+  opened again never says its history over.
+- **The gate parks the call on a durable signal** (`gate.ts`): `beforeTool` sleeps on
+  `Decision.key(requestId)` and the lane answers with `harness.signal()`. A lane closed while a call
+  waits finds it still parked; the hook runs again on reopening and asks again under the same id.
+- **Claude Code is a model pipe** (vendored pi-claude-code, `vendor/pi-claude-code/README.md`): the
+  account is the lane's `CLAUDE_CONFIG_DIR`, so durable runs on Claude Code's accounts
+  (`signsInAs`, `core/src/project.ts`) and has no sign-ins of its own to list. Its plan reading comes
+  with every answer (`limits.ts`) and is handed to the adapter as a file, read on `usage`.
+- **A sign-in moves an agent only when it is known to be missing**: the availability list is not
+  settled at start, and reading it as the answer moved a signed-in agent (`LOGIN_CHECK_MS`).
+- **An opening is a submission with a request id** (`tade-opening`), so it is said once whatever
+  starts the line again.
+
 ## Being the thing you talk to
 
 A harness can run the orchestrator when three things are true, and it says so rather than being
