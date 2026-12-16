@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { headActs, press, standing } from '../src/assets/next/acts.js'
+import { headActs, press, standing, sureOf } from '../src/assets/next/acts.js'
 import { everyRow } from '../src/assets/next/folds.js'
 import { pressOn } from '../src/assets/next/work-acts.js'
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
@@ -56,6 +56,16 @@ describe('what may be pressed', () => {
   it('asks twice before what cannot be taken back, and only there', () => {
     const acts = headActs(rowNamed('webhook-retries'), DEVICE)
     expect(acts.filter((one) => one.sure === true).map((one) => one.verb)).toEqual(['done', 'stop'])
+  })
+
+  it('says, before removing an agent nothing has said is finished, that it is not', () => {
+    const { task } = rowNamed('webhook-retries')
+    expect(task?.finished).toBe(false)
+    expect(sureOf('remove', 'Remove agent…', task)).toBe(
+      'Nothing has said it is finished. Remove it anyway? Press again',
+    )
+    expect(sureOf('remove', 'Close', { ...task, finished: true })).toBe('Close? Press again')
+    expect(sureOf('stop', 'Stop', task)).toBe('Stop? Press again')
   })
 
   it('is nothing for a device that may not act', () => {

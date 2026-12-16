@@ -9,7 +9,7 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { money, shortClockOf } from '../figures.js'
 import { checkMark, originSaid, queueSaid, reviewMark, toolNamed } from '../glyphs.js'
 import { icon } from '../icons.js'
-import { headActs, maybes, press, standing } from './acts.js'
+import { headActs, maybes, press, standing, sureOf } from './acts.js'
 import { agentMenuOf } from './agent-menu.js'
 import { agentWork } from './agent-work.js'
 import { askFormOf, isOne, pressable } from './asking.js'
@@ -554,7 +554,7 @@ export function paneOf(ctx) {
     const one = kept(all)
     const list = one === null ? [] : [one]
     more.hidden = row === null || !(menuOf(row) || line || all.length > list.length)
-    const is = `${row?.key}|${line}|${list.map((one) => `${one.verb}${one.word}`).join(',')}`
+    const is = `${row?.key}|${line}|${row?.task?.finished}|${list.map((one) => `${one.verb}${one.word}`).join(',')}`
     // Only when they change, so one being asked twice keeps its question.
     if (is === actsAre) return
     actsAre = is
@@ -562,7 +562,7 @@ export function paneOf(ctx) {
       ...list.map((one) =>
         one.sure
           ? sureButton(one.word, () => void does(one.verb, one.typed, headSaid), {
-              sure: `${one.word}? Press again`,
+              sure: sureOf(one.verb, one.word, row.task),
             })
           : button(one.word, { does: () => void does(one.verb, one.typed, headSaid) }),
       ),

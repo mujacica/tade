@@ -39,6 +39,18 @@ export function headActs(row, session) {
 
 const SURE = new Set(['done', 'stop', 'remove'])
 
+/**
+ * What a press that asks twice says the first time. Removing an agent nothing
+ * has said is finished (`task.finished`, the journal's `task_done`) says so, as
+ * the window's `×` does: one that stopped before it was done is not done, and
+ * "Remove agent…? Press again" read as though it were.
+ */
+export function sureOf(verb, word, task) {
+  if (verb === 'remove' && task?.finished !== true)
+    return 'Nothing has said it is finished. Remove it anyway? Press again'
+  return `${word}? Press again`
+}
+
 function wordOf(verb, task) {
   switch (verb) {
     case 'start':

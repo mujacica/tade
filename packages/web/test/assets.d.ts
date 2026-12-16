@@ -1185,6 +1185,7 @@ declare module '*/assets/next/acts.js' {
     row: unknown,
     session: unknown,
   ): { verb: string; word: string; sure?: boolean; typed: Record<string, unknown> }[]
+  export function sureOf(verb: string, word: string, task: unknown): string
   export function press(
     ctx: {
       ask(method: string, path: string, body: Record<string, unknown>): Promise<unknown>

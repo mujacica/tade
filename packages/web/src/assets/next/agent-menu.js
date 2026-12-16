@@ -4,7 +4,7 @@
 
 import { confirms } from '../acts.js'
 import { el, into, textIn } from '../dom.js'
-import { press } from './acts.js'
+import { press, sureOf } from './acts.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { askInTime, readSaid } from './in-time.js'
 import { button, sureButton } from './make.js'
@@ -94,7 +94,7 @@ export function agentMenuOf(ctx, on) {
       )
     const go = () => void does(one.verb, one.typed, [made])
     const made = one.sure
-      ? sureButton(one.word, go, { kind: 'wide', sure: `${one.word}? Press again` })
+      ? sureButton(one.word, go, { kind: 'wide', sure: sureOf(one.verb, one.word, row.task) })
       : button(one.word, { kind: 'wide', does: go })
     return into(line, made)
   }
@@ -144,7 +144,7 @@ export function agentMenuOf(ctx, on) {
     const kind = item.danger ? 'wide is-danger' : 'wide'
     switch (act.kind) {
       case 'verb': {
-        const opts = { kind, sure: `${item.label}? Press again` }
+        const opts = { kind, sure: sureOf(act.verb, item.label, row.task) }
         const go = () => void does(act.verb, act.with ?? {}, [made])
         const made = confirms(act.verb)
           ? sureButton(item.label, go, opts)

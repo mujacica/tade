@@ -1214,7 +1214,7 @@ describe('its menu', () => {
     await settled()
     await pick('Remove agent')
     expect(stored.get('tade.next.unsent')).toContain('to one that is closed')
-    await pick('Remove agent? Press again')
+    await pick('Nothing has said it is finished. Remove it anyway? Press again')
     expect(page.posts().at(-1)?.path).toBe('/api/act/remove')
     expect(stored.get('tade.next.unsent')).not.toContain('to one that is closed')
     expect(stored.get('tade.next.unsent')).not.toContain('of a line of its work')
@@ -1399,11 +1399,11 @@ describe('its menu', () => {
     expect(dialog.textContent).toContain('It has one.')
   })
 
-  it('asks once more before it closes an agent for good', async () => {
+  it('asks once more before it closes an agent for good, saying it is not finished', async () => {
     const { page, pick } = await menu()
     await pick('Remove agent')
     expect(page.posts()).toEqual([])
-    await pick('Remove agent? Press again')
+    await pick('Nothing has said it is finished. Remove it anyway? Press again')
     expect(page.posts().at(-1)).toMatchObject({ path: '/api/act/remove', body: { confirm: true } })
   })
 
