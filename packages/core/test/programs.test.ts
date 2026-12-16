@@ -54,6 +54,13 @@ describe('reading a version out of whatever a program prints', () => {
     expect(compareVersions('1.10.0', '1.9.0')).toBe(1)
   })
 
+  it('orders a prerelease label by its numbers, not its characters', () => {
+    expect(compareVersions('1.0.0-beta.9', '1.0.0-beta.10')).toBe(-1)
+    expect(compareVersions('1.0.0-beta.10', '1.0.0-beta.9')).toBe(1)
+    expect(compareVersions('1.0.0-rc9', '1.0.0-rc10')).toBe(-1)
+    expect(compareVersions('1.0.0-alpha.12', '1.0.0-beta.1')).toBe(-1)
+  })
+
   it('is never behind on a version nobody could read', () => {
     expect(isBehind(null, '2.0.0')).toBe(false)
     expect(isBehind('2.0.0', null)).toBe(false)

@@ -697,6 +697,8 @@ export function parseVersion(text: string): string | null {
   return found?.[1] ?? null
 }
 
+const PRE = new Intl.Collator('en', { numeric: true })
+
 /** -1, 0 or 1: `2.39.5` against `2.40.0`, with `1.0.0-rc1` before `1.0.0`. */
 export function compareVersions(a: string, b: string): number {
   const split = (text: string) => {
@@ -718,7 +720,8 @@ export function compareVersions(a: string, b: string): number {
   // A release is ahead of every prerelease of itself: 1.0.0 beats 1.0.0-rc1.
   if (left.pre === '') return 1
   if (right.pre === '') return -1
-  return left.pre < right.pre ? -1 : 1
+  // A label's numbers are numbers: beta.9 before beta.10, rc9 before rc10.
+  return Math.sign(PRE.compare(left.pre, right.pre))
 }
 
 /** Whether `have` is older than `latest`. False whenever either is unreadable. */
