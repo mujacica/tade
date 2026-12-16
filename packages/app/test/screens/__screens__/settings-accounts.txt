@@ -3,30 +3,51 @@
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  search settings            │ Accounts                                                                       │────
  ▌ !│                             │                                                                                │    
- ▌  │  Orchestrator              ▕│ pi                                                                            █│    
-    │                            ▕│ ▸ its own sign-in       ● anthropic, openrouter · 1 agent                     █│    
-   ⠋│  Queue                     ▕│     Sign in again…                                                            █│    
-    │                            █│   pi keeps one set of sign-ins, in ~/.pi: its providers are its accounts, and █│    
-    │  Checks                    █│   you sign in to them inside pi.                                              █│    
- ▸ S│                            █│                                                                               █│    
- ▸ S│  Voice                     █│ Claude Code                                                                   █│    
- ▾ C│                            █│ ▸ its own sign-in       ● you@example.com · max · 34% of 5h · 2 agents        █│    
-  M │  Window                    █│     Sign in again…     Sign out     Name it…                                  █│    
-  A │                            █│   work                  ○ not signed in yet                                   █│    
-  M │  Away view                 █│                         new agents in infra                                   █│    
-    │                            █│     Sign in…     Use for new agents     Remove                                █│    
- ▾ F│  Intake                    █│                                                                               █│    
-   ▾│                            █│     Add an account…     Add an API-key account…                               █│    
-    │  Projects              ● 1 █│                                                                               █│    
-    │                            █│ Codex                                                                         █│    
-   ▸│  Journal                   █│ ▸ its own sign-in       ● you@example.com · pro · 1 agent                     █│    
-    │                            █│     Sign in again…     Sign out     Name it…                                  █│    
-━   │  Telemetry                 █│                                                                               █│   ━
-    │                            █│     Add an account…     Add an API-key account…                               ▕│    
-    │  Shortcuts                 █│                                                                               ▕│   ▕
-    │                            █│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│   ▕
-    │▌ Accounts              ● 3 ▕│ ● Saved as you change it.                                                      │   ▕
-    │▌                           ▕│                                                   Open config.yaml     Done    │   ▕
+ ▌  │  Agents             bypass ▕│ pi                                                                            ▕│    
+    │                            ▕│ ▸ its own sign-in       ● anthropic, openrouter · 1 agent                     ▕│    
+   ⠋│  Models                    ▕│     Sign in again…                                                            ▕│    
+    │                            ▕│   pi keeps one set of sign-ins, in ~/.pi: its providers are its accounts, and ▕│    
+    │  Orchestrator              ▕│   you sign in to them inside pi.                                              ▕│    
+ ▸ S│                            ▕│                                                                               ▕│    
+ ▸ S│  Queue                     ▕│ Claude Code                                                                   ▕│    
+ ▾ C│                            ▕│ ▸ its own sign-in       ● you@example.com · max · 34% of 5h · 2 agents        ▕│    
+  M │  Checks                    ▕│     Sign in again…     Sign out     Name it…                                  ▕│    
+  A │                            ▕│   work                  ○ not signed in yet                                   ▕│    
+  M │  Voice                     ▕│                         new agents in infra                                   ▕│    
+    │                            ▕│     Sign in…     Use for new agents     Remove                                ▕│    
+ ▾ F│  Window                    ▕│                                                                               ▕│    
+   ▾│                            ▕│     Add an account…     Add an API-key account…                               ▕│    
+    │  Away view                 ▕│                                                                               ▕│    
+    │                            ▕│ Codex                                                                         ▕│    
+   ▸│  Intake                    ▕│ ▸ its own sign-in       ● you@example.com · pro · 1 agent                     ▕│    
+    │                            ▕│     Sign in again…     Sign out     Name it…                                  ▕│    
+    │  Projects              ● 1 ▕│                                                                               ▕│    
+    │                            ▕│     Add an account…     Add an API-key account…                               ▕│    
+ ▸ N│  Journal                   ▕│                                                                               ▕│    
+ ▾ G│                            ▕│ ACP                                                                           ▕│    
+   r│  Telemetry                 ▕│ ▸ its own sign-in       ○ each agent keeps its own sign-in, and asks for it…  ▕│    
+   b│                            ▕│   ACP runs each agent as it is signed in on this machine: its accounts are    ▕│    
+   f│  Shortcuts                 ▕│   the agent’s own, in its own folders.                                        ▕│    
+   w│                            ▕│                                                                               ▕│    
+   p│▌ Accounts              ● 5 ▕│ Grok Build                                                                    ▕│    
+    │▌                           ▕│ ▸ its own sign-in       ● signed in · 1 agent                                 ▕│    
+    │  Updates                   ▕│     Sign in again…     Sign out     Name it…                                  ▕│    
+    │                            ▕│                                                                               ▕│    
+    │                            ▕│     Add an account…     Add an API-key account…                               ▕│    
+    │                            ▕│                                                                               ▕│    
+    │                            ▕│ OpenCode                                                                      ▕│    
+    │                            ▕│ ▸ its own sign-in       ● signed in · OpenCode Go · 12% of 5h · 1 agent       ▕│    
+    │                            ▕│     Sign in again…     Sign out     Name it…                                  ▕│    
+    │                            ▕│                                                                               ▕│    
+    │                            ▕│     Add an account…     Add an API-key account…                               ▕│    
+    │                            ▕│                                                                               ▕│    
+    │                            ▕│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│    
+━   │                            ▕│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│   ━
+    │                            ▕│ them. To keep one out of the file, export its variable instead, which wins    ▕│    
+    │                            ▕│ and is never written down, or leave this unset.                               ▕│   ▕
+    │                            ▕│                                                                               ▕│   ▕
+    │                            ▕│ ● Saved as you change it.                                                      │   ▕
+    │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                  type, or hold    ctrl   +   space   

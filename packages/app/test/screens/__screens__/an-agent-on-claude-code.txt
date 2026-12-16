@@ -1,6 +1,6 @@
- ▄▀   T A D E      checkout ! ✕ ⠋ ● ○ ‖   ×  ≡     +         ! 1     ctrl   +   k   search      ctrl   +   space   talk 
+ ▄▀   T A D E      checkout ! ✕ ⠋3 ● ○ ‖   ×  ≡     +        ! 1     ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  7   H  X     +    █│ Update notes panel to…    agent    actions     +     claude-opus-5 ▾     high ▾     ×   
+ ▾ AGENTS  9   H  X     +    █│ Update notes panel to…    agent    actions     +     claude-opus-5 ▾     high ▾     ×   
                              █│─────────────────────────────────────────────────────────────────────────────────────────
    ⠋ Agent spend i…  $5.73   █│╭──────────────────────────────────────────────────────────────╮                         
      working                 █││ ✻ Notes panel                                                │                         
@@ -9,18 +9,18 @@
  ▌   idle · waiting for y…   █│> the notes panel should read like the agent rows do now                                 
                              █│                                                                                         
    ! stripe-v15      $1.26   █│● The rows went to two lines each in 4f2a1c9 — a name, and what                          
-     wants you to approve…   █│  it is doing. The notes panel is still one line and a date.                             
+     wants you to approve…   ▕│  it is doing. The notes panel is still one line and a date.                             
                              ▕│  ⎿ Read src/view/notes.ts (168 lines)                                                   
-   ✕ reload                  ▕│  ⎿ Read src/view/sidebar.ts (402 lines)                                                 
-     agent exited with co…   ▕│                                                                                         
+   ✓ refunds                 ▕│  ⎿ Read src/view/sidebar.ts (402 lines)                                                 
+     finished · Refunds c…   ▕│                                                                                         
                              ▕│● Giving a note the same two lines: its headline, then who said                          
-   ✓ refunds                 ▕│  it and when.                                                                           
-     finished · Refunds c…   ▕│  ⎿ Edit src/view/notes.ts  +24 −11                                                      
+   ⠋ Receipts prin…          ▕│  it and when.                                                                           
+     working                 ▕│  ⎿ Edit src/view/notes.ts  +24 −11                                                      
                              ▕│                                                                                         
-   ○ queue                   ▕│╭──────────────────────────────────────────────────────────────╮                         
-     not started             ▕││ >                                                            │                         
+   ⠋ Retry failed …          ▕│╭──────────────────────────────────────────────────────────────╮                         
+     working                 ▕││ >                                                            │                         
                              ▕│╰──────────────────────────────────────────────────────────────╯                         
-   ‖ later                   ▕│  ? for shortcuts                                                                        
+   ✕ reload                  ▕│  ? for shortcuts                                                                        
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

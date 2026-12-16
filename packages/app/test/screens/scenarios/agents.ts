@@ -1,4 +1,5 @@
 import { IDLE_REASON } from '@tade/core/pure'
+import { offer } from '@tade/harnesses-core/offer'
 import type { ActionsView, ListRowView } from '../../../src/frame.ts'
 import {
   type AppState,
@@ -12,6 +13,7 @@ import {
   withProjects,
   withTasks,
 } from '../../../src/model.ts'
+import type { AgentOffers } from '../../../src/panels/menu/state.ts'
 import { splitPane } from '../../../src/split.ts'
 import { NOT_HERE } from '../../../src/view/actions.ts'
 import {
@@ -249,10 +251,10 @@ const alternateScreen = [
 /**
  * A morning's agents: one of every kind there is.
  *
- * Shared rather than written out per scenario, because four screens are drawn
- * from it — the list itself, and each of the three harnesses opened in turn —
- * and the whole point of those three is that the window round them does not
- * change. A list copied four times is a sidebar that quietly differs between
+ * Shared rather than written out per scenario, because seven screens are drawn
+ * from it — the list itself, and each of the six harnesses opened in turn
+ * (`onEveryHarness`) — and the whole point of those six is that the window
+ * round them does not change. A list copied four times is a sidebar that quietly differs between
  * two pictures of the same window.
  */
 const kinds: TaskSnapshot[] = [
@@ -301,14 +303,16 @@ const morning = {
   },
 }
 
-// ── three harnesses, and three lanes that look nothing like each other ────
+// ── six harnesses, and six lanes that look nothing like each other ────────
 //
 // A lane is another program's terminal, so what the window has of an agent is
-// whatever that program painted — and the three Tade runs paint differently.
-// pi writes a line per step; Claude Code repaints a bordered conversation;
-// Codex writes its own bullets and its own rules. That difference is the whole
-// of what these three screens are for, and it is why each one is its own
-// drawing rather than one house style under three names.
+// whatever that program painted — and the harnesses Tade runs paint
+// differently. pi writes a line per step; Claude Code repaints a bordered
+// conversation; Codex writes its own bullets and its own rules; Grok Build and
+// OpenCode draw their own terminals again; and an ACP agent has no terminal at
+// all, so its lane is Tade's own drawing of the conversation (`acp/src/draw.ts`).
+// That difference is the whole of what these six screens are for, and it is
+// why each one is its own drawing rather than one house style under six names.
 //
 // Each is written to the rows the pane actually has — nineteen, or fourteen
 // where Tade's approval card takes the bottom of it — because a canned lane
@@ -382,7 +386,125 @@ const codexOnStripe = [
 ].join('\n')
 
 /**
- * The window with one of `kinds` open on the harness it runs.
+ * Grok Build, on receipts: its own terminal, a line per call it makes, and the
+ * sentence it says between them — still at work, so it ends thinking.
+ */
+const grokOnReceipts = [
+  '',
+  '> receipts should print the tax line each order was charged',
+  '',
+  '  ⏺ read_file src/receipts.ts',
+  '  ⏺ search "taxRate"  4 matches',
+  '  ⏺ read_file src/tax/rates.ts',
+  '',
+  '  Receipts work the tax out again from the total, so a rate',
+  '  that changed since prints the wrong line. Reading it off the',
+  '  order instead, which kept what it was charged.',
+  '',
+  '  ⏺ edit_file src/receipts.ts  +17 −9',
+  '  ⏺ run pnpm vitest run test/receipts.test.ts',
+  '    9 passed',
+  '',
+  '  ⠹ Thinking…  esc to interrupt',
+].join('\n')
+
+/**
+ * OpenCode, on refunds, which it has finished: what was asked under its bar,
+ * what it did, and its own line to type on with the mode and model it is in.
+ */
+const opencodeOnRefunds = [
+  '┃ a refund must reach the card exactly once, retries or not',
+  '┃',
+  '',
+  '  A retry sent the refund again because the write came before',
+  '  the ledger said yes. The write waits for the ledger’s',
+  '  acknowledgement now, and a test sends the same refund twice.',
+  '',
+  '  → Read src/refunds.ts',
+  '  ← Edit src/refunds.ts  +18 −6',
+  '  ← Edit test/refunds.test.ts  +27',
+  '  $ pnpm vitest run test/refunds.test.ts',
+  '    11 passed',
+  '',
+  '  ▣ Build · glm-5 · 41s',
+  '',
+  '┃',
+  '┃  Build  glm-5  OpenCode Go',
+].join('\n')
+
+/**
+ * An ACP agent — Gemini CLI — on webhook retries. It has no terminal of its
+ * own, so this is Tade's drawing of its conversation (`acp/src/draw.ts`): what
+ * you said after `❯`, its answers after `◆`, each tool on a line that turns
+ * `✓` when it is done, and the line you type on last.
+ */
+const acpOnRetries = [
+  '❯ retry a webhook that failed, with backoff, at most five times',
+  '◆ Failed deliveries are dropped after the first try. I will',
+  '  queue them with a delay that doubles, and stop at five.',
+  '  ✓ Read src/webhooks/deliver.ts',
+  '    214 lines',
+  '  ✓ Edit src/webhooks/deliver.ts',
+  '  ✓ Edit src/webhooks/queue.ts',
+  '  ✓ Run pnpm vitest run test/webhooks',
+  '    14 passed',
+  '◆ Retries are queued, back off from 30 seconds and stop at',
+  '  five, and the fifth failure is written down rather than',
+  '  dropped.',
+  '  ⠹ Edit test/webhooks/deliver.test.ts',
+  '  ⠹ thinking · 6s · esc stops it',
+  '❯ ',
+].join('\n')
+
+/**
+ * What ACP lets a person ask of an agent, by the window's own rule (`offer`)
+ * over the words its adapter says them in: a model between turns, and no
+ * level of thinking or new name, which no ACP agent is asked in a shared way.
+ */
+const ACP_WHY = {
+  model:
+    'changes model between turns, and only to one the agent offers over ACP for that conversation; which agent it is never changes',
+  thinking:
+    'has no way to be told how hard to think that every ACP agent shares: each names its own levels, if it has any',
+  rename: 'cannot rename a conversation over ACP: the agent names it itself',
+}
+const acpOffers: AgentOffers = {
+  harness: 'acp',
+  accounts: false,
+  model: offer({ why: ACP_WHY }, 'model', 'idle'),
+  thinking: offer({ why: ACP_WHY }, 'thinking', 'none'),
+  rename: offer({ why: ACP_WHY }, 'rename', 'none'),
+  levels: [],
+}
+
+/**
+ * The morning with one agent on each of the six harnesses: `kinds`, its
+ * finished agent still in its lane, and two more at work, so every harness has
+ * a lane to open — with the six of them first, where the list has room for
+ * them. The rail of six is drawn from this one list, so the window round each
+ * harness is the same window.
+ */
+const refunds = kinds.find((one) => one.task === 'checkout/refunds')
+const onEveryHarness: TaskSnapshot[] = [
+  ...kinds.slice(0, 3),
+  ...(refunds ? [{ ...refunds, lane: 'checkout/refunds/agent' }] : []),
+  {
+    task: 'checkout/receipts',
+    state: 'working',
+    title: 'Receipts print the tax rate of today, not of the order',
+    lane: 'checkout/receipts/agent',
+  },
+  {
+    task: 'checkout/webhook-retries',
+    state: 'working',
+    title: 'Retry failed webhooks with backoff',
+    lane: 'checkout/webhook-retries/agent',
+  },
+  ...kinds.slice(3).filter((one) => one !== refunds),
+]
+
+/**
+ * The window with one of `onEveryHarness` open on the harness it runs.
  *
  * The state is the same window every time — the same seven agents, the same
  * folded sections, the same morning's money — and the only difference is which
@@ -402,12 +524,16 @@ function openOn(
     reports: string
     provider: string
     credential: string
-    context: number
+    context: number | null
+    /** How hard it thinks, or null for a harness with no levels to choose. */
+    thinking?: string | null
+    /** What its harness lets a person ask of it; absent, everything is offered. */
+    offers?: AgentOffers
   },
 ): Pick<Scenario, 'state' | 'frame'> {
   return {
     state: {
-      ...focusTask(withTasks(withProjects(initialState(), ['checkout']), kinds), task),
+      ...focusTask(withTasks(withProjects(initialState(), ['checkout']), onEveryHarness), task),
       folded: ['changes', 'files', 'where'],
       hover: { kind: 'task', task },
     },
@@ -417,11 +543,16 @@ function openOn(
       route: {
         harness: on.harness,
         model: on.model,
-        thinking: 'high',
+        thinking: on.thinking === undefined ? 'high' : on.thinking,
         provider: on.provider,
         credential: on.credential,
       },
-      vitals: { model: on.reports, thinking: 'high', contextPercent: on.context },
+      vitals: {
+        model: on.reports,
+        thinking: on.thinking === undefined ? 'high' : on.thinking,
+        contextPercent: on.context,
+      },
+      ...(on.offers ? { offers: on.offers } : {}),
     }),
   }
 }
@@ -556,6 +687,47 @@ export const AGENT_SCREENS: Scenario[] = [
       provider: 'openai',
       credential: 'signed in',
       context: 22,
+    }),
+  },
+  {
+    name: 'an-agent-on-grok',
+    about:
+      'The same window with an agent on Grok Build clicked: its lane is Grok’s own terminal, a line per call it makes and a sentence between them, still thinking at the bottom. The model it runs on is xAI’s, along the top of the pane.',
+    ...openOn('checkout/receipts', grokOnReceipts, {
+      harness: 'grok',
+      model: 'xai/grok-4.7',
+      reports: 'grok-4.7',
+      provider: 'xai',
+      credential: 'signed in',
+      context: 18,
+    }),
+  },
+  {
+    name: 'an-agent-on-opencode',
+    about:
+      'The same window with the finished agent clicked: its lane is OpenCode, what was asked under its bar, what it did and said, and its own line to type on at rest — the mode it is in, the model and the plan that pays for it.',
+    ...openOn('checkout/refunds', opencodeOnRefunds, {
+      harness: 'opencode',
+      model: 'opencode-go/glm-5',
+      reports: 'glm-5',
+      provider: 'opencode-go',
+      credential: 'signed in',
+      context: 34,
+    }),
+  },
+  {
+    name: 'an-agent-on-acp',
+    about:
+      'The same window with an agent over the Agent Client Protocol clicked — Gemini CLI. It has no terminal of its own, so its lane is Tade’s drawing of the conversation: what you said, its answers, each tool it reached for ticked off as it finished, and the line you type on. Nothing says how hard it thinks, because ACP has no such setting every agent shares.',
+    ...openOn('checkout/webhook-retries', acpOnRetries, {
+      harness: 'acp',
+      model: 'gemini/default',
+      reports: 'gemini-3-pro',
+      provider: 'gemini',
+      credential: 'signed in',
+      context: null,
+      thinking: null,
+      offers: acpOffers,
     }),
   },
   {

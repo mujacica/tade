@@ -11,13 +11,15 @@ import { base, frame, type Scenario, utcDate } from './fixtures.ts'
 /**
  * Accounts as the page shows them: every harness Tade can run, each on its own
  * sign-in — pi on its providers, Claude Code on your own plan with some of it
- * used and a second account added and not yet signed in to, and Codex on its
- * own.
+ * used and a second account added and not yet signed in to, Codex on its own,
+ * ACP with no sign-in of its own because each agent it drives keeps one, Grok
+ * Build signed in and saying nothing of who, and OpenCode on its Go plan.
  *
- * All three, because that is what the page is: `HARNESS_CHOICES` has three
- * harnesses that are ready, and a screen of this page with two of them in it
- * is a screen that cannot show the one thing it exists to show — that each
- * harness signs in as itself, in its own way.
+ * All six, in the order `listAccounts` gives them, because that is what the
+ * page is: `HARNESS_CHOICES` has six harnesses that are ready, and a screen
+ * of this page with some of them left out is a screen that cannot show the
+ * one thing it exists to show — that each harness signs in as itself, in its
+ * own way.
  */
 const ACCOUNTS_SHOWN = [
   {
@@ -70,6 +72,53 @@ const ACCOUNTS_SHOWN = [
     // account none of whose agents has worked has no number to give -- see
     // `spend.limits: 'while-working'` on the Codex adapter.
     limits: null,
+    agents: 1,
+    forNewAgents: true,
+    canSignIn: true,
+  },
+  {
+    harness: 'acp',
+    name: null,
+    kind: 'subscription' as const,
+    canAdd: false,
+    why: 'runs each agent as it is signed in on this machine: its accounts are the agent’s own, in its own folders',
+    // What the ACP adapter's `account()` always says: there is nobody to be
+    // signed in as here, and the agent asks in its own lane.
+    status: {
+      signedIn: false,
+      who: null,
+      plan: null,
+      problem:
+        'each agent keeps its own sign-in, and asks for it in its lane when a session starts',
+    },
+    limits: null,
+    agents: 1,
+    forNewAgents: true,
+    canSignIn: false,
+  },
+  {
+    harness: 'grok',
+    name: null,
+    kind: 'subscription' as const,
+    canAdd: true,
+    why: null,
+    // Grok says whether it is signed in and never who, so nothing is said of who.
+    status: { signedIn: true, who: null, plan: null, problem: null },
+    // And how much of a plan is used only inside its own terminal.
+    limits: null,
+    agents: 1,
+    forNewAgents: true,
+    canSignIn: true,
+  },
+  {
+    harness: 'opencode',
+    name: null,
+    kind: 'subscription' as const,
+    canAdd: true,
+    why: null,
+    status: { signedIn: true, who: null, plan: 'OpenCode Go', problem: null },
+    // The Go plan's five-hour window, as OpenCode answers it when asked.
+    limits: { windows: [{ minutes: 300, used: 12, resetsAt: 1_789_900_000_000 }] },
     agents: 1,
     forNewAgents: true,
     canSignIn: true,
@@ -312,12 +361,14 @@ export const SETTINGS_SCREENS: Scenario[] = [
   {
     name: 'settings-accounts',
     about:
-      "Who each harness's agents run as: each harness's own sign-in, a second Claude Code " +
-      'account beside it that one ' +
-      'project runs as, how much of the plan is used, what can be done to each, and that an ' +
+      "Who each harness's agents run as, for all six: each harness's own sign-in, a second " +
+      'Claude Code account beside it that one project runs as, ACP leaving sign-in to each ' +
+      'agent it drives, how much of each plan is used, what can be done to each, and that an ' +
       'agent runs as you whichever it is on.',
     state: { ...base(), panel: { ...settingsPanel('accounts'), row: 0 } },
-    frame: frame({ panel: settingsFacts() }),
+    // Tall enough for all six harnesses at once: at the window's usual 34 rows
+    // the page scrolls after the fourth, and the picture is of the page whole.
+    frame: frame({ panel: settingsFacts(), height: 55 }),
   },
   {
     name: 'settings-list-open',
