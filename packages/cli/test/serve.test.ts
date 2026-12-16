@@ -93,6 +93,12 @@ async function freePort(): Promise<number> {
   return typeof address === 'object' && address !== null ? address.port : 0
 }
 
+it('says it runs neither intake nor links to other machines, which are a Tade Server’s', () => {
+  expect(SERVES).toBe(
+    'the beat, the queue, schedules and watches, the batched full checks, the orchestrator, and the away view with its notifications',
+  )
+})
+
 it('runs what came due with no screen, tells the orchestrator, which decides, and lets go of the home when stopped', async () => {
   const repo = mkrepo()
   repo.commit('first')

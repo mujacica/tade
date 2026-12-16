@@ -88,7 +88,7 @@ export class App {
   private readonly tui: Screen
   /**
    * The part that runs with no screen — the beat, the queue, schedules and
-   * watches, intake, the orchestrator, the away view and its notifications,
+   * watches, the orchestrator, the away view and its notifications,
    * and the settings, projects and agents they act through — which this window
    * is a face over (`heart.ts`). It holds the state, and the window reads and
    * writes it through `state` below.

@@ -67,8 +67,9 @@ import { knownHere } from './wire/web-lanes.ts'
 import { reloadStopsOf } from './wire/window.ts'
 
 // The part of the window that runs with no screen: the beat, and on it the
-// queue, schedules and watches, intake, and the full checks once a batch where
-// a project batches them; the orchestrator, told what
+// queue, schedules and watches, and the full checks once a batch where a
+// project batches them — and intake, only where this is a Tade Server's held
+// Tade (`alone`, from `server-tade.ts`); the orchestrator, told what
 // happened and deciding; the away view and the notifications it sends; and
 // the subjects those act through — the one door a setting is written by,
 // opening and closing a project, stopping and opening an agent again.

@@ -6,15 +6,15 @@
 // and doing nothing a person could not read in it.
 //
 // What it runs is `tade serve`, the window with no screen: the beat, the queue,
-// schedules and watches, intake, the orchestrator and the away view, holding
+// schedules and watches, the orchestrator and the away view, holding
 // the home as `tade app` does. Node is the unit's main process, so systemd
 // restarts it when it fails and waits for it when it stops, and it says it is
 // ready (`Type=notify`) once it holds the home and its away view listens — so
-// "active" means a Mac's link can reach it, not that a process exists. What it
-// says is the unit's log; from a Mac, the window there shows all of it over the
-// link. The agents are not in this unit at all: the tmux driver starts their
-// server in a scope of its own (`drivers/tmux/src/scope.ts`), which is what
-// makes restarting this service harmless.
+// "active" means a phone can reach its away view, not that a process exists.
+// What it says is the unit's log. The agents are not in this unit at all: the
+// tmux driver starts their server in a scope of its own
+// (`drivers/tmux/src/scope.ts`), which is what makes restarting this service
+// harmless.
 //
 // Pure: the facts come in, the text goes out. Where it is written, and whether
 // systemd and linger are here, is the workbench's to look at.
@@ -85,7 +85,7 @@ export function serviceUnit(facts: ServiceFacts): string {
   return [
     '# Tade, kept running by your own service manager. `tade host service` wrote this.',
     '#',
-    '# It runs `tade serve`: the queue, schedules, watches, intake, the orchestrator and the',
+    '# It runs `tade serve`: the queue, schedules, watches, the orchestrator and the',
     '# away view, with no screen. What it says is its log:',
     `#   ${LOG}`,
     '# Agents run on a tmux server of their own, in a scope of their own, so stopping or',
