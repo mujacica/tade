@@ -212,7 +212,10 @@ describe('the window, and the projects its watches look at', () => {
       by: 'you',
     })
     clock.at += TICK
-    await until('it said so, in Tade’s own voice', () => times('Rain: app has no remote') === 1)
+    await until(
+      'it said so, in Tade’s own voice',
+      () => times('Rain in app: app has no remote') === 1,
+    )
     // A project with no forge and no CI is a fact about that project, not a
     // failure to look at one: written down as a look that said something,
     // never as a look that could not happen.
@@ -230,6 +233,6 @@ describe('the window, and the projects its watches look at', () => {
       clock.at += TICK
       await until('another look went by', async () => (await looks()).length > count)
     }
-    expect(times('Rain: app has no remote')).toBe(1)
+    expect(times('Rain in app: app has no remote')).toBe(1)
   })
 })

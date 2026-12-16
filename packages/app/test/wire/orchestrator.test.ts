@@ -240,9 +240,11 @@ describe('the window, talking to the orchestrator', () => {
       { 'refunds.ts': 'once' },
       join(repo.root, '..', 'worktrees', 'app-refunds'),
     )
+    // Its work in, its agent stopped: ready for review, which is not finished,
+    // so it is drawn stopped rather than with the done mark.
     await until(
-      'refunds finished on screen',
-      () => screenOf(terminal.written).some((row) => row.includes('✓ refunds')),
+      'refunds stopped with its work on screen',
+      () => screenOf(terminal.written).some((row) => row.includes('stopped · not fi')),
       15_000,
     )
     terminal.press('\x00')
