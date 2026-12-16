@@ -258,6 +258,17 @@ export interface AppState {
    */
   hidingDone: boolean
   /**
+   * Which list the side draws: the agents, or what waits on somebody
+   * (DECISIONS, `@tade/core`'s `waitingItems`). A view, switched only by the
+   * person: a list that flipped by itself when something arrived would move
+   * under the pointer.
+   */
+  side: 'agents' | 'decisions'
+  /** The DECISIONS item in the main pane, by its `Waiting.key`; null for none. */
+  decision: string | null
+  /** The DECISIONS items ticked to answer together, by key, in the order ticked. */
+  ticked: string[]
+  /**
    * How each linked server is seen here, by its name: its tabs closed, and
    * agents hidden from the list by a row's `×` (`ThereView`, `shownThere`). A
    * view, remembered in `window.json`, never an act on the server.
@@ -461,6 +472,9 @@ export function initialState(): AppState {
     folded: [...FOLDED_AT_START],
     opened: [],
     hidingDone: false,
+    side: 'agents',
+    decision: null,
+    ticked: [],
     there: {},
     queueViews: {},
     hushed: [],

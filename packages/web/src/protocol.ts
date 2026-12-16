@@ -2,6 +2,7 @@ import { AGENT_MARKS, DONE_RULES, ReviewState, TaskState } from '@tade/core'
 import { z } from 'zod'
 import { AGENT_LANES, HOWS } from './acting.ts'
 import { DeskOutSchema } from './desk.ts'
+import { InboxOutSchema } from './inbox-out.ts'
 import {
   type IntakeRow,
   IntakeRowSchema,
@@ -887,6 +888,12 @@ export const SnapshotSchema = z.strictObject({
    * to (`places.ts`). Absent from an older Tade, which is this machine alone.
    */
   places: z.array(PlaceRowSchema).max(64).optional(),
+  /**
+   * What waits on the person and who answered what (`inbox-out.ts`): the one
+   * fold the page's Inbox, DECISIONS and this machine's tile all read. Absent
+   * from an older Tade, whose page groups its own rows.
+   */
+  inbox: InboxOutSchema.optional(),
 })
 export type Snapshot = z.infer<typeof SnapshotSchema>
 
@@ -956,6 +963,8 @@ export const DeltaSchema = z.strictObject({
   host: HostSchema.nullable().optional(),
   /** The machine rail, whole, whenever any place on it moved. */
   places: z.array(PlaceRowSchema).max(64).optional(),
+  /** What waits and what was answered, whole, whenever any of it moved. */
+  inbox: InboxOutSchema.optional(),
 })
 export type Delta = z.infer<typeof DeltaSchema>
 

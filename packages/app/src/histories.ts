@@ -78,6 +78,13 @@ export const QUEUE_READS = [
   // Whether the person approved a document queued work waits on (`approvedFrom`),
   // which is a fold over every line about documents and not only the triage.
   ...DOCUMENT_EVENTS,
+  // What waits on somebody and who answered it (`@tade/core`'s `waiting.ts`):
+  // a proposal decided, a question put and answered, and what was looked at —
+  // each a line nothing else will say again, so never read from a tail.
+  'proposal_decided',
+  'question_asked',
+  'question_answered',
+  'inbox_seen',
   // Where a task went and where one came from, as moving work wrote them:
   // why a task taken here was placed here (`placedFrom`) is read off its take.
   'task_moved',

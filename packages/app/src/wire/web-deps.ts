@@ -1,4 +1,4 @@
-import type { Host, PlaceSource, WebAccounts } from '@tade/web'
+import type { Host, InboxIn, PlaceSource, WebAccounts } from '@tade/web'
 import type { Waking } from './doorbell.ts'
 import type { Settings } from './settings.ts'
 import type { Talking } from './web-asking.ts'
@@ -24,6 +24,12 @@ export interface AwayDeps {
    * page is this machine's alone and a verb naming another place is no such place.
    */
   places?: PlaceSource
+  /**
+   * What waits on the person and what was answered (`wire/decisions.ts`),
+   * every word cleaned with the keys known here: the fold the page's Inbox is
+   * grouped by. Absent, the page groups its own rows as an older Tade's does.
+   */
+  inbox?: (known: readonly string[]) => InboxIn
   /** What the approve/deny keys do when no device is waiting to be let in. */
   decided(allow: boolean): void | Promise<void>
   /** Said in the strip, where somebody who was not looking at the panel sees it. */

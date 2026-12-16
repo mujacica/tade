@@ -525,6 +525,7 @@ export class App {
       this.awake,
       this.images,
       this.away,
+      this.heart.decisions,
     ]
     this.router = new Router(this.wire, {
       subjects: () => this.subjects,

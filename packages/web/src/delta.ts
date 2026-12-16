@@ -127,7 +127,8 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   const settled = !same(was.settled ?? [], is.settled ?? [])
   const host = !same(was.host ?? null, is.host ?? null)
   const places = !same(was.places ?? [], is.places ?? [])
-  if (!moved && !fresh && !you && !settled && !host && !places) return null
+  const inbox = !same(was.inbox ?? null, is.inbox ?? null)
+  if (!moved && !fresh && !you && !settled && !host && !places && !inbox) return null
 
   // Six row types, one shape: the maps are built loosely and named once here.
   // The schema is what holds them (`DeltaSchema`), and the test that parses
@@ -151,6 +152,7 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   if (settled) delta.settled = is.settled ?? []
   if (host) delta.host = is.host ?? null
   if (places) delta.places = is.places ?? []
+  if (inbox && is.inbox !== undefined) delta.inbox = is.inbox
   return delta
 }
 
@@ -238,6 +240,12 @@ export function applyDelta(snapshot: Snapshot, delta: Delta): Snapshot {
       ? { places: delta.places }
       : snapshot.places !== undefined
         ? { places: snapshot.places }
+        : {}),
+    // What waits, whole: replaced, as the rail is.
+    ...(delta.inbox !== undefined
+      ? { inbox: delta.inbox }
+      : snapshot.inbox !== undefined
+        ? { inbox: snapshot.inbox }
         : {}),
   }
 }

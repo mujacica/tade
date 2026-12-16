@@ -19,6 +19,7 @@ import { blank, box, type Drawn, overlay, type Pointer, Row, stack } from '../ui
 import { widthOf } from '../width.ts'
 import { actionRows } from './actions.ts'
 import { AT_MACHINE, cardOf, cardWidth, mostOver, type Offer, scrollKey } from './approval.ts'
+import { renderDecision, renderTicked } from './decisions.ts'
 import { renderEmpty } from './empty.ts'
 import {
   carded,
@@ -52,6 +53,12 @@ export function renderMain(
   skin: Skin,
   pointer: Pointer,
 ): Drawn {
+  // DECISIONS down the side: the main pane is the chosen item's, or what is ticked.
+  if (state.side === 'decisions') {
+    if (state.ticked.length > 1) return renderTicked(state, frame, width, height, skin, pointer)
+    const chosen = frame.waiting?.find((one) => one.key === state.decision)
+    if (chosen) return renderDecision(frame, chosen, width, height, skin, pointer)
+  }
   const pane = state.panes.find((p) => p.task === state.focused)
   if (!pane && state.showingPlan) return renderPlan(state, frame, width, height, skin, pointer)
   if (!pane && state.plans !== null) return renderPlans(state, frame, width, height, skin, pointer)

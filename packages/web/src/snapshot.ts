@@ -6,6 +6,7 @@ import { type CallWaiting, callFor } from './conversation.ts'
 import { deskRow } from './desk.ts'
 import { intakeRow, runRow, sourceRow } from './factory.ts'
 import { withoutPaths } from './fields.ts'
+import { inboxOut } from './inbox-out.ts'
 import {
   type ChatIn,
   type CheckRunIn,
@@ -765,6 +766,8 @@ export function snapshotOf(
     host: input.host ?? null,
     // The machine rail, where the window hands one (`place-rows.ts`).
     ...(input.places === undefined ? {} : { places: placeRows(input.places) }),
+    // What waits on the person, where the window hands it (`inbox-out.ts`).
+    ...(input.inbox === undefined ? {} : { inbox: inboxOut(input.inbox, budget) }),
   }
 }
 

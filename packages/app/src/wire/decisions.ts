@@ -1,0 +1,372 @@
+import {
+  type Answered,
+  answeredFrom,
+  askedIn,
+  inboxSeenIn,
+  proposalsIn,
+  seenMark,
+  type TadeEvent,
+  type Waiting,
+  waitingCounts,
+  waitingItems,
+} from '@tade/core'
+import { cleanText, documentRev, type InboxIn, type TaskIn, type WebActing } from '@tade/web'
+import { handedSays, waitingTasksOf } from '../decisions.ts'
+import type { Frame } from '../frame.ts'
+import { focusTask } from '../model.ts'
+import { DECISIONS_ACTIONS, waitingAnswers } from '../view/decisions.ts'
+import { type Actions, notify, type Subject, type Wiring, why } from './context.ts'
+import type { ProposalRequest } from './proposals.ts'
+import { documentName, documentsHeld } from './web-documents.ts'
+
+// DECISIONS: what waits on somebody, held once a beat for every surface that
+// counts it — the side's list, this machine's tile on the away view's rail
+// (`Place.inbox`), and what handing some to the orchestrator says.
+//
+// **The fold is `@tade/core`'s `waitingItems`, and this only feeds it**: the
+// away projection's own task rows (`waitingTasksOf`) and the queue's
+// whole-journal lines (`QUEUE_READS`, which carry every proposal, document,
+// question and look) — never the window's 500-line tail, which would forget a
+// proposal on a busy afternoon.
+//
+// **Answering goes through the away view's own acts** (`WebActing`), as the
+// keyboard (`{ how: 'local' }`): an approval, a yes/no or a form in a lane, a
+// document. So a press here and a press on a phone are one door, checked
+// against the same row and written down the same way.
+
+/** What answered things are kept for, under the open ones. */
+const ANSWERED_FOR_MS = 24 * 3_600_000
+/** The most answered lines drawn. */
+const ANSWERED_MOST = 40
+
+/** The keyboard, as the acts name who asked. */
+const HERE = { how: 'local' } as const
+
+export interface DecisionsDeps {
+  /** The away projection's task rows, as the beat built them (`Away.taskRows`). */
+  rows(): readonly TaskIn[]
+  /** The acts, as this window's own away view would be handed them (`Away.serverActing`). */
+  acting(): WebActing
+  /** A task's revision as the rows have it: what an act's `was` is compared with. */
+  revOf(task: string): string | null
+  /** A proposal decided, through the queue's own doors (`decideProposal`). */
+  decideProposal(req: ProposalRequest): Promise<string>
+  /** Something the orchestrator has not heard yet: it goes with the next thing said. */
+  note(text: string): void
+  /** Tell the orchestrator now, after whatever turn it is on. */
+  tell(text: string): Promise<void>
+  /** Say something to a task's running agent. */
+  steer(task: string, message: string): Promise<void>
+}
+
+export class Decisions implements Subject {
+  private readonly wire: Wiring
+  private readonly deps: DecisionsDeps
+  private kept: {
+    rows: readonly TaskIn[]
+    events: readonly TadeEvent[]
+    size: number
+    minute: number
+    waiting: Waiting[]
+  } | null = null
+  /** What was written as seen this window, so a look is one line and never a line a frame. */
+  private readonly written = new Set<string>()
+
+  constructor(wire: Wiring, deps: DecisionsDeps) {
+    this.wire = wire
+    this.deps = deps
+  }
+
+  private events(): readonly TadeEvent[] {
+    return this.wire.live?.queueFacts().events ?? []
+  }
+
+  /** Everything that waits, folded once per beat and per minute (an age moves with the clock). */
+  waiting(): Waiting[] {
+    const rows = this.deps.rows()
+    const events = this.events()
+    const minute = Math.floor(this.wire.now() / 60_000)
+    const kept = this.kept
+    if (
+      kept &&
+      kept.rows === rows &&
+      kept.events === events &&
+      kept.size === events.length &&
+      kept.minute === minute
+    ) {
+      return kept.waiting
+    }
+    const waiting = waitingItems({
+      tasks: waitingTasksOf(rows),
+      documents: documentsHeld(events),
+      proposals: proposalsIn(events),
+      asked: askedIn(events),
+      seen: inboxSeenIn(events),
+      now: this.wire.now(),
+    })
+    this.kept = { rows, events, size: events.length, minute, waiting }
+    return waiting
+  }
+
+  /** What waits on the person here: this machine's tile on the rail, and the toggle's count. */
+  count(): number {
+    return waitingCounts(this.waiting()).total
+  }
+
+  /** What was answered in the last day, newest first: the whole journal's, and the tail's yes/nos. */
+  answered(): Answered[] {
+    const whole = this.events()
+    const seqs = new Set(whole.map((one) => one.seq))
+    const tail = (this.wire.live?.events ?? []).filter((one) => !seqs.has(one.seq))
+    const lines = [...whole, ...tail].sort((a, b) => a.seq - b.seq)
+    return answeredFrom(lines, this.wire.now() - ANSWERED_FOR_MS).slice(0, ANSWERED_MOST)
+  }
+
+  private sent: {
+    whole: readonly TadeEvent[]
+    size: number
+    tail: readonly TadeEvent[]
+    answered: Answered[]
+  } | null = null
+
+  /** `answered`, once a beat: the away view asks for it once per device. */
+  private answeredNow(): Answered[] {
+    const whole = this.events()
+    const tail = this.wire.live?.events ?? []
+    const sent = this.sent
+    if (sent && sent.whole === whole && sent.size === whole.length && sent.tail === tail) {
+      return sent.answered
+    }
+    const answered = this.answered()
+    this.sent = { whole, size: whole.length, tail, answered }
+    return answered
+  }
+
+  /**
+   * The fold as the away view carries it (`inbox-out.ts`): every word through
+   * the away view's own cleaning (`cleanText`, with every key known here),
+   * and a document named as the page's document rows name it, never by path.
+   */
+  forAway(known: readonly string[]): InboxIn {
+    const clean = (text: string): string => cleanText(text, known).text
+    const docs = documentsHeld(this.events())
+    return {
+      waiting: this.waiting().map((one) => {
+        const doc =
+          one.kind === 'document'
+            ? docs.findLast((each) => `doc:${each.task}:${each.path}` === one.key)
+            : undefined
+        return {
+          ...one,
+          says: clean(one.says),
+          options: one.options.map(clean),
+          doc: doc ? documentName(this.wire.opts.home, doc) : null,
+        }
+      }),
+      answered: this.answeredNow().map((one) => ({
+        ...one,
+        says: clean(one.says),
+        answer: clean(one.answer),
+      })),
+    }
+  }
+
+  facts(): Partial<Frame> {
+    const waiting = this.waiting()
+    if (this.wire.state.side !== 'decisions') return { waiting }
+    this.look(waiting)
+    return { waiting, answered: this.answered() }
+  }
+
+  /**
+   * Write down what is in view as seen: the list drawn on a screen. Frames are
+   * made only for a face, so a window with no screen (`tade serve`) sees
+   * nothing. One line per look that showed something new, never a line a frame.
+   */
+  private look(waiting: readonly Waiting[]): void {
+    const fresh = waiting
+      .filter((one) => !one.seen && one.owner === 'person')
+      .map(seenMark)
+      .filter((mark) => !this.written.has(mark))
+    if (fresh.length === 0) return
+    for (const mark of fresh) this.written.add(mark)
+    void this.wire.opts.client.log
+      .append({ type: 'inbox_seen', detail: { items: fresh, surface: 'window', by: 'you' } })
+      .catch((err: unknown) => {
+        for (const mark of fresh) this.written.delete(mark)
+        notify(this.wire, `Could not write down what you looked at: ${why(err)}`)
+      })
+  }
+
+  private item(key: string): Waiting | undefined {
+    return this.waiting().find((one) => one.key === key)
+  }
+
+  actions(): Actions {
+    const put = (next: Partial<typeof this.wire.state>) => {
+      this.wire.put({ ...this.wire.state, ...next })
+      this.wire.draw()
+    }
+    return {
+      [DECISIONS_ACTIONS.agents]: () => put({ side: 'agents', scroll: 0 }),
+      [DECISIONS_ACTIONS.decisions]: () => {
+        const first = this.waiting().find((one) => one.owner === 'person')
+        put({
+          side: 'decisions',
+          scroll: 0,
+          decision: this.wire.state.decision ?? first?.key ?? null,
+        })
+      },
+      [DECISIONS_ACTIONS.choose]: (key) => put({ side: 'decisions', decision: key }),
+      // The command: DECISIONS down the side, the oldest that waits in front.
+      '/decisions': () => {
+        const first = this.waiting().find((one) => one.owner === 'person')
+        put({ side: 'decisions', scroll: 0, decision: first?.key ?? null })
+      },
+      [DECISIONS_ACTIONS.tick]: (key) => {
+        const ticked = this.wire.state.ticked
+        put({
+          ticked: ticked.includes(key) ? ticked.filter((one) => one !== key) : [...ticked, key],
+        })
+      },
+      [DECISIONS_ACTIONS.untick]: () => put({ ticked: [] }),
+      [DECISIONS_ACTIONS.open]: (key) => {
+        const task = this.item(key)?.task
+        if (!task) return
+        this.wire.put({ ...focusTask(this.wire.state, task), side: 'agents' })
+        this.wire.draw()
+      },
+      [DECISIONS_ACTIONS.hand]: () => this.hand(),
+      [DECISIONS_ACTIONS.pick]: (rest) => this.pick(rest),
+    }
+  }
+
+  /**
+   * The items handed to the orchestrator: the ticked ones, or the one in front.
+   * They go as news with the next thing said, in Tade's words; what the
+   * person types is theirs, on its own line, and is what settles them.
+   */
+  private hand(): void {
+    const keys =
+      this.wire.state.ticked.length > 0 ? this.wire.state.ticked : [this.wire.state.decision]
+    const items = keys.flatMap((key) => {
+      const one = key ? this.item(key) : undefined
+      return one ? [one] : []
+    })
+    if (items.length === 0) return
+    this.deps.note(handedSays(items))
+    this.wire.put({ ...this.wire.state, ticked: [] })
+    notify(
+      this.wire,
+      `Handed ${items.length === 1 ? 'it' : items.length} to Tade: say on the line what to do.`,
+    )
+    this.wire.draw()
+  }
+
+  /** The nth answer an item offers, or `*` for every ticked one that offers it. */
+  private async pick(rest: string): Promise<void> {
+    const space = rest.indexOf(' ')
+    const n = Number(rest.slice(0, space))
+    const key = rest.slice(space + 1)
+    const keys = key === '*' ? this.wire.state.ticked : [key]
+    const items = keys.flatMap((one) => {
+      const found = this.item(one)
+      return found ? [found] : []
+    })
+    const said: string[] = []
+    for (const item of items) {
+      const answer = waitingAnswers(item)[n]
+      if (answer === undefined) continue
+      try {
+        said.push(await this.answer(item, n, answer))
+      } catch (err) {
+        said.push(`${item.task ?? item.key}: ${why(err)}`)
+      }
+    }
+    this.wire.put({
+      ...this.wire.state,
+      ticked: this.wire.state.ticked.filter((one) => !keys.includes(one)),
+    })
+    if (said.length > 0) notify(this.wire, said.join(' · '))
+    await this.wire.live?.refresh()
+    this.wire.draw()
+  }
+
+  /** Carry one answer out through the door its kind has, and say what came of it. */
+  private async answer(item: Waiting, n: number, answer: string): Promise<string> {
+    const acting = this.deps.acting()
+    const task = item.task ?? ''
+    const was = () => {
+      const rev = this.deps.revOf(task)
+      if (rev === null) throw new Error(`${task} is not in view any more`)
+      return rev
+    }
+    // A question that is on the item: answered, and whoever asked is told.
+    if (item.asked !== null) return this.answerQuestion(item, n, answer)
+    if (item.kind === 'approval') {
+      const done = await acting.answer(
+        { task, was: was(), approval: item.rev, allow: n === 0 },
+        HERE,
+      )
+      return `${task}: ${done.said}`
+    }
+    if (item.kind === 'lane') {
+      const done = await acting.reply({ task, was: was(), asked: item.rev, picks: [[n]] }, HERE)
+      return `${task}: ${done.said}`
+    }
+    if (item.kind === 'document') {
+      const one = documentsHeld(this.events()).findLast(
+        (doc) => `doc:${doc.task}:${doc.path}` === item.key,
+      )
+      if (!one) throw new Error('that document is not waiting any more')
+      const done = await acting.decide(
+        {
+          project: item.project,
+          was: documentRev({ at: Date.parse(one.at) || 0, decided: one.triaged }),
+          task,
+          name: documentName(this.wire.opts.home, one),
+          decision: 'nothing',
+          said: '',
+        },
+        HERE,
+      )
+      return `${task}: ${done.said}`
+    }
+    if (item.kind === 'proposal') {
+      return this.deps.decideProposal({
+        task,
+        decision: n === 0 ? 'start' : 'leave',
+        because: n === 0 ? 'started from the Inbox' : 'left from the Inbox',
+        by: 'you',
+      })
+    }
+    throw new Error('this one is answered by opening it, or by handing it to Tade')
+  }
+
+  /** Answer a question put with `tade_ask`, and tell whoever asked. */
+  private async answerQuestion(item: Waiting, n: number, answer: string): Promise<string> {
+    const id = item.asked ?? ''
+    await this.wire.opts.client.log.append({
+      type: 'question_answered',
+      task: item.task,
+      detail: { id, answer, picked: n, by: 'you' },
+    })
+    const said = `The person answered "${item.says}" from the Inbox: ${answer}.`
+    const asker = askedIn(this.events()).find((one) => one.id === id)
+    if (asker?.by === 'agent' && asker.about === null && item.task) {
+      // Told to its agent, and the orchestrator hears it either way; an agent
+      // that could not be told is the orchestrator's to deal with, said why.
+      const task = item.task
+      await this.deps
+        .steer(task, said)
+        .then(() => this.deps.note(said))
+        .catch((err: unknown) =>
+          this.deps.note(`${said} It could not be told to ${task}'s agent (${why(err)}): tell it.`),
+        )
+    } else {
+      // The orchestrator asked, or passed it on: it is waiting on this, so now.
+      await this.deps.tell(said)
+    }
+    return `${item.task ?? 'Tade'}: ${answer}`
+  }
+}

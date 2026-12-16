@@ -40,6 +40,7 @@ import {
   Streams,
   surfaceOf,
   type TaskFacts,
+  type TaskIn,
   Tickets,
   type Told,
   taskRev,
@@ -1284,16 +1285,12 @@ export class Away implements Subject {
   }
 
   /**
-   * What waits on the person on this machine, for its tile on the rail
-   * (`wire/places.ts`): what asks and what failed, by the marks the rows
-   * carry — the two Inbox groups another place's tile is counted by too, so
-   * two tiles are never counted by two rules. The page's own Inbox counts more.
+   * The task rows as the beat built them, for what waits on the person here
+   * (`wire/decisions.ts`): the rows the page's Inbox draws, so DECISIONS, this
+   * machine's tile and the page are folded from one set of facts.
    */
-  inboxHere(): number {
-    let n = 0
-    for (const task of this.collections().tasks)
-      if (task.mark === 'needs-you' || task.mark === 'failed') n++
-    return n
+  taskRows(): readonly TaskIn[] {
+    return this.collections().tasks
   }
 
   /**
@@ -1325,6 +1322,8 @@ export class Away implements Subject {
       host: this.deps.host?.() ?? null,
       // The machine rail: this machine, then each Tade Server it is linked to.
       ...(this.deps.places ? { places: this.deps.places.places() } : {}),
+      // What waits on the person: the one fold DECISIONS and the tiles read.
+      ...(this.deps.inbox ? { inbox: this.deps.inbox(this.known()) } : {}),
       reach,
       lifetime: {
         // The **server's** epoch, so a snapshot's freshness and a delta's `id`

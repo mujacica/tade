@@ -1,4 +1,5 @@
 import type { OnPlan, PlanStanding, Runtime, WorkflowField, WorkflowPlace } from '@tade/core'
+import type { Answered, Waiting } from '@tade/core/pure'
 import type { LanePointing, LaneScrolling } from '@tade/drivers-core'
 import type { JudgeReplayFact } from '@tade/extensions-core'
 import type { EvalsView } from './evaluations.ts'
@@ -643,6 +644,13 @@ export interface Frame {
   clock?: (at: number) => string
   /** Every schedule, as the SMART QUEUE shows it. */
   schedules?: readonly ScheduleView[]
+  /**
+   * What waits on somebody (`waitingItems`), for DECISIONS and every count of
+   * it: the one list the window, the away view and a place's badge all read.
+   */
+  waiting?: readonly Waiting[]
+  /** What waited and was answered lately, and by whom (`answeredFrom`), newest first. */
+  answered?: readonly Answered[]
   /**
    * Every plan, for the Plans screen (`wire/plans.ts`): asked only while it is
    * open, and null before the first look at the tasks, which is not *no plans*.

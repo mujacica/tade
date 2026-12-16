@@ -77,6 +77,11 @@ export function actions(state: AppState): Action[] {
       about: 'every plan, what wants you in each and how far along it is: /plans name for one',
       ready: true,
     },
+    {
+      name: '/decisions',
+      about: 'what waits on you — questions, approvals, documents, proposals — and who answered',
+      ready: true,
+    },
     { name: '/help', about: 'what the keys do', ready: true },
     { name: '/quit', about: 'close the window; agents carry on if they can', ready: true },
   ]

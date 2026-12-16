@@ -4,6 +4,7 @@ import type { Places } from './command.ts'
 import type { CallWaiting } from './conversation.ts'
 import type { DeskIn } from './desk.ts'
 import type { IntakeIn, RunIn, SourceIn } from './factory.ts'
+import type { InboxIn } from './inbox-out.ts'
 import type { Place } from './places.ts'
 import type { CHAT_LINE_KINDS, Host } from './protocol.ts'
 import type { Reach } from './reach.ts'
@@ -757,4 +758,9 @@ export interface SnapshotInput {
    * Absent where the window hands none, which is this machine alone.
    */
   places?: readonly Place[]
+  /**
+   * What waits on the person and what was answered (`inbox-out.ts`), every
+   * word already cleaned. Absent where the window hands none.
+   */
+  inbox?: InboxIn
 }

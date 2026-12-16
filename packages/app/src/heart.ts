@@ -42,6 +42,7 @@ import {
   why,
   wiringFor,
 } from './wire/context.ts'
+import { Decisions } from './wire/decisions.ts'
 import { DiskWatch } from './wire/disk.ts'
 import { Earlier } from './wire/earlier.ts'
 import { type Tellable, tellNow, tellOrKeep } from './wire/handed.ts'
@@ -454,6 +455,11 @@ export class Heart {
   private turnWas = false
   /** The away view and its notifications: who may read Tade from off this machine. */
   readonly away: Away
+  /**
+   * What waits on somebody (DECISIONS, `waitingItems`), held once a beat: the
+   * side's list, this machine's tile on the rail, and what is handed to Tade.
+   */
+  readonly decisions: Decisions
   /** Whether Tade's own checkout moved under it since it started, where it runs from one (`own-code.ts`). */
   readonly ownCode: OwnCode
   /** Whether the Node Tade runs on is still on disk, or was upgraded under it (`own-node.ts`). */
@@ -589,17 +595,29 @@ export class Heart {
       news: (words) => this.told.note(words),
     })
     this.ownCode = new OwnCode(this.opts.checkout ?? null)
+    this.decisions = new Decisions(this.wire, {
+      rows: () => this.away.taskRows(),
+      acting: () => this.away.serverActing(),
+      revOf: (task) => this.away.taskRevOf(task),
+      decideProposal: (req) => this.queue.tools().decide(req),
+      note: (text) => this.told.note(text),
+      tell: (text) => this.told.tell(text),
+      steer: (task, message) => this.wire.opts.client.steerAgent(task, message),
+    })
     this.away = new Away(this.wire, {
       host: () => this.hereFigures.now(),
       // The machine rail (R1): this machine, then each Tade Server it is linked
       // to, as the window's machine tabs fold them; read on the beat, by when both are here.
       places: placeSourceFor('links', {
-        here: () => ({ name: hereName(), inbox: this.away.inboxHere() }),
+        // Counted by the one fold the page's Inbox and DECISIONS draw, so a
+        // tile and the Inbox it opens never disagree.
+        here: () => ({ name: hereName(), inbox: this.decisions.count() }),
         machines: () => this.servers.machines(),
         act: (machine, verb, body) => this.servers.placeAct(machine, verb, body),
       }),
       earlier: () => this.earlier.more(),
       theirs: () => this.earlier.said(),
+      inbox: (known) => this.decisions.forAway(known),
       ...face.away,
       plain: {
         ...face.away.plain,

@@ -538,7 +538,8 @@ export function answeredFrom(events: readonly TadeEvent[], since = 0): Answered[
         key: `doc:${task ?? ''}:${text(event.detail.path)}`,
         kind: 'document',
         task,
-        says: text(event.detail.path),
+        // Its name and never its path, which is a place on this machine's disk.
+        says: text(event.detail.path).split('/').at(-1) ?? '',
         answer: text(event.detail.decided),
         ...answeredBy(event.detail.by),
         at,
