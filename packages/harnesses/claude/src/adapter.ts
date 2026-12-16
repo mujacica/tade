@@ -6,6 +6,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  type BackgroundWork,
   type InLane,
   type InLanePicks,
   lastingNode,
@@ -100,6 +101,7 @@ import { optionsOf } from './installed.ts'
 import { conversationFilesOf, scratchesIn } from './leftovers.ts'
 import { signedInUntil } from './login.ts'
 import { type AnsweredAway, type Missed, takeAnswered, takeMissed } from './missed.ts'
+import { BackgroundRead } from './outstanding.ts'
 import { answerFor, effectOfTool, isPrompt, promptOutput, WORKSPACE_ENV } from './prompt.ts'
 import { scratchFor } from './scratch.ts'
 import { carryInto, sessionsIn } from './sessions.ts'
@@ -322,6 +324,12 @@ interface Run {
   spent: HarnessSpend
   /** The transcript as it was last counted, so a turn's end reads only what the turn added. */
   spending: SpendRead | null
+  /** What it left running past its turn, read out of the transcript as it grows (`outstanding.ts`). */
+  background?: BackgroundRead | null
+  /** The `background` it was last said to have, so the same is not said twice. */
+  backgroundSaid?: string
+  /** Why its transcript could not say what it left running, said once until it can. */
+  backgroundTrouble?: string | null
   /** What the session said it had cost when we last said. Its process's own running total. */
   cost: number
   model: string | null
@@ -1636,6 +1644,15 @@ export class ClaudeAdapter implements WorkerAdapter {
         entry.transcript = str('transcript_path') ?? entry.transcript
         // A new process: its running cost starts again from nothing.
         entry.cost = 0
+        // And nothing the one before it left running survives it.
+        const path = entry.transcript
+        entry.background = path
+          ? await BackgroundRead.from(path).catch((err: Error) => {
+              this.backgroundTrouble(entry, err)
+              return BackgroundRead.whole(path)
+            })
+          : null
+        this.sayBackground(entry, [])
         entry.model = str('model') ?? entry.model
         this.say(entry, {
           type: 'started',
@@ -1718,6 +1735,8 @@ export class ClaudeAdapter implements WorkerAdapter {
         const said = str('last_assistant_message')
         if (said) this.say(entry, { type: 'message', text: said })
         await this.sayUsage(entry)
+        // Before its turn is said to end, so it never reads as waiting on you in between.
+        await this.lookForBackground(entry)
         this.settle(entry, 'ok')
         return null
       }
@@ -1784,6 +1803,7 @@ export class ClaudeAdapter implements WorkerAdapter {
                 () => '',
               )
             : ''
+          await this.lookForBackground(entry)
           this.settle(entry, interruptedIn(tail) ? 'aborted' : 'ok')
         }
         return null
@@ -1884,6 +1904,44 @@ export class ClaudeAdapter implements WorkerAdapter {
         ),
       }
     }
+  }
+
+  /**
+   * What it has left running past its turn, read out of its transcript as the
+   * turn ends: a turn that ended with any of it is not one waiting on a person.
+   * A transcript that cannot be read is said (`backgroundTrouble`) and changes nothing.
+   */
+  private async lookForBackground(entry: Run): Promise<void> {
+    if (!entry.transcript) return
+    if (entry.background?.path !== entry.transcript) {
+      entry.background = BackgroundRead.whole(entry.transcript)
+    }
+    const work = await entry.background.look().catch((err: Error) => {
+      this.backgroundTrouble(entry, err)
+      return null
+    })
+    if (!work) return
+    entry.backgroundTrouble = null
+    this.sayBackground(entry, work)
+  }
+
+  /**
+   * Its transcript could not be read for what it left running: said, once
+   * until a look works again, since between turns it is then drawn waiting
+   * on you whatever it left — the next turn's end looks again.
+   */
+  private backgroundTrouble(entry: Run, err: Error): void {
+    const text = `could not read what it left running past its turn: ${err.message}`
+    if (entry.backgroundTrouble === text) return
+    entry.backgroundTrouble = text
+    this.say(entry, { type: 'problem', text })
+  }
+
+  private sayBackground(entry: Run, work: BackgroundWork[]): void {
+    const said = JSON.stringify(work)
+    if (said === (entry.backgroundSaid ?? '[]')) return
+    entry.backgroundSaid = said
+    this.say(entry, { type: 'background', work })
   }
 
   /** What the turn spent, in tokens, from the transcript: the ledger, read as the turn ends. */

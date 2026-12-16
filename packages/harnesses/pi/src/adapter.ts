@@ -299,6 +299,7 @@ export class PiAdapter implements WorkerAdapter {
     // A turn cut off part way through leaves the session sitting at its
     // prompt, and the next thing said to it carries on that conversation.
     continues: true,
+    background: false,
     images: 'inline',
     // The supervision extension gives every agent `tade_done`.
     done: true,
@@ -334,6 +335,8 @@ export class PiAdapter implements WorkerAdapter {
       everyMs: 500,
     },
     why: {
+      background:
+        'leaves nothing running after its turn: a command it starts is waited for inside the turn',
       answerInLane:
         "puts nothing up in its own terminal for a person: what it waits on is Tade's own approval, answered as one",
       'work.helpers': 'starts no helpers of its own',

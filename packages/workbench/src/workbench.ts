@@ -9,6 +9,7 @@ import {
   type Asker,
   accountFor,
   atOnceIn,
+  type BackgroundWork,
   type Caution,
   type Config,
   ConfigSchema,
@@ -3391,6 +3392,16 @@ export class Workbench {
     const boxed = this.boxedOn(run)
     if (boxed) return boxed.turn
     return this.workers.turnOf(run)
+  }
+
+  /**
+   * What an agent left running past its turn, as its harness said; undefined
+   * where it cannot say — an agent in a box among them, whose node does not
+   * send it yet.
+   */
+  backgroundOf(run: string): BackgroundWork[] | undefined {
+    if (this.boxedOn(run)) return undefined
+    return this.workers.backgroundOf(run)
   }
 
   /** What an agent has up in its own lane for a person, or null for nothing. */

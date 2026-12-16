@@ -48,6 +48,7 @@ export function claudeCapabilities(
     // `API Error: Your computer went to sleep mid-response.` and back to the
     // prompt, with the session intact: it needs telling, not restarting.
     continues: true,
+    background: true,
     images: 'path',
     done: true,
     nativeExtensions: false,

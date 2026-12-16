@@ -646,6 +646,35 @@ describe('WorkerSupervisor', () => {
     await until(() => supervisor.turnOf('r1') === 'unknown')
   })
 
+  it('knows what an agent left running past its turn, from a harness that says so', async () => {
+    const { log, adapter, supervisor } = await setup('bypass')
+    close = () => log.close()
+    // Nothing said is not "nothing running": its harness has not said.
+    expect(supervisor.backgroundOf('r1')).toBeUndefined()
+    const work = [{ kind: 'command', id: 'bmpdy2jeu', until: null }]
+    adapter.emit('r1', { type: 'background', work })
+    await until(() => supervisor.backgroundOf('r1') !== undefined)
+    expect(supervisor.backgroundOf('r1')).toEqual(work)
+    adapter.emit('r1', { type: 'background', work: [] })
+    await until(() => supervisor.backgroundOf('r1')?.length === 0)
+    adapter.emit('r1', { type: 'background', work })
+    await until(() => supervisor.backgroundOf('r1')?.length === 1)
+    // An agent that has gone left nothing running.
+    adapter.emit('r1', { type: 'exited', code: 0 })
+    await until(() => supervisor.backgroundOf('r1') === undefined)
+  })
+
+  it('hears nothing of background work from a harness that does not declare it', async () => {
+    const { log, adapter, supervisor } = await setup('bypass')
+    close = () => log.close()
+    adapter.capabilities.background = false
+    adapter.emit('r1', { type: 'background', work: [{ kind: 'command', id: 'b1', until: null }] })
+    // Said after it, so once this is heard the one before it has been too.
+    adapter.emit('r1', { type: 'idle' })
+    await until(() => supervisor.turnOf('r1') === 'idle')
+    expect(supervisor.backgroundOf('r1')).toBeUndefined()
+  })
+
   it('writes down when a turn began, once per turn', async () => {
     // How long an agent *ran* counts every hour it sat finished in its lane
     // waiting to be read. How long a model *worked* needs the beginnings of

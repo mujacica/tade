@@ -36,6 +36,7 @@ export const OPENCODE_CAPABILITIES: WorkerCapabilities = {
   // machine cut off ends failed or stopped, and the next thing said to it is
   // said in the same conversation.
   continues: true,
+  background: false,
   done: true,
   nativeExtensions: false,
   // Handed over for the run in its config (`skills`), beside OpenCode's own.
@@ -70,6 +71,8 @@ export const OPENCODE_CAPABILITIES: WorkerCapabilities = {
     everyMs: 5_000,
   },
   why: {
+    background:
+      'has not been taught to say what an agent leaves running after its turn, so one between turns is read as waiting',
     withoutOwnTools:
       'OpenCode is not yet told to leave out its own shell and files, so it does not run as a server’s orchestrator',
     answerInLane:

@@ -408,6 +408,27 @@ export const TurnState = z.enum(['running', 'idle', 'unknown'])
 export type TurnState = z.infer<typeof TurnState>
 
 /**
+ * The kinds of work an agent can leave running past the end of its turn, which
+ * wakes it again when it is done: a command, a watch on one that reports as it
+ * goes, a helper agent, a tool call moved off its turn, and a wakeup it set.
+ */
+export const BACKGROUND_KINDS = ['command', 'watch', 'helper', 'call', 'wakeup'] as const
+
+/**
+ * One piece of work an agent left running when its turn ended, as its harness
+ * said (`WorkerCapabilities.background`). `until` is when it is over whether or
+ * not anything says so — a wakeup's time, a watch's timeout — and `null` where
+ * only its own end can say.
+ */
+export const BackgroundWork = z.object({
+  kind: z.enum(BACKGROUND_KINDS),
+  /** The harness's own id for it. */
+  id: z.string(),
+  until: z.number().nullable(),
+})
+export type BackgroundWork = z.infer<typeof BackgroundWork>
+
+/**
  * One agent attached to a task, however it was found: a Tade lane, or a
  * session adopted from a provider's transcript files.
  */
@@ -433,6 +454,12 @@ export const AgentSignal = z.object({
     .object({ kind: z.enum(IN_LANE_KINDS), says: z.string() })
     .nullable()
     .optional(),
+  /**
+   * Work it left running past its turn, which will wake it again: between
+   * turns with any of it outstanding, it is still working, not waiting on you.
+   * Absent where its harness cannot say (`WorkerCapabilities.background`).
+   */
+  background: z.array(BackgroundWork).optional(),
   consecutiveFailures: z.number().int().default(0),
   exitCode: z.number().int().nullable().default(null),
   /**

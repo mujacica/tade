@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   type Approval,
   type ApprovalSettings,
+  type BackgroundWork,
   type Caution,
   decideApproval,
   type InLane,
@@ -274,6 +275,12 @@ export class WorkerSupervisor {
   private readonly turns = new Map<string, 'running' | 'idle'>()
   /** By run: a turn begun and not ended — `turns` stays `running` through one. */
   private readonly inTurn = new Set<string>()
+  /**
+   * By run: what it left running past its turn, as a harness that can say
+   * (`capabilities.background`) last said — absent for one that cannot, which
+   * is not the same as nothing running.
+   */
+  private readonly background = new Map<string, BackgroundWork[]>()
   /**
    * By run: the usage of the turn it is in, not yet written, each line merged
    * with any alike in everything but its counts (`usageKeyOf`).
@@ -734,6 +741,7 @@ export class WorkerSupervisor {
     this.runs.delete(run)
     this.turns.delete(run)
     this.inTurn.delete(run)
+    this.background.delete(run)
     this.upInLane.delete(run)
     this.answering.delete(run)
   }
@@ -741,6 +749,11 @@ export class WorkerSupervisor {
   /** Whether an agent is in the middle of a turn: unknown until it has said. */
   turnOf(run: string): 'running' | 'idle' | 'unknown' {
     return this.turns.get(run) ?? 'unknown'
+  }
+
+  /** What an agent left running past its turn; undefined where its harness cannot say. */
+  backgroundOf(run: string): BackgroundWork[] | undefined {
+    return this.background.get(run)
   }
 
   /**
@@ -872,6 +885,10 @@ export class WorkerSupervisor {
       }
       case 'idle':
         this.turns.set(run, 'idle')
+        return
+      case 'background':
+        // Declared, never sniffed: only a harness that says it can is heard.
+        if (state?.adapter.capabilities.background) this.background.set(run, signal.work)
         return
       case 'started':
         // A session just opened has nothing in flight until it is given

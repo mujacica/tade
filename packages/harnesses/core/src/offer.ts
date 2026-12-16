@@ -87,6 +87,8 @@ export type HarnessFeature =
   | 'done'
   | 'resume'
   | 'continues'
+  /** Saying what its agent left running past a turn, which wakes it again. */
+  | 'background'
   | 'nativeExtensions'
   | 'skills'
   | 'tools'

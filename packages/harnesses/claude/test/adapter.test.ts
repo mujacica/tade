@@ -677,6 +677,57 @@ describe('ClaudeAdapter', () => {
       await hook({ hook_event_name: 'Notification', notification_type: 'idle_prompt' })
       expect(signals.find((s) => s.type === 'turn_done')).toMatchObject({ status: 'aborted' })
     })
+
+    it('says what it left running as its turn ends, before the end, and once it is over', async () => {
+      // Real lines (`outstanding.test.ts`): a background command started, and
+      // the notification that it finished, which begins a turn of its own.
+      const kept = readFileSync(
+        new URL(
+          '../../../../test/fixtures/transcripts/claude-code/2.1/background.jsonl',
+          import.meta.url,
+        ),
+        'utf8',
+      ).split('\n')
+      const { hook, kinds, signals } = await setUp()
+      const transcript = join(tmp('tcc-'), 'session.jsonl')
+      // What a process before this one left running died with it.
+      writeFileSync(transcript, `${kept[1]}\n`)
+      await hook({ hook_event_name: 'SessionStart', transcript_path: transcript })
+      await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'run the tests' })
+      writeFileSync(transcript, `${kept[1]}\n${kept[0]}\n`)
+      await hook({ hook_event_name: 'Stop' })
+      const said = () => signals.filter((s) => s.type === 'background')
+      expect(said().map((s) => (s.type === 'background' ? s.work : null))).toEqual([
+        [{ kind: 'command', id: 'bmpdy2jeu', until: null }],
+      ])
+      expect(kinds().slice(-3)).toEqual(['background', 'turn_done', 'idle'])
+      // A turn that ends with the same still running says nothing again.
+      await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'and?' })
+      await hook({ hook_event_name: 'Stop' })
+      expect(said()).toHaveLength(1)
+      writeFileSync(transcript, `${kept[1]}\n${kept[0]}\n${kept[11]}\n`)
+      const notified = JSON.parse(kept[11] ?? '{}').message.content
+      await hook({ hook_event_name: 'UserPromptSubmit', prompt: notified })
+      await hook({ hook_event_name: 'Stop' })
+      expect(said().at(-1)).toMatchObject({ type: 'background', work: [] })
+    })
+
+    it('says once that its transcript could not say what it left running, rather than nothing', async () => {
+      const { hook, signals } = await setUp()
+      // A folder where the transcript should be: it opens, and every read of it fails.
+      const transcript = tmp('tcc-')
+      await hook({ hook_event_name: 'SessionStart', transcript_path: transcript })
+      await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'go' })
+      await hook({ hook_event_name: 'Stop' })
+      await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'again' })
+      await hook({ hook_event_name: 'Stop' })
+      const problems = signals.filter(
+        (s) => s.type === 'problem' && s.text.startsWith('could not read what it left running'),
+      )
+      expect(problems).toHaveLength(1)
+      expect(signals.some((s) => s.type === 'background')).toBe(false)
+      expect(signals.filter((s) => s.type === 'turn_done')).toHaveLength(2)
+    })
   })
 
   describe('its own permission prompt', () => {

@@ -53,6 +53,7 @@ export function grokCapabilities(account: HarnessAccount | undefined): WorkerCap
     // Not seen to keep them, so they are said again at every launch.
     resumeKeeps: false,
     continues: false,
+    background: false,
     images: 'path',
     done: true,
     nativeExtensions: false,
@@ -88,6 +89,8 @@ export function grokCapabilities(account: HarnessAccount | undefined): WorkerCap
       everyMs: 500,
     },
     why: {
+      background:
+        'has not been seen to leave work running after its turn, so one between turns is read as waiting',
       withoutOwnTools:
         'Grok is not yet told to leave out its own shell and files, so it does not run as a server’s orchestrator',
       answerInLane:

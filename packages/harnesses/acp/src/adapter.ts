@@ -129,6 +129,7 @@ export class AcpAdapter implements WorkerAdapter {
     // The lane says the model again on every session it comes back to.
     resumeKeeps: true,
     continues: false,
+    background: false,
     done: true,
     nativeExtensions: false,
     skills: true,
@@ -155,6 +156,8 @@ export class AcpAdapter implements WorkerAdapter {
       everyMs: 500,
     },
     why: {
+      background:
+        'is told nothing over ACP of what an agent leaves running after its turn, so one between turns is read as waiting',
       answerInLane:
         "asks for permission through Tade's own gate, and puts nothing up in a terminal for a person to answer",
       'work.helpers': 'is told nothing over ACP of the helpers an agent starts for itself',

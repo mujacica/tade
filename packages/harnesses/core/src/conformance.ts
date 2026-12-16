@@ -110,6 +110,9 @@ const PARTIAL: Array<[HarnessFeature, (adapter: WorkerAdapter) => boolean]> = [
   // at a prompt after every sleep, and what a person gets instead of a nudge
   // is this sentence — so there has to be one.
   ['continues', (a) => !a.capabilities.continues],
+  // What a person reads when an agent between turns shows as waiting on them
+  // while something it started is still running.
+  ['background', (a) => !a.capabilities.background],
   ['nativeExtensions', (a) => !a.capabilities.nativeExtensions],
   ['skills', (a) => !a.capabilities.skills],
   ['tools', (a) => !a.capabilities.tools],

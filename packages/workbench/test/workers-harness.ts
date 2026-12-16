@@ -48,6 +48,7 @@ export class FakeAdapter implements WorkerAdapter {
     resume: false,
     resumeKeeps: true,
     continues: true,
+    background: true,
     images: 'none',
     done: true,
     nativeExtensions: false,

@@ -1,5 +1,5 @@
 import { inLaneReason } from './in-lane.ts'
-import type { AgentSignal, GitSnapshot, TaskState, TestSignal } from './model.ts'
+import type { AgentSignal, BackgroundWork, GitSnapshot, TaskState, TestSignal } from './model.ts'
 
 // The state machine. A pure function of probe results: no I/O, no clock reads
 // (`now` is passed in), no async. This is the thing that changes most often,
@@ -84,6 +84,29 @@ export const SWEPT_REASON = 'merged; worktree cleaned up'
 /** A task whose worktree git says is gone: there is nowhere left to open its agent. */
 export const WORKTREE_MISSING = 'worktree missing'
 
+/** What each kind of work an agent left running is, as the reason it is still working. */
+const WAITING_ON: Record<BackgroundWork['kind'], string> = {
+  command: 'waiting on its background command',
+  watch: 'waiting on its background watch',
+  helper: 'waiting on its helper agent',
+  call: 'waiting on its backgrounded tool call',
+  wakeup: 'waiting for its scheduled wakeup',
+}
+
+/**
+ * Why an agent between turns is still working: work of its own it left
+ * running, which wakes it when it ends — never a person it waits on. Work past
+ * its `until` is over whether or not anything said so. Null for none.
+ */
+function backgroundReason(a: AgentSignal, now: number): string | null {
+  const running = (a.background ?? []).filter((w) => w.until === null || w.until > now)
+  const [only] = running
+  if (!only) return null
+  return running.length === 1
+    ? WAITING_ON[only.kind]
+    : `waiting on ${running.length} background tasks`
+}
+
 const d = (state: TaskState, reason: string, stalled = false): Derived => ({
   state,
   reason,
@@ -143,6 +166,9 @@ export function deriveState(b: ProbeBundle): Derived {
       if (silent > Thresholds.stallMs) return d('working', `no output for ${minutes(silent)}`, true)
       return d('working', dirty > 0 ? `${dirty} files touched` : 'agent running')
     }
+    // Its turn ended with work of its own still running, which wakes it again.
+    const away = backgroundReason(primary, now)
+    if (away) return d('working', away)
     // The agent's turn ended: it is waiting on a human either way.
     if (b.tests === 'fail') return d('blocked', 'turn ended with failing tests')
     if (hasCleanWork) return d('review', reviewReason(ahead, b.tests))
@@ -194,6 +220,8 @@ function byAgents(b: ProbeBundle, stopped: string): Derived {
       if (silent > Thresholds.stallMs) return d('working', `no output for ${minutes(silent)}`, true)
       return d('working', 'agent running')
     }
+    const away = backgroundReason(primary, b.now)
+    if (away) return d('working', away)
     if (b.tests === 'fail') return d('blocked', 'turn ended with failing tests')
     return d('blocked', IDLE_REASON)
   }

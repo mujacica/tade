@@ -263,6 +263,7 @@ export class CodexAdapter implements WorkerAdapter {
     // A turn that ends in an error ends the turn and nothing else: the
     // thread is still there, and the next thing said to it goes on with it.
     continues: true,
+    background: false,
     images: 'path',
     done: true,
     nativeExtensions: false,
@@ -300,6 +301,8 @@ export class CodexAdapter implements WorkerAdapter {
       everyMs: 500,
     },
     why: {
+      background:
+        'has not been taught to say what an agent leaves running after its turn, so one between turns is read as waiting',
       withoutOwnTools:
         'Codex is not yet told to leave out its own shell and files, so it does not run as a server’s orchestrator',
       answerInLane:

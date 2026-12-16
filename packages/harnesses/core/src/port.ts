@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import {
+  BackgroundWork,
   InLane,
   type InLanePicks,
   type LaneId,
@@ -294,6 +295,17 @@ export const WorkerSignal = z.discriminatedUnion('type', [
   }),
   /** No turn in flight and nothing queued: the agent is waiting on a human. */
   z.object({ type: z.literal('idle'), run: RunId, at: z.number() }),
+  /**
+   * The work its agent has left running past its turn, all of it, as it stands
+   * now — said whenever that may have changed, and `[]` once nothing is left.
+   * Only from a harness that declares it (`capabilities.background`).
+   */
+  z.object({
+    type: z.literal('background'),
+    run: RunId,
+    at: z.number(),
+    work: z.array(BackgroundWork),
+  }),
   z.object({
     type: z.literal('context'),
     run: RunId,
@@ -488,6 +500,13 @@ export interface WorkerCapabilities {
    * person is told, in the harness's own `why`.
    */
   continues: boolean
+  /**
+   * Can say what its agent left running past the end of a turn — a command, a
+   * helper, a wakeup — that wakes it again (the `background` signal). Between
+   * turns with any of it outstanding an agent is working, not waiting on you;
+   * where this is false, an agent between turns is always read as waiting.
+   */
+  background: boolean
   /**
    * Its agent can say its task is finished (the `done` signal). Without it, a
    * task's rule cannot be `said`: nothing would ever say it.
