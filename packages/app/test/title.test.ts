@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { COLOUR, markLabel, PLAIN } from '../src/skin.ts'
-import { type TitleFacts, titleMark, windowTitle } from '../src/title.ts'
+import { type TitleFacts, tabProgress, titleMark, windowTitle } from '../src/title.ts'
 
 // What the terminal window calls itself, and the corner mark it is drawn
 // beside: both are read at a glance and neither may depend on a terminal.
@@ -90,5 +90,28 @@ describe('the corner mark', () => {
     expect(mark).toBe(COLOUR.tabbed(markLabel('TADE'), true, false))
     // Capitals, a space between each: the whole of what makes it a mark.
     expect(mark).toContain('T A D E')
+  })
+})
+
+// The bar on the terminal's tab is the title's own fold, read from another
+// tab: so what needs you wins it, where the title's mark is won by work.
+describe("the tab's progress bar", () => {
+  it('is clear at rest, idle agents and all, and with the microphone open', () => {
+    expect(tabProgress(quiet)).toBe('clear')
+    expect(tabProgress({ ...quiet, agents: 3 })).toBe('clear')
+    expect(tabProgress({ ...quiet, orchestrator: 'listening' })).toBe('clear')
+  })
+
+  it('pulses while an agent or the orchestrator works', () => {
+    expect(tabProgress({ ...quiet, working: 1, agents: 1 })).toBe('working')
+    expect(tabProgress({ ...quiet, orchestrator: 'thinking' })).toBe('working')
+  })
+
+  it('says a wait on you over a failure, and a failure over work', () => {
+    const busy = { ...quiet, working: 2, agents: 4 }
+    expect(tabProgress({ ...busy, failed: 1 })).toBe('failed')
+    expect(tabProgress({ ...busy, failed: 1, waiting: 1 })).toBe('waiting')
+    // Where the title's mark is the spinner for the same facts.
+    expect(titleMark({ ...busy, waiting: 1, now: 0 })).not.toBe('!')
   })
 })

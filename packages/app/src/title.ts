@@ -54,6 +54,23 @@ export function titleMark(facts: TitleFacts): string {
   return facts.agents > 0 ? '●' : '·'
 }
 
+/** What the terminal's tab bar says, where it draws one (`progressShapes`). */
+export type TabProgress = 'working' | 'waiting' | 'failed' | 'clear'
+
+/**
+ * The tab's progress bar, folded from the title's own facts so the two never
+ * say different things. Not `titleMark`'s order, though: a bar is what is seen
+ * from another tab, so somebody waiting on you wins it over work going on, and
+ * a failure nobody dealt with wins it over work too. The microphone is a
+ * person at the window, which is no news for a tab.
+ */
+export function tabProgress(facts: TitleFacts): TabProgress {
+  if (facts.waiting > 0) return 'waiting'
+  if (facts.failed > 0) return 'failed'
+  if (facts.working > 0 || facts.orchestrator === 'thinking') return 'working'
+  return 'clear'
+}
+
 /** Longer than this and a tab bar cuts it anyway, so the tail is dropped first. */
 const ROOM = 72
 

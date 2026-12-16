@@ -10,7 +10,14 @@ import { freeViewportKeys } from './keys.ts'
 import { knownTasks } from './live.ts'
 import { type AppState, addTurn, focusTask, setQuestion } from './model.ts'
 import { FRAME_MS } from './pace.ts'
-import { pointerSequence, pointerShapes, type Skin, skinFor } from './skin.ts'
+import {
+  pointerSequence,
+  pointerShapes,
+  progressSequence,
+  progressShapes,
+  type Skin,
+  skinFor,
+} from './skin.ts'
 import { Router } from './wire/actions.ts'
 import type { Agents } from './wire/agents.ts'
 import { Awake, caffeineHold } from './wire/awake.ts'
@@ -99,6 +106,8 @@ export class App {
   private readonly screens: Screens
   private readonly skin: Skin = skinFor(process.env, process.stdout.isTTY === true)
   private readonly pointerShapes = pointerShapes(process.env)
+  /** Whether the terminal draws a bar on its tab (`OSC 9;4`), which the title's fold writes. */
+  private readonly progressShapes = progressShapes(process.env)
   /** When the lanes are looked at, one look at a time. */
   private readonly looks: Looks
   private timer: NodeJS.Timeout | null = null
@@ -302,6 +311,11 @@ export class App {
     })
     this.window = new Window(this.wire, {
       setTitle: (title) => this.terminal.setTitle(title),
+      // Never after closing: the bar was taken down on the way out, and a look
+      // still finishing would put it back over the prompt.
+      setProgress: (progress) => {
+        if (this.progressShapes && !this.stopped) this.terminal.write(progressSequence(progress))
+      },
       stop: () => this.stop(),
       news: () => this.news(),
     })
@@ -658,6 +672,8 @@ export class App {
     this.faces.clear()
     this.release?.()
     if (this.pointerShapes) this.terminal.write(pointerSequence('default'))
+    // The tab's bar is the window's, so it goes with it rather than pulsing over a shell.
+    if (this.progressShapes) this.terminal.write(progressSequence('clear'))
     this.tui.stop()
     // Leave the terminal as it was found. The alternate screen is restored by the TUI, but whatever
     // was painted before it goes back is a half-window stranded in your scrollback.

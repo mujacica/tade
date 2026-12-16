@@ -2,11 +2,18 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ConfigSchema } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { ON_THIS_MACHINE } from '../../src/faces.ts'
 import { acknowledge, FLASH_MS } from '../../src/flash.ts'
-import { type AppState, initialState, ORCHESTRATOR_TAB, withTranscript } from '../../src/model.ts'
+import {
+  type AgentPane,
+  type AppState,
+  initialState,
+  ORCHESTRATOR_TAB,
+  withTranscript,
+} from '../../src/model.ts'
+import type { TabProgress } from '../../src/title.ts'
 import { fromThinker, type ThinkerEvent } from '../../src/transcript.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { Window } from '../../src/wire/window.ts'
@@ -36,6 +43,40 @@ describe('the window, remembering itself', () => {
     const title = terminal.titles.at(-1) ?? ''
     expect(title).toContain('tade')
     expect(title).toMatch(/idle|working|waiting|nothing running/)
+  })
+
+  it("takes the tab's bar down with it, where the terminal draws one", async () => {
+    // Declared from the environment the window is opened in, as Ghostty says it.
+    vi.stubEnv('TERM_PROGRAM', 'ghostty')
+    vi.stubEnv('TERM_PROGRAM_VERSION', '1.4.0')
+    try {
+      const app = await start()
+      await until('the window to name itself', () => terminal.titles.length > 0)
+      await app.stop()
+      const bars = terminal.written
+        .split('\x1b]9;4;')
+        .slice(1)
+        .map((part) => part.slice(0, part.indexOf('\x07')))
+      // The last word on it is the clear: the prompt comes back with no bar over it.
+      expect(bars.at(-1)).toBe('0')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it("never writes the tab's bar to a terminal not declared to draw one", async () => {
+    // OSC 9 alone is a desktop notification in some terminals: a guess is a notice.
+    vi.stubEnv('TERM_PROGRAM', 'Apple_Terminal')
+    vi.stubEnv('WT_SESSION', '')
+    vi.stubEnv('ConEmuANSI', '')
+    try {
+      const app = await start()
+      await until('the window to name itself', () => terminal.titles.length > 0)
+      await app.stop()
+      expect(terminal.written).not.toContain('\x1b]9;4;')
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   // The harness's own word on a wait that never came true: what the window
@@ -313,7 +354,12 @@ describe('how the window says a moment', () => {
       // The machine's own window: a real Wiring always has its face.
       face: ON_THIS_MACHINE,
     } as unknown as Wiring
-    return new Window(wire, { setTitle: () => {}, stop: async () => {}, news: () => {} })
+    return new Window(wire, {
+      setTitle: () => {},
+      setProgress: () => {},
+      stop: async () => {},
+      news: () => {},
+    })
   }
 
   it('hands the frame one clock all day, and another one the next', () => {
@@ -425,7 +471,12 @@ describe('the frame the window owes', () => {
       now: () => now.at,
       face: ON_THIS_MACHINE,
     } as unknown as Wiring
-    return new Window(wire, { setTitle: () => {}, stop: async () => {}, news: () => {} })
+    return new Window(wire, {
+      setTitle: () => {},
+      setProgress: () => {},
+      stop: async () => {},
+      news: () => {},
+    })
   }
 
   it('is one when a flash runs out, and none while it is still up', () => {
@@ -460,5 +511,86 @@ describe('the frame the window owes', () => {
     expect(window.facts().unread).toBe(false)
     land('And the deploy.')
     expect(window.facts().unread).toBe(true)
+  })
+})
+
+// The bar on the terminal's tab (OSC 9;4) is the title's own fold, written by
+// the same subject on the same beat: on a change, and kept alive while it
+// shows anything, because Ghostty takes a bar down after fifteen seconds
+// unsaid. Built by hand: what is under test is when it is written, and a
+// whole window would put a look's timing between the state and the write.
+describe("the bar on the terminal's tab", () => {
+  const panes = (...states: AgentPane['state'][]) =>
+    states.map((state, i) => ({ task: `t${i}`, project: 'app', state }) as unknown as AgentPane)
+
+  function windowOver(state: { now: AppState }, now: { at: number }, told: TabProgress[]) {
+    const wire = {
+      opts: { config: ConfigSchema.parse({}), home: '/tmp/tade-home' },
+      get state() {
+        return state.now
+      },
+      now: () => now.at,
+      face: ON_THIS_MACHINE,
+    } as unknown as Wiring
+    return new Window(wire, {
+      setTitle: () => {},
+      setProgress: (progress) => told.push(progress),
+      stop: async () => {},
+      news: () => {},
+    })
+  }
+
+  it('says nothing at rest, and is written when what it says changes', () => {
+    const now = { at: 10_000 }
+    const state = { now: initialState() }
+    const told: TabProgress[] = []
+    const window = windowOver(state, now, told)
+    window.title(null)
+    // At rest from the start: a bar that never went up is never taken down.
+    expect(told).toEqual([])
+
+    state.now = { ...initialState(), panes: panes('working') }
+    window.title(null)
+    now.at += 100
+    // The title changes every look while anything works (its spinner); the bar does not.
+    window.title(null)
+    expect(told).toEqual(['working'])
+
+    state.now = { ...initialState(), panes: panes('working', 'failed') }
+    window.title(null)
+    state.now = { ...initialState(), panes: panes('working', 'blocked', 'failed') }
+    window.title(null)
+    state.now = { ...initialState(), panes: panes('blocked') }
+    window.title(null)
+    // Somebody waiting wins it over a failure and over work, and a `blocked`
+    // agent that did not stop for want of work is somebody waiting.
+    expect(told).toEqual(['working', 'failed', 'waiting'])
+
+    state.now = { ...initialState(), panes: [] }
+    window.title(null)
+    expect(told.at(-1)).toBe('clear')
+  })
+
+  it('is kept alive on the title’s beat while it shows something, and left alone at rest', () => {
+    const now = { at: 10_000 }
+    const state = { now: { ...initialState(), panes: panes('working') } }
+    const told: TabProgress[] = []
+    const window = windowOver(state, now, told)
+    window.title(null)
+    for (let i = 0; i < 9; i++) {
+      now.at += 250
+      window.title(null)
+    }
+    // Two and a quarter seconds of looks: the change, then one beat.
+    expect(told).toEqual(['working', 'working'])
+
+    state.now = initialState()
+    window.title(null)
+    for (let i = 0; i < 20; i++) {
+      now.at += 250
+      window.title(null)
+    }
+    // Taken down once, and not said again for nothing.
+    expect(told).toEqual(['working', 'working', 'clear'])
   })
 })

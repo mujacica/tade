@@ -22,7 +22,7 @@ import {
   toggleDone,
 } from '../model.ts'
 import { narrowing } from '../queue-view.ts'
-import { windowTitle } from '../title.ts'
+import { type TabProgress, type TitleFacts, tabProgress, windowTitle } from '../title.ts'
 import { type Entry, onATurn } from '../transcript.ts'
 import { type Shown, turnedSince, turning, untilTurns } from '../turning.ts'
 import {
@@ -51,6 +51,8 @@ const RETITLE_MS = 2_000
 export interface WindowDeps {
   /** Write the terminal's own title. */
   setTitle(title: string): void
+  /** Write the bar on the terminal's tab, where it draws one (`progressShapes`). */
+  setProgress(progress: TabProgress): void
   /** Close it. The answer to having asked, or to there being nothing to ask about. */
   stop(): Promise<void>
   /** A frame for news (`TimedScreen.requestNews`): what the spinner's clock asks for. */
@@ -82,6 +84,8 @@ export class Window implements Subject {
   private titled = ''
   /** When the title was last written, so a stolen one is taken back. */
   private titledAt = 0
+  /** What the tab's bar was last told: nothing, until something is going on. */
+  private progressed: TabProgress = 'clear'
   /**
    * The moment the frame on screen was drawn for: which of the spinner's
    * frames it shows. Kept here because the moment is this subject's to hand
@@ -417,7 +421,7 @@ export class Window implements Subject {
     const now = this.wire.now()
     const count = (mark: AgentMark) =>
       this.wire.state.panes.filter((pane) => markOf(pane) === mark).length
-    const title = windowTitle({
+    const facts: TitleFacts = {
       working: count('working'),
       waiting: count('needs-you'),
       failed: count('failed'),
@@ -434,9 +438,18 @@ export class Window implements Subject {
       where,
       now,
       looking: this.wire.live?.hasLooked !== true,
-    })
+    }
+    const title = windowTitle(facts)
+    // The tab's bar is the same fold, so it never says what the title does not.
+    const progress = tabProgress(facts)
     const due = now - this.titledAt >= RETITLE_MS
-    if (title === this.titled && !due) return
+    if (title === this.titled && progress === this.progressed && !due) return
+    // Written when it changes, and kept alive on the title's beat while it
+    // shows anything: Ghostty takes a bar down after fifteen seconds unsaid.
+    if (progress !== this.progressed || (due && progress !== 'clear')) {
+      this.deps.setProgress(progress)
+    }
+    this.progressed = progress
     this.titled = title
     // The beat runs from the first title and not from each change, so it stays
     // the repaint's: a change at the first look used to move it half a beat
