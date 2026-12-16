@@ -446,6 +446,8 @@ export class Away implements Subject {
         talk: this.deps.talk,
         now: () => this.wire.now(),
       }),
+      // A verb naming another place is carried there (`acted.ts`), only with acting on.
+      ...(surface.acting && this.deps.places ? { places: this.deps.places } : {}),
       answers: this.answers(),
       earlier: this.earlierHalf(),
       ...this.findingHalf(),
@@ -1282,6 +1284,19 @@ export class Away implements Subject {
   }
 
   /**
+   * What waits on the person on this machine, for its tile on the rail
+   * (`wire/places.ts`): what asks and what failed, by the marks the rows
+   * carry — the two Inbox groups another place's tile is counted by too, so
+   * two tiles are never counted by two rules. The page's own Inbox counts more.
+   */
+  inboxHere(): number {
+    let n = 0
+    for (const task of this.collections().tasks)
+      if (task.mark === 'needs-you' || task.mark === 'failed') n++
+    return n
+  }
+
+  /**
    * What the projection last said about one task, as the facts a verb checks.
    *
    * Out of the collections the beat already built and **not** a fresh look:
@@ -1308,6 +1323,8 @@ export class Away implements Subject {
       talk: parts.talk === null ? null : { ...parts.talk, mine: this.mayAsk(reach.device) },
       // This machine's own figures: its processors, memory and disk, and Tade's share of them.
       host: this.deps.host?.() ?? null,
+      // The machine rail: this machine, then each Tade Server it is linked to.
+      ...(this.deps.places ? { places: this.deps.places.places() } : {}),
       reach,
       lifetime: {
         // The **server's** epoch, so a snapshot's freshness and a delta's `id`

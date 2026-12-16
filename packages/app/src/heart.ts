@@ -52,6 +52,7 @@ import { Inventories, type InventoryTools } from './wire/inventory.ts'
 import { Orchestrator, type OrchestratorDeps } from './wire/orchestrator.ts'
 import { OwnCode } from './wire/own-code.ts'
 import { nodeGoneSays, OwnNode } from './wire/own-node.ts'
+import { hereName, placeSourceFor } from './wire/places.ts'
 import { type ProjectSync, projectSyncFor } from './wire/project-sync.ts'
 import { Projects, type ProjectsDeps, type ProjectTools } from './wire/projects.ts'
 import { Queue, type QueueTools } from './wire/queue.ts'
@@ -590,6 +591,13 @@ export class Heart {
     this.ownCode = new OwnCode(this.opts.checkout ?? null)
     this.away = new Away(this.wire, {
       host: () => this.hereFigures.now(),
+      // The machine rail (R1): this machine, then each Tade Server it is linked
+      // to, as the window's machine tabs fold them; read on the beat, by when both are here.
+      places: placeSourceFor('links', {
+        here: () => ({ name: hereName(), inbox: this.away.inboxHere() }),
+        machines: () => this.servers.machines(),
+        act: (machine, verb, body) => this.servers.placeAct(machine, verb, body),
+      }),
       earlier: () => this.earlier.more(),
       theirs: () => this.earlier.said(),
       ...face.away,

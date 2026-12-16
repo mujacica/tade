@@ -1,4 +1,4 @@
-import type { Host, WebAccounts } from '@tade/web'
+import type { Host, PlaceSource, WebAccounts } from '@tade/web'
 import type { Waking } from './doorbell.ts'
 import type { Settings } from './settings.ts'
 import type { Talking } from './web-asking.ts'
@@ -18,6 +18,12 @@ export interface AwayDeps {
    * before its first look. Absent, the projection names no figures.
    */
   host?: () => Host | null
+  /**
+   * The machine rail's places (`wire/places.ts`): what the snapshot draws as
+   * tiles, and where a verb naming another place is carried. Absent, the
+   * page is this machine's alone and a verb naming another place is no such place.
+   */
+  places?: PlaceSource
   /** What the approve/deny keys do when no device is waiting to be let in. */
   decided(allow: boolean): void | Promise<void>
   /** Said in the strip, where somebody who was not looking at the panel sees it. */

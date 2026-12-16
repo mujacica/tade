@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { printable } from '@tade/core'
-import { inTime, provedOnServer, verbFor } from '@tade/web'
+import { inTime, type PlaceActed, provedOnServer, verbFor } from '@tade/web'
 import type { Machines } from '../machines.ts'
 import type { ServerSource, StandingHeld } from '../servers.ts'
 
@@ -85,6 +85,56 @@ export async function actOnServer(
   const said = printable(acted.outcome.said)
   if (!acted.outcome.did) throw new Error(`${server}: ${said || 'it was not done'}`)
   return `${server}: ${said || 'done'}`
+}
+
+/**
+ * One verb carried to a linked server for a device on the away view's rail
+ * (`wire/places.ts`), answered as a place answers (`PlaceActed`) rather than
+ * as a sentence: done with the server's own `Outcome`; not done — refused in
+ * its words, or never asked because it is not linked now; or not known.
+ *
+ * **No press is handed over**: a phone on this machine's door cannot be shown
+ * a ceremony on the server's own desk, so a verb the server would hold for one
+ * is answered by its deadline, as not known, rather than by a page opened here.
+ */
+export async function actThere(
+  deps: Pick<ServerActsDeps, 'source' | 'within'>,
+  server: string,
+  verb: string,
+  body: Record<string, unknown>,
+): Promise<PlaceActed> {
+  const held = deps.source.held().find((one) => one.name === server)
+  if (held === undefined)
+    return { kind: 'not', said: `${server} is not a linked server here any more` }
+  if (held.link !== 'live') {
+    return { kind: 'not', said: `${server} is not linked right now, so nothing was done there` }
+  }
+  let acted: Awaited<ReturnType<ServerActsDeps['source']['act']>> | null
+  try {
+    acted = await inTime(deps.source.act(server, verb, body), deps.within ?? PRESS_MS, null)
+  } catch (err) {
+    // `act` rejects only where nothing can have been asked.
+    const why = err instanceof Error ? err.message : String(err)
+    return { kind: 'not', said: `${server}: ${printable(why)}` }
+  }
+  if (acted === null) {
+    return {
+      kind: 'unsure',
+      said: `${server} was asked and has not said what came of it: it may have been done there`,
+    }
+  }
+  if (acted.refused !== null) return { kind: 'not', said: `${server}: ${printable(acted.refused)}` }
+  if (acted.outcome === null) {
+    return { kind: 'unsure', said: `${server} did not say what came of it` }
+  }
+  return {
+    kind: 'did',
+    outcome: {
+      did: acted.outcome.did,
+      rev: printable(acted.outcome.rev).slice(0, 64),
+      said: `${server}: ${printable(acted.outcome.said) || (acted.outcome.did ? 'done' : 'nothing to do')}`,
+    },
+  }
 }
 
 /**

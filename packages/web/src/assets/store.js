@@ -60,6 +60,8 @@ export function emptyStore() {
     fresh: null,
     you: null,
     host: null,
+    // The machine rail (`places.ts`): null is an older Tade, which is this machine alone.
+    places: null,
     rev: -1,
     had: false,
   }
@@ -82,10 +84,11 @@ export function applySnapshot(store, snapshot) {
   store.pages = { ...snapshot.pages }
   store.fresh = snapshot.fresh
   store.you = snapshot.you
-  // `machines` is on every snapshot and always empty: this page draws the
-  // machine it talks to, and no other.
+  // `machines` is on every snapshot and always empty: the other machines are
+  // `places`, the rail's, and the work drawn is the machine this page talks to.
   // This machine's own figures; an older Tade sends none, which is none and not nought.
   store.host = snapshot.host ?? null
+  store.places = snapshot.places ?? null
   store.rev = snapshot.fresh.rev
   store.had = true
   return null
@@ -115,6 +118,7 @@ export function applyDelta(store, delta) {
   if (delta.fresh !== null && delta.fresh !== undefined) store.fresh = delta.fresh
   if (delta.you !== undefined) store.you = delta.you
   if (delta.host !== undefined) store.host = delta.host
+  if (delta.places !== undefined) store.places = delta.places
   store.rev = delta.rev
   return null
 }

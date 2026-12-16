@@ -12,6 +12,7 @@ import type { WebEarlier } from './earlier.ts'
 import type { WebFinding } from './finding.ts'
 import type { WebSaidPicture } from './handed.ts'
 import type { Streams } from './peers.ts'
+import type { PlaceSource } from './places.ts'
 import type { WebPlain } from './plain.ts'
 import type { WebPushing } from './pushing.ts'
 import type { Reach } from './reach.ts'
@@ -134,6 +135,13 @@ export interface ServerOptions {
    * every act so that turning the setting off takes effect now.
    */
   acting?: WebActing
+  /**
+   * The machine rail's places (`places.ts`): where a verb whose body names
+   * another place is carried (`acted.ts`). Handed over beside
+   * `acting` and only with it; absent, a verb naming another place is no
+   * such place, and one naming none is this machine's as it always was.
+   */
+  places?: PlaceSource
   /**
    * What a paired device may *say to Tade*, where a person turned talking on.
    *

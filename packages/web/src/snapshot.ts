@@ -23,6 +23,7 @@ import {
   type TaskIn,
 } from './input.ts'
 import { BUDGET, type Budget, type Page, pageOf, textOf } from './page.ts'
+import { placeRows } from './place-rows.ts'
 import type {
   ChatPage,
   ChatRow,
@@ -760,6 +761,8 @@ export function snapshotOf(
     // Always empty (`SnapshotSchema.machines` says why it is still here).
     machines: [],
     host: input.host ?? null,
+    // The machine rail, where the window hands one (`place-rows.ts`).
+    ...(input.places === undefined ? {} : { places: placeRows(input.places) }),
   }
 }
 

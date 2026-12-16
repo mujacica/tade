@@ -774,6 +774,61 @@ export const HostSchema = z.strictObject({
 })
 export type Host = z.infer<typeof HostSchema>
 
+/** What may be asked of a thing at another place, and what may not with why: that place's words. */
+const PlaceVerbs = {
+  can: z.array(z.string().max(40)).max(64),
+  cannot: z.array(z.strictObject({ verb: z.string().max(40), why: z.string().max(300) })).max(64),
+}
+
+/** One agent at another place (`places.ts`' `PlaceAgent`), as it crosses. */
+export const PlaceAgentRowSchema = z.strictObject({
+  task: z.string().max(200),
+  title: z.string().max(300).nullable(),
+  mark: z.enum(AGENT_MARKS),
+  reason: z.string().max(300),
+  movedAt: z.string().max(40).nullable(),
+  /** Its `was` there, echoed by an act and never read. */
+  rev: z.string().max(64).nullable(),
+  queued: z.boolean(),
+  parked: z.boolean(),
+  ...PlaceVerbs,
+})
+export type PlaceAgentRow = z.infer<typeof PlaceAgentRowSchema>
+
+/**
+ * One tile on the machine rail (`places.ts`): this machine, or a Tade Server
+ * it is linked to, with its Inbox count and — for another place — the
+ * projects and agents it listed, which the page draws when it is chosen.
+ * **Another place's words are that place's**, so every string is bounded here
+ * and drawn as text.
+ */
+export const PlaceRowSchema = z.strictObject({
+  id: z.string().max(64),
+  name: z.string().max(80),
+  kind: z.enum(['this', 'server']),
+  state: z.enum(['live', 'stale', 'down']),
+  /** When it was last heard from; null for this machine and before anything. */
+  asOf: z.string().max(40).nullable(),
+  said: z.string().max(300).nullable(),
+  /** What waits on the person there; null where it cannot be counted, never drawn as nought. */
+  inbox: z.int().nonnegative().nullable(),
+  /** The projection revision an act there echoes as `rev`; null for this machine. */
+  rev: z.int().nonnegative().nullable(),
+  verbs: z.array(z.string().max(40)).max(64),
+  projects: z
+    .array(
+      z.strictObject({
+        name: z.string().max(200),
+        title: z.string().max(300).nullable(),
+        rev: z.string().max(64).nullable(),
+        ...PlaceVerbs,
+        agents: z.array(PlaceAgentRowSchema).max(500),
+      }),
+    )
+    .max(200),
+})
+export type PlaceRow = z.infer<typeof PlaceRowSchema>
+
 export const SnapshotSchema = z.strictObject({
   v: z.literal(PROTOCOL_VERSION),
   fresh: FreshnessSchema,
@@ -814,6 +869,11 @@ export const SnapshotSchema = z.strictObject({
   machines: z.array(z.never()),
   /** This machine's own figures, or null before its first look or where it cannot look. */
   host: HostSchema.nullable(),
+  /**
+   * The machine rail: this machine first, then each Tade Server it is linked
+   * to (`places.ts`). Absent from an older Tade, which is this machine alone.
+   */
+  places: z.array(PlaceRowSchema).max(64).optional(),
 })
 export type Snapshot = z.infer<typeof SnapshotSchema>
 
@@ -881,6 +941,8 @@ export const DeltaSchema = z.strictObject({
   settled: z.array(SettledSchema).optional(),
   /** This machine's figures, whole, whenever they moved. */
   host: HostSchema.nullable().optional(),
+  /** The machine rail, whole, whenever any place on it moved. */
+  places: z.array(PlaceRowSchema).max(64).optional(),
 })
 export type Delta = z.infer<typeof DeltaSchema>
 

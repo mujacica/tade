@@ -1,6 +1,7 @@
 import type { EventInput } from '@tade/core/events'
 import { printable } from '@tade/core/pure'
 import { type Stall, stallStep } from '@tade/core/stalls'
+import type { PlaceActed } from '@tade/web'
 import { foldForgotten } from '@tade/workbench/servers-forgotten'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
@@ -39,6 +40,7 @@ import { projectSays } from '../view/top.ts'
 import type { Actions, Menus, Prompts, Subject, Submits, Wiring } from './context.ts'
 import {
   actOnServer,
+  actThere,
   addOnServer,
   noteOnServer,
   pressOnServer,
@@ -268,6 +270,17 @@ export class Servers implements Subject {
   /** One verb asked of a linked server: what it answered, as the sentence to say, or thrown with why. */
   serverAct(machine: string, verb: string, body: Record<string, unknown>): Promise<string> {
     return actOnServer(this.serverActsDeps(), machine, verb, body)
+  }
+
+  /**
+   * One verb carried to a linked server for the away view's rail (`places.ts`):
+   * answered as a place answers, never thrown — but for a window that reads
+   * no linked servers, where there is no such place.
+   */
+  placeAct(machine: string, verb: string, body: Record<string, unknown>): Promise<PlaceActed> {
+    const source = this.deps.linkedServers
+    if (!source) return Promise.reject(new Error('this window reads no linked servers'))
+    return actThere({ source }, machine, verb, body)
   }
 
   /** Words put in a project's queue on a linked server: its `+`. */
