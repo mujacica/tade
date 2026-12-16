@@ -6,7 +6,8 @@ import { type EventFilter, type TadeEvent, typeNames, URGENCY_RANK } from '@tade
 // data loss — and neither is deleting it on purpose, which is worth saying
 // because it is the biggest file Tade has. It holds each event's whole JSON
 // beside its columns and three indexes over them, so it runs to roughly twice
-// the journal: 110 MB against 54 on the machine this was measured on. It is
+// the journal: 110 MB against 54 on the machine this was measured on — and
+// only while it gives back the room its deleted rows leave (`giveBack`). It is
 // rebuilt whenever it disagrees with the file, so `rm events.jsonl.db*` costs
 // one rebuild on the next open and nothing else. `tade logs --size` and the
 // Journal settings group say so where somebody looking at a full disk will
@@ -69,6 +70,9 @@ export class EventIndex {
 
   private constructor(db: Database) {
     this.db = db
+    // Before any table exists, which is the only time SQLite takes it: a file
+    // made without it never hands a freed page back to the disk. See `giveBack`.
+    this.db.exec('PRAGMA auto_vacuum = INCREMENTAL;')
     this.db.exec('PRAGMA journal_mode = WAL;')
     this.db.exec(TABLE)
     this.db.exec(CREATE_INDEXES)
@@ -168,6 +172,33 @@ export class EventIndex {
       return gone
     })
     return run(rows)
+  }
+
+  /**
+   * Whether this file can give back the room its deleted rows leave, which one
+   * made before it was asked to cannot: SQLite only sets that on a file with
+   * no tables, so such a one is thrown away and built again, once.
+   */
+  givesBack(): boolean {
+    const row = this.db.prepare('PRAGMA auto_vacuum').get() as { auto_vacuum: number }
+    return row.auto_vacuum === 2
+  }
+
+  /**
+   * Hand the pages deleted rows were on back to the disk.
+   *
+   * Every compaction takes rows out, and SQLite keeps the pages they were on
+   * for rows to come: on 16 Dec the Mac's index was 1.16 GB beside a 345 MB
+   * journal, 131,052 of its 282,936 pages free — the high-water mark of a
+   * journal that had once been 762 MB, kept for good. Nothing to give back is
+   * a no-op, and the write-ahead log the page moves went into is emptied, as
+   * a rebuild's is.
+   */
+  giveBack(): void {
+    const row = this.db.prepare('PRAGMA freelist_count').get() as { freelist_count: number }
+    if (row.freelist_count === 0) return
+    this.db.exec('PRAGMA incremental_vacuum;')
+    this.db.exec('PRAGMA wal_checkpoint(TRUNCATE);')
   }
 
   maxSeq(): number {
