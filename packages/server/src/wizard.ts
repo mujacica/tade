@@ -256,7 +256,7 @@ export function wizardOf(facts: SetupFacts): Wizard {
     {
       id: 'apps',
       title: 'Apps',
-      blurb: 'Slack, Linear, webhooks',
+      blurb: 'Slack, Linear, Jira, Notion, webhooks',
       need: 'optional',
       done: apps.some((one) => one.done),
       summary: apps.some((one) => one.done)
