@@ -284,7 +284,7 @@ export function appSteps(app) {
         open: app.links.integrations,
       },
       {
-        say: 'Give it Issue & Event: Read, and under Webhooks tick issue. Save.',
+        say: 'Give it Issue & Event: Read, and under Webhooks tick issue and seer. Save.',
       },
       {
         say: 'Copy its Client Secret and paste it here.',
