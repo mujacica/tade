@@ -154,7 +154,7 @@ describe('the window, and the projects its watches look at', () => {
       ).length
     clock.at += TICK
     await until('it looked once', () => of('zahlenzauber') === 1)
-    await until('and said so', () => times('Rain: nothing pushed yet') === 1)
+    await until('and said so', () => times('Rain in zahlenzauber: nothing pushed yet') === 1)
 
     // Closed. Its watch stays where it is — closing a project is not
     // forgetting its work — and from here it is skipped rather than looked with.
@@ -193,7 +193,7 @@ describe('the window, and the projects its watches look at', () => {
     const paced = of('app')
     clock.at += TICK
     await until('one more look over app', () => of('app') > paced)
-    expect(times('Rain: nothing pushed yet')).toBe(1)
+    expect(times('Rain in zahlenzauber: nothing pushed yet')).toBe(1)
     expect(times('could not look')).toBe(0)
   })
 

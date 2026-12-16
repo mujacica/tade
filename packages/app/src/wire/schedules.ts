@@ -613,7 +613,7 @@ export class Schedules implements Subject {
     // every look for as long as it stays true — because the whole reason this is
     // not a `problem` is that it was being shouted every ten minutes.
     if (looked.said && (asked || watched.looks[0]?.said !== looked.said)) {
-      say(`${one.name}: ${looked.said}`)
+      say(`${one.name} in ${one.project}: ${looked.said}`)
     }
     if (acting.length === 0) {
       const said = `${one.name} looked: ${looked.found.length === 0 ? 'found nothing' : 'nothing new'}`
