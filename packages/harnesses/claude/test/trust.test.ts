@@ -70,9 +70,36 @@ describe('trusting a folder for Claude Code', () => {
     expect(() => statSync(lock)).toThrow()
   })
 
-  it('gives up on a lock someone is holding rather than writing under them', async () => {
+  it('waits out a lock abandoned a moment ago until it is old enough to take over', async () => {
+    // A Claude Code killed while saving leaves its lock; six seconds old, it is
+    // not stale for another four — longer than Tade used to wait (TADE-1C).
     const account = tmp('tade-claude-account-')
-    mkdirSync(join(account, '.claude.json.lock'))
-    await expect(trustFolder(tmp('tade-claude-work-'), account)).rejects.toThrow(/held/)
-  }, 10_000)
+    const folder = tmp('tade-claude-work-')
+    const lock = join(account, '.claude.json.lock')
+    mkdirSync(lock)
+    const recent = new Date(Date.now() - 6_000)
+    utimesSync(lock, recent, recent)
+    expect(await trustFolder(folder, account)).toBe(true)
+    expect(read(join(account, '.claude.json')).projects[folder]).toEqual({
+      hasTrustDialogAccepted: true,
+    })
+    expect(() => statSync(lock)).toThrow()
+  }, 15_000)
+
+  it('gives up on a lock someone is holding rather than writing under them', async () => {
+    // Held is refreshed, as proper-lockfile refreshes the lock it holds.
+    const account = tmp('tade-claude-account-')
+    const lock = join(account, '.claude.json.lock')
+    mkdirSync(lock)
+    const holding = setInterval(() => {
+      const now = new Date()
+      utimesSync(lock, now, now)
+    }, 500)
+    try {
+      await expect(trustFolder(tmp('tade-claude-work-'), account)).rejects.toThrow(/held/)
+    } finally {
+      clearInterval(holding)
+    }
+    expect(statSync(lock).isDirectory()).toBe(true)
+  }, 20_000)
 })

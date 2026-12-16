@@ -22,9 +22,18 @@ export function stateFileFor(configDir: string, home = homedir()): string {
     : join(configDir, '.claude.json')
 }
 
-/** How long a lock someone else holds is waited on, and when it is old enough to be abandoned. */
-const WAIT_MS = 3_000
+/**
+ * When a lock is old enough to be abandoned, and how long one is waited on.
+ * Claude Code takes it with proper-lockfile, whose rule this is: a holder
+ * refreshes the lock's mtime every five seconds, so only one ten seconds old
+ * has nobody behind it. A Claude Code killed mid-save — Tade stopping an agent
+ * while it writes on its way out — leaves one behind, and the wait must outlast
+ * the staleness or a lock abandoned a moment ago is neither waited out nor
+ * taken over (TADE-1C: a three-second wait gave up on every such lock younger
+ * than seven seconds). Past this, the lock is being refreshed: really held.
+ */
 const STALE_MS = 10_000
+const WAIT_MS = STALE_MS + 1_000
 
 async function locked<T>(file: string, work: () => Promise<T>): Promise<T> {
   const lock = `${file}.lock`
