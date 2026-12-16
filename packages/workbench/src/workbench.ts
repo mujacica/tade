@@ -1577,8 +1577,7 @@ export class Workbench {
           await this.log.append(event)
         },
         createTask: (req) => this.createTask(req),
-        resolveModel: (said, harness) => this.resolveModel(said, harness),
-        harnesses: Object.keys(HARNESS_ADAPTERS),
+        resolveModel: (said) => this.resolveModel(said),
         keyOf: this.keyOf(),
       },
       plan,

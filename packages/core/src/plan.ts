@@ -68,14 +68,7 @@ export interface PlannedAgent {
   touches: string[]
   at?: string
   model?: string
-  /**
-   * The harness its agent runs in, when it is not the route's. A model named
-   * beside it is resolved by this harness, never the default's.
-   */
-  harness?: string
   thinking?: string
-  /** Where its worktree begins, as its repository names a commit. */
-  from?: string
 }
 
 export interface Plan {
