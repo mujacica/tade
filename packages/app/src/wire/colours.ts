@@ -1,4 +1,5 @@
 import type { TerminalColors } from '@earendil-works/pi-tui'
+import type { Channels, TerminalColours } from '../skin.ts'
 
 // The terminal's own colours: its ground (OSC 11) and its text (OSC 10), asked
 // once when the window takes the screen, so the greys can be drawn as steps
@@ -17,20 +18,8 @@ import type { TerminalColors } from '@earendil-works/pi-tui'
 // keyboard query, is counted and consumed there, so the two never take each
 // other's reply.
 
-/** A colour the terminal reported, eight bits a channel. */
-export interface Rgb {
-  readonly r: number
-  readonly g: number
-  readonly b: number
-}
-
 /** What the terminal said its ground and text are. Both, or it is no answer. */
-export interface TerminalColours {
-  /** The default background, OSC 11. */
-  readonly ground: Rgb
-  /** The default foreground, OSC 10. */
-  readonly text: Rgb
-}
+export type { TerminalColours }
 
 /**
  * How long an answer is waited for before the window says the terminal gave
@@ -93,6 +82,6 @@ export class Colours {
 
 function same(a: TerminalColours, b: TerminalColours | null): boolean {
   if (b === null) return false
-  const eq = (x: Rgb, y: Rgb) => x.r === y.r && x.g === y.g && x.b === y.b
+  const eq = (x: Channels, y: Channels) => x.r === y.r && x.g === y.g && x.b === y.b
   return eq(a.ground, b.ground) && eq(a.text, b.text)
 }

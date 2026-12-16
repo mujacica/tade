@@ -11,6 +11,7 @@ import { knownTasks } from './live.ts'
 import { type AppState, addTurn, focusTask, setQuestion } from './model.ts'
 import { FRAME_MS } from './pace.ts'
 import {
+  following,
   pointerSequence,
   pointerShapes,
   progressSequence,
@@ -103,7 +104,14 @@ export class App {
   private readonly heart: Heart
   /** The terminal lent to a form, and the conversation kept where you were reading it. */
   private readonly screens: Screens
-  private readonly skin: Skin = skinFor(process.env, process.stdout.isTTY === true)
+  /**
+   * What the window paints with: the designed palette until the terminal says
+   * its colours, then the greys stepped from its ground (`skinFor`). Drawn into
+   * every frame, so the frame that follows the answer is drawn whole in it.
+   */
+  private skin: Skin = skinFor(process.env, process.stdout.isTTY === true)
+  /** The same skin for the subjects handed one at start: always whichever it is now. */
+  private readonly skinNow = following(() => this.skin)
   private readonly pointerShapes = pointerShapes(process.env)
   /** Whether the terminal draws a bar on its tab (`OSC 9;4`), which the title's fold writes. */
   private readonly progressShapes = progressShapes(process.env)
@@ -380,7 +388,7 @@ export class App {
       tui: this.tui,
       size: () => this.room(),
       kitty: () => kittyActive(this.terminal),
-      skin: this.skin,
+      skin: this.skinNow,
       stopped: () => this.stopped,
       stop: () => void this.stop(),
       panelInputs: () => this.router.panelInputs(),
@@ -409,14 +417,14 @@ export class App {
     })
     this.lanes = new Lanes(this.wire, {
       size: () => this.room(),
-      skin: this.skin,
+      skin: this.skinNow,
       soonTick: () => this.looks.soonTick(),
       printed: () => this.looks.printed(),
       say: (said) => this.orchestrator.say(said),
     })
     this.extensions = new Extensions(this.wire, {
       size: () => this.faceRoom(),
-      skin: this.skin,
+      skin: this.skinNow,
       takeConfig: () => this.heart.takeConfig(),
       dateOf: (at) => this.window.dateOf(at),
       anchored: (next) => this.screens.anchored(next),
@@ -440,7 +448,7 @@ export class App {
     })
     this.files = new Files(this.wire, {
       size: () => this.faceRoom(),
-      skin: this.skin,
+      skin: this.skinNow,
       copy: (text) => copySaying(this.wire, text, (data) => this.terminal.write(data)),
       openSearch: (query) => this.search.open(query),
       onScreenWith: (flow) => this.screens.onScreenWith(flow),
@@ -768,7 +776,11 @@ export class App {
     this.tui.start()
     // Asked once the screen is reading input, which is where the answer comes
     // back; never waited on. Nobody's terminal is behind an unseen window.
-    if (this.unseen === null) this.colours.ask(this.tui)
+    if (this.unseen === null)
+      this.colours.ask(this.tui, (colours) => {
+        this.skin = skinFor(process.env, process.stdout.isTTY === true, colours)
+        this.draw()
+      })
     void Promise.all([this.keyboard.load(), this.earlier.load()])
     this.timer = setInterval(() => void this.looks.tick(), this.opts.frameMs ?? FRAME_MS)
     this.timer.unref?.()
