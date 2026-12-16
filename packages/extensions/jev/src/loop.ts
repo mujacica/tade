@@ -364,11 +364,17 @@ export interface Sweep {
 /**
  * What is waiting, sorted into what to do about it.
  *
- * `gone` is the caller's to answer, because it is a fact about the window and
- * about the journal rather than about the record — and `after` is the grace an
- * agent gets to answer for its own work before anybody else is asked, so a
- * finding raised four minutes ago is never swept out from under the agent it
- * was raised about.
+ * `gone` and `finished` are the caller's to answer, because they are facts
+ * about the window and about the journal rather than about the record — and
+ * `after` is the grace an agent that may still be there gets to answer for its
+ * own work before anybody else is asked, so a finding raised four minutes ago
+ * is never swept out from under the agent it was raised about.
+ *
+ * Grace is only for somebody who could still answer. A finding is ready to
+ * judge the moment that stops being true — accounted for, its agent finished
+ * by the journal's word, or the change nobody's in particular — and waiting an
+ * hour after that only made the backlog older. An agent that is merely not in
+ * the window is not finished: it may be opened again, or not listed yet.
  */
 export function sweepOf(
   findings: readonly OpenFinding[],
@@ -376,6 +382,12 @@ export function sweepOf(
     now: number
     after: number
     gone: (finding: OpenFinding) => boolean
+    /**
+     * Whether the journal says every agent it is about has finished
+     * (`task_done`), so nobody is left to answer and no grace is owed.
+     * Unsaid, nobody has, and an absent agent waits out `after`.
+     */
+    finished?: (finding: OpenFinding) => boolean
     /** Whether the change was one agent's own commits, and so somebody's to answer for. */
     owned?: (finding: OpenFinding) => boolean
   },
@@ -383,12 +395,15 @@ export function sweepOf(
   const unresolved = findings.filter((one) => !one.verdict)
   const accounted = unresolved.filter((one) => one.account !== null)
   const waited = (one: OpenFinding) => about.now - one.at >= about.after
-  const quiet = unresolved.filter((one) => one.account === null && waited(one))
+  const finished = about.finished ?? (() => false)
+  const quiet = unresolved.filter((one) => one.account === null)
   const owned = about.owned ?? (() => true)
-  const orphaned = quiet.filter((one) => owned(one) && about.gone(one))
+  const orphaned = quiet.filter(
+    (one) => owned(one) && about.gone(one) && (finished(one) || waited(one)),
+  )
   // Whose it is decides which bucket, and `gone` is not asked: a change nobody
   // in particular wrote will not be accounted for whether its agents are still
-  // at their desks or not.
+  // at their desks or not — so there is no grace to wait out either.
   const unowned = quiet.filter((one) => !owned(one))
   const oldest = unresolved.reduce((worst, one) => Math.min(worst, one.at), about.now)
   return { accounted, orphaned, unowned, unresolved, oldestMs: Math.max(0, about.now - oldest) }

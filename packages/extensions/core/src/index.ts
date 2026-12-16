@@ -17,7 +17,7 @@ export {
   type SetupFieldView,
   type ToolSpec,
 } from './host.ts'
-export type { WatchOffer } from './offer.ts'
+export { type WakeCause, type WatchOffer, wokenBy } from './offer.ts'
 export type * from './port.ts'
 export { boolean, inputProblem, list, number, object, oneOf, string } from './schema.ts'
 export {

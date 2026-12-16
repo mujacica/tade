@@ -46,8 +46,8 @@ export type When = z.infer<typeof When>
  *
  * Two, because the thing being bounded is usually *agents started*: a watch
  * that finds nine new Sentry issues must not put nine agents in nine lanes on
- * the strength of one look. A watch that starts nothing and only asks a
- * question says its own number (`ExtensionWatch.most`).
+ * the strength of one look. A look that only tells is not bounded at all:
+ * everything new is told in one message (`ExtensionWatch.most`).
  */
 export const DEFAULT_MOST = 2
 
@@ -96,8 +96,9 @@ export const ScheduleDoes = z.discriminatedUnion('kind', [
      */
     found: z.enum(['agent', 'ask']).default('agent'),
     /**
-     * At most this many new things acted on from one look — agents started, or
-     * told to the orchestrator. The rest wait for its next look.
+     * At most this many agents started from one look; the rest wait for its
+     * next look. Not read where it tells (`found: 'ask'`): a look that tells,
+     * tells everything new, in one message.
      */
     most: z.number().int().positive().default(DEFAULT_MOST),
     /** Who decides whether work on what it finds starts, where it finds work; the orchestrator unless said. */

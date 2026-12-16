@@ -944,6 +944,7 @@ export class ExtensionHost {
         replies: typeof watch.reply === 'function',
         problem: notReady(entry),
         ...(watch.doorbell === undefined ? {} : { doorbell: watch.doorbell }),
+        ...(watch.wokenBy === undefined ? {} : { wokenBy: watch.wokenBy }),
       })),
     )
   }

@@ -97,12 +97,18 @@ describe('the watches that are on without anybody turning one on', () => {
     // Agents going in circles are told about, never acted on (design §12.3:
     // on doubt, ask): stopping or steering one is a person's.
     expect(made[1]?.does).toMatchObject({ watch: 'jev.circles', found: 'ask' })
-    // Two is the right ceiling on agents started and the wrong one on questions
-    // asked. The sweep starts nothing, and metered at two an hour a backlog of
-    // nine takes five hours to be mentioned once — which is how nine findings
-    // came to sit open for three days with nobody having decided against them.
+    // A ceiling is on agents started, never on questions asked: a look that
+    // tells tells all it found, so neither says a number of its own. And the
+    // sweep is woken the moment a finding is ready to judge — an account, an
+    // agent finishing, a reading of a change nobody owns — with the hour only
+    // the net: metered, fifty findings waited hours on 2026-12-16.
     expect(made[0]?.does).toMatchObject({ most: DEFAULT_MOST })
-    expect(made[2]?.does.kind === 'watch' && made[2].does.most).toBeGreaterThan(DEFAULT_MOST)
+    expect(made[2]?.does).toMatchObject({ most: DEFAULT_MOST })
+    expect(loaded.watches().find((one) => one.id === 'jev.verdicts')?.wokenBy).toEqual({
+      tools: ['jev_account'],
+      watches: ['review'],
+      events: ['task_done', 'run_exited'],
+    })
     // The one that makes work makes it parked (`mistakes.test.ts`): a check a
     // judge proposed is put to the orchestrator, so it starts nothing by rule either.
     expect(made[3]?.does).toMatchObject({ watch: 'jev.mistakes', found: 'agent' })

@@ -206,6 +206,20 @@ export interface WatchContext extends ExtensionContext {
   signal: AbortSignal
 }
 
+/**
+ * What wakes a watch on this machine (`ExtensionWatch.wokenBy`). Each list
+ * names things of its own extension's or the journal's, never another
+ * extension's: a watch says what makes *its* findings true.
+ */
+export interface WatchWokenBy {
+  /** One of its own extension's tools answering without a throw: `jev_account`. */
+  tools?: readonly string[]
+  /** One of its own extension's watches finding something new, by id: `review`. */
+  watches?: readonly string[]
+  /** A journal line of one of these types: `task_done`. */
+  events?: readonly string[]
+}
+
 /** An agent on one finding: what its task is called, what it is told, and what it reads first. */
 export interface WatchAgent {
   title: string
@@ -318,16 +332,15 @@ export interface ExtensionWatch {
    */
   standing?: boolean
   /**
-   * How many of what one look finds are acted on, where two — the schedule's
-   * own default — is the wrong number for this watch.
+   * How many agents one look starts, where two — the schedule's own default —
+   * is the wrong number for this watch.
    *
    * Only ever a starting point: whoever turns a watch on may say otherwise, and
-   * the schedule is what decides from then on. It is here because two is a
-   * sensible ceiling on *agents started* and no ceiling anybody wants on
-   * *questions asked*: the findings sweep tells somebody about work that has
-   * already happened, so a backlog of nine metered at two an hour is a backlog
-   * that takes five hours to be mentioned once. A watch that starts agents
-   * (`offers: 'agent'`) should leave this alone.
+   * the schedule is what decides from then on. It bounds *agents started* and
+   * nothing else: a look that tells (`found: 'ask'`) tells everything new it
+   * found, in one message, because a ceiling on questions asked only meters a
+   * backlog — fifty Jev findings sat for hours, eight told an hour, on
+   * 2026-12-16. So a watch that offers `ask` leaves this alone.
    */
   most?: number
   /**
@@ -419,6 +432,18 @@ export interface ExtensionWatch {
    * delivery named, matched on the input named or the project's repository.
    */
   doorbell?: WatchDoorbell
+  /**
+   * What on this machine makes it look now rather than at its next turn: the
+   * moment what it looks for may have become true, where the clock is only
+   * the net for whatever that misses.
+   *
+   * Like a doorbell it only wakes the schedule — the look is the ordinary
+   * one, under the same keys, so a wake can never make a finding twice and
+   * nothing about what it may do changes. A burst is one look: wakes a moment
+   * apart are gathered, so what became true together is told together.
+   * Declared, never sniffed; a schedule paused or turned off is not woken.
+   */
+  wokenBy?: WatchWokenBy
   /**
    * Whether one finding is still worth starting work on, asked at the moment
    * the queue would start it.

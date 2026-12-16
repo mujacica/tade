@@ -466,6 +466,13 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   outside told anything, and a look that finds nothing spending nothing. Its first look is one
   interval away rather than the moment it is written, so opening Tade is never a reading of
   everything.
+- **A watch may be woken by what makes its findings true** (`ExtensionWatch.wokenBy`,
+  `wire/wakes.ts`): one of its own extension's tools answering, one of its own extension's watches
+  finding something, a journal line of a type it names. A wake only calls `Schedules.wake`, as a
+  doorbell does, so the look, its keys and what it may do are the ordinary ones, and the clock
+  stays as the net. Wakes are gathered for `WAKE_GATHER_MS` so what became true together is one
+  look and one message. **`most` bounds agents started, never what is told**: a look with
+  `found: 'ask'` tells everything new, and `set` refuses a `most` on one.
 - **One door for turning a watch on, and one id for naming it.** Every way in goes through
   `Schedules.set` — the first minute, the Extensions page, `tade_watch_change` and `tade_schedule` —
   so `WATCH_REACH` is checked there (`mayWatch`) and not in each tool: a rule with a door beside it

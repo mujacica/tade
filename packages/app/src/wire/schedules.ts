@@ -43,6 +43,7 @@ import { Kept } from './kept.ts'
 import { mayRun, type Network, networkOf, wasOffline } from './network.ts'
 import { actOnFound, offerRun } from './proposals.ts'
 import type { ThereDoor } from './server-agent.ts'
+import { Wakes } from './wakes.ts'
 import { mayWatch, type WatchTools, watchTools } from './watch-tools.ts'
 import { notLooking } from './watch-where.ts'
 
@@ -80,7 +81,7 @@ export interface ScheduleRequest {
   input?: Readonly<Record<string, unknown>>
   /** What each new thing a watch finds becomes: an agent on it, or a question for the orchestrator. */
   found?: 'agent' | 'ask'
-  /** At most this many new things acted on from one look. */
+  /** At most this many agents one look starts; refused where the watch only tells. */
   most?: number
   /** Who decides whether the work it makes starts: the orchestrator unless said (`DECIDES`). */
   decides?: Decides
@@ -127,11 +128,14 @@ export class Schedules implements Subject {
   private readonly network: Network
   /** What `views` last made, kept: the fold asks for it every frame. */
   private readonly shown = new Kept<readonly ScheduleView[]>()
+  /** What on this machine wakes a watch now (`wakes.ts`), heard from the first pass on. */
+  readonly wakes: Wakes
 
   constructor(wire: Wiring, deps: SchedulesDeps) {
     this.wire = wire
     this.deps = deps
     this.network = networkOf(wire, (said) => deps.news(said))
+    this.wakes = new Wakes(wire, (id) => this.wake(id))
   }
 
   /** Every schedule, as the SMART QUEUE shows it. */
@@ -348,6 +352,7 @@ export class Schedules implements Subject {
    * while none was. One pass at a time, so nothing runs twice.
    */
   runDue(): Promise<void> {
+    this.wakes.listen()
     this.pass ??= this.doRunDue().finally(() => {
       this.pass = null
     })
@@ -594,7 +599,14 @@ export class Schedules implements Subject {
     // over, so the same words coming back later are news again.
     this.wire.put(unhush(this.wire.state, one.id))
     for (const item of given) handed.delete(item)
-    const { fresh, acting, left } = newFindings(looked.found, watched.seen, does.most)
+    // `most` bounds the agents a look starts. A look that tells tells all of
+    // what is new, in one message: a ceiling on questions only meters a
+    // backlog, and fifty Jev findings waited hours that way on 2026-12-16.
+    const { fresh, acting, left } = newFindings(
+      looked.found,
+      watched.seen,
+      does.found === 'ask' ? Number.POSITIVE_INFINITY : does.most,
+    )
     await client.watchChecked(one.id, {
       found: looked.found.length,
       fresh: fresh.map((finding) => finding.key),
@@ -623,6 +635,9 @@ export class Schedules implements Subject {
       }
       return said
     }
+    // What it found may be what makes another watch's findings true: a Jev
+    // reading raising one about a change nobody in particular wrote.
+    this.wakes.cause({ watch: does.watch })
     const waits =
       left > 0 ? `; ${left} more ${left === 1 ? 'waits' : 'wait'} for its next look` : ''
     if (does.found === 'ask') {
@@ -711,6 +726,12 @@ export class Schedules implements Subject {
       if ((req.by ?? 'orchestrator') === 'orchestrator') await mayWatch(this.wire, offer, true)
       if (req.most !== undefined && !(Number.isInteger(req.most) && req.most > 0)) {
         throw new Error('most is how many new things one look acts on: a whole number, 1 or more')
+      }
+      // Refused rather than kept: a look that tells, tells everything new.
+      if (req.most !== undefined && (req.found ?? offer.offers) === 'ask') {
+        throw new Error(
+          'most is how many agents one look starts, and a watch that tells starts none: it tells everything new it finds',
+        )
       }
       does = {
         kind: 'watch',

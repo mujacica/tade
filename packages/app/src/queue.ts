@@ -225,7 +225,8 @@ export function scheduleView(
             id: does.watch,
             turnedOnBy: schedule.by,
             found: does.found,
-            most: does.most,
+            // Nought is not said: a look that tells is not capped (`Schedules`).
+            most: does.found === 'ask' ? 0 : does.most,
             looks: watched?.looks ?? [],
             findings: watched?.findings ?? [],
           },

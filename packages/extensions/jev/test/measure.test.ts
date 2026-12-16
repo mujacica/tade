@@ -514,6 +514,55 @@ describe('the sweep asks again rather than going quiet', () => {
     expect(fresh.unresolved).toHaveLength(1)
   })
 
+  it('asks the moment the journal says its agent finished, with no grace left to wait out', () => {
+    // A minute old: an agent that may still answer gets its hour, and one the
+    // journal says finished has nobody left to answer — waiting the hour out
+    // only made the backlog older (fifty waiting on 2026-12-16).
+    const fresh = one(NOW - 60_000)
+    const absent = sweepOf([fresh], {
+      now: NOW,
+      after: 3_600_000,
+      gone: () => true,
+      finished: () => false,
+    })
+    expect(absent.orphaned).toHaveLength(0)
+    const finished = sweepOf([fresh], {
+      now: NOW,
+      after: 3_600_000,
+      gone: () => true,
+      finished: () => true,
+    })
+    expect(finished.orphaned).toHaveLength(1)
+    expect(sweepFindings(finished, NOW).map((found) => found.key)).toEqual([
+      'shop/one:test_missing#gone',
+    ])
+  })
+
+  it('asks about a change nobody in particular wrote at once, since nobody will account for it', () => {
+    const branch = one(NOW - 60_000, { unit: 'shop:main', tasks: ['shop/one', 'shop/two'] })
+    const swept = sweepOf([branch], {
+      now: NOW,
+      after: 3_600_000,
+      gone: () => false,
+      owned: (finding) => finding.tasks.length === 1 && finding.tasks[0] === finding.unit,
+    })
+    expect(sweepFindings(swept, NOW).map((found) => found.key)).toEqual([
+      'shop/one:test_missing#unowned',
+    ])
+  })
+
+  it('asks about every accounted finding at once, however many, however fresh', () => {
+    const many = Array.from({ length: 50 }, (_, n) =>
+      one(NOW - 60_000, {
+        key: `shop/t${n}:test_missing`,
+        unit: `shop/t${n}`,
+        account: account('fixed', NOW - 1_000),
+      }),
+    )
+    const swept = sweepOf(many, { now: NOW, after: 3_600_000, gone: () => false })
+    expect(sweepFindings(swept, NOW)).toHaveLength(50)
+  })
+
   it('offers nothing at all about a finding somebody has answered', () => {
     const judged = sweepOf([one(NOW - 5 * DAY, { verdict: verdict('confirmed', NOW) })], {
       now: NOW,

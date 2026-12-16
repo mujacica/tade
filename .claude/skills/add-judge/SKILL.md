@@ -237,8 +237,7 @@ somebody: a finding an agent accounted for and nobody judged, one whose agent is
 raised about a change that is **nobody's in particular** — a whole branch several agents committed
 to, which `orphaned` missed, because that asks whether *every* task in the unit is gone and one of
 twelve agents still typing was enough to keep a finding out of both buckets and out of everybody's
-sight for good. Each after the agent has had its own hour. It starts nothing, and **nothing becomes
-a false positive by getting old**.
+sight for good. It starts nothing, and **nothing becomes a false positive by getting old**.
 
 - **It asks again rather than going quiet.** Tade remembers every key a watch ever found, so one
   thing is never acted on twice — exactly right for a watch that starts agents and exactly wrong
@@ -247,9 +246,13 @@ a false positive by getting old**.
   longer is new information, said on a ladder (`RUNGS`, `sweepKey`): four rungs ever, per finding
   per reason, the first keeping the bare `#accounted` and `#gone` spellings so turning the ladder on
   re-asks nothing. A finding cannot become a nag, and it cannot become silence either.
-- **A watch that starts nothing is bounded by its own number.** `ExtensionWatch.most` is `8` here,
-  not the two that is the right ceiling on *agents started*: a backlog of nine metered at two an
-  hour takes five hours to be mentioned once.
+- **A finding is put to the orchestrator the moment it is ready to judge, all of them at once.**
+  Ready is accounted for, its agent finished by the journal's word, or its change nobody's — and
+  then no grace is owed (`sweepOf`'s `finished`); only an agent merely absent from the window still
+  gets its hour, since it may be opened again. The watch is woken by what makes one ready
+  (`wokenBy`: `jev_account` answering, `jev.review` finding something, `task_done`, `run_exited`),
+  and a look that tells tells everything new in one message, never `most` of it: an hourly look
+  telling eight left fifty waiting for hours on 2026-12-16. The hour is only the net, and the rungs'.
 
 ## Why a finding has not closed
 
