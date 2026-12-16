@@ -480,8 +480,6 @@ describe('the shape of the rule', () => {
       'machine.name',
       // Whether what the person said is read to learn how they talk: only theirs.
       'orchestrator.learn_you',
-      // Whether what the person said is read to learn how they talk: only theirs.
-      'orchestrator.learn_you',
       // A command run as you before an agent starts, and how long it may
       // run: `projects` is `never` because of `root`, and neither of these is
       // in `ALLOWED_UNDER`, because what a worktree runs is not a sentence a

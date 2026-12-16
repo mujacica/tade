@@ -172,17 +172,7 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
   if (claim.kind === 'reused') return no(ctx, asked, refuse('reused'))
   if (claim.kind === 'unsure') return no(ctx, asked, refuse('unsure'))
   if (claim.kind === 'again') return did(ctx, asked, claim.outcome, 'already done')
-  if (claim.kind === 'running') {
-    // **The same answer as the first call's, and the verb ran once.** A
-    // failure in the first is not this one's to re-run: its `asked` line
-    // stands with nothing after it, so this answers `unsure` exactly as a
-    // later repeat would, rather than racing it.
-    try {
-      return did(ctx, asked, await claim.outcome, 'already going')
-    } catch {
-      return no(ctx, asked, refuse('unsure'))
-    }
-  }
+  if (claim.kind === 'running') return alreadyGoing(ctx, asked, claim.outcome)
 
   let outcome: Outcome
   try {
@@ -276,13 +266,7 @@ async function carryElsewhere(
   if (claim.kind === 'reused') return onPlace(no(ctx, asked, refuse('reused')), place)
   if (claim.kind === 'unsure') return onPlace(no(ctx, asked, refuse('unsure')), place)
   if (claim.kind === 'again') return onPlace(did(ctx, asked, claim.outcome, 'already done'), place)
-  if (claim.kind === 'running') {
-    try {
-      return onPlace(did(ctx, asked, await claim.outcome, 'already going'), place)
-    } catch {
-      return onPlace(no(ctx, asked, refuse('unsure')), place)
-    }
-  }
+  if (claim.kind === 'running') return onPlace(await alreadyGoing(ctx, asked, claim.outcome), place)
 
   let outcome: Outcome
   try {
@@ -313,6 +297,24 @@ function onPlace(answered: Answered, place: string): Answered {
 }
 
 /** What came of it: the body, and the line that says it happened. */
+/**
+ * **The same answer as the first call's, and the verb ran once.** A failure in
+ * the first is not this one's to re-run: its `asked` line stands with nothing
+ * after it, so this answers `unsure` exactly as a later repeat would, rather
+ * than racing it. Here and on another place alike, so it is caught once.
+ */
+async function alreadyGoing(
+  ctx: Acted,
+  asked: Asked,
+  outcome: Promise<Outcome>,
+): Promise<Answered> {
+  try {
+    return did(ctx, asked, await outcome, 'already going')
+  } catch {
+    return no(ctx, asked, refuse('unsure'))
+  }
+}
+
 function did(ctx: Acted, asked: Asked, outcome: Outcome, why: string): Answered {
   return {
     body: { did: outcome.did, rev: outcome.rev, said: outcome.said },
