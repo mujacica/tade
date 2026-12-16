@@ -1873,6 +1873,22 @@ describe('ClaudeAdapter', () => {
       expect(typed[0]).toBe('\x1b')
     })
 
+    it('says a form it puts away is over, since Claude Code runs no hook for it', async () => {
+      const { adapter, hook, spec, signals } = await setUp()
+      await hook({ hook_event_name: 'SessionStart' })
+      await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'go' })
+      await hook(asks([one, one]))
+      await adapter.steer(spec.run, 'A, B')
+      expect(signals.find((s) => s.type === 'tool_result')).toMatchObject({
+        callId: 'ask-1',
+        ok: false,
+      })
+      // Not up any more, so nothing can be pressed on it from elsewhere.
+      await expect(adapter.answerInLane(spec.run, 'ask-1', [[0], [0]])).rejects.toThrow(
+        /nothing is up/,
+      )
+    })
+
     it('puts a plan away before saying what to change in it', async () => {
       const { adapter, hook, spec, typed } = await setUp()
       await hook({ hook_event_name: 'SessionStart' })

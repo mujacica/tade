@@ -376,6 +376,9 @@ const FORM_DRAWN_MS = 5_000
 /** How long Claude Code is given to put a form away and draw its box again. */
 const FORM_CLOSES_MS = 400
 
+/** What a form put away so a steer can be typed came to, as the call's own end says it. */
+const PUT_AWAY = 'put away so a message could be typed'
+
 /** How long between two keys answering what is up, so each is drawn before the next lands. */
 const PRESS_MS = 400
 
@@ -2272,6 +2275,11 @@ export class ClaudeAdapter implements WorkerAdapter {
       if (form?.whole === false) {
         entry.asking = null
         await this.keys(entry, '\x1b')
+        // Put away, it runs no hook, and the turn the steer begins is heard as
+        // the same one: so its end is said here, as its PostToolUse would have,
+        // or it stays up in Tade until that turn ends.
+        if (entry.up?.id === form.call) entry.up = null
+        this.say(entry, { type: 'tool_result', callId: form.call, ok: false, summary: PUT_AWAY })
         await new Promise((resolve) => setTimeout(resolve, FORM_CLOSES_MS))
         if (newForm(entry, null)) {
           throw new WorkerRefusedError(
