@@ -43,7 +43,11 @@ function h(tag, attrs = {}, ...children) {
 }
 
 function show(...children) {
-  main.replaceChildren(...children)
+  // Putting back what is already shown would detach it, and a box typed in would lose its focus.
+  const same =
+    children.length === main.childNodes.length &&
+    children.every((child, at) => child === main.childNodes[at])
+  if (!same) main.replaceChildren(...children)
 }
 
 /**
