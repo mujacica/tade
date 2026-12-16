@@ -71,7 +71,7 @@ export { moveToTunnel }
 // which the node keeps. Which vendor's is chosen on the desk (`SIGN_INS`).
 // A token made with `claude setup-token` elsewhere may still be pasted,
 // and is never tried from here: a subscription is only ever used through its
-// vendor's own program. Team mode (phase 6) is not built.
+// vendor's own program.
 //
 // **A webhook is the person's to make, in the service that sends it**, so the
 // step says exactly what to make there — the URL, what to tick — and keeps
@@ -430,7 +430,7 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
       done: true,
       says:
         facts.mode === 'personal'
-          ? 'personal: one owner, your subscriptions allowed. Team mode is not built yet'
+          ? 'personal: one owner, your subscriptions allowed. tade server mode team lets others in'
           : 'team',
     },
     {

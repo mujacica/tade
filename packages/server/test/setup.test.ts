@@ -45,6 +45,10 @@ describe('the steps', () => {
       'hooks',
     ])
     expect(fresh.filter((one) => one.done).map((one) => one.id)).toEqual(['mode'])
+    // Team mode is built: a personal server says how to switch, not that it cannot.
+    expect(fresh.find((one) => one.id === 'mode')?.says).toBe(
+      'personal: one owner, your subscriptions allowed. tade server mode team lets others in',
+    )
     expect(fresh.find((one) => one.id === 'address')?.says).toContain(
       '--origin https://<name> --caddy',
     )
