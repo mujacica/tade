@@ -37,7 +37,7 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
 | `packages/app/src/wire/schedules.ts` | the one door: `Schedules.set`, `turnWatch`, `writeStanding`, and `where` |
 | `packages/app/src/wire/queue-holds.ts` | what holds work as it starts besides the rule: `planHold`, `intakeSays`, `plansFor` (asking first), `probingNow` |
 | `packages/app/src/wire/watch-tools.ts` | the orchestrator's `tade_watches` and `tade_watch_change`, held to `WATCH_REACH` (`mayWatch`) |
-| `packages/app/src/wire/watch-where.ts` | a watch whose project is not open, written down as a quiet look: `notLooking` |
+| `packages/app/src/wire/watch-where.ts` | a watch whose project is not open is skipped, not looked with: `notLooking` |
 | `packages/app/src/wire/proposals.ts` | what a look's findings become, and a decision carried out: `actOnFound`, `offerProposals`, `putToOrchestrator`, `workNow`, `decideProposal` |
 | `packages/app/src/wire/leftovers.ts` | what an agent left, told to the orchestrator the moment it is written down: `offerLeftovers` (from `tellNow`, `wire/handed.ts`) |
 | `packages/app/src/wire/batches.ts`, `core/src/batches.ts` | the full checks once a batch, and a red batch made one proposal (`change-the-checks`) |
@@ -505,10 +505,12 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   tade-web)` came to be said about a project that had been open for an hour, by three watches, every
   ten minutes, until Tade was started again. The other half is the opposite case: a watch outlives
   the project it names, because closing a project leaves its schedules exactly where they are, so a
-  look at a closed one is a look at nothing (`nothingToWatch`). That is not a failed look — nobody
-  has anything to do about a project somebody closed on purpose — so it is a `watch_checked` with a
-  `said` and no `problem`, on the same terms as every other quiet fact: said once, when it starts
-  being true, and the watch keeps everything it has found for when the project is opened again.
+  look at a closed one is a look at nothing (`nothingToWatch`). That is neither a failed look nor a
+  quiet one: it is **skipped** — nothing fired, nothing written, nothing said (`notLooking`), but to
+  somebody who asked for that one look. Writing it down as a quiet look said "not open" once per
+  watch every time somebody closed a project, and stood between the last real look and the next, so
+  reopening said an unchanged result again. Never paused or removed: opening the project again is
+  its next look, compared with the last real one, and it keeps everything it has found.
 - **A watch that edits the project is defined by what it will not do.** `deps.updates` is the worked
   example, and every decision in it is about the morning after, because a daily robot that edits
   manifests is the kind of thing people turn off after one bad morning. **Patch and minor, never

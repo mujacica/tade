@@ -645,8 +645,9 @@ export function standingSchedules(
  * on, and `there is no project called zahlenzauber (there is tade, tade-web)`
  * is a red line about a decision somebody made on purpose — every ten minutes,
  * forever, with nothing to do about it. Nothing is wrong: there is nothing to
- * watch, and that is a quiet fact said in the same shape as the other quiet
- * facts a look can have — once, when it starts being true.
+ * watch, so the window does not look at all — nothing is fired, written or
+ * said — and these words are only for somebody who asked for that one look
+ * (`app/src/wire/watch-where.ts`).
  *
  * One sentence for closed, removed and never-opened, because they are one
  * situation: this project is not one Tade is working in. Which of the three it

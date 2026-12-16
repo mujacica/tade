@@ -1,29 +1,24 @@
-import { nothingToWatch, type Schedule, sinceSaid, type Watched } from '@tade/core'
-import { unhush } from '../schedules-view.ts'
+import { nothingToWatch, type Schedule } from '@tade/core'
 import type { Wiring } from './context.ts'
 
-// The look a watch due here does not take, because its project is not open
-// (`nothingToWatch`): a quiet fact rather than trouble, written down as the
-// look it is — `watch_checked` with what it `said` — and said when it starts
-// being true or says something new, never at every look.
+// A watch whose project is not open here (`nothingToWatch`) does not look, and
+// is not a look: nothing is fired, nothing is written and nothing is said. It
+// was written down as a quiet `watch_checked` and said "once, when it starts
+// being true" — which is every time somebody closes a project, one line per
+// watch it had (four standing watches each), in the transcript and in the
+// orchestrator's "Since you last heard". Closing a project is a decision
+// somebody just made; telling them back about it, once for every watch, is
+// noise. And a look written while it was closed stood between the last real
+// look and the next one, so the first look after opening it again said what
+// it found as though it were new, even when nothing had changed.
+//
+// Skipped, never paused or removed: the schedule stays exactly as it was, the
+// fold keeps everything it found, and opening the project again is the next
+// look — one, however many it missed (`missed: 'once'`) — compared with the
+// last look that really happened.
 
-/** Why a watch due here does not look, written down as the quiet look it is — or null, and it looks. */
-export async function notLooking(
-  wire: Wiring,
-  one: Pick<Schedule, 'id' | 'name' | 'project'>,
-  watched: Watched,
-  asked: boolean,
-): Promise<{ said: string; news: boolean } | null> {
-  const last = watched.looks[0]
+/** Whether a watch has nothing to watch here because its project is not open, and the words for it. */
+export function notLooking(wire: Wiring, one: Pick<Schedule, 'name' | 'project'>): string | null {
   const nothing = nothingToWatch(one.project, Object.keys(wire.opts.config.projects))
-  if (nothing === null) return null
-  wire.put(unhush(wire.state, one.id))
-  await wire.opts.client.watchChecked(one.id, {
-    found: 0,
-    fresh: [],
-    left: 0,
-    ...sinceSaid(watched.since, watched.since),
-    said: nothing,
-  })
-  return { said: `${one.name}: ${nothing}`, news: asked || last?.said !== nothing }
+  return nothing === null ? null : `${one.name}: ${nothing}`
 }

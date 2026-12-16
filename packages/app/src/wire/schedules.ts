@@ -406,6 +406,9 @@ export class Schedules implements Subject {
     const watches = this.wire.opts.extensions?.watches() ?? []
     for (const one of this.wire.opts.client.schedules()) {
       if (one.paused) continue
+      // A watch whose project is closed is skipped, not run: nothing fired,
+      // written or said, and opening it again is its next look (`watch-where.ts`).
+      if (one.does.kind === 'watch' && notLooking(this.wire, one) !== null) continue
       const { ran, runs } = live.runsOf(one.id)
       const last = Math.max(
         runs.at(-1)?.due ?? Number.NEGATIVE_INFINITY,
@@ -512,6 +515,7 @@ export class Schedules implements Subject {
   wake(id: string, item?: string): void {
     const one = this.wire.opts.client.schedules().find((each) => each.id === id)
     if (!one || one.paused || one.does.kind !== 'watch') return
+    if (notLooking(this.wire, one) !== null) return
     if (item !== undefined) {
       const held = this.rung.get(id) ?? new Set<string>()
       this.rung.set(id, held)
@@ -542,11 +546,10 @@ export class Schedules implements Subject {
       this.wire.draw()
       return said
     }
-    // Its project is not open: written down as the quiet look it is rather
-    // than thrown as trouble, and said once rather than a line every ten
-    // minutes (`watch-where.ts`).
-    const quiet = await notLooking(this.wire, one, watched, asked)
-    if (quiet) return quiet.news ? say(quiet.said) : quiet.said
+    // Its project is not open: no look, nothing written, and said only to
+    // somebody who asked for this one (`watch-where.ts`).
+    const quiet = notLooking(this.wire, one)
+    if (quiet) return asked ? say(quiet) : quiet
     let looked: Awaited<ReturnType<ExtensionHost['look']>>
     // What deliveries named that no look has read: the fold's, out of the
     // journal, and what came with a wake whose line it may not have read yet.
