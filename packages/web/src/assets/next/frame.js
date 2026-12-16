@@ -4,11 +4,11 @@
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
-import { pressureOf } from './folds.js'
+import { pressureOf, shareSaid } from './folds.js'
 import { button, kbd } from './make.js'
 import { filtered, filterSaid, HOME, MACHINE, onPlain, pathOf } from './place.js'
 import { keepTheme, nextTheme, THEMES, themeKept } from './theme.js'
-import { untilSaid } from './words.js'
+import { agoSaid, untilSaid } from './words.js'
 
 /**
  * The screens at the top of the sidebar: the Inbox, which is what waits on you,
@@ -285,15 +285,24 @@ export function limitsOf() {
     node,
     update(limits, now) {
       const told = namedApart(limits.filter((one) => one.why === null))
-      const rows = told.flatMap((one) =>
-        one.windows.map((window) => ({
+      const rows = told.flatMap((one) => [
+        ...one.windows.map((window) => ({
           key: `${one.key}|${window.label}`,
           word: `${one.name}, ${window.label}`,
-          said: `${window.used}%`,
+          said: shareSaid(one, window.used),
           used: window.used,
           why: untilSaid(window.resetsAt, now),
         })),
-      )
+        // Started over since the reading: a word and an empty bar, never the
+        // share it had, and no tone, because how full the new one is nobody said.
+        ...one.reset.map((window) => ({
+          key: `${one.key}|${window.label}`,
+          word: `${one.name}, ${window.label}`,
+          said: 'reset',
+          used: null,
+          why: startedSaid(window.at, now),
+        })),
+      ])
       keyed(
         node,
         rows,
@@ -310,13 +319,20 @@ export function limitsOf() {
           if (item.title !== one.why) item.title = one.why
           const width = `${Math.min(100, one.used ?? 0)}%`
           if (bar.firstChild.style.width !== width) bar.firstChild.style.width = width
-          const tone = pressureOf(one.used ?? 0)
+          const tone = one.used === null ? null : pressureOf(one.used)
           classOn(item, 'is-warm', tone === 'need')
           classOn(item, 'is-tight', tone === 'fail')
         },
       )
     },
   }
+}
+
+/** When a window started over, in words: `started again 2 h ago`, and nothing where it is not known. */
+function startedSaid(at, now) {
+  const ago = agoSaid(at, now)
+  if (ago === '') return ''
+  return ago === 'now' ? 'started again just now' : `started again ${ago} ago`
 }
 
 /** Sign-ins with their names told apart: one name twice is numbered. */

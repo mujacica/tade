@@ -510,6 +510,8 @@ function planRow({ plan, id }: KeyedPlan, budget: Budget): PlanRow {
     })),
     at: ISO_OR(plan.at),
     cannotTell: plan.cannotTell,
+    remembered: plan.remembered === true,
+    reset: (plan.reset ?? []).map((one) => ({ label: one.label, resetAt: ISO(one.resetAt) })),
     uses: usesOf(plan.uses, budget),
     ...(plan.identity ? { identity: plan.identity } : {}),
   }

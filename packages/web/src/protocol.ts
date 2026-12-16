@@ -664,6 +664,19 @@ export const PlanRowSchema = z.strictObject({
   /** Why there is nothing to show, in words. Null when there is something. */
   cannotTell: z.string().nullable(),
   /**
+   * Read back out of the journal rather than held by a harness now
+   * (`PlanStanding.remembered`): nothing has said anything since `at`, so each
+   * share is at least what was used then, never a fresh figure. On every row,
+   * false as well as true, because a delta never sends a key that went away.
+   */
+  remembered: z.boolean(),
+  /**
+   * The windows of the reading that have started over since, and when: drawn as
+   * reset and never as the share they had, which nobody has said of the new
+   * one. Empty, never absent, for the same reason as `remembered`.
+   */
+  reset: z.array(z.strictObject({ label: z.string(), resetAt: z.string() })),
+  /**
    * Whose subscription it is, as a mark the same on every machine signed in
    * as the same (`identityOf` in `@tade/workbench`), so a page or another
    * machine draws one plan used on two machines once. Absent where nobody

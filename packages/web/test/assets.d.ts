@@ -705,12 +705,17 @@ declare module '*/assets/next/folds.js' {
     rows: readonly Row[],
     live: boolean,
   ): (Counted & { up: boolean; said: string })[]
-  export function limitsOf(store: Store): {
+  export interface Limit {
     key: string
     name: string
     why: string | null
+    remembered: boolean
+    at: number | null
     windows: { label: string; used: number; resetsAt: number | null }[]
-  }[]
+    reset: { label: string; at: number | null }[]
+  }
+  export function limitsOf(store: Store): Limit[]
+  export function shareSaid(limit: { remembered: boolean }, used: number): string
   export function openedIn(rows: readonly Row[], place: Place): Row | null
   export function crossed(
     was: readonly { key: string; name: string }[] | null,
@@ -1067,6 +1072,9 @@ declare module '*/assets/next/machine-screen.js' {
   }
   export function bytesSaid(bytes: number): string
   export function healthOf(host: unknown): Fact[]
+  export function signInsOf(
+    store: Store,
+  ): { key: string; name: string; words: string; tight: boolean; why: string | undefined }[]
   export function machineView(
     store: Store,
     rows: readonly Row[],

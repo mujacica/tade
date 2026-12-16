@@ -304,17 +304,35 @@ export function limitsOf(store) {
   }
   return [...newest.values()]
     .sort((a, b) => byText(a.name, b.name) || byText(a.key, b.key))
-    .map(({ key, row, name }) => ({
-      key,
-      name,
-      why: row.windows.length > 0 ? null : (row.cannotTell ?? 'its limits were not read yet'),
-      windows: row.windows.map((one) => ({
+    .map(({ key, row, name }) => {
+      // `?? []`: a page reloaded ahead of a machine that has not restarted yet.
+      const reset = (row.reset ?? []).map((one) => ({
         label: one.label,
-        used: Math.max(0, Math.round(one.used)),
-        resetsAt: timeOf(one.resetsAt),
-      })),
-    }))
+        at: timeOf(one.resetAt),
+      }))
+      return {
+        key,
+        name,
+        why:
+          row.windows.length > 0 || reset.length > 0
+            ? null
+            : (row.cannotTell ?? 'its limits were not read yet'),
+        // Read back out of the journal: each share is at least what was used then.
+        remembered: row.remembered === true,
+        at: timeOf(row.at),
+        windows: row.windows.map((one) => ({
+          label: one.label,
+          used: Math.max(0, Math.round(one.used)),
+          resetsAt: timeOf(one.resetsAt),
+        })),
+        // Started over since the reading: said as reset, never as the share it had.
+        reset,
+      }
+    })
 }
+
+/** A share as a plan limit says it: `≥` where it is remembered, because at least that much is used. */
+export const shareSaid = (limit, used) => `${limit.remembered ? '≥' : ''}${used}%`
 
 const harnessNamed = (label) => label.replace(/^claude-code/, 'Claude').replace(/^codex/, 'Codex')
 
