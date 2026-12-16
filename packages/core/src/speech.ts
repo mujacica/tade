@@ -168,6 +168,13 @@ function speakableLine(raw: string): string {
     .replace(/(?<![\w*])\*(?!\s)([^*]+?)\*(?![\w*])/g, '$1')
     .replace(/(?<![\w_])_(?!\s)([^_]+?)_(?![\w_])/g, '$1')
 
+  // A censored swear is for reading, never for saying: "f***" read out loud
+  // is the word, and "#$%!" is "hash dollar percent". The person decided none
+  // is ever spoken (`PERSONALITY_PREAMBLE`), so it goes here, not in a prompt.
+  line = line
+    .replace(/(?<![\w*])[A-Za-z]{1,2}\*{2,}[A-Za-z]*(?![\w*])/g, '')
+    .replace(/(?<!\w)(?=[#$%@&*!]*[#$%@&*])[#$%@&*!]{3,}(?!\w)/g, '')
+
   line = line.replace(/\S*\/\S*/g, (token) => sayPath(token))
 
   return line

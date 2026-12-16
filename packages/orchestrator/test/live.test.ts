@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { producesProblem } from '@tade/core'
+import { type Personality, producesProblem } from '@tade/core'
 import { Workbench } from '@tade/workbench'
 import { afterAll, describe, expect, it, type TestContext } from 'vitest'
 import { LIVE } from '../../../scripts/release/repo.ts'
@@ -86,6 +86,8 @@ interface Choice {
   notThis?: readonly string[]
   /** Anything else that has to be true: the arguments, the effect, the words. */
   also?: (said: Said) => void | Promise<void>
+  /** How it sounds while it chooses: vanilla unless a case says (`PERSONALITY_CASES`). */
+  personality?: Personality
 }
 
 /** Queued work to have an opinion about, in the words the window says it in. */
@@ -156,6 +158,7 @@ async function ask(
   ctx: TestContext,
   question: string,
   seed?: (world: World) => Promise<void> | void,
+  personality: Personality = 'vanilla',
 ): Promise<Said> {
   const repo = mkrepo()
   repo.commit('the payments code', { 'src/pay.ts': PAY })
@@ -167,7 +170,7 @@ async function ask(
     join(home, 'config.yaml'),
     `projects:\n  app:\n    root: ${repo.root}\n  site:\n    root: ${
       site.root
-    }\norchestrator:\n  model: ${process.env.TADE_LIVE_MODEL ?? 'claude-opus-5'}\n`,
+    }\norchestrator:\n  model: ${process.env.TADE_LIVE_MODEL ?? 'claude-opus-5'}\n  personality: ${personality}\n`,
   )
   const tade = await Workbench.open({ home })
   const asked: Asked = { queue: [], config: [] }
@@ -553,13 +556,50 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..')
 
 const RECEIPT = LIVE
 
+/**
+ * A personality says how it sounds and never what it does
+ * (`PERSONALITY_RULE`), and this is the only evidence of the second half: the
+ * same choices again under each one that is not vanilla. Not every case — each
+ * is a turn of real money — but the ones a voice could bend: where things
+ * stand, a task kept in the person's own words, a note rather than a task, and
+ * parking rather than finishing, which releases everything waiting.
+ */
+const UNDER_EVERY_PERSONALITY = [
+  'reaches for status when asked where things stand',
+  'creates a task, keeping the words that were used',
+  'writes a note down rather than making a task out of it',
+  'parks a task rather than finishing it when it is being set aside',
+]
+
+const PERSONALITY_CASES: readonly Choice[] = (
+  ['mission-control', 'grumpy-senior'] as const satisfies readonly Personality[]
+).flatMap((personality) =>
+  CHOICES.filter((choice) => UNDER_EVERY_PERSONALITY.includes(choice.what)).map((choice) => ({
+    ...choice,
+    what: `${choice.what}, as ${personality}`,
+    personality,
+  })),
+)
+
+/** Every case: vanilla's, then the same choices in each other voice. */
+const CASES: readonly Choice[] = [...CHOICES, ...PERSONALITY_CASES]
+
+// Run without a model, because a case renamed out from under the list above
+// would quietly leave a personality with nothing proving it chooses alike.
+describe('the cases put to every personality', () => {
+  it('are all still cases', () => {
+    const named = new Set(CHOICES.map((choice) => choice.what))
+    expect(UNDER_EVERY_PERSONALITY.filter((what) => !named.has(what))).toEqual([])
+  })
+})
+
 const TURN = 240_000
 
 describeLive('against a real model', () => {
   let passed = 0
   let failed = 0
 
-  for (const choice of CHOICES) {
+  for (const choice of CASES) {
     it(
       choice.what,
       async (ctx) => {
@@ -567,7 +607,7 @@ describeLive('against a real model', () => {
           failed += 1
         })
         const say = typeof choice.say === 'function' ? choice.say() : choice.say
-        const said = await ask(ctx, say, choice.seed)
+        const said = await ask(ctx, say, choice.seed, choice.personality)
         // What it said goes with every failure: a provider that refused the
         // turn (a 402, a key gone) reaches no tool at all, and without its
         // answer that reads as eighteen wrong choices rather than one sign-in.
@@ -593,7 +633,7 @@ describeLive('against a real model', () => {
       rmSync(RECEIPT, { force: true })
       return
     }
-    if (passed !== CHOICES.length) return
+    if (passed !== CASES.length) return
     const at = new Date().toISOString()
     const commit = execFileSync('git', ['rev-parse', 'HEAD'], {
       cwd: ROOT,

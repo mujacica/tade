@@ -1,5 +1,6 @@
 import type { Config, ThinkingLevel } from './config.ts'
 import { HARNESS_CHOICES } from './model.ts'
+import { PERSONALITIES, PERSONALITY_ABOUT } from './personality.ts'
 import { orchestratorAccount, ownSignInName } from './project.ts'
 import type { Setting, SettingGroup } from './settings.ts'
 import { accountsAbout, ownSignInSaid } from './settings-models.ts'
@@ -52,6 +53,42 @@ export function orchestratorGroup(config: Config, levels: readonly ThinkingLevel
         live: true,
       },
       ...accountRow(config),
+      {
+        // Live: a change to what it is told starts it again on the same
+        // conversation between turns (`wire/keeping.ts`), which reads that
+        // conversation whole once — so it is said, not hidden.
+        path: 'orchestrator.personality',
+        title: 'Personality',
+        means:
+          'how it sounds — its wording and humour, never what it does or may change. It moves between turns, and switching reads its conversation again once',
+        value: config.orchestrator.personality,
+        fallback: 'vanilla',
+        type: {
+          kind: 'choice',
+          options: [...PERSONALITIES],
+          list: true,
+          about: Object.fromEntries(
+            PERSONALITIES.map((name) => [
+              name,
+              {
+                group: 'Personality',
+                note: PERSONALITY_ABOUT[name].note,
+                label: PERSONALITY_ABOUT[name].label,
+              },
+            ]),
+          ),
+        },
+        keywords: [
+          'tone',
+          'style',
+          'character',
+          'vanilla',
+          'mission control',
+          'grumpy',
+          'grumpy senior',
+        ],
+        live: true,
+      },
       {
         path: 'orchestrator.reflect',
         title: 'Look back at finished tasks',

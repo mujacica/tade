@@ -181,6 +181,27 @@ has three to five steps with one shape, and a canvas is for a graph you do not a
   file is mostly about — whether the act is a person's. Writing, publishing and reaching a draft are,
   and they stay enforced by there being no method rather than by a check inside one.
 
+## The orchestrator's personality is not a persona
+
+`orchestrator.personality` (`core/src/personality.ts`) is how the one you talk to *sounds*:
+`PERSONALITY_RULE`. It shares the name's spirit and none of its code, because the orchestrator has
+no task start to default. It is a section of `composePrompt`, placed **before `RULES`** so the rules
+have the last word, and **vanilla renders nothing**, so the instructions stay byte-identical and
+nobody's conversation is re-cached for a feature they never chose.
+
+- **Built-ins are source, and nobody writes one.** Prose in the instructions is the shortest path to
+  "you may approve things". A learned one is counted traits rendered by code, never free text.
+- **`PERSONALITY_PREAMBLE` comes from Tade and not from the personality**: the first sentence is the
+  plain finding (it is what gets spoken), unknown stays unknown, and anything written for somebody
+  else stays plain. **There is no swearing** (the person's call, 2026-12-16): a censored one at most,
+  and `speakable` drops it from anything spoken, so that part does not rest on a prompt.
+- **A new one**: add it to `PERSONALITIES`, `PERSONALITY_ABOUT` and `VOICES`, and it joins
+  `PERSONALITY_CASES` in `live.test.ts`. Run that test (`TADE_LIVE=1`): it is the only evidence that
+  a voice did not bend which tool gets picked.
+- **Switching it** is an `asked` setting, so the person's own words have to name it. It restarts the
+  orchestrator on its conversation between turns (`wire/keeping.ts`), which reads the whole
+  conversation again once. That cost is said in its `means`.
+
 ## Then
 
 `pnpm check`, and if the tool list or the orchestrator's rules changed,

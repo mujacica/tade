@@ -8,6 +8,7 @@ import { expandHome } from './home.ts'
 import { IntakeSurface } from './intake.ts'
 import { MachineName } from './machine-name.ts'
 import { NotesConfigSchema } from './memory.ts'
+import { PERSONALITIES } from './personality.ts'
 import { PrepareConfigSchema } from './prepare.ts'
 import { ModelPriceSchema } from './prices.ts'
 import { PUSH_MODES } from './project.ts'
@@ -427,6 +428,11 @@ export const ConfigSchema = z
         reflect: z.boolean().default(true),
         /** How full its context may get, in percent, before Tade compacts it between turns; 0 never. */
         compact_at: z.int().min(0).max(100).default(80),
+        /**
+         * How it sounds: its wording and humour, never what it does
+         * (`PERSONALITY_RULE`). Vanilla adds nothing to its instructions.
+         */
+        personality: z.enum(PERSONALITIES).default('vanilla'),
       })
       .prefault({}),
     workers: z
