@@ -300,6 +300,33 @@ export const EventType = z.enum([
    * proposal (`proposalsIn`), decided with `proposal_decided` like a watch's.
    */
   'leftovers_reported',
+  // the Inbox: what waits on somebody (`waiting.ts`)
+  /**
+   * A question put with `tade_ask`, by the orchestrator or an agent: `id`,
+   * `question`, `options` and `recommended` (an index into them) where it has
+   * some, `by` (`orchestrator` or `agent`, the agent of the task it is on) and
+   * `to` — `orchestrator`, which answers what it can, or `person`. Written
+   * again under the same `id` when the orchestrator passes one on to the
+   * person, with `passing` in its words — never `why`, which telemetry keeps
+   * (`KEPT`); `about`
+   * names the Inbox item it is about (`Waiting.key`), so a proposal it cannot
+   * decide becomes the person's with the question on it. An open one is an
+   * Inbox item until a `question_answered` (`askedIn`).
+   */
+  'question_asked',
+  /**
+   * A `question_asked` answered: `id`, `answer` in the answerer's own words,
+   * `picked` (the option's index) where one was pressed, and `by`. What the
+   * Inbox's trace of who answered what is read from (`answeredFrom`).
+   */
+  'question_answered',
+  /**
+   * Somebody looked at the Inbox: `items`, each `key@rev` of what was in view
+   * (`seenMark`), `surface` and `by`. One line per look that showed something
+   * new. The one thing about an Inbox item that cannot be asked again, so it
+   * is written, and never compacted: dropped, old items would be new again.
+   */
+  'inbox_seen',
   // intake: work that came from outside this machine
   /**
    * An external request was handed to this machine — a labelled issue, a
@@ -1125,6 +1152,13 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable: something is waiting on a decision, and the orchestrator is told
   // at once. Never blocking — the agent that left it is not waiting on anybody.
   leftovers_reported: 'notable',
+  // Blocking: somebody is waited on from this moment, and the line must never
+  // be dropped under a subscriber's backpressure.
+  question_asked: 'blocking',
+  // Notable: who answered, which nothing else will say again.
+  question_answered: 'notable',
+  // Routine: kept for the record and read back by the fold, never a sound.
+  inbox_seen: 'routine',
   // Notable, all four of them, and none is `routine`: an outside request is
   // the one kind of news nobody at this machine asked for, so somebody coming
   // back wants to see that it arrived, what was decided and what is waiting.

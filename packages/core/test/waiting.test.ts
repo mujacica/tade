@@ -1,0 +1,349 @@
+import { describe, expect, it } from 'vitest'
+import type { EventType, TadeEvent } from '../src/events.ts'
+import { documentsIn } from '../src/produces.ts'
+import { proposalsIn } from '../src/proposals.ts'
+import {
+  answeredBy,
+  answeredFrom,
+  askedIn,
+  inboxSeenIn,
+  seenMark,
+  type WaitingTask,
+  waitingCounts,
+  waitingItems,
+} from '../src/waiting.ts'
+
+// One list of what waits, for every surface. Each case is journal lines in,
+// folded by the same functions the window uses (`documentsIn`, `proposalsIn`,
+// `askedIn`, `inboxSeenIn`), never a hand-built `Document` or proposal: a
+// fixture kinder than the journal is how the three old definitions drifted.
+
+const T0 = Date.parse('2026-12-16T09:00:00Z')
+const MINUTE = 60_000
+const NOW = T0 + 120 * MINUTE
+
+let seq = 0
+function event(
+  type: EventType,
+  task: string | null,
+  detail: Record<string, unknown> = {},
+  minute = 0,
+): TadeEvent {
+  seq++
+  return {
+    seq,
+    ts: new Date(T0 + minute * MINUTE).toISOString(),
+    type,
+    urgency: 'notable',
+    task,
+    lane: null,
+    run: null,
+    detail,
+  }
+}
+
+const task = (over: Partial<WaitingTask> & Pick<WaitingTask, 'task'>): WaitingTask => ({
+  mark: 'working',
+  ...over,
+})
+
+function fold(events: readonly TadeEvent[], tasks: readonly WaitingTask[] = []) {
+  return waitingItems({
+    tasks,
+    documents: documentsIn(events),
+    proposals: proposalsIn(events),
+    asked: askedIn(events),
+    seen: inboxSeenIn(events),
+    now: NOW,
+  })
+}
+
+const leftover = (minute = 0) =>
+  event(
+    'leftovers_reported',
+    'tade/away-6',
+    {
+      items: [
+        { task: 'tade/skill-drift', title: 'the recipe says a verb is missing', sure: 'sure' },
+      ],
+    },
+    minute,
+  )
+
+describe('what a task waits on', () => {
+  it('reads each kind off what the task already says, one item per task', () => {
+    const items = fold(
+      [],
+      [
+        task({
+          task: 'tade/a',
+          mark: 'needs-you',
+          approval: { id: 'r1', tool: 'bash', command: 'pnpm i', since: T0 + 5 * MINUTE },
+        }),
+        task({
+          task: 'tade/b',
+          mark: 'needs-you',
+          inLane: {
+            id: 'call-1',
+            kind: 'question',
+            says: 'A or B?',
+            options: ['A', 'B'],
+            since: T0 + 1 * MINUTE,
+          },
+        }),
+        task({ task: 'tade/c', mark: 'needs-you', reason: 'turn ended with 4 uncommitted files' }),
+        task({ task: 'tade/d', mark: 'needs-you', held: true }),
+        task({ task: 'tade/e', mark: 'failed', reason: 'it exited' }),
+        task({ task: 'tade/f', mark: 'working', stalled: true }),
+        task({ task: 'tade/g', mark: 'idle', red: true }),
+        task({ task: 'tade/h', mark: 'idle' }),
+        task({ task: 'tade/i', mark: 'working' }),
+        task({ task: 'tade/j', mark: 'done', red: true }),
+      ],
+    )
+    const kinds = Object.fromEntries(items.map((one) => [one.task, one.kind]))
+    expect(kinds).toEqual({
+      'tade/a': 'approval',
+      'tade/b': 'lane',
+      'tade/c': 'blocked',
+      'tade/d': 'held',
+      'tade/e': 'stuck',
+      'tade/f': 'stuck',
+      'tade/g': 'red',
+    })
+    const lane = items.find((one) => one.task === 'tade/b')
+    expect(lane).toMatchObject({ group: 'asks', owner: 'person', options: ['A', 'B'] })
+    expect(items.find((one) => one.task === 'tade/a')?.says).toBe('allow pnpm i')
+  })
+
+  it('puts the groups in the order they are answered, and the oldest first inside one', () => {
+    const items = fold(
+      [],
+      [
+        task({ task: 'tade/late', mark: 'needs-you', reason: 'r', since: T0 + 9 * MINUTE }),
+        task({ task: 'tade/red', mark: 'working', red: true, since: T0 }),
+        task({ task: 'tade/early', mark: 'needs-you', reason: 'r', since: T0 + 2 * MINUTE }),
+      ],
+    )
+    expect(items.map((one) => one.task)).toEqual(['tade/early', 'tade/late', 'tade/red'])
+  })
+})
+
+describe('documents and proposals', () => {
+  it('holds a document handed over until somebody decides it', () => {
+    const ready = event(
+      'document_ready',
+      'tade/plan',
+      { produces: 'p/plan.md', asked: 'A or B?', waits: true, bytes: 10 },
+      3,
+    )
+    const waiting = fold([ready])
+    expect(waiting).toHaveLength(1)
+    expect(waiting[0]).toMatchObject({ kind: 'document', group: 'decide', says: 'A or B?' })
+    const triaged = event(
+      'document_triaged',
+      'tade/plan',
+      { path: 'p/plan.md', by: 'person', decided: 'A' },
+      4,
+    )
+    expect(fold([ready, triaged])).toEqual([])
+    expect(answeredFrom([ready, triaged])[0]).toMatchObject({
+      kind: 'document',
+      answer: 'A',
+      by: 'person',
+    })
+  })
+
+  it('leaves a proposal with Tade, uncounted, until the orchestrator passes it on', () => {
+    const made = leftover(1)
+    const withTade = fold([made])
+    expect(withTade).toHaveLength(1)
+    expect(withTade[0]).toMatchObject({ kind: 'proposal', owner: 'orchestrator', group: 'tade' })
+    expect(waitingCounts(withTade)).toEqual({ total: 0, unseen: 0 })
+
+    const passed = event(
+      'question_asked',
+      null,
+      {
+        id: 'q1',
+        question: 'Fix the recipe now, or after away-8?',
+        options: ['now', 'after away-8'],
+        recommended: 1,
+        by: 'orchestrator',
+        to: 'person',
+        about: 'proposal:tade/skill-drift',
+      },
+      2,
+    )
+    const theirs = fold([made, passed])
+    expect(theirs).toHaveLength(1)
+    expect(theirs[0]).toMatchObject({
+      kind: 'proposal',
+      owner: 'person',
+      group: 'proposed',
+      says: 'Fix the recipe now, or after away-8?',
+      options: ['now', 'after away-8'],
+      recommended: 1,
+      asked: 'q1',
+    })
+    expect(waitingCounts(theirs)).toEqual({ total: 1, unseen: 1 })
+  })
+
+  it('takes a proposal off once it is decided, and the trace says who decided', () => {
+    const decided = event(
+      'proposal_decided',
+      'tade/skill-drift',
+      { decision: 'leave', because: 'already fixed', by: 'orchestrator' },
+      5,
+    )
+    expect(fold([leftover(1), decided])).toEqual([])
+    expect(answeredFrom([leftover(1), decided])).toEqual([
+      expect.objectContaining({
+        kind: 'proposal',
+        task: 'tade/skill-drift',
+        answer: 'leave: already fixed',
+        by: 'orchestrator',
+      }),
+    ])
+  })
+})
+
+describe('questions put with tade_ask', () => {
+  const asked = (to: 'person' | 'orchestrator', minute = 1, id = 'q7') =>
+    event(
+      'question_asked',
+      'tade/spike',
+      {
+        id,
+        question: 'Which direction?',
+        options: ['A', 'B', 'C'],
+        recommended: 0,
+        to,
+        by: 'agent',
+      },
+      minute,
+    )
+
+  it('is the orchestrator’s first when an agent asks, and the person’s once passed on', () => {
+    const first = fold([asked('orchestrator')])
+    expect(first[0]).toMatchObject({ kind: 'asked', owner: 'orchestrator', group: 'tade' })
+    const passed = event(
+      'question_asked',
+      'tade/spike',
+      { id: 'q7', to: 'person', passing: 'it is a taste call' },
+      2,
+    )
+    const now = fold([asked('orchestrator'), passed])
+    expect(now).toHaveLength(1)
+    expect(now[0]).toMatchObject({
+      key: 'asked:q7',
+      owner: 'person',
+      group: 'asks',
+      says: 'Which direction?',
+      options: ['A', 'B', 'C'],
+      recommended: 0,
+      asked: 'q7',
+    })
+    expect(askedIn([asked('orchestrator'), passed])[0]?.why).toBe('it is a taste call')
+  })
+
+  it('leaves once answered, and keeps who answered and from where', () => {
+    const answered = event(
+      'question_answered',
+      'tade/spike',
+      { id: 'q7', answer: 'A', picked: 0, by: 'device 0123456789abcdef' },
+      9,
+    )
+    expect(fold([asked('person'), answered])).toEqual([])
+    expect(answeredFrom([asked('person'), answered])).toEqual([
+      {
+        key: 'asked:q7',
+        kind: 'asked',
+        task: 'tade/spike',
+        says: 'Which direction?',
+        answer: 'A',
+        by: 'person',
+        device: '0123456789abcdef',
+        at: T0 + 9 * MINUTE,
+      },
+    ])
+  })
+
+  it('takes the first answer and never a second, and refuses a recommendation it cannot point at', () => {
+    const odd = event(
+      'question_asked',
+      null,
+      { id: 'q9', question: 'Go?', options: ['yes'], recommended: 4, to: 'person' },
+      1,
+    )
+    const once = event(
+      'question_answered',
+      null,
+      { id: 'q9', answer: 'yes', by: 'orchestrator' },
+      2,
+    )
+    const again = event('question_answered', null, { id: 'q9', answer: 'no', by: 'you' }, 3)
+    const [one] = askedIn([odd, once, again])
+    expect(one?.recommended).toBeNull()
+    expect(one?.answered).toMatchObject({ answer: 'yes', by: 'orchestrator' })
+  })
+})
+
+describe('seen', () => {
+  const blocked = task({ task: 'tade/c', mark: 'needs-you', reason: 'turn ended red' })
+
+  it('is unseen until a look names it, and seen takes nothing away', () => {
+    const [item] = fold([], [blocked])
+    expect(item?.seen).toBe(false)
+    const look = event('inbox_seen', null, { items: [seenMark(item!)], surface: 'window' })
+    const after = fold([look], [blocked])
+    expect(after).toHaveLength(1)
+    expect(after[0]?.seen).toBe(true)
+    expect(waitingCounts(after)).toEqual({ total: 1, unseen: 0 })
+  })
+
+  it('makes a changed item unseen again', () => {
+    const [item] = fold([], [blocked])
+    const look = event('inbox_seen', null, { items: [seenMark(item!)] })
+    const changed = task({ task: 'tade/c', mark: 'needs-you', reason: 'turn ended dirty' })
+    expect(fold([look], [changed])[0]?.seen).toBe(false)
+  })
+})
+
+describe('the trace of what was answered', () => {
+  it('keeps what waited on somebody and never what a rule allowed by itself', () => {
+    const lines = [
+      event(
+        'permission_granted',
+        'tade/a',
+        { prompt: 'harness', by: 'rule', summary: 'git status' },
+        1,
+      ),
+      event(
+        'permission_granted',
+        'tade/a',
+        { prompt: 'harness', by: 'you', summary: 'rm -r x' },
+        2,
+      ),
+      event(
+        'permission_denied',
+        'tade/b',
+        { requestId: 'r9', tool: 'bash', summary: 'curl x', said: 'no network' },
+        3,
+      ),
+    ]
+    const trace = answeredFrom(lines)
+    expect(trace.map((one) => [one.kind, one.answer, one.by])).toEqual([
+      ['approval', 'denied: no network', 'unknown'],
+      ['lane', 'allowed', 'person'],
+    ])
+    expect(answeredFrom(lines, T0 + 3 * MINUTE)).toHaveLength(1)
+  })
+
+  it('names who answered in its own words', () => {
+    expect(answeredBy('you')).toEqual({ by: 'person', device: null })
+    expect(answeredBy('orchestrator')).toEqual({ by: 'orchestrator', device: null })
+    expect(answeredBy('agent').by).toBe('agent')
+    expect(answeredBy(undefined).by).toBe('unknown')
+  })
+})

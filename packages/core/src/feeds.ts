@@ -69,6 +69,9 @@ export const FEED_TYPES: readonly EventType[] = [
   'watch_found',
   'proposal_decided',
   'leftovers_reported',
+  // A question put with tade_ask, and who answered it: the Inbox's trace.
+  'question_asked',
+  'question_answered',
   'intake_received',
   'intake_refused',
   'intake_accepted',
@@ -177,6 +180,7 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   disk_swept: 'what was taken off this machine’s disk, at paths on it',
   disk_low: 'this machine’s free space, and the folders on its disk',
   person_present: 'a cursor for what the person missed at this machine',
+  inbox_seen: 'a cursor for what the person has looked at in this machine’s Inbox',
   said_back:
     'a server’s reply in a conversation, whose words are in that server’s own file and travel by tade/1',
   thread_message:
