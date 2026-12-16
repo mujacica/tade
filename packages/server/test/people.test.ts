@@ -175,12 +175,9 @@ describe('switching mode', () => {
     expect(back.users.find((one) => one.id === 'u_4')?.disabled?.by).toBe('u_2')
   })
 
-  it('to team is refused in words while a node runs boxes with no walls, or work would run on the owner’s seat', () => {
+  it('to team is refused in words while a node runs boxes with no walls', () => {
     expect(teamRefusals({ unbounded: [] })).toEqual([])
     expect(teamRefusals({ unbounded: ['ipax'] })[0]).toMatch(/ipax runs boxes with no walls/)
-    expect(teamRefusals({ unbounded: [], ownerSeatFor: ['u_3'] })[0]).toMatch(
-      /work for u_3 would run on the owner’s own subscription/,
-    )
   })
 })
 

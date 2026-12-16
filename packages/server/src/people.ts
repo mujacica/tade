@@ -278,23 +278,17 @@ export function unlinkIdentity(people: People, by: string, user: string, identit
  *
  * - `unbounded`: the linked nodes whose boxes have no walls (`none`), which a
  *   team's work never runs in.
- * - `ownerSeatFor`: who besides the owner has work that would run on the
- *   owner's own subscription — a schedule or a queued task filed as the
- *   owner's (`person: null`) on somebody else's behalf. A subscription is one
- *   person's, and a seat of a member's own is theirs alone (`subscription:<id>`).
+ *
+ * Nothing here asks whose seat a member's work runs on: a box is on the
+ * owner's subscription only when the owner's own Tade started it
+ * (`server-tade.ts`), and a member's seat never falls back to the owner's
+ * (`subscriptionSecret`).
  */
-export function teamRefusals(facts: {
-  unbounded: readonly string[]
-  ownerSeatFor?: readonly string[]
-}): string[] {
+export function teamRefusals(facts: { unbounded: readonly string[] }): string[] {
   const refusals: string[] = []
   if (facts.unbounded.length > 0)
     refusals.push(
       `${facts.unbounded.join(', ')} ${facts.unbounded.length === 1 ? 'runs' : 'run'} boxes with no walls (the none sandbox), which a team’s work never runs in: run ${facts.unbounded.length === 1 ? 'it' : 'them'} on gvisor, or unlink ${facts.unbounded.length === 1 ? 'it' : 'them'}`,
-    )
-  if (facts.ownerSeatFor && facts.ownerSeatFor.length > 0)
-    refusals.push(
-      `work for ${facts.ownerSeatFor.join(', ')} would run on the owner’s own subscription, which is one person’s: move it to a key route, or to their own seat`,
     )
   return refusals
 }
