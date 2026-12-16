@@ -251,7 +251,7 @@ describe('the server install', () => {
 
   it('refuses what it cannot honour before it changes anything', () => {
     const refusals: Array<[string[], string, Parameters<typeof machine>[0]?]> = [
-      [[...ORIGIN, '--mode', 'team', '--dry-run'], 'team mode is phase 6'],
+      [[...ORIGIN, '--mode', 'solo', '--dry-run'], '--mode is personal or team, not solo'],
       [['--origin', 'http://next.tade.example', '--dry-run'], 'a passkey needs a secure address'],
       [['--origin', 'https://next.tade.example/desk', '--dry-run'], 'nothing after its name'],
       [
@@ -272,6 +272,45 @@ describe('the server install', () => {
       expect(ran.err, args.join(' ')).toContain(says)
       expect(ran.out, args.join(' ')).not.toContain('+ ')
     }
+  })
+
+  it('makes the server a team’s with --mode team, as `tade server mode team` does, and keeps a mode unasked', () => {
+    const team = run([...ORIGIN, '--mode', 'team', '--dry-run'])
+    expect(team.err).toBe('')
+    expect(team.status).toBe(0)
+    expect(team.out).toContain('Tade Server, team, for https://next.tade.example')
+    expect(team.out).toContain("It makes the server a team's once it is up (tade server mode team)")
+    // Asked of the running server over its socket, as its own user, once the node is linked.
+    const plan = team.out.split('\n')
+    const switched = plan.findIndex((line) =>
+      /^\+ runuser -u tade-server -- \S+ server mode team --home \/var\/lib\/tade-server$/.test(
+        line,
+      ),
+    )
+    expect(switched).toBeGreaterThan(
+      plan.findIndex((line) => line.includes('restart --no-block tade-node.service')),
+    )
+    expect(text).toContain('"$tade" server mode "$mode" --home /var/lib/tade-server 2>&1)"; do')
+    // A new server is personal, so asking for that switches nothing.
+    const personal = run([...ORIGIN, '--mode', 'personal', '--dry-run'])
+    expect(personal.out).toContain('Tade Server, personal, for')
+    expect(personal.out).not.toContain('server mode')
+
+    // Installed again: the mode the server is in is kept without --mode, and switched only when asked.
+    const here = machine()
+    mkdirSync(join(here.root, 'var/lib/tade-server'), { recursive: true })
+    writeFileSync(
+      join(here.root, 'var/lib/tade-server/server.json'),
+      `${JSON.stringify({ id: '0123456789abcdef', mode: 'team' }, null, 2)}\n`,
+    )
+    const kept = run([...ORIGIN, '--dry-run'], here)
+    expect(kept.out).toContain('Tade Server, team, for')
+    expect(kept.out).not.toContain('server mode')
+    expect(run([...ORIGIN, '--mode', 'team', '--dry-run'], here).out).not.toContain('server mode')
+    const back = run([...ORIGIN, '--mode', 'personal', '--dry-run'], here)
+    expect(back.out).toContain('Tade Server, personal, for')
+    expect(back.out).toContain('It makes the server personal once it is up')
+    expect(back.out).toMatch(/\+ runuser -u tade-server -- \S+ server mode personal --home/)
   })
 
   it('asks for root to install, and never reaches for sudo itself', () => {
