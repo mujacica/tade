@@ -80,7 +80,7 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
   program
     .command('serve')
     .description(
-      'The window with no screen: the beat, the queue, schedules and watches, and intake, for a machine nobody sits at. Holds the home as `tade app` does, writes what it says to standard error, and stops on a signal',
+      'The window with no screen: the beat, the queue, and schedules and watches, for a machine nobody sits at. Holds the home as `tade app` does, writes what it says to standard error, and stops on a signal',
     )
     .option('-c, --config <path>', 'config file path', defaultConfigPath())
     .action(async (opts: { config: string }) => {
