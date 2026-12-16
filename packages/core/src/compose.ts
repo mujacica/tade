@@ -544,7 +544,7 @@ export const READS_TELLS: Readonly<Record<'research' | 'investigate', string>> =
   research:
     'This is research: read across the code, its history, documents and notes, and run things only to read what they do. Change no file of the project, commit nothing and push nothing. Cite where you read each thing — `owner/repo@<commit>:path#line` for code, the document and when it was edited for anything else — so somebody can check it, and say plainly what you could not find out.',
   investigate:
-    'This is an investigation of an error: start from what Sentry says about it — its issue, events and trace, and Seer’s root cause: where Seer has not looked at the issue yet, ask it to (`sentry_root_cause` with `start`), and ask again for what it found before you conclude — then read the code at the commit it happened on. Change no file of the project, commit nothing and push nothing. End with the cause, cited at a commit (`owner/repo@<commit>:path#line`), and the change you propose, which somebody decides whether to make.',
+    'This is an investigation of an error: start from what Sentry says about it — its issue, events and trace — then read the code at the commit it happened on. Change no file of the project, commit nothing and push nothing. End with the cause, cited at a commit (`owner/repo@<commit>:path#line`), and the change you propose, which somebody decides whether to make.',
 }
 
 export interface AgentPromptInput {

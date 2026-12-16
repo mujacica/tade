@@ -5,6 +5,7 @@ import {
   type DoneRule,
   decidesOf,
   describeWhen,
+  goneWatch,
   joined,
   madeByWords,
   newFindings,
@@ -128,6 +129,8 @@ export class Schedules implements Subject {
   private readonly network: Network
   /** What `views` last made, kept: the fold asks for it every frame. */
   private readonly shown = new Kept<readonly ScheduleView[]>()
+  /** The gone watches (`goneWatch`) this window has said its schedules no longer look for. */
+  private readonly goneSaid = new Set<string>()
   /** What on this machine wakes a watch now (`wakes.ts`), heard from the first pass on. */
   readonly wakes: Wakes
 
@@ -411,6 +414,12 @@ export class Schedules implements Subject {
     const watches = this.wire.opts.extensions?.watches() ?? []
     for (const one of this.wire.opts.client.schedules()) {
       if (one.paused) continue
+      // A watch Tade no longer has is skipped, not failed every look for ever:
+      // said once a window, and the schedule left for the person (`goneWatch`).
+      if (one.does.kind === 'watch' && goneWatch(one.does.watch) !== null) {
+        this.sayGone(one.does.watch)
+        continue
+      }
       // A watch whose project is closed is skipped, not run: nothing fired,
       // written or said, and opening it again is its next look (`watch-where.ts`).
       if (one.does.kind === 'watch' && notLooking(this.wire, one) !== null) continue
@@ -437,6 +446,27 @@ export class Schedules implements Subject {
         )
       })
     }
+  }
+
+  /**
+   * Once a window, that the schedules of a watch Tade no longer has do not
+   * look, in which projects, and why — one line for all of them, since a
+   * standing watch wrote one in every project — and where to remove them.
+   */
+  private sayGone(watch: string): void {
+    const gone = goneWatch(watch)
+    if (gone === null || this.goneSaid.has(watch)) return
+    this.goneSaid.add(watch)
+    const them = this.wire.opts.client
+      .schedules()
+      .filter((one) => !one.paused && one.does.kind === 'watch' && one.does.watch === watch)
+    const names = [...new Set(them.map((one) => one.name))]
+    const projects = [...new Set(them.map((one) => one.project))]
+    const said = `${joined(names)} no longer ${them.length === 1 ? 'looks' : 'look'} in ${joined(projects)}: ${gone} — remove ${them.length === 1 ? 'it' : 'them'} in the queue.`
+    this.deps.news(said)
+    this.wire.put(
+      withTranscript(this.wire.state, tadeDid(this.wire.state.transcript, said, this.wire.now())),
+    )
   }
 
   /**
@@ -520,7 +550,7 @@ export class Schedules implements Subject {
   wake(id: string, item?: string): void {
     const one = this.wire.opts.client.schedules().find((each) => each.id === id)
     if (!one || one.paused || one.does.kind !== 'watch') return
-    if (notLooking(this.wire, one) !== null) return
+    if (goneWatch(one.does.watch) !== null || notLooking(this.wire, one) !== null) return
     if (item !== undefined) {
       const held = this.rung.get(id) ?? new Set<string>()
       this.rung.set(id, held)
@@ -550,6 +580,12 @@ export class Schedules implements Subject {
       )
       this.wire.draw()
       return said
+    }
+    // A watch Tade no longer has: no look, nothing written (`goneWatch`).
+    const gone = goneWatch(does.watch)
+    if (gone !== null) {
+      const said = `${one.name} no longer looks: ${gone}`
+      return asked ? say(said) : said
     }
     // Its project is not open: no look, nothing written, and said only to
     // somebody who asked for this one (`watch-where.ts`).

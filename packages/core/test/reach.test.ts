@@ -36,6 +36,10 @@ describe('what no words reach', () => {
     // added is theirs to ask for, and making, removing or keying one is not.
     expect(settingReach('workers.accounts.claude-code').reach).toBe('asked')
     expect(settingReach('projects.app.accounts.codex').reach).toBe('asked')
+    // Swapping when a plan runs low moves work among those same accounts
+    // (`workers.swap`), so it is asked like the choice it automates.
+    for (const key of ['enabled', 'at', 'back'])
+      expect(settingReach(`workers.swap.${key}`).reach).toBe('asked')
     // The block is not one harness's choice, and a key beside one is nothing
     // anybody has decided about yet.
     expect(settingReach('projects.app.accounts').reach).toBe('never')
@@ -466,12 +470,13 @@ describe('the shape of the rule', () => {
       'extensions.sentry.enabled',
       'extensions.sentry.org',
       'extensions.sentry.projects',
-      'extensions.sentry.seer',
       'extensions.sentry.token_env',
       'extensions.sentry.url',
       // What this machine is called, and so whose its lines, notes and
       // backups are said to be: never.
       'machine.name',
+      // Whether what the person said is read to learn how they talk: only theirs.
+      'orchestrator.learn_you',
       // A command run as you before an agent starts, and how long it may
       // run: `projects` is `never` because of `root`, and neither of these is
       // in `ALLOWED_UNDER`, because what a worktree runs is not a sentence a

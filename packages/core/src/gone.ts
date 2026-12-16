@@ -108,6 +108,32 @@ export const SYNC_IS_ORIGIN =
   'a checkout is kept in step with origin only now that machine links are gone, so this reads as origin'
 
 /**
+ * What became of Seer in the Sentry extension — `sentry_root_cause`, the
+ * `sentry.seer` watch and `extensions.sentry.seer`, which asked Seer for an
+ * issue's root cause and told you what it found: Seer is asked in Sentry
+ * itself, where it already is, so Tade neither asks it nor reads it back.
+ */
+export const SEER_IS_SENTRYS =
+  'Seer is asked in Sentry itself now: Tade neither asks it for a root cause nor tells you what it found'
+
+/**
+ * Watches Tade used to offer and does not any more, and what to say about
+ * each: a schedule written for one — by hand, or as a standing watch — is
+ * skipped rather than failing every look for ever, and said once.
+ *
+ * The schedule is never touched, for the reason the file above never is: it is
+ * the person's to pause or remove, and a removal is a fact that outlives it.
+ */
+const GONE_WATCHES: readonly (readonly [watch: string, said: string])[] = [
+  ['sentry.seer', SEER_IS_SENTRYS],
+]
+
+/** Why a watch is one Tade no longer has, or null for one it may still have. */
+export function goneWatch(watch: string): string | null {
+  return GONE_WATCHES.find(([id]) => id === watch)?.[1] ?? null
+}
+
+/**
  * Keys Tade used to read and does not any more, and what to say about each.
  *
  * A setting somebody wrote down is a sentence they meant. Refusing the whole
@@ -142,6 +168,7 @@ const GONE: readonly (readonly [pattern: string, said: string])[] = [
   ['projects.*.batches', MACHINE_LINKS_GONE],
   ['machine.hub', MACHINE_LINKS_GONE],
   ['remotes', MACHINE_LINKS_GONE],
+  ['extensions.sentry.seer', SEER_IS_SENTRYS],
 ]
 
 /**

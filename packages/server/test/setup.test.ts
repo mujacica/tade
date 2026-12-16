@@ -142,7 +142,7 @@ describe('the webhooks step', () => {
     ])
     const sentry = named[0]!.how.join(' ')
     expect(sentry).toContain('Internal Integration')
-    expect(sentry).toContain('tick issue and seer')
+    expect(sentry).toContain('under Webhooks tick issue. Save.')
     expect(sentry).toContain('$SENTRY_CLIENT_SECRET')
     // GitHub's is made with the App, so there is nothing of the person's to do once it is.
     expect(named[1]!.how).toEqual([])

@@ -221,7 +221,6 @@ describe('an agent an extension starts', () => {
       'review.pushed': 'repository',
       'review.settled': 'repository',
       'sentry.new-errors': 'repository',
-      'sentry.seer': 'repository',
     })
   })
 

@@ -179,6 +179,18 @@ projects:
     expect('settings' in r.config.surfaces.web).toBe(false)
   })
 
+  it('ignores asking Seer, and says Seer is asked in Sentry itself', () => {
+    // The Sentry extension asked Seer for a root cause unless this was false;
+    // it no longer does, so a config that still says either keeps loading.
+    const r = parseConfig('extensions:\n  sentry:\n    org: acme\n    seer: false\n')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.warnings.join('\n')).toContain(
+      'extensions.sentry.seer is ignored: Seer is asked in Sentry itself now',
+    )
+    expect(r.config.extensions.sentry).toEqual({ org: 'acme' })
+  })
+
   it('ignores the local door’s and Slack’s intake grants, and says a Tade Server’s sources are what is left', () => {
     // Both were sources once: a config that still grants them keeps loading,
     // with the grants it can still honour, and says so.
@@ -284,6 +296,17 @@ projects:
     )
     expect('watches' in (r.config.projects.demo ?? {})).toBe(false)
     expect('batches' in (r.config.projects.demo ?? {})).toBe(false)
+  })
+
+  it('swaps accounts as a plan runs low unless told otherwise, at a share it can be told', () => {
+    const none = parseConfig('')
+    expect(none.ok && none.config.workers.swap).toEqual({ enabled: true, at: 90, back: true })
+    const told = parseConfig('workers:\n  swap:\n    enabled: false\n    at: 80\n    back: false\n')
+    expect(told.ok && told.config.workers.swap).toEqual({ enabled: false, at: 80, back: false })
+    const over = parseConfig('workers:\n  swap:\n    at: 120\n')
+    expect(over.ok).toBe(false)
+    if (over.ok) return
+    expect(over.issues[0]?.path).toBe('workers.swap.at')
   })
 
   it('names a bad enum value by its dotted key', () => {

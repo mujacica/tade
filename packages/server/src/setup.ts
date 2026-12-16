@@ -269,7 +269,7 @@ export function hookGuides(
       set: hooks.sentry,
       how: [
         'In Sentry: Settings › Developer Settings › Custom Integrations › Create New Integration › Internal Integration.',
-        `Webhook URL ${where('sentry')}; Alert Rule Action off; permissions Issue & Event: Read; under Webhooks tick issue and seer. Save.`,
+        `Webhook URL ${where('sentry')}; Alert Rule Action off; permissions Issue & Event: Read; under Webhooks tick issue. Save.`,
         `Copy its Client Secret into the field below (or set $${HOOK_SECRETS.sentry.env} on the server).`,
       ],
       write: 'hooks.sentry',

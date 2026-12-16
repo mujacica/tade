@@ -280,7 +280,7 @@ const LIST_TIMEOUT_MS = 10_000
  */
 const SUMMARY_TIMEOUT_MS = 8_000
 
-/** Ten minutes: a dependency update or a Seer analysis is slow, and a hung one must still end. */
+/** Ten minutes: a dependency update is slow, and a hung one must still end. */
 const TOOL_TIMEOUT_MS = 10 * 60_000
 /** A watch's look is meant to be cheap: a minute is already a slow one. */
 const WATCH_TIMEOUT_MS = 60_000

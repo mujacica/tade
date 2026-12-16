@@ -605,9 +605,9 @@ describe('what an agent whose work is reading is told (design §5.1)', () => {
     expect(told).not.toContain('Tade-Task:')
     expect(told).not.toContain(CI_AFTER_PUSH)
     const investigates = composeAgentPrompt({ ...base, reads: 'investigate' })
-    expect(investigates).toContain('Seer’s root cause')
-    // Seer first means asking it to look where it has not, not only reading what is there.
-    expect(investigates).toContain('`sentry_root_cause` with `start`')
+    expect(investigates).toContain('its issue, events and trace')
+    // Seer is asked in Sentry itself: an investigation is not sent to a tool Tade no longer has.
+    expect(investigates).not.toContain('sentry_root_cause')
     // A change is told as it always was.
     expect(composeAgentPrompt(base)).toContain('Tade-Task:')
   })

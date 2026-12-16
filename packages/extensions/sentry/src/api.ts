@@ -2,8 +2,8 @@ import { Unreachable } from '@tade/extensions-core'
 import type { SentryAccess } from './auth.ts'
 
 // Sentry's REST API, the parts Tade reads: issues and their events, traces,
-// the Explore datasets (errors, spans, logs, metrics), time series, Seer's
-// root cause, and changing an issue's status.
+// the Explore datasets (errors, spans, logs, metrics), time series, and
+// changing an issue's status.
 //
 // Plain requests rather than an SDK or an MCP server: it is one implementation
 // for every harness and every caller, it needs nothing installed, and it can
@@ -270,27 +270,6 @@ export class SentryApi {
       },
     )
     return (json ?? {}) as Json
-  }
-
-  /** What Seer has worked out about an issue, if anything has been asked. */
-  async rootCause(id: string): Promise<Json | null> {
-    const { json } = await this.request(
-      `/organizations/${this.access.org}/issues/${encodeURIComponent(id)}/autofix/`,
-    )
-    const autofix = (json as { autofix?: unknown } | null)?.autofix
-    return autofix && typeof autofix === 'object' ? (autofix as Json) : null
-  }
-
-  async startRootCause(id: string): Promise<void> {
-    await this.request(
-      `/organizations/${this.access.org}/issues/${encodeURIComponent(id)}/autofix/`,
-      {
-        method: 'POST',
-        // As far as the root cause and no further: what an agent or a person
-        // reads before deciding, and nothing Seer writes into a repository.
-        body: { step: 'root_cause', stopping_point: 'root_cause', referrer: 'tade' },
-      },
-    )
   }
 }
 

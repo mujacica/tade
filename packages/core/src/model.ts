@@ -62,7 +62,7 @@ export type LaneId = z.infer<typeof LaneId>
  * answered on the master from the knowledge layer (`@tade/answers`) and never
  * gets an agent either; **research** is a read-only agent that reads across
  * repositories, documents and notes and ends in a document; **investigate** is
- * research that starts from an error — Sentry's tools and Seer first — and
+ * research that starts from an error — Sentry's tools first — and
  * ends in a proposed change.
  */
 export const TASK_KINDS = ['change', 'operate', 'answer', 'research', 'investigate'] as const
@@ -78,7 +78,7 @@ export const TASK_KIND_MEANS: Readonly<Record<TaskKind, string>> = {
   research:
     'a read-only agent that reads across repositories, documents and notes, changes no code and ends in a document (name it in produces)',
   investigate:
-    'research that starts from an error: Sentry’s tools and Seer first, read-only, ending in a document that proposes the change',
+    'research that starts from an error: Sentry’s tools first, read-only, ending in a document that proposes the change',
 }
 
 /**
@@ -200,17 +200,6 @@ export const TaskFile = z.object({
    * there is never anything to keep in sync.
    */
   effort: z.string().optional(),
-  /**
-   * The race this task is one entrant in, by its slug: the same request given
-   * to several agents, each in a worktree of its own. Like an effort, a race is
-   * nothing but the fold of the task files that name it (`race.ts`).
-   */
-  race: z.string().optional(),
-  /**
-   * The replay this task is one entrant in (`replay.ts`): landed work asked for
-   * again. Never pushed or put up for review — it is a measurement.
-   */
-  replay: z.string().optional(),
   /** The harness its agent runs in, when it is not the route's. */
   harness: z.string().optional(),
   /** The account its agent runs as, when it is not its harness's usual one. */
@@ -511,8 +500,6 @@ export const Task = z.object({
   workspace: z.enum(['checkout', 'worktree']).optional(),
   /** The change it is one repository's share of, as its task file says. */
   effort: z.string().optional(),
-  /** The race it is one entrant in, as its task file says. */
-  race: z.string().optional(),
   /** The harness its agent runs in, where its task file names one rather than the route's. */
   harness: z.string().optional(),
   /** The directory its work is in: the project's checkout, or its worktree. */

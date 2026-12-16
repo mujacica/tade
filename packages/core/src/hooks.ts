@@ -36,9 +36,9 @@ import { type Due, dueNow, intervalOf, type When } from './schedule.ts'
 /**
  * The sources a delivery may come from, at a Tade Server's door: GitHub's and
  * Linear's, which ring intake's watches; Slack's, which is the server's Slack
- * integration and rings no watch; Sentry's, whose issues and Seer's findings
- * ring its watches (Tade Server design §8.6); and Notion's, whose changed
- * pages ring the documents watch (§5.5); and Jira's, which is the server's
+ * integration and rings no watch; Sentry's, whose issues ring its watches
+ * (Tade Server design §8.6); and Notion's, whose changed pages ring the
+ * documents watch (§5.5); and Jira's, which is the server's
  * Jira integration and, like Slack's, rings no watch. Not the intake sources' list
  * (`INTAKE_SOURCES`): Slack and Jira are places people talk to the server, and Notion a
  * place its documents are, not sources of intake.
@@ -106,7 +106,7 @@ export const HOOK_SECRETS: Readonly<
     key: 'client_secret',
     env: 'SENTRY_CLIENT_SECRET',
     means:
-      'the Client Secret of the Sentry internal integration whose webhooks go to /hooks/sentry, where this machine has a public name: an issue or a Seer finding only makes the Sentry watches look now',
+      'the Client Secret of the Sentry internal integration whose webhooks go to /hooks/sentry, where this machine has a public name: an issue only makes the Sentry watches look now',
   },
   notion: {
     extension: 'notion',

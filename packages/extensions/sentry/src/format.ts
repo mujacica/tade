@@ -328,37 +328,3 @@ export function seriesSummary(
     spark,
   ].join('\n')
 }
-
-/** What Seer found, from either shape it has been known to answer in. */
-export function rootCauseText(autofix: Json | null): string {
-  if (!autofix) return 'Seer has not looked at this issue yet.'
-  const status = str(autofix.status).toLowerCase()
-  const parts: string[] = [`Seer: ${status || 'unknown'}`]
-  for (const block of arr(autofix.blocks).map(obj)) {
-    for (const artifact of arr(block.artifacts).map(obj)) {
-      const data = artifact.data
-      const text = typeof data === 'string' ? data : JSON.stringify(data, null, 2)
-      if (text) parts.push('', `## ${str(artifact.key).replace(/_/g, ' ') || 'finding'}`, '', text)
-    }
-  }
-  for (const step of arr(autofix.steps).map(obj)) {
-    for (const cause of arr(step.causes).map(obj)) {
-      parts.push('', `## ${str(cause.title) || 'root cause'}`, '', str(cause.description))
-    }
-    const solution = arr(step.solution).map(obj)
-    if (solution.length > 0) {
-      parts.push(
-        '',
-        '## solution',
-        '',
-        ...solution.map(
-          (one) =>
-            `- ${str(one.title)}${str(one.code_snippet_and_analysis) ? `: ${str(one.code_snippet_and_analysis)}` : ''}`,
-        ),
-      )
-    }
-  }
-  if (parts.length === 1 && status === 'processing')
-    parts.push('It is still working; ask again in a minute or two.')
-  return parts.join('\n')
-}

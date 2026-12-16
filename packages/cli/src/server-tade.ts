@@ -625,7 +625,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         now: () => Date.now(),
       }),
     )
-    // The doorbells (§8.6): a Sentry issue or Seer's finding — or an intake
+    // The doorbells (§8.6): a Sentry issue — or an intake
     // source's delivery — wakes this Tade's matching watches, whose looks read
     // the source themselves and park what they find for its orchestrator.
     // The server's, not a person's: held by the owner's Tade alone.

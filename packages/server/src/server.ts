@@ -981,9 +981,8 @@ export class Server {
     // from twelve devices at once (`POLL_INTERVAL_S`), and only an admitted poll counts, so one
     // that waited what Retry-After said gets in, while a loop is held to a poll a second.
     const polls = new Window(60, 60_000)
-    // The doorbells (design §8.6) — Sentry's issues and Seer's findings, and
-    // GitHub's, Slack's and Linear's deliveries: the away view's own door
-    // (`HookDoor`), so one delivery is checked, answered and rung exactly as it
+    // The doorbells (design §8.6) — Sentry's issues, and GitHub's, Slack's and
+    // Linear's deliveries: the away view's own door (`HookDoor`), so one delivery is checked, answered and rung exactly as it
     // is there — one door for every source, never a second copy of the checks —
     // and only ever wakes a watch of the Tade that holds them, which reads the
     // source itself. A source nobody holds a secret for is a path nobody built.
