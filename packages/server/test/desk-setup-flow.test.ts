@@ -229,6 +229,43 @@ describe('an app’s steps', () => {
     expect(sentry[0]?.copy).toBe(`${origin}/hooks/sentry`)
     expect(sentry[2]?.field?.name).toBe('hooks.sentry')
   })
+
+  it('give Notion’s token first, and its webhook and verification token only where there is a name', () => {
+    const fields = (steps: ReturnType<typeof appSteps>) =>
+      steps.flatMap((one) => [one.field?.name, one.also?.name]).filter(Boolean)
+    const notion = (facts: Partial<SetupFacts>) =>
+      appSteps(wizardOf({ ...FACTS, ...facts }).apps.find((one) => one.id === 'notion')!)
+    const here = notion({})
+    expect(fields(here)).toEqual(['notion.token'])
+    expect(here.some((one) => one.copy)).toBe(false)
+
+    const origin = 'https://next.tade.example'
+    const named = notion({ origin })
+    expect(fields(named)).toEqual(['notion.token', 'hooks.notion'])
+    expect(named[2]?.copy).toBe(`${origin}/hooks/notion`)
+    expect(named[3]?.copy).toBeUndefined()
+    const sent = notion({ origin, offered: { notion: 'secret_FAKEFAKEFAKEFAKEFAKEFAKE' } })
+    expect(sent[3]?.copy).toBe('secret_FAKEFAKEFAKEFAKEFAKEFAKE')
+  })
+
+  it('give Jira’s account, its token and its webhook, every one a field the desk keeps', () => {
+    const origin = 'https://next.tade.example'
+    const jira = wizardOf({ ...FACTS, origin }).apps.find((one) => one.id === 'jira')!
+    const steps = appSteps(jira)
+    expect(steps[0]?.open).toContain('id.atlassian.com')
+    expect(steps.flatMap((one) => [one.field?.name, one.also?.name]).filter(Boolean)).toEqual([
+      'jira.site',
+      'jira.email',
+      'jira.account',
+      'jira.token',
+      'hooks.jira',
+    ])
+    expect(steps[3]?.copy).toBe(`${origin}/hooks/jira`)
+    // Every field is one the tile says it holds or not.
+    expect(Object.keys(jira.held).sort()).toEqual(
+      ['hooks.jira', 'jira.account', 'jira.email', 'jira.site', 'jira.token'].sort(),
+    )
+  })
 })
 
 describe('a blueprint card', () => {

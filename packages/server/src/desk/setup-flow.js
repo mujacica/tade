@@ -284,11 +284,72 @@ export function appSteps(app) {
         open: app.links.integrations,
       },
       {
-        say: 'Give it Issue & Event: Read, and under Webhooks tick issue and seer. Save.',
+        say: 'Give it Issue & Event: Read, and under Webhooks tick issue. Save.',
       },
       {
         say: 'Copy its Client Secret and paste it here.',
         field: { name: 'hooks.sentry', label: 'Client secret' },
+      },
+    ]
+  if (app.id === 'notion')
+    return [
+      {
+        say: 'In Notion, make an internal integration for your workspace, with Read content and Insert content.',
+        open: app.links.integrations,
+        openSays: 'Open Notion’s integrations ↗',
+      },
+      {
+        say: 'Copy its Internal Integration Secret and paste it here. Then share the pages and databases Tade should know with it: ⋯ › Connections.',
+        field: { name: 'notion.token', label: 'Integration secret', placeholder: 'ntn_…' },
+      },
+      ...(app.url
+        ? [
+            {
+              say: 'Optional, so an edit is read at once: on its Webhooks tab, subscribe this address to page and data source events.',
+              copy: app.url,
+            },
+            app.offered
+              ? {
+                  say: 'Notion sent this verification token. Paste it into Notion’s Verify box, and here.',
+                  copy: app.offered,
+                  field: { name: 'hooks.notion', label: 'Verification token' },
+                }
+              : {
+                  say: 'Notion then sends this server a verification token: it appears here. Paste it into Notion’s Verify box, and here.',
+                  field: { name: 'hooks.notion', label: 'Verification token' },
+                },
+          ]
+        : []),
+    ]
+  if (app.id === 'jira')
+    return [
+      {
+        say: 'Invite an account for Tade to Jira Cloud, given the projects it may read and comment in. Signed in as it, make an API token.',
+        open: app.links.tokens,
+        openSays: 'Make an API token ↗',
+      },
+      {
+        say: 'Paste your Jira site and the account’s email here.',
+        field: {
+          name: 'jira.site',
+          label: 'Site',
+          placeholder: 'https://acme.atlassian.net',
+          plain: true,
+        },
+        also: { name: 'jira.email', label: 'Account’s email', plain: true },
+      },
+      {
+        say: 'Paste the account’s id (the end of its profile’s address, /jira/people/<id>) and its API token here.',
+        field: { name: 'jira.account', label: 'Account id', plain: true },
+        also: { name: 'jira.token', label: 'API token' },
+      },
+      {
+        say: 'As a site admin, in Jira settings › System › WebHooks, make a webhook to this address, with a secret, for Comment created and Issue updated. Paste the secret here.',
+        copy: app.url,
+        field: { name: 'hooks.jira', label: 'Webhook secret' },
+      },
+      {
+        say: 'Then mention the account in a comment to ask it something, or assign it an issue to give it the work.',
       },
     ]
   return []

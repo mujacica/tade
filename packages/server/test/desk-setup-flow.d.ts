@@ -15,7 +15,7 @@ declare module '*/desk/setup-flow.js' {
     open?: string
     openSays?: string
     field?: { name: string; label: string; placeholder?: string; plain?: boolean }
-    also?: { name: string; label: string }
+    also?: { name: string; label: string; plain?: boolean }
   }
   export const STEPS: WizardId[]
   export const SCREENS: string[]
