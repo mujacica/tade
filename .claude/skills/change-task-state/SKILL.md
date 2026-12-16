@@ -14,10 +14,17 @@ State is derived by one pure function, `deriveState(bundle)` in
 - Rules are evaluated **top to bottom, first match wins**. The order encodes priority:
   merged → parked → worktree missing → pending permission → looping failures →
   live agent (running / idle) → dead agent → no agent.
+- **An agent between turns with work of its own still running is `working`**, never waiting on
+  you: its harness says what it left (`AgentSignal.background`, declared by
+  `capabilities.background`, read for Claude Code out of its transcript in
+  `harnesses/claude/src/outstanding.ts`), and work past its `until` is over. Only a question or an
+  approval up in its lane outranks it.
 - Every returned state carries a short `reason`. Status output and the orchestrator read it aloud,
   so keep it under ~40 characters and concrete ("wants approval: npm i stripe@15").
-- `blocked` means "waiting on a human". `review` means "finished, needs eyes" and requires
-  commits ahead **and** a clean tree **and** tests not failing. Don't blur these.
+- `blocked` means "waiting on a human". `review` means "stopped, needs eyes" and requires
+  commits ahead **and** a clean tree **and** tests not failing. Don't blur these. **`review` is
+  never finished**: only `task_done` or a merge is, so `markOf` (`core/src/mark.ts`) draws it as
+  stopped, or idle while its lane lives.
 - **A task sharing the checkout (`bundle.shared`) goes through `deriveShared`**, which never reads
   the files or commits: they are every agent's. Its state is its agent's alone — a rule about dirty
   files or commits belongs in `deriveState` only.
