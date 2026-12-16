@@ -122,21 +122,20 @@ export const ACTING_IS_NOT_YOU =
   'switch its model, change how hard it thinks, run it as another account, let it spend $10 more, remove an agent with its worktree and branch, ' +
   'and close a project: closing deletes nothing and stops nothing, but the project’s own ' +
   'settings go with it. It can also start a new agent in your own words, open a folder as a project, ' +
-  'pick one of a race, open or close a chat, write or forget a note, run, rename or remove a schedule or a watch, ' +
+  'open or close a chat, write or forget a note, run, rename or remove a schedule or a watch, ' +
   'change what queued work is told or waits for, switch, make, rename or pull a project’s branch, ' +
   'change a draft template and publish it, turn an ' +
-  'extension or a tool server you have on or off, update what Tade runs, and change a setting. From your public name, ' +
-  'these five ask for your passkey again: publishing, on, off, updating and settings. Publishing and turning one on need it for that one press, ' +
-  'work nowhere a passkey does not, and only after the page has shown all of it. It can open a terminal on this machine, type in it and close it: ' +
+  'extension or a tool server you have on or off, update what Tade runs, change any setting, and pick up work that came from ' +
+  'outside, which approves it. Publishing and turning one on happen only after the page has shown all of it. ' +
+  'It can open a terminal on this machine, type in it and close it: ' +
   'what is typed there runs as you, as it would here. An approval shows the command it is about, with this machine’s paths ' +
   'shortened — where the task works as ./, your home as ~, any other path cut to its last name ' +
   '— and every key Tade holds taken out. An agent starts on the words you put in a queue, by the ' +
   'queue’s own rule or when you press Start, or at once as a new agent. Apart from what is typed in a terminal, acting can never read a ' +
-  'credential, add an extension or a tool server, change what this page itself may do, what agents may do without asking or what a review may be ' +
-  'given, run a command ' +
+  'credential, add an extension or a tool server, run a command ' +
   'that is not the project’s own checks or an update Tade lists, or push; what your device reaches past that, it reaches by talking to Tade, as you ' +
-  'would here. Acting needs this machine itself or an https origin you named in Trusted ' +
-  'hostnames, so a device paired over a network in the clear only ever reads — and every act is ' +
+  'would here. Anywhere but this machine itself a device does any of it only once logged in with its passkey, and acting needs an https origin ' +
+  'you named in Trusted hostnames, so a device paired over a network in the clear does nothing — and every act is ' +
   'in the journal under the device that took it.'
 
 /** The short clause, for the one line a control gets. */
@@ -151,19 +150,17 @@ export const ACTING_IS_NOT_YOU_SHORT = 'every paired device acts as you'
  * there is to turn on. None of them has a route, and
  * `packages/web/test/separation.test.ts` reads this list against the route
  * table rather than trusting the sentence. **Publishing a workflow and turning
- * on what is already here are two a person asked for** (3 Dec), with the passkey
- * for that press, once all of it was shown (`wire/web-plain-whole.ts`).
+ * on what is already here are two a person asked for** (3 Dec), once all of it
+ * was shown (`wire/web-plain-whole.ts`).
  *
  * It is said with what a device *can* do in the same breath, because a page
  * that only listed refusals would read as a surface nobody finished.
  */
 export const LOCAL_ONLY_ACTS =
   'Publishing a persona, granting an account and adding an extension or a tool server are acts at ' +
-  'this machine and have no route at all, and so is approving a request from outside, which is ' +
-  '`tade server intake approve` at the server. A device can read what has been handed over, ' +
-  'follow what the work does, and, with your passkey for ' +
-  'that press and all of it shown first, publish a workflow or turn on a tool that is here ' +
-  'already.'
+  'this machine and have no route at all. A device can read what has been handed over, ' +
+  'follow what the work does, pick up a request from outside, which approves it, and, with all ' +
+  'of it shown first, publish a workflow or turn on a tool that is here already.'
 
 /** The short clause, for the one line a control gets. */
 export const LOCAL_ONLY_SHORT = 'granting and adding tools stay acts at the machine'
@@ -389,33 +386,38 @@ export const PUSH_KEY_IS_GENERATED =
 export const PUBLIC_IS_THE_INTERNET =
   'A public name puts this page on the internet, through Caddy: anybody can load it and ask to ' +
   'pair, and pairing still needs the code this machine shows. Whatever arrives that way is ' +
-  'public — never this machine, never a session paired on it — and acts only with its passkey. ' +
+  'public — never this machine, never a session paired on it — and logs in only with its ' +
+  'passkey, before which it reads nothing and does nothing. ' +
   'Clearing the name takes it off the internet.'
 
 /** The short clause, for the line the away panel gives what it is listening as. */
 export const PUBLIC_IS_THE_INTERNET_SHORT = 'anybody on the internet can load it and ask to pair'
 
 /**
- * What a passkey before acting stops, and what it does not, said where the
- * hours are set (`surfaces.web.passkey_hours`).
+ * What the passkey login stops, and what it does not, said where the hours are
+ * set (`surfaces.web.passkey_hours`). Off this machine's own door a session is
+ * a passkey login (two doors, decided 16 Dec; `proven` in `@tade/web`).
  *
- * The comfortable version is *only that phone can act*, and it is wrong twice:
- * a synced passkey is the keychain's, and the proof still rides on a session.
- * What it does stop is the one thing a session cookie alone cannot: a copy of
- * it acting. And a device that never made one reads until it pairs again —
- * there is no later moment to make one at, because a session could be anybody's.
+ * The comfortable version is *only that phone can get in*, and it is wrong
+ * twice: a synced passkey is the keychain's, and the login still rides on a
+ * session. What it does stop is the one thing a session cookie alone cannot: a
+ * copy of it reading or acting. And a device that never made one can do
+ * nothing from away until it pairs again — there is no later moment to make
+ * one at, because a session could be anybody's.
  */
 export const PASSKEY_BEFORE_ACTING =
-  'From the public name, a device acts only within this many hours of using its passkey — a ' +
-  'face, a fingerprint or a passcode — so a session copied off it reads and cannot act. The ' +
+  'Anywhere but this machine itself, a device logs in with its passkey — a face, a fingerprint ' +
+  'or a passcode — and is then this terminal for this many hours; until it does it reads ' +
+  'nothing and does nothing, so a session copied off it reads nothing and cannot act. The ' +
   'passkey is made on the device in the minutes after it pairs: one that missed them, or paired ' +
-  'before this asked, reads until it pairs again. A passkey that syncs is your keychain’s rather ' +
-  'than the phone’s, so any device signed into it can make the proof, and still needs that ' +
-  'device’s own session. Reading never asks. It is an hour at least, so a session never acts ' +
-  'unasked: a nought written into the file reads as one hour.'
+  'before this asked, can do nothing from away until it pairs again. A passkey that syncs is ' +
+  'your keychain’s rather than the phone’s, so any device signed into it can log in, and still ' +
+  'needs that device’s own session. It is an hour at least, so a session never acts unasked: a ' +
+  'nought written into the file reads as one hour.'
 
 /** The short clause, for the line under the row. */
-export const PASSKEY_BEFORE_ACTING_SHORT = 'a copied session reads and cannot act; an hour at least'
+export const PASSKEY_BEFORE_ACTING_SHORT =
+  'a copied session reads nothing and cannot act; an hour at least'
 
 /**
  * **The fewest hours a passkey's proof lets a device act from the public

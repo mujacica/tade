@@ -542,8 +542,9 @@ const BOUNDED =
  * They are **unreachable to the orchestrator and to anything off this
  * machine**: each says `never` beside it, and one that said nothing would be
  * `never` anyway — every key under `extensions` is in `settingReach`'s `never`
- * subtree unless its extension declares it `asked` — and a device on the away
- * view can never change one (`heldAtMachine`). A grant is the plainest `never`
+ * subtree unless its extension declares it `asked`; the person changes one from
+ * Settings, at the keyboard or on a device of theirs past the away view's door.
+ * A grant is the plainest `never`
  * there is: it is what an agent may post, fix and push on its own.
  */
 export const reviewerSettings: readonly ExtensionSetting[] = [

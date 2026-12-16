@@ -176,7 +176,7 @@ export function awayGroup(config: Config, keptBy: string | null = null): Setting
         // refused typed. Shown as it is read, so a nought in the file shows as
         // the hour it means.
         title: 'Passkey before acting',
-        means: `how many hours a device may act from the public name after using its passkey. ${PASSKEY_BEFORE_ACTING}`,
+        means: `how many hours a passkey login lasts off this machine. ${PASSKEY_BEFORE_ACTING}`,
         short: PASSKEY_BEFORE_ACTING_SHORT,
         value: String(passkeyHoursOf(web.passkey_hours)),
         fallback: '12',

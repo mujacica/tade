@@ -48,7 +48,7 @@ import {
   otherChatKey,
   raceRev,
 } from './web-plain-rest.ts'
-import { heldAtMachine, settingRev } from './web-plain-settings.ts'
+import { settingRev } from './web-plain-settings.ts'
 import { templateRev } from './web-plain-templates.ts'
 import { onRev } from './web-plain-tools.ts'
 import { updatesRev } from './web-plain-updates.ts'
@@ -137,7 +137,10 @@ export function plainActing(doors: PlainDoors): PlainActing {
   }
 }
 
-/** Change one setting. Refused where it decides what this page may do. */
+/**
+ * Change one setting, any of them, through the one path the window's own
+ * Settings page writes; `config_changed` names the device (`byOf`).
+ */
 async function set(
   doors: PlainDoors,
   call: SetCall,
@@ -153,8 +156,6 @@ async function set(
   if (now !== call.was)
     throw new Moved(`${found.one.title} has changed since that screen was drawn`, now)
   const secret = isCredential(found.group, found.one)
-  const held = heldAtMachine(call.setting, secret)
-  if (held !== '') throw new NotOffered(held)
   try {
     const words = await doors.settings.write(call.setting, call.value, byOf(from))
     const after = settingRev(

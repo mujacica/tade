@@ -5,7 +5,7 @@ import type { PlainPage, PlainPress } from '@tade/web'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { PlainFace } from '../../src/wire/web-plain.ts'
 import { plainActing } from '../../src/wire/web-plain-acts.ts'
-import { heldAtMachine, settingsPage } from '../../src/wire/web-plain-settings.ts'
+import { settingsPage } from '../../src/wire/web-plain-settings.ts'
 import {
   act,
   COOKIE,
@@ -208,25 +208,28 @@ describe('settings from a page', () => {
   })
 })
 
-describe('what is changed at the machine alone', () => {
-  it('is every setting no words reach, but an extension’s own key', () => {
-    for (const act of ['reviews', 'comments', 'fixes', 'pushes', 'rounds', 'merge'])
-      expect(heldAtMachine(`extensions.review.${act}`, false), act).not.toBe('')
-    for (const path of ['approvals', 'workers.routes.x.provider', 'machine.name', 'backup.to'])
-      expect(heldAtMachine(path, false), path).not.toBe('')
-    // A key is no way round it, anywhere but an extension's own.
-    expect(heldAtMachine('backup.password', true)).not.toBe('')
-    expect(heldAtMachine('surfaces.web.push_key', true)).not.toBe('')
-    expect(heldAtMachine('extensions.sentry.token', true)).toBe('')
-    expect(heldAtMachine('agents.instructions', false)).toBe('')
-  })
-
-  it('is drawn with no press on it', async () => {
+describe('a setting no words of the orchestrator reach', () => {
+  // Two doors (decided 16 Dec): a device past the door is the person at the
+  // keyboard, whose Settings page writes every one. `never` is the
+  // orchestrator's reach, about what a model can be talked into; a press is
+  // not a model.
+  it('is drawn with its press', async () => {
     const one = await ready()
     const all = await read(one, 'settings', '?find=approv')
-    const held = rowsOf(all).filter((row) => row.key.startsWith('approvals'))
-    expect(held.length).toBeGreaterThan(0)
-    for (const row of held) expect(row.presses, row.key).toEqual([])
+    const rows = rowsOf(all).filter((row) => row.key.startsWith('approvals'))
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) expect(row.presses.length, row.key).toBeGreaterThan(0)
+  })
+
+  it('is written through the one path, and its line names the device', async () => {
+    const one = await ready()
+    const [press] = (await settingIn(one, 'machine.name')).presses
+    if (press === undefined) throw new Error('it cannot be changed')
+    const got = await send(one, press, { value: 'cellar' })
+    expect(got).toMatchObject({ status: 200, body: { did: true } })
+    expect(configOf(one)).toContain('cellar')
+    const line = (await waitFor(one.client, 'config_changed')).at(-1)
+    expect(line?.detail).toMatchObject({ path: 'machine.name', by: `device ${DEVICE}` })
   })
 })
 
@@ -471,7 +474,7 @@ describe('the rest', () => {
       expect(got.page, page).toBe(page)
       expect(got.why, page).not.toBe('trouble')
     }
-    for (const at of ['races', 'cards', 'judge']) await read(one, 'evaluations', `?at=${at}`)
+    for (const at of ['cards', 'judge']) await read(one, 'evaluations', `?at=${at}`)
   })
 
   it('say that a look failed, rather than that there is nothing', async () => {
@@ -499,12 +502,13 @@ describe('the rest', () => {
     }
   })
 
-  it('refuse a chat and a race that are not there', async () => {
+  it('refuse a chat that is not there, and a race now there are none', async () => {
     const one = await ready()
     const chat = pressIn(await read(one, 'chats'), 'New chat')
     const gone = { ...chat, typed: { change: 'close', chat: 'open:none' } }
     expect((await send(one, gone)).status).not.toBe(200)
     expect((await send(one, { ...gone, was: 'c0' })).status).toBe(409)
+    // Picking a race's entrant was a verb until races were removed: an old page's press is refused.
     const race = { verb: 'pick', about: 'app', typed: { task: one.task }, was: 'r1' }
     expect((await send(one, race)).status).not.toBe(200)
   })

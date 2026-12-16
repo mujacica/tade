@@ -19,7 +19,6 @@ import {
   NotOffered,
   NotThere,
   type Outcome,
-  OutOfScope,
   type ParkCall,
   type QueueCall,
   type ReplyCall,
@@ -28,7 +27,7 @@ import {
   taskRev,
   type WebActing,
 } from '@tade/web'
-import { type IntakeDoors, NoTaskFile, NotYours, ParkMovedOn } from '@tade/workbench'
+import { type IntakeDoors, NoTaskFile, ParkMovedOn } from '@tade/workbench'
 import type { Steering } from '../away.ts'
 import type { AgentActing } from './web-agent.ts'
 import type { FinishActing } from './web-finish.ts'
@@ -280,12 +279,8 @@ export function park(deps: ActingDeps, call: ParkCall, from: From): Promise<Outc
         throw new Moved(err.message, after(facts, { parked: err.parked }))
       }
       if (err instanceof NoTaskFile) throw new NotThere(err.message)
-      // Work that came from outside this machine: picking it up again is
-      // approving somebody else's request, which only a person at the machine
-      // does (`parked.ts`'s `NotYours`), never a device.
-      // `out_of_scope` and not a `404`, because the task is one this device
-      // can see and the honest answer is that it may not do *that* from away.
-      if (err instanceof NotYours) throw new OutOfScope(err.message)
+      // Work that came from outside this machine is picked up — approved — like
+      // any other: a device here is the person (`parked.ts`'s `NotYours`).
       throw err
     }
   })
@@ -444,8 +439,8 @@ export function steer(deps: ActingDeps, call: SteerCall, _from: From): Promise<O
  * A device's `start` is a person's, so it goes past `max_parallel`
  * (`Choices.past`). A `start` asked for here about work that is parked picks it
  * up first, as this device, in `changeQueued` itself (`pickUpToStart`) — the
- * rule rather than a second copy of it — and work from outside this machine is
- * the one park it may not lift (`NotYours`), as with the `park` verb.
+ * rule rather than a second copy of it — work from outside this machine too,
+ * which is the person approving it, as with the `park` verb.
  *
  * **`first` is an order computed here**, out of the queue the window already
  * holds, and a device never sends a list: a list of task ids in a body is the
@@ -482,16 +477,8 @@ export function queued(deps: ActingDeps, call: QueueCall, from: From): Promise<O
     }
     const change = call.change
     const write = () => deps.tade.changeQueued({ task: call.task, change, by })
-    try {
-      if (change === 'start' && deps.startAlone) await deps.startAlone(call.task, write)
-      else await write()
-    } catch (err) {
-      // Picking up work that came from outside this machine is approving
-      // somebody else's request, which only a person at the machine does, as
-      // with `park`.
-      if (err instanceof NotYours) throw new OutOfScope(err.message)
-      throw err
-    }
+    if (change === 'start' && deps.startAlone) await deps.startAlone(call.task, write)
+    else await write()
     const pickedUp = facts.parked && call.change === 'start'
     return {
       did: true,

@@ -30,19 +30,18 @@ import type { Scope } from './surface.ts'
 //   window works out where that task's own files are, so there is no path on
 //   the wire to contain, no `..` to refuse and no symlink to resolve;
 // - no command, so nothing to run;
-// - no push, no approval of a review and no conversation settled. A check is **run** by the project's name, its
-//   own commands and none of a device's; a red one is **overruled** by a reason
-//   that is written down, and stays red; a review is **merged** by its number
-//   and only where the person's own merge setting allows it, which no route
-//   changes. A **comment** on one is the words the person typed, sent once by
-//   their own press, as the account the screen showed. All four are a person's:
-//   another machine's link is refused them;
-// - **a setting by its name, and only where the window's own page writes it**
-//   (`set`): through the one path, never one that decides what this page may do
-//   or who may ask for work, and never a key read back. Like an extension or a
-//   tool server turned on and an update run, it is a person's alone and, from
-//   the public name, asks for a passkey used minutes ago (`FRESH_MS`). No
-//   device is paired and no intake grant is given by a verb;
+// - a check is **run** by the project's name, its own commands and none of a
+//   device's; a red one is **overruled** by a reason that is written down, and
+//   stays red; a review is **merged** by its number and only where the
+//   person's own merge setting allows it. A **comment** on one is the words the
+//   person typed, sent once by their own press, as the account the screen
+//   showed. All four are a person's: another machine's link is refused them;
+// - **a setting by its name** (`set`), through the one path the window's own
+//   Settings page writes, never a key read back. Like an extension or a tool
+//   server turned on and an update run, it is the person's, as at the
+//   keyboard: a device that got this far is this machine's own door or logged
+//   in with its passkey (`proven`, `guard.ts`). No device is paired and no
+//   intake grant is given by a verb;
 // - one folder (`open`), which the window checks as its own Open project does,
 //   and nothing of what is in it. Running an agent as another account names one
 //   **by its name**, among what this machine already set up;
@@ -639,12 +638,10 @@ export class NotThere extends Error {
 /**
  * That the verb exists and this device may not have it for *this* target.
  *
- * The one refusal a verb can raise that the gate could not: the gate knows the
- * project and the origin, and this is about what the target **is** — work that
- * came from outside the machine, which only a person at the machine approves
- * (`parked.ts`'s `NotYours`). `out_of_scope` and not a `404`, because the task
- * is one this device can see and the honest answer is that it may not do that
- * rather than that there is nothing there.
+ * A refusal about *who* is asking that the gate could not make: a machine link
+ * an older Tade made, or a device no longer paired (`armOf` in the window's
+ * `web-asking.ts`). `out_of_scope` and not a `404`, because the honest answer
+ * is that this one may not, rather than that there is nothing there.
  */
 export class OutOfScope extends Error {
   constructor(said: string) {

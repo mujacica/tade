@@ -373,25 +373,18 @@ async function proved(made: Engine, origin: string, state: object): Promise<void
   await press(page, 'Turn it on')
   const before = await page.evaluate('globalThis.tadeGot')
   note('asks twice', 'proved', sent.length === 0 && before === 0, 'one press turns nothing on')
-  await press(page, 'Press again, then use your passkey')
+  await press(page, 'Press again')
   await page.waitForTimeout(500)
   const body = JSON.parse(sent[0] ?? '{}') as Record<string, unknown>
+  // Two doors (decided 16 Dec): the press asks no passkey of its own.
   note(
-    'the passkey goes with it',
+    'the second press sends it',
     'proved',
     (await page.evaluate('globalThis.tadeGot')) === 1 &&
       body.name === 'linear' &&
       body.was === 'w1' &&
-      typeof body.proof === 'object',
+      !('proof' in body),
     sent[0]?.slice(0, 120) ?? 'nothing was sent',
-  )
-  const came = String(await page.evaluate(`document.querySelector('.plain-screen').innerText`))
-  // The machine is asked on an address with no passkey, so it says where instead.
-  note(
-    'the machine decides',
-    'proved',
-    came.includes('Do this at the machine') && !asked.some((one) => one.verb === 'enable'),
-    'refused at an address with no passkey',
   )
   await context.close()
 }

@@ -799,7 +799,6 @@ export function webServer(opts: ServerOptions): WebServer {
           acting,
           // A verb naming another place on the rail is carried there (`places.ts`).
           ...(opts.places ? { places: opts.places } : {}),
-          prove: (act, proof) => passkeys.proveAct(at.origin, device, act, proof),
           ...standing(device, at, () => acting.unlocked()),
         }),
       ({ task, ...detail }) => ({ type: 'web_did', ...(task === '' ? {} : { task }), detail }),
@@ -916,7 +915,6 @@ export function webServer(opts: ServerOptions): WebServer {
       origin: at.origin,
       clear: device.clear,
       device: device.id,
-      proved: device.passkey?.proved ?? null,
       now: now(),
       request: at.request,
     }

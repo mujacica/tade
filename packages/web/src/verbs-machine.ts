@@ -202,22 +202,19 @@ function verb<T extends { was: string; key: string; rev: number }>(
   }
 }
 
-/** Change one setting. A page's passkey is asked to be fresh for it (`FRESH_MS`). */
-export const SET: Verb = {
-  ...verb(
-    'set',
-    'projects',
-    'change one setting, through the one path settings are written by',
-    SetBody,
-    ({ setting, value }) => ({ setting, value }),
-    () => 'changed a setting',
-    ({ was, setting, value }): Asked['run'] => {
-      const call: SetCall = { was, setting, value }
-      return (acting, from) => acting.set(call, from)
-    },
-  ),
-  fresh: true,
-}
+/** Change one setting, through the one path the window's own Settings writes. */
+export const SET: Verb = verb(
+  'set',
+  'projects',
+  'change one setting, through the one path settings are written by',
+  SetBody,
+  ({ setting, value }) => ({ setting, value }),
+  () => 'changed a setting',
+  ({ was, setting, value }): Asked['run'] => {
+    const call: SetCall = { was, setting, value }
+    return (acting, from) => acting.set(call, from)
+  },
+)
 
 const NOTE_SAID = {
   add: 'wrote a note',
@@ -240,21 +237,18 @@ export const NOTE: Verb = verb(
 )
 
 /** Turn an extension or a tool server off. No body of this one means on: that is `ENABLE`. */
-export const TOOL: Verb = {
-  ...verb(
-    'tool',
-    'projects',
-    'turn an extension or a tool server off',
-    ToolBody,
-    ({ kind, name, on }) => ({ kind, name, on }),
-    () => 'turned one off',
-    ({ was, kind, name }): Asked['run'] => {
-      const call: ToolCall = { was, kind, name }
-      return (acting, from) => acting.tool(call, from)
-    },
-  ),
-  proof: 'public',
-}
+export const TOOL: Verb = verb(
+  'tool',
+  'projects',
+  'turn an extension or a tool server off',
+  ToolBody,
+  ({ kind, name, on }) => ({ kind, name, on }),
+  () => 'turned one off',
+  ({ was, kind, name }): Asked['run'] => {
+    const call: ToolCall = { was, kind, name }
+    return (acting, from) => acting.tool(call, from)
+  },
+)
 
 /**
  * Turn one of this machine's own extensions or tool servers on. It names one and
@@ -262,38 +256,32 @@ export const TOOL: Verb = {
  * machine makes again at the press, and a digest is handed out only where the
  * whole of it could be shown (`wholeOf`).
  */
-export const ENABLE: Verb = {
-  ...verb(
-    'enable',
-    'projects',
-    'turn on an extension or a tool server this machine has, after all of it was shown',
-    EnableBody,
-    ({ kind, name }) => ({ kind, name }),
-    () => 'turned one on',
-    ({ was, kind, name }): Asked['run'] => {
-      const call: ToolCall = { was, kind, name }
-      return (acting, from) => acting.enable(call, from)
-    },
-  ),
-  proof: 'always',
-}
+export const ENABLE: Verb = verb(
+  'enable',
+  'projects',
+  'turn on an extension or a tool server this machine has, after all of it was shown',
+  EnableBody,
+  ({ kind, name }) => ({ kind, name }),
+  () => 'turned one on',
+  ({ was, kind, name }): Asked['run'] => {
+    const call: ToolCall = { was, kind, name }
+    return (acting, from) => acting.enable(call, from)
+  },
+)
 
 /** Ask what is current, or type an update into a terminal at the machine. */
-export const UPDATE: Verb = {
-  ...verb(
-    'update',
-    'projects',
-    'ask what is current, or update what Tade runs, in a terminal at the machine',
-    UpdateBody,
-    ({ what }) => ({ what }),
-    ({ what }) => (what === 'check' ? 'asked what is current' : 'ran an update'),
-    ({ was, what }): Asked['run'] => {
-      const call: UpdateCall = { was, what }
-      return (acting, from) => acting.update(call, from)
-    },
-  ),
-  fresh: true,
-}
+export const UPDATE: Verb = verb(
+  'update',
+  'projects',
+  'ask what is current, or update what Tade runs, in a terminal at the machine',
+  UpdateBody,
+  ({ what }) => ({ what }),
+  ({ what }) => (what === 'check' ? 'asked what is current' : 'ran an update'),
+  ({ was, what }): Asked['run'] => {
+    const call: UpdateCall = { was, what }
+    return (acting, from) => acting.update(call, from)
+  },
+)
 
 const CHAT_SAID = { open: 'opened a chat', bring: 'brought back a chat', close: 'closed a chat' }
 
@@ -338,21 +326,18 @@ export const TEMPLATE: Verb = verb(
 )
 
 /** Publish a draft as it was shown, its version with it. See `ENABLE` for what `was` is. */
-export const PUBLISH: Verb = {
-  ...verb(
-    'publish',
-    'projects',
-    'publish a draft template, after all of it was shown',
-    PublishBody,
-    ({ name }) => ({ name }),
-    () => 'published a template',
-    ({ was, name }): Asked['run'] => {
-      const call: PublishCall = { was, name }
-      return (acting, from) => acting.publish(call, from)
-    },
-  ),
-  proof: 'always',
-}
+export const PUBLISH: Verb = verb(
+  'publish',
+  'projects',
+  'publish a draft template, after all of it was shown',
+  PublishBody,
+  ({ name }) => ({ name }),
+  () => 'published a template',
+  ({ was, name }): Asked['run'] => {
+    const call: PublishCall = { was, name }
+    return (acting, from) => acting.publish(call, from)
+  },
+)
 
 /** One project's act among these, whose target is the project. */
 function onProject<T extends { project: string; was: string; key: string; rev: number }>(

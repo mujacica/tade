@@ -84,14 +84,15 @@ export interface Surface {
    */
   publicName: string | null
   /**
-   * How long a passkey's proof lets a device act from the public listener, in
-   * milliseconds (`surfaces.web.passkey_hours`): never under an hour while the
-   * away view is on (`passkeyHoursOf`), and nought only while it is off.
+   * How long a passkey login lasts off this machine's door, in milliseconds
+   * (`surfaces.web.passkey_hours`): never under an hour while the away view is
+   * on (`passkeyHoursOf`), and nought only while it is off — when no login
+   * holds at all.
    *
-   * **Asked of the public listener alone** (`proven`, `guard.ts`): it is the
-   * one a copied session reaches from anywhere. This machine, an SSH forward
-   * and a tailnet name each come in on the loopback listener, already behind
-   * something of the person's own.
+   * **Asked of every door but this machine's own** (`proven`, `guard.ts`): the
+   * loopback listener with a loopback `Host` is the terminal; anything else is
+   * a device that logs in with its passkey, and is the terminal until this runs
+   * out.
    */
   passkeyMs: number
   /**
@@ -103,7 +104,7 @@ export interface Surface {
    * nobody built — read-only by absence rather than by a flag. At every act it
    * is read again, so turning it off takes authority away now rather than at
    * the next restart. On its own it is not enough: the request still needs a
-   * trusted origin, and from the public name a passkey.
+   * trusted origin, and off this machine's door a passkey login.
    */
   acting: boolean
   /**
@@ -320,8 +321,8 @@ export function trusted(origin: Origin, surface: Surface = OFF): boolean {
  * **Not a list a device holds.** Every paired device is the person's own
  * (decided 26 Nov) and may do every one of them. What a kind still decides is
  * whether a request is an act — and an act is asked a trusted origin
- * (`trusted`), a session that was not paired in the clear (`Device.clear`)
- * and, from the public listener, a passkey proved lately (`proven`) — and
+ * (`trusted`) and a session that was not paired in the clear (`Device.clear`);
+ * every request off this machine's door, a passkey login (`proven`) — and
  * which table a setting builds it in: `steer`, `agents` and `projects` are
  * `ACTS` (`surfaces.web.acting`) and `ask` is `ASKS` (`orchestrator`). A route's
  * kind is declared in the route table (`routes.ts`), and `test/routes.test.ts`

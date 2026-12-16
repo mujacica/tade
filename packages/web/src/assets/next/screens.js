@@ -50,7 +50,6 @@ const readPlain = async () =>
     await Promise.all([
       import('./plain-screen.js'),
       import('./plain-own.js'),
-      import('./proof.js'),
       import('./settings-home.js'),
       import('./settings-groups.js'),
     ])

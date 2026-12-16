@@ -557,7 +557,6 @@ describe('the sentences', () => {
     for (const never of [
       'read a credential',
       'add an extension or a tool server',
-      'change what this page itself may do',
       'run a command that is not the project’s own checks or an update',
       'push',
     ]) {
@@ -565,18 +564,18 @@ describe('the sentences', () => {
     }
     // And what acting needs, with the way out in the same breath.
     expect(ACTING_IS_NOT_YOU).toContain('https origin you named')
-    expect(ACTING_IS_NOT_YOU).toContain('paired over a network in the clear only ever reads')
+    // Two doors (decided 16 Dec): off this machine, nothing before the login.
+    expect(ACTING_IS_NOT_YOU).toContain('only once logged in with its passkey')
+    expect(ACTING_IS_NOT_YOU).toContain('paired over a network in the clear does nothing')
     expect(ACTING_IS_NOT_YOU).toContain('journal under the device')
     // **Words a device typed do reach an agent, by the one way there is**: the
     // queue. Said, because a sentence that only listed what never happens
     // would leave somebody thinking they could not.
     expect(ACTING_IS_NOT_YOU).toContain('An agent starts on the words you put in a queue')
     expect(ACTING_IS_NOT_YOU).toContain('or at once as a new agent')
-    expect(ACTING_IS_NOT_YOU).toContain(
-      'these five ask for your passkey again: publishing, on, off, updating and settings',
-    )
-    // The two that start something: for that press, and never unseen.
-    expect(ACTING_IS_NOT_YOU).toContain('Publishing and turning one on need it for that one press')
+    expect(ACTING_IS_NOT_YOU).toContain('change any setting')
+    expect(ACTING_IS_NOT_YOU).toContain('pick up work that came from outside, which approves it')
+    // The two that start something: never unseen.
     expect(ACTING_IS_NOT_YOU).toContain('only after the page has shown all of it')
     // A terminal is a shell like any other, so it is the one way past the list.
     expect(ACTING_IS_NOT_YOU).toContain('open a terminal on this machine, type in it and close it')
@@ -627,7 +626,6 @@ describe('the sentences', () => {
       open: 'open a folder as a project',
       template: 'change a draft template',
       agent: 'start a new agent in your own words',
-      pick: 'pick one of a race',
       timer: 'run, rename or remove a schedule or a watch',
       retell: 'change what queued work is told or waits for',
       branch: 'switch, make, rename or pull a project’s branch',
@@ -665,8 +663,6 @@ describe('the sentences', () => {
       'granting an account',
       'adding an extension or a tool server',
       'no route at all',
-      'approving a request from outside',
-      'tade server intake approve',
     ]) {
       expect(LOCAL_ONLY_ACTS, never).toContain(never)
     }
@@ -674,7 +670,8 @@ describe('the sentences', () => {
     // only listed refusals would read as a surface nobody finished.
     for (const can of [
       'follow what the work does',
-      'with your passkey for that press and all of it shown first',
+      'pick up a request from outside, which approves it',
+      'with all of it shown first',
     ]) {
       expect(LOCAL_ONLY_ACTS, can).toContain(can)
     }

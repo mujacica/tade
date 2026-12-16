@@ -80,8 +80,6 @@ export interface PlainPress {
    * the empty string where nobody but the machine's own screen can.
    */
   tade: string
-  /** Whether this press uses the passkey itself (`Verb.proof`): never, on the public name, always. */
-  proof: '' | 'public' | 'always'
   /** Another place this opens instead of pressing anything. */
   to: { page: PlainName; at: string } | null
 }
@@ -202,7 +200,6 @@ export function pressOf(
     sure: '',
     off: '',
     tade: '',
-    proof: '',
     to: null,
     ...over,
   }

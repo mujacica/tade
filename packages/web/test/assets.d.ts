@@ -360,6 +360,7 @@ declare module '*/assets/passkey.js' {
     clear?: boolean
     passkey?: {
       asks: boolean
+      offered?: boolean
       made: boolean
       proven: boolean
       until: string | null
@@ -383,10 +384,10 @@ declare module '*/assets/passkey.js' {
   export const FRESH_MS: number
   export const GIVE_UP_MS: number
   export const RETRY_MS: number
-  export function actsAtAll(you: unknown): boolean
-  export function passkeyNeed(you: You): 'make' | 'use' | 'missed' | null
+  export function passkeyNeed(you: You): 'nowhere' | 'make' | 'use' | 'missed' | null
+  export function mustLogIn(you: You): boolean
   export function passkeyBar(
-    need: 'make' | 'use' | 'missed' | null,
+    need: 'nowhere' | 'make' | 'use' | 'missed' | null,
     you: You,
     now: number,
     state: { busy?: boolean; said?: string; does?: () => void },
@@ -527,22 +528,6 @@ declare module '*/assets/next/plain.js' {
     values: Record<string, string>,
   ): { filled: Record<string, string>; missing: string[] }
   export function plainWhy(why: string): string
-}
-
-declare module '*/assets/next/proof.js' {
-  type PlainPress = import('../src/plain.ts').PlainPress
-  type Answer = { status: number; body: any }
-  export const NO_PASSKEY: string
-  export function worksHere(you: unknown): boolean
-  export function proofNeed(press: Pick<PlainPress, 'proof'>, you: unknown): 'yes' | 'no' | 'off'
-  export function prover(of: {
-    ask(method: string, path: string, body: unknown): Promise<Answer>
-    credentials?: () => { get(options: any): Promise<unknown> }
-    now?: () => number
-  }): {
-    ready(is: string, verb: string, body: Record<string, unknown>): Promise<Answer | null>
-    use(is: string): Promise<{ body?: Record<string, unknown>; said?: string; again?: boolean }>
-  }
 }
 
 declare module '*/assets/next/plain-own.js' {

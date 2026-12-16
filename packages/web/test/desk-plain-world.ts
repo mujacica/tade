@@ -79,8 +79,7 @@ const turnOn = (name: string) => {
           pressOf('enable', 'Turn it on', off ? '' : 'w1', {
             typed: { kind: 'server', name },
             off: off ? 'Do it at the machine.' : '',
-            sure: 'Press again, then use your passkey',
-            proof: 'always',
+            sure: 'Press again',
           }),
         ],
       }),
@@ -249,7 +248,6 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
               pressOf('tool', 'Turn it off', 'e-on', {
                 typed: { kind: 'extension', name: 'sentry', on: false },
                 sure: 'Turn it off? Press again',
-                proof: 'public',
               }),
             ],
           }),
@@ -300,8 +298,7 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
               presses: [
                 pressOf('publish', 'Publish it', 'w2', {
                   typed: { name: 'fix-a-bug' },
-                  sure: 'Press again, then use your passkey',
-                  proof: 'always',
+                  sure: 'Press again',
                 }),
               ],
             }),

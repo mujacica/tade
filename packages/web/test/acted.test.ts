@@ -523,41 +523,24 @@ describe('a comment on a review', () => {
     expect(calls).toEqual([])
   })
 
-  it('asks for the passkey at the public door, for exactly what is sent', async () => {
+  it('goes through at the public door with no passkey of its own: the login was the door’s', async () => {
+    // Two doors (decided 16 Dec): a device that reached an act there logged in
+    // with its passkey (`proven`, `guard.ts`), and is then the terminal.
     const { acting, calls } = writing(posted)
-    const acts: string[] = []
-    const at = async (over: Partial<Acted>, what: string) =>
-      context(
-        acting,
-        {
-          origin: PUBLIC,
-          surface: {
-            ...SURFACE,
-            publicName: PUBLIC.host,
-            trustedHosts: [PUBLIC.host],
-            passkeyMs: 3_600_000,
-          },
-          proved: Date.parse('2026-10-09T08:59:00.000Z'),
-          ...over,
+    const ctx = await context(
+      acting,
+      {
+        origin: PUBLIC,
+        surface: {
+          ...SURFACE,
+          publicName: PUBLIC.host,
+          trustedHosts: [PUBLIC.host],
+          passkeyMs: 3_600_000,
         },
-        what,
-      )
-    // None there, and one that did not hold.
-    expect((await carryOut(COMMENT, SENT, await at({}, 'comment-none'))).refusal?.error).toBe(
-      'at_machine',
+      },
+      'comment-public',
     )
-    const bad = { prove: async () => refuse('unproven') }
-    expect((await carryOut(COMMENT, SENT, await at(bad, 'comment-bad'))).refusal?.error).toBe(
-      'unproven',
-    )
-    expect(calls).toEqual([])
-    const prove = async (act: string) => {
-      acts.push(act)
-      return null
-    }
-    for (const over of [{}, { words: 'Other' }, { thread: '' }, { review: 9 }, { as: 'lee' }])
-      await carryOut(COMMENT, { ...SENT, ...over }, await at({ prove }, 'comment-proved'))
-    expect(calls).toHaveLength(5)
-    expect(new Set(acts).size).toBe(5)
+    expect((await carryOut(COMMENT, SENT, ctx)).refusal).toBeNull()
+    expect(calls).toHaveLength(1)
   })
 })

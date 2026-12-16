@@ -421,6 +421,18 @@ export const LIFECYCLE = [
 ] as const
 
 /**
+ * What a session on the remote door may ask before its passkey login
+ * (`allowed`): where its passkey stands, the login itself, and leaving. Nothing
+ * of the work — a device that has not proven itself reads nothing.
+ */
+export const LOGGING_IN: ReadonlySet<string> = new Set([
+  'devices',
+  'sign out',
+  'passkey challenge',
+  'passkey answer',
+])
+
+/**
  * The acting routes: **one path per verb**, and the table is `VERBS`.
  *
  * A path each rather than one `/api/act/:verb`, so there is no handler anywhere that takes a name and dispatches

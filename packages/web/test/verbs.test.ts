@@ -257,7 +257,6 @@ describe('the verb table', () => {
         ['enable', 'projects'],
         ['publish', 'projects'],
         ['agent', 'agents'],
-        ['pick', 'agents'],
         ['timer', 'agents'],
         ['retell', 'agents'],
         ['branch', 'agents'],
@@ -525,7 +524,6 @@ describe('the lifecycle verbs', () => {
       'merge',
       'comment',
       'agent',
-      'pick',
       'timer',
       'retell',
       'branch',
@@ -656,7 +654,8 @@ describe('the Desk\u2019s verbs', () => {
       { thread: '', words: 'PRRT_x' },
     ]
     expect(new Set(all.map(bound)).size).toBe(all.length)
-    expect(COMMENT).toMatchObject({ proof: 'public' })
+    // No passkey of its own (two doors): its door asked it, at the login.
+    expect(COMMENT).not.toHaveProperty('proof')
   })
 
   it('decides about a document of that project, by a word and never a path', () => {

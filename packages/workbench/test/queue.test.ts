@@ -199,22 +199,23 @@ describe('queued work', () => {
     const file = () => parse(readFileSync(join(taskDir(home, ticket.id), 'task.yaml'), 'utf8'))
 
     // Picking it up is approving somebody else's request: never the
-    // orchestrator's, never a paired device's, and refused before anything is
-    // written.
-    await expect(
-      client.changeQueued({ task: ticket.id, change: 'start', by: 'orchestrator' }),
-    ).rejects.toThrow(NotYours)
-    await expect(
-      client.changeQueued({ task: ticket.id, change: 'start', by: 'device 00112233445566aa' }),
-    ).rejects.toThrow(/approving it is a keypress here/)
+    // orchestrator's, nor anything else that is not the person, and refused
+    // before anything is written.
+    for (const by of ['orchestrator', 'device not-a-device'] as const) {
+      await expect(
+        client.changeQueued({ task: ticket.id, change: 'start', by }),
+        by,
+      ).rejects.toThrow(NotYours)
+    }
     expect(file().parked).toBe(true)
     expect(await client.events({ types: ['queue_changed'] })).toEqual([])
     expect(
       (await client.events({ types: ['state_change'] })).map((one) => one.detail.state),
     ).toEqual(['parked'])
 
-    // The person at the machine may: that press is their approval.
-    await client.changeQueued({ task: ticket.id, change: 'start', by: 'you' })
+    // The person may — at the machine, or on a device of theirs (decided 16
+    // Dec): that press is their approval.
+    await client.changeQueued({ task: ticket.id, change: 'start', by: 'device 00112233445566aa' })
     expect(file().parked).toBe(false)
   }, 60_000)
 

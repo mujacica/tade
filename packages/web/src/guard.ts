@@ -1,6 +1,6 @@
 import { CONNECT_UNTICKETED } from '@tade/core'
 import { type ErrorKind, type Refusal, refuse } from './errors.ts'
-import type { Route } from './routes.ts'
+import { LOGGING_IN, type Route } from './routes.ts'
 import {
   type Listener,
   loopbackHost,
@@ -49,9 +49,12 @@ import {
 // 7. **The origin, for an act** — anything above `read` needs a trusted origin
 //    and a session that was not paired in the clear (`Device.clear`). Every
 //    paired device is the person's own, so there is no scope to ask beyond it.
-// 8. **The passkey** — from the public listener, anything above `read` needs a
-//    proof younger than `passkey_hours` (`proven`), so a session copied off a
-//    phone reads and cannot act.
+// 8. **The door** (decided 16 Dec). **On this machine's own** (`thisMachine`)
+//    nothing more is asked: the away view is the terminal. **Anywhere else** a
+//    session *is* a passkey login: everything but logging in (`LOGGING_IN`)
+//    needs a proof younger than `passkey_hours` (`proven`), so a device that
+//    has not proven itself — or a session copied off a phone — reads nothing
+//    and does nothing, and once it has, it is the terminal until that runs out.
 //
 // A webhook delivery is never this listener's: it is a Tade Server's (design
 // §16), whose own door checks its signature. The pages that connect a source
@@ -150,13 +153,16 @@ export interface Session {
 }
 
 /**
- * Whether a request may act as far as the passkey is concerned: off the public
- * listener, or with the setting at nought, there is nothing to prove; on it, a
- * proof younger than the setting.
+ * Whether a request is past the passkey: on this machine's own door there is
+ * nothing to prove; anywhere else, a proof younger than `passkey_hours` — the
+ * login, which is the whole of a remote session.
  *
- * **The listener and never the host**, for `thisMachine`'s reason: which socket
- * accepted the request is the one fact about it nobody outside can claim. A
- * proof from the future — a line somebody wrote by hand — proves nothing.
+ * **The listener and the `Host`, never a header's claim** (`thisMachine`):
+ * which socket accepted the request is the one fact about it nobody outside
+ * can claim, and on it only this machine's own names are this machine. A proof
+ * from the future — a line somebody wrote by hand — proves nothing, and a
+ * setting of nought proves nothing either: there is no remote session without
+ * a login.
  */
 export function proven(
   origin: Origin,
@@ -164,7 +170,7 @@ export function proven(
   surface: Surface,
   now: number,
 ): boolean {
-  if (origin.listener !== 'public' || surface.passkeyMs <= 0) return true
+  if (thisMachine(origin)) return true
   return proved !== null && proved <= now && now - proved < surface.passkeyMs
 }
 
@@ -194,8 +200,7 @@ export function hostAllowed(host: string | null, listener: Listener, guarding: G
   // **The public name is the public listener's alone**, the mirror of the
   // rule above. Caddy reaches it through the socket (`listeners.ts`), so on
   // the loopback listener the name is a claim made by something already on
-  // this machine — and there `proven` asks no passkey, so a stolen cookie
-  // would skip it. A proxy to loopback is `trusted_hosts`, never `public`.
+  // this machine, and its passkeys are bound to the name's own door. A proxy to loopback is `trusted_hosts`, never `public`.
   const named = guarding.surface.publicName
   if (listener === 'loopback' && named !== null && sameHost(named, bare)) return false
   const allowed = [...guarding.bound, ...guarding.surface.trustedHosts]
@@ -452,11 +457,14 @@ export function allowed(asking: Asking, route: Route, guarding: Guarding): Verdi
     )
   }
 
-  // **And from the public listener, the passkey** — asked at every act, like
-  // the origin, because a proof runs out while a page stays open. Reading never
-  // asks: the snapshot and the stream are `read`, and so is making the proof.
-  if (acts && !proven(origin, session.proved, guarding.surface, guarding.now)) {
-    return no('unproven', `${what} from the public listener with no passkey proved lately`)
+  // **And off this machine's door, the passkey login** — asked at every request
+  // but logging in itself, like the origin, because a login runs out while a
+  // page stays open. Reading asks it too: no login, no session.
+  if (
+    !LOGGING_IN.has(route.name) &&
+    !proven(origin, session.proved, guarding.surface, guarding.now)
+  ) {
+    return no('unproven', `${route.name} from ${origin.host} with no passkey login lately`)
   }
 
   return { ok: true, device: session.device, origin }

@@ -13,11 +13,10 @@ import {
 import { admit, type Standing } from './acts.ts'
 import { DevicesUnread } from './devices.ts'
 import { type Refusal, refuse, refuseUnread } from './errors.ts'
-import { proven } from './guard.ts'
 import { bodyPlace, HERE, NoSuchPlace, PLACE_ID, type PlaceSource } from './places.ts'
 import type { Claimed, Receipts } from './receipts.ts'
 import type { Route } from './routes.ts'
-import { type Asked, boundTo, provedFor, targetOf, type Verb, verbFor } from './verbs.ts'
+import { type Asked, boundTo, targetOf, verbFor } from './verbs.ts'
 
 // One act, from a parsed body to what the device is told and what the journal
 // is told — and **no sockets at all**.
@@ -105,9 +104,6 @@ export type Answered = {
   warning: string | null
 }
 
-/** How old a passkey's use may be for a verb that asks for a fresh one, from the public name. */
-export const FRESH_MS = 10 * 60_000
-
 /** Everything one act is decided against. */
 export interface Acted extends Standing {
   acting: WebActing
@@ -119,14 +115,6 @@ export interface Acted extends Standing {
    * is carried. Absent, a body naming one is no such place.
    */
   places?: PlaceSource
-  /** When this device last used its passkey, or null for never: what `fresh` asks. */
-  proved?: number | null
-  /**
-   * Whether `proof` is this device's passkey used for this very act, now
-   * (`Passkeys.proveAct`): null where it is. Absent is a listener with none, and
-   * an act that wants one is refused.
-   */
-  prove?(act: string, proof: unknown): Promise<Refusal | null>
   now: number
   /** The id of the one journal line that would hold a `broke`'s detail. */
   request: string
@@ -148,36 +136,15 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
 
   // Which place on the rail it is for (`places.ts`): never part of what is asked.
   const { place, rest } = bodyPlace(body)
-  const { sent, proof } = unproved(verb, rest)
-  const reading = verb.read(sent)
+  // **No passkey per press** (decided 16 Dec): the door asked it once, at the
+  // login (`proven`, `guard.ts`), and a logged-in device is the terminal.
+  const reading = verb.read(rest)
   if (!reading.ok) return nothing(ctx, refuse('malformed'), route.verb ?? '')
   const asked = reading.asked
-  if (place !== HERE) return carryElsewhere(place, asked, sent, ctx)
-
-  // A passkey used minutes ago, from the public name, for what changes more than work.
-  if (
-    verb.fresh === true &&
-    !proven(
-      ctx.origin,
-      ctx.proved ?? null,
-      { ...ctx.surface, passkeyMs: Math.min(FRESH_MS, ctx.surface.passkeyMs) },
-      ctx.now,
-    )
-  ) {
-    return no(ctx, asked, refuse('unproven'))
-  }
+  if (place !== HERE) return carryElsewhere(place, asked, rest, ctx)
 
   const allowed = admit(asked, ctx)
   if (!allowed.ok) return no(ctx, asked, allowed.refusal)
-
-  // After everything else that would refuse it, so a press that goes nowhere
-  // spends nothing; and before the claim, so a repeat is told what came of the
-  // first only to somebody who used the passkey again.
-  if (verb.proof === 'always' || (verb.proof === 'public' && ctx.origin.listener === 'public')) {
-    if (ctx.prove === undefined) return no(ctx, asked, refuse('at_machine'))
-    const refused = await ctx.prove(provedFor(ctx.device, asked), proof)
-    if (refused !== null) return no(ctx, asked, refused)
-  }
 
   const bound = boundTo(ctx.device, asked)
   let claim: Claimed
@@ -259,15 +226,6 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
 
   await ctx.receipts.came(asked.key, bound, outcome, ctx.now)
   return did(ctx, asked, outcome, outcome.did ? 'done' : 'nothing to do')
-}
-
-/** A body without the passkey's answer, which is no part of what is asked for. */
-function unproved(verb: Verb, body: unknown): { sent: unknown; proof: unknown } {
-  if (verb.proof === undefined || typeof body !== 'object' || body === null) {
-    return { sent: body, proof: undefined }
-  }
-  const { proof, ...sent } = body as Record<string, unknown>
-  return { sent, proof }
 }
 
 /**

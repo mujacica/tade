@@ -966,7 +966,7 @@ describe('a lan bind', () => {
     expect((await shell(there, `127.0.0.1:${port}`)).status).toBe(403)
   })
 
-  it('is never this machine there: a session paired at that address reads and does nothing else', async () => {
+  it('is never this machine there: a session paired at that address does nothing at all', async () => {
     const machine: Interfaces = { en0: [{ address: '192.168.1.20', internal: false }] }
     const { there, port } = await onTheLan(() => machine, { acting: true })
     const lan = `192.168.1.20:${port}`
@@ -975,10 +975,11 @@ describe('a lan bind', () => {
     expect(paired.answer.status).toBe(201)
     // Paired in the clear: plain HTTP on a network.
     expect(said(paired.answer).clear).toBe(true)
+    // No passkey works over plain HTTP, so no login, and no reading either.
     const read = await ask(there, '/api/snapshot', {
       headers: { host: lan, cookie: paired.cookie },
     })
-    expect(read.status).toBe(200)
+    expect(read.status).toBe(403)
 
     // And never an act from there.
     const mutation = {

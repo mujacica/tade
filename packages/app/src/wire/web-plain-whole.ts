@@ -244,8 +244,7 @@ export function wholePart(
             about: press.about ?? '',
             typed: press.typed,
             off: 'off' in read ? AT_MACHINE : '',
-            sure: 'Press again, then use your passkey',
-            proof: 'always',
+            sure: 'Press again',
           }),
         ],
   })

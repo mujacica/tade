@@ -11,7 +11,7 @@ import { shortClockOf } from '../figures.js'
 import { forget, startInstall, takeUpdate } from '../install.js'
 import { connectionOf, outsideOf, standingOf } from '../live.js'
 import { countsOf, forgetView, readView, saveView } from '../offline.js'
-import { passkeys } from '../passkey.js'
+import { mustLogIn, passkeys } from '../passkey.js'
 import { looking, resend } from '../push.js'
 import { restarter } from '../restart.js'
 import { roomOn } from '../room.js'
@@ -777,10 +777,16 @@ function tookDevices(body) {
   held.shell = body.shell ?? null
 }
 
+/** Where this device stands, on the Desk: a login that ran out is the login screen again. */
+function stillIn(body) {
+  tookDevices(body)
+  if (mustLogIn(held.session)) location.reload()
+}
+
 async function freshen() {
   const mine = await ask('GET', '/api/devices')
   if (mine.status !== 200 || mine.body === null) return
-  tookDevices(mine.body)
+  stillIn(mine.body)
   paint()
 }
 
@@ -810,7 +816,7 @@ const link = stream(held.store, ask, {
     return true
   },
   signedOut: () => void signedOut(),
-  devices: tookDevices,
+  devices: stillIn,
   reload: () => {
     // Never over something half written: the bar asks instead.
     if (!typing()) location.reload()
@@ -836,9 +842,56 @@ function unpaired() {
   location.replace('/pair')
 }
 
+/**
+ * Off this machine's door with no login that holds: the passkey and nothing
+ * else, because the machine answers nothing more until it is used
+ * (`proven`). A login that holds opens the Desk.
+ */
+function login(devices) {
+  tookDevices(devices)
+  held.ended = () => void signedOut()
+  const lead = el('h1')
+  const under = el('p')
+  const press = el('button', { class: 'btn main', attrs: { type: 'button' } })
+  const leave = el('button', { class: 'btn', text: 'Sign out', attrs: { type: 'button' } })
+  const node = el('main', { class: 'outside' })
+  node.append(lead, under, press, leave)
+  const keys = passkeys({
+    ask,
+    freshen: async () => {
+      const mine = await ask('GET', '/api/devices')
+      if (mine.status === 200 && mine.body !== null) tookDevices(mine.body)
+      draw()
+    },
+    paint: () => draw(),
+  })
+  press.addEventListener('click', () => void keys.press())
+  leave.addEventListener('click', async () => {
+    // With a body, as the machine takes nothing that changes anything but as JSON.
+    await ask('DELETE', `/api/devices/${encodeURIComponent(held.session?.device ?? '')}`, {})
+    await signedOut()
+  })
+  function draw() {
+    if (!mustLogIn(held.session)) {
+      location.reload()
+      return
+    }
+    const bar = keys.bars(held.session)[0] ?? null
+    keys.ready()
+    textIn(lead, bar?.lead ?? '')
+    textIn(under, bar?.under ?? '')
+    press.hidden = bar?.press === undefined
+    textIn(press, bar?.press?.said ?? '')
+  }
+  document.body.replaceChildren(node)
+  draw()
+  setInterval(draw, 5_000)
+}
+
 /** What the machine answers at the start, and whether it did. */
 function answered(mine) {
-  if (mine.status === 200 && mine.body !== null) opens(mine.body)
+  if (mine.status === 200 && mine.body !== null && mustLogIn(mine.body.you)) login(mine.body)
+  else if (mine.status === 200 && mine.body !== null) opens(mine.body)
   else if (outsideOf(mine.status) === 'unpaired') unpaired()
   else return false
   return true

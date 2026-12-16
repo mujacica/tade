@@ -253,7 +253,6 @@ describe('the real folder', () => {
       'next/plain-own.js',
       'next/plain-screen.js',
       'next/project-screen.js',
-      'next/proof.js',
       'next/queue-graph.js',
       'next/queue-part.js',
       'next/settings-groups.js',

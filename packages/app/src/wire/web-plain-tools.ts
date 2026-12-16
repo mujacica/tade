@@ -56,7 +56,6 @@ function switchOf(kind: 'extension' | 'server', name: string, on: boolean): Plai
   return pressOf('tool', 'Turn it off', onRev(kind, on), {
     typed: { kind, name, on: false },
     sure: 'Turn it off? Press again',
-    proof: 'public',
   })
 }
 

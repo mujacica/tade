@@ -367,10 +367,11 @@ describe('how far anything but a person reaches into a grant', () => {
     }
   })
 
-  it('is unreachable from a paired device, which can never change a grant', () => {
-    // A device changes an ordinary setting and never one of these: what is
-    // refused is this very reach (`heldAtMachine`, `away-plain.test.ts`).
-    expect(ACTING_IS_NOT_YOU).toContain('what a review may be given')
+  it('is the person’s from a paired device past the door, as at the keyboard', () => {
+    // Two doors (decided 16 Dec): a logged-in device is the person, whose
+    // Settings page writes every setting; the `never` reach above is the
+    // orchestrator's, about what a model can be talked into.
+    expect(ACTING_IS_NOT_YOU).toContain('change any setting')
   })
 })
 

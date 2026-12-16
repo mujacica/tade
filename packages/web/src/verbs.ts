@@ -308,8 +308,9 @@ export interface Verb {
   name: string
   /**
    * What kind of act it is (`SCOPES`): every paired device may do every one,
-   * and the kind is what the guard asks an act of — a trusted origin, a
-   * session not paired in the clear and, from the public name, the passkey.
+   * and the kind is what the guard asks an act of — a trusted origin and a
+   * session not paired in the clear. No verb asks a passkey of its own: off
+   * this machine's door the login already did (`proven`).
    */
   needs: Scope
   /** What it is, in a sentence, for anything that lists the verbs. */
@@ -323,15 +324,6 @@ export interface Verb {
    * neither carries the other's.
    */
   on: 'task' | 'project' | 'machine'
-  /** From the public name, only with a passkey used minutes ago (`FRESH_MS`). */
-  fresh?: true
-  /**
-   * The passkey is used for this very press: the body carries an answer to a
-   * challenge set for exactly this act, and the answer is good once
-   * (`Passkeys.proveAct`). `always` is everywhere, so where no passkey works it is
-   * refused; `public` is on the public listener, where passkeys are asked for.
-   */
-  proof?: 'always' | 'public'
   read(body: unknown): Reading
 }
 
@@ -1057,15 +1049,13 @@ export const MERGE: Verb = {
 /**
  * Write a comment on a review, or a reply in one of its conversations: the
  * person's own words, as the account the screen showed. `projects`: other people
- * read it. From the public name the passkey is used for these very words
- * (`proof`), so nothing on the page can send others under it.
+ * read it.
  */
 export const COMMENT: Verb = {
   name: 'comment',
   needs: 'projects',
   about: 'write a comment on a review, or a reply in one of its conversations',
   on: 'project',
-  proof: 'public',
   read(body) {
     const got = CommentBody.safeParse(body)
     if (!got.success) return { ok: false }
@@ -1178,15 +1168,24 @@ export function provedFor(device: string, asked: Asked): string {
 }
 
 /**
- * Whether a Tade Server asks for the passkey on the very press of this verb:
- * every `proof` one, and every `fresh` one too. A server is reached over its
- * public name, so `fresh` holds there as it does on the away view's public
- * listener; but a `tade/1` session is a device key's bearer token, with no
- * passkey use behind it to be minutes old, so the one way a server can hold
- * `fresh` is the press itself.
+ * The verbs a **Tade Server** asks the person's passkey for on the very press
+ * (its `proving.ts`, over `tade/1`'s `prove`): what changes more than work, or
+ * what others read. The away view asks none — its door is the login, and a
+ * logged-in device is the terminal (decided 16 Dec) — but a server's door is
+ * its own to decide, so it keeps what it asked before, by name.
  */
-export function provedOnServer(verb: Pick<Verb, 'proof' | 'fresh'>): boolean {
-  return verb.proof !== undefined || verb.fresh === true
+export const PROVED_ON_SERVER: ReadonlySet<string> = new Set([
+  'comment',
+  'set',
+  'tool',
+  'enable',
+  'update',
+  'publish',
+])
+
+/** Whether a Tade Server asks for the passkey on the very press of this verb. */
+export function provedOnServer(verb: Pick<Verb, 'name'>): boolean {
+  return PROVED_ON_SERVER.has(verb.name)
 }
 
 /** What an act is about: its task, or its project where it is about a whole one. */

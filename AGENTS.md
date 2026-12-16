@@ -273,8 +273,8 @@ attached to the decision it governs. Load the matching one rather than working f
 - **A tool fails by throwing.** Anything else reaches the model as an empty answer that looks like
   success.
 - **There is no server on a machine you did not make one**: a public name is the away view behind
-  Caddy and nothing else (`listeners.ts`). **A paired device is its person's** (`origin.ts`): a role, no
-  scopes; an act asks a trusted origin, a session not paired in the clear and a passkey off the door.
+  Caddy and nothing else (`listeners.ts`). **Two doors** (`guard.ts`'s `proven`): locally the away view is
+  the terminal; remotely a session is a passkey login, and the terminal until it expires.
 - **No Tade links another**: local Tade reaches only a Tade Server, and only over `tade/1`
   (`tade server link`).
   The `ToolHost` is the window's to its children, undiscoverable, dead with it. **Everything Tade starts runs detached**, so whoever started one ends it.

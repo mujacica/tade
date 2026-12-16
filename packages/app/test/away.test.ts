@@ -532,13 +532,11 @@ describe('what may be asked of one task', () => {
     expect(why('done', { finished: true })).toContain('already says')
   })
 
-  it('names the other verb where park will not pick work from outside back up', () => {
+  it('parks work from outside both ways: picking it up is the person approving it', () => {
     // **A proposed intake is a parked task**, so lifting the park is approving
-    // somebody else's request — which is done at the machine, with its two
-    // re-checks. The row says so rather than offering a control that is
-    // refused.
-    expect(can({ parked: true, origin: 'intake' })).not.toContain('park')
-    expect(why('park', { parked: true, origin: 'intake' })).toContain('came from outside')
+    // somebody else's request — and a device past the door is the person (two
+    // doors, decided 16 Dec).
+    expect(can({ parked: true, origin: 'intake' })).toContain('park')
     // Setting one aside is always safe: *not this one yet* is a hold.
     expect(can({ origin: 'intake' })).toContain('park')
   })

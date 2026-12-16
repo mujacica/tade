@@ -272,8 +272,8 @@ const PasskeyLine = z.strictObject({
 })
 
 /**
- * A device used its passkey: **the moment acting from the public name is
- * measured from** (`passkey_hours`), and the counter it reported. Written on
+ * A device used its passkey: **the moment its login off this machine's door
+ * is measured from** (`passkey_hours`), and the counter it reported. Written on
  * the disk rather than held in memory, so a window that restarts does not ask
  * every phone again.
  */
@@ -640,8 +640,8 @@ export function listing(
       clear: me.clear,
       csrf: me.csrf,
       until: new Date(me.until).toISOString(),
-      // Whether acting from here asks for this device's passkey, and where it
-      // stands: a drawing hint like `clear`, decided again at every act.
+      // Whether this door asks for a passkey login, and where this device's
+      // stands: a drawing hint like `clear`, decided again at every request.
       passkey,
     },
     devices: devices

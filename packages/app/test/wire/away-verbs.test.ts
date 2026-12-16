@@ -383,17 +383,15 @@ describe('a choice about queued work', () => {
     expect(parkedIn(one.home, one.task)).toBe(false)
   })
 
-  it('leaves work from outside the machine parked, which is approved at the machine', async () => {
+  it('starts work from outside the machine, which is the person approving it', async () => {
     const one = await ready({ intake: true })
     const task = await delivered(one)
     one.queued(task)
     await one.refresh()
 
     const answer = await act(one.port, 'queue', { ...every(one, task), change: 'start' })
-    expect(answer.status).toBe(403)
-    expect(answer.body.error).toBe('out_of_scope')
-    expect(parkedIn(one.home, task)).toBe(true)
-    expect(await one.client.events({ types: ['queue_changed'], task })).toEqual([])
+    expect(answer.status).toBe(200)
+    expect(parkedIn(one.home, task)).toBe(false)
   })
 
   it('puts one piece of work first without a device ever sending a list', async () => {

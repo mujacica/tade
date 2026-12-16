@@ -194,17 +194,10 @@ export function ableOn(task: AbleFacts): { can: Can[]; cannot: Cannot[] } {
   const yes = (verb: string, how: How = 'now'): void => void can.push({ verb, how })
   const no = (verb: string, why: string): void => void cannot.push({ verb, why })
 
-  // Setting work aside is always safe; picking it up again is not, for work
-  // that came from outside the machine — that is approving somebody else's
-  // request, which only a person at the machine does (`parked.ts`'s
-  // `NotYours`). So the park control is offered in one direction only there,
-  // with the reason said rather than a dead end.
-  if (task.parked && task.origin === 'intake') {
-    no(
-      'park',
-      'it came from outside this machine: approving it is its own act, with its own checks',
-    )
-  } else yes('park')
+  // Setting work aside and picking it up again, both ways for work from
+  // outside the machine too: picking one up is approving it, and a device here
+  // is the person (`parked.ts`'s `NotYours`, decided 16 Dec).
+  yes('park')
 
   if (task.approval) yes('answer')
   else no('answer', 'nothing is waiting on an answer')
