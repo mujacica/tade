@@ -15,6 +15,7 @@ import { Router } from './wire/actions.ts'
 import type { Agents } from './wire/agents.ts'
 import { Awake, caffeineHold } from './wire/awake.ts'
 import { Checks } from './wire/checks.ts'
+import { Colours } from './wire/colours.ts'
 import { Comments } from './wire/comments.ts'
 import {
   type AppOptions,
@@ -102,6 +103,8 @@ export class App {
   private readonly looks: Looks
   private timer: NodeJS.Timeout | null = null
   private readonly repaint = new Repaint()
+  /** The terminal's own ground and text, once it has said them (`wire/colours.ts`). */
+  private readonly colours = new Colours()
   private release: (() => void) | null = null
   private stopped = false
   private settle: (late: Unclosed[]) => void = () => {}
@@ -748,6 +751,9 @@ export class App {
     this.release = this.tui.addInputListener((data) => this.keyboard.onInput(data))
     this.opts.takingScreen?.()
     this.tui.start()
+    // Asked once the screen is reading input, which is where the answer comes
+    // back; never waited on. Nobody's terminal is behind an unseen window.
+    if (this.unseen === null) this.colours.ask(this.tui)
     void Promise.all([this.keyboard.load(), this.earlier.load()])
     this.timer = setInterval(() => void this.looks.tick(), this.opts.frameMs ?? FRAME_MS)
     this.timer.unref?.()
