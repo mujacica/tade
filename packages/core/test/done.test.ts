@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { finishedFrom, ruleMet, settledFrom, turnsFrom, workedFrom } from '../src/done.ts'
+import {
+  backgroundFrom,
+  finishedFrom,
+  ruleMet,
+  settledFrom,
+  turnsFrom,
+  workedFrom,
+} from '../src/done.ts'
 import type { EventType, TadeEvent } from '../src/events.ts'
 import { IDLE_REASON } from '../src/state.ts'
 
@@ -59,6 +66,34 @@ describe('when a task is finished', () => {
       new Map([
         ['app/refunds/agent', 'idle'],
         ['app/search/agent', 'running'],
+      ]),
+    )
+  })
+
+  it('reads what each run left running past its turn, by run, out of its background lines', () => {
+    const of = (type: EventType, run: string, detail: Record<string, unknown> = {}) => ({
+      ...event(type, 'app/refunds', detail),
+      run,
+    })
+    const left = [{ kind: 'command', id: 'bmpdy2jeu', until: null }]
+    expect(
+      backgroundFrom([
+        of('background_work', 'app/refunds/agent', { work: left }),
+        of('background_work', 'app/search/agent', { work: left }),
+        // All of it as it now stands: nothing left is an answer too.
+        of('background_work', 'app/search/agent', { work: [] }),
+        of('background_work', 'app/old/agent', { work: left }),
+        // Started again: a new process begins from nothing, and has said nothing.
+        of('run_started', 'app/old/agent'),
+        // A line that does not parse says nothing, and changes nothing.
+        of('background_work', 'app/refunds/agent', { work: [{ kind: 'nonsense' }] }),
+        // A line with no run says nothing about any run.
+        event('background_work', 'app/refunds', { work: left }),
+      ]),
+    ).toEqual(
+      new Map([
+        ['app/refunds/agent', left],
+        ['app/search/agent', []],
       ]),
     )
   })

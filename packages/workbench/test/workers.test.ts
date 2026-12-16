@@ -664,6 +664,28 @@ describe('WorkerSupervisor', () => {
     await until(() => supervisor.backgroundOf('r1') === undefined)
   })
 
+  it('writes down what an agent left running each time it changes, for whoever reads the file', async () => {
+    // `tade status` in another terminal cannot ask this supervisor: without the
+    // line, an idle agent waiting on its tests read waiting on you there.
+    const { log, adapter } = await setup('bypass')
+    close = () => log.close()
+    const work = [{ kind: 'command', id: 'bmpdy2jeu', until: null }]
+    adapter.emit('r1', { type: 'background', work })
+    adapter.emit('r1', { type: 'background', work })
+    adapter.emit('r1', { type: 'background', work: [] })
+    await until(async () => (await logged(log, 'background_work')).length === 2)
+    // The same said again is not a change, and is written once.
+    adapter.emit('r1', { type: 'background', work: [] })
+    adapter.emit('r1', { type: 'background', work })
+    await until(async () => (await logged(log, 'background_work')).length === 3)
+    const lines = await logged(log, 'background_work')
+    expect(lines.map((line) => [line.run, line.detail.work])).toEqual([
+      ['r1', work],
+      ['r1', []],
+      ['r1', work],
+    ])
+  })
+
   it('hears nothing of background work from a harness that does not declare it', async () => {
     const { log, adapter, supervisor } = await setup('bypass')
     close = () => log.close()
@@ -673,6 +695,7 @@ describe('WorkerSupervisor', () => {
     adapter.emit('r1', { type: 'idle' })
     await until(() => supervisor.turnOf('r1') === 'idle')
     expect(supervisor.backgroundOf('r1')).toBeUndefined()
+    expect(await logged(log, 'background_work')).toEqual([])
   })
 
   it('writes down when a turn began, once per turn', async () => {

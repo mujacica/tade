@@ -1,5 +1,5 @@
 import type { TadeEvent } from './events.ts'
-import type { DoneRule, TaskState, TurnState } from './model.ts'
+import { BackgroundWork, type DoneRule, type TaskState, type TurnState } from './model.ts'
 import { IDLE_REASON } from './state.ts'
 
 // When a task is finished.
@@ -137,4 +137,27 @@ export function turnsFrom(events: readonly TadeEvent[]): Map<string, TurnState> 
     if (event.type === 'turn_done') turns.set(event.run, 'idle')
   }
   return turns
+}
+
+/** What a run's `background` signals are journalled as, for whoever reads `backgroundFrom`. */
+export const BACKGROUND_READS = ['run_started', 'background_work'] as const
+
+/**
+ * What each run left running past its turn, from the journal (`background_work`):
+ * for whoever cannot ask the workers, as `turnsFrom` is. Without it an idle
+ * agent waiting on its tests read waiting on you in `tade status` while the
+ * window drew it working. A run started again begins from nothing; a run never
+ * said about is not in the map, which is "cannot say", never "nothing running";
+ * a line whose work does not parse says nothing.
+ */
+export function backgroundFrom(events: readonly TadeEvent[]): Map<string, BackgroundWork[]> {
+  const left = new Map<string, BackgroundWork[]>()
+  for (const event of events) {
+    if (!event.run) continue
+    if (event.type === 'run_started') left.delete(event.run)
+    if (event.type !== 'background_work') continue
+    const work = BackgroundWork.array().safeParse(event.detail.work)
+    if (work.success) left.set(event.run, work.data)
+  }
+  return left
 }

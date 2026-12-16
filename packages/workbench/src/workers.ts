@@ -886,10 +886,17 @@ export class WorkerSupervisor {
       case 'idle':
         this.turns.set(run, 'idle')
         return
-      case 'background':
+      case 'background': {
         // Declared, never sniffed: only a harness that says it can is heard.
-        if (state?.adapter.capabilities.background) this.background.set(run, signal.work)
+        if (!state?.adapter.capabilities.background) return
+        const before = this.background.get(run)
+        this.background.set(run, signal.work)
+        // Written down when it changes, for whoever cannot ask this window —
+        // `tade status` in another terminal (`backgroundFrom`).
+        if (before && JSON.stringify(before) === JSON.stringify(signal.work)) return
+        await this.log.append({ type: 'background_work', task, run, detail: { work: signal.work } })
         return
+      }
       case 'started':
         // A session just opened has nothing in flight until it is given
         // something. A model changed mid-turn says `started` too, and must not

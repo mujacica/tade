@@ -140,6 +140,8 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   recording_kept: 'written by the master about files kept in its own home, which no node holds',
   reflected: 'trace: that this machine looked back over a task, which no other machine asks',
   tool_call: 'one per tool an agent calls: the volume of a lane, not its record',
+  background_work:
+    'what an agent of this machine left running, read only by this machine’s `tade status` (`backgroundFrom`)',
   watch_checked: 'a look on a clock that found nothing; what one found is `watch_found`',
   hook_rung: 'a webhook arriving at this machine’s door, bounded per minute and nobody else’s',
   orchestrator_told: 'what this machine’s orchestrator was told, which its own conversation holds',

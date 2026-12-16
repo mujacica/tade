@@ -185,11 +185,13 @@ export async function livenessTableFrom(work: RunningWork): Promise<LivenessTabl
  * Whether an agent is mid-turn is what its run said, as the journal has it
  * (`turnsFrom`), handed in by whoever read the journal: a lane alone cannot
  * say, and without it every live agent — one that has finished included — is
- * `working`.
+ * `working`. What it left running past its turn is too (`backgroundFrom`):
+ * without it an idle agent waiting on its own tests reads waiting on you.
  */
 export async function laneLivenessFromFile(
   home: string,
   turns: ReadonlyMap<string, TurnState> = new Map(),
+  background: ReadonlyMap<string, BackgroundWork[]> = new Map(),
 ): Promise<LivenessProbe> {
   const lanes = await readLanes(join(home, 'lanes.json'))
   const live = lanes.map((lane) =>
@@ -200,7 +202,7 @@ export async function laneLivenessFromFile(
     async lanes(task: TaskId): Promise<AgentSignal[]> {
       return of(task)
         .filter((l) => l.kind === 'agent')
-        .map((lane) => laneSignal(lane, turns.get(lane.id)))
+        .map((lane) => laneSignal(lane, turns.get(lane.id), background.get(lane.id)))
     },
     async records(task: TaskId): Promise<Lane[]> {
       return of(task).map(asLane)

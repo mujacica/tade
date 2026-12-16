@@ -84,6 +84,31 @@ describe('reading who is working out of the lane file', () => {
     expect((await probe.lanes('shop/vat'))[0]?.turn).toBe('unknown')
   })
 
+  it('carries what an agent left running past its turn, when the journal has it', async () => {
+    // Without it an idle agent waiting on its own tests read waiting on you
+    // here while the window drew it working.
+    const left = [{ kind: 'command' as const, id: 'bmpdy2jeu', until: null }]
+    const probe = await laneLivenessFromFile(
+      home({
+        lanes: [
+          lane({ id: 'shop/refunds/agent', task: 'shop/refunds' }),
+          lane({ id: 'shop/vat/agent', task: 'shop/vat' }),
+          lane({ id: 'shop/old/agent', task: 'shop/old', pid: gone() }),
+        ],
+      }),
+      new Map([['shop/refunds/agent', 'idle']]),
+      new Map([
+        ['shop/refunds/agent', left],
+        ['shop/old/agent', left],
+      ]),
+    )
+    expect((await probe.lanes('shop/refunds'))[0]?.background).toEqual(left)
+    // One the journal says nothing about cannot say, which is not "nothing running".
+    expect((await probe.lanes('shop/vat'))[0]).not.toHaveProperty('background')
+    // An agent that has gone left nothing running.
+    expect((await probe.lanes('shop/old'))[0]).not.toHaveProperty('background')
+  })
+
   it('calls a lane dead whose pid has gone, whatever the file says', async () => {
     // The case this exists for. A window killed outright writes nothing on the
     // way out, so every lane it was holding is still `alive: true` in the file

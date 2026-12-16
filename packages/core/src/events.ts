@@ -387,6 +387,14 @@ export const EventType = z.enum([
    */
   'turn_started',
   'turn_done',
+  /**
+   * What an agent left running past its turn changed, as its harness said
+   * (`capabilities.background`): `detail.work` is all of it as it now stands,
+   * `[]` once nothing is left. An idle agent with any of it outstanding is
+   * working, and `tade status` in another terminal can only know that from
+   * here (`backgroundFrom`): the window hears it from the run itself.
+   */
+  'background_work',
   'failed',
   /**
    * An agent whose turn the machine cut off was told to carry on where it
@@ -1147,6 +1155,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // agent's working time silently reading as unknown.
   turn_started: 'routine',
   turn_done: 'notable',
+  // Routine, never trace: it is read back out of the journal (`backgroundFrom`),
+  // and never notable, since work an agent left running is not news.
+  background_work: 'routine',
   failed: 'blocking',
   // Notable: somebody back at their laptop wants to see that Tade noticed and
   // what it did about it. Once per sleep per agent, which is as often as
