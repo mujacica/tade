@@ -52,6 +52,7 @@ export const NODE_VERBS = [
   'has',
   'drain',
   'ledger',
+  'limits',
   'bundle',
   'seed',
   'mirror',
@@ -643,6 +644,18 @@ export const Ledger = z.strictObject({
 })
 
 /**
+ * The server's budgets for its boxes (`boxes.budgets` in its owner's config):
+ * one person's tasks in a UTC day, and everything in a UTC month, in dollars.
+ * Handed with the ledger on every report, so a change reaches every node's
+ * proxy within one. A node older than this verb refuses it, and holds its own.
+ */
+export const Limits = z.strictObject({
+  personDayUsd: z.number().positive().max(100_000),
+  orgMonthUsd: z.number().positive().max(1_000_000),
+})
+export type Limits = z.infer<typeof Limits>
+
+/**
  * A box's branch, as a bundle of what the master lacks of it (`have`: the
  * commits the master holds there), a piece at a time from `offset`. The node
  * makes the bundle at offset 0 and keeps it until its last piece is asked.
@@ -713,6 +726,7 @@ export const NODE_BODIES = {
   has: Has,
   drain: Drain,
   ledger: Ledger,
+  limits: Limits,
   bundle: Bundle,
   seed: Seed,
   mirror: Mirror,
@@ -817,6 +831,7 @@ export const NODE_ANSWERS = {
   has: z.strictObject({ has: z.array(Sha256) }),
   drain: z.strictObject({ draining: z.boolean() }),
   ledger: z.strictObject({}),
+  limits: Limits,
   /** Nothing to carry (`size` 0) where the master has the branch's tip already. */
   bundle: z.strictObject({
     size: z.int().min(0),

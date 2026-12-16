@@ -1,3 +1,4 @@
+import { ORG_MONTH_USD, PERSON_DAY_USD } from './boxes.ts'
 import { CLOSE_WHEN_DONE_MEANS, CLOSE_WHEN_DONE_WORDS } from './close-when-done.ts'
 import {
   AGENT_WORKSPACES,
@@ -326,6 +327,53 @@ export function settingsOf(
           type: { kind: 'number', unit: 'dollars a month', from: 0 },
           live: true,
           keywords: ['burst', 'budget', 'hosted', 'cloud', 'money', 'dollars', 'box', 'boxes'],
+        },
+        {
+          // A Tade Server's (`boxes.ts`): handed to every node on its next
+          // report, so it holds within seconds. `never` to the orchestrator
+          // with the rest of `boxes`: raising it spends more of your money.
+          path: 'boxes.budgets.person_day_usd',
+          title: 'What one person may spend a day',
+          means:
+            'the most one person’s agents on a Tade Server may spend on models in a UTC day, in dollars, every node together; past it their calls are refused until the day turns',
+          short: 'dollars one person’s agents may spend in a UTC day',
+          value: String(config.boxes.budgets.person_day_usd),
+          fallback: String(PERSON_DAY_USD),
+          type: { kind: 'number', unit: 'dollars a day' },
+          live: true,
+          keywords: [
+            'budget',
+            'person',
+            'daily',
+            'day',
+            'limit',
+            'money',
+            'dollars',
+            'team',
+            'box',
+          ],
+        },
+        {
+          path: 'boxes.budgets.month_usd',
+          title: 'What a server may spend a month',
+          means:
+            'the most every agent on a Tade Server may spend on models in a UTC month, in dollars, every node and person together; past it every call is refused until the month turns',
+          short: 'dollars every agent may spend in a UTC month',
+          value: String(config.boxes.budgets.month_usd),
+          fallback: String(ORG_MONTH_USD),
+          type: { kind: 'number', unit: 'dollars a month' },
+          live: true,
+          keywords: [
+            'budget',
+            'monthly',
+            'month',
+            'limit',
+            'money',
+            'dollars',
+            'team',
+            'org',
+            'box',
+          ],
         },
         {
           path: 'agents.instructions',

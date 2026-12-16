@@ -30,6 +30,7 @@ import {
   routeEnv,
   routeSecrets,
   routesFor,
+  type SaidLimits,
   SUBSCRIPTIONS,
   subscriptionSecret,
   type Wanting,
@@ -2701,6 +2702,16 @@ export class NodeAgent {
   /** What every other node spent, as its master says it now: added to this node's budget. */
   ledger(elsewhere: Elsewhere): void {
     this.spentElsewhere = elsewhere
+  }
+
+  /**
+   * A person's day and the month as its master's config says them now
+   * (`boxes.budgets`): what its proxy holds every box's next call to. Until a
+   * master says, the node's own (`NodeOptions.limits`, else `DEFAULT_LIMITS`).
+   */
+  limits(limits: SaidLimits): SaidLimits {
+    this.proxy.limiting(limits)
+    return limits
   }
 
   /**

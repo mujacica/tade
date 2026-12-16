@@ -302,6 +302,30 @@ describe('a model route to Anthropic', () => {
     }
   })
 
+  it('holds every box to a person’s day and the month as its server says them, over its own', async () => {
+    const r = rig({ anthropic: fake.url })
+    const box = r.box({ task: 'tade/said-test' })
+    await r.proxy.open(box)
+    try {
+      const body = cachedRequest('claude-sonnet-5-5', false, 'A said budget reads. ')
+      // Under the node's own $40 a day, a first call goes.
+      expect((await ask(box.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(200)
+      // The server's `boxes.budgets`: a person's day of a tenth of a cent, spent by that call.
+      r.proxy.limiting({ personDayUsd: 0.001, orgMonthUsd: 600 })
+      const refused = await ask(box.socket, 'POST', '/anthropic/v1/messages', body)
+      expect(refused.status).toBe(400)
+      expect(refused.body).toMatch(/today's budget for the person this task is for of \$0\.00/)
+      expect(r.lines.find((l) => l.type === 'egress_refused')).toMatchObject({
+        detail: { why: 'budget', level: 'person', limitUsd: 0.001 },
+      })
+      // Raised again, and the next call goes.
+      r.proxy.limiting({ personDayUsd: 40, orgMonthUsd: 600 })
+      expect((await ask(box.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(200)
+    } finally {
+      await r.proxy.close(box.socket)
+    }
+  })
+
   it('stops a task that has made its cap of calls, and one that has worked past its minutes, as it stops a spent budget', async () => {
     const minutes = { change: 240, research: 90, investigate: 90, answer: 90, operate: 90 }
     const r = rig({ anthropic: fake.url }, { giveUp: { calls: 2, minutes } })

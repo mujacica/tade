@@ -1,5 +1,5 @@
 import type { TadeEvent } from '@tade/core'
-import type { NodeReport } from '@tade/protocol/node'
+import { NodeRefused, type NodeReport } from '@tade/protocol/node'
 import type { NodeSession } from '@tade/protocol/serve'
 import { describe, expect, it } from 'vitest'
 import { agentLane, boxFor, Nodes } from '../src/nodes.ts'
@@ -57,6 +57,9 @@ function world() {
         }
         if (verb === 'launch') return { lane: body.lane }
         if (verb === 'drain') return { draining: body.draining }
+        if (verb === 'limits' && name === 'old')
+          throw new NodeRefused('this node does not do limits yet')
+        if (verb === 'limits' && name === 'broken') throw new Error('socket closed')
         return {}
       }) as NodeSession['ask'],
       attach: async () => 'not here',
@@ -240,6 +243,49 @@ describe('a server with several nodes', () => {
     expect(a.asked.find((one) => one.verb === 'ledger')?.body).toMatchObject({
       persons: { u_bea: { usd: 3 } },
     })
+  })
+})
+
+describe('the server’s budgets', () => {
+  it('hands every node a person’s day and the month as the owner’s config says them, on each report', async () => {
+    const w = world()
+    const a = w.fake('a')
+    a.link()
+    await a.report()
+    // Nothing says yet: the node holds its own.
+    expect(a.asked.some((one) => one.verb === 'limits')).toBe(false)
+    let said = { personDayUsd: 25, orgMonthUsd: 300 }
+    const stop = w.nodes.limitsFrom(async () => said)
+    await a.report()
+    expect(a.asked.filter((one) => one.verb === 'limits').map((one) => one.body)).toEqual([
+      { personDayUsd: 25, orgMonthUsd: 300 },
+    ])
+    // Changed in the config: the next report carries it.
+    said = { personDayUsd: 60, orgMonthUsd: 900 }
+    await a.report()
+    expect(a.asked.filter((one) => one.verb === 'limits').at(-1)?.body).toEqual(said)
+    stop()
+    const before = a.asked.length
+    await a.report()
+    expect(a.asked.slice(before).some((one) => one.verb === 'limits')).toBe(false)
+  })
+
+  it('lets a node older than the verb hold its own in silence, and says once of one that could not be told', async () => {
+    const w = world()
+    const old = w.fake('old')
+    const broken = w.fake('broken')
+    old.link()
+    broken.link()
+    w.nodes.limitsFrom(async () => ({ personDayUsd: 25, orgMonthUsd: 300 }))
+    await old.report()
+    await broken.report()
+    await broken.report()
+    const said = w.lines
+      .filter((one) => one.type === 'warning')
+      .map((one) => String(one.detail?.message))
+    expect(said).toEqual([
+      "broken could not be told this server's budgets, so it holds its own for now: socket closed",
+    ])
   })
 })
 

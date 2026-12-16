@@ -239,6 +239,8 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
         case 'ledger':
           node.ledger(NODE_BODIES.ledger.parse(body))
           return {}
+        case 'limits':
+          return node.limits(NODE_BODIES.limits.parse(body))
         case 'bundle':
           return node.bundle(NODE_BODIES.bundle.parse(body))
         case 'mirror':

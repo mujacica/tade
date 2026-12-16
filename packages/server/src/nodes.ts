@@ -15,7 +15,7 @@ import {
   place,
   type Want,
 } from '@tade/core/router'
-import { Ledger } from '@tade/egress'
+import { Ledger, type SaidLimits } from '@tade/egress'
 import {
   type BoxExtras,
   type BoxHeld,
@@ -226,6 +226,8 @@ export class Nodes implements Lanes {
 
   /** What each node last reported, and which are lost (`reported`, `sweepLost`). */
   readonly fleet: Fleet
+  /** The nodes that could not be told the budgets: said once each, not every report. */
+  private readonly limitsUnsaid = new Set<string>()
   /** What every node spent this month, a fold over the server's journal (`ledger`). */
   private readonly ledgerOf = new Ledger()
   private readonly opts: NodesOptions
@@ -235,6 +237,8 @@ export class Nodes implements Lanes {
   private readonly startsKept = new Map<string, AgentStart>()
   /** Whether a hosted node may take a box, and its month's budget (`boxes.burst`), as the owner's config says now. */
   private burstLimit: (() => { allowed: boolean; monthUsd: number }) | null = null
+  /** A person's day and the month as the owner's config says them now (`boxes.budgets`, `limitsFrom`). */
+  private limitsSource: (() => Promise<SaidLimits>) | null = null
   /** The weakest walls a box may have now: a team's server's never `none` (`boundaryFrom`). */
   private boundaryNow: () => Boundary = () => 'none'
   /** Tasks started again elsewhere because their node was lost, by task: the lost node's device. */
@@ -579,6 +583,19 @@ export class Nodes implements Lanes {
     }
   }
 
+  /**
+   * Where `boxes.budgets` is read from on every node's report: the owner's
+   * Tade's config as it reads then, handed to the node (`limits`) beside the
+   * ledger, so a change holds on every node within a report. Until something
+   * says, each node holds its own (`DEFAULT_LIMITS`).
+   */
+  limitsFrom(limits: () => Promise<SaidLimits>): () => void {
+    this.limitsSource = limits
+    return () => {
+      if (this.limitsSource === limits) this.limitsSource = null
+    }
+  }
+
   /** The node a task's box goes on, by the router, or a refusal saying why none can take it. */
   private chosen(agent: AgentStart): { node: NodeSession; why: string } {
     if (this.held.size === 0) throw new Error(NO_NODE)
@@ -603,6 +620,7 @@ export class Nodes implements Lanes {
     const node = this.held.get(device)
     if (!node) return
     await this.fleet.heard(device, name, report)
+    await this.limitsTo(node, name)
     if (!this.opts.usage) return
     try {
       this.ledgerOf.take(await this.opts.usage(this.ledgerOf.cursor), this.clock())
@@ -617,6 +635,27 @@ export class Nodes implements Lanes {
             message: `${name} could not be told what the other nodes spent, so its budget counts its own alone for now: ${(cause as Error).message}`,
           },
         })
+    }
+  }
+
+  /** The server's budgets handed to a node (`limitsFrom`); a node older than the verb keeps its own, said once. */
+  private async limitsTo(node: NodeSession, name: string): Promise<void> {
+    const source = this.limitsSource
+    if (source === null) return
+    try {
+      await node.ask('limits', await source(), WHERE_MS)
+      this.limitsUnsaid.delete(name)
+    } catch (cause) {
+      // A node older than `limits` holds its own; anything else is said, once a node.
+      if (cause instanceof NodeRefused || this.limitsUnsaid.has(name)) return
+      this.limitsUnsaid.add(name)
+      await this.append({
+        type: 'warning',
+        actor: 'system',
+        detail: {
+          message: `${name} could not be told this server's budgets, so it holds its own for now: ${(cause as Error).message}`,
+        },
+      })
     }
   }
 

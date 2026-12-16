@@ -460,6 +460,9 @@ describe('the shape of the rule', () => {
     expect(byTier.never?.sort()).toEqual([
       'approvals.mode',
       'boxes.allow',
+      // What a person's agents may spend a day, and everybody's a month: money.
+      'boxes.budgets.month_usd',
+      'boxes.budgets.person_day_usd',
       // Whether a box may go to a node billed by use, and how much: money.
       'boxes.burst.allowed',
       'boxes.burst.month_usd',
