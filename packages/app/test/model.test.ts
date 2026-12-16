@@ -253,7 +253,7 @@ describe('what the window shows', () => {
       idle: pane({ state: 'blocked', reason: IDLE_REASON }),
       'needs-you': pane({ state: 'blocked', reason: 'turn ended with failing tests' }),
       failed: pane({ state: 'failed' }),
-      done: pane({ state: 'review' }),
+      done: pane({ state: 'merged' }),
       stopped: pane({ state: 'queued' }),
       parked: pane({ state: 'parked' }),
     }
@@ -270,6 +270,17 @@ describe('what the window shows', () => {
     // ...until it is put back to work, or someone is asked something.
     expect(markOf(pane({ state: 'working', finished }))).toBe('working')
     expect(markOf(pane({ state: 'blocked', finished, waiting: true }))).toBe('needs-you')
+    // Its turn over with work to look at is never finished by itself: stopped
+    // before it was done — the shared checkout's `review` — it is stopped, and
+    // still running between turns it is idle. Only `task_done` draws `✓`.
+    const stopped = { reason: 'agent stopped: its work is in the checkout' }
+    expect(markOf(pane({ state: 'review', ...stopped, lane: null }))).toBe('stopped')
+    expect(markOf(pane({ state: 'review', reason: '2 commits ahead, tests green' }))).toBe(
+      'stopped',
+    )
+    expect(markOf(pane({ state: 'review', lane: 'app/x/agent' }))).toBe('idle')
+    expect(markOf(pane({ state: 'review', ...stopped, finished }))).toBe('done')
+    expect(glyph(pane({ state: 'review', ...stopped }), 0)).not.toBe(markGlyph('done'))
     // Working turns, a tenth of a second a step.
     expect(glyph(marks.working, 0)).not.toBe(glyph(marks.working, 100))
     expect(glyph(marks.idle, 0)).toBe(glyph(marks.idle, 100))
@@ -336,33 +347,43 @@ describe('folding a section in the sidebar', () => {
 describe('the agents that have finished', () => {
   const finished: TaskSnapshot[] = [
     { task: 'app/working', state: 'working' },
-    { task: 'app/reviewed', state: 'review' },
+    // Stopped before anything said it was finished: its turn is over, which is
+    // `review`, and it is not finished.
+    { task: 'app/stopped', state: 'review', reason: 'agent stopped: its work is in the checkout' },
+    { task: 'app/merged', state: 'merged' },
     { task: 'app/said-so', state: 'blocked', finished: { by: 'agent', summary: 'done' } },
   ]
 
   it('are the ones X would close, whether or not they are shown', () => {
     const state = withTasks(initialState(), finished)
-    expect(doneTasks(state).map((pane) => pane.name)).toEqual(['reviewed', 'said-so'])
+    expect(doneTasks(state).map((pane) => pane.name)).toEqual(['merged', 'said-so'])
     // Hiding them is a view, never a decision about them.
-    expect(doneTasks(toggleDone(state)).map((pane) => pane.name)).toEqual(['reviewed', 'said-so'])
+    expect(doneTasks(toggleDone(state)).map((pane) => pane.name)).toEqual(['merged', 'said-so'])
   })
 
   it('leave the list when H hides them, and come back when it is pressed again', () => {
     const state = withTasks(initialState(), finished)
-    expect(tasksOf(state).map((pane) => pane.name)).toEqual(['working', 'reviewed', 'said-so'])
+    expect(tasksOf(state).map((pane) => pane.name)).toEqual([
+      'working',
+      'stopped',
+      'merged',
+      'said-so',
+    ])
     const hidden = toggleDone(state)
     expect(hidden.hidingDone).toBe(true)
-    expect(tasksOf(hidden).map((pane) => pane.name)).toEqual(['working'])
+    // One that only stopped is not finished, so it is not hidden as finished.
+    expect(tasksOf(hidden).map((pane) => pane.name)).toEqual(['working', 'stopped'])
     expect(tasksOf(toggleDone(hidden)).map((pane) => pane.name)).toEqual([
       'working',
-      'reviewed',
+      'stopped',
+      'merged',
       'said-so',
     ])
   })
 
   it('keeps the one you are watching in the list, hidden or not', () => {
-    const hidden = toggleDone(focusTask(withTasks(initialState(), finished), 'app/reviewed'))
-    expect(tasksOf(hidden).map((pane) => pane.name)).toEqual(['working', 'reviewed'])
+    const hidden = toggleDone(focusTask(withTasks(initialState(), finished), 'app/merged'))
+    expect(tasksOf(hidden).map((pane) => pane.name)).toEqual(['working', 'stopped', 'merged'])
   })
 })
 

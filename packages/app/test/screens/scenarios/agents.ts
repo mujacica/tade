@@ -24,6 +24,7 @@ import {
   NOW,
   running,
   type Scenario,
+  unfinished,
 } from './fixtures.ts'
 
 // An agent, its screen, and what it has actually done.
@@ -591,8 +592,9 @@ export const AGENT_SCREENS: Scenario[] = [
   },
   {
     name: 'an-agent-not-running',
-    about: 'An agent that is not running: one button opens it again.',
-    state: focusTask(base(), 'search/pagination'),
+    about:
+      'An agent that stopped before anything said it was finished: drawn as stopped, never as finished, and one button opens it again.',
+    state: unfinished(focusTask(base(), 'search/pagination'), 'search/pagination'),
     frame: frame({ screen: '', changes: [] }),
   },
   {

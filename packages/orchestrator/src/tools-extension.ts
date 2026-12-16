@@ -491,12 +491,12 @@ export function orchestratorTools(
 
   tool(
     'tade_run_cleanup',
-    'Stop agents that match a state filter: idle (not actively working), done (ready to merge, in review state), failed, or all (any non-working agent). Use when the human asks to clean up finished or failed agents.',
+    'Stop agents that match a state filter: idle (not actively working), done (finished: the journal says so, by tade_done, its done rule or a person — never an agent that only stopped), failed, or all (any non-working agent). Use when the human asks to clean up finished or failed agents.',
     object({ filter: string('which agents to stop: idle, done, failed, or all') }, ['filter']),
     async (p) => {
       const filter = String(p.filter).toLowerCase()
       const status = JSON.parse(await runCli(['status', '--json'])) as {
-        projects: Array<{ tasks: Array<{ id: string; state: string }> }>
+        projects: Array<{ tasks: Array<{ id: string; state: string; finished?: object | null }> }>
       }
       const toStop: string[] = []
       for (const project of status.projects) {
@@ -506,8 +506,11 @@ export function orchestratorTools(
               ? task.state !== 'working'
               : filter === 'idle'
                 ? task.state !== 'working'
-                : filter === 'done'
-                  ? task.state === 'review'
+                : // Finished is `task_done` and nothing else: `review` is an agent
+                  // whose turn ended, which one that stopped mid-work also is.
+                  // Put back to work after it, it is working.
+                  filter === 'done'
+                  ? task.finished != null && task.state !== 'working'
                   : filter === 'failed'
                     ? task.state === 'failed'
                     : false

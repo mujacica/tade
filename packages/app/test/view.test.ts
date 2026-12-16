@@ -126,7 +126,10 @@ describe('the tabs', () => {
 })
 
 describe('the AGENTS heading', () => {
-  const finished: TaskSnapshot[] = [...tasks, { task: 'checkout/shipped', state: 'review' }]
+  const finished: TaskSnapshot[] = [
+    ...tasks,
+    { task: 'checkout/shipped', state: 'review', finished: { by: 'agent', summary: '' } },
+  ]
   const here = (over: Partial<AppState> = {}): AppState => ({
     ...withTasks(withProjects(initialState(), ['checkout', 'search']), finished),
     ...over,

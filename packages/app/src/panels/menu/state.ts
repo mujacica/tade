@@ -595,7 +595,13 @@ export function menuItems(
   ]
   return [
     { id: 'open', label: 'Open', note: 'enter' },
-    { id: 'start', label: 'Start agent', ...(running ? { off: 'running' } : {}) },
+    // Stopped before it finished, starting it again is picking its
+    // conversation back up, and says so: the answer to a stopped agent.
+    {
+      id: 'start',
+      label: !running && task.state === 'review' && !task.finished ? 'Resume agent' : 'Start agent',
+      ...(running ? { off: 'running' } : {}),
+    },
     { id: 'stop', label: 'Stop agent', ...(running ? {} : { off: 'not running' }) },
     // Whatever its rule, a person can say it is done: what waits on it starts.
     {

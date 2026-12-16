@@ -308,6 +308,37 @@ describe('a tool that needs to know where a task works', () => {
   })
 })
 
+describe('cleaning up the agents that are done', () => {
+  it('stops only the ones the journal says are finished, never one that only stopped', async () => {
+    const host = await hostListening()
+    const cli = fakeCli(
+      JSON.stringify({
+        projects: [
+          {
+            tasks: [
+              // Stopped before it finished: its turn is over, which is `review`.
+              { id: 'shop/stopped', state: 'review' },
+              { id: 'shop/said-so', state: 'blocked', finished: { by: 'agent', summary: 'x' } },
+              { id: 'shop/landed', state: 'review', finished: { by: 'rule', summary: '' } },
+              // Finished, then put back to work: working, so not done.
+              { id: 'shop/again', state: 'working', finished: { by: 'agent', summary: '' } },
+              { id: 'shop/broke', state: 'failed' },
+            ],
+          },
+        ],
+      }),
+    )
+    const { by } = await tools({ TADE_SOCKET: host.path, TADE_CLI: cli.path })
+
+    const said = await by('tade_run_cleanup').run({ filter: 'done' }, 'c1', {})
+    expect(host.calls).toEqual([
+      { method: 'worker/stop', params: { task: 'shop/said-so' } },
+      { method: 'worker/stop', params: { task: 'shop/landed' } },
+    ])
+    expect(String(said)).toContain('Stopped 2 agents')
+  })
+})
+
 describe('moving an agent to another model or thinking level', () => {
   it('moves that agent alone, and says new agents keep the default, which is a setting', async () => {
     const host = await hostListening((call) =>

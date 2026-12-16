@@ -64,7 +64,12 @@ const wantsYou: TaskSnapshot = {
   waiting: true,
   approval: { tool: 'bash', summary: 'npm i stripe@15' },
 }
-const finished: TaskSnapshot = { task: 'search/pagination', state: 'review' }
+// Finished as the journal says: a turn that ended (`review`) is not, by itself.
+const finished: TaskSnapshot = {
+  task: 'search/pagination',
+  state: 'review',
+  finished: { by: 'agent', summary: 'Pages by cursor' },
+}
 const held: TaskSnapshot = {
   task: 'infra/rotate-keys',
   state: 'queued',

@@ -15,7 +15,16 @@ import { type LaneRecord, lostChats, reopenChat, type Workbench } from '@tade/wo
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
 import { goElsewhere } from '../machines.ts'
-import { doneTasks, focusTask, notice, openCard, shownName, whichProject } from '../model.ts'
+import {
+  type AgentPane,
+  doneTasks,
+  focusTask,
+  markOf,
+  notice,
+  openCard,
+  shownName,
+  whichProject,
+} from '../model.ts'
 import { type AgentOffers, menuItems, queueMenuItems } from '../panels/menu/state.ts'
 import {
   type CloseDonePanel,
@@ -27,6 +36,7 @@ import {
 import { answering, unanswered } from '../pending.ts'
 import { approvalId } from '../reality.ts'
 import { isThere, nextWaiting, refOf, there } from '../there.ts'
+import { doing } from '../view/rows.ts'
 import {
   type Actions,
   flash,
@@ -302,7 +312,12 @@ export class Agents implements Subject {
 
   submits(): Submits {
     return {
-      'confirm-remove': (panel) => this.removeTask(panel),
+      'confirm-remove': (panel, choice) =>
+        choice === 'resume'
+          ? this.resumeInstead(panel)
+          : choice === 'finish'
+            ? this.finishInstead(panel)
+            : this.removeTask(panel),
       'close-done': (panel) => this.closeDone(panel),
     }
   }
@@ -416,7 +431,7 @@ export class Agents implements Subject {
         break
       }
       case 'remove':
-        this.wire.put({ ...this.wire.state, panel: confirmRemovePanel(task) })
+        this.wire.put({ ...this.wire.state, panel: this.removePanel(task) })
         break
       default:
         break
@@ -426,7 +441,9 @@ export class Agents implements Subject {
   /**
    * Close an agent: stop it and take it off the list. Asked first only when
    * that would lose something — work in a worktree of its own that is not
-   * merged.
+   * merged, or an agent nothing has said is finished (`task_done`): one that
+   * stopped before it was done drew the done mark once, and a press of `×`
+   * removed it as if it were. Only a finished one goes in one press.
    *
    * A document nobody has read used to be the other reason: it lived only in
    * the task's folder, so closing the agent destroyed it, and twelve of
@@ -439,8 +456,8 @@ export class Agents implements Subject {
     const unmerged =
       facts?.workspace === 'worktree' &&
       ((this.wire.live?.changes(task).length ?? 0) > 0 || (facts.ahead ?? 0) > 0)
-    const panel = confirmRemovePanel(task, this.unreadDocument(task))
-    if (unmerged) {
+    const panel = this.removePanel(task)
+    if (unmerged || panel.unfinished) {
       this.wire.put({ ...this.wire.state, panel })
       this.wire.draw()
       return
@@ -452,6 +469,47 @@ export class Agents implements Subject {
       this.wire.put(notice({ ...this.wire.state, panel: null }, error, this.wire.now()))
     }
     this.wire.draw()
+  }
+
+  /**
+   * The question removing an agent asks: what it would lose, whether anything
+   * said it is finished, and whether its work is the shared checkout's.
+   */
+  private removePanel(task: string): ConfirmRemovePanel {
+    const pane = this.wire.state.panes.find((one) => one.task === task)
+    const shared = this.wire.live?.factsOf(task)?.workspace === 'checkout'
+    return confirmRemovePanel(task, this.unreadDocument(task), {
+      unfinished: pane ? unfinishedOf(pane) : null,
+      shared,
+    })
+  }
+
+  /** Asked to remove it, and picked it back up instead: Start agent, which carries on its conversation. */
+  private async resumeInstead(panel: ConfirmRemovePanel): Promise<void> {
+    this.wire.put(focusTask({ ...this.wire.state, panel: null }, panel.task))
+    await this.openAgent()
+    this.wire.draw()
+  }
+
+  /** Asked to remove it, and said it is finished instead: Mark finished, which keeps it. */
+  private async finishInstead(panel: ConfirmRemovePanel): Promise<void> {
+    try {
+      await this.wire.opts.client.markDone(panel.task, { by: 'you' })
+    } catch (err) {
+      this.wire.put({
+        ...this.wire.state,
+        panel: { ...panel, busy: false, error: why(err) },
+      })
+      return
+    }
+    this.wire.put(
+      acknowledge(
+        { ...this.wire.state, panel: null },
+        `${panel.task} is finished`,
+        this.wire.now(),
+      ),
+    )
+    await this.wire.live?.refresh()
   }
 
   async removeTask(panel: ConfirmRemovePanel): Promise<void> {
@@ -1093,4 +1151,15 @@ export class Agents implements Subject {
     }
     this.wire.draw()
   }
+}
+
+/**
+ * Where an agent is that nothing has said is finished, for the question
+ * removing it asks — or null for one that is: finished (`task_done`), merged,
+ * or queued work, which is not an agent and is removed through the queue's
+ * own question.
+ */
+export function unfinishedOf(pane: AgentPane): { said: string; running: boolean } | null {
+  if (pane.queued || markOf(pane) === 'done') return null
+  return { said: doing(pane), running: pane.lane !== null }
 }

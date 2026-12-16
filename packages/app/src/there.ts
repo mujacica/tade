@@ -106,8 +106,10 @@ function asMarked(agent: RemoteAgent): Pick<AgentPane, 'state' | 'waiting' | 're
       return { state: 'failed', waiting: false, reason: agent.reason }
     case 'parked':
       return { state: 'parked', waiting: false, reason: agent.reason }
+    // Not `review`, which here is an agent whose turn ended and is drawn as
+    // stopped: `merged` is the state `markOf` reads as done without a journal.
     case 'done':
-      return { state: 'review', waiting: false, reason: agent.reason }
+      return { state: 'merged', waiting: false, reason: agent.reason }
     case 'idle':
       return { state: 'blocked', waiting: false, reason: IDLE_REASON }
     case 'needs-you':

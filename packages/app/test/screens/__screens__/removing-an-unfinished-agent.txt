@@ -1,0 +1,34 @@
+ ▄▀   T A D E      checkout !⠋   ×  ≡   search ○    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ▾ AGENTS  2            +    █│ stripe-v15    agent    shell    actions     +        claude-opus-5 ▾     high ▾     ×   
+                             █│─────────────────────────────────────────────────────────────────────────────────────────
+ ▌ ! stripe-v15   880k tok   █│                                                                                         
+ ▌   wants you to approve…   █│                                                                                         
+                             █│                                                                                         
+   ⠋ refunds         $0.62 ╭─ Remove pagination? ───────────────────────────────────── esc ─╮                           
+     working               │                                                                │                           
+                           │ Nothing has said it is finished:                               │                           
+ ▸ SMART QUEUE          non│   stopped · not finished                                       │                           
+ ▸ SCHEDULES            non│                                                                │                           
+ ▾ CHANGES  3        vs mai│ Its work is in the project's checkout, which stays.            │,                          
+  M package.json       +2 −│                                                                │                           
+  A …/webhooks.test.ts   +4│ Takes it off the list; the checkout and the conversation stay. │                           
+  M src/webhooks.ts   +12 −│                                                                │                           
+                           │       Keep it     Resume     Mark finished     Remove anyway   │                           
+ ▾ FILES                   ╰────────────────────────────────────────────────────────────────╯                           
+   ▾ src/                    ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
+       webhooks.test.ts      ▕│  │ bash  npm i stripe@15                                        │                       
+       webhooks.ts           ▕│  │   Allow once     Deny                                        │                       
+   ▸ test/                   ▕│  ╰──────────────────────────────────────────────────────────────╯                       
+     package.json            ▕│                                                                                         
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                        
+                                                                                                                       ▕
+                                                                                                                       ▕
+                                                                                                                       ▕
+                                                                                                                       ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                  ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Extensions     Settings     Mute     Keep awake          claude-opus-5 ▾ │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 

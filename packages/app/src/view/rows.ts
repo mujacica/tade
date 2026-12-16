@@ -185,16 +185,26 @@ export function doing(pane: AgentPane): string {
       if (pane.finished) {
         return pane.finished.summary ? `finished · ${printable(pane.finished.summary)}` : 'finished'
       }
-      return reason.startsWith('agent stopped')
-        ? 'stopped · its work is in the checkout'
-        : reason || 'finished'
+      return reason || 'finished'
     case 'failed':
       return reason || 'failed'
     case 'parked':
       return 'parked'
     default:
-      return 'not started'
+      return stoppedSaid(pane.state, reason)
   }
+}
+
+/**
+ * Stopped before anything said it was finished: said as that, never as
+ * finished, with what it left where there is something to say — its own work
+ * in a worktree, never the shared checkout's, which is everyone's.
+ */
+function stoppedSaid(state: AgentPane['state'], reason: string): string {
+  if (state !== 'review') return 'not started'
+  return reason && !reason.startsWith('agent stopped')
+    ? `stopped · not finished · ${reason}`
+    : 'stopped · not finished'
 }
 
 export function toneOf(pane: AgentPane, skin: Skin): (text: string) => string {

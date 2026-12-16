@@ -260,6 +260,7 @@ const collidingTasks: TaskSnapshot[] = [
   {
     task: 'checkout/bump-mailer',
     state: 'review',
+    finished: { by: 'agent', summary: '' },
     conflicts: [{ kind: 'hunks', with: 'checkout/fix-charge', files: ['src/charge.ts'] }],
   },
   {

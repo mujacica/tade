@@ -142,7 +142,10 @@ export function task(over: Partial<TaskIn> = {}): TaskIn {
   // The window's own mark over what the fixture says, unless a test names one:
   // the projection carries the window's answer and derives none of its own.
   const reason = made.reason.kind === 'clause' ? made.reason.said : ''
-  const marked = { ...made, reason, finished: made.finished ? {} : null }
+  // Not its `lane`, which here is a word (`running`, `none`) and to `markOf`
+  // is a live lane's id: the window's pane has that, and this has no pane.
+  const { lane: _word, ...facts } = made
+  const marked = { ...facts, reason, finished: made.finished ? {} : null }
   return { ...made, mark: over.mark ?? markOf(marked) }
 }
 

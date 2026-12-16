@@ -1260,7 +1260,7 @@
   },
   {
     "name": "tade_run_cleanup",
-    "description": "Stop agents that match a state filter: idle (not actively working), done (ready to merge, in review state), failed, or all (any non-working agent). Use when the human asks to clean up finished or failed agents.",
+    "description": "Stop agents that match a state filter: idle (not actively working), done (finished: the journal says so, by tade_done, its done rule or a person — never an agent that only stopped), failed, or all (any non-working agent). Use when the human asks to clean up finished or failed agents.",
     "parameters": {
       "type": "object",
       "properties": {

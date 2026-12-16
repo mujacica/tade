@@ -1424,6 +1424,17 @@ describe("an agent's menu, as its harness offers it", () => {
     expect(modelItem(agentOffers('pi', caps('live') as never))?.off).toBeUndefined()
     expect(modelItem(null)?.off).toBeUndefined()
   })
+
+  it('offers to resume one that stopped before it finished, and to start any other', () => {
+    const start = (task: Parameters<typeof menuItems>[0]) =>
+      menuItems(task, 0).find((item) => item.id === 'start')
+    expect(start({ lane: null, state: 'review' })).toMatchObject({ label: 'Resume agent' })
+    expect(start({ lane: null, state: 'review', finished: { by: 'agent' } })?.label).toBe(
+      'Start agent',
+    )
+    expect(start({ lane: null, state: 'queued' })?.label).toBe('Start agent')
+    expect(start(running)).toMatchObject({ label: 'Start agent', off: 'running' })
+  })
 })
 
 describe('the Accounts page', () => {

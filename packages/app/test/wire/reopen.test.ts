@@ -118,6 +118,7 @@ function windowWith(
     agents,
     asked,
     notice: () => state.notice,
+    panel: () => state.panel,
     failing: () => {
       reopenFails = true
     },
@@ -138,8 +139,12 @@ describe('opening an agent again by itself', () => {
   })
 
   it('never opens one it closed, though a look taken mid-removal still lists it', async () => {
-    const { agents, asked } = windowWith()
+    const { agents, asked, panel } = windowWith()
+    // Not finished, so `×` asks first; removing it anyway is the close.
     await agents.closeAgent(TASK)
+    const asking = panel()
+    if (asking?.kind !== 'confirm-remove') throw new Error('closing it asked nothing')
+    await agents.removeTask(asking)
     agents.reopenStopped()
     await settled()
     expect(asked).toEqual([`stop ${TASK}`, `remove ${TASK}`])
