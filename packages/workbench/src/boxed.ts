@@ -1,4 +1,4 @@
-import type { InLane, InLanePicks, LaneId, TaskId } from '@tade/core'
+import type { BackgroundWork, InLane, InLanePicks, LaneId, TaskId } from '@tade/core'
 import type { RunId, WorkerHandle } from '@tade/harnesses-core'
 import type { Doing, TurnEnd } from './doing.ts'
 import type { LaneRecord } from './registry.ts'
@@ -94,6 +94,8 @@ export interface BoxedDoing {
   inLane: InLane | null
   did: Doing[]
   ends: TurnEnd[]
+  /** What it left running past its turn; absent where its harness, or its node, cannot say. */
+  background?: BackgroundWork[]
 }
 
 /** Why a part of a boxed agent cannot be reached, where whatever holds the boxes offers no way to it. */

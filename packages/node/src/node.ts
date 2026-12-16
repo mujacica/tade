@@ -40,6 +40,7 @@ import { DEFAULT_INDEX, FeedServer, type Given, Journal, openIndex } from '@tade
 import type { JournalIndex } from '@tade/journal-index-core'
 import type { NodeTerminal, NodeUplink } from '@tade/protocol/client'
 import {
+  BACKGROUND_MOST,
   type BoxExtras,
   type BoxHeld,
   type BoxRun,
@@ -1914,6 +1915,15 @@ export class NodeAgent {
         ok: one.ok,
       })),
       ends: reading.ends.slice(-12),
+      ...(reading.background
+        ? {
+            background: reading.background.slice(-BACKGROUND_MOST).map((one) => ({
+              kind: one.kind,
+              id: one.id.slice(0, 200),
+              until: one.until,
+            })),
+          }
+        : {}),
     }
   }
 

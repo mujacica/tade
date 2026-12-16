@@ -980,6 +980,7 @@ class Peer {
         glances: caps.glances === true && this.backend.glance !== undefined,
         peeks: caps.peeks === true && this.backend.peek !== undefined,
         renew: true,
+        background: true,
       },
       why: {
         ...(this.isNode

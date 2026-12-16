@@ -2,7 +2,15 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Heart, Said } from '@tade/app/heart'
 import { hereOf } from '@tade/app/wire/here'
-import { type Arm, type Config, InLane, loadConfig, type TaskId, type Unclosed } from '@tade/core'
+import {
+  type Arm,
+  BackgroundWork,
+  type Config,
+  InLane,
+  loadConfig,
+  type TaskId,
+  type Unclosed,
+} from '@tade/core'
 import { expandHome, projectDir, taskDir } from '@tade/core/home'
 import { confluenceExtension } from '@tade/extension-confluence'
 import { intakeExtension } from '@tade/extension-intake'
@@ -132,9 +140,14 @@ export interface ServerTadeOptions {
   agents?: BoxedAgents
 }
 
-/** A boxed agent as its node told it, its question read as one before anything believes it. */
-function boxedDoing(now: LaneDoing): BoxedDoing {
+/**
+ * A boxed agent as its node told it, its question and what it left running
+ * read as such before anything believes them: background work of a kind this
+ * Tade does not know is none it can say, never nothing running.
+ */
+export function boxedDoing(now: LaneDoing): BoxedDoing {
   const up = now.inLane ? InLane.safeParse(now.inLane) : null
+  const away = now.background ? BackgroundWork.array().safeParse(now.background) : null
   return {
     task: now.task,
     startedAt: now.startedAt,
@@ -142,6 +155,7 @@ function boxedDoing(now: LaneDoing): BoxedDoing {
     inLane: up?.success ? up.data : null,
     did: now.did,
     ends: now.ends,
+    ...(away?.success ? { background: away.data } : {}),
   }
 }
 

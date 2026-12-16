@@ -182,6 +182,8 @@ export const CAPABILITIES = [
   'renew',
   /** It says what a project's checkout and notes hold for the agent in front: CHANGES, FILES, GIT, NOTES (`peek`). */
   'peeks',
+  /** It takes what a node's agent left running past its turn on a `doing` (`LaneDoing.background`). */
+  'background',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 const Caps = z.partialRecord(z.enum(CAPABILITIES), z.boolean())

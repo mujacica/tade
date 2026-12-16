@@ -499,7 +499,12 @@ export class LinkClient {
 
   /** One lane's agent as this node supervises it now, told its server; nothing while not linked. */
   doing(lane: string, now: LaneDoing | null): void {
-    if (this.state === 'open') this.raw({ t: 'doing', lane, now })
+    if (this.state !== 'open') return
+    // What it left running goes only to a server that takes it: an older one would end the socket.
+    if (now?.background && this.welcomed?.caps.background !== true) {
+      const { background: _, ...rest } = now
+      this.raw({ t: 'doing', lane, now: rest })
+    } else this.raw({ t: 'doing', lane, now })
   }
 
   /** What this node is and how full it is, told its server; nothing while not linked. */

@@ -3395,12 +3395,12 @@ export class Workbench {
   }
 
   /**
-   * What an agent left running past its turn, as its harness said; undefined
-   * where it cannot say — an agent in a box among them, whose node does not
-   * send it yet.
+   * What an agent left running past its turn, as its harness said — for one
+   * in a box, as its node last told it; undefined where it cannot say.
    */
   backgroundOf(run: string): BackgroundWork[] | undefined {
-    if (this.boxedOn(run)) return undefined
+    const boxed = this.boxedOn(run)
+    if (boxed) return boxed.background
     return this.workers.backgroundOf(run)
   }
 

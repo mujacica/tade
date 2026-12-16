@@ -854,6 +854,9 @@ export type NodeBody<V extends NodeVerb> = z.infer<(typeof NODE_BODIES)[V]>
 // run on the server, where the extension host and its keys are (`call`), so no
 // key is ever in a box.
 
+/** The most pieces of background work one `doing` carries; past it, the newest are kept. */
+export const BACKGROUND_MOST = 40
+
 /** One lane's agent, as its node's supervision has it now. */
 export const LaneDoing = z.strictObject({
   task: Task,
@@ -877,6 +880,22 @@ export const LaneDoing = z.strictObject({
   ends: z
     .array(z.strictObject({ at: z.number(), status: z.enum(['ok', 'error', 'aborted']) }))
     .max(12),
+  /**
+   * What it left running past its turn (`@tade/core`'s `BackgroundWork`), which
+   * keeps it working between turns; absent where its harness cannot say. Sent
+   * only to a server whose welcome says `background`: an older one reads a
+   * `doing` carrying it as malformed and ends the socket.
+   */
+  background: z
+    .array(
+      z.strictObject({
+        kind: z.string().min(1).max(40),
+        id: z.string().max(200),
+        until: z.number().nullable(),
+      }),
+    )
+    .max(BACKGROUND_MOST)
+    .optional(),
 })
 export type LaneDoing = z.infer<typeof LaneDoing>
 

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
+  type BackgroundWork,
   CONTINUE_AFTER_RESTART,
   couldNotContinueAfterRestart,
   cutByRestart,
@@ -154,6 +155,8 @@ export interface RunReading {
   inLane: InLane | null
   did: Doing[]
   ends: TurnEnd[]
+  /** What it left running past its turn; absent where its harness cannot say. */
+  background?: BackgroundWork[]
 }
 
 export class Supervision {
@@ -527,6 +530,7 @@ export class Supervision {
     const handle = this.supervisor.list().find((one) => one.run === run)
     if (!handle) return null
     const doing = this.supervisor.doingByTask().find((one) => one.run === run)
+    const background = this.supervisor.backgroundOf(run)
     return {
       task: this.task,
       startedAt: handle.startedAt,
@@ -534,6 +538,7 @@ export class Supervision {
       inLane: this.supervisor.inLaneOf(this.task as TaskId),
       did: doing?.did ?? [],
       ends: doing?.ends ?? [],
+      ...(background ? { background } : {}),
     }
   }
 
