@@ -2,7 +2,8 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { emitKeypressEvents } from 'node:readline'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
-import { ModelRuntime } from '@earendil-works/pi-coding-agent'
+import type { Models } from '@earendil-works/pi-ai'
+import { createModels } from '@earendil-works/pi-ai/models'
 import {
   type Conversation,
   createRegistry,
@@ -31,6 +32,7 @@ import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { Decision, gateExtension } from './gate.ts'
 import { readLaunch } from './launch.ts'
 import {
+  CLAUDE_CODE,
   type Fallback,
   fallbackFor,
   fallbackWords,
@@ -167,7 +169,7 @@ let modelName: string | null = null
 let thinkingName: string | null = null
 const watcher = new Watcher({
   now: Date.now,
-  windowOf: (provider, model) => models?.getModel(provider, model)?.contextWindow ?? null,
+  windowOf: (provider, model) => models.getModel(provider, model)?.contextWindow ?? null,
   spent: recorded.costs[SESSION] ?? 0,
 })
 
@@ -310,6 +312,7 @@ async function send(text: string, whenBusy: 'steer' | 'followUp'): Promise<void>
 
 async function configure(model: ModelRef, thinking: string | null): Promise<void> {
   try {
+    await reach(model.provider)
     await root?.configure(
       { model, ...(thinking ? { thinkingLevel: thinking as never } : {}) },
       context,
@@ -353,7 +356,44 @@ function reported(report: Report): void {
   say({ type: 'problem', text: `${report.kind}${error ? `: ${error}` : ''}` })
 }
 
-let models: ModelRuntime | null = null
+/** The providers the Harness reaches, read at every request: swapped when an agent leaves Claude Code. */
+let models: Models = claudeOnly()
+let everything: Promise<Models> | null = null
+
+/** Claude through the Claude Code sign-in, and nothing else: all a Claude agent needs. */
+function claudeOnly(): Models {
+  const only = createModels()
+  only.setProvider(createClaudeCodeProvider() as never)
+  return only
+}
+
+/**
+ * Every provider pi knows, signed in pi's own way (`auth.json`), Claude Code's beside them. Loaded
+ * only when an agent needs one: pi-coding-agent is what carries it, and importing it took 50 s
+ * on a loaded machine, which a Claude agent should not wait for.
+ */
+function allModels(): Promise<Models> {
+  if (!everything) {
+    everything = (async () => {
+      const { ModelRuntime } = await import('@earendil-works/pi-coding-agent')
+      const runtime = await ModelRuntime.create({
+        ...(launch.auth ? { authPath: launch.auth } : {}),
+        // The catalogs pi ships are enough to run on: refreshing every provider's over the
+        // network held the first word back by a minute and a half on a busy machine.
+        allowModelNetwork: false,
+      })
+      // As whichever account this lane's `CLAUDE_CONFIG_DIR` names: the lane's, never the window's.
+      runtime.registerNativeProvider(createClaudeCodeProvider() as never)
+      return runtime
+    })()
+  }
+  return everything
+}
+
+/** Have the providers a model needs before the Harness asks for it. */
+async function reach(provider: string): Promise<void> {
+  if (provider !== CLAUDE_CODE) models = await allModels()
+}
 let ended = false
 
 async function end(code: number): Promise<void> {
@@ -409,15 +449,6 @@ if (process.stdin.isTTY) {
 
 async function open(): Promise<void> {
   const cwd = process.cwd()
-  models = await ModelRuntime.create({
-    ...(launch.auth ? { authPath: launch.auth } : {}),
-    // The catalogs pi ships are enough to run on: refreshing every provider's over the network
-    // held the first word back by a minute and a half on a busy machine.
-    allowModelNetwork: false,
-  })
-  // Claude through the Claude Code a person is signed in to, as whichever account this lane's
-  // `CLAUDE_CONFIG_DIR` names: the account is the lane's, never the window's.
-  models.registerNativeProvider(createClaudeCodeProvider() as never)
   const registry = createRegistry()
   registry.install(createCodingTools())
   registry.install(promptExtension(promptParts(cwd, launch.skills)))
@@ -443,7 +474,7 @@ async function open(): Promise<void> {
   harness = await Harness.open(
     storage,
     {
-      models,
+      models: () => models,
       registry,
       env: ({ cwd: at }) => new NodeExecutionEnv({ cwd: at ?? cwd }),
       onReport: reported,
@@ -466,6 +497,7 @@ async function open(): Promise<void> {
   await root.configure({ instructions: launch.instructions || null, cwd }, context)
   const agent = await root.agent(context)
   let model = agent.model ?? null
+  if (model) await reach(model.provider)
   // Only a sign-in that is known to be missing moves an agent: a check that could not answer
   // (Claude Code slow to say, a refresh that timed out) keeps the model, as Ultimate does.
   const missing = model
@@ -475,6 +507,7 @@ async function open(): Promise<void> {
         .catch(() => false)
     : false
   if (model && missing) {
+    models = await allModels()
     const available = (await models.getAvailable()).map((one) => ({
       provider: one.provider,
       modelId: one.id,
@@ -508,8 +541,10 @@ async function open(): Promise<void> {
   }
   sayStarted()
   // Never `idle` with its first instruction about to start a turn: that reads as waiting on you.
-  const working = busy || watcher.working
-  link?.send({ type: working ? 'turn_started' : 'idle', run: RUN, at: Date.now() })
+  // A turn this lane started, the watcher says itself.
+  if (!busy) {
+    link?.send({ type: watcher.working ? 'turn_started' : 'idle', run: RUN, at: Date.now() })
+  }
 }
 
 open().catch((err: Error) => {
