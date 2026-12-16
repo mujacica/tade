@@ -43,13 +43,16 @@ export function isStable(version: Version): boolean {
   return version.pre === '' || /^post/i.test(version.pre)
 }
 
+const PRE = new Intl.Collator('en', { numeric: true })
+
 export function compareVersions(a: Version, b: Version): number {
   return (
     a.major - b.major ||
     a.minor - b.minor ||
     a.patch - b.patch ||
-    // A release sorts after its own pre-releases.
-    (a.pre === '' ? (b.pre === '' ? 0 : 1) : b.pre === '' ? -1 : a.pre.localeCompare(b.pre))
+    // A release sorts after its own pre-releases, and a label's numbers are numbers:
+    // beta.9 before beta.10, rc9 before rc10.
+    (a.pre === '' ? (b.pre === '' ? 0 : 1) : b.pre === '' ? -1 : PRE.compare(a.pre, b.pre))
   )
 }
 

@@ -145,6 +145,13 @@ describe('reading requirements', () => {
     expect(behind(parseVersion('2.0.0')!, parseVersion('2.0.0-rc.1')!)).toBe('current')
   })
 
+  it('orders a pre-release label by its numbers, not its characters', () => {
+    expect(behind(parseVersion('1.2.0-beta.9')!, parseVersion('1.2.0-beta.10')!)).toBe('patch')
+    expect(behind(parseVersion('1.2.0-beta.10')!, parseVersion('1.2.0-beta.9')!)).toBe('current')
+    expect(behind(parseVersion('1.2.0rc9')!, parseVersion('1.2.0rc10')!)).toBe('patch')
+    expect(behind(parseVersion('1.2.0-alpha.12')!, parseVersion('1.2.0-beta.1')!)).toBe('patch')
+  })
+
   it('changes only the characters of the requirement', () => {
     const text = '{\n  "dependencies": {\n    "react": "^18.2.0"  ,\n    "x": "1.0.0"\n  }\n}\n'
     const [react] = readManifest('package.json', text)
