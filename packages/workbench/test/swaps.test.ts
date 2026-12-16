@@ -1,0 +1,244 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  type AccountSwap,
+  type EventInput,
+  type PlanStanding,
+  swapHomesFrom,
+  swapsFrom,
+  type TadeEvent,
+} from '@tade/core'
+import { afterEach, describe, expect, it } from 'vitest'
+import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
+import { HARNESS_ADAPTERS } from '../src/harnesses.ts'
+import { type Balancing, balanceAccounts, type RunningAgent } from '../src/swaps.ts'
+import { Workbench } from '../src/workbench.ts'
+
+// `workers.swap` in the workbench: one pass over a stand-in for everything it
+// touches, so which agents move and when is read exactly; then the whole of it
+// over a real workbench, where a start reads the swap and a reopen remembers it.
+
+const NOW = 1_800_000_000_000
+const HOUR = 3_600_000
+
+function standing(account: string | null, used: number): PlanStanding {
+  return {
+    harness: 'claude-code',
+    account,
+    pays: 'plan',
+    windows: [{ label: '5h', used, resetsAt: NOW + HOUR }],
+    at: NOW - 60_000,
+    cannotTell: null,
+  }
+}
+
+/** A pass's world, held in memory: the lines it writes fold back into what it reads. */
+function world(opts: {
+  standings: PlanStanding[]
+  running?: RunningAgent[]
+  lines?: TadeEvent[]
+  now?: number
+}) {
+  const lines: TadeEvent[] = [...(opts.lines ?? [])]
+  const moved: [string, string | null][] = []
+  let seq = 100
+  const b: Balancing = {
+    rule: { at: 90, back: true },
+    now: opts.now ?? NOW,
+    standings: opts.standings,
+    newAgents: [{ harness: 'claude-code', account: 'work' }],
+    running: opts.running ?? [],
+    current: () => ({ swaps: swapsFrom(lines), homes: swapHomesFrom(lines) }),
+    exists: () => true,
+    signedIn: async () => true,
+    ownName: () => null,
+    write: async (input: EventInput) => {
+      seq += 1
+      lines.push({
+        ...input,
+        seq,
+        ts: new Date(opts.now ?? NOW).toISOString(),
+        urgency: 'notable',
+        task: input.task ?? null,
+      } as unknown as TadeEvent)
+    },
+    move: async (agent, to) => {
+      moved.push([agent.task, to])
+      return { carried: true }
+    },
+  }
+  return { b, lines, moved }
+}
+
+const agent = (task: string, account: string | null, idle: boolean): RunningAgent => ({
+  task,
+  worktree: `/w/${task}`,
+  harness: 'claude-code',
+  account,
+  idle,
+})
+
+describe('balanceAccounts', () => {
+  it('swaps a sign-in at its limit and moves only the agents between turns', async () => {
+    const { b, lines, moved } = world({
+      standings: [standing('work', 94), standing('personal', 20)],
+      running: [agent('app/idle', 'work', true), agent('app/busy', 'work', false)],
+    })
+    await balanceAccounts(b)
+    expect(moved).toEqual([['app/idle', 'personal']])
+    expect(lines.map((one) => [one.task, one.detail.from, one.detail.to])).toEqual([
+      [null, 'work', 'personal'],
+      ['app/idle', 'work', 'personal'],
+    ])
+    expect(String(lines[1]?.detail.says)).toBe(
+      'app/idle moved from claude-code @work to claude-code @personal between turns, its conversation carried.',
+    )
+    // The busy one finishes its turn: the next pass moves it, and swaps nothing again.
+    const next = world({
+      standings: [standing('work', 94), standing('personal', 20)],
+      running: [agent('app/busy', 'work', true)],
+      lines,
+    })
+    await balanceAccounts(next.b)
+    expect(next.moved).toEqual([['app/busy', 'personal']])
+    expect(next.lines.filter((one) => !one.task)).toHaveLength(1)
+  })
+
+  it('brings moved agents home once the swap is over, and leaves one somebody moved since', async () => {
+    const before = world({
+      standings: [standing('work', 94), standing('personal', 20)],
+      running: [agent('app/a', 'work', true), agent('app/b', 'work', true)],
+    })
+    await balanceAccounts(before.b)
+    // The window reset; app/b was put on the own sign-in by hand meanwhile.
+    const after = world({
+      standings: [{ ...standing('work', 0), windows: [], at: null, cannotTell: 'reset' }],
+      running: [agent('app/a', 'personal', true), agent('app/b', null, true)],
+      lines: before.lines,
+      now: NOW + HOUR,
+    })
+    await balanceAccounts(after.b)
+    expect(after.moved).toEqual([['app/a', 'work']])
+    const ended = after.lines.find((one) => one.detail.back === true)
+    expect(String(ended?.detail.says)).toContain('claude-code @work has room again')
+  })
+
+  it('passes over a sign-in that is not signed in, and swaps nothing where none is', async () => {
+    const { b, lines } = world({
+      standings: [
+        standing('work', 97),
+        { ...standing('new', 0), windows: [], at: null, cannotTell: 'has not said' },
+      ],
+    })
+    await balanceAccounts({ ...b, signedIn: async () => false })
+    expect(lines).toEqual([])
+  })
+})
+
+describe('workers.swap over a real workbench', () => {
+  let client: Workbench | null = null
+  afterEach(async () => {
+    await client?.close().catch(() => {})
+    client = null
+  })
+
+  it('starts new agents on the account with room, remembers it across a reopen, and comes back after the reset', async () => {
+    const repo = mkrepo()
+    const home = tmp('tade-swap-')
+    writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
+    const make = HARNESS_ADAPTERS['claude-code']
+    if (!make) throw new Error('no claude-code in the registry')
+    const now = Date.now()
+    // What each sign-in's adapter last heard about its plan.
+    const heard: Record<string, { minutes: number; used: number; resetsAt: number } | null> = {
+      work: { minutes: 300, used: 95, resetsAt: now + HOUR },
+      personal: { minutes: 300, used: 12, resetsAt: now + 2 * HOUR },
+    }
+    const open = () =>
+      Workbench.open({
+        home,
+        harnessHome: tmp('tade-own-home-'),
+        harnesses: {
+          'claude-code': (opts) => {
+            const adapter = make(opts)
+            const reading = heard[opts.account?.name ?? '']
+            adapter.limits = () => (reading ? { at: now - 1_000, windows: [reading] } : null)
+            return adapter
+          },
+        },
+      })
+    client = await open()
+    await client.addAccount({ name: 'work', harness: 'claude-code' })
+    await client.addAccount({ name: 'personal', harness: 'claude-code' })
+    await client.useAccount('claude-code', 'work')
+    const task = await client.createTask({ project: 'app', slug: 'refunds', intent: 'fix it' })
+    await client.setAgentHarness({ task: task.id, worktree: task.worktree, harness: 'claude-code' })
+    expect((await client.agentHarness(task.id)).account).toBe('work')
+
+    await client.balanceAccounts(now)
+    expect((await client.agentHarness(task.id)).account).toBe('personal')
+    const swapped = (await client.log.read({ types: ['account_swapped'] })) as AccountLine[]
+    expect(swapped.map((one) => [one.detail.from, one.detail.to])).toEqual([['work', 'personal']])
+    expect(String(swapped[0]?.detail.says)).toContain('claude-code @work has used 95%')
+    // A durable agent runs on Claude Code's sign-ins (`signsInAs`), so it goes where they went.
+    const durable = await client.createTask({ project: 'app', slug: 'durable', intent: 'fix it' })
+    await client.setAgentHarness({
+      task: durable.id,
+      worktree: durable.worktree,
+      harness: 'durable',
+    })
+    expect(await client.agentHarness(durable.id)).toMatchObject({
+      harness: 'durable',
+      account: 'personal',
+    })
+    // The setting still says what the person wrote.
+    expect(client.config.workers.accounts['claude-code']).toBe('work')
+
+    // A Tade opened again redirects as the last one did.
+    await client.close()
+    client = await open()
+    expect((await client.agentHarness(task.id)).account).toBe('personal')
+
+    // Past the reset, the work comes back.
+    await client.balanceAccounts(now + HOUR + 1_000)
+    expect((await client.agentHarness(task.id)).account).toBe('work')
+    expect((await client.agentHarness(durable.id)).account).toBe('work')
+    const ended = (await client.log.read({ types: ['account_swapped'] })) as AccountLine[]
+    expect(ended.at(-1)?.detail.back).toBe(true)
+  })
+
+  it('does nothing while the setting is off', async () => {
+    const repo = mkrepo()
+    const home = tmp('tade-swap-off-')
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `projects:\n  app:\n    root: ${repo.root}\nworkers:\n  swap:\n    enabled: false\n`,
+    )
+    const make = HARNESS_ADAPTERS['claude-code']
+    if (!make) throw new Error('no claude-code in the registry')
+    client = await Workbench.open({
+      home,
+      harnessHome: tmp('tade-own-home-'),
+      harnesses: {
+        'claude-code': (opts) => {
+          const adapter = make(opts)
+          const used = opts.account?.name === 'work' ? 99 : 1
+          adapter.limits = () => ({
+            at: Date.now(),
+            windows: [{ minutes: 300, used, resetsAt: Date.now() + HOUR }],
+          })
+          return adapter
+        },
+      },
+    })
+    await client.addAccount({ name: 'work', harness: 'claude-code' })
+    await client.addAccount({ name: 'personal', harness: 'claude-code' })
+    await client.useAccount('claude-code', 'work')
+    await client.balanceAccounts()
+    expect(await client.log.read({ types: ['account_swapped'] })).toEqual([])
+  })
+})
+
+type AccountLine = TadeEvent & { detail: Record<string, unknown> }
+
+export type { AccountSwap }

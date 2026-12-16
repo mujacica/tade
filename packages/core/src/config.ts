@@ -477,6 +477,22 @@ export const ConfigSchema = z
          * sign-in.
          */
         default_names: z.partialRecord(Harness, AccountName).default({}),
+        /**
+         * Moving work off a plan about to run out, to another signed-in
+         * account of the same harness with room (`swap.ts`): new agents at
+         * once, running ones as each finishes its turn, conversations
+         * carried. On by default — the person asked not to have to think
+         * about it — and only ever among accounts they added and signed in.
+         */
+        swap: z
+          .strictObject({
+            enabled: z.boolean().default(true),
+            /** How full a window may get, in percent, before its work moves. */
+            at: z.number().int().min(50).max(100).default(90),
+            /** Whether work comes back once the window that moved it resets. */
+            back: z.boolean().default(true),
+          })
+          .prefault({}),
       })
       .prefault({}),
     /** Accounts beyond each harness's own sign-in, by name. */

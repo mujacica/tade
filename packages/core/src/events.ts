@@ -244,6 +244,14 @@ export const EventType = z.enum([
    * Written once per occurrence, and the line is what tells the orchestrator.
    */
   'stall_found',
+  /**
+   * Work moved off a plan about to run out (`swap.ts`, `workers.swap`): with
+   * no task, a sign-in's — `harness`, `from`, `to`, `until` — or, with `back`
+   * or `settled`, the end of one; with a task, one agent moved between turns,
+   * `from`, `to` and the `home` it came back to. `says` is the sentence the
+   * orchestrator is told, and the line is what tells it.
+   */
+  'account_swapped',
   /** A schedule came due: what it did then — or that it skipped runs Tade was closed for. */
   'schedule_fired',
   /** A schedule was made, renamed, paused, resumed or removed, and by whom. */
@@ -1109,6 +1117,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable, not blocking: nothing new is waiting on the person because of
   // the line, which only says what has been waiting already.
   stall_found: 'notable',
+  // Notable: the person asked not to have to do this, and still has to be
+  // able to find where their work went and why.
+  account_swapped: 'notable',
   schedule_fired: 'notable',
   schedule_changed: 'notable',
   // Routine: it looks on a clock, and a look that found nothing is not news.

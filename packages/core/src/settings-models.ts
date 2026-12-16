@@ -37,6 +37,7 @@ export function modelsGroup(
     settings: [
       ...[main, ...others].flatMap((name) => routeRows(config, name, name === main, thinksAt)),
       ...accountRows(config),
+      ...swapRows(config),
     ],
   }
 }
@@ -74,6 +75,64 @@ function accountRows(config: Config): Setting[] {
       },
     ]
   })
+}
+
+/**
+ * Moving work off a plan about to run out (`workers.swap`, `swap.ts`): beside
+ * the account rows, because it is the same question — which of your sign-ins
+ * agents run as — answered by a threshold instead of a press. Always drawn,
+ * so it can be found and turned off before there is a second account to
+ * move to; with one sign-in it has nowhere to send anything and does nothing.
+ * `asked` like the account rows: it only ever moves work among accounts the
+ * person added and signed in, and never signs one in.
+ */
+function swapRows(config: Config): Setting[] {
+  const swap = config.workers.swap
+  const keywords = [
+    'swap',
+    'switch account',
+    'account swapping',
+    'plan',
+    'plan window',
+    'limit',
+    'quota',
+    'run out',
+    'subscription',
+  ]
+  return [
+    {
+      path: 'workers.swap.enabled',
+      title: 'Swap accounts when a plan runs low',
+      means: `on: once a plan window of the account agents run as is ${swap.at}% used, new agents run as another signed-in account of the same harness that has room, and running ones move there as each finishes its turn, their conversations carried; off: work stays on the account you chose`,
+      short: 'move work to another of your accounts as a plan runs out',
+      value: String(swap.enabled),
+      fallback: 'true',
+      type: { kind: 'flag' },
+      live: true,
+      keywords,
+    },
+    {
+      path: 'workers.swap.at',
+      title: 'Swap accounts at',
+      means: 'how full a plan window may get, in percent, before its work moves to another account',
+      value: String(swap.at),
+      fallback: '90',
+      type: { kind: 'number', unit: '% of a window used', from: 50 },
+      live: true,
+      keywords: [...keywords, 'threshold', 'percent'],
+    },
+    {
+      path: 'workers.swap.back',
+      title: 'Swap accounts back',
+      means:
+        'on: once the window that moved work resets, new agents run as the first account again and the agents moved off it go back between turns; off: work stays where it was moved',
+      value: String(swap.back),
+      fallback: 'true',
+      type: { kind: 'flag' },
+      live: true,
+      keywords: [...keywords, 'reset', 'move back'],
+    },
+  ]
 }
 
 /** A harness's own sign-in as a choice says it: by the name somebody gave it, where they did. */

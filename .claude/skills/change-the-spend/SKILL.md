@@ -237,8 +237,15 @@ Tade counted.
   room". Which of the existing accounts new agents run as, the machine's or a project's, is `asked`
   (`settingReach`, the person's decision of 2026-10-17): `tade_setting_change` on that harness's
   account row, with their words, and never an agent already working. Adding, removing or signing in
-  one stays `never`. **No rule moves work to a less full plan** (`planTooTight` holds, never
-  switches): that would be the person's decision taken by a rule nobody asked.
+  one stays `never`. **No rule moves work to a less full plan but the one the person asked for**
+  (`planTooTight` holds, never switches): `workers.swap` (`core/src/swap.ts`, decided 2026-12-16,
+  on by default) is their standing answer — at `at`% of a window, new agents of that sign-in run
+  as another signed-in one of the harness on a plan with room (known room first, then one that
+  has said nothing, never one paid per token), running agents move between turns through
+  `setAgentAccount` with their conversations, and `back` brings both home after the reset. A swap
+  is an `account_swapped` line folded by `swapsFrom` and laid over the account setting
+  (`swappedFor`, at a start and in `agentHarness`), never written into it; the pass is
+  `balanceAccounts` (`workbench/src/swaps.ts`) on the heart's beat (`wire/swaps.ts`).
 - **The PLAN list says who runs as each, in the Accounts page's mark** (`PlanRow.uses`): `▸` in
   the table's mark column beside the sign-in new agents run as, `▸ in search` under the name of one
   a project names. Its bar is eight cells rather than ten to pay for the mark, not the name.

@@ -192,6 +192,14 @@ export function eventNews(
    */
   known: () => readonly string[] = () => [],
 ): string | null {
+  // Work moved off a plan running low, or back (`workers.swap`): news, since
+  // the person asked not to be the one doing it, and the next thing they ask
+  // about an agent may well be why it is on another account. A sign-in's line
+  // has no task; a start that merely went where the swap said is not news.
+  if (event.type === 'account_swapped') {
+    const says = typeof event.detail.says === 'string' ? event.detail.says.trim() : ''
+    return event.detail.started === true || !says ? null : says
+  }
   if (!event.task) return null
   if (event.type === 'agent_continued') {
     return `${event.task} was cut off mid-turn while ${cutOffBy(event.detail)}, and has been told to carry on where it stopped. Nobody needs to start it again.`

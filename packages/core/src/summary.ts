@@ -249,6 +249,10 @@ export function summariseWork(
         if (event.detail.gone !== true && typeof event.detail.says === 'string')
           summary.notable.push(event.detail.says)
         break
+      // Moved off a plan running out (`swap.ts`): the sentence says from where to where.
+      case 'account_swapped':
+        if (typeof event.detail.says === 'string') summary.notable.push(event.detail.says)
+        break
       case 'agent_closed':
         summary.closed = true
         break

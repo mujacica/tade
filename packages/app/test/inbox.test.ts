@@ -34,6 +34,22 @@ function event(over: Partial<TadeEvent> & { type: TadeEvent['type'] }): TadeEven
 }
 
 describe('news for the orchestrator', () => {
+  it('says each account swap, a sign-in’s with no task, but not a start that went where one said', () => {
+    const swap = event({
+      type: 'account_swapped',
+      task: null,
+      detail: { harness: 'claude-code', from: 'work', to: 'personal', says: 'work is nearly out.' },
+    })
+    expect(eventNews(swap)).toBe('work is nearly out.')
+    const moved = event({ type: 'account_swapped', detail: { says: 'app/refunds moved.' } })
+    expect(eventNews(moved)).toBe('app/refunds moved.')
+    const started = event({
+      type: 'account_swapped',
+      detail: { started: true, says: 'app/refunds started as personal.' },
+    })
+    expect(eventNews(started)).toBeNull()
+  })
+
   it('is what moved while the window watched, in words', () => {
     const before = [
       { task: 'app/refunds', state: 'working' as const },

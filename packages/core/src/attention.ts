@@ -339,6 +339,8 @@ export function describeEvent(event: TadeEvent): string {
     // Work stopped moving: the whole sentence is the orchestrator's to say.
     case 'stall_found':
       return event.detail.gone === true ? 'is moving again' : 'has stopped moving'
+    case 'account_swapped':
+      return `moved to ${typeof event.detail.to === 'string' && event.detail.to ? `the ${event.detail.to} account` : 'its harness’s own sign-in'} as a plan ran low`
     default:
       return event.type.replace(/_/g, ' ')
   }

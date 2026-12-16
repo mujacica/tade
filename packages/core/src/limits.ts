@@ -467,7 +467,10 @@ export interface StartSays {
  * **It never moves work to another account.** Which sign-in agents run as is
  * a person's decision — theirs in Settings, or the orchestrator's on their own
  * words naming it (`reach.ts`) — and a rule that moved work to a less full plan
- * would be that decision taken by a rule nobody asked.
+ * would be that decision taken by a rule nobody asked. The one rule that does
+ * is the one they did ask for, once, as a standing answer: `workers.swap`
+ * (`swap.ts`), which moves the work among their own signed-in accounts before
+ * a start would be held here.
  *
  * `probing` is a request from outside running now, where one is — only the
  * window knows what runs, so it is always said and never assumed. `spends` is

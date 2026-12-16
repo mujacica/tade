@@ -142,6 +142,10 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   background_work:
     'what an agent of this machine left running, read only by this machine’s `tade status` (`backgroundFrom`)',
   watch_checked: 'a look on a clock that found nothing; what one found is `watch_found`',
+  // Folded into which sign-in this machine's starts run as (`swapsFrom`), so
+  // another machine's would redirect sign-ins that are not its own.
+  account_swapped:
+    'which of this machine’s own sign-ins its work runs as; the reading that moved it travels as `plan_said`',
   hook_rung: 'a webhook arriving at this machine’s door, bounded per minute and nobody else’s',
   orchestrator_told: 'what this machine’s orchestrator was told, which its own conversation holds',
   orchestrator_compacted: 'this machine’s orchestrator’s conversation, compacted',

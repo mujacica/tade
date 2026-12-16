@@ -476,6 +476,10 @@ describe('the list a setting drops', () => {
       'workers.routes.default.harnesses.grok.thinking',
       // Nor is OpenCode: how hard it thinks is its model's variant.
       'workers.routes.default.harnesses.opencode.model',
+      // Moving work off a plan running low, drawn before there is a second account.
+      'workers.swap.enabled',
+      'workers.swap.at',
+      'workers.swap.back',
     ])
     expect(offered('models', 'workers.routes.default.thinking', 0)).toEqual([...CLAUDE])
     expect(offered('models', 'workers.routes.default.model', 2)).toEqual([

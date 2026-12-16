@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { readRunsWithoutTails, type Shell } from '@tade/checks-core'
 import {
   AccountName,
+  type AccountSwap,
   type Asker,
   accountFor,
   atOnceIn,
@@ -18,6 +19,7 @@ import {
   cutShortTold,
   type DoneRule,
   type EventFilter,
+  type EventInput,
   endingTold,
   expandHome,
   extensionsRoot,
@@ -46,6 +48,8 @@ import {
   type PlanSaid,
   type PlanSource,
   planKey,
+  planLabel,
+  planStandings,
   plansSaidFrom,
   producesPath,
   producesProblem,
@@ -67,9 +71,12 @@ import {
   type SinceSaid,
   type StartCondition,
   signInChosen,
+  signsInAs,
   sinceLastLook,
   spendFrom,
   startingModel,
+  swapHomesFrom,
+  swapsFrom,
   TASK_KINDS,
   type TadeEvent,
   type TaskId,
@@ -130,6 +137,7 @@ import {
   listAccounts,
   noConversationSays,
   planSources,
+  signIns,
   toldAnything,
   wasTold,
 } from './accounts.ts'
@@ -189,6 +197,7 @@ import {
   RECORD_FROM_BOX_TOOL,
 } from './shown-from-box.ts'
 import { continueRun as continueAgent } from './sleep.ts'
+import { balanceAccounts, type RunningAgent, swappedHere } from './swaps.ts'
 import { DiskSweeper, type Swept } from './sweep.ts'
 import { takeTitle, taskSaid, titleForWork } from './task-said.ts'
 import {
@@ -399,6 +408,9 @@ export interface CreateTaskRequest {
  */
 const COMMITS_SEEN = 200
 
+/** How long a sign-in that has said nothing about its plan has to say it is signed in, before a swap passes it by. */
+const SIGNED_IN_MS = 5_000
+
 export interface RemoveTaskRequest {
   root: string
   worktree: string
@@ -431,6 +443,16 @@ export class Workbench {
    * which lives as long as this does.
    */
   private readonly plansSaid = new Map<string, PlanSaid>()
+  /**
+   * Every `account_swapped` line (`swap.ts`), read once at open and kept as
+   * each is written, and their fold: which sign-in new agents of a sign-in
+   * that ran low run as instead, and where each agent a swap moved came from.
+   */
+  private readonly swapLines: TadeEvent[] = []
+  private swaps = new Map<string, AccountSwap>()
+  private swapHomes = new Map<string, { home: string | null; on: string | null }>()
+  /** The `workers.swap` pass under way, so two never overlap. */
+  private balancing: Promise<void> | null = null
   private readonly lock: HomeLock
   /**
    * Whose this Tade is, on a server with users (`held.user`): the tasks it
@@ -747,6 +769,14 @@ export class Workbench {
       await workbench.reconcileSpend().catch(() => {})
       await workbench.lookAtCommits().catch(() => {})
       await workbench.lookAtChecks().catch(() => {})
+      await workbench.rememberSwaps().catch((err: unknown) =>
+        log.append({
+          type: 'warning',
+          detail: {
+            message: `no account swap was read back, so new agents run as the accounts the settings name until a plan runs low again: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        }),
+      )
       await workbench.rememberPlans().catch((err: unknown) =>
         log.append({
           type: 'warning',
@@ -1223,6 +1253,160 @@ export class Workbench {
   async rememberPlans(): Promise<void> {
     const said = await this.log.read({ types: ['plan_said'] })
     for (const [key, reading] of plansSaidFrom(said)) this.plansSaid.set(key, reading)
+  }
+
+  /** Read back every account swap the journal holds (`swapsFrom`), so a reopened Tade redirects as the last did. */
+  async rememberSwaps(): Promise<void> {
+    this.swapLines.push(...(await this.log.read({ types: ['account_swapped'] })))
+    this.foldSwaps()
+  }
+
+  private foldSwaps(): void {
+    this.swaps = swapsFrom(this.swapLines)
+    this.swapHomes = swapHomesFrom(this.swapLines)
+  }
+
+  /** Write an `account_swapped` line and fold it in. */
+  private async writeSwap(line: EventInput): Promise<void> {
+    this.swapLines.push(await this.log.append(line))
+    this.foldSwaps()
+  }
+
+  /**
+   * The sign-in a start meant for `account` runs as: where a plan that ran
+   * low sent that sign-in's work, while `workers.swap` is on — and the account
+   * itself where nothing did, the swap is off, or it went to one removed since.
+   */
+  private swappedFor(harness: string, account: string | undefined): string | undefined {
+    if (!this.config.workers.swap.enabled || this.swaps.size === 0) return account
+    // A swap is a sign-in's, so a harness that runs on another's (`signsInAs`)
+    // goes where that one's work went: a durable agent with Claude Code's.
+    return (
+      swappedHere(this.swaps, this.signInExists, signsInAs(harness), account ?? null) ?? undefined
+    )
+  }
+
+  /** Whether a sign-in is still one a harness runs as: its own, or an account it signs in as (`isAccountOf`). */
+  private readonly signInExists = (harness: string, name: string | null): boolean =>
+    name === null || isAccountOf(this.config, name, harness)
+
+  /** Said once a start went where a swap sent it, so it comes back with the rest: no news of its own. */
+  private async startedSwapped(
+    task: string,
+    harness: string,
+    meant: string | undefined,
+    account: string | undefined,
+  ): Promise<void> {
+    const signIn = signsInAs(harness)
+    const named = (one: string | undefined) =>
+      planLabel({
+        harness: signIn,
+        account: one ?? null,
+        ownName: ownSignInName(this.config, harness),
+      })
+    await this.writeSwap({
+      type: 'account_swapped',
+      task,
+      detail: {
+        harness,
+        from: meant ?? null,
+        to: account ?? null,
+        home: meant ?? null,
+        started: true,
+        says: `${task} started as ${named(account)} rather than ${named(meant)}, whose plan ran low.`,
+      },
+    }).catch((err: unknown) =>
+      // Started all the same: what is lost is only that it comes back with the swap.
+      this.log.append({
+        type: 'warning',
+        task,
+        detail: {
+          message: `${task} started as ${named(account)} where a swap sent it, but that was not written down, so it stays there when the swap ends: ${err instanceof Error ? err.message : String(err)}`,
+        },
+      }),
+    )
+  }
+
+  /**
+   * One pass of `workers.swap` (`swaps.ts`): a sign-in in use whose plan is
+   * at the threshold has its work moved to another of its harness with room,
+   * a swap whose sign-in has room again ends, and each running agent that is
+   * not where the swaps say is moved as soon as it is between turns. Reads
+   * the plans the harnesses already hold; the one thing it may ask is
+   * whether a sign-in that has never said anything is signed in at all, and
+   * only when a swap would go there. Nothing while the setting is off, and
+   * never two at once.
+   */
+  balanceAccounts(now = Date.now()): Promise<void> {
+    if (!this.config.workers.swap.enabled) return Promise.resolve()
+    if (this.balancing) return this.balancing
+    this.balancing = this.balanceOnce(now).finally(() => {
+      this.balancing = null
+    })
+    return this.balancing
+  }
+
+  private async balanceOnce(now: number): Promise<void> {
+    const swap = this.config.workers.swap
+    const harnesses = [...new Set(signIns(this.config).map((one) => one.harness))].filter(
+      (harness) => this.adapterFor(harness).capabilities.accounts,
+    )
+    const newAgents = harnesses.flatMap((harness) =>
+      [null, ...Object.keys(this.config.projects)].map((project) => ({
+        harness,
+        account: this.accountUsing(harness, project) ?? null,
+      })),
+    )
+    const running: RunningAgent[] = []
+    for (const handle of this.workers.list()) {
+      const lane = this.registry.get(`${handle.task}/agent` as LaneId)
+      if (!lane?.alive || lane.kind !== 'agent' || !lane.harness) continue
+      // By the harness whose sign-ins it runs on: a durable agent is on Claude
+      // Code's accounts, so it moves with them (`signsInAs`).
+      const signIn = signsInAs(lane.harness)
+      if (!harnesses.includes(signIn)) continue
+      const background = this.workers.backgroundOf(handle.run)
+      running.push({
+        task: handle.task,
+        worktree: lane.spec.cwd,
+        harness: signIn,
+        account: lane.account ?? null,
+        idle: this.workers.turnOf(handle.run) === 'idle' && (background?.length ?? 0) === 0,
+      })
+    }
+    await balanceAccounts({
+      rule: { at: swap.at, back: swap.back },
+      now,
+      standings: planStandings(this.planUsage(), now),
+      newAgents,
+      running,
+      current: () => ({ swaps: this.swaps, homes: this.swapHomes }),
+      exists: this.signInExists,
+      signedIn: async (harness, name) => {
+        // With a deadline: a harness that does not answer is not one to send work to.
+        let late: ReturnType<typeof setTimeout> | undefined
+        const status = await Promise.race([
+          // A check that throws stops the pass, which says why once: never read as "not signed in".
+          this.adapterFor(harness, name ?? undefined).account(),
+          new Promise<null>((done) => {
+            late = setTimeout(() => done(null), SIGNED_IN_MS)
+            late.unref?.()
+          }),
+        ]).finally(() => clearTimeout(late))
+        return status?.signedIn === true
+      },
+      ownName: (harness, name) => (name === null ? ownSignInName(this.config, harness) : null),
+      write: (line) => this.writeSwap(line),
+      move: async (agent, to) => {
+        const moved = await this.setAgentAccount({
+          task: agent.task,
+          worktree: agent.worktree,
+          account: to,
+          by: 'swap',
+        })
+        return { carried: moved.carried }
+      },
+    })
   }
 
   info(): WorkbenchInfo {
@@ -2119,9 +2303,12 @@ export class Workbench {
     const harness = req.harness ?? (await this.harnessOf(req.task))
     // A name the own sign-in was given is the own sign-in (`signInChosen`).
     const named = req.account ? signInChosen(this.config, harness, req.account) : null
-    const account = req.account
+    // One nobody chose for this start goes where a plan that ran low sent its
+    // sign-in's work (`workers.swap`); its conversation is carried there below.
+    const meant = req.account
       ? (named ?? undefined)
       : await this.accountOf(req.task, harness, req.cwd)
+    const account = req.account ? meant : this.swappedFor(harness, meant)
     const adapter = this.adapterFor(harness, account)
     const resuming = await this.bringConversation(req, harness, account)
     const extras = withTade(
@@ -2196,6 +2383,7 @@ export class Workbench {
         ...(req.openedAt !== undefined ? { openedAt: req.openedAt } : {}),
       })
       this.followExit(lane)
+      if (account !== meant) void this.startedSwapped(req.task, harness, meant, account)
       return over ? { ...record, over } : record
     } catch (err) {
       // Nothing to supervise after all.
@@ -2789,7 +2977,11 @@ export class Workbench {
     task: string,
   ): Promise<{ harness: string; account: string | null; capabilities: WorkerCapabilities }> {
     const harness = await this.harnessOf(task)
-    const account = await this.accountOf(task, harness)
+    const at = await this.accountOf(task, harness)
+    // Where it would start, which is what a start's plan is read for: one
+    // running is where it is until the swap moves it.
+    const running = this.registry.get(`${task}/agent` as LaneId)?.alive === true
+    const account = running ? at : this.swappedFor(harness, at)
     return {
       harness,
       account: account ?? null,
@@ -3029,7 +3221,13 @@ export class Workbench {
    * harness can carry it, so it goes on rather than starting over; a running
    * agent is started again there.
    */
-  async setAgentAccount(req: { task: string; worktree: string; account: string | null }): Promise<{
+  async setAgentAccount(req: {
+    task: string
+    worktree: string
+    account: string | null
+    /** Who moved it: the person (or the orchestrator on their words), or `workers.swap`. */
+    by?: 'you' | 'swap'
+  }): Promise<{
     account: string | null
     restarted: boolean
     carried: boolean
@@ -3067,7 +3265,7 @@ export class Workbench {
     await this.log.append({
       type: 'state_change',
       task: req.task,
-      detail: { account: req.account ?? 'default', carried, by: 'you' },
+      detail: { account: req.account ?? 'default', carried, by: req.by ?? 'you' },
     })
     return {
       account: req.account,

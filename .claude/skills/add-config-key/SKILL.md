@@ -158,6 +158,9 @@ a running agent's, `tade_agent_account`): named only as "your account" (`OWNED_R
 alone is every agent row's word; read through `orchestratorAccount`; cleared with its harness
 (`clearedByHarness`); and a change starts it again on that sign-in with its conversation carried
 (`carryHere`) — at once for a person's press, after the turn that asked where it asked (`moveAccount`).
+**Swapping when a plan runs low is `asked` too** (`workers.swap.*`, decided 2026-12-16): it
+automates the same choice among the same accounts, and is laid over `accountFor` rather than
+writing it (`change-the-spend`).
 
 **What a harness's own sign-in is called is a label beside them** (`workers.default_names.<h>`,
 decided 2026-10-18): `asked` by sitting outside the `accounts` subtree, since naming one signs nothing
