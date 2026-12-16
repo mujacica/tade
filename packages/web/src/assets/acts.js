@@ -74,7 +74,6 @@ export const NEEDS = {
   enable: 'projects',
   publish: 'projects',
   agent: 'agents',
-  pick: 'agents',
   timer: 'agents',
   retell: 'agents',
   branch: 'agents',
@@ -165,6 +164,13 @@ export function bodyFor(verb, row, key, rev, typed) {
     return { ...whole, was: typed.review.rev, review: typed.review.number, confirm: true }
   }
   const every = { task: row.id, was: row.rev, key, rev }
+  // Queued work, retold from its menu: about its project, and its revision is
+  // the queued work's own (`queuedRev`), which the menu item carries.
+  if (verb === 'retell') {
+    const project = row.id.slice(0, row.id.indexOf('/'))
+    const { was, change, words } = typed
+    return { project, was: was ?? '', key, rev, task: row.id, change, words: words ?? '' }
+  }
   switch (verb) {
     case 'park':
       return { ...every, parked: !row.parked }

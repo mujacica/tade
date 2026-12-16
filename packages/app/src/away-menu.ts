@@ -35,13 +35,24 @@ export interface MenuExtras {
    * (`Workbench.budgetOf`), which is where the "+$10" is offered; null elsewhere.
    */
   budgetUsd: number | null
+  /**
+   * Queued work's own words, for its Wait on… and Retell…: what its agent is
+   * told, the tasks it waits for, and the revision a `retell` echoes as `was`
+   * (`queuedRev`). Absent or null where it is not queued, or was not read.
+   */
+  queued?: QueuedWords | null
+}
+
+/** What a retelling starts from, and the revision it must still find true. */
+export interface QueuedWords {
+  was: string
+  prompt: string
+  waits: readonly string[]
 }
 
 /** Why an item that is the machine's own is never sent: its words, by the window's id. */
 const AT_THE_MACHINE: Readonly<Record<string, string>> = {
   editor: 'it opens an editor on the machine’s own screen',
-  'queue-after': 'what it waits on is changed at the machine',
-  'queue-retell': 'what it is told is changed at the machine',
 }
 
 /** What only the machine's own screen can show, so nobody can be asked for it in words. */
@@ -130,6 +141,9 @@ function itemOf(item: MenuItem, extras: MenuExtras): MenuItemIn {
       return { ...base, act: { kind: 'verb', verb: 'done' } }
     case 'rename':
       return { ...base, act: { kind: 'type', verb: 'rename', value: extras.title } }
+    case 'queue-retell':
+    case 'queue-after':
+      return retellOf(base, item.id === 'queue-retell', extras.queued ?? null)
     case 'model': {
       const models = extras.models
       return {
@@ -167,6 +181,31 @@ function itemOf(item: MenuItem, extras: MenuExtras): MenuItemIn {
         // and it is not something drawn on the machine's own screen.
         act: { kind: 'here', asks: base.off === null && !ON_ITS_SCREEN.has(item.id) },
       }
+  }
+}
+
+/**
+ * Wait on… and Retell… on queued work: the `retell` verb, as the Queued page's
+ * own two presses send it (`web-plain-work.ts`), starting from what it says now.
+ */
+function retellOf(
+  base: Omit<MenuItemIn, 'act'>,
+  told: boolean,
+  queued: QueuedWords | null,
+): MenuItemIn {
+  const change = told ? 'told' : 'waits'
+  return {
+    ...base,
+    off:
+      base.off ?? (queued === null ? 'what it waits on and is told could not be read now' : null),
+    act: {
+      kind: 'type',
+      verb: 'retell',
+      value: queued === null ? '' : told ? queued.prompt : queued.waits.join('\n'),
+      with: { change, was: queued?.was ?? '' },
+      lines: true,
+      ...(told ? {} : { empty: true }),
+    },
   }
 }
 

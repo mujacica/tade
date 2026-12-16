@@ -935,7 +935,11 @@ export const QUEUES: Verb = {
   },
 }
 
-/** Pause one schedule or watch, or turn it back on: never made, changed or removed from away. */
+/**
+ * Pause one schedule or watch, or turn it back on. Running one now, renaming
+ * and removing one is `timer`'s (`verbs-machine.ts`); making one has no verb
+ * yet, so from away it is asked of Tade in words.
+ */
 export const CLOCK: Verb = {
   name: 'clock',
   needs: 'steer',

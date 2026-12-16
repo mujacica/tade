@@ -184,23 +184,31 @@ export function agentMenuOf(ctx, on) {
     }
   }
 
-  /** One act whose body carries what is typed. */
+  /**
+   * One act whose body carries what is typed: one line as `title`, or several
+   * (`lines`) as `words`, beside the fields the item carries (`with`).
+   */
   function typing(item) {
+    const { act } = item
     back.hidden = false
     textIn(title, item.label)
     say('')
-    const form = el('form', { class: 'wmenu-type' })
-    const input = el('input', {
-      class: 'find-in',
-      attrs: { type: 'text', 'aria-label': item.label, autocomplete: 'off' },
-    })
-    input.value = item.act.value
+    const form = el('form', { class: act.lines ? 'wmenu-type is-lines' : 'wmenu-type' })
+    const input = act.lines
+      ? el('textarea', { class: 'find-in', attrs: { rows: '5', 'aria-label': item.label } })
+      : el('input', {
+          class: 'find-in',
+          attrs: { type: 'text', 'aria-label': item.label, autocomplete: 'off' },
+        })
+    input.value = act.value
     const save = button('Save', { kind: 'main' })
     save.setAttribute('type', 'submit')
     form.addEventListener('submit', (event) => {
       event.preventDefault()
-      const title = input.value.trim()
-      if (title !== '') void does(item.act.verb, { title }, [save])
+      const text = act.lines ? input.value : input.value.trim()
+      if (text.trim() === '' && act.empty !== true) return
+      const typed = act.lines ? { words: text } : { title: text }
+      void does(act.verb, { ...(act.with ?? {}), ...typed }, [save])
     })
     body.replaceChildren(into(form, input, save))
     input.focus()

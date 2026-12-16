@@ -47,8 +47,11 @@ export interface MenuChoiceIn {
  *
  * - `verb` — one act, the verb's own body and nothing typed but `with`
  *   (the machine a hand-over goes to, the queue's choice);
- * - `type` — one act whose body carries what is typed (`rename`), starting
- *   from `value`;
+ * - `type` — one act whose body carries what is typed, starting from `value`:
+ *   one line sent as `title` (`rename`), or with `lines` several sent as
+ *   `words` (`retell`), with `with`'s fields beside it (which change, and the
+ *   revision of the queued work it is about); `empty` where nothing typed is
+ *   an answer too (waiting on nothing);
  * - `choose` — a list, and the act carries the chosen `id`;
  * - `page` — the page's own: open the agent's screen or its changes, copy
  *   its branch, or show all of handing it to a machine (`to`);
@@ -58,7 +61,14 @@ export interface MenuChoiceIn {
  */
 export type MenuAct =
   | { kind: 'verb'; verb: string; with?: Readonly<Record<string, string>> }
-  | { kind: 'type'; verb: string; value: string }
+  | {
+      kind: 'type'
+      verb: string
+      value: string
+      with?: Readonly<Record<string, string>>
+      lines?: boolean
+      empty?: boolean
+    }
   | { kind: 'choose'; verb: string; choices: MenuChoiceIn[]; why: string | null }
   | { kind: 'page'; does: 'open' | 'copy-branch' | 'changes' }
   | { kind: 'here'; asks?: boolean }

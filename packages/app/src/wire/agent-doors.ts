@@ -11,6 +11,7 @@ import {
 } from '../panels/menu/state.ts'
 import type { AccountShown } from '../panels/settings/accounts.ts'
 import { notify, type Wiring } from './context.ts'
+import { queuedRev } from './web-plain-work.ts'
 
 // The window's own doors for the rest of an agent's menu, for a request from
 // away: the same calls a press on the window's row makes (`Agents.fromTaskMenu`,
@@ -145,7 +146,14 @@ async function menuFor(wire: Wiring, task: string): Promise<AgentMenuIn | null> 
   const offers = known ? agentOffers(known.harness, known.capabilities) : null
   if (pane?.queued) {
     const items = queueMenuItems(pane.queued)
-    return { items: awayMenuOf(items, extrasOf(pane ? shownName(pane) : task, offers, running)) }
+    // What its Wait on… and Retell… start from, and the revision the `retell`
+    // verb compares, out of the same list the Queued page draws from.
+    const start = wire.live?.queued.find((one) => one.task === task)?.start
+    const queued =
+      start === undefined
+        ? null
+        : { was: queuedRev(start), prompt: start.prompt, waits: start.after.map((one) => one.task) }
+    return { items: awayMenuOf(items, { ...extrasOf(shownName(pane), offers, running), queued }) }
   }
   const finished = wire.live?.queueFacts().finished.get(task) ?? null
   const items = menuItems(

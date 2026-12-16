@@ -1,7 +1,9 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { request } from 'node:http'
+import { join } from 'node:path'
 import { taskDir } from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
 import { act, COOKIE, closeAll, type Machine, machine, paired, revOf } from './away-harness.ts'
 
 // Queued work's menu from away — what the side's ⋯ and a long-press on a piece
@@ -20,7 +22,14 @@ interface Item {
   id: string
   label: string
   off: string | null
-  act: { kind: string; verb?: string; with?: Record<string, string> }
+  act: {
+    kind: string
+    verb?: string
+    with?: Record<string, string>
+    value?: string
+    lines?: boolean
+    empty?: boolean
+  }
 }
 
 /** A machine with one piece of queued work, ready to start, and a device paired. */
@@ -121,13 +130,19 @@ describe('queued work’s menu, from away', () => {
       })
     }
     expect(itemOf(menu.items, 'queue-remove').act).toEqual({ kind: 'verb', verb: 'remove' })
-    // Off where the window has it off, with the window's word; the machine's
-    // own two said as the machine's, never sent.
+    // Off where the window has it off, with the window's word.
     expect(itemOf(menu.items, 'queue-wait').off).toBe('not held')
+    // Wait on… and Retell… are the `retell` verb, starting from what it says now.
     expect(itemOf(menu.items, 'queue-after')).toMatchObject({
-      off: 'what it waits on is changed at the machine',
-      act: { kind: 'here', asks: true },
+      off: null,
+      act: { kind: 'type', verb: 'retell', value: '', lines: true, empty: true },
     })
+    expect(itemOf(menu.items, 'queue-after').act.with?.change).toBe('waits')
+    expect(itemOf(menu.items, 'queue-retell')).toMatchObject({
+      off: null,
+      act: { kind: 'type', verb: 'retell', value: 'do the thing', lines: true },
+    })
+    expect(itemOf(menu.items, 'queue-retell').act.with?.change).toBe('told')
   })
 
   it('reaches the queue’s own door with each press, written as the device', async () => {
@@ -165,6 +180,67 @@ describe('queued work’s menu, from away', () => {
     ])
     // A choice written down, and no agent: what starts is the window's next pass.
     expect(await one.client.events({ types: ['run_started'] })).toEqual([])
+  })
+
+  it('retells queued work and changes what it waits on through its Retell… and Wait on…', async () => {
+    const one = await queuedOn()
+    for (const slug of ['later', 'second']) {
+      await one.client.createTask({
+        project: 'app',
+        slug,
+        intent: slug,
+        start: { after: [], prompt: 'do the thing', touches: [] },
+      })
+    }
+    one.watch('app/later')
+    one.queued('app/later')
+    one.queuedPane('app/later', { kind: 'ready' })
+    await one.refresh()
+    const start = () =>
+      parse(readFileSync(join(taskDir(one.home, 'app/later'), 'task.yaml'), 'utf8')).start
+    // As `agent-menu.js` and `bodyFor` send a typed item: its `with`, and what was typed.
+    const typed = (item: Item, words: string) =>
+      act(one.port, 'retell', {
+        project: 'app',
+        task: 'app/later',
+        was: item.act.with?.was ?? '',
+        change: item.act.with?.change,
+        words,
+        key: keyOf(),
+        rev: 0,
+      })
+
+    const items = (await menuOf(one, 'app/later')).items
+    const told = await typed(itemOf(items, 'queue-retell'), 'Do it in two steps.')
+    expect(told.status).toBe(200)
+    expect(told.body).toMatchObject({ did: true })
+    expect(start().prompt).toBe('Do it in two steps.')
+
+    const waits = await typed(itemOf(items, 'queue-after'), 'second')
+    expect(waits.status).toBe(200)
+    expect(start().after).toMatchObject([{ task: 'app/second' }])
+
+    const lines = await one.client.events({ types: ['queue_changed'] })
+    expect(lines.map((line) => [line.detail.change, line.detail.by])).toEqual([
+      ['retell', 'device 00112233445566aa'],
+      ['after', 'device 00112233445566aa'],
+    ])
+  })
+
+  it('refuses a retelling from a menu drawn before the queued work changed', async () => {
+    const one = await queuedOn()
+    const item = itemOf((await menuOf(one)).items, 'queue-retell')
+    const got = await act(one.port, 'retell', {
+      project: 'app',
+      task: one.task,
+      was: 'w-older',
+      change: 'told',
+      words: 'something else',
+      key: keyOf(),
+      rev: 0,
+    })
+    expect(item.act.with?.was).not.toBe('w-older')
+    expect(got.status).toBe(409)
   })
 
   it('removes queued work from the person’s own device through its Remove', async () => {
