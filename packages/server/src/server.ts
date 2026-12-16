@@ -100,6 +100,18 @@ export const LINK_PORT = 7480
 /** How long a secret a source delivered is shown on the Setup page: Notion's Resend gives another. */
 export const OFFERED_FOR_MS = 60 * 60_000
 
+/**
+ * What the Tade that holds intake does about one request when the person at
+ * this machine asks (`holdIntake`): the three acts `whyNotAct` rules on, each
+ * answering with Tade's own sentence (`said`) and the tasks it changed.
+ */
+export interface HeldIntake {
+  approve(ask: { item: string; start: boolean }): Promise<Record<string, unknown>>
+  /** `why` is the person's own reason, for the journal; never said back to the source. */
+  refuse(ask: { item: string; why: string | null }): Promise<Record<string, unknown>>
+  retry(ask: { item: string }): Promise<Record<string, unknown>>
+}
+
 export interface LinkOptions {
   /** 7480 unless said; nought for any free port, which a test asks for. */
   port?: number
@@ -318,9 +330,7 @@ export class Server {
    * (`holdReviews`); none held is none found, and nothing is linked.
    */
   private reviews: ((task: string) => Promise<Review | null>) | null = null
-  private intake:
-    | ((ask: { item: string; start: boolean }) => Promise<Record<string, unknown>>)
-    | null = null
+  private intake: HeldIntake | null = null
   /**
    * How each user's own Tade answers for its tasks and projects (`holdTasks`),
    * for the API and for the platform's command (`/tade-next projects`) alike.
@@ -847,7 +857,9 @@ export class Server {
             await server.nodes.drain(node, draining)
             return { node, draining }
           },
-          intakeApprove: async (ask) => server.approveIntake(ask),
+          intakeApprove: async (ask) => server.actOnIntake('approve', ask),
+          intakeRefuse: async (ask) => server.actOnIntake('refuse', ask),
+          intakeRetry: async (ask) => server.actOnIntake('retry', ask),
           ownerLink: async () => {
             if (server.desk === null)
               throw new Error(
@@ -1197,26 +1209,29 @@ export class Server {
   }
 
   /**
-   * A user's own Tade approves a request from outside, asked over the local
-   * socket (`tade server intake approve`): only the server's own Unix user
-   * reaches it, and no device does (`LOCAL_ONLY_ACTS`). Returns the way to let go.
+   * A user's own Tade approves, refuses or retries a request from outside,
+   * asked over the local socket (`tade server intake approve|refuse|retry`):
+   * only the server's own Unix user reaches it, and no device does
+   * (`LOCAL_ONLY_ACTS`). Returns the way to let go.
    */
-  holdIntake(
-    approve: (ask: { item: string; start: boolean }) => Promise<Record<string, unknown>>,
-  ): () => void {
-    this.intake = approve
+  holdIntake(acts: HeldIntake): () => void {
+    this.intake = acts
     return () => {
-      if (this.intake === approve) this.intake = null
+      if (this.intake === acts) this.intake = null
     }
   }
 
-  /** Approve one request from outside through the Tade that holds intake; a server with none says so. */
-  approveIntake(ask: { item: string; start: boolean }): Promise<Record<string, unknown>> {
-    if (this.intake === null)
+  /** One person's act on a request from outside, through the Tade that holds intake; a server with none says so. */
+  actOnIntake<Act extends keyof HeldIntake>(
+    act: Act,
+    ask: Parameters<HeldIntake[Act]>[0],
+  ): Promise<Record<string, unknown>> {
+    const held = this.intake
+    if (held === null)
       return Promise.reject(
         new Error('no Tade is holding this server’s intake yet: try again in a moment'),
       )
-    return this.intake(ask)
+    return (held[act] as (one: typeof ask) => Promise<Record<string, unknown>>)(ask)
   }
 
   /**

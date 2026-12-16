@@ -175,6 +175,19 @@ const IntakeApprove = z.strictObject({
   start: z.boolean().optional(),
 })
 
+/**
+ * A request from outside refused by the person at this machine (`tade server
+ * intake refuse`): written down, nothing posted, and — where the grant lets it
+ * reply — its source told `declined`. `why` is the person's own, for the journal.
+ */
+const IntakeRefuse = z.strictObject({
+  item: z.string().min(1).max(400),
+  why: z.string().max(2_000).optional(),
+})
+
+/** A request whose delivery failed, tried again because the person at this machine asked (`tade server intake retry`). */
+const IntakeRetry = z.strictObject({ item: z.string().min(1).max(400) })
+
 export const SocketRequest = z.discriminatedUnion('op', [
   z.strictObject({ id: z.int(), op: z.literal('hello') }),
   z.strictObject({ id: z.int(), op: z.literal('enrol'), ask: Enrol }),
@@ -200,6 +213,8 @@ export const SocketRequest = z.discriminatedUnion('op', [
     draining: z.boolean(),
   }),
   z.strictObject({ id: z.int(), op: z.literal('intake-approve'), ask: IntakeApprove }),
+  z.strictObject({ id: z.int(), op: z.literal('intake-refuse'), ask: IntakeRefuse }),
+  z.strictObject({ id: z.int(), op: z.literal('intake-retry'), ask: IntakeRetry }),
 ])
 export type SocketRequest = z.infer<typeof SocketRequest>
 
@@ -237,6 +252,10 @@ export interface SocketAnswers {
   drain?(node: string, draining: boolean): Promise<Record<string, unknown>>
   /** A request from outside approved, as a person at this machine would. None where nothing holds intake. */
   intakeApprove?(ask: { item: string; start: boolean }): Promise<Record<string, unknown>>
+  /** A request from outside refused, as a person at this machine would. None where nothing holds intake. */
+  intakeRefuse?(ask: { item: string; why: string | null }): Promise<Record<string, unknown>>
+  /** A failed request tried again, as a person at this machine would. None where nothing holds intake. */
+  intakeRetry?(ask: { item: string }): Promise<Record<string, unknown>>
 }
 
 /** What the socket answers about nodes, or a refusal in words where nothing here holds them. */
@@ -343,8 +362,10 @@ async function answer(line: string, answers: SocketAnswers): Promise<Record<stri
                       ? await queueOf(answers, request.ask)
                       : request.op === 'park'
                         ? await parkOf(answers, request.ask)
-                        : request.op === 'intake-approve'
-                          ? await intakeApproveOf(answers, request.ask)
+                        : request.op === 'intake-approve' ||
+                            request.op === 'intake-refuse' ||
+                            request.op === 'intake-retry'
+                          ? await intakeOf(answers, request)
                           : request.op === 'join-token' ||
                               request.op === 'nodes' ||
                               request.op === 'drain'
@@ -375,9 +396,25 @@ function governOf(answers: SocketAnswers, ask: GovernAsk) {
   return answers.govern(ask)
 }
 
-function intakeApproveOf(answers: SocketAnswers, ask: z.infer<typeof IntakeApprove>) {
-  if (!answers.intakeApprove) throw new Error('this socket approves no requests')
-  return answers.intakeApprove({ item: ask.item, start: ask.start === true })
+/** A person's act on a request from outside, or a refusal in words where nothing here holds intake. */
+function intakeOf(
+  answers: SocketAnswers,
+  request:
+    | { op: 'intake-approve'; ask: z.infer<typeof IntakeApprove> }
+    | { op: 'intake-refuse'; ask: z.infer<typeof IntakeRefuse> }
+    | { op: 'intake-retry'; ask: z.infer<typeof IntakeRetry> },
+): Promise<Record<string, unknown>> {
+  if (request.op === 'intake-approve') {
+    if (!answers.intakeApprove) throw new Error('this socket approves no requests')
+    return answers.intakeApprove({ item: request.ask.item, start: request.ask.start === true })
+  }
+  if (request.op === 'intake-refuse') {
+    if (!answers.intakeRefuse) throw new Error('this socket refuses no requests')
+    const why = request.ask.why?.trim()
+    return answers.intakeRefuse({ item: request.ask.item, why: why ? why : null })
+  }
+  if (!answers.intakeRetry) throw new Error('this socket tries no requests again')
+  return answers.intakeRetry({ item: request.ask.item })
 }
 
 function ownerLinkOf(answers: SocketAnswers) {

@@ -315,9 +315,10 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
       )
     })
 
-  server
+  const intake = server
     .command('intake')
     .description('Requests that came from outside — a GitHub issue, a Linear one')
+  intake
     .command('approve <item>')
     .description(
       'Approve a request from outside, as the window’s Approve did: the park comes off, the grant is read again now, and the queue asks its source again as it starts. <item> is the id the desk shows (`github:acme/app#12`). Asked of the running server over its socket, so only its own Unix user can — no paired device does',
@@ -333,6 +334,53 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
           socketPath(opts.home ?? serverHome()),
           { op: 'intake-approve', ask: { item, ...(opts.start ? { start: true } : {}) } },
           30_000,
+        )
+        io.out(String(answered.said))
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+      }
+    })
+
+  intake
+    .command('refuse <item>')
+    .description(
+      'Refuse a request from outside: written down with your reason, what has not started is parked and held, and an agent already working is left alone and said so. Nothing is posted from here; where the grant lets its source be answered, it is told the request was declined — never your reason. Asked of the running server over its socket, so only its own Unix user can',
+    )
+    .option(...homeOption)
+    .option('--why <reason>', 'why, for the journal and the inbox: never said back to the source')
+    .action(async (item: string, opts: { home?: string; why?: string }) => {
+      const { serverHome } = await import('@tade/server')
+      const { ask } = await import('@tade/server/socket')
+      const { socketPath } = await import('@tade/server/home')
+      try {
+        const answered = await ask(
+          socketPath(opts.home ?? serverHome()),
+          { op: 'intake-refuse', ask: { item, ...(opts.why ? { why: opts.why } : {}) } },
+          30_000,
+        )
+        io.out(String(answered.said))
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+      }
+    })
+
+  intake
+    .command('retry <item>')
+    .description(
+      'Try a request whose delivery failed again, now: its source is asked for it once more and it goes through the same door the watch uses, past the three tries Tade makes on its own, and the work a failed try made is recognised rather than made twice. Asked of the running server over its socket, so only its own Unix user can',
+    )
+    .option(...homeOption)
+    .action(async (item: string, opts: { home?: string }) => {
+      const { serverHome } = await import('@tade/server')
+      const { ask } = await import('@tade/server/socket')
+      const { socketPath } = await import('@tade/server/home')
+      try {
+        const answered = await ask(
+          socketPath(opts.home ?? serverHome()),
+          { op: 'intake-retry', ask: { item } },
+          60_000,
         )
         io.out(String(answered.said))
       } catch (err) {
