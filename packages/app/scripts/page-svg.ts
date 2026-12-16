@@ -1,6 +1,6 @@
 import type { Still } from '../../web/scripts/still.ts'
 import { type Size, sheetFor, spriteOf } from '../../web/scripts/still-css.ts'
-import { cuts, FONT_STACK, framed } from './ansi-svg.ts'
+import { cuts, escapeAttribute, FONT_STACK, framed } from './ansi-svg.ts'
 import { THEME } from './terminal.ts'
 
 // The away view's page, as a picture: what the page built (`still.ts`), with
@@ -66,9 +66,9 @@ function namesIn(still: Still): string[] {
 function page(still: Still): string {
   const size = sizeOf(still)
   return (
-    `<div xmlns="${XHTML}" class="still-html ${size.scope}${still.rootClass === '' ? '' : ` ${escaped(still.rootClass)}`}"` +
-    ` data-theme="${escaped(still.theme)}" style="width:${still.width}px;height:${still.height}px">` +
-    `<div class="still-body${still.bodyClass === '' ? '' : ` ${escaped(still.bodyClass)}`}">${still.body}</div></div>`
+    `<div xmlns="${XHTML}" class="still-html ${size.scope}${still.rootClass === '' ? '' : ` ${escapeAttribute(still.rootClass)}`}"` +
+    ` data-theme="${escapeAttribute(still.theme)}" style="width:${still.width}px;height:${still.height}px">` +
+    `<div class="still-body${still.bodyClass === '' ? '' : ` ${escapeAttribute(still.bodyClass)}`}">${still.body}</div></div>`
   )
 }
 
@@ -135,7 +135,7 @@ export function pageReel(frames: readonly PageFrame[], opts: PageReelOptions): s
     .map((fill, i) => `<circle cx="${18 + i * 16}" cy="${BAR / 2}" r="4.5" fill="${fill}"/>`)
     .join('')
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escaped(opts.label)}">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeAttribute(opts.label)}">` +
     `<style><![CDATA[${style}]]></style>` +
     `<defs>${spriteOf()}</defs>` +
     `<rect width="${width}" height="${height}" rx="8" fill="${THEME.frame}"/>` +
