@@ -33,7 +33,7 @@
         },
         "harness": {
           "type": "string",
-          "description": "the harness id: pi or claude-code"
+          "description": "the harness id: pi, claude-code, codex, acp, grok, opencode or durable (Pi Durable, on trial)"
         }
       },
       "required": [
@@ -164,7 +164,7 @@
       "properties": {
         "harness": {
           "type": "string",
-          "description": "which agent to talk to: pi, claude-code or codex. The default unless said"
+          "description": "which agent to talk to: pi, claude-code, codex, acp, grok, opencode or durable (Pi Durable, on trial). The default unless said"
         },
         "prompt": {
           "type": "string",
