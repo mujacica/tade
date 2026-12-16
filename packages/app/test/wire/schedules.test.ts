@@ -314,7 +314,8 @@ describe('the window, and what it watches', () => {
     found.length = 0
     quiet = 'nothing pushed yet'
     const quietly = () =>
-      screenOf(terminal.written).filter((row) => row.includes('Rain: nothing pushed yet')).length
+      screenOf(terminal.written).filter((row) => row.includes('Rain in app: nothing pushed yet'))
+        .length
     clock += 3_600_000
     await until('said once', () => quietly() === 1)
     clock += 3_600_000
