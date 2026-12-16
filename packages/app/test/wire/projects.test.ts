@@ -219,6 +219,37 @@ describe('the window, closing a project', () => {
     expect(client.config.projects.app).toBeDefined()
   })
 
+  it('keeps a tab’s menu open when the right button that opened it comes up', async () => {
+    // The menu opens on the press. A hand that holds the button lets a frame
+    // draw the menu before the release — and pi-tui makes a click out of a
+    // press and a release in one cell, which landed on the menu's backdrop
+    // and closed it: open while the button was down, gone the moment it came
+    // up, and only when the press was held long enough for that frame.
+    await over(['app', 'other'])
+    const bar = tabs()
+    const at = bar.text.indexOf('other')
+    terminal.press(`\x1b[<2;${at + 1};${bar.row + 1}M`)
+    await until('the menu, the button still down', () =>
+      screenOf(terminal.written).some((line) => line.includes('Close')),
+    )
+    terminal.press(`\x1b[<2;${at + 1};${bar.row + 1}m`)
+    // A whole frame after the release (its synchronized output closed — the
+    // pointer's shape is written straight away and is no frame): the pointer
+    // moved onto the menu's item, which lights it, so whatever the release
+    // did is on screen by then.
+    const item = screenOf(terminal.written).findIndex((line) => line.includes('Close'))
+    const col = screenOf(terminal.written)[item]?.indexOf('Close') ?? 0
+    const before = terminal.written.length
+    terminal.press(`\x1b[<35;${col + 1};${item + 1}M`)
+    await until('a frame after the release', () =>
+      terminal.written.slice(before).includes('\x1b[?2026l'),
+    )
+    expect(screenOf(terminal.written).some((line) => line.includes('Close'))).toBe(true)
+    // And it is still the menu it was: picking from it does what it says.
+    click(col, item)
+    await until('the project closed', () => client.config.projects.other === undefined)
+  })
+
   it('tells whoever asked for it which agents it left working', async () => {
     const app = await over(['app', 'other'])
     await agentIn(app, 'app', 'charge-once')

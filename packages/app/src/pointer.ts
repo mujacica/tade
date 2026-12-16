@@ -566,8 +566,9 @@ export class Painted implements Component {
             }),
           }
         }
-        // A right-click is a click the moment it is pressed: the terminal
-        // reports no click for it, and a menu should not wait for a release.
+        // A right-click is a click the moment it is pressed: a menu should not
+        // wait for a release. The click pi-tui makes out of this press and its
+        // release is dropped below, as the same right-click said twice.
         if (event.button === 'right' && target && target.kind !== 'screen') {
           this.onPointer({
             kind: 'click',
@@ -718,6 +719,12 @@ export class Painted implements Component {
         // reported, and both of those have gone to the lane: passed on here
         // as well it would be the same click twice.
         if (target?.kind === 'screen') return { handled: true, render: false }
+        // A right-click was answered when it was pressed. Read again on the
+        // release it lands on whatever the menu it opened drew under the
+        // pointer — the backdrop, which closes it — once a frame has gone out
+        // between the two: a menu gone the moment the button came up, and only
+        // when the button was held long enough for that frame.
+        if (event.button === 'right') return { handled: true, render: false }
         // A second press on words takes the word and a third the line, as a
         // terminal does, and lights it without copying it: only a drag, or
         // Cmd+C on what is lit, puts anything on the clipboard. Not on a
@@ -731,7 +738,7 @@ export class Painted implements Component {
           words(target) &&
           this.takeWords(event.x, event.y, event.clickCount ?? 2)
         const shown = took ? { handled: true, render: true } : { handled: true }
-        if (!target || (event.button !== 'left' && event.button !== 'right')) {
+        if (!target || event.button !== 'left') {
           return took ? shown : undefined
         }
         this.onPointer({
