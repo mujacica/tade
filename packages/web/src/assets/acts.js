@@ -74,6 +74,7 @@ export const NEEDS = {
   enable: 'projects',
   publish: 'projects',
   agent: 'agents',
+  pick: 'agents',
   timer: 'agents',
   retell: 'agents',
   branch: 'agents',
