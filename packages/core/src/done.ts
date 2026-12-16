@@ -44,6 +44,8 @@ export interface RuleFacts {
   worked: boolean
   /** An agent of its is in the middle of a turn now. */
   turning: boolean
+  /** An agent of its is alive and between turns: it ended one, and nobody stopped it. */
+  idle: boolean
   /** Its forge said the review it opened was merged or closed, since its agent last started (`settledFrom`). */
   settled?: boolean
 }
@@ -57,9 +59,13 @@ export function ruleMet(rule: DoneRule, facts: RuleFacts): boolean {
   switch (rule) {
     case 'idle':
       // A turn that ended waiting on a person's approval is not a job done.
+      // Nor is an agent somebody stopped: `review` is also what a stopped
+      // agent derives (its work in a shared checkout, or commits on its
+      // branch), so it counts only while an agent is there between turns.
       return (
         facts.worked &&
-        ((facts.state === 'blocked' && facts.reason === IDLE_REASON) || facts.state === 'review')
+        ((facts.state === 'blocked' && facts.reason === IDLE_REASON) ||
+          (facts.state === 'review' && facts.idle))
       )
     case 'committed':
       return facts.worked && facts.workspace === 'worktree' && facts.state === 'review'

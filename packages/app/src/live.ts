@@ -1192,6 +1192,7 @@ export class Live {
             worked: this.worked.has(task.id),
             settled: this.settled.has(task.id),
             turning: task.agents.some((a) => a.turn === 'running' && a.alive !== false),
+            idle: task.agents.some((a) => a.turn === 'idle' && a.alive !== false),
           }
           if (ruleMet(rule, facts)) this.met.push({ task: task.id, rule })
         }

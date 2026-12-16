@@ -70,12 +70,23 @@ describe('when a task is finished', () => {
       workspace: 'checkout' as const,
       worked: true,
       turning: false,
+      idle: true,
     }
     expect(ruleMet('idle', idle)).toBe(true)
     // Opened and waiting, having done nothing: not a job finished.
     expect(ruleMet('idle', { ...idle, worked: false })).toBe(false)
     // Stopped for an approval is a question, not a turn that ended.
     expect(ruleMet('idle', { ...idle, reason: 'wants approval: bash' })).toBe(false)
+    // A turn that ended with its work committed, the agent still there: done.
+    expect(ruleMet('idle', { ...idle, state: 'review', reason: '1 commit ahead' })).toBe(true)
+    // Stopped by a person mid-work also reads `review`: no turn ended, so not done.
+    const stopped = { ...idle, state: 'review' as const, idle: false }
+    expect(
+      ruleMet('idle', { ...stopped, reason: 'agent stopped: its work is in the checkout' }),
+    ).toBe(false)
+    expect(ruleMet('idle', { ...stopped, workspace: 'worktree', reason: '1 commit ahead' })).toBe(
+      false,
+    )
 
     const review = { ...idle, state: 'review' as const, workspace: 'worktree' as const }
     expect(ruleMet('committed', review)).toBe(true)
@@ -96,6 +107,7 @@ describe('when a task is finished', () => {
       workspace: 'checkout' as const,
       worked: true,
       turning: false,
+      idle: true,
     }
     // Its branch merged under it is not what this rule asks: the forge is.
     expect(ruleMet('settled', { ...open, state: 'merged' })).toBe(false)
