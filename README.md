@@ -243,7 +243,7 @@ A machine of yours — 4 GB of memory, Ubuntu 24.04 — becomes a Tade Server wi
 root; it prints every command before it runs it, and opens no port:
 
 ```sh
-curl -fsSL https://tade.sh/server | sh -s -- --mode personal --quick-tunnel
+curl -fsSL https://tade.sh/server | sudo sh -s -- --mode personal --quick-tunnel
 ```
 
 On a cloud, paste [`examples/cloud/cloud-init.yaml`](examples/cloud/cloud-init.yaml) as the
