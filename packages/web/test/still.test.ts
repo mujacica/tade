@@ -193,6 +193,22 @@ describe('a visit', () => {
     expect(two?.body).toBe(one?.body)
   })
 
+  it('is drawn in the theme it asks for, and dark where it asks for none', async () => {
+    const [unsaid, dark, light] = await stillsOf(at, [
+      visit,
+      { ...visit, theme: 'dark' },
+      { ...visit, theme: 'light' },
+    ])
+    expect(unsaid?.theme).toBe('dark')
+    expect(dark?.theme).toBe('dark')
+    expect(light?.theme).toBe('light')
+    // A theme said is the device's kept choice, which its press names; unsaid is the system's.
+    expect(unsaid?.body).toContain('Colours: as the system')
+    expect(dark?.body).toContain('Colours: dark')
+    // Otherwise it is the same work drawn: the colours are the stylesheet's, off `<html>`.
+    expect(light?.body).toBe(dark?.body.replace('Colours: dark', 'Colours: light'))
+  })
+
   it('refuses a screen the page could not draw, rather than taking a picture of it', async () => {
     await expect(stillsOf(at, [{ ...visit, device: 'nobody' }])).rejects.toThrow(/no device/)
   })

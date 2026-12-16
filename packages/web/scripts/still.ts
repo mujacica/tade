@@ -44,6 +44,12 @@ export interface Visit {
    * page that ask how much room they have (`StillDocument.measured`).
    */
   measured?: Readonly<Record<string, number>>
+  /**
+   * The colours the page is drawn in: chosen on the device, as a person's press
+   * keeps it, and the system's too, so either way the page reads it the same.
+   * Dark where it is not said.
+   */
+  theme?: 'dark' | 'light'
   paths: readonly string[]
 }
 

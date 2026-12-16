@@ -93,7 +93,12 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
   const win = new Listening()
   const streams: (Listening & { readyState: number; close: () => void })[] = []
   const at = { pathname: '/', hash: '', search: '' }
-  const store = new Map<string, string>()
+  // The theme a visit asks for is the one kept on this device (`theme.js`'s key),
+  // and the system's, so neither the kept choice nor `system` draws the other.
+  const theme = visit.theme ?? 'dark'
+  const store = new Map<string, string>(
+    visit.theme === undefined ? [] : [['tade.next.theme', visit.theme]],
+  )
 
   /** What the server answers each `GET` the page makes, out of the same functions. */
   const fetched = (path: string, init: { method?: string } = {}) => {
@@ -153,11 +158,13 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
     const tall = /\(min-height:\s*(\d+)px\)/.exec(query)
     const low = /\(max-height:\s*(\d+)px\)/.exec(query)
     const pointer = /\(pointer:\s*(\w+)\)/.exec(query)
+    const scheme = /\(prefers-color-scheme:\s*(\w+)\)/.exec(query)
     if (wide !== null && visit.width < Number(wide[1])) return false
     if (narrow !== null && visit.width > Number(narrow[1])) return false
     if (tall !== null && visit.height < Number(tall[1])) return false
     if (low !== null && visit.height > Number(low[1])) return false
     if (pointer !== null && pointer[1] !== visit.pointer) return false
+    if (scheme !== null && scheme[1] !== theme) return false
     return true
   }
 
