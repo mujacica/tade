@@ -515,8 +515,12 @@ const UNREAD_WIDTH = 1 + 'Allow once'.length + 4 + 1 + 'Deny'.length + 4 + 1
 
 function describeState(pane: AgentPane): string {
   switch (pane.state) {
+    // Its turn is over: finished only where the journal says so (`task_done`),
+    // and otherwise stopped before it was, as its row in the list says.
     case 'review':
-      return 'Ready for review, and no agent is running'
+      return pane.finished
+        ? 'Finished, and no agent is running'
+        : 'Stopped before it finished, and no agent is running'
     case 'parked':
       return 'Parked'
     case 'failed':
