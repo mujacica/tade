@@ -42,7 +42,10 @@ import {
   type Plan,
   type PlanBusy,
   type PlanChoice,
+  type PlanSaid,
   type PlanSource,
+  planKey,
+  plansSaidFrom,
   producesPath,
   producesProblem,
   providerInDoubt,
@@ -422,6 +425,14 @@ export class Workbench {
   private readonly kept: Schedules
   /** Whose subscription each sign-in said it is when last asked (`accounts`), by harness and name. */
   private readonly identities = new Map<string, string>()
+  /**
+   * The last reading of each sign-in's plan the journal held when this opened
+   * (`plansSaidFrom`, by `planKey`): what a harness that hears its plan only
+   * while working says after a restart, until one of its agents says more.
+   * Read once — every newer reading is held by the very adapter that heard it,
+   * which lives as long as this does.
+   */
+  private readonly plansSaid = new Map<string, PlanSaid>()
   private readonly lock: HomeLock
   /**
    * Whose this Tade is, on a server with users (`held.user`): the tasks it
@@ -738,6 +749,14 @@ export class Workbench {
       await workbench.reconcileSpend().catch(() => {})
       await workbench.lookAtCommits().catch(() => {})
       await workbench.lookAtChecks().catch(() => {})
+      await workbench.rememberPlans().catch((err: unknown) =>
+        log.append({
+          type: 'warning',
+          detail: {
+            message: `no plan reading was read back, so plans read as nothing said until an agent says: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        }),
+      )
       await workbench.lookAtSetups().catch((err: unknown) =>
         log.append({
           type: 'warning',
@@ -1180,11 +1199,32 @@ export class Workbench {
     return planSources(this.config, {
       adapterFor: this.adapterFor.bind(this),
       identity: (harness, name) => this.identities.get(`${harness}\u0000${name ?? ''}`) ?? null,
+      remembered: (harness, name) => this.plansSaid.get(planKey(harness, name)) ?? null,
     })
   }
 
   askPlans(timeoutMs: number, only?: PlanChoice): Promise<PlanSource[]> {
-    return askPlans(this.config, { adapterFor: this.adapterFor.bind(this) }, timeoutMs, only)
+    return askPlans(
+      this.config,
+      {
+        adapterFor: this.adapterFor.bind(this),
+        remembered: (harness, name) => this.plansSaid.get(planKey(harness, name)) ?? null,
+      },
+      timeoutMs,
+      only,
+    )
+  }
+
+  /**
+   * Read back the last reading of every sign-in's plan (`plan_said`), so a
+   * plan the journal heard about is still drawn — marked remembered, as of
+   * when it was said — after the conversation that heard it, and after a
+   * restart. Best effort: a journal that would not answer leaves the plans
+   * as their harnesses hold them, which is what they were before.
+   */
+  async rememberPlans(): Promise<void> {
+    const said = await this.log.read({ types: ['plan_said'] })
+    for (const [key, reading] of plansSaidFrom(said)) this.plansSaid.set(key, reading)
   }
 
   info(): WorkbenchInfo {

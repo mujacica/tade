@@ -135,6 +135,37 @@ describe('what a subscription has left, in the strip', () => {
     expect(text).toContain('7d █░░░░░ 21%')
   })
 
+  it('says a window that started over since the reading as reset, and never its old share', () => {
+    // The shape `planStandings` hands it for a reading whose session has gone by.
+    const text = plain(
+      foot(
+        strip({
+          width: 180,
+          plan: [
+            standing({
+              windows: [{ label: '7d', used: 21, resetsAt: NOW + 40 * HOUR }],
+              reset: [{ label: '5h', resetAt: NOW - HOUR }],
+            }),
+          ],
+        }),
+      ),
+    )
+    expect(text).toContain('7d █░░░░░ 21% ↻ 1d 16h · 5h reset')
+    expect(text).not.toContain('78%')
+  })
+
+  it('marks a remembered reading as at least what it said, and says how long ago', () => {
+    const text = plain(
+      foot(strip({ width: 180, plan: [standing({ remembered: true, at: NOW - 3 * HOUR })] })),
+    )
+    expect(text).toContain('5h █████░ ≥78% ↻ 2h 0m · 7d █░░░░░ ≥21% ↻ 1d 16h · 3h 0m ago')
+    // A reading a harness holds now is drawn as it always was: no mark, no age.
+    const held = plain(foot(strip({ width: 180 })))
+    expect(held).toContain('78% ↻ 2h 0m · 7d')
+    expect(held).not.toContain('≥')
+    expect(held).not.toContain(' ago')
+  })
+
   it('opens the same overview as the money beside it, and lights with it', () => {
     const pointed = strip({}, { hover: { kind: 'action', name: 'spend' } })
     const row = foot(pointed)

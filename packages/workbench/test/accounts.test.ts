@@ -531,6 +531,83 @@ describe('whose subscription a plan is, as the workbench keeps it', () => {
   })
 })
 
+describe('a plan nothing is talking to, as the workbench remembers it', () => {
+  it('reads the last reading back after a restart, marked remembered, until a harness says more', async () => {
+    const repo = mkrepo()
+    const home = tmp('tade-accounts-remembered-')
+    writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
+    const make = HARNESS_ADAPTERS['claude-code']
+    if (!make) throw new Error('no claude-code in the registry')
+    // What the own sign-in's adapter holds: nothing, until a test says it heard.
+    let heard: {
+      at: number
+      windows: { minutes: number; used: number; resetsAt: number }[]
+    } | null = null
+    const open = () =>
+      Workbench.open({
+        home,
+        harnessHome: tmp('tade-own-home-'),
+        harnesses: {
+          'claude-code': (opts) => {
+            const adapter = make(opts)
+            if (!opts.account) adapter.limits = () => heard
+            return adapter
+          },
+        },
+      })
+    const now = Date.now()
+    const first = await open()
+    try {
+      // Nothing said yet: nothing remembered, and nothing made up.
+      expect(first.planUsage().find((one) => one.harness === 'claude-code')?.said).toBeNull()
+      // A turn's end, as `notePlan` writes it.
+      await first.log.append({
+        type: 'plan_said',
+        task: 'app/a',
+        run: 'app/a/agent',
+        detail: {
+          at: now - 60_000,
+          windows: [
+            { minutes: 300, used: 0, resetsAt: now - 1_000 },
+            { minutes: 10_080, used: 42, resetsAt: now + 86_400_000 },
+          ],
+          harness: 'claude-code',
+          provider: 'anthropic',
+        },
+      })
+    } finally {
+      await first.close()
+    }
+    const again = await open()
+    try {
+      const own = () =>
+        again.planUsage().find((one) => one.harness === 'claude-code' && !one.account)
+      expect(own()?.said).toEqual({
+        at: now - 60_000,
+        remembered: true,
+        windows: [
+          { label: '5h', used: 0, resetsAt: now - 1_000 },
+          { label: '7d', used: 42, resetsAt: now + 86_400_000 },
+        ],
+      })
+      // Only the sign-in it was said for.
+      expect(
+        again
+          .planUsage()
+          .filter((one) => one.said !== null && (one.account || one.harness !== 'claude-code')),
+      ).toEqual([])
+      // A harness that has heard something newer is the answer, and it is not remembered.
+      heard = { at: now, windows: [{ minutes: 10_080, used: 43, resetsAt: now + 86_400_000 }] }
+      expect(own()?.said).toEqual({
+        at: now,
+        windows: [{ label: '7d', used: 43, resetsAt: now + 86_400_000 }],
+      })
+    } finally {
+      await again.close()
+    }
+  })
+})
+
 describe('whose subscription a sign-in is', () => {
   const status = (who: string | null, signedIn = true, method: string | null = 'claude.ai') => ({
     signedIn,

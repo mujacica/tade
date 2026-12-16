@@ -631,11 +631,26 @@ export function renderFoot(
           pressure === 'tight' ? skin.bad : pressure === 'warm' ? skin.waiting : skin.done
         r.text(`${window.label} `, money, target)
         if (show.bars) r.meter(share(window), PLAN_CELLS, lit(target, tone), target).space()
-        r.text(`${used}%`, lit(target, tone), target)
+        // A remembered reading is what was used when it was said, and nothing
+        // has said anything since: at least that much, never a fresh figure.
+        r.text(`${plan.remembered ? '≥' : ''}${used}%`, lit(target, tone), target)
         // Without a clock there is no "in two hours" to say, only the share.
         const left = frame.now === undefined ? null : resetsIn(window, frame.now)
         if (left !== null && show.reset) r.text(` ↻ ${duration(left)}`, money, target)
       })
+      // A window that has started over since the reading is said as that, and
+      // never as the share it had: what is used of the new one nobody has said.
+      if (show.both) {
+        for (const reset of plan.reset ?? []) {
+          r.text(' · ', skin.chrome, target)
+          r.text(`${reset.label} reset`, money, target)
+        }
+      }
+      // When a remembered reading was said, beside the figures it is about: a
+      // trimming like when each window comes back, and said again on the page.
+      if (plan.remembered && show.reset && frame.now !== undefined) {
+        r.text(` · ${duration(Math.max(0, frame.now - plan.at))} ago`, money, target)
+      }
       owe(target)
     }
     // What those turns would have cost at the published rate, beside the plan

@@ -157,6 +157,13 @@ export interface PlanRow {
   windows: readonly { label: string; used: number; resetsIn: number | null }[]
   /** How long ago the harness said it. Null when nothing can be said. */
   saidAgo: number | null
+  /**
+   * Read back out of the journal rather than held by a harness now
+   * (`PlanStanding.remembered`): each share is at least what was used then.
+   */
+  remembered?: boolean
+  /** The windows that started over since the reading, and how long ago each did. */
+  reset?: readonly { label: string; ago: number }[]
   /** Why there is nothing to show, in the harness's words. Null when there is. */
   cannotTell: string | null
   /**
@@ -514,6 +521,15 @@ function planRows(sources: readonly PlanSource[], now: number, report: SpendRepo
         resetsIn: resetsIn(window, now),
       })),
       saidAgo: standing.at === null ? null : Math.max(0, now - standing.at),
+      ...(standing.remembered ? { remembered: true } : {}),
+      ...(standing.reset
+        ? {
+            reset: standing.reset.map((one) => ({
+              label: one.label,
+              ago: Math.max(0, now - one.resetAt),
+            })),
+          }
+        : {}),
       cannotTell: standing.cannotTell,
       usdOnPlan: spent.usdOnPlan,
       onPlan: onPlanOf(spent),

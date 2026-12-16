@@ -8,6 +8,7 @@ import {
   orchestratorAccount,
   ownSignInName,
   type PlanChoice,
+  type PlanSaid,
   type PlanSource,
   type PlanWindow,
   planStandings,
@@ -142,12 +143,19 @@ export function planSources(
     adapterFor: (harness: string, name: string | null) => WorkerAdapter
     /** Whose subscription each sign-in is, as it last said (`identityOf`), where it has been asked. */
     identity?: (harness: string, name: string | null) => string | null
+    /**
+     * The last reading of each sign-in's plan the journal holds
+     * (`plansSaidFrom`), for when its harness holds nothing as new: between
+     * conversations and after a restart, which is when a harness that hears
+     * its plan only while working (`while-working`) has nothing at all.
+     */
+    remembered?: (harness: string, name: string | null) => PlanSaid | null
   },
 ): PlanSource[] {
   return signIns(config).map(({ harness, name }) => {
     const adapter = opts.adapterFor(harness, name)
     const can = adapter.capabilities.spend.limits
-    const said = can === 'none' ? null : adapter.limits()
+    const said = can === 'none' ? null : newestSaid(adapter, opts.remembered?.(harness, name))
     const ownName = name === null ? ownSignInName(config, harness) : null
     const identity = opts.identity?.(harness, name) ?? null
     return {
@@ -158,15 +166,30 @@ export function planSources(
       can,
       pays: paysFor(config, name, adapter),
       why: adapter.capabilities.why.limits ?? null,
-      said: said ? { at: said.at, windows: planWindows(said) } : null,
+      said,
       uses: signInUse(config, harness, name),
     }
   })
 }
 
 /**
+ * What a sign-in last said about its plan: its harness's own reading, unless
+ * the journal remembers a newer one. A tie is the harness's — the same reading,
+ * and one it still holds is not one that had to be remembered.
+ */
+function newestSaid(
+  adapter: WorkerAdapter,
+  remembered: PlanSaid | null | undefined,
+): PlanSaid | null {
+  const held = adapter.limits()
+  if (remembered && (!held || remembered.at > held.at)) return remembered
+  return held ? { at: held.at, windows: planWindows(held) } : null
+}
+
+/**
  * Every sign-in's plan, after asking each one that can be asked without running
- * anything (`anytime`) and has nothing true to say yet — all at once, each
+ * anything (`anytime`) and has nothing true to say yet, or only what the journal
+ * remembers — all at once, each
  * within `timeoutMs` — or only `only`, where a start names the one it would
  * spend.
  *
@@ -179,7 +202,7 @@ export function planSources(
  */
 export async function askPlans(
   config: Config,
-  opts: { adapterFor: (harness: string, name: string | null) => WorkerAdapter },
+  opts: Parameters<typeof planSources>[1],
   timeoutMs: number,
   only?: PlanChoice,
 ): Promise<PlanSource[]> {
@@ -189,7 +212,9 @@ export async function askPlans(
     before.map(async (source, at) => {
       if (source.can !== 'anytime' || source.pays !== 'plan') return
       if (only && (source.harness !== only.harness || source.account !== only.account)) return
-      if (standings[at]?.cannotTell === null) return
+      // A remembered reading is worth asking past: this harness can say now.
+      const standing = standings[at]
+      if (standing?.cannotTell === null && !standing.remembered) return
       // Never throws, by the port's word; what it could not hear it has said.
       await opts.adapterFor(source.harness, source.account).askLimits(timeoutMs)
     }),

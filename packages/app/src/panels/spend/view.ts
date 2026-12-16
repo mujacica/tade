@@ -3,7 +3,7 @@ import type { OnPlan, Priced, Runtime } from '@tade/core'
 import { duration, MONEY_MARK, planPressure, workedOf } from '@tade/core/pure'
 import { type AgentPane, glyph, MARK_TONES, markOf } from '../../model.ts'
 import type { Skin } from '../../skin.ts'
-import { SPEND_BY, SPEND_WINDOWS, type SpendBy } from '../../spend.ts'
+import { type PlanRow, SPEND_BY, SPEND_WINDOWS, type SpendBy } from '../../spend.ts'
 import { blank, box, type Drawn, Row } from '../../ui.ts'
 import { cap, pad, padTo, wrapTo } from '../cells.ts'
 import type { PanelContext } from '../context.ts'
@@ -165,9 +165,10 @@ export function spend(panel: SpendPanel, ctx: PanelContext): Drawn {
   const planBar = 8
   // What can be said comes first. A reason is worth reading, and worth
   // reading after the figures somebody opened this to see.
-  const standings = [...(view?.plan ?? [])].sort(
-    (a, b) => Number(b.windows.length > 0) - Number(a.windows.length > 0),
-  )
+  const standings = [...(view?.plan ?? [])].sort((a, b) => Number(says(b)) - Number(says(a)))
+  // When each was said, as wide as the longest says it: sixteen columns, wider
+  // only for an age nobody draws, since the figure after it must still fit.
+  const told = Math.max(16, ...standings.map((one) => visibleWidth(saidWhen(one)) + 1))
   // As wide as the longest name, where the room allows: `claude-code @personal`
   // cut to `claude-code @per…` is two sign-ins that read the same. The room is
   // what is left once everything after the name fits — the window, its bar,
@@ -182,7 +183,7 @@ export function spend(panel: SpendPanel, ctx: PanelContext): Drawn {
     4 +
     2 +
     17 +
-    16 +
+    told +
     Math.max(0, ...standings.map((one) => visibleWidth(atList(one))))
   const whose = Math.max(
     17,
@@ -206,9 +207,22 @@ export function spend(panel: SpendPanel, ctx: PanelContext): Drawn {
       top && standing.uses?.newAgents
         ? row().space().text('▸', skin.you).space()
         : row().space(LEAD)
-    if (standing.cannotTell === null) {
+    if (says(standing)) {
       let top = true
       let at = 0
+      // When the harness last said it. The figure is only ever as fresh as
+      // the last agent that ran, and a share that has not moved in an hour is
+      // an hour-old share rather than one that stopped growing. Beside the
+      // first window, or the first that started over where none is running.
+      const when = saidWhen(standing)
+      const tail = (line: Row) => {
+        if (top && when !== '') line.text(padTo(when, told), skin.hint)
+        else if (top && listed) line.space(told)
+        if (top && listed) line.text(listed, skin.hint)
+        drawn.push(line.build())
+        top = false
+        at += 1
+      }
       for (const window of standing.windows) {
         const used = Math.round(window.used)
         // One rule for when a plan is worrying, in core, because the strip and
@@ -217,28 +231,35 @@ export function spend(panel: SpendPanel, ctx: PanelContext): Drawn {
         const tone =
           pressure === 'tight' ? skin.bad : pressure === 'warm' ? skin.waiting : skin.done
         const left = window.resetsIn
-        const line = lead(top)
-          .text(padTo(names[at] ?? '', whose))
-          .space()
-          .text(pad(window.label, 4), skin.hint)
-          .meter(Math.min(1, used / 100), planBar, tone)
-          .space()
-          .text(`${used}%`.padStart(4), tone)
-          .space(2)
-          .text(
-            padTo(left === null ? 'no reset given' : `resets in ${duration(left)}`, 17),
-            skin.hint,
-          )
-        // When the harness last said it. The figure is only ever as fresh as
-        // the last agent that ran, and a share that has not moved in an hour
-        // is an hour-old share rather than one that stopped growing.
-        if (top && standing.saidAgo !== null) {
-          line.text(pad(`said ${duration(standing.saidAgo)} ago`, 16), skin.hint)
-        }
-        if (top && listed) line.text(listed, skin.hint)
-        drawn.push(line.build())
-        top = false
-        at += 1
+        // A remembered share is what was used when it was said: at least that.
+        const share = `${standing.remembered ? '≥' : ''}${used}%`
+        tail(
+          lead(top)
+            .text(padTo(names[at] ?? '', whose))
+            .space()
+            .text(pad(window.label, 4), skin.hint)
+            .meter(Math.min(1, used / 100), planBar, tone)
+            .space()
+            .text(share.padStart(4), tone)
+            .space(2)
+            .text(
+              padTo(left === null ? 'no reset given' : `resets in ${duration(left)}`, 17),
+              skin.hint,
+            ),
+        )
+      }
+      // A window that started over since the reading: a word where its bar and
+      // share were, because what is used of the new one nobody has said.
+      for (const reset of standing.reset ?? []) {
+        tail(
+          lead(top)
+            .text(padTo(names[at] ?? '', whose))
+            .space()
+            .text(pad(reset.label, 4), skin.hint)
+            .text(padTo('reset', planBar + 1 + 4), skin.hint)
+            .space(2)
+            .text(padTo(`${duration(reset.ago)} ago`, 17), skin.hint),
+        )
       }
       // What is left of the name, under the windows it did not fit beside.
       for (const rest of names.slice(at)) drawn.push(row().space(LEAD).text(rest).build())
@@ -256,7 +277,7 @@ export function spend(panel: SpendPanel, ctx: PanelContext): Drawn {
           .space()
           // Padded to where the bars' own `said … ago` ends, so a figure on this
           // row and a figure on one that could tell stand in one column.
-          .text(padTo('cannot tell', 4 + planBar + 1 + 4 + 2 + 17 + 16), skin.hint)
+          .text(padTo('cannot tell', 4 + planBar + 1 + 4 + 2 + 17 + told), skin.hint)
           .text(listed, skin.hint)
           .build(),
       )
@@ -609,4 +630,32 @@ function tokenCount(count: number, unit = true): string {
 
 function shortModel(model: string): string {
   return model.split('/').at(-1) ?? model
+}
+
+/** Whether a sign-in has anything to draw for its windows: a share, or a window that started over. */
+function says(standing: PlanRow): boolean {
+  return standing.windows.length > 0 || (standing.reset?.length ?? 0) > 0
+}
+
+/**
+ * When a sign-in's reading was said, in the words beside its first window:
+ * `said 3h 0m ago` where its harness holds it, `recalled 3h ago` where it
+ * was read back out of the journal — never as fresh. Empty where nothing is
+ * known of when.
+ */
+function saidWhen(standing: PlanRow): string {
+  if (standing.saidAgo === null) return ''
+  if (!standing.remembered) return `said ${duration(standing.saidAgo)} ago`
+  // To the hour rather than the minute: a reading nobody has added to since is
+  // read for how old it is. `recalled` rather than `remembered`, which is a
+  // column wider than the room the at-list figure after it leaves at 91.
+  return `recalled ${roughly(standing.saidAgo)} ago`
+}
+
+/** How long, in its largest unit alone: `40m`, `3h`, `2d`. */
+function roughly(ms: number): string {
+  const minutes = Math.floor(ms / 60_000)
+  if (minutes < 60) return `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`
 }
