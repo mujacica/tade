@@ -53,7 +53,9 @@ export const PERSONALITY_ABOUT: Readonly<Record<Personality, { label: string; no
   },
   you: {
     label: 'You',
-    note: 'sounds like you, learned from what you say to it; vanilla until it has learned enough',
+    // Said here, where it is chosen: picked with learning off, or before
+    // there is enough, it sounds like vanilla, and nothing else would say why.
+    note: 'sounds like you once Learn how you talk is on and it has heard enough; vanilla until then',
   },
 }
 
