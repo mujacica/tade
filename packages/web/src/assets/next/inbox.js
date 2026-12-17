@@ -13,11 +13,16 @@
 // `folds.js`'s, and so is every answer about what state work is in.
 
 import { docIdOf, inFilter } from './place.js'
+
+/** How a proposed persona is keyed in the fold (`@tade/core`'s `PERSONA_KEY`). */
+export const PERSONA_KEY = 'persona:'
+
 import { laneAsked } from './words.js'
 
 /** The groups, in the order they are answered. Only `running` is not counted. */
 export const INBOX = [
-  { key: 'asks', word: 'Asks you', open: true },
+  // The spike's word for it (16 Dec): what waits on you, of every kind, first.
+  { key: 'asks', word: 'Needs you', open: true },
   { key: 'decide', word: 'Documents to decide', open: true },
   { key: 'proposed', word: 'Proposals and requests', open: true },
   { key: 'red', word: 'Red checks', open: true },
@@ -79,6 +84,26 @@ export function foldedRows(rows, inbox, keyOf) {
     const one = row.kind === 'doc' ? byDoc.get(row.id) : byTask.get(row.id)
     return { ...row, folded: one?.group ?? null, waiting: one ?? null }
   })
+  // A persona the orchestrator proposed: a row of its own, with Tade until it is passed on.
+  for (const one of inbox.waiting) {
+    if (!one.key.startsWith(PERSONA_KEY)) continue
+    const name = one.key.slice(PERSONA_KEY.length)
+    out.push({
+      kind: 'persona',
+      key: keyOf(one.key),
+      id: null,
+      project: one.project,
+      name: `Persona ${name}`,
+      persona: name,
+      group: 'need',
+      task: null,
+      queued: null,
+      at: one.since,
+      what: one.says?.words ?? '',
+      folded: one.group,
+      waiting: one,
+    })
+  }
   for (const one of inbox.waiting) {
     if (one.kind !== 'asked') continue
     const id = one.task
@@ -225,17 +250,81 @@ export function needCount(rows, place = null) {
  */
 export const ROW_COMMAND = 80
 
+/** The most answers a row offers on itself: more are answered in a sheet. */
+export const ROW_CHOICES = 4
+/** The longest answer a row offers on itself, in characters. */
+export const ROW_CHOICE = 32
+
+/** Answers short and few enough to be the row's own presses, or null. */
+const onTheRow = (words) =>
+  words.length > 0 &&
+  words.length <= ROW_CHOICES &&
+  words.every((one) => one.trim() !== '' && one.length <= ROW_CHOICE)
+    ? words
+    : null
+
 /**
- * The one press a row offers beside it, by what answers it: `allow` a command
- * the row shows whole, `answer` a question (its box, in its pane), `permission`
- * a yes/no only its lane can take (handed to Tade), `decide` a document, and
- * `open` for the rest, whose answer is reading it.
+ * A question put with `tade_ask` that waits on the person, on a row of its own
+ * or on the item it is about: `{ id, options, recommended }`, or null.
+ */
+export function questionOf(row) {
+  const one = row.waiting ?? null
+  if (one === null || one.asked === null || one.asked === undefined) return null
+  if (row.kind !== 'asked' && one.options.length === 0) return null
+  return { id: one.asked, options: one.options, recommended: one.recommended ?? null }
+}
+
+/** A form up in an agent's lane with one question and one pick: its options, or null. */
+function formOf(row) {
+  const up = row.task?.inLane ?? null
+  if (up === null || up.kind !== 'question' || up.pressable !== true) return null
+  if (up.questions.length !== 1 || up.questions[0].many) return null
+  return { asked: up.id, options: up.questions[0].options.map((one) => one.label) }
+}
+
+/**
+ * The press a row offers, by what answers it: `allow` a command the row shows
+ * whole, `answer` a question (its box, in its pane), `permission` a yes/no only
+ * its lane can take (handed to Tade), `decide` a document, and `open` for the
+ * rest, whose answer is reading it. **Answered on the row** (`choices`, each
+ * `{ word, typed, main }`): a question put with `tade_ask` (`question`), a form
+ * in a lane with one question (`reply`) and a proposed persona (`persona`),
+ * as the window's DECISIONS answers them — each where its answers are few and
+ * short enough to be presses (`ROW_CHOICES`, `ROW_CHOICE`); a question that is
+ * not opens its sheet (`ask`).
  */
 export function rowPressOf(row, now = null) {
   const group = row.inbox ?? inboxGroupOf(row)
   // Its harness gave up waiting: nothing is up to press any more, only to look at.
   if (now !== null && deadlineOf(row, now)?.lapsed === true) return { kind: 'open', word: 'Look' }
-  // A question put with `tade_ask`: read where it was asked, and answered there.
+  // A proposed persona: used or left, as DECISIONS' Use it and Leave.
+  if (row.kind === 'persona') {
+    return {
+      kind: 'persona',
+      word: 'Use it',
+      choices: [
+        { word: 'Use it', typed: { decision: 'use' }, main: true },
+        { word: 'Leave', typed: { decision: 'leave' }, main: false },
+      ],
+    }
+  }
+  // A question put with `tade_ask`: answered here, by its options or in words.
+  const question = questionOf(row)
+  if (question !== null) {
+    const fits = onTheRow(question.options)
+    if (fits === null) return { kind: 'ask', word: 'Answer', question }
+    const main = question.recommended ?? 0
+    return {
+      kind: 'question',
+      word: fits[main] ?? fits[0],
+      question,
+      choices: fits.map((word, at) => ({
+        word,
+        typed: { id: question.id, picked: at },
+        main: at === main,
+      })),
+    }
+  }
   if (row.kind === 'asked') return { kind: 'open', word: 'Answer' }
   if (group === 'tade') return { kind: 'open', word: 'Look' }
   if (group === 'decide') return { kind: 'decide', word: 'Decide' }
@@ -257,6 +346,22 @@ export function rowPressOf(row, now = null) {
     return line !== '' && line.length <= ROW_COMMAND
       ? { kind: 'reply', word: 'Allow', asked: up.id, picks: [[0]] }
       : { kind: 'open', word: 'Review' }
+  }
+  // A form with one question and one pick: its options are the row's presses.
+  const form = formOf(row)
+  const fits = form === null ? null : onTheRow(form.options)
+  if (form !== null && fits !== null) {
+    return {
+      kind: 'reply',
+      word: fits[0],
+      asked: form.asked,
+      picks: [[0]],
+      choices: fits.map((word, at) => ({
+        word,
+        typed: { asked: form.asked, picks: [[at]] },
+        main: at === 0,
+      })),
+    }
   }
   const lane = laneAsked(row.task)
   if (up === null && lane !== null && !lane.form)

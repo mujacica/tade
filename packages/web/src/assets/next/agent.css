@@ -498,6 +498,8 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   order: -1;
 }
 .is-line .sub,
+.is-line .head-state,
+.is-line .persona-mark,
 .is-line .todo > summary > .ic,
 .is-line .todo-now,
 .is-line.is-long .mtools .btn:first-child {

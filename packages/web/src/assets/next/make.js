@@ -1,14 +1,37 @@
 // The small things every part of the Desk is made of: an icon, a mark, a
-// button, and a button that asks once more before it does something final.
+// button, and a button that asks once more before it does something final —
+// in a confirm drawer (a sheet on a phone) that says what happens and where.
 
 import { el, into, textIn } from '../dom.js'
 import { icon } from '../icons.js'
 import { MARK_WORDS } from './folds.js'
 
-/** A state's mark: a shape, its colour, and its word for whoever cannot see either. */
+/**
+ * Each state's glyph: the window's own (`markGlyph` in the app's `model.ts`), so
+ * a row reads the same in the terminal and on a phone. Working is the
+ * spinner's cell, still; stopped moving is that cell full.
+ */
+export const MARK_GLYPHS = {
+  need: '!',
+  fail: '✕',
+  review: '○',
+  work: '⠿',
+  idle: '●',
+  queue: '◌',
+  done: '✓',
+  off: '○',
+  stall: '⣿',
+  pass: '✓',
+}
+
+/** A state's mark: a glyph, its colour, and its word for whoever cannot see either. */
 export function markOf(group) {
   const node = el('span', { class: 'mk' })
-  into(node, el('span', { class: 'sr-only' }))
+  into(
+    node,
+    el('span', { class: 'mk-g', attrs: { 'aria-hidden': 'true' } }),
+    el('span', { class: 'sr-only' }),
+  )
   markIn(node, group)
   return node
 }
@@ -17,7 +40,8 @@ export function markOf(group) {
 export function markIn(node, group) {
   const want = `mk mk-${group}`
   if (node.className !== want) node.className = want
-  textIn(node.firstChild, MARK_WORDS[group] ?? '')
+  textIn(node.firstChild, MARK_GLYPHS[group] ?? '·')
+  textIn(node.lastChild, MARK_WORDS[group] ?? '')
 }
 
 /**
@@ -45,32 +69,100 @@ export function button(words, opts = {}) {
 /** A key, drawn as one. */
 export const kbd = (key) => el('kbd', { text: key, attrs: { 'aria-hidden': 'true' } })
 
-/** How long a press that asks once more stays asked. */
-const SURE_MS = 5_000
+/** The machine a final press acts on, as its confirm says it: set once the snapshot names it. */
+let machine = ''
 
-/** A button that does something final: the first press asks, the second does it. */
+/** Name the machine every confirm speaks of (`boot.js`, from the snapshot). */
+export function confirmsOn(name) {
+  machine = typeof name === 'string' ? name.trim() : ''
+}
+
+/** What a final press asks, without the second press's old words: `Done?`. */
+export function sureQuestion(words, sure) {
+  const asked = (sure ?? '').replace(/\s*Press again\.?$/, '').trim()
+  return asked === '' ? `${words}?` : asked
+}
+
+/** What the confirm's own press says: the act, and on which machine. */
+export function sureMain(words, on = machine) {
+  if (on !== '') return `${words} on ${on}`
+  return `Yes, ${words.charAt(0).toLowerCase()}${words.slice(1)}`
+}
+
+/** What the confirm's other press says: nothing happens. */
+export const KEEP_IT = 'Keep it as it is'
+
+/**
+ * A button that does something final: the press opens a confirm — a drawer at
+ * a desk, a sheet on a phone — that says what happens and on which machine,
+ * and one more press there does it. It asks for no passkey (the door asked at
+ * the login): it is what stops a mis-tap, and the body's own `confirm` literal
+ * is the other half. `opts.what` is a line saying what changes, where the
+ * question alone does not.
+ */
 export function sureButton(words, does, opts = {}) {
-  let timer = null
   const node = button(words, opts)
-  const label = node.querySelector('.btn-words')
-  const back = () => {
-    clearTimeout(timer)
-    timer = null
-    node.classList.remove('is-asked')
-    textIn(label, words)
-  }
   node.addEventListener('click', () => {
-    if (timer !== null) {
-      back()
+    // Its key pressed again while the confirm is up (`m` on a merge): that is
+    // the second press, as it always was. A finger or a mouse presses the
+    // confirm's own button, since what is under a modal takes no press.
+    const open = node.tadeConfirm
+    if (open?.open === true) {
+      open.close()
       does()
       return
     }
-    node.classList.add('is-asked')
     opts.asked?.()
-    textIn(label, opts.sure ?? `${words}? Press again`)
-    timer = setTimeout(back, SURE_MS)
+    node.tadeConfirm = confirmOf(node, words, does, opts)
   })
   return node
+}
+
+/** The same confirm, opened by something that is not a press of its own: ⌘K's acts. */
+export function confirmAct(words, does, opts = {}) {
+  return confirmOf(null, words, does, opts)
+}
+
+/** The confirm itself, beside the press that opened it, and gone once it closes. */
+function confirmOf(from, words, does, opts) {
+  const sheet = el('dialog', {
+    class: 'over confirm',
+    attrs: { 'aria-label': sureQuestion(words, opts.sure) },
+  })
+  const what = el('div', { class: 'confirm-what' })
+  if (opts.what !== undefined && opts.what !== '') into(what, el('span', { text: opts.what }))
+  into(
+    what,
+    el('span', {
+      class: 'quiet',
+      text: machine === '' ? 'On this machine' : `On ${machine}`,
+    }),
+  )
+  const yes = button(sureMain(words), { kind: 'main wide' })
+  const no = button(KEEP_IT, { kind: 'quiet wide', does: () => sheet.close() })
+  yes.addEventListener('click', () => {
+    sheet.close()
+    does()
+  })
+  into(
+    sheet,
+    el('h3', { class: 'confirm-h', text: sureQuestion(words, opts.sure) }),
+    what,
+    into(el('div', { class: 'confirm-acts' }), yes, no),
+  )
+  sheet.addEventListener('click', (event) => {
+    if (event.target === sheet) sheet.close()
+  })
+  sheet.addEventListener('close', () => {
+    sheet.remove()
+    from?.focus?.()
+  })
+  // Beside its press, so a menu it is in keeps it, and the top layer puts it over everything.
+  if (from === null || from.isConnected === false) document.body.append(sheet)
+  else from.after(sheet)
+  sheet.showModal()
+  yes.focus?.()
+  return sheet
 }
 
 /** Text that folds when it is long, with a press that shows all of it. */

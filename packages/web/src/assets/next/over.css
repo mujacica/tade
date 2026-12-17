@@ -207,3 +207,76 @@
     padding-bottom: var(--sab);
   }
 }
+
+/* An act you cannot undo, confirmed (`sureButton`): a drawer at the right at a
+   desk, a sheet at the foot on a phone. It says what happens and on which
+   machine, and asks for one more press — never a passkey. */
+.over.confirm {
+  width: min(440px, 100vw);
+  max-height: 100dvh;
+  height: 100dvh;
+  margin: 0 0 0 auto;
+  border-radius: 0;
+  border-width: 0 0 0 1px;
+  background: var(--card);
+  padding: calc(var(--s5) + var(--sat)) var(--s5) calc(var(--s5) + var(--sab));
+  gap: var(--s4);
+}
+.over.confirm[open] {
+  animation: drawer-in 0.18s var(--ease);
+}
+.confirm-h {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+.confirm-what {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--raised);
+  font-size: 14px;
+}
+.confirm-acts {
+  margin-top: auto;
+  display: grid;
+  gap: var(--s2);
+}
+.btn.wide {
+  justify-content: center;
+  min-height: var(--tap);
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+@media (max-width: 720px) {
+  .over.confirm {
+    width: 100vw;
+    height: auto;
+    max-height: 80dvh;
+    margin: auto 0 0;
+    border-width: 1px 0 0;
+    border-radius: 18px 18px 0 0;
+    padding: var(--s5) var(--s4) calc(var(--s5) + var(--sab));
+  }
+  .over.confirm[open] {
+    animation-name: sheet-in;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .over.confirm[open] {
+    animation: none;
+  }
+}

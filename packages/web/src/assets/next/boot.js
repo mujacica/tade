@@ -8,6 +8,7 @@ import { actsOf } from '../acts.js'
 import { answersWith } from '../conversation.js'
 import { el, textIn } from '../dom.js'
 import { shortClockOf } from '../figures.js'
+import { icon } from '../icons.js'
 import { forget, startInstall, takeUpdate } from '../install.js'
 import { connectionOf, outsideOf, standingOf } from '../live.js'
 import { countsOf, forgetView, readView, saveView } from '../offline.js'
@@ -20,7 +21,7 @@ import { shellBars } from '../shell-bars.js'
 import { emptyStore, talkOf } from '../store.js'
 import { typing } from '../switch.js'
 import { forgetUnsent } from '../unsent.js'
-import { headActs, press } from './acts.js'
+import { headActs, press, sureOf } from './acts.js'
 import { asker, sentence, stream } from './ask.js'
 import { docsPaneOf } from './docs-pane.js'
 import {
@@ -46,8 +47,9 @@ import {
   needCount,
   seenIn,
 } from './inbox.js'
-import { rowPress } from './inbox-press.js'
+import { answerOn, rowPress } from './inbox-press.js'
 import { listOf } from './list.js'
+import { confirmAct, confirmsOn } from './make.js'
 import { filterOf, findOf } from './over.js'
 import { paneOf } from './pane.js'
 import {
@@ -69,6 +71,7 @@ import {
   treePlace,
 } from './place.js'
 import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
+import { questionSheetOf } from './question-sheet.js'
 import {
   chosenOf,
   HERE,
@@ -215,6 +218,9 @@ const docs = docsPaneOf(ctx)
 const screens = screensOf(ctx)
 const filter = filterOf(ctx)
 const find = findOf(ctx)
+/** A question put with `tade_ask` whose answers do not fit on its row, answered over the Inbox. */
+const questions = questionSheetOf((typed) => answerOn(ctx, 'question', null, typed))
+ctx.askQuestion = (_row, question, says) => questions.open(question, says)
 const talk = talkScreen(ctx)
 /** Where things stand, in the pane's place on a wide screen with nothing open. */
 const standingPane = standingScreen()
@@ -361,7 +367,15 @@ function wireKeys() {
 // ── everything there is to find ─────────────────────────────────────────────
 
 /** What each kind of row is called in Find. */
-const KINDS = { task: 'Agent', queue: 'Queue', ask: 'Request', doc: 'Document', review: 'Review' }
+const KINDS = {
+  task: 'Agent',
+  queue: 'Queue',
+  ask: 'Request',
+  doc: 'Document',
+  review: 'Review',
+  asked: 'Question',
+  persona: 'Persona',
+}
 
 /** What each of a project's own screens has, for Find. */
 const TREE_SAYS = {
@@ -372,26 +386,85 @@ const TREE_SAYS = {
   files: 'Every file of it',
 }
 
+/**
+ * The acts of this machine that are a screen's own rather than a row's: each a
+ * line in ⌘K that opens where it is pressed. Nothing in it is refused (the
+ * 16 Dec rule): a device past the door is the terminal.
+ */
+const MACHINE_ACTS = [
+  ['start', 'Start a new agent', 'In a project, in your own words'],
+  [
+    'extensions',
+    'Turn on an extension or a tool server',
+    'Or off, or write one down, or run its action',
+  ],
+  ['schedules', 'Make a schedule or a watch', 'Run one now, rename, pause or remove it'],
+  ['proposals', 'Decide proposed work', 'Start it, make it wait, hand it on or leave it'],
+  ['finished', 'Close every finished agent', 'Their worktrees and branches go with them'],
+  ['skills', 'Let a lesson count, or turn it down', 'What Tade proposed to learn'],
+  ['notes', 'Remember a note', 'Or change one, or forget it'],
+  ['settings', 'Change a setting', 'Any of them, from here'],
+  ['accounts', 'Add, use or sign out an account', 'Who agents run as'],
+  ['devices', 'Pair a device or link a Tade Server', 'Or let one in, or sign one out'],
+  ['updates', 'Update Tade', 'Or restart it'],
+  ['branches', 'Switch, make, pull or push a branch', 'What a project’s folder is on'],
+  ['queued', 'Retell queued work, or what it waits for', 'Every piece in the queue'],
+]
+
+/** What can be done to one row from ⌘K: its head's acts, the final ones confirmed. */
+function rowActs(open) {
+  return headActs(open, held.session).map((one) => {
+    const run = () =>
+      void press(ctx, open, one.verb, one.typed).then((came) => textIn(frame.announce, came.said))
+    return {
+      key: `act:${one.verb}:${one.word}`,
+      name: `${one.word}: ${open.name}`,
+      said: open.project,
+      where: open.project,
+      group: 'Do',
+      does: one.sure
+        ? () => confirmAct(one.word, run, { sure: sureOf(one.verb, one.word, open.task) })
+        : run,
+    }
+  })
+}
+
+/** Each Inbox row's answers, by name: what it would be answered with on its row. */
+function answerActs(now) {
+  const out = []
+  for (const row of rows) {
+    if (needCount([row]) === 0) continue
+    const one = rowPress(ctx, row, () => pane.type(), now)
+    if (one === null) continue
+    const each = one.choices ?? [{ word: one.word, does: one.does }]
+    for (const choice of each) {
+      out.push({
+        key: `answer:${row.key}:${choice.word}`,
+        name: `${choice.word}: ${row.name}`,
+        said: row.what,
+        where: row.project,
+        group: 'Do',
+        does: choice.does,
+      })
+    }
+  }
+  return out
+}
+
 function findable() {
   const open = opened()
-  const acts =
-    open === null
-      ? []
-      : headActs(open, held.session)
-          .filter((one) => !one.sure)
-          .map((one) => ({
-            key: `act:${one.verb}:${one.word}`,
-            name: `${one.word}: ${open.name}`,
-            said: open.project,
-            where: open.project,
-            group: 'Do',
-            does: () =>
-              void press(ctx, open, one.verb, one.typed).then((came) =>
-                textIn(frame.announce, came.said),
-              ),
-          }))
+  const acts = open === null ? [] : rowActs(open)
   return [
     ...acts,
+    ...answerActs(Date.now()),
+    ...MACHINE_ACTS.map(([view, name, said]) => ({
+      key: `do:${view}`,
+      name,
+      said,
+      where: PLAIN_WORDS[view]?.name ?? '',
+      group: 'Do',
+      does: () => go({ ...HOME, view }, 'push'),
+    })),
     ...[...rows].sort(sorted).map((row) => ({
       key: `row:${row.key}`,
       id: row.id,
@@ -687,6 +760,8 @@ function railIn(need, now) {
   if (!shown) sheet.close()
   const there = chosen === HERE ? undefined : places.find((one) => one.id === chosen)
   const tile = tiles.find((one) => one.on)
+  // An act you cannot undo says which machine it is on, where the rail names one.
+  confirmsOn(places.find((one) => one.id === chosen)?.name ?? '')
   document.body.classList.toggle('elsewhere', there !== undefined)
   placeScreen.node.hidden = there === undefined
   if (there !== undefined && tile !== undefined) placeScreen.update({ place: there, tile, now })
@@ -861,11 +936,27 @@ function login(devices) {
   tookDevices(devices)
   held.ended = () => void signedOut()
   const lead = el('h1')
-  const under = el('p')
-  const press = el('button', { class: 'btn main', attrs: { type: 'button' } })
-  const leave = el('button', { class: 'btn', text: 'Sign out', attrs: { type: 'button' } })
-  const node = el('main', { class: 'outside' })
-  node.append(lead, under, press, leave)
+  const where = el('p', { class: 'quiet', text: location.host })
+  const who = el('span')
+  const until = el('span', { class: 'quiet' })
+  const under = el('span', { class: 'quiet' })
+  const what = el('div', { class: 'confirm-what' })
+  what.append(who, until, under)
+  const press = el('button', { class: 'btn main wide login-press', attrs: { type: 'button' } })
+  press.append(icon('lock'), el('span', { class: 'btn-words' }))
+  const not = el('p', {
+    class: 'quiet login-not',
+    text: 'Not this device? Sign out, then pair it again from the terminal or from a device that is logged in.',
+  })
+  const leave = el('button', {
+    class: 'btn quiet wide',
+    text: 'Sign out',
+    attrs: { type: 'button' },
+  })
+  const brand = el('i', { class: 'login-brand', attrs: { 'aria-hidden': 'true' } })
+  const node = el('main', { class: 'outside login' })
+  node.append(brand, el('div', {}), what, press, not, leave)
+  node.children[1].append(lead, where)
   const keys = passkeys({
     ask,
     freshen: async () => {
@@ -889,11 +980,23 @@ function login(devices) {
     const bar = keys.bars(held.session)[0] ?? null
     keys.ready()
     textIn(lead, bar?.lead ?? '')
+    const label = held.session?.label ?? ''
+    textIn(who, label === '' ? 'This device is paired.' : `This device is paired as ${label}.`)
+    // What a login buys, and for how long: the terminal's reach, until the machine's hours run out.
+    const hours = held.session?.passkey?.hours
+    const lasts =
+      typeof hours === 'number' && bar?.press !== undefined
+        ? `Log in with its passkey. Then it can do everything the terminal can, until ${shortClockOf(Date.now() + hours * 3_600_000)}.`
+        : ''
+    textIn(until, lasts)
+    until.hidden = lasts === ''
     textIn(under, bar?.under ?? '')
     press.hidden = bar?.press === undefined
-    textIn(press, bar?.press?.said ?? '')
+    textIn(press.lastChild, bar?.press?.said ?? '')
   }
-  document.body.replaceChildren(node)
+  // The icons stay: the press draws one.
+  const sprite = document.querySelector('svg.sprite')
+  document.body.replaceChildren(...(sprite === null ? [] : [sprite]), node)
   draw()
   setInterval(draw, 5_000)
 }
@@ -958,6 +1061,7 @@ function opens(devices) {
     frame.tabs.node,
     filter.node,
     find.node,
+    questions.node,
     placeScreen.node,
     sheet.node,
     frame.announce,

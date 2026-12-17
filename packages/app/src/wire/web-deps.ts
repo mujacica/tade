@@ -103,10 +103,11 @@ export interface AwayDeps {
    */
   doorbell?: Waking
   /**
-   * The two presses a device was missing that are another subject's to carry
-   * out (`web-presses.ts`): a schedule made (`Schedules.set`) and proposed
-   * work decided (`decideProposal`), one method each. Absent, both are
+   * The presses a device was missing that are another subject's to carry
+   * out (`web-presses.ts`): a schedule made (`Schedules.set`), proposed
+   * work decided (`decideProposal`), and a question or a proposed persona
+   * answered as DECISIONS does (`Decisions`), one method each. Absent, each is
    * `not_offered`.
    */
-  presses?: Pick<PressDoors, 'schedule' | 'decide'>
+  presses?: Pick<PressDoors, 'schedule' | 'decide' | 'question' | 'persona'>
 }

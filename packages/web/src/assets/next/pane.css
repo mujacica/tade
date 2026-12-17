@@ -38,6 +38,21 @@
   color: var(--dim);
   margin-right: auto;
 }
+/* The persona it runs as: a quiet mark beside its name, never a banner. */
+.persona-mark {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 var(--s2);
+  border: 1px dashed var(--line2);
+  border-radius: 11px;
+  color: var(--dim);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.persona-mark[hidden] {
+  display: none;
+}
 .acts {
   display: flex;
   gap: var(--s1);

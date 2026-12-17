@@ -255,8 +255,106 @@ describe('the Inbox, grouped by the machine’s fold', () => {
     expect(needCount(rows)).toBe(1)
     const question = rows.find((one) => one.kind === 'asked')
     expect(question).toMatchObject({ name: 'Tade', what: 'A or B?' })
-    expect(rowPressOf(question!)?.word).toBe('Answer')
+    // Answered on its row, by its options, through the `question` verb.
+    expect(rowPressOf(question!)).toMatchObject({
+      kind: 'question',
+      word: 'A',
+      choices: [
+        { word: 'A', typed: { id: 'q1', picked: 0 }, main: true },
+        { word: 'B', typed: { id: 'q1', picked: 1 }, main: false },
+      ],
+    })
     expect(inboxOf(rows, HOME, new Map(), NOW).find((one) => one.key === 'tade')?.open).toBe(false)
+  })
+
+  it('answers a question whose options do not fit its row in a sheet, and one with none in words', () => {
+    const long = item({
+      key: 'asked:q2',
+      kind: 'asked',
+      task: null,
+      project: '',
+      says: { words: 'Which?', more: false },
+      options: ['one', 'two', 'three', 'four', 'five'],
+      recommended: 2,
+      asked: 'q2',
+    })
+    const none = item({ key: 'asked:q3', kind: 'asked', task: null, project: '', asked: 'q3' })
+    const rows = foldedRows([], { waiting: [long, none], answered: [] }, keyOf)
+    expect(rowPressOf(rows[0]!)).toMatchObject({
+      kind: 'ask',
+      word: 'Answer',
+      question: { id: 'q2', recommended: 2 },
+    })
+    expect(rowPressOf(rows[1]!)).toMatchObject({ kind: 'ask', question: { id: 'q3', options: [] } })
+    // A question that came to the person about an item answers that item by its options.
+    const about = foldedRows(
+      [row({ key: 'app/a', group: 'need' })],
+      {
+        waiting: [item({ key: 'approval:app/a:r1', options: ['Allow', 'Deny'], asked: 'q4' })],
+        answered: [],
+      },
+      keyOf,
+    )
+    expect(rowPressOf(about[0]!)).toMatchObject({ kind: 'question', word: 'Allow' })
+  })
+
+  it('makes a proposed persona a row with Use it and Leave, with Tade until it is passed on', () => {
+    const persona = item({
+      key: 'persona:researcher',
+      kind: 'proposal',
+      group: 'tade',
+      owner: 'orchestrator',
+      task: null,
+      project: '',
+      says: { words: 'persona Researcher: reads before it writes', more: false },
+    })
+    const rows = foldedRows([], { waiting: [persona], answered: [] }, keyOf)
+    expect(rows[0]).toMatchObject({ kind: 'persona', persona: 'researcher', folded: 'tade' })
+    expect(needCount(rows)).toBe(0)
+    expect(rowPressOf(rows[0]!)?.choices?.map((one) => one.word)).toEqual(['Use it', 'Leave'])
+  })
+
+  it('answers a form with one question by its options on the row', () => {
+    const form = (questions: unknown[]) =>
+      row({
+        key: 'app/f',
+        group: 'need',
+        task: {
+          approval: null,
+          checks: { state: 'unknown' },
+          inLane: {
+            id: 'f1',
+            kind: 'question',
+            says: 'Which way?',
+            tool: 'AskUserQuestion',
+            questions,
+            pressable: true,
+            why: null,
+            since: null,
+            waits: null,
+          },
+        },
+      })
+    const one = (many: boolean, labels: string[]) => ({
+      ask: 'Which way?',
+      header: null,
+      many,
+      options: labels.map((label) => ({ label, detail: null })),
+    })
+    expect(rowPressOf(form([one(false, ['Left', 'Right'])]))).toMatchObject({
+      kind: 'reply',
+      choices: [
+        { word: 'Left', typed: { asked: 'f1', picks: [[0]] } },
+        { word: 'Right', typed: { asked: 'f1', picks: [[1]] } },
+      ],
+    })
+    // Several questions, or one that takes several, are answered in its pane.
+    expect(rowPressOf(form([one(true, ['Left', 'Right'])]))?.kind).toBe('answer')
+    expect(rowPressOf(form([one(false, ['a']), one(false, ['b'])]))?.kind).toBe('answer')
+  })
+
+  it('calls the group that waits on you Needs you, as the spike does', () => {
+    expect(INBOX[0]).toMatchObject({ key: 'asks', word: 'Needs you' })
   })
 
   it('folds what was answered, and by whom, at the foot', () => {

@@ -104,6 +104,8 @@ export const KIND_RANK = {
   Queue: 0,
   Request: 0,
   Review: 0,
+  Question: 0,
+  Persona: 0,
   Project: 1,
   Document: 2,
   Setting: 3,
@@ -224,7 +226,7 @@ export function findOf(ctx) {
     class: 'find-in',
     attrs: {
       type: 'text',
-      placeholder: 'Find anything',
+      placeholder: 'Find or do anything',
       'aria-label': 'Find',
       role: 'combobox',
       'aria-expanded': 'true',

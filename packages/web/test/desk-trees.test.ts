@@ -646,7 +646,7 @@ describe('the changes screen', () => {
     all.screens.press()
     await settled()
     expect(all.posts).toEqual([])
-    expect(all.one('.band.merge')?.textContent).toContain('Merge #412? Press again')
+    expect(all.one('.band.merge .confirm')?.textContent).toContain('Merge #412?')
     all.screens.press()
     await settled()
     expect(all.posts).toHaveLength(1)
@@ -670,7 +670,8 @@ describe('the changes screen', () => {
     expect(press()?.textContent).toBe('Merge with red checks')
     expect(all.posts).toEqual([])
     click(press())
-    expect(press()?.textContent).toBe('Merge #412 with red checks? Press again')
+    expect(band()?.querySelector('.confirm')?.textContent).toContain('Merge #412 with red checks?')
+    expect(press()?.textContent).toBe('Merge with red checks')
     expect(all.posts).toEqual([])
     click(press())
     await settled()
@@ -684,12 +685,12 @@ describe('the changes screen', () => {
     all.world.checks = [CHECKS[1]!]
     await all.at()
     all.screens.press()
-    expect(all.one('.band.merge')?.textContent).toContain('Press again')
+    expect(all.one('.band.merge .confirm')).not.toBeNull()
     all.world.state = 'fail'
     all.world.checks = [CHECKS[0]!]
     all.later(LIST_MS + 1)
     await all.at()
-    expect(all.one('.band.merge')?.textContent).not.toContain('Press again')
+    expect(all.one('.band.merge .confirm')).toBeNull()
     all.screens.press()
     all.screens.press()
     expect(all.posts).toEqual([])
@@ -745,7 +746,7 @@ describe('the changes screen', () => {
     all.world.review = { rev: 'm2.oa' }
     all.later(LIST_MS + 1)
     await all.at()
-    expect(all.one('.band.merge')?.textContent).not.toContain('Press again')
+    expect(all.one('.band.merge .confirm')).toBeNull()
     all.screens.press()
     expect(all.posts).toEqual([])
   })

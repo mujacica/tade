@@ -222,6 +222,29 @@ const DecideBody = z
   .refine((body) => projectOf(body.task) === body.project)
   .refine((body) => body.decision !== 'answer' || body.said.trim() !== '')
 
+/**
+ * A question put with `tade_ask`, answered from the Inbox: about this machine,
+ * since one the orchestrator put names no task. An option by its number, read
+ * again at the machine (never the words the page drew), or the person's own
+ * words — exactly one of the two.
+ */
+const QuestionBody = z
+  .strictObject({
+    machine: z.literal('here'),
+    was: Was,
+    key: z.string().regex(KEY),
+    rev: z.int().nonnegative(),
+    /** `question_asked`'s id: compared with the open ones, never parsed. */
+    id: z
+      .string()
+      .min(1)
+      .max(80)
+      .regex(/^[A-Za-z0-9_.:-]+$/),
+    picked: z.int().nonnegative().max(19).nullable(),
+    words: z.string().max(BOUNDS.said).default(''),
+  })
+  .refine((body) => (body.picked === null) === (body.words.trim() !== ''))
+
 /** Where the checks are: a task's own tree, or the project's checkout where it names none. */
 const Tree = z.union([z.literal(''), TaskId])
 
@@ -1019,6 +1042,44 @@ export const DECIDE: Verb = {
 }
 
 /**
+ * Answer a question put with `tade_ask`, as the window's DECISIONS does: the
+ * answer is written down with who gave it — the device, in the trace — and
+ * whoever asked is told. `steer`, as `answer` is: it answers what is already
+ * waiting. **The question's id and the pick are the payload**, so a key bound
+ * to one answer is never an answer to the next question.
+ */
+export const QUESTION: Verb = {
+  name: 'question',
+  needs: 'steer',
+  about: 'answer a question put with tade_ask, by one of its options or in your own words',
+  on: 'machine',
+  read(body) {
+    const got = QuestionBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const call = got.data
+    return {
+      ok: true,
+      asked: {
+        verb: 'question',
+        task: '',
+        project: '',
+        machine: true,
+        was: call.was,
+        key: call.key,
+        rev: call.rev,
+        payload: `id=${call.id}\npicked=${call.picked ?? ''}\nwords=${call.words}`,
+        said: 'answered a question',
+        run: (acting, from) =>
+          acting.question(
+            { was: call.was, id: call.id, picked: call.picked, words: call.words },
+            from,
+          ),
+      },
+    }
+  },
+}
+
+/**
  * Run a project's checks, in its checkout or one task's own tree. `agents`: it
  * puts the machine to work on the project's own commands, as it says them — the
  * body says which project, and nothing of what is run.
@@ -1192,6 +1253,7 @@ export const VERBS: readonly Verb[] = [
   QUEUES,
   CLOCK,
   DECIDE,
+  QUESTION,
   CHECK,
   OVERRULE,
   MERGE,

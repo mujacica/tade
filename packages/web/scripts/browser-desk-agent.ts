@@ -755,7 +755,7 @@ async function sent(made: Engine, origin: string, state: object): Promise<void> 
   await pick('Remove agent')
   await page.waitForTimeout(200)
   const once = asked.at(-1)?.verb
-  await pick('Remove agent? Press again')
+  await page.evaluate(`document.querySelector('dialog.confirm[open] .btn.main')?.click()`)
   await page.waitForTimeout(400)
   note(
     'asks twice',

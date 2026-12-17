@@ -26,8 +26,10 @@ import {
   NotOffered,
   NotThere,
   type Outcome,
+  type PersonaCall,
   type PressActing,
   type ProposalCall,
+  type QuestionCall,
   type ResolveCall,
   type RunCall,
   type ScheduleCall,
@@ -69,6 +71,8 @@ import { checksOf, treeAt } from './web-trees.ts'
 // | `server` | `Settings.writeKey` of `mcp.servers.<name>`, off | a name already taken is refused |
 // | `run` | the extension host's own call, as its button's | the action looked up again |
 // | `push` | `git push` of its branch, never forced | its head read again; git refuses what moved |
+// | `question` | `Decisions.answerAsked`, DECISIONS' own answer | the question read again: still open, the option by its number |
+// | `persona` | `decidePersona`, as DECISIONS' Use it / Leave | its proposal read again, by when it was proposed |
 //
 // Harness is the agent menu's own, beside model and account (`web-agent.ts`).
 
@@ -83,6 +87,10 @@ export interface PressDoors {
   schedule?(req: ScheduleRequest): Promise<string>
   /** A proposal decided (`decideProposal`); absent where nothing holds the queue. */
   decide?(req: ProposalRequest): Promise<string>
+  /** A `tade_ask` question answered as DECISIONS answers one (`Decisions.answerAsked`). */
+  question?(call: QuestionCall, by: string): Promise<Outcome>
+  /** A proposed persona used or left as DECISIONS does (`Decisions.personaAs`). */
+  persona?(call: PersonaCall, by: string): Promise<Outcome>
   /** The schedules as the window shows them. */
   schedules(): readonly ScheduleView[]
   /** What finishing work reads: a tree's checks, the reviews, and the extensions' tools as yours. */
@@ -287,6 +295,16 @@ export function pressActing(
       alone(`review ${call.project}#${call.review}`, call.was, () => approve(call, from)),
     resolve: (call, from) =>
       alone(`review ${call.project}#${call.review}`, call.was, () => resolve(call, from)),
+    question: (call, from) => {
+      const door = doors.question
+      if (door === undefined) throw new NotOffered('nothing here holds the questions')
+      return alone(`question ${call.id}`, call.was, () => door(call, byOf(from)))
+    },
+    persona: (call, from) => {
+      const door = doors.persona
+      if (door === undefined) throw new NotOffered('nothing here holds the proposed personas')
+      return alone(`persona ${call.name}`, call.was, () => door(call, byOf(from)))
+    },
   }
 
   /** The review as its forge says now, read again for the act. */

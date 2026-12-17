@@ -1068,10 +1068,29 @@ declare module '*/assets/next/inbox.js' {
   }
   export function deadlineOf(row: Row, now: number): Deadline | null
   export function deadlineSaid(deadline: Deadline | null): string
+  export interface Choice {
+    word: string
+    typed: Record<string, unknown>
+    main: boolean
+  }
+  export const PERSONA_KEY: string
+  export const ROW_CHOICES: number
+  export const ROW_CHOICE: number
+  export function questionOf(
+    row: Row,
+  ): { id: string; options: string[]; recommended: number | null } | null
   export function rowPressOf(
     row: Row,
     now?: number | null,
-  ): { kind: string; word: string; what?: string; asked?: string; picks?: number[][] } | null
+  ): {
+    kind: string
+    word: string
+    what?: string
+    asked?: string
+    picks?: number[][]
+    choices?: Choice[]
+    question?: { id: string; options: string[]; recommended: number | null }
+  } | null
   export function emptySaid(filtered: boolean, at: string): string
 }
 
@@ -1080,7 +1099,17 @@ declare module '*/assets/next/inbox-press.js' {
     ctx: unknown,
     row: Record<string, any>,
     type: () => void,
-  ): { word: string; does: () => void } | null
+  ): {
+    word: string
+    does: () => void
+    choices?: { word: string; main: boolean; does: () => void }[]
+  } | null
+  export function answerOn(
+    ctx: unknown,
+    verb: 'question' | 'persona',
+    row: Record<string, any> | null,
+    typed: Record<string, unknown>,
+  ): Promise<{ ok: boolean; said: string }>
 }
 
 declare module '*/assets/next/machine-screen.js' {
@@ -1904,4 +1933,12 @@ declare module '*/assets/next/rail.js' {
     key: string,
   ): Record<string, unknown> | null
   export function placeView(place: PlaceRow, now: number): PlaceSection[]
+}
+
+declare module '*/assets/next/make.js' {
+  export const MARK_GLYPHS: Record<string, string>
+  export const KEEP_IT: string
+  export function confirmsOn(name: string): void
+  export function sureQuestion(words: string, sure: string | undefined): string
+  export function sureMain(words: string, on?: string): string
 }

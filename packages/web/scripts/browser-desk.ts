@@ -120,6 +120,8 @@ const acting: WebActing = {
   push: (call) => did('push', call),
   approve: (call) => did('approve', call),
   resolve: (call) => did('resolve', call),
+  question: (call) => did('question', call),
+  persona: (call) => did('persona', call),
 }
 
 /** The world, with a command of many screens. */

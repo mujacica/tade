@@ -14,7 +14,7 @@ import { agentMenuOf } from './agent-menu.js'
 import { agentWork } from './agent-work.js'
 import { askFormOf, isOne, pressable } from './asking.js'
 import { NOT_KEPT } from './composer.js'
-import { GROUPS } from './folds.js'
+import { GROUPS, MARK_WORDS } from './folds.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { handButtonOf, handLineOf } from './hand-line.js'
 import { laneReplyOf } from './lane-reply.js'
@@ -56,7 +56,11 @@ export function paneOf(ctx) {
     does: () => ctx.back(),
   })
   const title = el('h2')
+  // Its state in a word, on its tone: the one thing the head says of it.
+  const statePill = el('span', { class: 'pill head-state' })
   const sub = el('span', { class: 'sub' })
+  // The persona it runs as: a quiet mark, never a banner (`TaskFile.persona`).
+  const persona = el('span', { class: 'persona-mark' })
   const acts = el('div', { class: 'acts' })
   const tools = el('div', { class: 'mtools' })
   const search = button('', {
@@ -82,9 +86,11 @@ export function paneOf(ctx) {
   })
   const changes = el('a', { class: 'tree-tab to-changes', text: 'Changes' })
   const terminal = el('a', { class: 'tree-tab to-shells', text: 'Screen' })
-  into(tabs, talking, changes, terminal)
+  // How its checks stand at its head, and running them: its tree's own screen.
+  const checks = el('a', { class: 'tree-tab to-checks', text: 'Checks' })
+  into(tabs, talking, terminal, changes, checks)
   into(tools, search, more)
-  into(head, back, title, sub, acts, tools)
+  into(head, back, title, statePill, persona, sub, acts, tools)
 
   /** A queued task or a request, which has no work to show. */
   const scroll = el('div', {
@@ -536,7 +542,7 @@ export function paneOf(ctx) {
     const list = row === null ? [] : listed()
     const line = over.classList.contains('is-line')
     const links = line
-      ? [changes, terminal]
+      ? [terminal, changes, checks]
           .filter((one) => !one.hidden)
           .map((one) => ({ word: one.textContent, href: one.getAttribute('href') }))
       : []
@@ -676,9 +682,15 @@ export function paneOf(ctx) {
       }
       if (row !== null) {
         textIn(title, row.name)
-        // The persona it was told as, a quiet word beside its project: never a
+        pillIn(statePill, row)
+        textIn(sub, row.project)
+        // The persona it was told as, a quiet mark beside its project: never a
         // banner, and nothing to dismiss (`TaskFile.persona`).
-        textIn(sub, personaBeside(row.project, row.task?.persona))
+        const told = row.task?.persona ?? ''
+        textIn(persona, told === '' ? '' : `as ${told}`)
+        persona.hidden = told === ''
+        if (told === '') persona.removeAttribute('title')
+        else persona.setAttribute('title', `It runs as the persona ${told}`)
         textIn(who, row.project)
         placeIn(agent)
         factsIn()
@@ -688,7 +700,9 @@ export function paneOf(ctx) {
         seat()
         tabs.hidden = !agent
         changes.hidden = !agent
+        checks.hidden = !agent
         if (agent) changes.setAttribute('href', changesOf(row))
+        if (agent) checks.setAttribute('href', checksOf(row))
         // Its own screen first, and the shells where it works beside it.
         terminal.hidden = !agent
         if (agent) {
@@ -766,6 +780,7 @@ const PRIMARY = {
 
 /** What its work has changed, on the screen for that. */
 const changesOf = (row) => pathOf(treePlace(HOME, { project: row.project, of: row.id }, 'changes'))
+const checksOf = (row) => pathOf(treePlace(HOME, { project: row.project, of: row.id }, 'checks'))
 
 /** What a row needs from you, as the heading over the presses. */
 function askedSaid(row) {
@@ -805,6 +820,23 @@ function checksSaid(checks) {
 }
 
 /** The facts under the state: only what is known. */
+/** The tone of each state's pill in an agent's head; the rest are drawn quiet. */
+const PILL_TONES = {
+  need: 'is-need',
+  work: 'is-work',
+  stall: 'is-work',
+  fail: 'is-fail',
+  done: 'is-done',
+}
+
+/** Its state in a word, on its tone (`MARK_WORDS`), or nothing for a row with none. */
+export function pillIn(node, row) {
+  const group = row.group === 'work' && row.task?.stalled === true ? 'stall' : row.group
+  const word = MARK_WORDS[group] ?? ''
+  textIn(node, word === '' ? '' : word.charAt(0).toUpperCase() + word.slice(1))
+  node.className = `pill head-state ${PILL_TONES[group] ?? ''}`.trim()
+}
+
 /** A project, and the persona an agent was told as where it has one: `tade · researcher`. */
 export function personaBeside(project, persona) {
   return persona ? `${project} · ${persona}` : project

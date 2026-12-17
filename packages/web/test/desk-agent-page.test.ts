@@ -1214,7 +1214,7 @@ describe('its menu', () => {
     await settled()
     await pick('Remove agent')
     expect(stored.get('tade.next.unsent')).toContain('to one that is closed')
-    await pick('Nothing has said it is finished. Remove it anyway? Press again')
+    await pick('Yes, remove agent')
     expect(page.posts().at(-1)?.path).toBe('/api/act/remove')
     expect(stored.get('tade.next.unsent')).not.toContain('to one that is closed')
     expect(stored.get('tade.next.unsent')).not.toContain('of a line of its work')
@@ -1282,7 +1282,9 @@ describe('its menu', () => {
     expect(link?.getAttribute('href')).toContain('v=terminals')
     await pick('Done')
     expect(page.posts()).toEqual([])
-    await pick('Done? Press again')
+    // Its confirm asks once more, and its own press does it.
+    expect(dialog.textContent).toContain('Done?')
+    await pick('Yes, done')
     expect(page.posts().at(-1)?.path).toBe('/api/act/done')
     expect([dialog.open, page.saidIn('.head-came')]).toEqual([false, 'done'])
   })
@@ -1403,7 +1405,7 @@ describe('its menu', () => {
     const { page, pick } = await menu()
     await pick('Remove agent')
     expect(page.posts()).toEqual([])
-    await pick('Nothing has said it is finished. Remove it anyway? Press again')
+    await pick('Yes, remove agent')
     expect(page.posts().at(-1)).toMatchObject({ path: '/api/act/remove', body: { confirm: true } })
   })
 

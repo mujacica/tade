@@ -262,7 +262,9 @@ body {
   gap: var(--s1);
   width: 100%;
   padding: var(--s3) var(--s4) var(--s1) var(--s3);
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--dim);
 }
 .grp-fold:hover {
@@ -301,12 +303,17 @@ body {
 .grp-rest {
   margin: 2px var(--s4) var(--s1) calc(var(--s4) + 22px);
 }
+/* A row: its glyph, its title and age, and one plain line (the Ledger's `row`). */
 .row {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) auto;
-  padding: var(--s2) var(--s4) var(--s2) calc(var(--s4) - 3px);
+  column-gap: 2px;
+  padding: calc(var(--s2) + 2px) var(--s4) calc(var(--s2) + 2px) calc(var(--s4) - 3px);
   border-left: 3px solid transparent;
   align-items: baseline;
+}
+.grp-rows > li + li {
+  border-top: 1px solid var(--line);
 }
 .row .mk {
   align-self: start;
@@ -317,10 +324,18 @@ body {
 }
 .row.on {
   background: var(--sel);
-  border-left-color: var(--st-here);
+  border-left-color: var(--amber);
+}
+/* One line: its name and project, cut at the end rather than wrapped. */
+.row-1 {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .row-1 b {
   font-weight: 600;
+  font-size: 15px;
   margin-right: var(--s2);
 }
 .row .pj {
@@ -329,8 +344,8 @@ body {
   font-size: 13px;
 }
 .row .t {
-  color: var(--dim);
-  font-size: 13px;
+  color: var(--faint);
+  font-size: 12.5px;
   white-space: nowrap;
   padding-left: var(--s3);
   font-variant-numeric: tabular-nums;
@@ -338,6 +353,7 @@ body {
 .row .s {
   grid-column: 2 / 4;
   color: var(--dim);
+  font-size: 14px;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -404,8 +420,28 @@ body {
 .grp-rows > li:has(> .row.on) {
   background: var(--sel);
 }
+/* A question's, a form's or a persona's answers, each a press, under the row's line. */
+.row-choices {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--s1) + 2px);
+  padding: 0 var(--s4) calc(var(--s2) + 2px) calc(var(--s6) + var(--s1));
+}
+.row-choices .btn {
+  min-height: 30px;
+  padding: 0 var(--s3);
+  font-size: 13px;
+  white-space: normal;
+  text-align: left;
+}
+.grp-rows > li:has(> .row:hover) > .row-choices,
+.grp-rows > li:has(> .row.on) > .row-choices {
+  background: inherit;
+}
 @media (pointer: coarse) {
-  .row-press {
+  .row-press,
+  .row-choices .btn {
     min-height: 44px;
   }
 }
@@ -680,7 +716,7 @@ body.held .pane .scroll {
   border-radius: 10px;
   display: grid;
   place-items: center;
-  background: var(--bg);
+  background: var(--card);
   border: 1px solid var(--line);
   color: var(--dim);
   font-weight: 700;
@@ -715,7 +751,7 @@ body.held .pane .scroll {
   font-weight: 700;
   display: grid;
   place-items: center;
-  box-shadow: 0 0 0 2px var(--side);
+  box-shadow: 0 0 0 2px var(--rail);
 }
 .rail-badge.is-dot {
   min-width: 10px;
@@ -734,7 +770,7 @@ body.held .pane .scroll {
     inset: 0 auto 0 0;
     width: calc(64px + var(--sal));
     padding: calc(var(--s4) + var(--sat)) 0 var(--s4) var(--sal);
-    background: var(--side);
+    background: var(--rail);
     border-right: 1px solid var(--line);
     overflow: auto;
   }

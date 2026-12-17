@@ -1,7 +1,13 @@
 import { TaskId } from '@tade/core'
 import { z } from 'zod'
 import { BOUNDS, projectOf } from './acting.ts'
-import { PROPOSAL_CHOICES, SCHEDULE_DOES, SERVER_TRANSPORTS, SKILL_CHANGES } from './presses.ts'
+import {
+  PERSONA_CHOICES,
+  PROPOSAL_CHOICES,
+  SCHEDULE_DOES,
+  SERVER_TRANSPORTS,
+  SKILL_CHANGES,
+} from './presses.ts'
 import type { Scope } from './surface.ts'
 import type { Asked, Reading, Verb } from './verbs.ts'
 
@@ -61,6 +67,13 @@ const ProposalBody = z
   .refine((body) => projectOf(body.task) === body.project)
 
 const FinishedBody = z.strictObject({ ...OnMachine, confirm: z.literal(true) })
+
+/** A persona's name, as `decidePersona` takes one: compared with the proposed ones. */
+const PersonaBody = z.strictObject({
+  ...OnMachine,
+  name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/),
+  decision: z.enum(PERSONA_CHOICES),
+})
 
 const ScheduleBody = z.strictObject({
   ...OnProject,
@@ -248,6 +261,27 @@ export const PROPOSAL: Verb = verbOf({
     ({ project, task, was, decision, because, on, message }): Asked['run'] =>
     (acting, from) =>
       acting.proposal({ project, task, was, decision, because, on, message }, from),
+})
+
+/**
+ * Use a persona the orchestrator proposed, or leave it, as DECISIONS' Use it
+ * and Leave do: the person's word, written down as the device's. `steer`, as
+ * `proposal` is: it answers what is already waiting.
+ */
+export const PERSONA: Verb = verbOf({
+  name: 'persona',
+  needs: 'steer',
+  about: 'use a persona the orchestrator proposed, or leave it',
+  on: 'machine',
+  body: PersonaBody,
+  target: onMachine,
+  fields: ({ name, decision }) => ({ name, decision }),
+  said: ({ decision }) =>
+    decision === 'use' ? 'used a proposed persona' : 'left a proposed persona',
+  run:
+    ({ was, name, decision }): Asked['run'] =>
+    (acting, from) =>
+      acting.persona({ was, name, decision }, from),
 })
 
 /** Close every finished agent, as the window's Close finished does. Two presses and a literal. */
@@ -440,6 +474,7 @@ export const RESOLVE: Verb = verbOf({
 export const PRESS_VERBS: readonly Verb[] = [
   HARNESS,
   PROPOSAL,
+  PERSONA,
   FINISHED,
   SCHEDULE,
   HUSH,

@@ -12,7 +12,21 @@ import {
   waitingCounts,
   waitingItems,
 } from '@tade/core'
-import { cleanText, documentRev, type InboxIn, type TaskIn, type WebActing } from '@tade/web'
+import {
+  cleanText,
+  documentRev,
+  type InboxIn,
+  Moved,
+  NotOffered,
+  NotThere,
+  type Outcome,
+  type PersonaCall,
+  personaRev,
+  type QuestionCall,
+  questionRev,
+  type TaskIn,
+  type WebActing,
+} from '@tade/web'
 import { decidePersona } from '@tade/workbench/persona-proposals'
 import { handedSays, waitingTasksOf } from '../decisions.ts'
 import type { Frame } from '../frame.ts'
@@ -306,7 +320,10 @@ export class Decisions implements Subject {
       return rev
     }
     // A question that is on the item: answered, and whoever asked is told.
-    if (item.asked !== null) return this.answerQuestion(item, n, answer)
+    if (item.asked !== null) {
+      const question = { id: item.asked, task: item.task, says: item.says }
+      return this.answerQuestion(question, n, answer, 'you')
+    }
     if (item.kind === 'approval') {
       const done = await acting.answer(
         { task, was: was(), approval: item.rev, allow: n === 0 },
@@ -338,14 +355,10 @@ export class Decisions implements Subject {
     }
     // A persona the orchestrator proposed: used or left, from here, as a person's word.
     if (item.key.startsWith(PERSONA_KEY)) {
-      return decidePersona(
-        { home: this.wire.opts.home, log: this.wire.opts.client.log },
-        {
-          name: item.key.slice(PERSONA_KEY.length),
-          decision: n === 0 ? 'use' : 'leave',
-          because: n === 0 ? 'used from the Inbox' : 'left from the Inbox',
-          by: 'you',
-        },
+      return this.decidePersonaAs(
+        item.key.slice(PERSONA_KEY.length),
+        n === 0 ? 'use' : 'leave',
+        'you',
       )
     }
     if (item.kind === 'proposal') {
@@ -359,13 +372,64 @@ export class Decisions implements Subject {
     throw new Error('this one is answered by opening it, or by handing it to Tade')
   }
 
-  /** Answer a question put with `tade_ask`, and tell whoever asked. */
-  private async answerQuestion(item: Waiting, n: number, answer: string): Promise<string> {
-    const id = item.asked ?? ''
+  /**
+   * A question put with `tade_ask`, answered from a paired device (the
+   * `question` verb): the same as a pick here, written down as `by` — the
+   * device — so the trace says who answered. The option is read again off the
+   * journal by its number, never taken from the page's words.
+   */
+  async answerAsked(call: QuestionCall, by: string): Promise<Outcome> {
+    const asked = askedIn(this.events()).find((one) => one.id === call.id)
+    if (asked === undefined) throw new NotThere(`there is no question ${call.id} here`)
+    const now = questionRev(asked)
+    if (now !== call.was) {
+      throw new Moved(`that question was answered already: ${asked.answered?.answer ?? ''}`, now)
+    }
+    const answer = call.picked === null ? call.words.trim() : asked.options[call.picked]
+    if (answer === undefined || answer === '') {
+      throw new NotOffered(`that question offers no answer ${(call.picked ?? 0) + 1}`)
+    }
+    const question = { id: asked.id, task: asked.task, says: asked.question }
+    await this.answerQuestion(question, call.picked, answer, by)
+    return { did: true, rev: 'answered', said: `Answered: ${answer}` }
+  }
+
+  /** A persona the orchestrator proposed, used or left from a paired device (the `persona` verb). */
+  async personaAs(call: PersonaCall, by: string): Promise<Outcome> {
+    const one = personaProposalsIn(this.events()).findLast((each) => each.name === call.name)
+    if (one === undefined) throw new NotThere(`no persona called ${call.name} was proposed`)
+    const now = personaRev(one)
+    if (now !== call.was) throw new Moved(`${call.name} has been proposed again since`, now)
+    if (one.settled !== null)
+      throw new NotOffered(`${call.name} is decided already: ${one.settled}`)
+    const said = await this.decidePersonaAs(call.name, call.decision, by)
+    return { did: true, rev: now, said }
+  }
+
+  private decidePersonaAs(name: string, decision: 'use' | 'leave', by: string): Promise<string> {
+    return decidePersona(
+      { home: this.wire.opts.home, log: this.wire.opts.client.log },
+      {
+        name,
+        decision,
+        because: decision === 'use' ? 'used from the Inbox' : 'left from the Inbox',
+        by,
+      },
+    )
+  }
+
+  /** Answer a question put with `tade_ask`, written down as `by`'s, and tell whoever asked. */
+  private async answerQuestion(
+    item: { id: string; task: string | null; says: string },
+    n: number | null,
+    answer: string,
+    by: string,
+  ): Promise<string> {
+    const id = item.id
     await this.wire.opts.client.log.append({
       type: 'question_answered',
       task: item.task,
-      detail: { id, answer, picked: n, by: 'you' },
+      detail: { id, answer, picked: n, by },
     })
     const said = `The person answered "${item.says}" from the Inbox: ${answer}.`
     const asker = askedIn(this.events()).find((one) => one.id === id)

@@ -360,13 +360,15 @@ describe('a document that is open', () => {
     expect(decided.node.querySelector('.doc-fold')?.textContent).toBe('Show')
   })
 
-  it('is approved by a press that asks once more, with the note as its words', async () => {
+  it('is approved by a press that asks once more in its confirm, with the note as its words', async () => {
     const one = await paneWith(PLAN)
     await one.note('The second way')
     await one.press('Go ahead')
     expect(one.posts()).toEqual([])
-    expect(one.text()).toContain('Press again')
-    await one.press('Go ahead')
+    // The confirm says what it asks and where, and its own press does it.
+    expect(one.text()).toContain('Go ahead?')
+    expect(one.text()).toContain('On this machine')
+    await one.press('Yes, go ahead')
     expect(one.posts()).toMatchObject([
       {
         path: '/api/act/decide',

@@ -1012,6 +1012,13 @@ apart, so a server with the old limit still links. Its tests run on a clock the 
 `places` is. The page lays it over its rows (`foldedRows`, `answeredRows` in `inbox.js`): a row
 takes the fold's group or none, a `tade_ask` question is a row of its own, and "With Tade" is drawn
 and never counted. An older Tade sends none, and the page groups its own rows as it always did.
+**What waits is answered on its row** (`rowPressOf`'s `choices`, the Ledger restyle): a `tade_ask`
+question by its options through the `question` verb (`verbs.ts`, the option read again by its
+number, `was` `questionRev`, the device in the trace) or in a sheet (`question-sheet.js`) where they
+do not fit, a form with one question by `reply`, and a proposed persona by `persona`
+(`verbs-presses.ts`) — each through `Decisions` (`answerAsked`, `personaAs`), DECISIONS' own path.
+**An act you cannot undo opens a confirm** (`sureButton` in `next/make.js`): a drawer, a sheet on a
+phone, naming the machine; pressing the same button again does it too, for a key like `m`.
 
 `test/desk-design.test.ts` and `test/wraps.test.ts` ask the files; `scripts/browser-desk*.ts` are
 the other half and need a real browser:

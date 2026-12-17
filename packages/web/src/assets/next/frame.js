@@ -32,6 +32,11 @@ export const THEME_WORDS = {
   light: 'Colours: light',
 }
 
+/** The key that opens Find and every act: ⌘K where the keyboard has one, else Ctrl K. */
+export const FIND_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '')
+  ? '⌘K'
+  : 'Ctrl K'
+
 export function frameOf(ctx) {
   const side = sideOf(ctx)
   const tabs = tabsOf(ctx)
@@ -40,10 +45,10 @@ export function frameOf(ctx) {
   const head = el('header', { class: 'lh' })
   const title = el('h1')
   const outside = el('p', { class: 'quiet outside-need' })
-  const find = button('Find', {
+  const find = button('Find or do anything', {
     kind: 'bare find-press',
     icon: 'search',
-    key: 'Ctrl K',
+    key: FIND_KEY,
     does: () => ctx.find(),
   })
   const tools = el('div', { class: 'tools' })
@@ -162,7 +167,7 @@ function sideOf(ctx) {
   const nav = el('nav', { class: 'nav' })
   const links = SCREENS.map((screen) => screenLink(ctx, screen, false))
   const find = el('button', { attrs: { type: 'button' } })
-  into(find, el('span', { text: 'Find' }), kbd('Ctrl K'))
+  into(find, el('span', { text: 'Find or do' }), kbd(FIND_KEY))
   find.addEventListener('click', () => ctx.find())
   into(nav, ...links, find)
   const projects = linksOf('Projects')

@@ -660,6 +660,9 @@ export class Heart {
       presses: {
         schedule: (req) => this.schedules.set(req),
         decide: (req) => this.queue.tools().decide(req),
+        // Answered from the Inbox as DECISIONS answers: whoever asked is told.
+        question: (call, by) => this.decisions.answerAsked(call, by),
+        persona: (call, by) => this.decisions.personaAs(call, by),
       },
       // A sign-in made from the person's own phone's `/login`, once any turn is over.
       restartOrchestrator: () => this.orchestrator.moveAccount(true),

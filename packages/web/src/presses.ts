@@ -22,6 +22,10 @@ export const SCHEDULE_DOES = ['agent', 'ask', 'watch'] as const
 /** What may become of a lesson Tade proposed for itself. */
 export const SKILL_CHANGES = ['activate', 'reject'] as const
 
+/** What becomes of a persona the orchestrator proposed, as DECISIONS' Use it / Leave. */
+export const PERSONA_CHOICES = ['use', 'leave'] as const
+export type PersonaChoice = (typeof PERSONA_CHOICES)[number]
+
 /** The ways a tool server is reached, as `tade mcp add` writes one. */
 export const SERVER_TRANSPORTS = ['stdio', 'http', 'sse'] as const
 
@@ -139,6 +143,40 @@ export interface ResolveCall {
   thread: string
 }
 
+/**
+ * Answer a question put with `tade_ask`, as the window's DECISIONS does: one
+ * of its options by number, read again at the machine — never the words the
+ * page drew — or the person's own words where it offered none that fit.
+ */
+export interface QuestionCall {
+  /** `open` while nobody has answered it (`questionRev`). */
+  was: string
+  /** The question's own id (`question_asked`'s). */
+  id: string
+  /** The option picked, or null for `words`. */
+  picked: number | null
+  /** The person's own answer, where nothing was picked. */
+  words: string
+}
+
+/** What a question's `was` is: whether anybody has answered it yet. */
+export function questionRev(asked: { answered: unknown }): string {
+  return asked.answered === null || asked.answered === undefined ? 'open' : 'answered'
+}
+
+/** What a proposed persona's `was` is: when it was proposed, so one proposed again is another. */
+export function personaRev(persona: { at: number }): string {
+  return String(persona.at)
+}
+
+/** Use a persona the orchestrator proposed, or leave it. */
+export interface PersonaCall {
+  /** When it was proposed (`personaRev`): one proposed again since is another. */
+  was: string
+  name: string
+  decision: PersonaChoice
+}
+
 /** The presses, one method each, owed by every `WebActing`. */
 export interface PressActing {
   harness(call: HarnessCall, from: From): Promise<Outcome>
@@ -154,4 +192,6 @@ export interface PressActing {
   push(call: BranchPushCall, from: From): Promise<Outcome>
   approve(call: ApproveCall, from: From): Promise<Outcome>
   resolve(call: ResolveCall, from: From): Promise<Outcome>
+  question(call: QuestionCall, from: From): Promise<Outcome>
+  persona(call: PersonaCall, from: From): Promise<Outcome>
 }

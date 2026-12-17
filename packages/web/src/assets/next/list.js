@@ -94,12 +94,36 @@ export function listOf(ctx) {
     // Beside the link, never in it: one press that answers the row (`rowPressOf`).
     const press = el('button', { class: 'row-press', attrs: { type: 'button' } })
     press.addEventListener('click', () => item.tadePress?.())
-    item.append(link, press)
+    // Or its answers, each a press of its own, under its line (`choices`).
+    const choices = el('div', { class: 'row-choices', attrs: { role: 'group' } })
+    choices.hidden = true
+    item.append(link, press, choices)
     return item
   }
 
+  function choicesIn(node, row, list) {
+    node.hidden = list === null
+    if (list === null) return
+    node.setAttribute('aria-label', `Answers: ${row.name}`)
+    keyed(
+      node,
+      list.map((one, at) => ({ ...one, at })),
+      (one) => `${one.at}:${one.word}`,
+      () => {
+        const one = el('button', { class: 'btn', attrs: { type: 'button' } })
+        one.addEventListener('click', () => one.tadePress?.())
+        return one
+      },
+      (one, choice) => {
+        one.tadePress = choice.does
+        classOn(one, 'main', choice.main === true)
+        textIn(one, choice.word)
+      },
+    )
+  }
+
   function rowIn(item, row, section) {
-    const [link, press] = item.children
+    const [link, press, choices] = item.children
     const [mark, first, time, said, deadline] = link.children
     // Filed under stuck, so it holds still rather than spinning (`inboxGroupOf`).
     markIn(mark, row.group === 'work' && row.task?.stalled === true ? 'stall' : row.group)
@@ -120,11 +144,14 @@ export function listOf(ctx) {
     // Said whole only where its row allows it; any other command is a line of it, cut.
     classOn(link, 'is-command', one?.word === 'Allow')
     classOn(link, 'is-new', row.fresh === true)
-    press.hidden = one === null
+    const answers = one?.choices ?? null
+    press.hidden = one === null || answers !== null
     item.tadePress = one?.does
     textIn(press, one?.word ?? '')
     if (one !== null) press.setAttribute('aria-label', `${one.word}: ${row.name}`)
-    classOn(item, 'has-press', one !== null)
+    classOn(item, 'has-press', one !== null && answers === null)
+    classOn(item, 'has-choices', answers !== null)
+    choicesIn(choices, row, answers)
     const on = row.key === drawn.open
     classOn(link, 'on', on)
     if (on) link.setAttribute('aria-current', 'true')

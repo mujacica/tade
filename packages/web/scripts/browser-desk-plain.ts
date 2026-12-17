@@ -306,7 +306,8 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   await go(page, origin, '?v=notes')
   await press(page, 'Forget it')
   note('asks twice', 'used', asked.at(-1)?.verb === 'set', 'one press forgets nothing')
-  await press(page, 'Forget it? Press again')
+  // The confirm's own press: what it asks, and on which machine.
+  await page.evaluate(`document.querySelector('dialog.confirm[open] .btn.main')?.click()`)
   await page.waitForTimeout(300)
   note('forgot', 'used', asked.at(-1)?.change === 'forget', JSON.stringify(asked.at(-1)))
   await press(page, 'Show more')
@@ -373,7 +374,7 @@ async function proved(made: Engine, origin: string, state: object): Promise<void
   await press(page, 'Turn it on')
   const before = await page.evaluate('globalThis.tadeGot')
   note('asks twice', 'proved', sent.length === 0 && before === 0, 'one press turns nothing on')
-  await press(page, 'Press again')
+  await page.evaluate(`document.querySelector('dialog.confirm[open] .btn.main')?.click()`)
   await page.waitForTimeout(500)
   const body = JSON.parse(sent[0] ?? '{}') as Record<string, unknown>
   // Two doors (decided 16 Dec): the press asks no passkey of its own.

@@ -1,5 +1,9 @@
-import type { EventInput, TadeEvent } from '@tade/core'
-import type { WebActing } from '@tade/web'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { answeredFrom, type EventInput, type TadeEvent } from '@tade/core'
+import { Moved, type WebActing } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import { blocked, task } from '../../../web/test/fixtures.ts'
 import { type AppState, initialState } from '../../src/model.ts'
@@ -14,7 +18,7 @@ import { Decisions } from '../../src/wire/decisions.ts'
 
 const NOW = Date.parse('2026-10-08T15:00:00.000Z')
 
-function windowWith(rows = [blocked(), task()], events: TadeEvent[] = []) {
+function windowWith(rows = [blocked(), task()], events: TadeEvent[] = [], home = '/nowhere') {
   let state: AppState = initialState()
   const appended: EventInput[] = []
   const noted: string[] = []
@@ -22,7 +26,7 @@ function windowWith(rows = [blocked(), task()], events: TadeEvent[] = []) {
   const answered: unknown[] = []
   const wire = {
     opts: {
-      home: '/nowhere',
+      home,
       client: {
         log: {
           append: async (line: EventInput) => {
@@ -150,5 +154,108 @@ describe('answering', () => {
     expect(w.noted).toHaveLength(1)
     expect(w.noted[0]).toContain('[approval:sentry/blocked:req_914]')
     expect(w.state.ticked).toEqual([])
+  })
+})
+
+/** A journal line, as the whole-journal fold reads it. */
+function line(
+  seq: number,
+  type: string,
+  detail: Record<string, unknown>,
+  task: string | null = null,
+): TadeEvent {
+  return {
+    seq,
+    ts: new Date(NOW - 60_000 + seq).toISOString(),
+    type,
+    urgency: 'blocking',
+    task,
+    lane: null,
+    run: null,
+    detail,
+  } as TadeEvent
+}
+
+const DEVICE = 'device 00112233445566aa'
+
+describe('answering from a paired device, as DECISIONS answers', () => {
+  const asked = line(1, 'question_asked', {
+    id: 'q1',
+    question: 'Which key?',
+    options: ['staging', 'production'],
+    to: 'person',
+    by: 'orchestrator',
+  })
+
+  it('answers a tade_ask question by its option, read again here, and the trace names the device', async () => {
+    const w = windowWith([], [asked])
+    const done = await w.decisions.answerAsked(
+      { was: 'open', id: 'q1', picked: 1, words: '' },
+      DEVICE,
+    )
+    expect(done).toMatchObject({ did: true, rev: 'answered' })
+    expect(w.appended).toEqual([
+      expect.objectContaining({
+        type: 'question_answered',
+        detail: { id: 'q1', answer: 'production', picked: 1, by: DEVICE },
+      }),
+    ])
+    expect(w.told).toEqual(['The person answered "Which key?" from the Inbox: production.'])
+    // Who answered is kept: the trace reads the line the act wrote.
+    const written = line(2, 'question_answered', w.appended[0]?.detail ?? {})
+    expect(answeredFrom([asked, written])[0]).toMatchObject({
+      key: 'asked:q1',
+      answer: 'production',
+      by: 'person',
+      device: '00112233445566aa',
+    })
+  })
+
+  it('takes the person’s own words where nothing was picked', async () => {
+    const w = windowWith([], [asked])
+    await w.decisions.answerAsked(
+      { was: 'open', id: 'q1', picked: null, words: '  neither: use mine ' },
+      DEVICE,
+    )
+    expect(w.appended[0]).toMatchObject({
+      detail: { answer: 'neither: use mine', picked: null, by: DEVICE },
+    })
+  })
+
+  it('refuses a question answered since, or an option it never offered', async () => {
+    const answered = line(2, 'question_answered', { id: 'q1', answer: 'staging', by: 'you' })
+    const late = windowWith([], [asked, answered])
+    await expect(
+      late.decisions.answerAsked({ was: 'open', id: 'q1', picked: 0, words: '' }, DEVICE),
+    ).rejects.toBeInstanceOf(Moved)
+    const w = windowWith([], [asked])
+    await expect(
+      w.decisions.answerAsked({ was: 'open', id: 'q1', picked: 5, words: '' }, DEVICE),
+    ).rejects.toThrow('offers no answer 6')
+    await expect(
+      w.decisions.answerAsked({ was: 'open', id: 'nope', picked: 0, words: '' }, DEVICE),
+    ).rejects.toThrow('no question nope')
+    expect(w.appended).toEqual([])
+  })
+
+  it('uses a proposed persona as DECISIONS’ Use it does, written down as the device', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'tade-decisions-persona-'))
+    await mkdir(join(home, 'personas', 'proposed'), { recursive: true })
+    await writeFile(join(home, 'personas', 'proposed', 'researcher.md'), '# Researcher\n')
+    const proposed = line(1, 'persona_proposed', { name: 'researcher', title: 'Researcher' })
+    const w = windowWith([], [proposed], home)
+    const was = String(Date.parse(proposed.ts))
+    await expect(
+      w.decisions.personaAs({ was: '1', name: 'researcher', decision: 'use' }, DEVICE),
+    ).rejects.toBeInstanceOf(Moved)
+    const done = await w.decisions.personaAs({ was, name: 'researcher', decision: 'use' }, DEVICE)
+    expect(done.did).toBe(true)
+    expect(existsSync(join(home, 'personas', 'active', 'researcher.md'))).toBe(true)
+    expect(w.appended).toEqual([
+      expect.objectContaining({
+        type: 'persona_decided',
+        detail: { name: 'researcher', decision: 'use', because: 'used from the Inbox', by: DEVICE },
+      }),
+    ])
   })
 })
