@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { SoftAuthenticator } from '../../web/test/authenticator.ts'
 import { passkeysPath, setupPath } from '../src/desk.ts'
-import { ownKeys } from '../src/desk-people.ts'
-import { keysPath, writeNodeKey } from '../src/node-keys.ts'
+import { ownKeys, ownSignIns } from '../src/desk-people.ts'
+import { keysPath, keyVariable, writeNodeKey } from '../src/node-keys.ts'
 import { Server } from '../src/server.ts'
 
 // The desk for many people (design §7.1, §7.2, §8.4): every user has their own
@@ -259,7 +259,13 @@ describe('the desk for many people', () => {
 
   it('serves the pages about people and their module', async () => {
     const { url } = await teamServer()
-    for (const path of ['/join', '/you', '/people', '/desk/people-view.js']) {
+    for (const path of [
+      '/join',
+      '/you',
+      '/people',
+      '/desk/people-view.js',
+      '/desk/sign-in-view.js',
+    ]) {
       const response = await fetch(new URL(path, url))
       expect(response.status, path).toBe(200)
       await response.text()
@@ -411,6 +417,11 @@ describe('People and You in the frame (the Server spike’s piece 5)', () => {
       'openai',
       'subscription',
     ])
+    // …and the subscriptions they may sign in to in a box, theirs alone, on You too.
+    expect(me.json.signIns).toEqual([
+      { harness: 'claude-code', title: 'Claude', kept: true },
+      { harness: 'codex', title: 'ChatGPT (Codex)', kept: false },
+    ])
     expect(me.json.tade.running).toBe(false)
     expect(me.json.asked).toEqual([])
     expect(Array.isArray(me.json.reach)).toBe(true)
@@ -523,5 +534,47 @@ describe('the keys somebody keeps as their own from You', () => {
     expect(ownKeys(kept, { role: 'viewer' }, 'team')).toEqual([])
     expect(ownKeys(kept, { role: 'member' }, 'personal')).toEqual([])
     expect(ownKeys(null, { role: 'member' }, 'team')).toEqual([])
+  })
+})
+
+describe('the subscriptions somebody signs in to from You', () => {
+  const kept = new Set([keyVariable('subscription'), keyVariable('subscription.openai:u_3')])
+
+  it('are offered to whoever may start work, each said kept where the node keeps theirs', () => {
+    expect(ownSignIns(kept, { id: 'u_3', role: 'member' }, 'team')).toEqual([
+      { harness: 'claude-code', title: 'Claude', kept: false },
+      { harness: 'codex', title: 'ChatGPT (Codex)', kept: true },
+    ])
+    expect(ownSignIns(kept, { id: 'u_2', role: 'admin' }, 'team').map((one) => one.kept)).toEqual([
+      false,
+      false,
+    ])
+    // The owner's is the server's own, on a team's server and on a personal one.
+    for (const mode of ['team', 'personal'] as const)
+      expect(ownSignIns(kept, { id: 'u_1', role: 'owner' }, mode).map((one) => one.kept)).toEqual([
+        true,
+        false,
+      ])
+  })
+
+  it('are offered to nobody the sign-in route refuses: a viewer, anybody but the owner while personal, and with no node here', () => {
+    expect(ownSignIns(kept, { id: 'u_4', role: 'viewer' }, 'team')).toEqual([])
+    expect(ownSignIns(kept, { id: 'u_3', role: 'member' }, 'personal')).toEqual([])
+    expect(ownSignIns(null, { id: 'u_1', role: 'owner' }, 'team')).toEqual([])
+  })
+
+  it('are begun, followed and finished by one module, which Setup and You both draw', () => {
+    const desk = (name: string) =>
+      readFileSync(new URL(`../src/desk/${name}`, import.meta.url), 'utf8')
+    const shared = desk('sign-in-view.js')
+    for (const route of ['/v1/setup/models/sign-in', '/sign-in/state', '/sign-in/code'])
+      expect(shared).toContain(route)
+    for (const view of ['setup-view.js', 'people-view.js']) {
+      expect(desk(view), view).toMatch(
+        /import \{[^}]*\bsignInFlow\b[^}]*\} from '\/desk\/sign-in-view\.js'/,
+      )
+      // Not a copy of its own: no sign-in route, countdown or stage list but the shared one's.
+      expect(desk(view), view).not.toMatch(/models\/sign-in|waitsSaid|signInStages/)
+    }
   })
 })

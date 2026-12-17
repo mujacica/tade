@@ -619,6 +619,8 @@ pre.diff .same { color: var(--dim); }
 .person-kv { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .person-kv .ctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .person-kv .lock { color: var(--dim); font-size: 13px; text-align: right; }
+/* A sign-in to your own subscription opened under its row: Setup's steps (`sign-in-view.js`). */
+.sign-in-here { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s3) 0 var(--s4); }
 .you pre.code { margin: 0; background: var(--code); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; font: 15px/1.5 var(--mono); }
 @media (max-width: 720px) { .person-kv { grid-template-columns: minmax(0, 1fr); } .person-kv .ctl { justify-content: flex-start; } }
 /* The machine rail (`rail-view.js`, the Away spike's R2): this server, then each

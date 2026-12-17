@@ -4,7 +4,7 @@ import type { EnvironmentState } from './environments.ts'
 import { mayRead } from './grants.ts'
 import type { People, Role } from './home.ts'
 import type { FleetBox, FleetNode, LostNode } from './nodes.ts'
-import type { Act, Mode } from './people.ts'
+import { type Act, calledIn, type Mode } from './people.ts'
 import { DrainAsk } from './socket.ts'
 
 // Boxes & nodes on the server's desk (the Server spike's §3.3, piece 7): the
@@ -36,8 +36,8 @@ export interface DeskBox {
   task: string
   project: string
   working: boolean
-  /** Whose task it is; null where no Tade on the server says. */
-  whose: { id: string; name: string | null } | null
+  /** Whose task it is, called as Records and Grants call them (`calledIn`); null where no Tade on the server says. */
+  whose: { id: string; name: string } | null
   /** Whether it is the signed-in person's own. */
   yours: boolean
   doing: FleetBox['doing']
@@ -134,11 +134,10 @@ export function fleetOf(
   environments: readonly EnvironmentNow[],
   ctx: Pick<NodesRouteContext, 'user' | 'people' | 'owner'> & { manage: boolean },
 ): DeskFleet {
-  const names = new Map(ctx.people.users.map((one) => [one.id, one.name ?? null]))
   const whoseOf = (box: FleetBox): DeskBox['whose'] => {
     if (!box.claimed) return null
     const id = box.person ?? ctx.owner
-    return { id, name: names.get(id) ?? null }
+    return { id, name: calledIn(ctx.people, id) }
   }
   // A lost node's box carries a task, not a claim: it is whoever's the same task is on a live node, or the owner's in personal mode.
   const whoseTask = new Map<string, string | null>()

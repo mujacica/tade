@@ -122,7 +122,7 @@ const DESK_DIR = join(dirname(fileURLToPath(import.meta.url)), 'desk')
 
 const require = createRequire(import.meta.url)
 
-/** The desk's modules beside `desk.js`: the Inbox, Projects and a project's screen, History, Settings, and the guided Setup. */
+/** The desk's modules beside `desk.js`: the Inbox, Projects and a project's screen, History, Settings, the guided Setup, and a sign-in to a subscription Setup and You share. */
 const DESK_MODULES = new Set([
   'for-you.js',
   'for-you-view.js',
@@ -142,6 +142,7 @@ const DESK_MODULES = new Set([
   'shown-view.js',
   'setup-flow.js',
   'setup-view.js',
+  'sign-in-view.js',
 ])
 
 /**

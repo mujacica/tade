@@ -33,28 +33,14 @@ import {
   screenAfter,
   screenOf,
   setupCount,
-  signInStages,
   stepLine,
-  waitsSaid,
 } from '/desk/setup-flow.js'
+import { withCode as codeIn, signInFlow, toldOf as toldWith, VENDOR } from '/desk/sign-in-view.js'
 
 /** Each checklist row's mark and the tone it is drawn in, by its state (`checklist`). */
 const MARK = { done: '✓', todo: '○', failed: '!', locked: '–' }
 const TONE = { done: 'done', todo: 'idle', failed: 'fail', locked: 'idle' }
 const STATE = { done: 'Done', todo: 'Not yet', failed: 'Stopped', locked: 'Waiting' }
-
-/** How long a sign-in's link and code wait on the node (`SIGN_IN_MS`, ten minutes). */
-const SIGN_IN_WAITS_MS = 10 * 60_000
-
-/**
- * How long the desk waits for a sign-in's step on the node: longer than the
- * server waits for the node (`SIGN_IN_ASK_MS`, two minutes), so the server's
- * words for a node that did not answer arrive first.
- */
-const SIGN_IN_WAIT_MS = 150_000
-
-/** How often the desk asks where a sign-in being finished is. */
-const STAGE_EVERY_MS = 1_000
 
 /** How long the page waits for the server to come back after a restart, asking every two seconds. */
 const RESTART_WAIT_MS = 90_000
@@ -80,9 +66,6 @@ const CARDS = [
     go: 'Continue with a key',
   },
 ]
-
-/** The vendor page each sign-in opens, as its button says it. */
-const VENDOR = { 'claude-code': 'Claude', codex: 'ChatGPT' }
 
 /** The routes a key is kept for, in the order and words the key screen offers them. */
 const KEY_ROUTES = [
@@ -123,11 +106,10 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
     extra: null,
     org: false,
   }
-  /** The sign-in under way, if any: its phase, what the node gave back, and when. */
-  let signIn = null
+  /** The sign-in to a subscription, shared with You (`sign-in-view.js`): read again once it ends. */
+  const signing = signInFlow({ h, post, draw: () => draw(), ended: () => refresh() })
   /** What GitHub's return pages said, until the person moves on. */
   let returned = null
-  let ticker = null
   /** What was typed in each field, kept across a redraw so a refusal never empties the form; let go once kept. */
   const typed = new Map()
 
@@ -165,27 +147,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
   }
 
   /** An answer drawn: good, bad (`explain`'s said, fix and Details), or still going. */
-  function toldOf(one) {
-    if (!one) return null
-    if (one.busy) return h('div', { class: 'told is-busy', role: 'status' }, one.busy)
-    if (one.ok)
-      return h(
-        'div',
-        { class: 'told is-good', role: 'status' },
-        h('span', { class: 'ok' }, `✓ ${one.ok}`),
-        one.more ? h('span', { class: 'muted' }, one.more) : null,
-        one.copy ? copyLine(one.copy) : null,
-      )
-    return h(
-      'div',
-      { class: 'told is-bad', role: 'alert' },
-      h('span', { class: 'bad' }, one.said),
-      one.fix ? h('span', {}, ...withCode(one.fix)) : null,
-      one.details
-        ? h('details', {}, h('summary', {}, 'Details'), h('code', { class: 'raw' }, one.details))
-        : null,
-    )
-  }
+  const toldOf = (one) => toldWith(h, one, copyLine)
 
   /**
    * Run a press: its answer says "busy" at once, then what came of it. A
@@ -206,10 +168,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
   }
 
   /** Words with `a command` in them, the command drawn as code rather than between backticks. */
-  const withCode = (text) =>
-    String(text)
-      .split(/`([^`]+)`/)
-      .map((part, at) => (at % 2 === 1 ? h('code', {}, part) : part))
+  const withCode = (text) => codeIn(h, text)
 
   function button(text, onclick, kind = 'primary', attrs = {}) {
     return h('button', { type: 'button', class: kind, onclick, ...attrs }, text)
@@ -636,10 +595,8 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
   }
 
   function pickAnother() {
-    clearInterval(ticker)
-    signIn = null
+    signing.reset()
     picked.models = 'choose'
-    answers.delete('sign-in')
     answers.delete('key')
     draw()
   }
@@ -722,222 +679,28 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
     )
   }
 
+  /** A sign-in to a subscription (`signInFlow`): its steps, and once it is done, what next. */
   function signInScreen(harness) {
     const vendor = VENDOR[harness]
     const title = CARDS.find((one) => one.id === harness).title
-    const phase = signIn?.harness === harness ? signIn.phase : 'idle'
-    const failedAt = answers.get('sign-in')
-    if (phase === 'done')
+    const told = signing.answer
+    if (signing.phaseOf(harness) === 'done')
       return frame(
         'models',
         headOf('models', `Signed in to ${vendor}`, null, title),
-        answerOf('sign-in'),
+        toldOf(told),
         acts(
           button('Continue', () => to('github')),
           back('Add another way', pickAnother),
         ),
       )
-
-    const n = (state, ...children) => h('li', { class: state }, h('div', {}, ...children))
-    const timer = h('p', { class: 'timer', 'data-timer': '' })
-    const code = input('code', 'Code', { placeholder: 'paste here', secret: false })
-    const box =
-      phase === 'idle' || phase === 'failed'
-        ? n(
-            '',
-            'Start a safe box on this server',
-            acts(button(phase === 'failed' ? 'Try again' : 'Start', () => begin(harness))),
-          )
-        : phase === 'starting'
-          ? n('', h('span', { class: 'work', 'data-starting': '' }, signIn.said))
-          : n(
-              'done',
-              h('span', { class: 'ok' }, 'Box ready'),
-              h(
-                'span',
-                { class: 'muted' },
-                ` · took ${Math.max(1, Math.round(signIn.took / 1000))} s`,
-              ),
-            )
-    const open = phase === 'open' || phase === 'finishing'
-    const device = open && signIn.began.code
-    const link = open
-      ? n(
-          '',
-          device ? `Open ${vendor}, sign in, and enter this code:` : `Open ${vendor} and sign in`,
-          acts(away(`Open ${vendor} ↗`, signIn.began.link)),
-          device ? h('p', { class: 'code' }, signIn.began.code) : null,
-        )
-      : n('later', `Open ${vendor} and sign in`)
-    const finish = button(
-      phase === 'finishing' ? 'Finishing…' : device ? 'I’ve entered it' : 'Finish',
-      () => finishSignIn(code),
-      'quiet',
-      { disabled: phase === 'finishing' },
-    )
-    const pasteSays = device ? 'Then press Finish' : 'Paste the code it shows you'
-    // Finishing, or stopped while finishing: each stage as the node saw it, never a countdown.
-    const stopped = phase === 'failed' ? (signIn?.stopped ?? null) : null
-    const paste =
-      phase === 'finishing'
-        ? n(
-            '',
-            pasteSays,
-            stagesOf({ ...signIn.stage, harness, device }),
-            // Its progress could not be read: said, while the sign-in itself goes on.
-            signIn.unread
-              ? h(
-                  'p',
-                  { class: 'muted' },
-                  `Its progress can’t be read just now (${signIn.unread}); the sign-in goes on.`,
-                )
-              : null,
-          )
-        : stopped
-          ? n('', pasteSays, stagesOf({ ...stopped, harness, failed: true }))
-          : open
-            ? n(
-                '',
-                pasteSays,
-                device ? acts(finish) : h('div', { class: 'copy' }, code.field, finish),
-                timer,
-              )
-            : n('later', pasteSays)
-    if (phase === 'open') tick(timer)
     return frame(
       'models',
       headOf('models', `Sign in to ${vendor}`, null, title),
-      h('ol', { class: 'steps' }, box, link, paste),
-      failedAt && !failedAt.busy ? answerOf('sign-in') : null,
+      signing.steps(harness),
+      told && !told.busy ? toldOf(told) : null,
       acts(back('← Pick another way', pickAnother)),
     )
-  }
-
-  /** The stages of a sign-in being finished (`signInStages`), a line each. */
-  function stagesOf(at) {
-    const mark = { done: '✓', now: '…', later: '·', failed: '✗' }
-    const tone = { done: 'ok', now: 'work', later: 'muted', failed: 'bad' }
-    return h(
-      'ul',
-      { class: 'stages', role: 'status', 'aria-live': 'polite' },
-      ...signInStages(at).map((one) =>
-        h(
-          'li',
-          { class: `is-${one.state}` },
-          h('span', { class: tone[one.state], 'aria-hidden': 'true' }, mark[one.state]),
-          h(
-            'span',
-            {},
-            h('span', { class: one.state === 'later' ? 'muted' : tone[one.state] }, one.label),
-            one.note ? h('span', { class: 'muted' }, ` · ${one.note}`) : null,
-          ),
-        ),
-      ),
-    )
-  }
-
-  /**
-   * Where the sign-in being finished is, asked of the server each second
-   * until it is over; a question it could not answer is said beside the
-   * stage rather than left looking like a stall.
-   */
-  async function followStages(began) {
-    while (signIn?.phase === 'finishing' && signIn.began === began) {
-      try {
-        const got = await post(
-          '/v1/setup/models/sign-in/state',
-          { handle: began.handle },
-          STAGE_EVERY_MS * 5,
-        )
-        if (signIn?.phase !== 'finishing' || signIn.began !== began) return
-        if (got.status < 300 && got.json?.stage) {
-          signIn.stage = { at: got.json.stage, ms: got.json.ms, within: got.json.within }
-          signIn.unread = null
-        } else signIn.unread = got.json?.why ?? `the server answered ${got.status}`
-      } catch (error) {
-        if (signIn?.phase !== 'finishing' || signIn.began !== began) return
-        signIn.unread = String(error?.message ?? error)
-      }
-      draw()
-      await new Promise((resolve) => setTimeout(resolve, STAGE_EVERY_MS))
-    }
-  }
-
-  function tick(timer) {
-    clearInterval(ticker)
-    const say = () => {
-      timer.textContent = waitsSaid(signIn.until - Date.now())
-    }
-    say()
-    ticker = setInterval(() => {
-      if (!timer.isConnected) clearInterval(ticker)
-      else say()
-    }, 1_000)
-  }
-
-  async function begin(harness) {
-    answers.delete('sign-in')
-    const started = Date.now()
-    signIn = { harness, phase: 'starting', said: 'Beginning…' }
-    draw()
-    try {
-      const began = await write(
-        'models',
-        '/v1/setup/models/sign-in',
-        { harness },
-        {
-          proved: () => {
-            signIn.said = 'Starting a box… this can take a minute.'
-            draw()
-          },
-          ms: SIGN_IN_WAIT_MS,
-        },
-      )
-      signIn = {
-        harness,
-        phase: 'open',
-        began,
-        took: Date.now() - started,
-        until: Date.now() + SIGN_IN_WAITS_MS,
-      }
-    } catch (error) {
-      signIn = { harness, phase: 'failed' }
-      answers.set('sign-in', explain(error?.message ?? error, { harness }))
-    }
-    draw()
-  }
-
-  async function finishSignIn(code) {
-    const pasted = code.field.value.trim()
-    clearInterval(ticker)
-    signIn.phase = 'finishing'
-    signIn.stage = { at: 'waiting', ms: 0, within: null }
-    draw()
-    followStages(signIn.began)
-    try {
-      const done = await post(
-        '/v1/setup/models/sign-in/code',
-        { handle: signIn.began.handle, ...(signIn.began.code ? {} : { code: pasted }) },
-        SIGN_IN_WAIT_MS,
-      )
-      if (done.status >= 300)
-        throw new Error(done.json?.why ?? `the server answered ${done.status}`)
-      signIn.phase = 'done'
-      answers.set('sign-in', {
-        ok: `Signed in to ${VENDOR[signIn.harness]}.`,
-        more: 'Your agents use your plan. The sign-in stays on this server’s node.',
-      })
-    } catch (error) {
-      // A sign-in that did not finish is over: begin again. Where it stopped stays drawn.
-      const harness = signIn.harness
-      signIn = {
-        harness,
-        phase: 'failed',
-        stopped: { ...signIn.stage, device: Boolean(signIn.began.code) },
-      }
-      answers.set('sign-in', explain(error?.message ?? error, { harness }))
-    }
-    await refresh()
   }
 
   function github() {
@@ -1650,7 +1413,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
     },
     /** The page left Setup: a sign-in's countdown stops. */
     close() {
-      clearInterval(ticker)
+      signing.stop()
     },
   }
 }

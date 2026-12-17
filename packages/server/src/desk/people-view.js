@@ -30,6 +30,7 @@ import {
 } from '/desk/people.js'
 import { exportFile } from '/desk/records.js'
 import { save } from '/desk/records-view.js'
+import { signInFlow, toldOf } from '/desk/sign-in-view.js'
 
 /** Put children in an element, leaving out what is not there. */
 const fill = (element, ...children) =>
@@ -650,6 +651,10 @@ export function youScreen({ h, icon, authed, confirm, device, here, go }) {
   let told = ''
   /** The link code taken, shown until the screen is read again. */
   let code = null
+  /** Which subscription's sign-in is opened under its row; null while none is. */
+  let signingTo = null
+  /** A sign-in to your own subscription: the same steps, code and countdown as Setup's Models step. */
+  const signing = signInFlow({ h, post: authed.post, draw: () => draw(), ended: () => read() })
   const body = h('div', { class: 'pane-body', 'data-pane': 'you' })
   const title = h('div', { class: 'pane-head' })
   const element = h('div', { class: 'pane solo you' }, title, body)
@@ -893,6 +898,7 @@ export function youScreen({ h, icon, authed, confirm, device, here, go }) {
             )
           : null,
       ),
+      ...ownSignIns(),
       ownKey(),
       kv(
         h,
@@ -940,6 +946,71 @@ export function youScreen({ h, icon, authed, confirm, device, here, go }) {
         ),
       ),
     )
+  }
+
+  /**
+   * Your own subscriptions, signed in to in a safe box on the server's node
+   * (`signInFlow`, as Setup's Models step does it): offered where the server
+   * says you may sign in (`me.signIns`, `ownSignIns`) — yours alone, or the
+   * server's own where you are its owner — and refused again by it whatever
+   * is offered here.
+   */
+  function ownSignIns() {
+    if (!Array.isArray(me.signIns)) return []
+    return me.signIns.flatMap((one) => {
+      const opened = signingTo === one.harness
+      const phase = signing.phaseOf(one.harness)
+      const now = one.kept
+        ? me.role === 'owner'
+          ? 'Signed in: the server’s own'
+          : 'Signed in: yours, used only for work you ask for'
+        : 'Not signed in. Sign in once, in a safe box on this server.'
+      const row = kv(
+        h,
+        `${one.title} subscription`,
+        now,
+        opened && phase !== 'done'
+          ? h(
+              'button',
+              {
+                type: 'button',
+                class: 'bare small',
+                'data-act': 'sign-in-close',
+                onclick: () => {
+                  signing.reset()
+                  signingTo = null
+                  draw()
+                },
+              },
+              'Close',
+            )
+          : h(
+              'button',
+              {
+                type: 'button',
+                class: 'quiet small',
+                'data-act': `sign-in-${one.harness}`,
+                onclick: () => {
+                  signing.reset()
+                  signingTo = one.harness
+                  draw()
+                },
+              },
+              one.kept ? 'Sign in again' : 'Sign in',
+            ),
+      )
+      if (!opened) return [row]
+      const told = signing.answer
+      return [
+        row,
+        h(
+          'div',
+          { class: 'sign-in-here' },
+          phase === 'done' ? null : signing.steps(one.harness),
+          told && !told.busy ? toldOf(h, told) : null,
+        ),
+      ]
+    })
   }
 
   /**

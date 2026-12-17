@@ -147,6 +147,34 @@ describe('the fleet, as each person may see it', () => {
     expect('environments' in hetz).toBe(false)
   })
 
+  it('calls a nameless owner owner, as Records and Grants do, and a name nobody has by its id', () => {
+    const nameless: People = {
+      ...people,
+      users: people.users.map((one) =>
+        one.role === 'owner' ? { id: one.id, role: one.role } : one,
+      ),
+    }
+    const read = fleetOf(fleet, environments, {
+      user: 'u_2',
+      people: nameless,
+      owner: 'u_1',
+      manage: true,
+    })
+    const boxes = read.nodes.flatMap((one) => one.boxes)
+    expect(boxes.find((one) => one.task === 'tade/webhooks')?.whose).toEqual({
+      id: 'u_1',
+      name: 'owner',
+    })
+    expect(boxes.find((one) => one.task === 'vrolta/alerts')?.whose?.name).toBe('Mia')
+    const gone = fleetOf([node('far', { boxes: [box('x/y', { person: 'u_9' })] })], [], {
+      user: 'u_1',
+      people: nameless,
+      owner: 'u_1',
+      manage: true,
+    })
+    expect(gone.nodes[0]?.boxes[0]?.whose).toEqual({ id: 'u_9', name: 'u_9' })
+  })
+
   it('shows a member their own boxes, counts the rest, and keeps the money from them', () => {
     const read = as('u_3', false)
     const hetz = read.nodes.find((one) => one.name === 'hetz')!

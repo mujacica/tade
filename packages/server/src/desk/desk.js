@@ -608,7 +608,8 @@ async function deskPage(start = 'tade', task = null, returned = null) {
       const json = got.headers.get('content-type')?.includes('json') ? await got.json() : null
       return { status: got.status, json }
     },
-    post: async (path, body) => post(path, body, await sessionOf(me)),
+    /** A press as the session; `ms` is how long it is waited for, where it is not the browser's own. */
+    post: async (path, body, ms) => post(path, body, await sessionOf(me), ms),
     /** A file fetched with the session, as a `blob:` address this page can play; null where it was not. */
     blob: async (path) => {
       const token = await sessionOf(me)

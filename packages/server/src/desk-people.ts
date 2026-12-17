@@ -4,7 +4,7 @@ import type { Answered } from './desk-intake.ts'
 import type { Level, People, Role } from './home.ts'
 import { keyVariable } from './node-keys.ts'
 import { activeUser, invite, type Mode, mayChange, setRole } from './people.ts'
-import { MODEL_ROUTES, type ModelRoute, SIGN_INS } from './setup.ts'
+import { MODEL_ROUTES, type ModelRoute, SIGN_INS, type SignInHarness } from './setup.ts'
 
 // People and You on the server's desk (the Server spike's §3.2 and §3.4, piece
 // 5): who uses the server, each with their role, what is linked, their devices,
@@ -326,10 +326,43 @@ export function ownKeys(
   }))
 }
 
-/** What `/v1/me` adds for You: your seat, the keys you may keep, your Tade, how far you reach and who asked you to link. */
+/** A subscription somebody may sign in to from You, and whether the node keeps their sign-in. */
+export interface OwnSignIn {
+  harness: SignInHarness
+  title: string
+  kept: boolean
+}
+
+/**
+ * The subscriptions somebody may sign in to from You, in a box on the node
+ * (`POST /v1/setup/models/sign-in`, `setup.ts`), as that route decides it:
+ * anybody who may start work, on a server with a node here — the owner's the
+ * server's own (`subscription`), anybody else's theirs alone
+ * (`subscription:<id>`) — and on a personal server its owner alone.
+ */
+export function ownSignIns(
+  kept: ReadonlySet<string> | null,
+  person: { id: string; role: Role },
+  mode: Mode,
+): OwnSignIn[] {
+  if (kept === null || person.role === 'viewer') return []
+  const owner = person.role === 'owner'
+  if (mode !== 'team' && !owner) return []
+  return (Object.keys(SIGN_INS) as SignInHarness[]).map((harness) => {
+    const name = SIGN_INS[harness].kept
+    return {
+      harness,
+      title: SIGN_INS[harness].title,
+      kept: kept.has(keyVariable(owner ? name : `${name}:${person.id}`)),
+    }
+  })
+}
+
+/** What `/v1/me` adds for You: your seat, the keys you may keep and the subscriptions you may sign in to, your Tade, how far you reach and who asked you to link. */
 export function yourself(ctx: PeopleRouteContext): {
   seat: DeskSeat
   keys: Array<{ route: ModelRoute; title: string }>
+  signIns: OwnSignIn[]
   tade: DeskTade
   reach: PersonReach[]
   asked: Array<{ by: string; at: string }>
@@ -339,6 +372,7 @@ export function yourself(ctx: PeopleRouteContext): {
   return {
     seat: seatOf(kept, me, ctx.mode),
     keys: ownKeys(kept, me, ctx.mode),
+    signIns: ownSignIns(kept, me, ctx.mode),
     tade: tadeOf(ctx, ctx.user),
     reach: reachOf(ctx, ctx.user),
     asked: ctx.asks.of(ctx.user, ctx.now).map((one) => ({
