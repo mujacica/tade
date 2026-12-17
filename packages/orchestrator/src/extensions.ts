@@ -377,6 +377,7 @@ export function extensionWorkbench(
         kind: lane.kind,
         pid: lane.pid,
         alive: lane.alive,
+        ...(lane.lost ? { lost: true } : {}),
       })),
     agents: () => [
       ...tade.workers.doingByTask().map((agent) => ({

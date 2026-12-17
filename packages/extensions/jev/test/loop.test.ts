@@ -24,10 +24,18 @@ function agentAsking(task: string, cwd: string) {
 }
 
 /** A window with these agents in it, and nothing else a watch may reach for. */
-function windowWith(tasks: readonly string[]) {
+function windowWith(tasks: readonly string[], lost: readonly string[] = []) {
   return {
     pid: 1,
-    lanes: () => [],
+    lanes: () =>
+      lost.map((task) => ({
+        id: `${task}/agent`,
+        task,
+        kind: 'agent',
+        pid: null,
+        alive: false,
+        lost: true,
+      })),
     agents: () =>
       tasks.map((task) => ({
         task,
@@ -253,6 +261,24 @@ describe('the sweep', () => {
     expect(working.found).toEqual([])
     // And within the grace, an agent is never swept out from under.
     expect((await look(later, windowWith([]), { after: '1d' })).found).toEqual([])
+  })
+
+  it('does not call an agent gone that the window is about to open again', async () => {
+    // A window's first look runs the schedules before `reopenLost` has opened
+    // the agents that were working when Tade closed: not listed yet, its lane
+    // marked lost, and coming back where it left off.
+    const { home, key } = await flagged({ now: NOW - 2 * 3_600_000 })
+    const repo = mkrepo()
+    const later = await host({
+      home,
+      projects: { shop: { root: repo.root } },
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: offline,
+    })
+    expect((await look(later, windowWith([], ['shop/add-refunds']))).found).toEqual([])
+    // Somebody else's lost lane keeps nobody else's finding.
+    const other = await look(later, windowWith([], ['shop/other']))
+    expect(other.found.map((one) => one.key)).toEqual([`${key}#gone`])
   })
 
   it('never turns a finding nobody answered into a false positive', () => {

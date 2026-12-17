@@ -365,8 +365,19 @@ export interface ExtensionWorkbench {
   }): Promise<{ task: string; worktree: string }>
   /** Tade's own process: the window. */
   readonly pid: number
-  /** What Tade is running: every lane, with the task it belongs to and its process. */
-  lanes(): readonly { id: string; task: string; kind: string; pid: number | null; alive: boolean }[]
+  /**
+   * What Tade is running: every lane, with the task it belongs to and its
+   * process. `lost` is one that was running when Tade last closed and that the
+   * window opens again where it left off — not there yet, and not gone either.
+   */
+  lanes(): readonly {
+    id: string
+    task: string
+    kind: string
+    pid: number | null
+    alive: boolean
+    lost?: boolean
+  }[]
   /**
    * What each agent has been doing lately. For reading whether an agent is
    * getting anywhere; there is nothing here to act with, and acting on what it

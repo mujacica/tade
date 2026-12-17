@@ -254,7 +254,14 @@ export const verdictsWatch: ExtensionWatch = {
     // journal's `task_done` is all that may be concluded from — an agent
     // is not gone because nobody is looking.
     const agents = ctx.tade?.agents() ?? null
-    const running = new Set((agents ?? []).map((agent) => agent.task))
+    // Nor is one the window is about to open again: an agent working when Tade
+    // closed is marked `lost` and reopened where it left off, but a window's
+    // first look runs the schedules before that reopen has listed it, and an
+    // hour-old finding about it was told as its agent gone.
+    const comingBack = (ctx.tade?.lanes() ?? [])
+      .filter((lane) => lane.kind === 'agent' && lane.lost === true)
+      .map((lane) => lane.task)
+    const running = new Set([...(agents ?? []).map((agent) => agent.task), ...comingBack])
     // Whose a finding is, is whose commits the change holds, so a finding
     // about one agent's commit is never counted as thirty-three tasks'.
     const reviews = await whoseReadings(
