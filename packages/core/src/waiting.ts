@@ -40,7 +40,7 @@ export type WaitingGroup = (typeof WAITING_GROUPS)[number]
 
 /** Each group's heading, as every surface says it. */
 export const WAITING_GROUP_WORDS: Readonly<Record<WaitingGroup, string>> = {
-  asks: 'Asks you',
+  asks: 'Needs you',
   decide: 'Documents to decide',
   proposed: 'Proposals and requests',
   red: 'Red checks',

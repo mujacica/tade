@@ -155,7 +155,7 @@ describe('the side', () => {
       NO_POINTER,
     )
     expect(sections.map((one) => [one.label, one.count])).toEqual([
-      ['ASKS YOU', 3],
+      ['NEEDS YOU', 3],
       ['RED CHECKS', 1],
       ['ANSWERED', 1],
     ])
