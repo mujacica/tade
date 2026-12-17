@@ -353,17 +353,17 @@ describe('who may publish a review', () => {
 })
 
 describe('how far anything but a person reaches into a grant', () => {
-  it('is refused to the orchestrator, by the subtree every extension key is in', () => {
-    // Not a property of these keys, which is the point: a grant added next
-    // month by somebody who never read `reach.ts` is refused on the day it is
-    // written, because `extensions` is a `never` *subtree*.
+  it('is the orchestrator’s only on the person’s own words, with a sentence saying it is a grant', () => {
+    // Opened on 2026-12-17: every extension key is `asked`, by the subtree, so
+    // a grant added next month by somebody who never read `reach.ts` takes the
+    // person's words naming it on the day it is written.
     for (const act of ['review', 'comment', 'fix', 'push'] as const) {
       const reach = settingReach(`extensions.review.${ACT_SETTINGS[act].key}`)
-      expect(reach.reach).toBe('never')
+      expect(reach.reach).toBe('asked')
       expect(reach.because).toBeTruthy()
     }
     for (const bound of ['rounds', 'cooldown', 'notes']) {
-      expect(settingReach(`extensions.review.${bound}`).reach).toBe('never')
+      expect(settingReach(`extensions.review.${bound}`).reach).toBe('asked')
     }
   })
 

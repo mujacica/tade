@@ -129,8 +129,8 @@ export function modelChosen(value: string): {
  * starts on it. So a value spelled with the kept provider leaves it (pi takes
  * its own prefix off), a bare name names no provider and leaves it, and any
  * other provider's spelling means the provider goes — what the row shows is
- * then what runs. Moving it is the person's own press and never the
- * orchestrator's, because a route's provider is `never` (`settingReach`).
+ * then what runs. Moving it is the person's own press, or the orchestrator's
+ * on words of theirs naming the provider too (`providerNamed`).
  */
 export function providerBeside(
   config: Config,
@@ -156,10 +156,9 @@ export function providerBeside(
  * by its model: its `Model` row and `tade_orchestrator_model` store a choice as
  * the two keys (`modelChosen`), so another provider's model writes that
  * provider over the kept one, and a bare name writes none and clears it. It is
- * where the orchestrator's own conversation is sent, so it is `never`
- * (`settingReach`), like a route's: a model of the kept provider leaves it,
- * and anything else is the person's press in Settings or on its tab's picker,
- * never the orchestrator's. Where none is kept yet — before Tade keeps the one
+ * where the orchestrator's own conversation is sent, so like a route's it
+ * moves only on the person's press, or on their words naming the provider
+ * as well as the model (`providerNamed`). Where none is kept yet — before Tade keeps the one
  * it first started on — the name picks it, as on a route that sets none.
  */
 export function ownProviderMoved(

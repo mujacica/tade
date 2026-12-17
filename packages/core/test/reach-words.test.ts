@@ -1,4 +1,12 @@
-import { ConfigSchema, namedBy, type Setting, settingReach, settingsOf, spokenAs } from '@tade/core'
+import {
+  ConfigSchema,
+  namedBy,
+  openedGroup,
+  type Setting,
+  settingReach,
+  settingsOf,
+  spokenAs,
+} from '@tade/core'
 import { describe, expect, it } from 'vitest'
 
 // The audit of every `asked` row's words (`wordsFor`): an ordinary sentence
@@ -69,15 +77,20 @@ const ORDINARY = [
   'the compaction of the orchestrator stops it working',
 ]
 
-/** Every `asked` row Settings offers, with a second route, accounts, prices and a project. */
+/**
+ * Every `asked` row Settings and the orchestrator offer, with a second route,
+ * accounts, prices, a project, an MCP server and an extension — the rows the
+ * person opened to their own words on 2026-12-17 (`openedGroup`) among them.
+ */
 function askedRows(): Setting[] {
   const config = ConfigSchema.parse({
     workers: { routes: { default: {}, fast: { harness: 'codex' } } },
     accounts: { work: { harness: 'claude-code' }, company: { harness: 'codex' } },
     prices: { 'my-model': { input: 1, output: 2 } },
     projects: { app: { root: '/src/app' } },
+    mcp: { servers: { linear: { url: 'https://mcp.linear.app/mcp' } } },
   })
-  return settingsOf(config)
+  return [...settingsOf(config), openedGroup(config, ['sentry'])]
     .flatMap((group) => group.settings)
     .filter((row) => settingReach(row.path).reach === 'asked')
 }

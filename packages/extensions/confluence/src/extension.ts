@@ -188,8 +188,8 @@ export const confluenceExtension: TadeExtension = {
     'Ask Tade to save an answer to Confluence, and only then does it',
   ],
   settings: [
-    // Where it sends the token and who it reads as: never the orchestrator's
-    // to change (no `reach`, so `never`).
+    // Where it sends the token and who it reads as: no `reach`, so the
+    // extension subtree's sentence, on the person's own words.
     { key: SITE.key, kind: 'string', means: `${SITE.means}; $${SITE.env[0]} wins over it` },
     { key: EMAIL.key, kind: 'string', means: `${EMAIL.means}; $${EMAIL.env[0]} wins over it` },
     { key: TOKEN.key, kind: 'secret', env: [...TOKEN.env], means: TOKEN.means },

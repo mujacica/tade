@@ -24,9 +24,10 @@ import { configExit, Exit, type Io } from '../io.ts'
 // works with the window open, the way every other question does. `probe` is
 // the one that dials, and it says so.
 //
-// Turning one on is a person's act and only ever a person's: an agent that
-// could enable a server could grant itself tools, and the orchestrator reads
-// attacker-controlled text all day. There is no tool for it, here or anywhere.
+// Turning one on is a person's act: an agent that could enable a server could
+// grant itself tools, and the orchestrator reads attacker-controlled text all
+// day. So the orchestrator does it only through `tade_setting_change`, on a line
+// the person said naming that server (`settingReach`), and no agent at all.
 
 /** One server as the config schema takes it: the one reader there is, so the one shape. */
 type Declared = NonNullable<Config['mcp']['servers'][string]>

@@ -85,9 +85,9 @@ const projectInput = string(
 /** The trailer that makes a review attributable, forever, by anybody. */
 export const TASK_TRAILER = 'Tade-Task'
 
-/** Why the orchestrator never changes what a review may do by itself (`ExtensionSetting.reach`). */
+/** Why only the person's own words change what a review may do by itself (`ExtensionSetting.reach`). */
 const GRANT =
-  'what a review may do on its own — who it reads as, what it posts, fixes, pushes or merges, and how often — is a grant, and a grant is a person’s'
+  'what a review may do on its own — who it reads as, what it posts, fixes, pushes or merges, and how often — is a grant'
 
 export const reviewExtension: TadeExtension = {
   name: 'review',
@@ -111,9 +111,8 @@ export const reviewExtension: TadeExtension = {
       kind: 'map',
       means: 'which forge serves a host: git.acme.com=github',
       reach: {
-        reach: 'never',
-        because:
-          'it says where a forge token is sent for a host, and where Tade sends something is not mine to move',
+        reach: 'asked',
+        because: 'it says where a forge token is sent for a host',
       },
     },
     {
@@ -121,7 +120,7 @@ export const reviewExtension: TadeExtension = {
       kind: 'map',
       means:
         'which signed-in account to use per host: github.com=you. A remote that names one — an ssh alias like github.com-you — is a fact about that project and wins over this',
-      reach: { reach: 'never', because: GRANT },
+      reach: { reach: 'asked', because: GRANT },
     },
     {
       key: 'token',
@@ -136,8 +135,8 @@ export const reviewExtension: TadeExtension = {
       means:
         'the variable a token is in, when `gh` is not what you use; whatever is there beats the pasted one',
       reach: {
-        reach: 'never',
-        because: 'it says which credential the forge is read with, and a credential is a person’s',
+        reach: 'asked',
+        because: 'it says which credential the forge is read with',
       },
     },
     {
@@ -182,19 +181,22 @@ export const reviewExtension: TadeExtension = {
       kind: 'list',
       means:
         'what the loop may fix without asking: checks, bots, conflicts, humans (checks,bots,conflicts)',
-      reach: { reach: 'never', because: GRANT },
+      reach: { reach: 'asked', because: GRANT },
     },
     {
       key: 'attempts',
       kind: 'number',
       means: 'how many automatic fixes one review may get before Tade only tells you (2)',
-      reach: { reach: 'never', because: GRANT },
+      reach: { reach: 'asked', because: GRANT },
     },
     {
       key: 'merge',
       kind: 'string',
       means: 'never (the default), or "when green and approved" — and even then only when asked',
-      reach: { reach: 'never', because: 'merging is a person’s, and so is whether it ever may be' },
+      reach: {
+        reach: 'asked',
+        because: 'whether a review is ever merged without a person pressing it',
+      },
     },
     {
       key: 'brief',
@@ -210,9 +212,8 @@ export const reviewExtension: TadeExtension = {
       kind: 'string',
       means: 'a path to a template for the review body',
       reach: {
-        reach: 'never',
-        because:
-          'what that file says is posted where everybody on the forge can read it, so which file it is is a person’s',
+        reach: 'asked',
+        because: 'what that file says is posted where everybody on the forge can read it',
       },
     },
     ...reviewerSettings,

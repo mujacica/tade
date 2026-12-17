@@ -321,20 +321,17 @@ export function extensionConformance(
     })
 
     it('says how far the orchestrator reaches into a setting with a sentence, and never asks for a key', () => {
-      // A reach is read where somebody is refused, so one without its sentence
-      // is a refusal that says nothing; and a credential, or the variable one
-      // is read from, is never the orchestrator's whatever an extension says
-      // (`declaredReach`) — declaring one `asked` is a mistake worth failing on.
+      // A reach is read where somebody is asked for their words, so one
+      // without its sentence says nothing; and a credential's value is never
+      // the orchestrator's whatever an extension says (`credentialAt`) — the
+      // person types it — so declaring one `asked` is a mistake worth failing
+      // on. Which variable one is read from is not a value, and may be.
       for (const setting of extension.settings ?? []) {
         if (!setting.reach) continue
         expect(setting.reach.because.trim(), setting.key).not.toBe('')
         if (setting.reach.reach !== 'asked') continue
         expect(setting.kind, setting.key).not.toBe('secret')
-        expect(setting.key, setting.key).not.toMatch(
-          /^enabled$|(?:^|_)(?:key|token|secret|password|env)$/,
-        )
-        const named = (extension.settings ?? []).some((one) => one.envFrom === setting.key)
-        expect(named, `${setting.key} names where a credential is read from`).toBe(false)
+        expect(setting.key, setting.key).not.toMatch(/(?:^|_)(?:key|token|secret|password)$/)
       }
     })
 

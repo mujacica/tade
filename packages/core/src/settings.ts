@@ -284,6 +284,8 @@ export function settingsOf(
           // — when an agent has to ask before it acts — is asked by somebody
           // already reading what agents may do.
           path: 'approvals.mode',
+          // `Approvals` is the section's own name, which names nothing alone.
+          saidAs: ['approvals mode', 'approval mode', 'approvals to policy', 'approvals to bypass'],
           title: 'Approvals',
           means: 'bypass never interrupts; policy holds risky commands until you answer',
           value: config.approvals.mode,

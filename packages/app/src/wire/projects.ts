@@ -114,15 +114,13 @@ export interface ProjectsDeps {
 
 /**
  * The per-project settings Configure reaches, by the short name the
- * orchestrator's tool takes — and `root` is deliberately not among them.
- *
- * Moving a root moves where every agent in the project works, which is the one
- * thing `settingReach` refuses outright; it is named here with that reason
- * rather than left to fall through as "no such setting", because a refusal
- * that says what to do instead is the difference between a model asking a
- * person and a model trying the next thing.
+ * orchestrator's tool takes. `root` is among them since 2026-12-17: moving it
+ * moves where every agent in the project works, so it takes the person's own
+ * words naming where the repository is, as every row here does (`ROOT` in
+ * `reach.ts`).
  */
 const CONFIGURABLE = [
+  'root',
   'title',
   'brief',
   'workspace',
@@ -409,11 +407,6 @@ export class Projects implements Subject {
       configureProject: async (req) => {
         const project = this.mustHave(req.project)
         const setting = req.setting.trim().replace(/^projects\.[a-z0-9-]+\./, '')
-        if (setting === 'root') {
-          throw new Error(
-            `Where ${project} lives is not mine to change: moving a root moves where every agent in it works. A person moves it in Settings (ctrl+,) or with \`tade config\`, or it is closing it and opening it again, which is two acts each asked for.`,
-          )
-        }
         if (!configurable(setting)) {
           throw new Error(
             `${project} has no setting called ${setting}. It has ${CONFIGURABLE.join(', ')}, and checks.run_here.<check> for one check; tade_settings lists them with what each one is now.`,

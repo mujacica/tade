@@ -115,15 +115,28 @@ the tool: a rule that lives where the model lives is a rule the model can be tal
 
 Three answers and no fourth:
 
-- **`never`** is everything that widens what an agent may do, hands a third party tools or a
-  credential, changes who is asked, or changes where Tade sends something — `approvals`, `accounts`
-  (adding, removing, signing in and every key), a route's `provider` and the orchestrator's own, `extensions` — all
-  but a setting its extension declared `asked` beside it (`ExtensionSetting.reach`, `declaredReach`; never
-  `enabled`, a secret or a `*_env` key) — the whole of `mcp`, `orchestrator.extensions`, `telemetry.dsn`
-  and a project's `root`. Each is a **subtree** and not
-  a key, which is the whole point: a key added under one of them is refused on the day it is added,
-  by somebody who never read this file. Never add a lone `never` entry where a subtree is what you
-  mean.
+- **`never`** is short (`NEVER`): what keeps Tade's own record of a change honest — what this
+  machine is called (`machine`), the folder its own tools and what it authored are read from and
+  committed (`orchestrator.extensions`) — plus what is read about the person (`learn_you`), backups,
+  a server's `boxes` and a project's commands (`prepare`, `test_command`, anything under `projects`
+  `ALLOWED_UNDER` does not name). **Nothing the orchestrator can change may switch off its own record
+  of what it changed.** And a **key's value** (`credentialAt`: an account's `key`, an extension's
+  `key`/`token`/`secret`/`password`, `push_key`, `backup.password`) whatever an extension declares: the
+  person types it into the write, and the orchestrator never asks anybody for one. Each is a
+  **subtree** and not a key: a key added under one is refused on the day it is added, by somebody
+  who never read this file.
+- **What was `never` is `asked`, with a sentence each** (`ASKED`), since the person's "Open them on
+  my own words too" (2026-12-17): `approvals`, `accounts` (adding is `accounts.<name>.harness` on a
+  new name, `accountToAdd`; removing is that row empty — both the workbench's own acts, written down
+  with their sentence; signing in stays the harness's, in a browser), a route's and the
+  orchestrator's own `provider`, all of `extensions` (its switch, its address, its token variable;
+  an extension may still declare `never`, and its sentence is what the person is told), all of `mcp`,
+  `telemetry.dsn`, a project's `root`, `surfaces.web`, `surfaces.intake` and `surfaces.voice.stt`.
+  Each widens what an agent may do, hands somebody tools or a credential, changes who is asked or
+  changes where Tade sends something — which is why the sentence goes to the person when their words
+  are asked for. Their rows are in `settings-opened.ts` (`openedGroup`, read by the window's
+  `reachable`), so no opened key meets "no setting called". A model that moves the provider beside it
+  takes words naming the provider's row too (`providerNamed`, `wire/setting-tools.ts`).
 - **`asked`** is the default and nearly everything else: the person's own words have to name that
   setting, checked against the journal's `said` lines (`namedBy`, over `LINES_LOOKED_BACK`). That is
   a real barrier rather than a formality, because `said` is what a person typed or spoke and nothing
@@ -148,7 +161,7 @@ decided on 2026-10-17 that they and the orchestrator switch between a personal a
 subscription, project by project. Every value is an account they added and signed in themselves —
 the schema refuses any other name and the row offers no other — so a switch hands nobody a
 credential and sends nothing anywhere new; it moves the next agent between two plans of theirs, and
-never one already working. What makes a sign-in stays `never`: the `accounts` subtree. A line names
+never one already working. What makes a sign-in is `asked` with its own sentence (`ASKED`). A line names
 an account row only by the harness and the word together ("the claude code account"), never by
 `accounts` or the harness alone (`wordsTogether`). **One reader**: `accountFor`
 (`core/src/project.ts`), beside `workspaceFor`; the workbench, the plan a start would spend and the
@@ -163,30 +176,28 @@ automates the same choice among the same accounts, and is laid over `accountFor`
 writing it (`change-the-spend`).
 
 **What a harness's own sign-in is called is a label beside them** (`workers.default_names.<h>`,
-decided 2026-10-18): `asked` by sitting outside the `accounts` subtree, since naming one signs nothing
-in, and named only by the harness with a naming word (`DEFAULT_NAME_ROW`, `NAMING`). The name works
+decided 2026-10-18): `asked`, outside the `accounts` subtree, since naming one signs nothing in, and named only by the harness with a naming word (`DEFAULT_NAME_ROW`, `NAMING`). The name works
 wherever an account is chosen — `workers.accounts`, a project's, `orchestrator.account`,
 `tade_agent_account` — and means the own sign-in (`isOwnSignIn`, `signInChosen`, beside
 `accountFor`); the schema refuses one an added account of that harness has, and the workbench writes
 a choice of it as the own sign-in (`default`, or unset), so naming it again strands nothing.
 
-**Defaults are settings, and where work is sent is not a default.** What new agents start on —
+**Defaults are settings, and where work is sent is its own row.** What new agents start on —
 each route's model and thinking, and each other harness's under it
 (`workers.routes.<r>.harnesses.<h>.(model|thinking)`) — is `asked` (`ALLOWED_UNDER`): the person
 decided the orchestrator changes those defaults when they ask, and a default somebody can ask for
 is a row in `settings-models.ts`, or `config/change` refuses it as no setting at all. `provider`,
-under a route or under a harness, stays `never`, and so do credentials: "these settings" meant
-the defaults, and which provider a route sends work to is a separate, standing rule, not one more
-default. A model row writes its own key alone — as `provider/id` where the harness names a model
+under a route or under a harness, is its own `asked` row (`settings-opened.ts`), never moved by
+words naming only a model. A model row writes its own key alone — as `provider/id` where the harness names a model
 that way — so the default route, which sets no provider, is given a model with nothing written
 beside it; what the name picks there is said in `ALLOWED_UNDER`'s comment. Where a route still
 keeps a `provider` and the model chosen is another provider's, pi would make a model up under the
 kept one's name, so the person's press clears that provider with it and says so, a line each
-(`providerBeside`); the orchestrator asking the same is refused with the `never` clause before its
-words are looked for. The orchestrator's own `provider` is `never` the same way, and its `Model` row
-writes it beside the model, so a model that would move it — another provider's, or a bare name,
-which clears it — is refused at both doors that write it, `tade_setting_change` and
-`tade_orchestrator_model` (`ownProviderMoved`). A pair that already disagrees in the file starts
+(`providerBeside`); the orchestrator asking the same needs words naming the provider row too
+(`providerNamed`). The orchestrator's own `provider` is the same, named only as "your provider"
+(`OWNED_ROWS`), and its `Model` row writes it beside the model, so a model that would move it —
+another provider's, or a bare name, which clears it — needs those words at both doors that write
+it, `tade_setting_change` and `tade_orchestrator_model` (`ownProviderMoved`). A pair that already disagrees in the file starts
 new agents on the model alone where the harness offers it, said once a window (`startingModel`).
 
 **Adding a route, and which route new agents run on, are `asked` too** (decided 2026-12-17, when
@@ -196,12 +207,12 @@ new agents on the model alone where the harness offers it, said once a window (`
 route beside an implied default writes the default out first (`defaultRouteKept`,
 `wire/setting-tools.ts`), or `resolveRoute` would make the only written route everybody's. Which
 route runs is a choice among the routes there are — `workers.default`, `workers.roles.<role>`,
-`projects.<name>.worker` (`ALLOWED_UNDER`) — and `provider` stays `never`. **Every key with a
-reader and an ordinary answer has a row**, so the orchestrator never meets "no setting called" for
-one: those still without one are `never` (`approvals.*`, `mcp`, `accounts.*`, a route's
-`provider`, `orchestrator.extensions`, `projects.<name>.prepare.files|link` and `test_command`,
-which run as you) or where something is sent or run from (`surfaces.voice.stt.base_url`,
-`api_key_env`, `binary`), left for a person to decide which side they are on.
+`projects.<name>.worker` (`ALLOWED_UNDER`). **Every key with a reader has a row**, so the
+orchestrator never meets "no setting called" for one: the ones that were `never` and had none —
+`approvals.auto_allow`, a route's and its own `provider`, accounts, `mcp.servers.*`, each
+extension's `enabled`, and `surfaces.voice.stt.base_url`, `api_key_env` and `binary` — are in
+`settings-opened.ts`. What stays without one is `never`: `orchestrator.extensions` and a project's
+`prepare` and `test_command`, which run as you.
 
 Two consequences when you add a key:
 
@@ -221,16 +232,16 @@ Two consequences when you add a key:
   "switch the model" names no route's model, "the default model" does — and the orchestrator's own
   `Model`, `Thinking`, `Harness` and `Account` by whose said in front (`OWNED_ROWS`, "your model").
 - Every change writes `config_changed` — the path, what it was, what it is now, who asked, and their
-  words — because a change nobody watched has to be one somebody can find and undo. A credential is
+  words (an account added or removed too: the workbench's `writeConfig` takes `by` and `said`) — because a change nobody watched has to be one somebody can find and undo. A credential is
   said there as `set` or `not set` (`held` in `wire/settings.ts`) and is never read back by any tool,
   the way it is never in the journal anywhere else. A line the journal would not take is said in the
   conversation, never dropped.
 
 One thing decided here is **not a config key at all** — a watch, which lives in `schedules.jsonl`
 (`WATCH_REACH`, `watchNamedBy`). It is in `reach.ts` because the question is the same question, and
-answering it somewhere else is how two answers to it come to exist. `extensions.*.enabled` is
-`never` because turning an extension on imports somebody's code and hands its tools to every agent;
-a watch inside an extension already on widens nothing an agent may do, so it is `asked`. What
+answering it somewhere else is how two answers to it come to exist. `extensions.*.enabled` imports
+somebody's code and hands its tools to every agent, so it carries the extension subtree's sentence;
+a watch inside an extension already on widens nothing an agent may do. What
 `WATCH_REACH` does *not* hold is the queue's own pause and remove, and that is said in
 `WATCH_REACH` rather than papered over.
 
@@ -282,8 +293,8 @@ are exactly two files it can go wrong in:
   which per row through `settingLabel`. `''` draws as `as all projects do (<fallback>)`, so the
   ordinary answer reads as an answer rather than as an empty circle.
 - Add the path to `ALLOWED_UNDER` in `reach.ts`, or it is `never`: `projects` is a `never` subtree
-  because of `root`, so a new key under it is refused until somebody decides — which is the rule
-  working, not the rule in the way.
+  because a project's commands run as you, so a new key under it is refused until somebody decides
+  — which is the rule working, not the rule in the way.
 
 ## A credential is a setting, written in the config in plain sight
 

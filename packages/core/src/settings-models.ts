@@ -18,13 +18,12 @@ import type { Setting, SettingGroup } from './settings.ts'
 // Switching one running agent writes none of them. Its own file because
 // `settings.ts` is at its budget, the reason `settings-keep.ts` gives.
 //
-// **No `provider` row, on purpose.** Which provider a route sends work to is
-// the person's, in `config.yaml`, and never the orchestrator's (`NEVER`); a
-// model row writes its own key alone, as `provider/id` where the harness names
+// **The `provider` row is not here** but beside what only the person's own
+// words reach (`settings-opened.ts`); a model row writes its own key alone, as `provider/id` where the harness names
 // a model that way — so the default route, which sets no provider, is given a
 // model without anything written beside it. A provider an older route keeps
 // beside it is cleared by the person's own press of another provider's model,
-// and never by the orchestrator's (`providerBeside`).
+// or by the orchestrator on their words naming the provider (`providerBeside`).
 
 /** `thinksAt` is what a harness can be told to think at, least to most: none is no row. */
 export function modelsGroup(

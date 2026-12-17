@@ -116,9 +116,8 @@ export interface Persona {
  * `approvals`. A key not on this list and not in `Told` is still refused — as
  * an unknown key — so this list is about the *message*, never about the gate.
  *
- * Every entry is in `settingReach`'s `never` subtree already, and the reason
- * given here is that one. If one ever stops being `never` there, it does not
- * follow that it becomes a persona's: a persona is stamped out by a template
+ * Every entry is a setting that takes the person's own words naming it
+ * (`settingReach`), and that is not the same as being a persona's: a persona is stamped out by a template
  * nobody re-reads, and a field here would be authority arriving without
  * anybody deciding it that time.
  */

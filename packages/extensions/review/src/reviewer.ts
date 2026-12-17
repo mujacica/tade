@@ -523,11 +523,11 @@ export function grantedNow(grants: Grants): string {
     : `Granted now: ${said.join('; ')}.`
 }
 
-/** Why a grant is never the orchestrator's to change (`ExtensionSetting.reach`). */
+/** Why a grant changes only on the person's own words (`ExtensionSetting.reach`). */
 const GRANTED =
-  'a grant is which repositories an agent may review, post to, fix or push to on its own, and a grant is a person’s'
+  'a grant is which repositories an agent may review, post to, fix or push to on its own'
 
-/** Why a bound is never the orchestrator's either: it is what keeps a grant from becoming a loop. */
+/** Why a bound changes only on their words too: it is what keeps a grant from becoming a loop. */
 const BOUNDED =
   'it bounds how much a review does on its own in public, and loosening a bound is widening a grant'
 
@@ -552,26 +552,26 @@ export const reviewerSettings: readonly ExtensionSetting[] = [
     key: ACT_SETTINGS[act].key,
     kind: 'list' as const,
     means: ACT_SETTINGS[act].means,
-    reach: { reach: 'never' as const, because: GRANTED },
+    reach: { reach: 'asked' as const, because: GRANTED },
   })),
   {
     key: 'rounds',
     kind: 'number',
     means: 'how many times one pull request may be reviewed, and fixed from a review, in a day (2)',
-    reach: { reach: 'never', because: BOUNDED },
+    reach: { reach: 'asked', because: BOUNDED },
   },
   {
     key: 'cooldown',
     kind: 'number',
     means:
       'minutes between two reviews of one pull request, so a push and a fix cannot chase each other (30)',
-    reach: { reach: 'never', because: BOUNDED },
+    reach: { reach: 'asked', because: BOUNDED },
   },
   {
     key: 'notes',
     kind: 'number',
     means: 'the most line comments one review may post (20)',
-    reach: { reach: 'never', because: BOUNDED },
+    reach: { reach: 'asked', because: BOUNDED },
   },
 ]
 

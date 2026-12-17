@@ -286,9 +286,10 @@ export class ToolHost {
       ...personaMethods(tade),
       // Work that arrived from outside, read and never acted on. Two methods
       // and deliberately not a third: there is no way from here to approve,
-      // refuse or retry one, and no way to change a grant — `settingReach`
-      // has the whole `surfaces.intake` subtree at `never`, and the text the
-      // orchestrator reads all day does not get to put itself on an allowlist.
+      // refuse or retry one. A grant is a setting, changed through
+      // `config/change` on the person's own words naming it (`settingReach`),
+      // so the text the orchestrator reads all day cannot put itself on an
+      // allowlist.
       //
       // Neither answer carries the request's own words. `inboxFrom` and
       // `inboxProvenance` have nowhere to put a body, which is the

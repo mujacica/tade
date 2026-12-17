@@ -27,12 +27,12 @@ import type { Route } from './routes.ts'
 // them, the one-time word each press mints, and what a source sending the
 // browser back is answered with.
 //
-// **Turning a source on is `never`-tier** (`surfaces.intake` in `reach.ts`):
-// never the orchestrator's, never a paired phone's. So the page and its presses
+// **Turning a source on is a person's** (`surfaces.intake` in `reach.ts`, on
+// their own words only): never a page's. So the page and its presses
 // answer **on this machine alone** (`Route.here`: the loopback listener and a
 // loopback `Host`), which from anywhere else is a person over SSH — the reach
 // that can already edit `config.yaml` — or to a paired phone, every one the
-// person's own, which already turns a `never`-tier setting on from Settings —
+// person’s own, which already turns that setting on from Settings —
 // the pages and presses themselves, from any door, under its session: its cookie and token, an exact
 // `Origin`, a trusted origin and the passkey (`allowed`), and the page it is
 // drawn carries that token for its presses. Nothing else a phone holds gets to

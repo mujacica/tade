@@ -70,12 +70,13 @@ export interface ExtensionSetting {
   envFrom?: string
   /**
    * How far the orchestrator reaches into it (`settingReach`, `declaredReach`),
-   * and the sentence said when it refuses. `asked` is for a setting that only
-   * says which of the person's own things this reads or names — in the same
-   * place, with the same credential — and it then changes it when their own
-   * words name it. `never` is everything else: where it sends anything, who it
-   * reads as, what an agent or a watch may do on its own. Undeclared is `never`,
-   * and so is a `secret`, the switch and a `*_env` key, whatever is said here.
+   * and the sentence the person is told when their words are asked for:
+   * `asked` changes it when a line of theirs names it, and `never` refuses it
+   * whatever they say. Since 2026-12-17 every setting is `asked` unless the
+   * extension says otherwise — the person opened these to their own words —
+   * so what matters most here is the sentence: where it sends anything, who it
+   * reads as, what an agent or a watch may do on its own. A `secret`'s value is
+   * never the orchestrator's, whatever is said here (`credentialAt`).
    */
   reach?: DeclaredReach
 }

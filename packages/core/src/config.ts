@@ -923,8 +923,8 @@ export const ConfigSchema = z
      *
      * Everything here is off until a person says otherwise, the ones the
      * catalogue ships included: a server is somebody else's code with tools
-     * your agents will call, and an agent or the orchestrator may propose one
-     * but never turn one on.
+     * your agents will call, so an agent may propose one and the orchestrator
+     * turns one on only on the person's own words naming it.
      */
     mcp: z
       .strictObject({

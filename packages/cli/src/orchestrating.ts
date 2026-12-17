@@ -277,9 +277,9 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       // words that row takes, before anything is resolved.
       await asked.ownModelAsked()
       const chosen = await orchestrator.resolveModel(model)
-      // And never off the provider it keeps: where its conversation is sent is
-      // the person's to move, so that is refused before it is kept.
-      asked.ownProviderHeld(chosen)
+      // And off the provider it keeps only on their words naming that too:
+      // where its conversation is sent is a row of its own, asked before it is kept.
+      await asked.ownProviderHeld(chosen)
       held?.holding.thinkerMovedTo(chosen, said)
       // A harness that takes a model only when it starts is started again on
       // it, on the same conversation.

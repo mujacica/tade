@@ -142,9 +142,10 @@ const PUBLIC_AGAIN_MS = 15_000
 // that taps the bookmark with Tade closed gets the browser's own connection error
 // (`AWAY_IS_WHILE_OPEN`).
 //
-// **Nothing here is reachable by the orchestrator.** Every key it reads is in `reach.ts`'s `never`
-// subtree, so a page an agent wrote cannot turn the listener on, move it to the network, change its
-// port or add a trusted host. Pairing, granting and revoking are not settings at all: they are a
+// **Nothing here is reachable by the orchestrator but on the person's words.** Every key it reads
+// is `asked` with its own sentence (`reach.ts`'s `ASKED`), so a page an agent wrote cannot turn the
+// listener on, move it to the network, change its port or add a trusted host: only a line the
+// person said naming that setting can. Pairing, granting and revoking are not settings at all: they are a
 // keypress at this machine, which is the one authorisation nothing remote can obtain.
 //
 // **Idle costs nothing.** With `enabled: false` there is no server and `beat` returns on its first

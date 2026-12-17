@@ -231,9 +231,8 @@ export const sentryExtension: TadeExtension = {
       kind: 'string',
       means: 'the Sentry organization slug (or $SENTRY_ORG, or sentry-cli’s default)',
       reach: {
-        reach: 'never',
-        because:
-          'the organization is whose Sentry your token reads, and pointing it at somebody else’s is a person’s act',
+        reach: 'asked',
+        because: 'the organization is whose Sentry your token reads',
       },
     },
     {
@@ -241,9 +240,8 @@ export const sentryExtension: TadeExtension = {
       kind: 'string',
       means: 'your Sentry, when it is not sentry.io: a self-hosted one, or a local one you run',
       reach: {
-        reach: 'never',
-        because:
-          'it is where Tade sends your Sentry token, and where Tade sends something is not mine to move',
+        reach: 'asked',
+        because: 'it is where Tade sends your Sentry token',
       },
     },
     {
@@ -252,8 +250,8 @@ export const sentryExtension: TadeExtension = {
       means:
         'the environment variable the token is in, when it is not SENTRY_AUTH_TOKEN; whatever is there beats the pasted one',
       reach: {
-        reach: 'never',
-        because: 'it says which credential Sentry is read with, and a credential is a person’s',
+        reach: 'asked',
+        because: 'it says which credential Sentry is read with',
       },
     },
     {

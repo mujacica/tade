@@ -64,9 +64,11 @@ these: it is an extension (see `add-extension`), which agents can use too and th
 - **A tool that changes Tade itself is held to a boundary, and the boundary is not in the tool.**
   The orchestrator reads attacker-controlled text all day, so anything that could widen what an
   agent may do, hand a third party tools or a credential, change who is asked, or change where
-  Tade sends something is `never` its to write — see `settingReach` in `packages/core/src/reach.ts`
-  and the one-line invariant in AGENTS.md, whose argument lives in `add-config-key`. Most of the rest needs the person's own words, checked against
-  the journal's `said` lines rather than against an argument the tool was passed. Both checks live
+  Tade sends something needs the person's own words naming it, with a sentence saying which
+  (`ASKED`), and a few things no words reach at all (`NEVER`, a key's value) — see `settingReach`
+  in `packages/core/src/reach.ts` and the one-line invariant in AGENTS.md, whose argument lives in
+  `add-config-key`. Words are checked against the journal's `said` lines rather than against an
+  argument the tool was passed. Both checks live
   in the window (`wire/setting-tools.ts`, `wire/projects.ts`, `wire/schedules.ts`): a rule that runs
   inside the model's own process is a rule the model can be talked out of. A thing that is not a
   config key is decided there anyway — a watch is `WATCH_REACH`, beside `settingReach` — because
@@ -85,8 +87,8 @@ these: it is an extension (see `add-extension`), which agents can use too and th
   and `RULES` says which tool changes a default — `tade_setting_change` on that row, on their words.
   Without that, a model asked for a new default switches an agent and calls it done. Defaults are
   settings the orchestrator may change when asked (each route's model and thinking, and each
-  harness's under it); which provider a route sends work to is not a default and stays `never`
-  (`add-config-key`). A new tool that seems to need a default changed beside its act is two acts:
+  harness's under it); which provider a route sends work to is not a default but its own row,
+  moved only on words naming it (`add-config-key`). A new tool that seems to need a default changed beside its act is two acts:
   do the one asked for, and name the row for the other.
 
 - **A tool that takes the person's own words out of what is told takes a line of theirs.**

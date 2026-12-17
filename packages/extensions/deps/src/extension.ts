@@ -96,9 +96,8 @@ export const depsExtension: TadeExtension = {
       kind: 'string',
       means: 'the npm registry to ask, when it is not the public one',
       reach: {
-        reach: 'never',
-        because:
-          'it is where every project’s package names are sent, and where Tade sends something is not mine to move',
+        reach: 'asked',
+        because: 'it is where every project’s package names are sent',
       },
     },
     {
@@ -116,9 +115,9 @@ export const depsExtension: TadeExtension = {
       kind: 'boolean',
       means: 'look up known vulnerabilities in OSV (true unless set false)',
       reach: {
-        reach: 'never',
+        reach: 'asked',
         because:
-          'on, it sends your package names to OSV; off, nothing says a dependency is vulnerable — either way it is a person’s',
+          'on, it sends your package names to OSV; off, nothing says a dependency is vulnerable',
       },
     },
     {
@@ -138,7 +137,7 @@ export const depsExtension: TadeExtension = {
       means:
         'how many automatic bumps of one package to one release may fail in a project in a fortnight before the watch only says what is wrong (2)',
       reach: {
-        reach: 'never',
+        reach: 'asked',
         because:
           'it is how often a watch may start an agent again on its own, which is what keeps one failure from becoming a loop',
       },

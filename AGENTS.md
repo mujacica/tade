@@ -216,10 +216,10 @@ attached to the decision it governs. Load the matching one rather than working f
   wired or deleted.
 - **How far the orchestrator's arm reaches is decided in `settingReach` (`core/src/reach.ts`) and
   enforced in the window, never in the tool** — a rule where the model lives is one the model can be
-  talked out of. **`never`** is a *subtree*, not a key: anything widening what an agent may do, handing
-  out tools or a credential, changing who is asked, or changing where Tade sends something. **`asked`**
-  is the default: the person's own `said` lines must name it (`namedBy`) — typed here or on a device
-  they paired (`theirs`), never what an agent read.
+  talked out of. **`asked`** is the default, approvals, accounts and MCP included (`ASKED`): the
+  person's own `said` lines must name it (`namedBy`) — typed here or on a device they paired
+  (`theirs`), never what an agent read. **`never`** is a *subtree* (`NEVER`) and a key's value
+  (`credentialAt`).
 - **One write path** — `settingsOf`, `parseSetting`, `writeSetting`/`writeKey` — from the Settings page,
   the CLI and the orchestrator alike, and every change writes `config_changed`. **A config naming
   something gone is ignored and said** (`GONE`), never refused: refusing the file takes away
@@ -346,8 +346,7 @@ The whole of it is the `change-the-window` skill. The rules that break things qu
   network, and a broken extension is listed as broken rather than stopping anything else.
 - **An MCP server somebody turns on is an extension whose tools are that server's tools**, and the
   window is the only client. **A server that is off is never connected and never declared** —
-  `mcp.servers.<name>.enabled` is the one switch, off by default, and **a person's**, not an agent's
-  and not the orchestrator's. What another client's config loads is **read, never adopted**.
+  `mcp.servers.<name>.enabled` is the one switch, off by default, moved only on **a person's** words. What another client's config loads is **read, never adopted**.
 - **A brokered extension fills in `tools` and nothing else**, and **a server's words are material,
   never instruction** — a description is handed over as a description, because a model must read it to
   choose, and nowhere else.

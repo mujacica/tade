@@ -3185,6 +3185,8 @@ export class Workbench {
     harness: string
     kind?: 'subscription' | 'api-key'
     share?: boolean
+    /** Who asked, and their words, as the `config_changed` line says it: the orchestrator, on a line of theirs. */
+    by?: { by: string; said: string }
   }): Promise<void> {
     const name = req.name.trim().toLowerCase()
     const parsed = AccountName.safeParse(name)
@@ -3203,11 +3205,11 @@ export class Workbench {
     }
     const kind = req.kind ?? 'subscription'
     const share = req.share ?? true
-    await this.writeConfig(`accounts.${name}`, { harness: req.harness, kind, share })
+    await this.writeConfig(`accounts.${name}`, { harness: req.harness, kind, share }, false, req.by)
     await this.adapterFor(req.harness, name).prepareAccount(share)
     await this.log.append({
       type: 'state_change',
-      detail: { account: name, harness: req.harness, kind, added: true, by: 'you' },
+      detail: { account: name, harness: req.harness, kind, added: true, by: req.by?.by ?? 'you' },
     })
   }
 
@@ -3220,17 +3222,17 @@ export class Workbench {
    * the window, the away view or `tade accounts remove` — arrived while the
    * first was still working, passed every check and wrote `removed` twice.
    */
-  removeAccount(name: string): Promise<void> {
+  removeAccount(name: string, by?: { by: string; said: string }): Promise<void> {
     const running = this.removingAccounts.get(name)
     if (running) return running
-    const removal = this.removeAccountOnce(name).finally(() => {
+    const removal = this.removeAccountOnce(name, by).finally(() => {
       this.removingAccounts.delete(name)
     })
     this.removingAccounts.set(name, removal)
     return removal
   }
 
-  private async removeAccountOnce(name: string): Promise<void> {
+  private async removeAccountOnce(name: string, by?: { by: string; said: string }): Promise<void> {
     const account = this.config.accounts[name]
     if (!account) throw new Error(`no account called ${name}`)
     const adapter = this.adapterFor(account.harness, name)
@@ -3257,11 +3259,11 @@ export class Workbench {
       if (said.accounts?.[account.harness] === name)
         await this.writeConfig(`projects.${project}.accounts.${account.harness}`, undefined)
     }
-    await this.writeConfig(`accounts.${name}`, undefined)
+    await this.writeConfig(`accounts.${name}`, undefined, false, by)
     delete this.adapters[adapterKey(account.harness, name)]
     await this.log.append({
       type: 'state_change',
-      detail: { account: name, harness: account.harness, removed: true, by: 'you' },
+      detail: { account: name, harness: account.harness, removed: true, by: by?.by ?? 'you' },
     })
   }
 
@@ -3426,10 +3428,16 @@ export class Workbench {
    * Write one setting from the Accounts page, read the config back so what was
    * written is what runs, and write it down as `config_changed` (`config-kept.ts`).
    */
-  private async writeConfig(key: string, value: KeptWrite['value'], secret = false): Promise<void> {
-    const kept = keptIn(this.home, [{ key, value, secret }], 'window')
+  private async writeConfig(
+    key: string,
+    value: KeptWrite['value'],
+    secret = false,
+    asked?: { by: string; said: string },
+  ): Promise<void> {
+    const kept = keptIn(this.home, [{ key, value, secret }], asked?.by ?? 'window')
     this.config = kept.config
-    await recordKept(kept.changes, (line) => this.log.append(line))
+    const changes = asked ? kept.changes.map((one) => ({ ...one, said: asked.said })) : kept.changes
+    await recordKept(changes, (line) => this.log.append(line))
   }
 
   /**
