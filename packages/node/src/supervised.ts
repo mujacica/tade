@@ -379,6 +379,9 @@ export class Supervision {
    * down only once it was told. One that could not be is said, not retried.
    */
   private async carryOn(run: RunId): Promise<void> {
+    // Tade's words, said before they are: a harness that hears them typed is
+    // never to take them for the person's (`saidByTade`).
+    this.supervisor.told(run, CONTINUE_AFTER_RESTART)
     try {
       await this.adapter.prompt(run, CONTINUE_AFTER_RESTART, undefined, { whenBusy: 'queue' })
     } catch (cause) {
