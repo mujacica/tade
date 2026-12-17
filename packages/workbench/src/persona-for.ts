@@ -8,12 +8,15 @@ import { personaByOrigin, personaSnapshot, readPersonas, type TaskPersona } from
 //
 // Never a reason a task is not made: a persona that will not read, or a name
 // nobody has, is a task made without one — what the agent is told is then
-// what it was always told, which is the state every task was in before.
+// what it was always told, which is the state every task was in before — and
+// it is said, as a warning in the journal, never passed over.
 
 /** The persona a task's origin calls for, snapshotted, or none. */
 export async function personaFor(
   home: string,
   origin: { by?: string | undefined; kind?: string | undefined; produces?: string | undefined },
+  /** Where a persona that could not be had is said: never a reason a task is not made, never silent. */
+  warn?: (text: string) => void,
 ): Promise<TaskPersona | undefined> {
   const chosen = personaByOrigin({
     by: origin.by,
@@ -23,8 +26,15 @@ export async function personaFor(
   if (!chosen) return undefined
   try {
     const persona = (await readPersonas(home)).personas.get(chosen.name)
-    return persona ? personaSnapshot(persona, chosen.why) : undefined
-  } catch {
+    if (persona) return personaSnapshot(persona, chosen.why)
+    warn?.(
+      `${chosen.name}, the persona ${chosen.why}, is not one there is: the task was made without one`,
+    )
+    return undefined
+  } catch (err) {
+    warn?.(
+      `the personas could not be read (${err instanceof Error ? err.message : String(err)}): the task was made without one`,
+    )
     return undefined
   }
 }

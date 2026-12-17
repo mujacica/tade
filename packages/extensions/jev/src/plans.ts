@@ -1,4 +1,4 @@
-import { appendFileSync, chmodSync, mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AdvisedPair } from '@tade/extensions-core'
 import type { Judgement, Question } from '@tade/judges-core'
@@ -273,34 +273,19 @@ export function planRubric(): string {
   ])
 }
 
-/** Write one reading down. Never throws over a record: evidence is not the work. */
-export function recordPlan(home: string, record: PlanRecord): void {
+/**
+ * Write one reading down. Never throws over a record — evidence is not the
+ * work, and a record that cannot be written changes no plan — but says why,
+ * so the advice can carry it rather than drop it.
+ */
+export function recordPlan(home: string, record: PlanRecord): string | null {
   try {
     mkdirSync(join(home, DIR), { recursive: true, mode: 0o700 })
     const path = join(home, DIR, FILE)
     appendFileSync(path, `${JSON.stringify(record)}\n`, { mode: 0o600 })
     chmodSync(path, 0o600)
-  } catch {
-    // A record that cannot be written changes no plan.
-  }
-}
-
-/** Every plan read, oldest first. A line that will not read is skipped. */
-export function readPlans(home: string): PlanRecord[] {
-  let raw: string
-  try {
-    raw = readFileSync(join(home, DIR, FILE), 'utf8')
+    return null
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
-    throw err
+    return `Jev's reading could not be written to ${DIR}/${FILE} (${err instanceof Error ? err.message : String(err)}).`
   }
-  return raw.split('\n').flatMap((text) => {
-    if (text.trim() === '') return []
-    try {
-      const line = JSON.parse(text) as PlanRecord
-      return line && typeof line === 'object' && typeof line.project === 'string' ? [line] : []
-    } catch {
-      return []
-    }
-  })
 }

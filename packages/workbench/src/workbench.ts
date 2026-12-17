@@ -1695,7 +1695,14 @@ export class Workbench {
     const done = req.done
     // Told as a persona: the one a template's step named, or the one where it
     // came from calls for (`personaByOrigin`), written once into the task file.
-    const persona = req.persona ?? (await personaFor(this.home, req))
+    const unsaid: string[] = []
+    const persona = req.persona ?? (await personaFor(this.home, req, (text) => unsaid.push(text)))
+    for (const message of unsaid) {
+      await this.log.append({
+        type: 'warning',
+        detail: { message: `${req.project}/${req.slug}: ${message}` },
+      })
+    }
     // Whatever an older Tade added to this project's ignore rules for a
     // folder that is not there any more.
     await takeBackOwnIgnore(this.log, req.project, root)

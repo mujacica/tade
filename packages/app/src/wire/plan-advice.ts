@@ -60,14 +60,23 @@ async function ask(
           ...(one.version ? { version: one.version } : {}),
         },
       })
-      .catch(() => {})
+      // Never a reason the plan's answer fails, and never silent: a reading
+      // that could not be written down is said with the advice.
+      .catch((err: unknown) => {
+        said.problems.push(`its reading could not be written to the journal (${why(err)})`)
+      })
   }
   return said
 }
 
 /** The record so far, in a line, from the whole journal: the window's 500 lines are not the record. */
 async function recordSaid(wire: Wiring): Promise<string | null> {
-  const events: TadeEvent[] = await wire.opts.client.events({ types: [...SCORED] }).catch(() => [])
+  let events: TadeEvent[]
+  try {
+    events = await wire.opts.client.events({ types: [...SCORED] })
+  } catch (err) {
+    return `Its record could not be read from the journal (${why(err)}).`
+  }
   return planCheckSaid(planCheckScore(events))
 }
 
@@ -78,7 +87,7 @@ async function linesOf(
   const stood = stoodOut(said.advice)
   const lines = said.advice.flatMap((one) => one.lines)
   // What could not be read is said: silence would read as "nothing stood out".
-  for (const problem of said.problems) lines.push(`The plan was not read: ${problem}.`)
+  for (const problem of said.problems) lines.push(`The plan was not read in full: ${problem}.`)
   if (stood) {
     const record = await recordSaid(wire)
     if (record) lines.push(record)
@@ -184,7 +193,14 @@ export function startAdvice(reading: Promise<PlanAdvice>): {
 } {
   const advising: { done: PlanAdvice | null; reading: Promise<PlanAdvice> } = {
     done: null,
-    reading: reading.catch(() => NOTHING),
+    // A reading that threw is said as the plan not read, with why: it never
+    // fails the plan, and it never reads as "nothing stood out".
+    reading: reading.catch(
+      (err: unknown): PlanAdvice => ({
+        lines: [`The plan was not read: ${why(err)}.`],
+        stood: true,
+      }),
+    ),
   }
   void advising.reading.then((advice) => {
     advising.done = advice

@@ -1030,7 +1030,7 @@ export const jevExtension: TadeExtension = {
       starts: request.act === 'plan',
       signal: request.signal,
     })
-    recordPlan(ctx.home, {
+    const unrecorded = recordPlan(ctx.home, {
       at: new Date(ctx.now()).toISOString(),
       project: request.project,
       act: request.act,
@@ -1053,7 +1053,7 @@ export const jevExtension: TadeExtension = {
       agents[task] = { ...agents[task], ...one.concerns }
     }
     return {
-      lines: planLines(reading),
+      lines: [...planLines(reading), ...(unrecorded ? [unrecorded] : [])],
       pairs: pairsOf(reading, (name) => byName.get(name) ?? name),
       read: reading.pairs.map(
         (pair) =>
