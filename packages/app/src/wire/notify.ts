@@ -1,4 +1,5 @@
 import { markOf, printable } from '@tade/core/pure'
+import type { Machine } from '../machines.ts'
 import { type AgentPane, shownName } from '../model.ts'
 
 // A desktop notification when an agent wants you and the window is behind
@@ -12,6 +13,12 @@ import { type AgentPane, shownName } from '../model.ts'
 // began while you had the window is not news either — you were in front of it
 // — and nothing is said for one that was already waiting when the window
 // opened, because nothing new happened.
+//
+// Every machine's agents, not only this one's, as the title counts them
+// (`countedThere`): one asking for you on vps wants you as much as one here.
+// A linked machine that had not been heard from at the last look only learns
+// what is waiting there, as this one does at the first: a link coming up is
+// not a wait beginning.
 
 /**
  * Whether the terminal turns `OSC 777 ; notify` into a desktop notification.
@@ -53,6 +60,7 @@ export function notifySequence(title: string, body: string): string {
 
 /** What one agent wanting you is said as. */
 export interface Notice {
+  /** Which agent, unique across machines: its task here, or its machine and its id there. */
   task: string
   title: string
   body: string
@@ -78,6 +86,31 @@ export function wanting(panes: readonly AgentPane[]): Notice[] {
     }))
 }
 
+/**
+ * Every agent on the linked machines that wants you now, as its project's tab
+ * counts it (`remoteStanding`), keyed by machine so each machine's first look
+ * is its own. Only machines that have said anything: one never heard from has
+ * nothing to say yet.
+ */
+export function wantingThere(remotes: readonly Machine[]): Map<string, Notice[]> {
+  const there = new Map<string, Notice[]>()
+  for (const machine of remotes) {
+    if (!machine.heard) continue
+    const notices: Notice[] = []
+    for (const project of machine.projects)
+      for (const agent of project.agents)
+        if (agent.counts === 'needs-you')
+          notices.push({
+            // A space is never in a task name, so this is never one of this machine's.
+            task: `${machine.name} ${agent.id}`,
+            title: `Tade · ${shownName(agent)} on ${machine.name} wants you`,
+            body: `${agent.reason || 'waiting for you'} — ${project.title ?? project.name}`,
+          })
+    there.set(machine.name, notices)
+  }
+  return there
+}
+
 /** What `Notices` needs from the window. */
 export interface NoticesDeps {
   /** Whether the terminal has said it lost the keyboard (`Repaint.away`). */
@@ -91,27 +124,37 @@ export interface NoticesDeps {
 /**
  * Which waits have been seen, so each is said at most once.
  *
- * The first look only learns what is already waiting. After it, a task that
- * wants you and did not on the look before is a new wait, said if the window
- * is behind something and the setting is on; either way it is then seen, so
- * leaving the window afterwards does not say it late.
+ * Each machine's first look only learns what is already waiting there. After
+ * it, an agent that wants you and did not on the look before is a new wait,
+ * said if the window is behind something and the setting is on; either way it
+ * is then seen, so leaving the window afterwards does not say it late.
  */
 export class Notices {
   private readonly deps: NoticesDeps
-  /** The tasks that wanted you at the last look; null before the first. */
-  private seen: ReadonlySet<string> | null = null
+  /** The agents that wanted you at the last look, by machine (`HERE` for this one); empty before the first. */
+  private seen: ReadonlyMap<string, ReadonlySet<string>> = new Map()
 
   constructor(deps: NoticesDeps) {
     this.deps = deps
   }
 
-  look(panes: readonly AgentPane[]): void {
-    const now = wanting(panes)
+  /** Look at this machine's panes and every linked machine's agents (the projects hidden here left out). */
+  look(panes: readonly AgentPane[], remotes: readonly Machine[] = []): void {
+    const now = new Map<string, Notice[]>([[HERE, wanting(panes)], ...wantingThere(remotes)])
     const before = this.seen
-    this.seen = new Set(now.map((one) => one.task))
-    if (before === null || !this.deps.away() || !this.deps.wanted()) return
-    for (const one of now) {
-      if (!before.has(one.task)) this.deps.write(notifySequence(one.title, one.body))
+    this.seen = new Map(
+      [...now].map(([machine, them]) => [machine, new Set(them.map((one) => one.task))]),
+    )
+    if (!this.deps.away() || !this.deps.wanted()) return
+    for (const [machine, them] of now) {
+      const was = before.get(machine)
+      if (was === undefined) continue
+      for (const one of them) {
+        if (!was.has(one.task)) this.deps.write(notifySequence(one.title, one.body))
+      }
     }
   }
 }
+
+/** This machine's key among the machines seen: no linked machine's name is empty. */
+const HERE = ''

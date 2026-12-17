@@ -8,6 +8,7 @@ import { type FaceCapabilities, faceSkin, NOBODY_LOOKING, ON_THIS_MACHINE } from
 import { Heart, type Said } from './heart.ts'
 import { freeViewportKeys } from './keys.ts'
 import { knownTasks } from './live.ts'
+import { withoutHidden } from './machines.ts'
 import { type AppState, addTurn, focusTask, setQuestion } from './model.ts'
 import { FRAME_MS } from './pace.ts'
 import {
@@ -840,7 +841,10 @@ export class App {
       repaintScreen(this.tui, this.terminal)
     const at = await this.lanes.fitPane()
     this.window.titleHere()
-    this.notices.look(this.state.panes)
+    this.notices.look(
+      this.state.panes,
+      withoutHidden(this.servers.machines(), this.state.there).remotes,
+    )
     // Side by side, and drawn once: neither screen waits behind the other's read.
     const [paneScreen, terminal] = this.looked()
       ? await Promise.all([this.lanes.readPane(at), this.lanes.captureTerminal()])

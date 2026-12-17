@@ -1,7 +1,8 @@
 import { parseConfig, settingsOf } from '@tade/core'
 import { describe, expect, it } from 'vitest'
+import { type Machine, NO_DETAIL, type RemoteAgent } from '../../src/machines.ts'
 import type { AgentPane } from '../../src/model.ts'
-import { Notices, notifies, notifySequence, wanting } from '../../src/wire/notify.ts'
+import { Notices, notifies, notifySequence, wanting, wantingThere } from '../../src/wire/notify.ts'
 import { Repaint } from '../../src/wire/paint.ts'
 import { FakeTerminal } from './harness.ts'
 
@@ -194,6 +195,71 @@ describe('once per agent per wait', () => {
     at.wanted = true
     notices.look([asking()])
     expect(written).toEqual([])
+  })
+})
+
+describe('every linked machine', () => {
+  const agent = (id: string, mark: RemoteAgent['mark'], reason = ''): RemoteAgent => ({
+    id,
+    name: id,
+    title: null,
+    mark,
+    counts: mark,
+    queued: false,
+    reason,
+    movedAt: 0,
+    rev: 'r1',
+    parked: false,
+    can: [],
+    cannot: [],
+  })
+  const vps = (agents: RemoteAgent[], over: Partial<Machine> = {}): Machine => ({
+    name: 'vps',
+    link: 'live',
+    rev: 1,
+    said: null,
+    asOf: 0,
+    heard: true,
+    projects: [{ name: 'tade', title: null, more: 0, rev: 'p1', can: [], cannot: [], agents }],
+    talk: null,
+    detail: NO_DETAIL,
+    ...over,
+  })
+
+  it('says an agent there that starts wanting you, named with its machine', () => {
+    const { notices, written } = watching({ away: true, wanted: true })
+    notices.look([pane()], [vps([agent('door', 'working')])])
+    notices.look([pane()], [vps([agent('door', 'needs-you', 'asked a question')])])
+    expect(said(written)).toEqual([['Tade · door on vps wants you', 'asked a question — tade']])
+  })
+
+  it('says it once, and never mistakes it for an agent here', () => {
+    const { notices, written } = watching({ away: true, wanted: true })
+    // An agent here and one there by the same name are two agents.
+    const here = pane({ task: 'door', name: 'door' })
+    notices.look([here], [vps([agent('door', 'working')])])
+    for (let look = 0; look < 5; look += 1)
+      notices.look([here], [vps([agent('door', 'needs-you')])])
+    notices.look([asking({ task: 'door', name: 'door' })], [vps([agent('door', 'needs-you')])])
+    expect(said(written).map(([title]) => title)).toEqual([
+      'Tade · door on vps wants you',
+      'Tade · door wants you',
+    ])
+  })
+
+  it('says nothing for what was waiting there when the link first said anything', () => {
+    const { notices, written } = watching({ away: true, wanted: true })
+    notices.look([pane()], [vps([], { heard: false })])
+    notices.look([pane()], [vps([agent('door', 'needs-you')])])
+    notices.look([pane()], [vps([agent('door', 'needs-you')])])
+    expect(written).toEqual([])
+    expect(wantingThere([vps([agent('door', 'needs-you')], { heard: false })])).toEqual(new Map())
+  })
+
+  it('leaves out every agent there that does not want you', () => {
+    const marks: RemoteAgent['mark'][] = ['working', 'failed', 'idle', 'stopped', 'done']
+    const there = wantingThere([vps(marks.map((mark) => agent(mark, mark)))])
+    expect(there.get('vps')).toEqual([])
   })
 })
 
