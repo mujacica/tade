@@ -264,19 +264,6 @@ export const EventType = z.enum([
    */
   'plan_checked',
   /**
-   * The orchestrator proposed a persona from how past tasks ran
-   * (`persona-proposals.ts`): its `name`, `title`, `why`, whether it
-   * `replaces` one of that name, and `by`. Its words are in
-   * `<TADE_HOME>/personas/proposed/<name>.md`, never here.
-   */
-  'persona_proposed',
-  /**
-   * A proposed persona was decided: `name`, `decision` (`use` or `leave`),
-   * `because` — a sentence somebody wrote — and `by`. The Inbox's trace of
-   * who decided it (`answeredFrom`).
-   */
-  'persona_decided',
-  /**
    * Work has stopped moving and somebody should know (`stalls.ts`): its
    * `kind` (`queue_stalled`, `slots_held_idle`, `waits_never_end`,
    * `work_unpushed`), `key`, `project`, `tasks` and the sentence that `says`
@@ -1158,8 +1145,6 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // orchestrator is told in words.
   conflict_forecast: 'notable',
   plan_checked: 'routine',
-  persona_proposed: 'notable',
-  persona_decided: 'notable',
   // Notable, not blocking: nothing new is waiting on the person because of
   // the line, which only says what has been waiting already.
   stall_found: 'notable',
