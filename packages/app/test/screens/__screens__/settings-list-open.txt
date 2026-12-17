@@ -10,20 +10,20 @@
  ▸ S│  Orchestrator              █│                                                                               ▕│    
  ▸ S│                            █│▌Speech to text   whisper · base.en · on this machine  ▾          ↻ on restart ▕│    
  ▾ C│  Queue                     █│▌                ╭─  ───────────────────────────────────── ▴ ─╮                ▕│    
-  M │                            █│ Microphone      │  ▏                                         │   ↻ on restart ▕│    
+  M │                            █│ Language        │  ▏                                         │   ↻ on restart ▕│    
   A │  Checks                    █│                 │ ON THIS MACHINE            private, no key │                ▕│    
-  M │                            █│                 │▌ whisper · base.en · on this machine     ✓ │                ▕│    
-    │▌ Voice                     █│ Muted           │ IN THE CLOUD                   needs a key │                ▕│    
- ▾ F│▌                           █│                 │  OpenAI · whisper-1                        │                ▕│    
-   ▾│  Window                    █│ Spoken replies  │  Groq · whisper-large-v3                   │                ▕│    
+  M │                            █│ Whisper model   │▌ whisper · base.en · on this machine     ✓ │   ↻ on restart ▕│    
+    │▌ Voice                     █│                 │ IN THE CLOUD                   needs a key │                ▕│    
+ ▾ F│▌                           █│ Microphone      │  OpenAI · whisper-1                        │   ↻ on restart ▕│    
+   ▾│  Window                    █│                 │  Groq · whisper-large-v3                   │                ▕│    
     │                            █│                 ╰────────────────────────────────────────────╯                ▕│    
-    │  Away view                 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│    
+    │  Away view                 █│ Muted           ────████ on                                                   ▕│    
    ▸│                            █│                                                                               ▕│    
-    │  Intake                    █│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│    
+    │  Intake                    █│ Spoken replies  ────████ on                                                   ▕│    
     │                            █│                                                                               ▕│    
-━   │  Projects              ● 1 █│                                                                               ▕│   ━
+━   │  Projects              ● 1 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│   ━
     │                            ▕│                                                                               ▕│    
-    │  Journal                   ▕│                                                                               ▕│   ▕
+    │  Journal                   ▕│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
     │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕

@@ -12,18 +12,18 @@
  ▾ C│  Queue                 │ ▲ Pi and most shells search history with ctrl+r.           │                       ▕│    
   M │                        │   While Tade holds it, your agents never see it.           │          ↻ on restart ▕│    
   A │  Checks                │                                                            │                       ▕│    
-  M │                        │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │                       ▕│    
+  M │                        │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │          ↻ on restart ▕│    
     │▌ Voice                 │ Not a key that types a character.                          │                       ▕│    
- ▾ F│▌                       │                                                            │                       ▕│    
+ ▾ F│▌                       │                                                            │          ↻ on restart ▕│    
    ▾│  Window                │                        Try another     Use ctrl+r anyway   │                       ▕│    
     │                        ╰────────────────────────────────────────────────────────────╯                       ▕│    
-    │  Away view                 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│    
+    │  Away view                 █│ Muted           ────████ on                                                   ▕│    
    ▸│                            █│                                                                               ▕│    
-    │  Intake                    █│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│    
+    │  Intake                    █│ Spoken replies  ────████ on                                                   ▕│    
     │                            █│                                                                               ▕│    
-━   │  Projects              ● 1 █│                                                                               ▕│   ━
+━   │  Projects              ● 1 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│   ━
     │                            ▕│                                                                               ▕│    
-    │  Journal                   ▕│                                                                               ▕│   ▕
+    │  Journal                   ▕│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
     │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕

@@ -723,7 +723,10 @@ export function settingsOf(
         },
         {
           path: 'surfaces.voice.stt.language',
-          title: 'Spoken language',
+          // Short, so the Voice page's names keep the column they had; the
+          // longer words are still how a line names it.
+          saidAs: ['spoken language', 'language you talk in'],
+          title: 'Language',
           means: 'the language you talk in, as its two-letter code; the engine guesses when unset',
           value: voice.stt.language ?? '',
           fallback: 'the engine guesses',
@@ -732,7 +735,8 @@ export function settingsOf(
         },
         {
           path: 'surfaces.voice.stt.model',
-          title: 'Whisper model file',
+          saidAs: ['whisper model file', 'whisper model'],
+          title: 'Whisper model',
           means: 'the local model whisper-cpp listens with, as a path to its file',
           value: voice.stt.model ?? '',
           fallback: 'base.en',

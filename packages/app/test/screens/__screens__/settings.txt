@@ -10,20 +10,20 @@
  ▸ S│  Orchestrator              █│                                                                               ▕│    
  ▸ S│                            █│ Speech to text   whisper · base.en · on this machine  ▾          ↻ on restart ▕│    
  ▾ C│  Queue                     █│                                                                               ▕│    
-  M │                            █│ Microphone       MacBook Pro Microphone                          ↻ on restart ▕│    
-  A │  Checks                    █│                 ▁▁▁▁▁▁▁▁▁▁▁▁▁▁    Test                                        ▕│    
-  M │                            █│                                                                               ▕│    
-    │▌ Voice                     █│ Muted           ────████ on                                                   ▕│    
- ▾ F│▌                           █│                                                                               ▕│    
-   ▾│  Window                    █│ Spoken replies  ────████ on                                                   ▕│    
+  M │                            █│ Language         the engine guesses                              ↻ on restart ▕│    
+  A │  Checks                    █│                                                                               ▕│    
+  M │                            █│ Whisper model    base.en                                         ↻ on restart ▕│    
+    │▌ Voice                     █│                                                                               ▕│    
+ ▾ F│▌                           █│ Microphone       MacBook Pro Microphone                          ↻ on restart ▕│    
+   ▾│  Window                    █│                 ▁▁▁▁▁▁▁▁▁▁▁▁▁▁    Test                                        ▕│    
     │                            █│                                                                               ▕│    
-    │  Away view                 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│    
+    │  Away view                 █│ Muted           ────████ on                                                   ▕│    
    ▸│                            █│                                                                               ▕│    
-    │  Intake                    █│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│    
+    │  Intake                    █│ Spoken replies  ────████ on                                                   ▕│    
     │                            █│                                                                               ▕│    
-━   │  Projects              ● 1 █│                                                                               ▕│   ━
+━   │  Projects              ● 1 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│   ━
     │                            ▕│                                                                               ▕│    
-    │  Journal                   ▕│                                                                               ▕│   ▕
+    │  Journal                   ▕│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
     │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
