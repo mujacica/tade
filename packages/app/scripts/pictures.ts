@@ -291,10 +291,11 @@ export const PICTURES: readonly Picture[] = [
     scenario: 'a-project-on-another-machine',
     crop: { top: 0, height: 21 },
     about:
-      'Projects along the top: this Mac’s checkout and search first, then those of two linked ' +
-      'Tade Servers — the VPS with tade and web, and the lab box with firmware — each tab carrying ' +
-      'the marks its server gave its agents. Standing in tade on the VPS, the side lists its ' +
-      'agents, its queued work and its schedules, and the pane says where it is and how it stands.',
+      'Every machine down the left: this Mac, the VPS and the lab box, each a letter in a box of ' +
+      'its own colour with the most urgent thing there under it, and the bar beside the VPS, where ' +
+      'you stand. Its projects are the tabs along the top, tade and web, each carrying the marks ' +
+      'the VPS gave its agents; standing in tade, the side lists its agents, its queued work and ' +
+      'its schedules, and the pane says where it is and how it stands.',
   },
   {
     file: 'away-machines.svg',

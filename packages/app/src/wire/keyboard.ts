@@ -29,7 +29,7 @@ import {
   withSelection,
 } from '../input.ts'
 import { keyOutcome } from '../keymap.ts'
-import { appKey, forLane, normalKey, pasteKey } from '../keys.ts'
+import { afterLeader, appKey, forLane, normalKey, pasteKey } from '../keys.ts'
 import {
   type AppState,
   activeTerminal,
@@ -271,13 +271,14 @@ export class Keyboard implements Subject {
     }
     const kitty = this.deps.kitty()
     const talk = this.wire.opts.config.surfaces.voice.talk
-    const key = appKey(data, {
-      kitty,
-      listening: this.wire.state.listening,
-      talk: talk.key,
-      toggle: talk.mode === 'toggle',
-      bindings: this.wire.opts.config.surfaces.window.keys,
-    })
+    const key =
+      appKey(data, {
+        kitty,
+        listening: this.wire.state.listening,
+        talk: talk.key,
+        toggle: talk.mode === 'toggle',
+        bindings: this.wire.opts.config.surfaces.window.keys,
+      }) ?? (this.wire.state.leading && !isKeyRelease(data) ? afterLeader(data) : null)
     const action = key ? keyAction(key, this.wire.state) : { kind: 'none' as const }
     // After the leader, the next press is the window's whatever it is, and
     // one that means nothing to the window is not typed into the lane either.

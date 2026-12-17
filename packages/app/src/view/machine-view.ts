@@ -90,7 +90,12 @@ export function hereView(state: AppState, frame: Frame): MachineView {
     link: 'live' as const,
     mark: '',
     remote: null,
-    talk: { tab: ORCHESTRATOR_TAB, label: said('orchestrator'), named: said(name) },
+    talk: {
+      tab: ORCHESTRATOR_TAB,
+      label: said('orchestrator'),
+      named: said(name),
+      mark: turn ?? '',
+    },
   }
   return withProjects(view, () => {
     const standings = projectStandings(state)

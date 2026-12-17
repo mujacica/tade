@@ -1,34 +1,34 @@
- ▄▀   T A D E       vps    tade ! ⠋2 ◌   ≡   web ✓   ≡    this Mac ⋯2 !    lab ⋯1    ! 2  in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
+ ▄▀   T A D E       vps    tade ! ⠋2 ◌   ≡   web ✓   ≡         ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  3                  +    █│                                                                                                                           
-                                   █│                                                                                                                           
-   ! Webhooks ring the d…          █│                                          ████████   ▄████▄   ██████▄   ████████                                           
-     wants approval: gh api        █│                                             ██     ██▀  ▀██  ██   ▀██  ██                                                 
-                                   █│                                             ██     ████████  ██    ██  ██████                                             
-   ⠋ remote-link                   █│                                             ██     ██    ██  ██   ▄██  ██                                                 
-     working · running the suite   █│                                             ██     ██    ██  ██████▀   ████████                                           
-                                   ▕│                                                                                                                           
-   ⠋ mirror-branches               ▕│                                                      said, and done.                                                      
-     working                       ▕│                                                                                                                           
-                                   ▕│                                          + New agent      Open project     in tade                                        
- ▾ SMART QUEUE  1                  ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-   ◌ linear-door                   ▕│                                                                                                                           
-━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
-                                                                                                                                                                
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-❯ overnight: land the deps bump, and get the webhook doorbell as far as you can                                                                                ▕
-◆ Planned both: the deps bump runs first, and intake-webhooks starts once it lands.                                                                            ▕
-● tade/deps-bump is done: its rule was met                                                                                                                     ▕
-                                                                                                                                                               ▕
- ◇ what you type here goes to the orchestrator on vps                                                                                                          ▕
-───────────────────────────────────────────────────────────────────────────────────────────────────────  enter sends · shift+enter new line · ↑ ctrl+r history ─
- ▏                                                                                                                                                              
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake                          away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 
+  M  │ ▾ AGENTS  3                  +    █│                                                                                                                     
+  !  │                                   █│                                                                                                                     
+     │   ! Webhooks ring the d…          █│                                       ████████   ▄████▄   ██████▄   ████████                                        
+▌ V  │     wants approval: gh api        █│                                          ██     ██▀  ▀██  ██   ▀██  ██                                              
+▌ !  │                                   █│                                          ██     ████████  ██    ██  ██████                                          
+     │   ⠋ remote-link                   █│                                          ██     ██    ██  ██   ▄██  ██                                              
+  L  │     working · running the suite   █│                                          ██     ██    ██  ██████▀   ████████                                        
+     │                                   ▕│                                                                                                                     
+     │   ⠋ mirror-branches               ▕│                                                   said, and done.                                                   
+     │     working                       ▕│                                                                                                                     
+     │                                   ▕│                                       + New agent      Open project     in tade                                     
+     │ ▾ SMART QUEUE  1                  ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │   ◌ linear-door                   ▕│                                                                                                                     
+     │━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+     │                                                                                                                                                          
+     ┃                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │❯ overnight: land the deps bump, and get the webhook doorbell as far as you can                                                                          ▕
+     │◆ Planned both: the deps bump runs first, and intake-webhooks starts once it lands.                                                                      ▕
+     │● tade/deps-bump is done: its rule was met                                                                                                               ▕
+     │                                                                                                                                                         ▕
+     │ ◇ what you type here goes to the orchestrator on vps                                                                                                    ▕
+     │─────────────────────────────────────────────────────────────────────────────────────────────────  enter sends · shift+enter new line · ↑ ctrl+r history ─
+     │ ▏                                                                                                                                                        
+     │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+     │   Extensions     Settings     Mute     Keep awake                    away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 

@@ -124,10 +124,12 @@ and ask — in the window, by voice or from your phone.
 ## Many projects, and your Tade Server
 
 Projects are tabs along the top, each saying what is happening in it. Link a Tade Server with
-`tade server link` and its projects are tabs too, under its name: its agents, queued work and
-schedules, an agent's conversation or its terminal, and your orchestrator there to talk to.
+`tade server link` and every machine gets a box down the left, a letter in its own colour with what
+waits there under it. Click one to stand on it: its projects along the top, its agents, queued work
+and schedules, an agent's conversation or its terminal, and your orchestrator there to talk to.
+Drag the rail's edge, or press `ctrl+]` then `0`, for each machine's name and counts.
 
-![Projects on this Mac and on two linked Tade Servers, and the agents of one of them](https://raw.githubusercontent.com/mujacica/tade/main/images/machines.svg)
+![This Mac and two linked Tade Servers down the left, standing in a project on one of them](https://raw.githubusercontent.com/mujacica/tade/main/images/machines.svg)
 
 ## Context-rich search
 

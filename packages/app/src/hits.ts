@@ -34,7 +34,12 @@ export type Target =
   /** An agent's pane; `split` for the lane shown beside or below the main one. */
   | { kind: 'pane'; side?: 'split' }
   /** A line between regions that can be dragged to resize them. */
-  | { kind: 'divider'; edge: 'sidebar' | 'bottom' | 'split' | 'terminal-split' }
+  | { kind: 'divider'; edge: 'rail' | 'sidebar' | 'bottom' | 'split' | 'terminal-split' }
+  /**
+   * A machine's box down the rail, its name and the line under it: standing
+   * on that machine. `null` is this one.
+   */
+  | { kind: 'machine'; machine: string | null }
   /** The branch under GIT: clicking it is its menu. */
   | { kind: 'branch' }
   /** A ≡ that opens something's menu. */
@@ -293,7 +298,8 @@ export type PointerShape = 'pointer' | 'default' | 'text' | 'ew-resize' | 'ns-re
  * every search box under an arrow there.
  */
 export function shapeOver(target: Target | null, typed = false): PointerShape {
-  if (target?.kind === 'divider') return target.edge === 'sidebar' ? 'ew-resize' : 'ns-resize'
+  if (target?.kind === 'divider')
+    return target.edge === 'sidebar' || target.edge === 'rail' ? 'ew-resize' : 'ns-resize'
   if (typed || target?.kind === 'caret' || target?.kind === 'input') return 'text'
   if (pressable(target)) return 'pointer'
   // A bar is taken hold of, and the dark round a panel puts it away: neither is words.

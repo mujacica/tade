@@ -1,3 +1,4 @@
+import { railToggled } from './layout.ts'
 import {
   type AppState,
   focusBy,
@@ -83,6 +84,14 @@ export function keyOutcome(action: KeyAction, state: AppState, now: number): Key
   switch (action.kind) {
     case 'lead':
       return { state: { ...state, leading: true }, draw: true }
+    case 'rail':
+      return {
+        state: {
+          ...state,
+          sizes: { ...state.sizes, railWidth: railToggled(state.sizes.railWidth) },
+        },
+        draw: true,
+      }
     case 'focus-next':
       return { state: focusBy(state, 1), draw: true }
     case 'focus-previous':

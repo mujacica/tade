@@ -15,6 +15,7 @@ import {
   type Machines,
   type Place,
   type RemoteScreen,
+  standOn,
   toggleClosedThere,
   unhideProjectsThere,
   unhideThere,
@@ -332,6 +333,16 @@ export class Servers implements Subject {
       ...this.agents?.actions(),
       // How a server is seen here: a view each, never a word to the server.
       'there-close:': (machine) => this.deps.view?.((state) => toggleClosedThere(state, machine)),
+      // A machine's box down the rail: standing on it, this one for none named.
+      'stand:': (machine) => this.stand(machine === '' ? null : machine),
+      // The leader, then a digit: the machine in that place down the rail,
+      // this one first.
+      'stand-nth:': (n) => {
+        const at = Number(n) - 2
+        if (at === -1) return this.stand(null)
+        const name = this.machines().remotes[at]?.name
+        if (name !== undefined) this.stand(name)
+      },
       // A row's `×` there (`side.ts`): out of this window's list.
       'there-hide:': (id) => {
         const ref = refOf(id)
@@ -344,6 +355,22 @@ export class Servers implements Subject {
 
   prompts(): Prompts {
     return this.agents?.prompts() ?? {}
+  }
+
+  /**
+   * Stand on a machine (`standOn`): in the project there you are in, or its
+   * first. One with no project shown here says so rather than putting you
+   * nowhere.
+   */
+  private stand(machine: string | null): void {
+    const there = this.deps.there?.()
+    const machines = there === undefined ? this.machines() : withoutHidden(this.machines(), there)
+    const remote = machines.remotes.find((one) => one.name === machine)
+    if (remote !== undefined && remote.projects.length === 0) {
+      this.deps.flash?.(`${remote.name} has no project to stand in here`)
+      return
+    }
+    this.deps.view?.((state) => standOn(state, machine, machines))
   }
 
   /** Stand in a project on a server. */

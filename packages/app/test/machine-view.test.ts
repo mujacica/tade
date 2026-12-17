@@ -147,6 +147,7 @@ describe('each machine’s orchestrator', () => {
       tab: ORCHESTRATOR_TAB,
       label: 'orchestrator',
       named: 'this machine',
+      mark: '',
     })
     expect(machineViews(world([]), frame({ unread: true }))[0]?.talk?.label).toBe('orchestrator •')
   })
@@ -155,9 +156,19 @@ describe('each machine’s orchestrator', () => {
     const machines = { here: 'this Mac', remotes: [vps({ name: 'vps' }), vps({ name: 'lab' })] }
     const talkTabs = talkTabsOf({ ...machines, remotes: machines.remotes.slice(0, 1) }, ['vps'], 0)
     const [, one, other] = machineViews(world([]), frame({ machines, talkTabs }))
-    expect(one?.talk).toEqual({ tab: talkTab('vps'), label: 'orchestrator •', named: 'vps •' })
+    expect(one?.talk).toEqual({
+      tab: talkTab('vps'),
+      label: 'orchestrator •',
+      named: 'vps •',
+      mark: '•',
+    })
     // Nothing folded for lab yet, so nothing unread is said of it.
-    expect(other?.talk).toEqual({ tab: talkTab('lab'), label: 'orchestrator', named: 'lab' })
+    expect(other?.talk).toEqual({
+      tab: talkTab('lab'),
+      label: 'orchestrator',
+      named: 'lab',
+      mark: '',
+    })
   })
 
   it('reads nothing of a machine’s projects to draw its tab', () => {

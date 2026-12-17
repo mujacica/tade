@@ -223,9 +223,11 @@ export const MACHINE_SCREENS: Scenario[] = [
   {
     name: 'projects-on-two-machines',
     about:
-      'Standing on this Mac: its two projects are the tabs, and every other machine is its name, ' +
-      'folded — `vps ⋯2 !` says two projects and the most urgent mark among them, and its menu is ' +
-      'its projects. The lower pane has this Mac’s orchestrator and no other machine’s.',
+      'Standing on this Mac, with two servers linked: the rail down the left is every machine, a ' +
+      'letter in a box of its own colour, the bar on the one you stand on and under each box the ' +
+      'most urgent thing there — `!` on the VPS says something waits on you on a machine you are ' +
+      'not looking at. The tabs are this Mac’s, and the lower pane has its orchestrator and no ' +
+      'other machine’s.',
     state: onThisMac(),
     frame: wide({ machines: machines(vps(), lab) }),
   },
@@ -241,7 +243,8 @@ export const MACHINE_SCREENS: Scenario[] = [
   {
     name: 'a-machine-whose-link-is-down',
     about:
-      'The link to the VPS is down: its name wears `○`, the rows stay as it last said them with ' +
+      'The link to the VPS is down: its name wears `○`, and so does its box down the rail, turned ' +
+      'grey; the rows stay as it last said them with ' +
       'their ages as of then, the heading says `as of 13:52`, and the pane says why — never an ' +
       'empty list, which would read as nothing running on a machine whose agents are working.',
     state: goElsewhere(onThisMac(), { machine: 'vps', project: 'tade' }),
@@ -250,9 +253,9 @@ export const MACHINE_SCREENS: Scenario[] = [
   {
     name: 'machines-in-a-narrow-window',
     about:
-      'Standing on the VPS in a narrow window: its tabs are the row, this Mac is its name with every ' +
-      'project here in its menu, and the lab box is its name — and short of room the VPS folds its ' +
-      'own tabs into its name too, keeping the one you are standing in.',
+      'Standing on the VPS in a narrow window: its tabs are the row, and every machine keeps its ' +
+      'box down the rail — short of room the VPS folds its own tabs into its name, keeping the one ' +
+      'you are standing in.',
     state: goElsewhere(onThisMac(), { machine: 'vps', project: 'web' }),
     frame: frame({ width: 100, height: 28, machines: machines(vps(), lab) }),
   },
@@ -316,11 +319,11 @@ export const MACHINE_SCREENS: Scenario[] = [
   {
     name: 'a-machines-projects',
     about:
-      'A machine’s name opened: its projects, each saying what its tab says, and choosing one ' +
-      'stands in it.',
+      'A machine’s menu, from its box down the rail (a right-click) or its name along the top: its ' +
+      'projects, each saying what its tab says, and choosing one stands in it.',
     state: {
       ...onThisMac(),
-      panel: menuPanel({ kind: 'machine', machine: 'vps' }, 'vps', { row: 1, col: 61 }),
+      panel: menuPanel({ kind: 'machine', machine: 'vps' }, 'vps', { row: 5, col: 2 }),
     },
     frame: wide({
       machines: machines(vps(), lab),
@@ -331,6 +334,26 @@ export const MACHINE_SCREENS: Scenario[] = [
         ]),
       },
     }),
+  },
+  {
+    name: 'the-machine-rail-half-way',
+    about:
+      'The rail dragged out part of the way: each machine’s name beside its box and a line under ' +
+      'it — how many projects it has, or how its link stands, `down · as of 13:52` — while the ' +
+      'boxes stay in the columns they had at their narrowest.',
+    state: {
+      ...goElsewhere(onThisMac(), { machine: 'vps', project: 'tade' }),
+      sizes: { railWidth: 16 },
+    },
+    frame: wide({ machines: machines(down, lab) }),
+  },
+  {
+    name: 'the-machine-rail-all-the-way-out',
+    about:
+      'The rail all the way out (dragged, or the leader then `0`): every name whole, and on its row ' +
+      'what is counted there — `!1 ⠋2` — so what waits where is read without standing on it.',
+    state: { ...onThisMac(), sizes: { railWidth: 24 } },
+    frame: wide({ machines: machines(vps(), lab) }),
   },
   {
     name: 'forgetting-a-server',

@@ -16,8 +16,8 @@ description: Change what `tade app` shows, or which keys it claims — panes, th
 | `split.ts` | A pane cut in two: which lane the second half draws, which half types | a terminal |
 | `frame.ts` | `Frame`: the shape of what the window is handed to draw, and nothing else | — (types only) |
 | `view.ts` | `draw(state, frame, last?) → { rows, hits }`, one row per line: the composition, and nothing else | a terminal |
-| `view/last-frame.ts` | `LastFrame`: the five regions the last frame drew and what each read, so one whose inputs did not move is handed back rather than drawn (`same`, `drawnFor`, `checked`) | a terminal |
-| `view/` | One file per region — `top`, `sidebar`, `main`, `queue`, `plan`, `schedule`, `actions`, `strip`, `foot` — over four shared ones: `text` (width, words, moments, numbers), `rows` (a tab, a section, a scrollbar, a mark's tone), `list` (a row an extension keeps, in two rows: the side and the ACTIONS page both draw one) and `lane`/`split`, which two regions each reach for | a terminal |
+| `view/last-frame.ts` | `LastFrame`: the six regions the last frame drew and what each read, so one whose inputs did not move is handed back rather than drawn (`same`, `drawnFor`, `checked`) | a terminal |
+| `view/` | One file per region — `top`, `sidebar`, `main`, `queue`, `plan`, `schedule`, `actions`, `strip`, `foot`, `rail` — over four shared ones: `text` (width, words, moments, numbers), `rows` (a tab, a section, a scrollbar, a mark's tone), `list` (a row an extension keeps, in two rows: the side and the ACTIONS page both draw one) and `lane`/`split`, which two regions each reach for | a terminal |
 | `ui.ts` | `Row` (controls that know where they are clickable), `box`, `overlay` | a terminal |
 | `hits.ts` | What is where on the screen, so a click can mean something (`scrollAt`, `extentOf`, `selectableText`) | a terminal |
 | `pointer.ts` | What a press, a drag, a release and a notch mean at the cell they landed on | a terminal |
@@ -1086,10 +1086,21 @@ strip. It is the only other machine the window draws; no Tade links another Tade
   every string reduced to text (`printable`) and bounded there, so anything new drawn from a server is
   a field of `Machine` added in that fold, never a read of a line in a view. `wire/servers.ts`
   (`Servers`) is the subject, so `app.ts` never heard of any of it.
-- **Its tabs are grouped under its name**, after this machine's, which carry no name and always come
-  first: a chip per server whose menu is its projects, then a tab per project carrying the marks the
-  server's lines said (`remoteStanding`). Short of room a server folds its tabs into its chip before a
-  tab of this machine's goes in the `⋯`. The figures at the right stay this machine's.
+- **Every machine is a box down the rail** (`view/rail.ts`), drawn only while a server is linked —
+  `resolveLayout`'s `rail`, decided once from what is linked, so the drawing (`frame.machines`) and
+  the lanes' sizes (`Window.layout`) agree; everything below the top row starts `railWidth + 1` in.
+  **The boxes never move**: column 0 is the bar of the machine you stand on, 1–3 its letter on its
+  own tone (`badgesOf`, `MACHINE_TONES`, `[M]` plain), every machine the same rows; widening only
+  draws what is to their right — names and a line from `RAIL.named`, counted marks from
+  `RAIL.counted`, 6–11 snapping back to the boxes (`railWidthOf`). Under each box one glyph off the
+  machine's own standings and its orchestrator's turn, so one you are not on never goes quiet. A
+  click stands on it (`standOn`, the servers' `stand:`), a right-click is its menu, the edge drags
+  (`sizes.railWidth`) and the leader then `0` folds or opens it (`afterLeader`), a digit after the
+  leader being a machine by its place.
+- **The top row is the tabs of the machine you stand on**, and a server's carry its name's chip,
+  whose menu is its projects, then a tab per project carrying the marks the server's lines said
+  (`remoteStanding`); every other machine is only its box. Short of room a server folds its tabs into
+  its chip. The figures at the right stay everybody's.
 - **Standing in one is `state.elsewhere`, never `state.project`**, which stays the local project
   every subject acts on. It is in front only while no agent here is (`elsewhereOf`); `goElsewhere`
   keeps where you were, and a beat with an agent here in front lets go of it.

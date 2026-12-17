@@ -377,7 +377,7 @@ export interface AppState {
    */
   leading: boolean
   /** Sizes you dragged the dividers to, over the ones the config gives. */
-  sizes: { sidebarWidth?: number; stripHeight?: number }
+  sizes: { sidebarWidth?: number; stripHeight?: number; railWidth?: number }
   /**
    * What is on the orchestrator's line, open or not: it belongs to the
    * orchestrator rather than to the focus, so moving away keeps it and coming
@@ -393,7 +393,7 @@ export interface AppState {
    */
   turnThere: string | null
   /** A divider being dragged. */
-  resizing: 'sidebar' | 'bottom' | 'split' | 'terminal-split' | null
+  resizing: 'rail' | 'sidebar' | 'bottom' | 'split' | 'terminal-split' | null
   /**
    * A scrollbar being dragged: which region's, where its track is on the
    * screen, what it was drawn from, and where in the thumb it was taken hold
@@ -1419,17 +1419,23 @@ export function showOrchestrator(state: AppState): AppState {
 }
 
 /**
- * Drag a divider to a cell. The sidebar is as wide as the column you let go
- * at; the bottom panel as tall as the rows from there to the buttons. `draw`
- * clamps both to what the window can hold.
+ * Drag a divider to a cell. The rail is as wide as the column you let go at,
+ * and the sidebar as wide as the columns from the rail's edge to there
+ * (`window.left`, the rail and its edge, none without one); the bottom panel
+ * as tall as the rows from there to the buttons. `draw` clamps all three to
+ * what the window can hold, and snaps the rail (`railWidthOf`).
  */
 export function resizeTo(
   state: AppState,
   at: { x: number; y: number },
-  window: { height: number },
+  window: { height: number; left?: number },
 ): AppState {
+  if (state.resizing === 'rail') {
+    return { ...state, sizes: { ...state.sizes, railWidth: Math.max(1, at.x) } }
+  }
   if (state.resizing === 'sidebar') {
-    return { ...state, sizes: { ...state.sizes, sidebarWidth: Math.max(1, at.x) } }
+    const sidebarWidth = Math.max(1, at.x - (window.left ?? 0))
+    return { ...state, sizes: { ...state.sizes, sidebarWidth } }
   }
   if (state.resizing === 'bottom') {
     // Two rows at the foot are the rule and the buttons.
@@ -2127,8 +2133,10 @@ export type KeyAction =
   | { kind: 'agent-number'; n: number }
   /** The project in this place along the top, counting from one. */
   | { kind: 'project-number'; n: number }
-  /** The leader, in a lane with the keyboard: the next key is the window's. */
+  /** The leader: the next key is the window's, in a lane with the keyboard or not. */
   | { kind: 'lead' }
+  /** The machine rail folded to its boxes, or opened all the way out (the leader, then `0`). */
+  | { kind: 'rail' }
   /** The leader pressed twice, or before a key the lane has after it: the lane is sent the key itself. */
   | { kind: 'lead-through' }
   /**
@@ -2271,6 +2279,13 @@ export function keyAction(key: string, state: AppState): KeyAction {
   if (key === 'ctrl+c') return somethingTyped(state) ? { kind: 'discard' } : { kind: 'quit' }
   if (key === 'search') return { kind: 'search' }
   if (key === 'orchestrator') return { kind: 'orchestrator' }
+  // The leader where the window has the keyboard too: the keys that only ever
+  // follow it — the rail's, and a machine by its place down it — are the same
+  // wherever you are typing.
+  if (key === 'leader') return state.leading ? { kind: 'none' } : { kind: 'lead' }
+  if (key === 'rail') return state.leading ? { kind: 'rail' } : { kind: 'none' }
+  const machine = /^machine-([1-9])$/.exec(key)
+  if (machine && state.leading) return { kind: 'run', action: `stand-nth:${machine[1]}` }
   if (key === 'keys' || key === 'mute') return { kind: 'run', action: key }
   if (RUNS.has(key)) return { kind: 'run', action: key }
   const numbered = numberAction(key)

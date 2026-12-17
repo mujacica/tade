@@ -1,60 +1,60 @@
- ▄▀   T A D E       vps    tade ! ⠋2 ◌   ≡   web ✓   ≡    this Mac ⋯2 !    lab ⋯1    ! 2  in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
+ ▄▀   T A D E       vps    tade ! ⠋2 ◌   ≡   web ✓   ≡         ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  3                  +    ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-   ! Webhooks ring the d…          ▕│                                                                                                                           
-     wants approval: gh api        ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-   ⠋ remote-link                   ▕│                                                                                                                           
-     working · running the suite   ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-   ⠋ mirror-branches               ▕│                                                                                                                           
-     working                       ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
- ▾ SMART QUEUE  1                  ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-   ◌ linear-door                   ▕│                                                                                                                           
-     ❯ waits its turn              ▕│                                                                                                                           
-                                   ▕│                                          ████████   ▄████▄   ██████▄   ████████                                           
- ▾ SCHEDULES  2                    ▕│                                             ██     ██▀  ▀██  ██   ▀██  ██                                                 
-                                   ▕│                                             ██     ████████  ██    ██  ██████                                             
-   ◎ New Sentry errors     14:20   ▕│                                             ██     ██    ██  ██   ▄██  ██                                                 
-     every hour            tells   ▕│                                             ██     ██    ██  ██████▀   ████████                                           
-                                   ▕│                                                                                                                           
-   ‖ Nightly dependency … paused   ▕│                                                      said, and done.                                                      
-     every day at 03:00   agents   ▕│                                                                                                                           
-                                   ▕│                                          + New agent      Open project     in tade                                        
- ▾ CHANGES                         ▕│                                                                                                                           
-   no checkout here                ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
- ▾ FILES                           ▕│                                                                                                                           
-   …                               ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
- ▸ NOTES                      +    ▕│                                                                                                                           
- ▾ GIT                             ▕│                                                                                                                           
-   —                               ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
-                                                                                                                                                                
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
- ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                                                                                          type, or hold    ctrl   +   space   
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake                          away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 
+  M  │ ▾ AGENTS  3                  +    ▕│                                                                                                                     
+  !  │                                   ▕│                                                                                                                     
+     │   ! Webhooks ring the d…          ▕│                                                                                                                     
+▌ V  │     wants approval: gh api        ▕│                                                                                                                     
+▌ !  │                                   ▕│                                                                                                                     
+     │   ⠋ remote-link                   ▕│                                                                                                                     
+  L  │     working · running the suite   ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │   ⠋ mirror-branches               ▕│                                                                                                                     
+     │     working                       ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │ ▾ SMART QUEUE  1                  ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │   ◌ linear-door                   ▕│                                                                                                                     
+     │     ❯ waits its turn              ▕│                                                                                                                     
+     │                                   ▕│                                       ████████   ▄████▄   ██████▄   ████████                                        
+     │ ▾ SCHEDULES  2                    ▕│                                          ██     ██▀  ▀██  ██   ▀██  ██                                              
+     │                                   ▕│                                          ██     ████████  ██    ██  ██████                                          
+     │   ◎ New Sentry errors     14:20   ▕│                                          ██     ██    ██  ██   ▄██  ██                                              
+     │     every hour            tells   ▕│                                          ██     ██    ██  ██████▀   ████████                                        
+     │                                   ▕│                                                                                                                     
+     │   ‖ Nightly dependency … paused   ▕│                                                   said, and done.                                                   
+     │     every day at 03:00   agents   ▕│                                                                                                                     
+     │                                   ▕│                                       + New agent      Open project     in tade                                     
+     │ ▾ CHANGES                         ▕│                                                                                                                     
+     │   no checkout here                ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │ ▾ FILES                           ▕│                                                                                                                     
+     │   …                               ▕│                                                                                                                     
+     ┃                                   ▕│                                                                                                                     
+     │ ▸ NOTES                      +    ▕│                                                                                                                     
+     │ ▾ GIT                             ▕│                                                                                                                     
+     │   —                               ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+     │                                                                                                                                                          
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                    ▕
+     │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+     │ Ask Tade anything                                                                                                    type, or hold    ctrl   +   space   
+     │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+     │   Extensions     Settings     Mute     Keep awake                    away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 

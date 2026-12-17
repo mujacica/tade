@@ -146,7 +146,7 @@ export type PointerEvent =
    */
   | { kind: 'point'; lane: string; report: PointerReport }
   /** A divider taken hold of, dragged to a cell, and let go. */
-  | { kind: 'grab'; edge: 'sidebar' | 'bottom' | 'split' | 'terminal-split' }
+  | { kind: 'grab'; edge: 'rail' | 'sidebar' | 'bottom' | 'split' | 'terminal-split' }
   /** A scrollbar taken hold of: what it was drawn from, where its track is, and where it was pressed. */
   | {
       kind: 'take'

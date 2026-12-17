@@ -449,8 +449,8 @@ export function renderTop(
   const now = frame.now ?? 0
   // Every machine, this one first. The row draws the tabs of the one you
   // stand on (`AppState.machine`) and no other's: every other machine is its
-  // name, folded, whose menu is its projects — this one's too, while you
-  // stand elsewhere. The figures at the right stay everybody's.
+  // box down the rail (`view/rail.ts`), which is drawn whenever there is
+  // another machine at all. The figures at the right stay everybody's.
   const views = machineViews(state, frame)
   const [here, ...machines] = views as [MachineView, ...MachineView[]]
   const chosen = chosenView(views, state.machine) ?? here
@@ -515,11 +515,6 @@ export function renderTop(
       now,
       hover: state.hover,
     })
-  // Every machine but the one you stand on, folded into its name.
-  const groups = (r: Row, fits: Fits): void => {
-    if (!chosen.here) hereChip(r, here, now)
-    for (const machine of machines) if (machine !== chosen) group(r, machine, fits, true)
-  }
   // The one control that is a project you cannot see. A chip rather than a tab,
   // because it is not one of them and must never read as the project you are
   // in, and it carries the names so that the menu it opens is the list of them
@@ -573,8 +568,7 @@ export function renderTop(
     const cost = costs(fits)
     const spent = (tabs: readonly string[]): number =>
       tabs.reduce((sum, project) => sum + (cost.get(project) ?? 0), 0)
-    const others = probed((r) => groups(r, fits))
-    const every = chrome + spent(open) + others
+    const every = chrome + spent(open)
     const all: Strip = { shown: open, hidden: [], used: every, fits: every <= room }
     if (all.fits || !fits.hide || open.length <= 1) return all
     const here = away === null ? state.project : null
@@ -585,10 +579,7 @@ export function renderTop(
       // widest it could ever be: a column guessed high here is a whole tab put
       // away to make room for one that was never going to be used.
       const used =
-        chrome +
-        probed((r) => moreOf(r, hidden, moreLabel(hidden, standings, now))) +
-        spent(shown) +
-        others
+        chrome + probed((r) => moreOf(r, hidden, moreLabel(hidden, standings, now))) + spent(shown)
       // One tab and the `⋯`, in a terminal with room for neither, is where this
       // gives out — and what to do about that is the caller's.
       if (used <= room || how === 1) return { shown, hidden, used, fits: used <= room }
@@ -647,7 +638,6 @@ export function renderTop(
     const left = (fits: Fits, folded: boolean) => (r: Row) => {
       wordmark(r)
       group(r, chosen, fits, folded)
-      groups(r, fits)
     }
     const fitsThere = (show: Fits, folded: boolean): boolean => {
       const probe = new Row(width, skin)
@@ -691,31 +681,8 @@ export function renderTop(
   for (const project of strip.shown) tabOf(row, project, label.get(project) ?? project, fits.manage)
   if (strip.hidden.length > 0) moreOf(row, strip.hidden, moreLabel(strip.hidden, standings, now))
   plus(row)
-  groups(row, fits)
   row.right(right(fits))
   return stack([row.build(), { text: skin.chrome('━'.repeat(width)), hits: [] }])
-}
-
-/**
- * This machine, along the top of a row standing on another: its name, a chip
- * whose menu is every project here, saying how many there are and the most
- * urgent thing happening in any of them — so an agent here wanting you says so
- * from the other machine's row, as a project put in the `⋯` does.
- */
-function hereChip(r: Row, here: MachineView, now: number): void {
-  const mark = MARKS.find((one) =>
-    here.projects.some((project) => (project.standing?.counts[one] ?? 0) > 0),
-  )
-  const projects = here.projects.map((project) => project.name)
-  const name = [
-    here.name,
-    projects.length > 0 ? `⋯${projects.length}` : '',
-    mark === undefined ? '' : markGlyph(mark, now),
-  ]
-  r.space(2).chip(name.filter(Boolean).join(' '), {
-    kind: 'menu',
-    subject: { kind: 'projects', hidden: projects, on: here.name },
-  })
 }
 
 /**

@@ -77,10 +77,11 @@ describe('its tab', () => {
   it('is the orchestrator, wearing what it is doing, and named by its machine for where it is not', () => {
     const machines = (machine: Machine): Machines => ({ here: 'this Mac', remotes: [machine] })
     expect(talkTabsOf(machines(vps()), [], NOW)).toEqual([
-      { tab: 'talk:vps', label: 'orchestrator', named: 'vps' },
+      { tab: 'talk:vps', label: 'orchestrator', named: 'vps', mark: '' },
     ])
     expect(talkTabsOf(machines(vps()), ['vps'], NOW)[0]?.label).toBe('orchestrator •')
     expect(talkTabsOf(machines(vps()), ['vps'], NOW)[0]?.named).toBe('vps •')
+    expect(talkTabsOf(machines(vps()), ['vps'], NOW)[0]?.mark).toBe('•')
     const busy = vps({ talk: { ...TALK, busy: true } })
     expect(talkTabsOf(machines(busy), ['vps'], NOW)[0]?.label).toMatch(
       /^orchestrator [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]$/,

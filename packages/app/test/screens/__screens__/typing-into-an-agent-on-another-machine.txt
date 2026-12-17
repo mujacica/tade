@@ -1,34 +1,34 @@
- ▄▀   T A D E       vps    tade ! ⠋2 ◌   ≡   web ✓   ≡    this Mac ⋯2 !    lab ⋯1    ! 2  in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
+ ▄▀   T A D E       vps    tade ! ⠋2 ◌   ≡   web ✓   ≡         ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  3                  +    █│ tade › Webhooks ring the doorbell    agent    actions     +        agent ▾     its default model ▾     thinking ▾     ×   
-                                   ▕│───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- ▌ ! Webhooks ring the d…          ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                                           
- ▌   wants approval: gh api        ▕│  ▸ bash npm i stripe@15                                                                                                   
-━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↓     ↓   ━
-                                                                                                                                                                
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
-                                                                                                                                                               ▕
- ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                                                                                          type, or hold    ctrl   +   space   
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake                          away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 
+  M  │ ▾ AGENTS  3                  +    █│ tade › Webhooks ring the doorbell    agent    actions     +     agent ▾     its default model ▾     think ▾     ×   
+  !  │                                   ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+     │ ▌ ! Webhooks ring the d…          ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                                     
+▌ V  │ ▌   wants approval: gh api        ▕│  ▸ bash npm i stripe@15                                                                                             
+▌ !  │━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↓     ↓   ━
+     │                                                                                                                                                          
+  L  │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     ┃                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │                                                                                                                                                         ▕
+     │ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                    ▕
+     │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+     │ Ask Tade anything                                                                                                    type, or hold    ctrl   +   space   
+     │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+     │   Extensions     Settings     Mute     Keep awake                    away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 

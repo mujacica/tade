@@ -1,28 +1,28 @@
- ▄▀   T A D E       vps    tade    web   ≡    this Mac ⋯2 !    lab ⋯1       ctrl   +   space   talk 
+ ▄▀   T A D E       vps    tade !⠋◌    web ✓   ≡    ! 2  in 2 projects      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS           +    ▕│                                                                         
-                         ▕│                                                                         
-   none yet — + starts on▕│                 ████████   ▄████▄   ██████▄   ████████                  
-                         ▕│                    ██     ██▀  ▀██  ██   ▀██  ██                        
- ▸ SMART QUEUE      none ▕│                    ██     ████████  ██    ██  ██████                    
- ▸ SCHEDULES        none ▕│                    ██     ██    ██  ██   ▄██  ██                        
- ▾ CHANGES               ▕│                    ██     ██    ██  ██████▀   ████████                  
-   no checkout here      ▕│                                                                         
-                         ▕│                             said, and done.                             
- ▾ FILES                 ▕│                                                                         
-   …                     ▕│                 + New agent      Open project     in web                
-                         ▕│                                                                         
- ▸ NOTES            +    ▕│                                                                         
- ▾ GIT                   ▕│                                                                         
-   —                     ▕│                                                                         
-━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
-                                                                                                    
-                                                                                                   ▕
-                                                                                                   ▕
-                                                                                                   ▕
-                                                                                                   ▕
- ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                              ▕
-────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                              type, or hold    ctrl   +   space   
-────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake          claude-opus-5 ▾ │ 2h 5m │ $1.40 today ▾ 
+  M  │ ▾ AGENTS           +    ▕│                                                                   
+  !  │                         ▕│                                                                   
+     │   none yet — + starts on▕│              ████████   ▄████▄   ██████▄   ████████               
+▌ V  │                         ▕│                 ██     ██▀  ▀██  ██   ▀██  ██                     
+▌ !  │ ▸ SMART QUEUE      none ▕│                 ██     ████████  ██    ██  ██████                 
+     │ ▸ SCHEDULES        none ▕│                 ██     ██    ██  ██   ▄██  ██                     
+  L  │ ▾ CHANGES               ▕│                 ██     ██    ██  ██████▀   ████████               
+     │   no checkout here      ▕│                                                                   
+     │                         ▕│                          said, and done.                          
+     │ ▾ FILES                 ▕│                                                                   
+     │   …                     ▕│              + New agent      Open project     in web             
+     │                         ▕│                                                                   
+     │ ▸ NOTES            +    ▕│                                                                   
+     ┃ ▾ GIT                   ▕│                                                                   
+     │   —                     ▕│                                                                   
+     │━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+     │                                                                                              
+     │                                                                                             ▕
+     │                                                                                             ▕
+     │                                                                                             ▕
+     │                                                                                             ▕
+     │ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                        ▕
+     │──────────────────────────────────────────────────────────────────────────────────────────────
+     │ Ask Tade anything                                        type, or hold    ctrl   +   space   
+     │──────────────────────────────────────────────────────────────────────────────────────────────
+     │   Extensions     Settings     Mute     Keep awake    claude-opus-5 ▾ │ 2h 5m │ $1.40 today ▾ 

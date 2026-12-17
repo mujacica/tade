@@ -284,11 +284,16 @@ export class Window implements Subject {
    * the order of agents and projects, where you were in each, what was folded.
    */
   restoreView(): void {
-    const { sidebarWidth, stripHeight, order, projectOrder, spots, ...view } = this.recall()
+    const { sidebarWidth, stripHeight, railWidth, order, projectOrder, spots, ...view } =
+      this.recall()
     const state = this.wire.state
     this.wire.put({
       ...state,
-      sizes: { ...(sidebarWidth ? { sidebarWidth } : {}), ...(stripHeight ? { stripHeight } : {}) },
+      sizes: {
+        ...(sidebarWidth ? { sidebarWidth } : {}),
+        ...(stripHeight ? { stripHeight } : {}),
+        ...(railWidth ? { railWidth } : {}),
+      },
       order: order ?? {},
       projectOrder: projectOrder ?? [],
       // Where you were in each project, so coming back to one tomorrow is the
@@ -391,11 +396,16 @@ export class Window implements Subject {
     const sizes = this.wire.state.sizes
     const sidebarWidth = sizes.sidebarWidth ?? window.sidebar_width
     const stripHeight = sizes.stripHeight ?? window.strip_height
+    // The machine rail while a server is linked, as the drawing has it
+    // (`view.ts`): a lane sized without its columns would draw under it.
+    const rail = (this.wire.opts.linkedServers?.held().length ?? 0) > 0
     return {
       ...(sidebarWidth ? { sidebarWidth } : {}),
       ...(stripHeight ? { stripHeight } : {}),
+      ...(sizes.railWidth ? { railWidth: sizes.railWidth } : {}),
       bottom: this.wire.state.bottomMode,
       grow: this.growing(),
+      rail,
     }
   }
 

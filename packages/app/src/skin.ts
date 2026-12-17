@@ -142,6 +142,13 @@ export interface Skin {
   keycap(label: string, hover?: boolean): string
   /** A count: ` 3 `. */
   badge(text: string): string
+  /**
+   * A machine's box down the rail: its letter, a column of ground either side,
+   * on the machine's own tone (`MACHINE_TONES`) — or on a grey, its letter
+   * quiet, where its link is not up (`tone` null). Plain, `[M]`: the letter is
+   * what tells machines apart, and the colour only ever helps.
+   */
+  machine(letter: string, tone: number | null): string
   /** A field's body, already padded to its width by the caller. */
   field(text: string, hint: boolean, hover?: boolean): string
   /**
@@ -359,6 +366,14 @@ const GREY = {
 
 /** The quiet grey, for the tables that paint in codes: Markdown, the highlighter. */
 export const QUIET = GREY.quiet
+
+/**
+ * The tones a machine's box is painted in down the rail (`view/rail.ts`):
+ * blue, rose, teal, olive, mauve, sky, clay and sage — eight hues no mark
+ * uses, since amber, violet, green, red and cyan already mean something.
+ * Grounds, never words, so each takes whichever ink reads on it (`inkOn`).
+ */
+export const MACHINE_TONES: readonly number[] = [68, 168, 73, 143, 139, 110, 173, 108]
 
 /**
  * The amber the big wordmark is shaded with, light at the crown: the corner
@@ -720,6 +735,13 @@ function painted(p: Palette): Skin {
       block(label, (lit === true ? LIT[look] : undefined) ?? LOOKS[look]),
     chip: (label, look, lit) =>
       block(label, (lit === true ? LIT[look] : undefined) ?? LOOKS[look], ' '),
+    // A machine that is down keeps its letter, said quietly: the grey takes it
+    // out of the colours that tell live machines apart, and the ink the ground
+    // would choose would say it is as much there as the rest.
+    machine: (letter, tone) =>
+      tone === null
+        ? block(letter, { ground: GREY.control, ink: GREY.quiet }, ' ')
+        : block(letter, { ground: tone, bold: true }, ' '),
     tabbed: tabBlock,
     keycap: (label, hover) => {
       const ground = hover === true ? GREY.bright : GREY.pressed
@@ -856,6 +878,7 @@ export const PLAIN: Skin = {
   tabbed: (label, on) => (on ? `[ ${label} ]` : `  ${label}  `),
   keycap: (label) => `[${label}]`,
   badge: (text) => `(${text.trim()})`.padEnd(text.length),
+  machine: (letter) => `[${letter}]`,
   field: (text) => text,
   // The same 12 columns and the same shape the painted switch has: a knob in a
   // track, at the right for on and at the left for off, with the word saying

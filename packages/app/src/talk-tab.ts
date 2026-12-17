@@ -84,6 +84,12 @@ export interface TalkTab {
    * front while you stand on another machine, and has to say whose it is.
    */
   named: string
+  /**
+   * What it is doing, as the one glyph its label ends in: the spinner on a
+   * turn, `•` with something unread, or nothing — for what draws a machine
+   * without its orchestrator's name (the rail).
+   */
+  mark: string
 }
 
 /** Every machine's tab, in the config's order, wearing what each is doing. */
@@ -101,7 +107,12 @@ export function talkTabsOf(
           ? '•'
           : ''
     const said = (name: string) => [link, name, mark].filter((one) => one !== '').join(' ')
-    return { tab: talkTab(machine.name), label: said('orchestrator'), named: said(machine.name) }
+    return {
+      tab: talkTab(machine.name),
+      label: said('orchestrator'),
+      named: said(machine.name),
+      mark,
+    }
   })
 }
 
