@@ -24,6 +24,7 @@ import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { readLaunch } from './launch.ts'
 import { CLAUDE_CODE, type ModelRef, refName, wanted } from './models.ts'
 import { loadModules, modulesExtension } from './modules.ts'
+import { skillsIn, skillsText } from './prompt.ts'
 import { append, type RecordLine, recordedInSync, SESSION_LINE } from './record.ts'
 import { SESSION, Watcher } from './signals.ts'
 import { HeadlessIn, type HeadlessOut, lineOf } from './wire.ts'
@@ -330,7 +331,15 @@ async function open(): Promise<void> {
   registry.install(
     modulesExtension(loaded, { cwd, warn: (text) => say({ type: 'problem', text }) }),
   )
-  registry.install(defineExtension({ name: 'tade-where', sections: [section('cwd', () => cwd)] }))
+  // The skills it was handed (`extras.skills`), said as a lane's are; read once, so every request
+  // says the same. Only those: the folder it runs in is not a project whose recipes are its.
+  const skills = skillsIn([], launch.skills)
+  registry.install(
+    defineExtension({
+      name: 'tade-where',
+      sections: [section('cwd', () => cwd), section('skills', () => skillsText(skills))],
+    }),
+  )
   mkdirSync(dirname(launch.store), { recursive: true, mode: 0o700 })
   const storage = await openNodeSqliteStorage(launch.store)
   harness = await Harness.open(

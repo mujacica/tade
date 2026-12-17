@@ -151,6 +151,22 @@ describe('the orchestrator on Pi Durable', () => {
     expect(offered).not.toContain('"bash"')
   }, 120_000)
 
+  it('is told the skills an extension ships for it, by name and where to read them', async () => {
+    const skill = join(tmp('tade-durable-skill-'), 'deploy-it')
+    mkdirSync(skill, { recursive: true })
+    writeFileSync(
+      join(skill, 'SKILL.md'),
+      '---\nname: deploy-it\ndescription: How this team deploys.\n---\n\n# body\n',
+    )
+    const chat = await start(
+      { finalText: 'ok' },
+      { extensions: { prompt: '', extras: { skills: [skill] } } },
+    )
+    await chat.askFor('hello', 60_000)
+    expect(told()).toContain('deploy-it: How this team deploys.')
+    expect(told()).toContain(join(skill, 'SKILL.md'))
+  }, 120_000)
+
   it('refuses its shell on a narrowed turn, through the same gate as on pi', async () => {
     const chat = await start({
       tool: { name: 'bash', arguments: { command: 'echo reached' } },
