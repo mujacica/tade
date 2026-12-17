@@ -61,6 +61,7 @@ const node = (name: string, over: Partial<FleetNode> = {}): FleetNode => ({
   name,
   linked: true,
   heardMs: 4_000,
+  heardAt: '2026-12-17T09:57:56.000Z',
   lostAt: null,
   local: null,
   provider: { name: 'gvisor', boundary: 'userspace-kernel', billing: 'own-hardware' },
@@ -95,6 +96,7 @@ const fleet: FleetNode[] = [
   }),
   node('studio', {
     heardMs: 6 * 60_000,
+    heardAt: '2026-12-17T09:50:00.000Z',
     lostAt: '2026-12-17T09:51:00.000Z',
     boxes: [box('tade/old'), box('vrolta/moved', { person: 'u_3' })],
     lost: [
@@ -158,6 +160,12 @@ describe('the fleet, as each person may see it', () => {
     const read = as('u_1', true)
     expect(read.nodes.map((one) => one.name)).toEqual(['studio', 'hetz'])
     expect(read.nodes[0]?.lost?.every((one) => one.state === 'moved')).toBe(true)
+    // When it was last seen and when it was taken as lost, so its going is never silent.
+    expect(read.nodes[0]).toMatchObject({
+      heardAt: '2026-12-17T09:50:00.000Z',
+      lostAt: '2026-12-17T09:51:00.000Z',
+    })
+    expect(nodeState(read.nodes[0]!)).toMatchObject({ word: 'Lost', tone: 'fail' })
     expect(lostCount(read)).toBe(1)
   })
 

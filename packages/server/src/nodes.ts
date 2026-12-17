@@ -219,6 +219,8 @@ export interface FleetNode {
   linked: boolean
   /** How long since its last report. */
   heardMs: number
+  /** When it last reported (ISO): for a lost node, when it was last seen. */
+  heardAt: string
   /** When it was taken as lost (ISO); null while it is not. */
   lostAt: string | null
   /** Whether it runs on this server's machine; null where either cannot say. */
@@ -779,6 +781,7 @@ export class Nodes implements Lanes {
         name: member.name,
         linked: this.held.has(member.device),
         heardMs: now - member.heard,
+        heardAt: new Date(member.heard).toISOString(),
         lostAt: member.lostAt === null ? null : new Date(member.lostAt).toISOString(),
         local:
           this.machine === null || report.machine === null

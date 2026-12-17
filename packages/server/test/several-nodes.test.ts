@@ -388,6 +388,8 @@ describe('a server with several nodes', () => {
     await b.report()
     const [lost, moved] = await w.nodes.fleetNow()
     expect(lost?.lostAt).not.toBeNull()
+    // Last seen at its last report, a minute and more before it was taken as lost.
+    expect(lost?.heardAt).toBe('2026-12-13T12:00:00.000Z')
     expect(lost?.lost).toEqual([{ task: 'shop/fix', state: 'moved', to: 'b', why: null }])
     expect(moved?.boxes).toMatchObject([{ task: 'shop/fix', person: 'u_mia', movedFrom: 'a' }])
     // Its agent's last word was the lost node's, so nothing is said of what it does on b yet.

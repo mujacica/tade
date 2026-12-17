@@ -34,6 +34,22 @@ import {
   spentSaid,
 } from '/desk/nodes.js'
 
+/** A moment the server wrote, in this browser's own words for it. */
+const clock = (at) => {
+  const when = new Date(at)
+  return Number.isNaN(when.getTime())
+    ? at
+    : when.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+/** Where a lost node's boxes went, as far as the reader may see, and how many of other people's it held besides. */
+const lostSaid = (node) => {
+  const others =
+    node.lostOthers > 0 ? `${counted(node.lostOthers, 'box', 'boxes')} of other people’s` : null
+  if (node.lost.length === 0 && others !== null) return others
+  return [lostLine({ boxes: node.lost }), others].filter(Boolean).join(' · ')
+}
+
 /** Put children in an element, leaving out what is not there. */
 const fill = (element, ...children) =>
   element.replaceChildren(
@@ -123,7 +139,7 @@ export function nodesScreen({ h, icon, authed, go, openTask, count }) {
       state,
       node.name,
       agoSaid(node.heardMs),
-      node.lost !== null ? `Lost · ${lostLine({ boxes: node.lost })}` : nodeLine(node),
+      node.lost !== null ? `Lost · ${lostSaid(node)}` : nodeLine(node),
       [
         h('span', { class: `pill ${state.tone}` }, state.word),
         h('span', { class: 'pill quiet' }, providerSaid(node)),
@@ -383,10 +399,12 @@ export function nodesScreen({ h, icon, authed, go, openTask, count }) {
         h(
           'dl',
           { class: 'facts' },
+          h('dt', {}, 'Last seen'),
+          h('dd', {}, `${clock(node.heardAt)}, ${agoSaid(node.heardMs)} ago`),
           h('dt', {}, 'Lost'),
-          h('dd', {}, `${agoSaid(node.heardMs)} since its last report`),
+          h('dd', {}, `${clock(node.lostAt)}, after a minute with no report`),
           h('dt', {}, 'Its boxes'),
-          h('dd', {}, lostLine({ boxes: node.lost })),
+          h('dd', {}, lostSaid(node)),
           h('dt', {}, 'Provider'),
           h('dd', {}, `${node.provider.name} · ${providerSaid(node)}`),
         ),
@@ -398,7 +416,9 @@ export function nodesScreen({ h, icon, authed, go, openTask, count }) {
             { class: 'k' },
             waits > 0
               ? `${counted(waits, 'box', 'boxes')} to start again`
-              : 'Every box it held was started again',
+              : node.lostOthers > 0
+                ? 'None of your boxes waits on it'
+                : 'Every box it held was started again',
           ),
           h(
             'div',
