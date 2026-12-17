@@ -33,6 +33,10 @@
 /** How old a held challenge may be at a press. The machine's are five minutes. */
 export const FRESH_MS = 4 * 60_000
 
+/** What a refusal the browser made by itself says: the certificate, and the way out. */
+export const UNTRUSTED =
+  'This browser refused before asking: it does not trust this address’s certificate, and a passkey needs one it trusts. Open /ca at this address over http (not https), install the certificate, then press again.'
+
 /** How long a ceremony may take before this page stops waiting for it. */
 export const GIVE_UP_MS = 150_000
 
@@ -240,6 +244,12 @@ export function passkeys({
  */
 export function refusedBy(error) {
   const name = typeof error?.name === 'string' ? error.name : ''
+  const message = typeof error?.message === 'string' ? error.message : ''
+  // **The browser refusing before anybody was asked** is not a cancel: a page
+  // whose certificate this browser does not trust gets no passkey at all, and
+  // Chromium says so in the message ("… sites with TLS certificate errors").
+  // Drawn as "No passkey was used", it was a button that did nothing.
+  if (/certificate/i.test(message)) return UNTRUSTED
   if (name === 'NotAllowedError') return 'No passkey was used.'
   if (name === 'AbortError') return 'The passkey took too long.'
   if (name === 'SecurityError') return 'This address cannot use a passkey.'

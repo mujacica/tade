@@ -223,28 +223,49 @@ export function pairPage({ ask, ticket, agent, coarse, enter, again }) {
   }
 }
 
+/**
+ * A browser on the machine itself is let in with no code and nobody asked: its
+ * door is the terminal's (`thisMachine`), so the machine answers `here` with
+ * `201` there and refuses it everywhere else. True where it was let in.
+ */
+export async function inHere(ask, agent) {
+  const answer = await ask('POST', '/api/pair', { here: true, label: deviceWord(agent) })
+  return answer.status === 201
+}
+
 /** The page at `/pair`, started. */
-export function startPairing() {
+export async function startPairing() {
   themeOn(themeKept())
   followSystem()
   const ask = asker({ session: null })
+  const ticket = ticketIn()
+  const standing = await ask('GET', '/api/devices')
+  // **On this machine nothing is asked** (decided 16 Dec): no code, no yes at
+  // the machine, no passkey. Only where this browser has no session, and
+  // before any step is drawn.
+  if (
+    ticket === null &&
+    outsideOf(standing.status) === 'unpaired' &&
+    (await inHere(ask, globalThis.navigator?.userAgent))
+  ) {
+    location.replace('/')
+    return
+  }
   const page = pairPage({
     ask,
-    ticket: ticketIn(),
+    ticket,
     agent: globalThis.navigator?.userAgent,
     coarse: globalThis.matchMedia?.('(pointer: coarse)').matches,
     enter: () => location.replace('/'),
     again: () => location.replace('/pair'),
   })
   document.body.replaceChildren(page.node)
-  void ask('GET', '/api/devices').then((answer) => {
-    // What the Desk kept for a pairing that is over goes with it.
-    if (outsideOf(answer.status) === 'unpaired') forgetUnsent()
-    page.standing(answer.status)
-  })
+  // What the Desk kept for a pairing that is over goes with it.
+  if (outsideOf(standing.status) === 'unpaired') forgetUnsent()
+  page.standing(standing.status)
   // A copy this device already keeps is brought up to date here too.
   void startInstall(null, () => {})
 }
 
 // A test brings no address to start at.
-if (globalThis.location?.pathname === '/pair') startPairing()
+if (globalThis.location?.pathname === '/pair') void startPairing()

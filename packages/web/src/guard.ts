@@ -97,6 +97,12 @@ export interface Asking {
   /** The peer's address, as the socket gives it. Never a header's claim. */
   from: string
   /**
+   * Whether the connection is a proxy's — Caddy's socket — whose `from` is
+   * what its PROXY header said: never this machine's own door (`ownDoor`).
+   * Absent is no, for a test's request that came off no socket.
+   */
+  relayed?: boolean
+  /**
    * Which listener accepted the socket, as the server that accepted it says.
    *
    * Set where each server is created (`serverFor`), never read off the request:
@@ -123,6 +129,12 @@ export interface Guarding {
   session: Session | null
   /** The moment of the request, which a passkey's proof is measured against. */
   now: number
+  /**
+   * Every address this machine has, loopback included, as its interfaces say
+   * **at this request** (`ownDoor`): a connection from one of them is from this
+   * machine. Absent is none, so nothing off loopback's listener is ever here.
+   */
+  own?: readonly string[]
   /**
    * Whether the request's token is a connect ticket that holds
    * (`connectTicketHolds`), read by the server for a connect press alone:
@@ -203,9 +215,9 @@ export function proven(
  * anywhere else reaches this machine by `localhost` — a browser elsewhere that
  * types it reaches *its own* machine — so on a public listener one is a claim,
  * and the request is refused before it can be anything, a session minted for
- * this machine above all. The price is a browser on this very machine using a
- * `lan` bind by `localhost`: it is a device on the network like the phone, at
- * the address the network knows it by.
+ * this machine above all. A browser on this very machine using a `lan` bind or
+ * the home network's name reaches it at the address the network knows it by,
+ * and is this machine's own door there by its connection's peer (`ownDoor`).
  */
 export function hostAllowed(
   host: string | null,
@@ -268,13 +280,53 @@ export function hostOf(header: string): string | null {
  * origin is not — and it is the origin that decides whether the credential
  * travelled in the clear.
  */
-export function originOf(asking: Asking, host: string): Origin {
+export function originOf(asking: Asking, host: string, guarding?: Guarding): Origin {
   const stated = asking.origin === null ? null : parseOrigin(asking.origin)
   const listener = asking.listener
+  const here = guarding !== undefined && ownDoor(asking, host, guarding) ? { here: true } : {}
   if (stated !== null && sameHost(stated.host, host)) {
-    return { scheme: stated.scheme, host: stated.host, listener }
+    return { scheme: stated.scheme, host: stated.host, listener, ...here }
   }
-  return { scheme: asking.tls ? 'https' : 'http', host, listener }
+  return { scheme: asking.tls ? 'https' : 'http', host, listener, ...here }
+}
+
+/**
+ * Whether a request on a listener anybody can reach is a browser on **this
+ * machine**, at one of its own names — the home network's `.local` name, or an
+ * address a `lan` bind answers on — so its door is the terminal's (`thisMachine`),
+ * as the loopback listener's is (decided 16 Dec: "on local device it just works").
+ *
+ * **The peer, never a header.** The connection's own address must be loopback
+ * or one of this machine's interfaces as they are at this request (`own`): a
+ * TCP handshake cannot be finished from another machine with this machine's
+ * address. **Never a proxy's connection**, which is what makes the peer worth
+ * believing: Caddy's socket is `relayed` whatever its PROXY header says, and a
+ * name a proxy serves — the public name, anything in `trusted_hosts` — is
+ * never this door even where its connection is from here, because a proxy on
+ * this box connects from here for whoever is outside. The `Host` only ever
+ * narrows it, to a name nothing but this machine's own listeners answer.
+ */
+export function ownDoor(asking: Asking, host: string, guarding: Guarding): boolean {
+  if (asking.listener !== 'public' || asking.relayed === true) return false
+  const surface = guarding.surface
+  if (surface.publicName !== null && sameHost(surface.publicName, host)) return false
+  if (surface.trustedHosts.some((one) => sameHost(one, host))) return false
+  const named =
+    (asking.tls && networkHost(host, surface)) ||
+    guarding.bound.some((one) => one !== '0.0.0.0' && one !== '::' && sameHost(one, host))
+  if (!named) return false
+  // Loopback is among them as its interface says it (`lo0`), so a listener
+  // handed no interfaces — a test standing in for a far device — has nobody here.
+  const from = bareAddress(asking.from)
+  return (guarding.own ?? []).some((one) => bareAddress(one) === from)
+}
+
+/** An address as a socket says it, without an IPv4-mapped prefix or a zone. */
+function bareAddress(address: string): string {
+  return address
+    .toLowerCase()
+    .replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '')
+    .replace(/%.*$/, '')
 }
 
 /** An `Origin` header, or null for anything that is not one absolute origin. */
@@ -368,7 +420,7 @@ export function allowed(asking: Asking, route: Route, guarding: Guarding): Verdi
   }
   const host = hostOf(asking.host ?? '')
   if (host === null) return no('bad_origin', `host offered: ${quoted(asking.host)}`)
-  const origin = originOf(asking, host)
+  const origin = originOf(asking, host, guarding)
   // **A route for this machine alone is a path nobody built anywhere else**,
   // so it is the `404` an absent path is and never a `403` that says it exists.
   // Asked of the listener and the `Host` both (`thisMachine`): the proxy's

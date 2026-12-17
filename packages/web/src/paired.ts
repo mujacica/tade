@@ -88,16 +88,34 @@ export async function carryPairing(
     ctx.said(`pairing refused: ${PAIR_TRIES} tries already`)
     return ctx.answer(refuse('slow_down', { after: ctx.pairing.after(tries, now()) }))
   }
-  ctx.pairing.add(tries, now())
 
   const got = await readBody(req)
+  const asked =
+    got.read && typeof got.body === 'object' && got.body !== null && !Array.isArray(got.body)
+      ? (got.body as Record<string, unknown>)
+      : null
+  const label = typeof asked?.label === 'string' ? asked.label : ''
+  // Everything but asking to be let in as this machine counts: a body that is
+  // no ticket is a probe like any other. Asking as this machine guesses no
+  // secret — the answer is the same every time from the same place — so a phone
+  // whose pairing page asks it first keeps all of its tries for its code.
+  const here = asked?.here === true && asked.ticket === undefined
+  if (!here) ctx.pairing.add(tries, now())
   if (!got.read) return ctx.answer(got.refusal)
-  if (typeof got.body !== 'object' || got.body === null || Array.isArray(got.body)) {
-    return ctx.answer(refuse('malformed'))
+  if (asked === null) return ctx.answer(refuse('malformed'))
+  // **On this machine's own door a browser needs no code and nobody's yes**
+  // (decided 16 Dec: "on local device it just works"): it is the terminal, as
+  // the guard already says of every route (`thisMachine`), so `here` lets it
+  // straight in. What still stands is everything the guard asked of this
+  // mutation — the `Host`, the exact `Origin`, `Sec-Fetch-Site` and JSON — so
+  // no page elsewhere can mint one in this browser. Anywhere else `here` is
+  // the refusal a wrong code gets, and the page goes on to the steps.
+  if (here) {
+    if (thisMachine(ctx.origin)) return letIn(res, ctx, labelOf(label), null, 'here')
+    ctx.said('pairing refused: asked to be let in as this machine from elsewhere')
+    return ctx.answer(refuse('no_session'))
   }
-  const asked = got.body as Record<string, unknown>
   if (!couldBeTicket(asked.ticket)) return ctx.answer(refuse('malformed'))
-  const label = typeof asked.label === 'string' ? asked.label : ''
 
   // **Before the claim, which burns**: while the list cannot be read nobody is
   // let in by either kind of code, and the code is still good when it can.
@@ -228,6 +246,7 @@ async function letIn(
   ctx: Pairing,
   label: string,
   id: string | null,
+  door: 'here' | null = null,
 ): Promise<void> {
   const { asking, origin, now, tell } = ctx
   const minted = mint(id ?? undefined)
@@ -259,7 +278,8 @@ async function letIn(
       ...(clear ? { clear: 'yes' } : {}),
       // Which door let it in, as a word: the window's question, or a code the
       // terminal wrote — the strip says the second, since nobody here was asked.
-      code: id === null ? 'window' : 'terminal',
+      // `here` is a browser on this machine, let in by being here.
+      code: door ?? (id === null ? 'window' : 'terminal'),
     },
   })
   res.setHeader('set-cookie', setCookie(minted.cookie, origin.scheme === 'https'))

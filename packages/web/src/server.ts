@@ -284,6 +284,12 @@ export function webServer(opts: ServerOptions): WebServer {
       saidUnread(unread)
     }
     saidSkipped(devices.skipped)
+    // Asked only where it can matter — a `lan` bind, or a listener anybody can
+    // reach (`ownDoor`) — so the loopback listener asks the machine nothing.
+    const interfaces =
+      opts.surface.bind === 'lan' || listener === 'public'
+        ? (opts.interfaces ?? networkInterfaces)()
+        : {}
     const guarding: Guarding = {
       surface: opts.surface,
       // **A wildcard answers on every address this machine has**, so on a
@@ -294,10 +300,11 @@ export function webServer(opts: ServerOptions): WebServer {
       // read once is a 403 the morning after. Only ever a host the guard
       // allows: on a `lan` bind every listener is public, so none of them is
       // ever this machine, and a session minted on one only reads.
-      bound:
-        opts.surface.bind === 'lan'
-          ? [...boundHosts, ...routesOf((opts.interfaces ?? networkInterfaces)())]
-          : boundHosts,
+      bound: opts.surface.bind === 'lan' ? [...boundHosts, ...routesOf(interfaces)] : boundHosts,
+      // **Every address this machine has, at this request** (`ownDoor`): a
+      // browser here at the `.local` name or its own address connects from one
+      // of them, and is this machine's own door — the terminal — as loopback is.
+      own: Object.values(interfaces).flatMap((each) => (each ?? []).map((one) => one.address)),
       session:
         host === null ? null : sessionOf(asking.cookie, devices.devices, asking.host ?? '', now()),
       now: now(),

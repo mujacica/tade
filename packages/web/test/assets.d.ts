@@ -408,6 +408,7 @@ declare module '*/assets/passkey.js' {
   export function requestIn(options: Record<string, unknown>): Record<string, unknown>
   export function answerOf(made: unknown, ceremony: string): Record<string, unknown>
   export function refusedBy(error: unknown): string
+  export const UNTRUSTED: string
 }
 
 declare module '*/assets/next/pair.js' {
@@ -428,7 +429,11 @@ declare module '*/assets/next/pair.js' {
     enter: () => void
     again: () => void
   }): { node: HTMLElement; standing(status: number): void }
-  export function startPairing(): void
+  export function inHere(
+    ask: (...said: unknown[]) => Promise<{ status: number; body: unknown }>,
+    agent: string | undefined,
+  ): Promise<boolean>
+  export function startPairing(): Promise<void>
 }
 
 declare module '*/assets/next/unreached.js' {

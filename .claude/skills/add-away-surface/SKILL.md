@@ -198,8 +198,10 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
   its own host on `https` where the config trusts it (`homeOf`). Slack's and Linear's apps are a
   Tade Server's, made by its own setup (`add-integration`), never here.
 - **Two doors** (decided 16 Dec, `proven`, `test/proven.test.ts` over every route). **This
-  machine's own door** — the loopback listener *and* a loopback `Host` (`thisMachine`) — asks
-  nothing past `Host`, `Origin` and the token: the away view is the terminal. **Anywhere else** a
+  machine's own door** — the loopback listener *and* a loopback `Host`, or a browser here at the
+  `.local` name or this machine's own address (`thisMachine`, `ownDoor`) — asks nothing past
+  `Host`, `Origin` and the token: the away view is the terminal, and pairing there is `here: true`
+  with no code and nobody asked (`paired.ts`, the page's `inHere`). **Anywhere else** a
   session *is* a passkey login younger than `passkey_hours`: without one it reaches only
   `LOGGING_IN` (its standing, the two passkey routes, signing out) and reads nothing; with one it
   is the terminal, every route, until it runs out. No verb asks a passkey of its own, and nothing
@@ -360,9 +362,16 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
   fresh addresses never reset one that is at its limit. **The device list is read only where a
   cookie shaped like a session came** (`mayBeSession`): a request with none is anybody's, as often
   as they like.
-- **"This machine" is the loopback listener *and* a loopback `Host`, both** (`thisMachine`), and
-  which listener is decided where each server is created (`listenerAt`), never from the request — not
-  the `Host`, and never the peer, which is `127.0.0.1` for everything through a proxy on this box (the
+- **"This machine" is the loopback listener *and* a loopback `Host`, both** (`thisMachine`) — **or,
+  on a listener anybody can reach, `ownDoor`**: the socket's own peer is one of this machine's
+  addresses as its interfaces say at the request (`Guarding.own`), the socket is no proxy's
+  (`isRelayed`: Caddy's, whatever its PROXY header says), and the `Host` is the `.local` name over
+  its own TLS or an address a `lan` bind answers on — never the public name or a `trusted_hosts`
+  one, which a proxy on this box reaches from loopback for whoever is outside
+  (`test/here.test.ts`). A proxy somebody points at this machine's own address and `Host` is
+  this machine, as one rewriting `Host: localhost` onto loopback always was. Which listener is
+  decided where each server is created (`listenerAt`), never from the request — not the `Host`,
+  and never the peer alone, which is `127.0.0.1` for everything through a proxy on this box (the
   OpenClaw hole). It rides on the `Origin` every gate re-asks at the act. A public listener refuses
   this machine's names at the door (`hostAllowed`), so a session minted for this machine is never
   usable from one; a wildcard (`lan`) bind is public too, and a browser here reaches it by the

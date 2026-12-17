@@ -333,6 +333,13 @@ export interface Origin {
   host: string
   /** Which listener accepted the socket. The server's own answer, never the request's. */
   listener: Listener
+  /**
+   * Whether this is a browser on this machine at one of its own names on a
+   * listener anybody can reach: its connection came from this machine (the
+   * socket's peer, `ownDoor`) and the `Host` is this machine's own —
+   * never a name a proxy serves. Decided by the guard (`ownDoor`); absent is no.
+   */
+  here?: boolean
 }
 
 /**
@@ -349,7 +356,12 @@ export interface Origin {
  * this machine can only ever be used from this machine.
  */
 export function thisMachine(origin: Origin): boolean {
-  return origin.listener === 'loopback' && loopbackHost(origin.host)
+  if (origin.listener === 'loopback') return loopbackHost(origin.host)
+  // **Or a browser on this machine at its `.local` name or its own address**
+  // (`Origin.here`): the peer of a socket nothing relayed, asked of this
+  // machine's interfaces at the request — never Caddy's socket, never a name a
+  // proxy serves, never a header.
+  return origin.here === true
 }
 
 /**

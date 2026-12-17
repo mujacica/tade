@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { type Refusal, refuse } from './errors.ts'
 import type { Asking } from './guard.ts'
-import { peerOf } from './proxied.ts'
+import { isRelayed, peerOf } from './proxied.ts'
 import type { Listener } from './surface.ts'
 
 // A request as it comes off a socket, and every bound on reading one.
@@ -74,6 +74,9 @@ export function askingOf(req: IncomingMessage, listener: Listener): Asking {
     // connection (`proxied.ts`): Caddy's own socket has no peer address at all.
     from: peerOf(req.socket) ?? req.socket.remoteAddress ?? 'unknown',
     listener,
+    // Caddy's socket: whatever its PROXY header says, a proxy's connection is
+    // never this machine's own door (`ownDoor`).
+    relayed: isRelayed(req.socket),
   }
 }
 

@@ -10,7 +10,7 @@ import { NETWORK_TLS_DIR } from '../src/network-tls.ts'
 import { asks } from '../src/passkeys.ts'
 import { routeFor } from '../src/routes.ts'
 import { webServer } from '../src/server.ts'
-import type { WebServer } from '../src/serving.ts'
+import type { ServerOptions, WebServer } from '../src/serving.ts'
 import {
   LAN_CANNOT_PAIR,
   localNameOf,
@@ -55,7 +55,10 @@ afterEach(async () => {
  * came up — started here rather than by the harness's `start`, which knows
  * nothing of `networkAt`.
  */
-async function onTheHomeNetwork(over: Partial<Surface> = {}) {
+async function onTheHomeNetwork(
+  over: Partial<Surface> = {},
+  extra: Partial<Pick<ServerOptions, 'interfaces'>> = {},
+) {
   const home = await homeFor('network')
   const tickets = new Tickets()
   const server = webServer({
@@ -65,6 +68,12 @@ async function onTheHomeNetwork(over: Partial<Surface> = {}) {
     tickets,
     confirm: async () => ({ let: true }),
     networkAt: ['127.0.0.1'],
+    // **A phone, not this machine**: every request here comes from loopback,
+    // which is this machine's own address, so the machine's interfaces are
+    // none and the door is a far device's (`ownDoor`). `ownDoor`'s own tests
+    // hand it this machine's.
+    interfaces: () => ({}),
+    ...extra,
   })
   servers.push(server)
   const bound = await server.listen()
