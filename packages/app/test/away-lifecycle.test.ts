@@ -112,6 +112,8 @@ describe('the projects that may be opened again', () => {
           { verb: 'save', why: 'the project is closed' },
           { verb: 'where', why: 'the project is closed' },
           { verb: 'discard', why: 'the project is closed' },
+          { verb: 'approve', why: 'the project is closed' },
+          { verb: 'resolve', why: 'the project is closed' },
           { verb: 'merge', why: 'the project is closed' },
         ],
       },
@@ -135,6 +137,7 @@ describe('the projects that may be opened again', () => {
       const named = [...made.can, ...made.cannot].map((one) => one.verb).sort()
       expect(named).toEqual([
         'add',
+        'approve',
         'check',
         'clock',
         'close',
@@ -144,6 +147,7 @@ describe('the projects that may be opened again', () => {
         'merge',
         'overrule',
         'queues',
+        'resolve',
         'save',
         'where',
       ])

@@ -464,6 +464,37 @@ describe('what Tade will not do', () => {
     expect(replay.bodies.at(-1)).toEqual({ merge_method: 'squash', sha: head })
   })
 
+  it('approves only the commit that was read, on a person’s press', async () => {
+    const { host, replay } = load()
+    const loaded = await host
+    const ask = (head: string) =>
+      loaded.call('review_approve', { review: 'acme/api#412', head }, { caller: { kind: 'you' } })
+    await expect(ask('f'.repeat(40))).rejects.toThrow(/was pushed to since/)
+    expect(replay.calls.some((call) => call.startsWith('POST') && call.endsWith('/reviews'))).toBe(
+      false,
+    )
+    const head = String(replay.pulls.find((one) => one.number === 412)?.headRefOid)
+    await ask(head)
+    expect(replay.bodies.at(-1)).toEqual({ event: 'APPROVE', commit_id: head })
+  })
+
+  it('resolves only a conversation the review has', async () => {
+    const { host } = load()
+    const loaded = await host
+    const ask = (thread: string) =>
+      loaded.call('review_resolve', { review: 'acme/api#412', thread }, { caller: { kind: 'you' } })
+    await expect(ask('PRRT_nothing')).rejects.toThrow(/no such conversation/)
+    const threads = await loaded.call(
+      'review_threads',
+      { review: 'acme/api#412' },
+      { caller: { kind: 'you' } },
+    )
+    const open = (
+      threads.data as { threads?: { id: string; resolved: boolean }[] } | undefined
+    )?.threads?.find((one) => !one.resolved)
+    if (open !== undefined) expect((await ask(open.id)).said).toBe('Resolved.')
+  })
+
   it('hands over what a review changes, file by file, or one file of it', async () => {
     const { host } = load()
     const loaded = await host
@@ -492,7 +523,14 @@ describe('what Tade will not do', () => {
     expect(forAgents).toContain('review_open')
     expect(forAgents).toContain('review_push')
     expect(forAgents).toContain('review_say')
-    for (const name of ['review_ready', 'review_merge', 'review_fix', 'review_request']) {
+    for (const name of [
+      'review_ready',
+      'review_merge',
+      'review_approve',
+      'review_resolve',
+      'review_fix',
+      'review_request',
+    ]) {
       expect(forAgents).not.toContain(name)
     }
   })

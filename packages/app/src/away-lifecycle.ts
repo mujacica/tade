@@ -100,6 +100,9 @@ const OPEN_VERBS = [
   // Where a check runs, and a document deleted for a reason (`web-presses.ts`).
   'where',
   'discard',
+  // A review approved, and a conversation on one settled (`web-presses.ts`).
+  'approve',
+  'resolve',
 ] as const
 
 /** Why a project's reviews are not merged from here, where the setting is off. */

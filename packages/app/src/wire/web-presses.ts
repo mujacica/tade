@@ -14,6 +14,7 @@ import {
 } from '@tade/core'
 import { git } from '@tade/status'
 import {
+  type ApproveCall,
   type BranchPushCall,
   byOf,
   type DiscardCall,
@@ -27,6 +28,7 @@ import {
   type Outcome,
   type PressActing,
   type ProposalCall,
+  type ResolveCall,
   type RunCall,
   type ScheduleCall,
   type ServerCall,
@@ -46,6 +48,7 @@ import type { ActingDeps } from './web-acting.ts'
 import type { AwayDeps } from './web-deps.ts'
 import { documentName } from './web-documents.ts'
 import type { FinishDeps } from './web-finish.ts'
+import { revOf, sayRevOf } from './web-reviews.ts'
 import { checksOf, treeAt } from './web-trees.ts'
 
 // The window's end of the presses a device was missing (`@tade/web`'s
@@ -82,8 +85,8 @@ export interface PressDoors {
   decide?(req: ProposalRequest): Promise<string>
   /** The schedules as the window shows them. */
   schedules(): readonly ScheduleView[]
-  /** What finishing work reads: a tree's checks. */
-  finish: Pick<FinishDeps, 'held'>
+  /** What finishing work reads: a tree's checks, the reviews, and the extensions' tools as yours. */
+  finish: Pick<FinishDeps, 'held' | 'reviews' | 'run'>
 }
 
 /** The doors over one window, out of what the away subject is handed (`AwayDeps`). */
@@ -280,6 +283,67 @@ export function pressActing(
     server: (call, from) => alone('servers', call.was, () => server(call, from)),
     run: (call, from) => alone(`run ${call.extension}`, call.was, () => run(call, from)),
     push: (call, from) => alone(`push ${call.task}`, call.was, () => push(call, from)),
+    approve: (call, from) =>
+      alone(`review ${call.project}#${call.review}`, call.was, () => approve(call, from)),
+    resolve: (call, from) =>
+      alone(`review ${call.project}#${call.review}`, call.was, () => resolve(call, from)),
+  }
+
+  /** The review as its forge says now, read again for the act. */
+  function reviewNow(project: string, review: number) {
+    doors.finish.reviews.forget(project, review)
+    return doors.finish.reviews.detail(project, review, 0)
+  }
+
+  async function approve(call: ApproveCall, from: From): Promise<Outcome> {
+    const one = await reviewNow(call.project, call.review)
+    const rev = revOf(one)
+    if (rev !== call.was) {
+      throw new Moved(`#${call.review} has moved on since that screen was drawn`, rev)
+    }
+    if (one.state !== 'open') throw new NotOffered(`#${call.review} is ${one.state}`)
+    if (one.decision === 'approved') return { did: false, rev, said: 'It is approved already.' }
+    try {
+      // Through the review extension's own tool, as the person's call: the forge
+      // is handed the commit that was read, so a push since is its refusal.
+      await doors.finish.run(
+        'review_approve',
+        { review: `#${call.review}`, project: call.project, head: one.head.sha },
+        { kind: 'you' },
+        () => {},
+      )
+    } catch (err) {
+      return { did: false, rev, said: why(err) }
+    } finally {
+      doors.finish.reviews.forget(call.project, call.review)
+    }
+    said(`${byOf(from)} approved #${call.review} in ${call.project}`)
+    return { did: true, rev: `${rev}.approved`, said: `#${call.review} is approved.` }
+  }
+
+  async function resolve(call: ResolveCall, from: From): Promise<Outcome> {
+    const one = await reviewNow(call.project, call.review)
+    const thread = one.threads.find((each) => each.id === call.thread)
+    if (thread === undefined) throw new NotThere(`there is no such conversation on #${call.review}`)
+    const rev = sayRevOf(one, call.thread)
+    if (rev !== call.was) {
+      throw new Moved(`#${call.review} has moved on since that screen was drawn`, rev)
+    }
+    if (thread.resolved) return { did: false, rev, said: 'It is resolved already.' }
+    try {
+      await doors.finish.run(
+        'review_resolve',
+        { review: `#${call.review}`, project: call.project, thread: call.thread },
+        { kind: 'you' },
+        () => {},
+      )
+    } catch (err) {
+      return { did: false, rev, said: why(err) }
+    } finally {
+      doors.finish.reviews.forget(call.project, call.review)
+    }
+    said(`${byOf(from)} resolved a conversation on #${call.review} in ${call.project}`)
+    return { did: true, rev: `${rev}.resolved`, said: 'Resolved.' }
   }
 
   async function proposal(call: ProposalCall, from: From): Promise<Outcome> {

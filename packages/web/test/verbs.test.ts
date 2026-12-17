@@ -176,6 +176,8 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   },
   run: { ...MACHINE, extension: 'deps', action: 'update', project: '' },
   push: { ...PROJECT, task: 'tade/plan', confirm: true },
+  approve: { ...PROJECT, review: 412, confirm: true },
+  resolve: { ...PROJECT, review: 412, thread: 'PRRT_x' },
 }
 
 /** That verb's own valid body, with whatever a test wants changed. */
@@ -330,6 +332,9 @@ describe('the verb table', () => {
         ['server', 'projects'],
         ['run', 'projects'],
         ['push', 'projects'],
+        // A verdict and a settled conversation on a review, as `comment` is.
+        ['approve', 'projects'],
+        ['resolve', 'projects'],
       ]),
     )
     // And none of them is `read`, which would skip what an act is asked.
@@ -604,6 +609,8 @@ describe('the lifecycle verbs', () => {
       'where',
       'discard',
       'push',
+      'approve',
+      'resolve',
     ])
     expect(VERBS.filter((verb) => verb.on === 'machine').map((verb) => verb.name)).toEqual([
       'set',
@@ -974,6 +981,8 @@ describe('the route table', () => {
       '/api/act/server',
       '/api/act/run',
       '/api/act/push',
+      '/api/act/approve',
+      '/api/act/resolve',
     ])
     for (const route of ACTS) {
       expect(route.method).toBe('POST')

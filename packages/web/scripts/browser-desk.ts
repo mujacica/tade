@@ -118,6 +118,8 @@ const acting: WebActing = {
   server: (call) => did('server', call),
   run: (call) => did('run', call),
   push: (call) => did('push', call),
+  approve: (call) => did('approve', call),
+  resolve: (call) => did('resolve', call),
 }
 
 /** The world, with a command of many screens. */

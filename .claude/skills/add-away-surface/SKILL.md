@@ -815,11 +815,12 @@ check runs (`where`, on each check), a lesson let count (`skill`, the Lessons sc
 written down off (`server`) and an extension's action run (`run`, both on Extensions), a task's
 branch pushed, never forced (`push`, on Branches), a shell renamed (the shell act's `rename`), a
 device asking at the door let in (`MACHINE`'s `away` `allow`, on Devices), and an update with no
-screen run in a lane Shells shows (`laneForUpdates`). Notes, keep-awake, intake approval and every
+screen run in a lane Shells shows (`laneForUpdates`), and a review approved as you at the head
+that was read and a conversation on one resolved (`approve`, `resolve`, on a review, through
+`review_approve`/`review_resolve` and the forge's own: a person's press, never Tade's verdict). Notes, keep-awake, intake approval and every
 `never` setting already had theirs (`note`, `set`, `park`).
 
-**Not built yet**: approving a review and resolving a thread (the forge port has neither), and
-linking a Tade Server from a page (`tade server link` is the terminal's today).
+**Not built yet**: linking a Tade Server from a page (`tade server link` is the terminal's today).
 
 **Never the page's, whoever is proven**, because none of them limits the person:
 - **the orchestrator's `never` reach** (`core/src/reach.ts`) limits what a *model* can be talked

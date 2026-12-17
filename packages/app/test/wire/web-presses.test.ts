@@ -43,6 +43,7 @@ import {
   skillRev,
   whenOf,
 } from '../../src/wire/web-presses.ts'
+import { revOf, sayRevOf } from '../../src/wire/web-reviews.ts'
 
 // The presses a device was missing, carried out by the window: each refused
 // where the screen it was pressed on has moved, each through the door the
@@ -102,7 +103,7 @@ function world(over: Partial<PressDoors> & { panes?: AgentPane[]; home?: string 
       wrote.push([key, value])
     },
     schedules: () => [],
-    finish: { held: {} as never },
+    finish: { held: {} as never, reviews: {} as never, run: async () => ({}) },
     ...over,
   }
   const acting = pressActing({ ...({} as ActingDeps), presses: doors })
@@ -394,6 +395,74 @@ describe('a branch pushed from away', () => {
     expect(got).toMatchObject({ did: true })
     const there = runGit(worktree, 'ls-remote', 'origin', `refs/heads/${at.branch}`)
     expect(there.split('\t')[0]).toBe(at.head)
+  })
+})
+
+describe('a review approved and a conversation resolved from away', () => {
+  const review = (over: object = {}) => ({
+    ref: { host: 'github.com', repo: 'acme/api', number: 412 },
+    state: 'open',
+    title: 'Refunds',
+    updatedAt: '2026-12-16T09:00:00Z',
+    decision: 'none',
+    head: { sha: 'a'.repeat(40) },
+    account: { login: 'mona', can: 'write' },
+    threads: [{ id: 'PRRT_1', resolved: false, comments: [] }],
+    ...over,
+  })
+  const made = (one: object) => {
+    const ran: unknown[] = []
+    const world2 = world({
+      finish: {
+        held: {} as never,
+        reviews: { detail: async () => one, forget: () => {} } as never,
+        run: async (tool, input, caller) => {
+          ran.push([tool, input, caller])
+          return {}
+        },
+      },
+    })
+    return { ...world2, ran }
+  }
+
+  it('approves the head that was read, through the review tool as the person', async () => {
+    const one = made(review())
+    const was = revOf(review() as never)
+    await expect(
+      one.acting.approve({ project: 'shop', review: 412, was: 'old' }, PHONE),
+    ).rejects.toThrow(Moved)
+    const got = await one.acting.approve({ project: 'shop', review: 412, was }, PHONE)
+    expect(got.did).toBe(true)
+    expect(one.ran).toEqual([
+      [
+        'review_approve',
+        { review: '#412', project: 'shop', head: 'a'.repeat(40) },
+        { kind: 'you' },
+      ],
+    ])
+    const closed = made(review({ state: 'merged' }))
+    await expect(
+      closed.acting.approve(
+        { project: 'shop', review: 412, was: revOf(review({ state: 'merged' }) as never) },
+        PHONE,
+      ),
+    ).rejects.toThrow(NotOffered)
+  })
+
+  it('resolves a conversation the review has, as the screen showed it', async () => {
+    const one = made(review())
+    const was = sayRevOf(review() as never, 'PRRT_1')
+    await expect(
+      one.acting.resolve({ project: 'shop', review: 412, thread: 'PRRT_9', was }, PHONE),
+    ).rejects.toThrow(NotThere)
+    const got = await one.acting.resolve(
+      { project: 'shop', review: 412, thread: 'PRRT_1', was },
+      PHONE,
+    )
+    expect(got.did).toBe(true)
+    expect(one.ran).toEqual([
+      ['review_resolve', { review: '#412', project: 'shop', thread: 'PRRT_1' }, { kind: 'you' }],
+    ])
   })
 })
 

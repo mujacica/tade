@@ -90,6 +90,8 @@ export const NEEDS = {
   server: 'projects',
   run: 'projects',
   push: 'projects',
+  approve: 'projects',
+  resolve: 'projects',
 }
 
 /**
@@ -169,6 +171,13 @@ export function bodyFor(verb, row, key, rev, typed) {
     return { ...whole, was: doc.rev, task: doc.task, name: doc.name, decision, said: said ?? '' }
   }
   if (verb === 'check') return { ...whole, was: typed.tree.rev, task: typed.tree.task }
+  if (verb === 'approve') {
+    return { ...whole, was: typed.review.rev, review: typed.review.number, confirm: true }
+  }
+  if (verb === 'resolve') {
+    const { review, thread } = typed
+    return { ...whole, was: thread.rev, review, thread: thread.id }
+  }
   if (verb === 'where') {
     const { tree, check, here } = typed
     return { ...whole, was: tree.rev, task: tree.task, check, here: here === true }

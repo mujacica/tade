@@ -124,6 +124,21 @@ export interface BranchPushCall {
   was: string
 }
 
+/** Approve a review as whoever Tade is signed in as there, at the head the screen read. */
+export interface ApproveCall {
+  project: string
+  was: string
+  review: number
+}
+
+/** Mark one conversation on a review settled. */
+export interface ResolveCall {
+  project: string
+  was: string
+  review: number
+  thread: string
+}
+
 /** The presses, one method each, owed by every `WebActing`. */
 export interface PressActing {
   harness(call: HarnessCall, from: From): Promise<Outcome>
@@ -137,4 +152,6 @@ export interface PressActing {
   server(call: ServerCall, from: From): Promise<Outcome>
   run(call: RunCall, from: From): Promise<Outcome>
   push(call: BranchPushCall, from: From): Promise<Outcome>
+  approve(call: ApproveCall, from: From): Promise<Outcome>
+  resolve(call: ResolveCall, from: From): Promise<Outcome>
 }

@@ -155,7 +155,7 @@ export const ACTING_IS_NOT_YOU =
   'is waiting on, or a yes/no or question it put up in its own terminal, tell one something, put work in a queue in your own words, hold or release ' +
   'queued work, move it up or down, pause a whole queue, a schedule or a watch, decide about a document, run a project’s ' +
   'own checks, overrule a red one for a reason that is written down, merge a review where the ' +
-  'merge setting allows it, write a comment on one as you, mark work finished, stop an ' +
+  'merge setting allows it, write a comment on one as you, approve one or resolve a conversation on it as you, mark work finished, stop an ' +
   'agent, start one — saying nothing to it, where it left off if it ran before — rename it, ' +
   'switch its model, change how hard it thinks, run it as another account or in another harness, let it spend $10 more, remove an agent with its worktree and branch, ' +
   'close every finished agent, push a task’s branch — never forced — decide about proposed work, delete a document for a reason that is written down, ' +

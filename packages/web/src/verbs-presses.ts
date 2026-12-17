@@ -146,6 +146,22 @@ const PushBody = z
   .strictObject({ ...OnProject, task: TaskId, confirm: z.literal(true) })
   .refine((body) => projectOf(body.task) === body.project)
 
+/** A review by its number in the project's own repository, and never an address. */
+const Review = z.int().positive()
+
+const ApproveBody = z.strictObject({ ...OnProject, review: Review, confirm: z.literal(true) })
+
+/** A conversation's id, as its forge wrote it. Compared with the review's own, never parsed. */
+const ResolveBody = z.strictObject({
+  ...OnProject,
+  review: Review,
+  thread: z
+    .string()
+    .min(1)
+    .max(200)
+    .regex(/^[\w:./+=-]+$/),
+})
+
 /** One verb whose body parses to a call, and whose closure reaches one method. */
 function verbOf<T extends { was: string; key: string; rev: number }>(spec: {
   name: string
@@ -385,6 +401,41 @@ export const PUSH: Verb = verbOf({
       acting.push({ project, task, was }, from),
 })
 
+/**
+ * Approve a review as whoever Tade is signed in as there, at the head the
+ * screen read (`was`): the person's own verdict, never Tade's. Two presses and a literal.
+ */
+export const APPROVE: Verb = verbOf({
+  name: 'approve',
+  needs: 'projects',
+  about: 'approve a review as you, at the commit the screen showed',
+  on: 'project',
+  body: ApproveBody,
+  target: onProject,
+  fields: ({ review }) => ({ review }),
+  said: () => 'approved a review',
+  run:
+    ({ project, was, review }): Asked['run'] =>
+    (acting, from) =>
+      acting.approve({ project, was, review }, from),
+})
+
+/** Mark one conversation on a review settled, where it is still as the screen showed it. */
+export const RESOLVE: Verb = verbOf({
+  name: 'resolve',
+  needs: 'projects',
+  about: 'mark one conversation on a review settled',
+  on: 'project',
+  body: ResolveBody,
+  target: onProject,
+  fields: ({ review, thread }) => ({ review, thread }),
+  said: () => 'resolved a conversation',
+  run:
+    ({ project, was, review, thread }): Asked['run'] =>
+    (acting, from) =>
+      acting.resolve({ project, was, review, thread }, from),
+})
+
 /** The presses' verbs, after the rest in `VERBS`. */
 export const PRESS_VERBS: readonly Verb[] = [
   HARNESS,
@@ -398,4 +449,6 @@ export const PRESS_VERBS: readonly Verb[] = [
   SERVER,
   RUN,
   PUSH,
+  APPROVE,
+  RESOLVE,
 ]

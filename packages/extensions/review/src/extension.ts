@@ -924,6 +924,73 @@ export const reviewExtension: TadeExtension = {
       },
     },
     {
+      name: 'review_approve',
+      description:
+        'Approve a review as whoever Tade is signed in as, at the commit that was read. Only ever when a person asked for exactly this: Tade files no verdict of its own.',
+      parameters: object(
+        {
+          review: reviewInput,
+          head: string('the commit that was read: refused where its head has moved since'),
+          project: projectInput,
+        },
+        ['review', 'head'],
+      ),
+      for: ['orchestrator'],
+      async run(input, ctx) {
+        const { where, ref } = await located(input, ctx)
+        if (!where.forge.capabilities.approve) {
+          throw new Error(`${where.forge.words.short} reviews are not approved from Tade`)
+        }
+        const detail = await where.forge.review(ref)
+        if (detail.state !== 'open')
+          throw new Error(`${where.forge.words.number(ref.number)} is ${detail.state}`)
+        const head = String(input.head)
+        if (detail.head.sha !== head) {
+          throw new Error(
+            `${where.forge.words.number(ref.number)} was pushed to since: it is at ${detail.head.sha.slice(0, 8)} now, and ${head.slice(0, 8)} is what was read`,
+          )
+        }
+        await where.forge.approve(ref, head)
+        forget()
+        return {
+          text: `Approved ${where.repo}${where.forge.words.number(ref.number)} at ${head.slice(0, 8)}.`,
+          said: 'Approved.',
+        }
+      },
+    },
+    {
+      name: 'review_resolve',
+      description:
+        'Mark one conversation on a review settled, by its id as review_threads gives it. Only ever when a person asked for exactly this.',
+      parameters: object(
+        {
+          review: reviewInput,
+          thread: string('the conversation, by its id as review_threads gives it'),
+          project: projectInput,
+        },
+        ['review', 'thread'],
+      ),
+      for: ['orchestrator'],
+      async run(input, ctx) {
+        const { where, ref } = await located(input, ctx)
+        const thread = String(input.thread)
+        const detail = await where.forge.review(ref)
+        const one = detail.threads.find((each) => each.id === thread)
+        if (one === undefined) {
+          throw new Error(
+            `there is no such conversation on ${where.forge.words.number(ref.number)}`,
+          )
+        }
+        if (one.resolved) return { text: 'It is resolved already.', said: 'Resolved already.' }
+        await where.forge.resolve(ref, thread)
+        forget()
+        return {
+          text: `Resolved a conversation on ${where.repo}${where.forge.words.number(ref.number)}.`,
+          said: 'Resolved.',
+        }
+      },
+    },
+    {
       name: 'review_fix',
       description:
         'Put an agent on what is wrong with a review: its failing checks, or the conversations nobody has answered. The logs and the comments go in its context.',

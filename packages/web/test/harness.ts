@@ -97,6 +97,8 @@ export function actingStub(over: Partial<WebActing> = {}): WebActing {
     server: no('server'),
     run: no('run'),
     push: no('push'),
+    approve: no('approve'),
+    resolve: no('resolve'),
     ...over,
   }
 }
