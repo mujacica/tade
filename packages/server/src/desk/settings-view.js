@@ -1,8 +1,8 @@
 // The server desk's Settings: the server's own config, grouped as the window's
 // Settings page groups it, each row with what it means, what it is now and what
 // happens when nothing is set (`/v1/settings`, `settings.ts`). A change is the
-// held Tade's one write — the window's own — made with the owner's passkey
-// pressed for exactly that setting and value, and what it answers is drawn
+// held Tade's one write — the window's own — made by the signed-in session
+// (its passkey login), and what it answers is drawn
 // under the row in its own words. A credential's value is never sent here: its
 // row says whether one is set, and a new one may be typed over it.
 //
@@ -69,7 +69,7 @@ export function choiceSaid(row, option) {
 
 /**
  * The Settings screen. `read` answers `/v1/settings`; `write(path, value)`
- * makes the change with the passkey and answers what it means, or throws why not.
+ * makes the change and answers what it means, or throws why not.
  */
 export function settingsScreen({ h, read, write }) {
   const find = h('input', {
@@ -90,7 +90,7 @@ export function settingsScreen({ h, read, write }) {
       h(
         'p',
         { class: 'muted' },
-        'This server’s own config.yaml, changed the way Settings in a Tade window changes it: one write, recorded in its journal. Each change asks for your passkey.',
+        'This server’s own config.yaml, changed the way Settings in a Tade window changes it: one write, recorded in its journal.',
       ),
       find,
       said,
@@ -145,7 +145,7 @@ export function settingsScreen({ h, read, write }) {
     })
     const change = async (value) => {
       save.disabled = true
-      answer.textContent = 'Waiting for your passkey…'
+      answer.textContent = 'Saving…'
       try {
         told.set(row.path, await write(row.path, value))
         typed.delete(row.path)

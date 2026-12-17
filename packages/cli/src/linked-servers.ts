@@ -34,10 +34,9 @@ import { LOST } from './server-attach.ts'
 // the copy as it comes. A copy, never a second truth: a `resync` throws it
 // away and the stream is read again from its start.
 //
-// **And its verbs are asked here** (`act`), over the same client: a verb that
-// wants the person's passkey on the press through `actPressedAt`, whose page
-// the window opens. What an act's answer says a task or project stands at is
-// held (`told`) until a newer line about it says where it stands now.
+// **And its verbs are asked here** (`act`), over the same client. What an
+// act's answer says a task or project stands at is held (`told`) until a newer
+// line about it says where it stands now.
 //
 // **And the person's orchestrator conversation there** (§8.4: the window's
 // tab for that server is it), read the same way on
@@ -371,12 +370,10 @@ export function linkedServers(
       }
       return shown
     },
-    async act(name, verb, body, press): Promise<ServerActed> {
+    async act(name, verb, body): Promise<ServerActed> {
       const one = all.find((server) => server.name === name)
       if (!one?.client) throw new Error(`${name} is not a linked server here`)
-      const acted = press
-        ? await one.client.actPressedAt(verb, body, press)
-        : await one.client.act(verb, body)
+      const acted = await one.client.act(verb, body)
       // Where it stands now, as the server answered: the `was` of the next press.
       const rev = acted.outcome?.rev ?? ''
       const about =

@@ -49,11 +49,10 @@ const NEXT: ServerHeld = {
   ],
 }
 
-/** One act the window asked of the server: its verb, its body, and whether it asked for the passkey. */
+/** One act the window asked of the server: its verb and its body. */
 interface Asked {
   verb: string
   body: Record<string, unknown>
-  pressed: boolean
 }
 
 /** Why the scripted server has no terminals, where a test does not give it one. */
@@ -116,8 +115,8 @@ function source(
     async forgotten(server) {
       shown = shown.filter((one) => one.name !== server)
     },
-    async act(_server, verb, body, press): Promise<ServerActed> {
-      this.asked.push({ verb, body, pressed: press !== undefined })
+    async act(_server, verb, body): Promise<ServerActed> {
+      this.asked.push({ verb, body })
       return { outcome: { did: true, rev: 'r2', said: `${verb} done there` }, refused: null }
     },
     async say(server, text, key) {
@@ -350,7 +349,6 @@ describe('a linked server in the project list', () => {
     expect(servers.asked[0]).toMatchObject({
       verb: 'park',
       body: { task: 'shop/refund', was: 'r1', rev: 3, parked: true },
-      pressed: false,
     })
     expect(typeof servers.asked[0]?.body.key).toBe('string')
     await until(said('what came of it'), () =>

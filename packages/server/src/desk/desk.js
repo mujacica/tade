@@ -4,17 +4,20 @@
 // reads every conversation the person may see and carries any of them on.
 //
 // A browser is a device like any other: it makes its own key pair here
-// (WebCrypto, the private half never extractable and never sent), proves the
-// owner's passkey once to be enrolled, and from then on mints its sessions by
-// signing, so closing the tab and coming back asks for nothing.
+// (WebCrypto, the private half never extractable and never sent), logs in with
+// its person's passkey to be enrolled, and mints its sessions by signing for as
+// long as that login lasts (`passkey_hours`) — closing the tab and coming back
+// inside it asks for nothing. Once it runs out the server mints nothing more
+// (`LOGIN_LAPSED`), and the passkey logs this same browser in again. Inside a
+// login nothing asks for the passkey again: an act that cannot be undone asks
+// for one more press in the `confirm` sheet instead.
 //
-// Four pages: `/setup#k=…` makes the owner's passkey (wizard step 1),
-// `/link#CODE` approves a device's code, `/prove#c=…` presses the passkey for
-// one act a device with no passkey of its own asked for (local Tade's keys),
-// and everything else is the desk — `/desk/tasks/<project>/<task>` (what a
-// boxed commit's `Tade-Session:` names) the desk opened on that task's agent.
+// Three pages: `/setup#k=…` makes the owner's passkey (wizard step 1),
+// `/link#CODE` approves a device's code, and everything else is the desk —
+// `/desk/tasks/<project>/<task>` (what a boxed commit's `Tade-Session:` names)
+// the desk opened on that task's agent.
 
-import { LinkClient, newKey } from '/desk/client.js'
+import { LinkClient, LOGIN_LAPSED, newKey } from '/desk/client.js'
 import { nameOf, placeFrom } from '/desk/for-you.js'
 import { agoOf, forYouScreens, searchOf } from '/desk/for-you-view.js'
 import { answerOf, creationIn, refusedBy, requestIn, textOf } from '/desk/passkey.js'
@@ -120,7 +123,11 @@ async function signWith(me, text) {
   return textOf(signature)
 }
 
-/** A bearer session for the desk's own HTTP routes, minted the way the client mints one. */
+/**
+ * A bearer session for the desk's own HTTP routes, minted the way the client
+ * mints one; null where none is. A login that ran out puts the passkey in front
+ * of the person (`lapsed`) rather than answering as if nobody were signed in.
+ */
 async function sessionOf(me) {
   const asked = await post('/v1/sessions/challenge', { device: me.device })
   if (asked.status !== 200) return null
@@ -130,13 +137,32 @@ async function sessionOf(me) {
     nonce: asked.json.nonce,
     signature: await signWith(me, proof),
   })
+  if (minted.status === 401 && minted.json?.why === 'login_lapsed') lapsed()
   return minted.status === 201 ? minted.json.token : null
 }
 
-// --- passkey ceremonies ---
+/** The link this page has open, if any: what a login running out closes. */
+let linked = null
 
-async function proveFor(challengePath, body = {}, token) {
-  const asked = await post(challengePath, body, token)
+/**
+ * This browser's passkey login ran out (`passkey_hours`): the link is closed,
+ * and the passkey logs this same browser in again, back where the page was.
+ */
+function lapsed() {
+  if (signingIn) return
+  linked?.close()
+  linked = null
+  nav.hidden = true
+  void signInPage(
+    'Your sign-in ran out. Sign in with your passkey to carry on where you were.',
+    async () => location.reload(),
+  )
+}
+
+// --- passkey ceremonies: the login, and approving a link code; never an act of a login ---
+
+async function proveFor(challengePath) {
+  const asked = await post(challengePath, {})
   if (asked.status !== 200) throw new Error(asked.json?.why ?? 'the server set no challenge')
   let made
   try {
@@ -147,7 +173,7 @@ async function proveFor(challengePath, body = {}, token) {
   return { asked: asked.json, ceremony: asked.json.ceremony, assertion: answerOf(made, 'get') }
 }
 
-// --- the three pages ---
+// --- the two pages: making the owner's passkey, and approving a link code ---
 
 async function setupPage() {
   const secret = new URLSearchParams(location.hash.slice(1)).get('k')
@@ -298,65 +324,24 @@ async function linkPage() {
   }
 }
 
-/**
- * The passkey pressed for one act a device asked for: what it is for first —
- * the verb, its target and what the press is good for, each as text — then the
- * press. The ceremony comes in the link's fragment and goes in a body, never a path.
- */
-async function provePage() {
-  const ceremony = new URLSearchParams(location.hash.slice(1)).get('c') ?? ''
-  const said = h('p', { class: 'said' })
-  const card = (...children) => show(h('div', { class: 'card center' }, ...children))
-  const look = await post('/v1/acts/proof/look', { ceremony })
-  if (look.status !== 200) {
-    card(
-      h('h2', {}, 'Approve an act'),
-      h('p', { class: 'said' }, 'Nothing is waiting for this link: it was pressed, or it ran out.'),
-    )
-    return
-  }
-  const shown = look.json
-  const button = h('button', { class: 'primary' }, 'Approve with my passkey')
-  button.addEventListener('click', async () => {
-    button.disabled = true
-    said.textContent = ''
-    let made
-    try {
-      made = await navigator.credentials.get({ publicKey: requestIn(shown.options) })
-    } catch (error) {
-      said.textContent = refusedBy(error)
-      button.disabled = false
-      return
-    }
-    const done = await post('/v1/acts/proof', { ceremony, assertion: answerOf(made, 'get') })
-    if (done.status === 200)
-      card(
-        h('h2', {}, 'Approved'),
-        h('p', {}, `${shown.verb} on ${shown.target} goes ahead now. You can close this page.`),
-      )
-    else said.textContent = 'Not approved: ask for it again from the device.'
-  })
-  card(
-    h('h2', {}, `Approve: ${shown.verb}`),
-    h(
-      'p',
-      {},
-      `On ${shown.target}, asked by device ${shown.device}. Your passkey is for this and nothing else:`,
-    ),
-    h('pre', { class: 'mono' }, shown.payload || '(no words)'),
-    button,
-    said,
-  )
-}
+/** Whether the sign-in card is up: a second lapse while it is says nothing new. */
+let signingIn = false
 
-/** Sign this browser in, then carry on with `then` — the desk where nothing else was waiting. */
+/**
+ * Sign this browser in, then carry on with `then` — the desk where nothing else
+ * was waiting. A browser that has its device already logs that same device in
+ * again, so a login running out never adds a device; the key made here is used
+ * only where the server enrols a new one.
+ */
 async function signInPage(why, then = deskPage) {
+  signingIn = true
   const said = h('p', { class: 'said' }, why ?? '')
   const button = h('button', { class: 'primary' }, 'Sign in with my passkey')
   button.addEventListener('click', async () => {
     button.disabled = true
     said.textContent = ''
     try {
+      const me = await held('get')
       const key = await makeKey()
       const proved = await proveFor('/v1/desk/passkey/options')
       const done = await post('/v1/desk/passkey', {
@@ -364,14 +349,17 @@ async function signInPage(why, then = deskPage) {
         assertion: proved.assertion,
         key: key.publicKey,
         label: browserLabel(),
+        ...(me ? { device: me.device } : {}),
       })
       if (done.status !== 201) throw new Error('That passkey did not sign you in.')
-      await held('put', {
-        device: done.json.device,
-        user: done.json.user,
-        algorithm: key.algorithm,
-        privateKey: key.privateKey,
-      })
+      if (me?.device !== done.json.device)
+        await held('put', {
+          device: done.json.device,
+          user: done.json.user,
+          algorithm: key.algorithm,
+          privateKey: key.privateKey,
+        })
+      signingIn = false
       await then()
     } catch (error) {
       said.textContent = error.message
@@ -531,9 +519,10 @@ async function deskPage(start = 'tade', task = null, returned = null) {
     sign: (text) => signWith(me, text),
     caps: { streams: true, says: true, acts: true, terminal: false },
     why: { terminal: 'the desk shows conversations; a terminal is local Tade’s' },
-    onState: async (state) => {
+    onState: async (state, why) => {
       stateChip.textContent = STATES[state] ?? state
       stateChip.className = `state is-${state}`
+      if (why === LOGIN_LAPSED) return lapsed()
       if (state === 'revoked') {
         await held('delete')
         nav.hidden = true
@@ -541,6 +530,7 @@ async function deskPage(start = 'tade', task = null, returned = null) {
       }
     },
   })
+  linked = client
   client.connect()
 
   const user = me.user
@@ -804,24 +794,17 @@ async function deskPage(start = 'tade', task = null, returned = null) {
     go(next.view)
   }
 
-  // --- Setup, guided (`setup-view.js`): each write the passkey pressed for exactly that step ---
+  // --- Setup, guided (`setup-view.js`): each write an act of the signed-in session ---
 
   /**
-   * A step's write, with the owner's passkey set for exactly that step;
-   * `proved` is told once it is pressed, and `ms` is how long the write is
-   * waited for after that.
+   * A step's write, as the signed-in session: `proved` is told as it is sent
+   * (no step asks for the passkey again), and `ms` is how long it is waited for.
    */
-  async function setupWrite(step, path, body, { proved: pressed, ms } = {}) {
+  async function setupWrite(_step, path, body, { proved: sent, ms } = {}) {
     const token = await sessionOf(me)
     if (!token) throw new Error('not signed in')
-    const proved = await proveFor(`/v1/setup/${step}/challenge`, {}, token)
-    pressed?.()
-    const done = await post(
-      path,
-      { ceremony: proved.ceremony, assertion: proved.assertion, ...body },
-      token,
-      ms,
-    )
+    sent?.()
+    const done = await post(path, body, token, ms)
     if (done.status >= 300) throw new Error(done.json?.why ?? `the server answered ${done.status}`)
     return done.json
   }
@@ -851,7 +834,7 @@ async function deskPage(start = 'tade', task = null, returned = null) {
   })
   if (returned !== null) setup.returned(returned)
 
-  // --- Settings (`settings-view.js`): the server's own config, each change with the passkey ---
+  // --- Settings (`settings-view.js`): the server's own config, each change an act of the session ---
 
   const settings = settingsScreen({
     h,
@@ -867,12 +850,7 @@ async function deskPage(start = 'tade', task = null, returned = null) {
     write: async (path, value) => {
       const token = await sessionOf(me)
       if (!token) throw new Error('not signed in')
-      const proved = await proveFor('/v1/settings/challenge', { path, value }, token)
-      const done = await post(
-        '/v1/settings',
-        { path, value, ceremony: proved.ceremony, assertion: proved.assertion },
-        token,
-      )
+      const done = await post('/v1/settings', { path, value }, token)
       if (done.status !== 200)
         throw new Error(done.json?.why ?? `the server answered ${done.status}`)
       return done.json.told
@@ -973,13 +951,7 @@ async function deskPage(start = 'tade', task = null, returned = null) {
     })
     if (!sure) return
     try {
-      const fresh = await sessionOf(me)
-      const proved = await proveFor(`/v1/devices/${one.id}/revoke/challenge`, {}, fresh)
-      const done = await post(
-        `/v1/devices/${one.id}/revoke`,
-        { ceremony: proved.ceremony, assertion: proved.assertion },
-        fresh,
-      )
+      const done = await post(`/v1/devices/${one.id}/revoke`, {}, await sessionOf(me))
       if (done.status !== 200) throw new Error('Not revoked.')
       await drawDevices()
     } catch (error) {
@@ -1173,14 +1145,13 @@ const page = location.pathname
 if (page === '/setup/github/made' || page === '/setup/github/installed') void githubBack()
 else if (page === '/setup') void setupPage()
 else if (page === '/link') void linkPage()
-else if (page === '/prove') void provePage()
 else if (page === '/join' || page === '/you' || page === '/people') {
-  // The pages about people, handed the desk's own ways to post, prove and sign in.
+  // The pages about people, handed the desk's own ways to post, sign in and confirm.
   const d = {
     h,
     show,
     post,
-    proveFor,
+    confirm: confirmAct,
     held,
     makeKey,
     sessionOf,

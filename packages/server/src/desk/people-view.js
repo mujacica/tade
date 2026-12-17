@@ -1,9 +1,10 @@
 // The desk's pages about people (design §7.1, §7.2): taking an invitation up
 // (`/join#i=…`), what a signed-in person sees of themselves (`/you`), and who
-// uses the server, for whoever may change it (`/people`). Every change asks
-// for the person's passkey for exactly that act; what the server refuses is
-// said in its own words. Handed the desk's own helpers (`desk.js`), so there is
-// one way to post, prove and sign in.
+// uses the server, for whoever may change it (`/people`). Every change is an
+// act of the signed-in session — its passkey login — and one that cannot be
+// undone asks for one more press in the `confirm` sheet; what the server
+// refuses is said in its own words. Handed the desk's own helpers (`desk.js`),
+// so there is one way to post, confirm and sign in.
 
 /**
  * `/join#i=…`: what the invitation is for, then a passkey made for the person
@@ -109,7 +110,7 @@ async function read(path, token) {
  * suggested, each yours to confirm.
  */
 export async function youPage(d) {
-  const { h, show, post, proveFor } = d
+  const { h, show, post, confirm } = d
   const token = await signedIn(d, () => youPage(d))
   if (token === null) return
   const me = await read('/v1/me', token)
@@ -130,13 +131,20 @@ export async function youPage(d) {
   const linked = me.json.linked.map((identity) => {
     const button = h('button', {}, 'Unlink')
     button.addEventListener('click', async () => {
+      const sure = await confirm({
+        title: `Unlink ${identity}?`,
+        from: identity,
+        to: 'Not linked',
+        bullets: [
+          'What you say there no longer reaches your Tade.',
+          'To link it again, take a new link code here and say it there.',
+        ],
+        yes: 'Unlink it',
+        no: 'Keep it',
+      })
+      if (!sure) return
       try {
-        const proved = await proveFor('/v1/me/unlink/challenge', { identity }, token)
-        const done = await post(
-          '/v1/me/unlink',
-          { identity, ceremony: proved.ceremony, assertion: proved.assertion },
-          token,
-        )
+        const done = await post('/v1/me/unlink', { identity }, token)
         if (done.status !== 200) throw new Error(done.json?.why ?? 'It was not unlinked.')
         return youPage(d)
       } catch (error) {
@@ -205,10 +213,11 @@ export function roleChanges(role) {
 
 /**
  * `/people`: who uses the server and the invitations waiting, for an owner
- * or admin, with invite, role, take off and put back — each with the passkey.
+ * or admin, with invite, role, take off and put back. Taking an invitation
+ * back cannot be undone, so it asks once more in the confirm sheet.
  */
 export async function peoplePage(d) {
-  const { h, show, post, proveFor } = d
+  const { h, show, post, confirm } = d
   const token = await signedIn(d, () => peoplePage(d))
   if (token === null) return
   const people = await read('/v1/people', token)
@@ -223,15 +232,11 @@ export async function peoplePage(d) {
         h('a', { href: '/you' }, 'Back'),
       ),
     )
-  const act = (path, body) => async () => {
+  const act = (path, body, sure) => async () => {
     said.textContent = ''
+    if (sure && !(await confirm(sure))) return
     try {
-      const proved = await proveFor(`${path}/challenge`, body, token)
-      const done = await post(
-        path,
-        { ...body, ceremony: proved.ceremony, assertion: proved.assertion },
-        token,
-      )
+      const done = await post(path, body, token)
       if (done.status >= 300) throw new Error(done.json?.why ?? 'That was not done.')
       if (done.json?.url) {
         said.textContent = `Send this link, which works once until ${done.json.until}: ${done.json.url}`
@@ -271,7 +276,24 @@ export async function peoplePage(d) {
       'li',
       {},
       `${one.name ?? 'Somebody'} invited as ${one.role}, until ${one.until} `,
-      h('button', { onclick: act('/v1/people/withdraw', { invite: one.id }) }, 'Take back'),
+      h(
+        'button',
+        {
+          onclick: act(
+            '/v1/people/withdraw',
+            { invite: one.id },
+            {
+              title: 'Take this invitation back?',
+              from: `${one.name ?? 'Somebody'} · ${one.role}`,
+              to: 'Taken back',
+              bullets: ['Its link stops working at once.', 'To let them in, invite them anew.'],
+              yes: 'Take it back',
+              no: 'Leave it',
+            },
+          ),
+        },
+        'Take back',
+      ),
     ),
   )
   const role = h(

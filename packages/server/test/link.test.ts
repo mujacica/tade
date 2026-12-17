@@ -3,15 +3,16 @@ import { request } from 'node:http'
 import { connect } from 'node:net'
 import { join } from 'node:path'
 import { taskDir } from '@tade/core/home'
-import { LinkClient } from '@tade/protocol/client'
+import { LinkClient, LOGIN_LAPSED, SESSION_REFUSED } from '@tade/protocol/client'
 import { serverConformance } from '@tade/protocol/conformance'
+import { sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce, waitToBeLinked } from '@tade/protocol/linking'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { SoftAuthenticator } from '../../web/test/authenticator.ts'
 import { itSetgid, publicDir } from '../../web/test/setgid.ts'
-import { serverTaskRev } from '../src/acting.ts'
+import { NOT_ON_THE_SERVER_YET, serverTaskRev } from '../src/acting.ts'
 import { bumpEpoch } from '../src/home.ts'
 import type { Lanes } from '../src/link.ts'
 import { Server } from '../src/server.ts'
@@ -89,25 +90,6 @@ class Person {
     )
   }
 
-  /** The authenticator's answer to a challenge's options, as a browser hands it on. */
-  // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field as the test reads it
-  answer(options: any): unknown {
-    this.passkey.counter++
-    return this.passkey.prove({ ...this.ceremony(options), counter: this.passkey.counter })
-  }
-
-  /** The press on the page a challenge named: what it is for, read first, then the passkey. */
-  async pressAt(at: string): Promise<void> {
-    const ceremony = /#c=([A-Za-z0-9_-]+)$/.exec(at)![1]
-    const shown = await this.post('/v1/acts/proof/look', { ceremony })
-    expect(shown.status).toBe(200)
-    const done = await this.post('/v1/acts/proof', {
-      ceremony,
-      assertion: this.answer(shown.json.options),
-    })
-    expect(done.status).toBe(200)
-  }
-
   async approve(code: string): Promise<void> {
     const done = await this.prove(
       `/v1/devices/link/${code}/approve`,
@@ -116,25 +98,29 @@ class Person {
     expect(done.status).toBe(201)
   }
 
-  /** Sign a browser in: its own device key, and a session. */
-  async signIn(): Promise<string> {
-    const key = makeDeviceKey()
+  /**
+   * A browser logged in with the passkey: its own device key, and a session —
+   * `device`, where it is one already, logged in again rather than enrolled.
+   */
+  // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field as the test reads it
+  async logIn(key = makeDeviceKey(), device?: string): Promise<any> {
     const done = await this.prove('/v1/desk/passkey', '/v1/desk/passkey/options', {
       key: key.publicKey,
       label: 'a browser',
+      ...(device ? { device } : {}),
     })
     expect(done.status).toBe(201)
-    return done.json.token as string
+    return done.json
   }
 
+  /** Sign a browser in: its own device key, and a session. */
+  async signIn(): Promise<string> {
+    return (await this.logIn()).token as string
+  }
+
+  /** A device revoked from the desk: an act of the signed-in session, as its confirm sheet sends it. */
   async revoke(device: string): Promise<void> {
-    const token = await this.signIn()
-    const done = await this.prove(
-      `/v1/devices/${device}/revoke`,
-      `/v1/devices/${device}/revoke/challenge`,
-      {},
-      token,
-    )
+    const done = await this.post(`/v1/devices/${device}/revoke`, {}, await this.signIn())
     expect(done.status).toBe(200)
   }
 }
@@ -150,7 +136,7 @@ function writeTask(home: string, id: string): void {
 
 let made = 0
 
-/** A comment on a review: a verb that asks for the passkey on the very press, with a fresh key. */
+/** A comment on a review — once a verb a server asked a passkey for on the press — with a fresh key. */
 function comment(words = 'looks right') {
   return {
     project: 'pay',
@@ -311,11 +297,6 @@ serverConformance('Tade Server', async () => {
         server.nodes.answerCalls(answer)
       },
       told: (lane) => server.nodes.doings().find((one) => `${one.task}/agent` === lane) ?? null,
-    },
-    proofs: {
-      act: async () => ({ verb: 'comment', body: comment() }),
-      answer: async (options) => person.answer(options),
-      press: (at) => person.pressAt(at),
     },
     restart: reopen,
     loseHistory: async () => {
@@ -745,8 +726,8 @@ describe('Tade Server’s link', () => {
   })
 })
 
-describe('the passkey for one act, over tade/1', () => {
-  it('lets local Tade, which holds no passkey, ask for one on the desk’s page, and runs the act once it is pressed', async () => {
+describe('the two doors, on a Tade Server', () => {
+  it('runs local Tade’s acts on its device key alone: no passkey per press, and no page to press one on', async () => {
     const home = tmp('tade-server-link-')
     const server = await openServer(home)
     const url = `http://127.0.0.1:${server.port}`
@@ -765,57 +746,128 @@ describe('the passkey for one act, over tade/1', () => {
     client.connect()
     await client.ready()
     try {
-      // Never without the press, and a verb that asks for none has no ceremony.
-      expect((await client.act('comment', comment())).refused).toMatch(/passkey on the very press/)
-      await expect(
-        client.prove('park', { task: 'pay/x', was: 'r', key: 'k1234567' }),
-      ).rejects.toThrow(/asks for no passkey/)
-      // One the away view wants a passkey used minutes ago for is set a ceremony too.
-      const set = { machine: 'here', was: 'r', key: 'k7654321', rev: 0, setting: 'a.b', value: 'c' }
-      expect((await client.act('set', set)).refused).toMatch(/passkey on the very press/)
-      expect((await client.prove('set', set)).ceremony).toBeTruthy()
-
-      // The page shows what the press is for — these very words — and a stranger's passkey is no press.
-      const words = 'ship it once the flake is gone'
-      const challenge = await client.prove('comment', comment(words))
-      expect(challenge.at).toBe(`${url}/prove#c=${challenge.ceremony}`)
-      const shown = await person.post('/v1/acts/proof/look', { ceremony: challenge.ceremony })
-      expect(shown.json).toMatchObject({ verb: 'comment', target: 'pay' })
-      expect(shown.json.payload).toContain(`words=${words}`)
-      const stranger = new Person(url)
-      const refused = await stranger.post('/v1/acts/proof', {
-        ceremony: challenge.ceremony,
-        assertion: stranger.answer(shown.json.options),
-      })
-      expect(refused.status).toBe(403)
-
-      // Local Tade's way: the page opened for the person, the act sent with the ceremony alone.
-      const opened: string[] = []
-      const acted = await client.actPressedAt('comment', comment(), (at) => {
-        opened.push(at)
-        void person.pressAt(at)
-      })
-      expect(opened).toHaveLength(1)
-      expect(acted.refused).toBeNull()
-      expect(acted.outcome).not.toBeNull()
-      expect((await fetch(`${url}/prove`)).status).toBe(200)
+      // Verbs a server once asked the passkey for on the press reach the act itself: with no
+      // Tade of the owner's holding the server, it answers what only it can, in a sentence.
+      for (const [verb, body] of [
+        ['comment', comment()],
+        ['set', { machine: 'here', was: 'r', key: 'k7654321', rev: 0, setting: 'a.b', value: 'c' }],
+      ] as const) {
+        const acted = await client.act(verb, body)
+        expect(acted.refused, verb).toBeNull()
+        expect(acted.outcome?.said, verb).toBe(NOT_ON_THE_SERVER_YET)
+      }
     } finally {
       await client.close()
     }
-    // The press is written down beside the act's answer, not before it (`Proving.answer`
-    // only queues the line): paced by the lines themselves.
-    const forActsNow = async () =>
-      (await server.journal.read({ types: ['web_proved', 'web_denied'] })).filter(
-        (one) => one.detail.what === 'the passkey for one act',
-      )
-    const deadline = Date.now() + 10_000
-    let forActs = await forActsNow()
-    while (forActs.length < 2 && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 20))
-      forActs = await forActsNow()
+    expect((await fetch(`${url}/prove`)).status).toBe(404)
+    expect((await person.post('/v1/acts/proof/look', { ceremony: 'c'.repeat(16) })).status).toBe(
+      404,
+    )
+  })
+
+  it('gives a browser sessions for passkey_hours from its login, then none until its passkey logs that same browser in', async () => {
+    const home = tmp('tade-server-link-')
+    writeFileSync(join(home, 'config.yaml'), 'surfaces:\n  web:\n    passkey_hours: 2\n')
+    let now = Date.parse('2026-12-16T12:00:00Z')
+    const open = async () => {
+      const one = await Server.open({
+        home,
+        socket: false,
+        journal: { batch: { events: 64, ms: 1 } },
+        link: { port: 0 },
+        clock: () => now,
+      })
+      running.push(one)
+      return one
     }
-    expect(forActs.map((one) => one.type)).toEqual(['web_denied', 'web_proved'])
-    expect(JSON.stringify(forActs)).not.toContain('flake')
+    let server = await open()
+    let url = `http://127.0.0.1:${server.port}`
+    const person = new Person(url)
+    await person.makePasskey(home)
+    const key = makeDeviceKey()
+    const first = await person.logIn(key)
+    // The page's own way to a session: its device key signs, for as long as the login lasts.
+    const mint = async () => {
+      const at = new Person(url)
+      const asked = await at.post('/v1/sessions/challenge', { device: first.device })
+      return at.post('/v1/sessions', {
+        device: first.device,
+        nonce: asked.json.nonce,
+        signature: signWith(
+          key.privateKey,
+          sessionProof(new URL(url).origin, first.device, asked.json.nonce),
+        ),
+      })
+    }
+    const devices = async (token: string) =>
+      (await fetch(`${url}/v1/devices`, { headers: { authorization: `Bearer ${token}` } })).status
+
+    now += 90 * 60_000
+    const inside = await mint()
+    expect(inside.status).toBe(201)
+    // Never past the login: half an hour of it is left, so that is all a session gets.
+    expect(Date.parse(inside.json.until)).toBe(Date.parse('2026-12-16T14:00:00Z'))
+    expect(await devices(inside.json.token)).toBe(200)
+
+    now += 30 * 60_000
+    expect(await mint()).toEqual({ status: 401, json: { why: SESSION_REFUSED.login } })
+    expect(await devices(inside.json.token)).toBe(401)
+    // The page's link says why it is offline, in the words the desk puts the passkey up for.
+    const told: Array<string | null> = []
+    const client = new LinkClient({
+      url,
+      device: first.device,
+      sign: (text) => signWith(key.privateKey, text),
+      onState: (state, why) => {
+        if (state === 'offline') told.push(why)
+      },
+      backoff: () => 60_000,
+    })
+    client.connect()
+    try {
+      const deadline = Date.now() + 10_000
+      while (told.length === 0 && Date.now() < deadline)
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      expect(told).toEqual([LOGIN_LAPSED])
+    } finally {
+      await client.close()
+    }
+
+    // The passkey logs this same browser in again: no second device.
+    const again = await person.logIn(makeDeviceKey(), first.device)
+    expect(again.device).toBe(first.device)
+    expect((await mint()).status).toBe(201)
+    const listed = (await (
+      await fetch(`${url}/v1/devices`, { headers: { authorization: `Bearer ${again.token}` } })
+    ).json()) as { id: string }[]
+    expect(listed.map((one) => one.id)).toEqual([first.device])
+
+    // A restart signs nobody out: the login is kept in the home.
+    await server.close()
+    running.splice(running.indexOf(server), 1)
+    server = await open()
+    url = `http://127.0.0.1:${server.port}`
+    expect((await mint()).status).toBe(201)
+  })
+
+  it('logs in only a browser of the passkey’s own user, and enrols a new one for anything else', async () => {
+    const home = tmp('tade-server-link-')
+    const server = await openServer(home)
+    const url = `http://127.0.0.1:${server.port}`
+    const person = new Person(url)
+    await person.makePasskey(home)
+    // A local device is no browser to log in: its key alone is its door.
+    const key = makeDeviceKey()
+    const given = await askToLink({ url, key: key.publicKey, label: 'laptop', kind: 'local' })
+    await person.approve(given.user_code)
+    const polled = await pollOnce(url, given.device_code)
+    if (!('linked' in polled)) throw new Error('not linked')
+    const browser = await person.logIn(makeDeviceKey(), polled.linked.device)
+    expect(browser.device).not.toBe(polled.linked.device)
+    // A revoked browser is no way back in either.
+    await person.post(`/v1/devices/${browser.device}/revoke`, {}, browser.token)
+    const fresh = await person.logIn(makeDeviceKey(), browser.device)
+    expect(fresh.device).not.toBe(browser.device)
   })
 })
 

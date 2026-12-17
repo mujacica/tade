@@ -106,7 +106,7 @@ describe('a refusal', () => {
     expect(explain('that is not the shape of an OpenRouter key').said).toContain(
       'doesn’t look right',
     )
-    expect(explain('not approved').said).toBe('Your passkey didn’t approve it.')
+    expect(explain('not signed in').said).toBe('You’re not signed in any more.')
     expect(explain('The server did not answer within 150 seconds.').said).toBe(
       'The server didn’t answer in time.',
     )

@@ -1,12 +1,10 @@
 import type {
   Capability,
-  Challenge,
   ClientFrame,
   ConversationId,
   Cursor,
   Item,
   Outcome,
-  Proof,
   ServerFrame,
   Session,
 } from './frames.ts'
@@ -60,13 +58,22 @@ export const LEAVE_AT = '/v1/devices/leave'
  * Why `/v1/sessions` (or its challenge) refused, as the server says it in `why`. Only `device` —
  * the server no longer knows this device, or it was revoked — is the end. A nonce that lapsed or
  * was lost (a server restart between challenge and session) and a signature it would not take
- * are asked again with a fresh challenge, because a 401 is not a revocation.
+ * are asked again with a fresh challenge, because a 401 is not a revocation. `login` is a
+ * browser whose passkey login is older than `passkey_hours` (`LinkServerOptions.loginUntil`):
+ * its key still holds, and only the person's passkey gives it a session again.
  */
 export const SESSION_REFUSED = {
   device: 'no such device',
   nonce: 'stale_nonce',
   signature: 'bad_signature',
+  login: 'login_lapsed',
 } as const
+
+/**
+ * What the link says while its device's passkey login has run out (`SESSION_REFUSED.login`):
+ * the `why` of its `offline`, which the desk reads to put the passkey in front of the person.
+ */
+export const LOGIN_LAPSED = 'this browser’s passkey login ran out: sign in with your passkey again'
 
 /** Why a turn is not stopped where a server says no turns (its welcome lacks `turns`). */
 export const NO_TURNS = 'this server says no turns of its orchestrator, so it stops none'
@@ -438,17 +445,11 @@ export class LinkClient {
   }
 
   /**
-   * Ask for one of the away view's verbs. `body` carries its own `key`; `proof`
-   * is the person's passkey for exactly this act, where its verb asks for one.
+   * Ask for one of the away view's verbs. `body` carries its own `key`. No verb
+   * asks for a passkey of its own: the device's session is the whole of it.
    */
-  async act(verb: string, body: unknown, proof?: Proof): Promise<Acted> {
-    const answer = await this.request({
-      t: 'act',
-      id: this.id('a'),
-      verb,
-      body,
-      ...(proof ? { proof } : {}),
-    })
+  async act(verb: string, body: unknown): Promise<Acted> {
+    const answer = await this.request({ t: 'act', id: this.id('a'), verb, body })
     if (answer.t === 'acted')
       return { outcome: answer.outcome, again: answer.again, refused: answer.refused }
     if (answer.t === 'refused') return { outcome: null, again: false, refused: answer.why }
@@ -510,47 +511,6 @@ export class LinkClient {
   /** What this node is and how full it is, told its server; nothing while not linked. */
   report(report: NodeReport): void {
     if (this.state === 'open') this.raw({ t: 'report', report })
-  }
-
-  /**
-   * A passkey ceremony for exactly this act, which its verb asks for on the very
-   * press. A browser hands `options` to its authenticator and acts with the
-   * answer; a device that holds no passkey uses `actPressedAt`. Throws why not.
-   */
-  async prove(verb: string, body: unknown): Promise<Challenge> {
-    const answer = await this.request({ t: 'prove', id: this.id('p'), verb, body })
-    if (answer.t === 'challenge')
-      return {
-        ceremony: answer.ceremony,
-        options: answer.options,
-        at: answer.at,
-        until: answer.until,
-      }
-    if (answer.t === 'refused') throw new Error(answer.why)
-    throw new Error(`the server answered a prove with ${answer.t}`)
-  }
-
-  /**
-   * An act whose verb asks for the person's passkey, from a device that holds
-   * none — local Tade, whose keys are the server's verbs. The challenge is set
-   * for exactly this act; `open` puts the page it names in front of the person
-   * (a browser, a link to follow), and the act is sent with the ceremony alone:
-   * the server answers it once they pressed their passkey there, or says it ran
-   * out. Never a way round the press — nothing here can answer a challenge.
-   */
-  async actPressedAt(verb: string, body: unknown, open: (at: string) => void): Promise<Acted> {
-    let set: Challenge
-    try {
-      set = await this.prove(verb, body)
-    } catch (cause) {
-      return {
-        outcome: null,
-        again: false,
-        refused: cause instanceof Error ? cause.message : String(cause),
-      }
-    }
-    open(set.at)
-    return this.act(verb, body, { ceremony: set.ceremony })
   }
 
   /** Watch a lane's terminal, or take its keyboard. */
@@ -709,6 +669,8 @@ export class LinkClient {
     if (gone(minted)) return null
     if (minted.status === 401 && whyOf(minted) === SESSION_REFUSED.nonce)
       throw new Error('the server’s session nonce lapsed or was lost; asking for a fresh one')
+    if (minted.status === 401 && whyOf(minted) === SESSION_REFUSED.login)
+      throw new Error(LOGIN_LAPSED)
     const session = minted.json as Session | null
     if (minted.status !== 201 || typeof session?.token !== 'string')
       throw new Error(`the server would not mint a session (${minted.status})`)
@@ -960,7 +922,6 @@ export class LinkClient {
       case 'glanced':
       case 'peeked':
       case 'acted':
-      case 'challenge':
         this.answered(frame.id, frame)
         return
       case 'opened':

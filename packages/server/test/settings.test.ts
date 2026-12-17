@@ -7,13 +7,7 @@ import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { SoftAuthenticator } from '../../web/test/authenticator.ts'
 import { choiceSaid, choicesOf, nowSaid, settingsFound } from '../src/desk/settings-view.js'
 import { Server } from '../src/server.ts'
-import {
-  type DeskGroup,
-  type DeskSetting,
-  deskGroups,
-  NOT_HELD,
-  settingAct,
-} from '../src/settings.ts'
+import { type DeskGroup, type DeskSetting, deskGroups, NOT_HELD } from '../src/settings.ts'
 
 // A Tade Server's own settings on its desk: read by a signed-in desk, grouped
 // as the window's page groups them, and changed only through the held Tade's
@@ -88,21 +82,9 @@ async function deskOf() {
     })
     return { status: response.status, json: await response.json() }
   }
-  /** One change: the challenge for `value`, pressed, then the write carrying `sent`. */
-  const change = async (path: string, value: string, sent = value) => {
-    const challenge = await post('/v1/settings/challenge', { path, value }, token)
-    if (challenge.status !== 200) return challenge
-    return post(
-      '/v1/settings',
-      {
-        path,
-        value: sent,
-        ceremony: challenge.json.ceremony,
-        assertion: press(challenge.json.options),
-      },
-      token,
-    )
-  }
+  /** One change, as the signed-in session: no write asks for the passkey again (the two doors). */
+  const change = (path: string, value: string, as: string | null = token) =>
+    post('/v1/settings', { path, value }, as ?? '')
   // The held Tade's Settings, stood in for by the calls its `write` makes.
   const written: Array<{ path: string; value: string; by: string }> = []
   const first = await loadConfig(configPath)
@@ -127,7 +109,7 @@ async function deskOf() {
     (answer.json.groups as DeskGroup[])
       .flatMap((group) => group.settings)
       .find((one) => one.path === 'boxes.allow')
-  return { configPath, read, change, hold, written, allow, post, token }
+  return { configPath, read, change, hold, written, allow }
 }
 
 describe('a Tade Server’s settings on its desk', () => {
@@ -147,18 +129,14 @@ describe('a Tade Server’s settings on its desk', () => {
     })
   })
 
-  it('writes through the held Tade with the passkey pressed for exactly that path and value', async () => {
-    const { configPath, read, change, hold, written, allow, post, token } = await deskOf()
+  it('writes through the held Tade as the signed-in session, and for nobody else', async () => {
+    const { configPath, read, change, hold, written, allow } = await deskOf()
     hold()
     expect((await read()).json).toMatchObject({ held: true, problem: null })
-    // No row of the page is no setting the desk writes, and no passkey is asked for it.
-    expect(
-      await post('/v1/settings/challenge', { path: 'mcp.servers.x.command', value: 'sh' }, token),
-    ).toMatchObject({ status: 404 })
-    // A press for one value writes no other.
-    expect(
-      await change('boxes.allow', 'github.com:443', 'github.com:443 evil.example.com:443'),
-    ).toMatchObject({ status: 403 })
+    // No row of the page is no setting the desk writes.
+    expect(await change('mcp.servers.x.command', 'sh')).toMatchObject({ status: 404 })
+    // Nobody signed in writes nothing.
+    expect(await change('boxes.allow', 'github.com:443', null)).toMatchObject({ status: 401 })
     expect(written).toEqual([])
 
     const done = await change('boxes.allow', 'github.com:443 registry.npmjs.org:443')
@@ -193,7 +171,6 @@ describe('a Tade Server’s settings on its desk', () => {
     const [group] = deskGroups([{ id: 'credentials', title: 'Keys', about: '', settings: [row] }])
     expect(group!.settings[0]).toMatchObject({ value: '', fallback: '', secret: true, set: true })
     expect(JSON.stringify(group)).not.toContain('sntrys_secret')
-    expect(settingAct('boxes.allow', 'a')).not.toBe(settingAct('boxes.allow', 'b'))
   })
 })
 

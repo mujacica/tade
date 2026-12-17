@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { printable } from '@tade/core'
-import { inTime, type PlaceActed, provedOnServer, verbFor } from '@tade/web'
+import { inTime, type PlaceActed } from '@tade/web'
 import type { Machines } from '../machines.ts'
 import type { ServerSource, StandingHeld } from '../servers.ts'
 
@@ -11,27 +11,22 @@ import type { ServerSource, StandingHeld } from '../servers.ts'
 //
 // **Its `was` is what the server last sent** (`ServerLine.now`, folded in
 // `servers.ts`), and its one key makes asking twice safe: the server keeps
-// what came of it by that key (`ServerActs`' receipts). **A verb that asks for
-// the person's passkey on the very press** goes through `actPressedAt`: the
-// server sets a ceremony for exactly this act, the page to press it on is said
-// and opened here, and the act is answered once they pressed it there — this
-// window holds no passkey and nothing here can answer a challenge.
+// what came of it by that key (`ServerActs`' receipts). **No verb asks for a
+// passkey on the press**: this machine's link is its own device key, the door
+// local Tade came in by, as a remote browser's is its passkey login (the two
+// doors, 16 Dec) — so every verb is sent as it is.
 //
 // **"Nothing was done" is said only where nothing can have been asked**: a
 // server that is not linked now. One that does not answer in time may have
 // done it, and is said to.
 
-/** How long an act is asked about before it is said not to be known: a passkey's press included. */
+/** How long an act is asked about before it is said not to be known. */
 export const PRESS_MS = 120_000
 
 export interface ServerActsDeps {
   /** Whatever speaks `tade/1` for the window. */
   source: ServerSource
-  /** Said in the strip: where a passkey is pressed, while it waits. */
-  say(said: string): void
-  /** Open an address in this machine's browser, where it has one. */
-  openLink?: (url: string) => Promise<void>
-  /** How long an act may take, the press of a passkey included; `PRESS_MS` unless said. */
+  /** How long an act may take; `PRESS_MS` unless said. */
   within?: number
 }
 
@@ -55,26 +50,7 @@ export async function actOnServer(
   if (held.link !== 'live') {
     throw new Error(`${server} is not linked right now, so nothing was done there`)
   }
-  const asks = verbFor(verb)
-  const press =
-    asks === null || !provedOnServer(asks)
-      ? undefined
-      : (at: string) => {
-          const page = printable(at)
-          deps.say(`${server} asks for your passkey for this ${verb}: press it at ${page}`)
-          // Only an address a browser should open; anything else is only said.
-          if (/^https?:\/\/[^\s]+$/.test(page)) {
-            void deps.openLink?.(page).catch((err: unknown) => {
-              const why = err instanceof Error ? err.message : String(err)
-              deps.say(`${page} did not open here (${printable(why)}): open it yourself`)
-            })
-          }
-        }
-  const acted = await inTime(
-    deps.source.act(server, verb, body, press),
-    deps.within ?? PRESS_MS,
-    null,
-  )
+  const acted = await inTime(deps.source.act(server, verb, body), deps.within ?? PRESS_MS, null)
   if (acted === null) {
     throw new Error(
       `${server} was asked and has not said what came of it: it may have been done there`,
@@ -92,13 +68,9 @@ export async function actOnServer(
  * (`wire/places.ts`), answered as a place answers (`PlaceActed`) rather than
  * as a sentence: done with the server's own `Outcome`; not done — refused in
  * its words, or never asked because it is not linked now; or not known.
- *
- * **No press is handed over**: a phone on this machine's door cannot be shown
- * a ceremony on the server's own desk, so a verb the server would hold for one
- * is answered by its deadline, as not known, rather than by a page opened here.
  */
 export async function actThere(
-  deps: Pick<ServerActsDeps, 'source' | 'within'>,
+  deps: ServerActsDeps,
   server: string,
   verb: string,
   body: Record<string, unknown>,

@@ -3,14 +3,7 @@ import { join } from 'node:path'
 import type { TadeEvent } from '@tade/core/events'
 import type { Given, Taken } from '@tade/journal'
 import type { Where } from '@tade/journal-index-core'
-import {
-  type Challenge,
-  type ConversationId,
-  type Item,
-  type Proof,
-  type StreamOf,
-  TURN_TYPE,
-} from '@tade/protocol/frames'
+import { type ConversationId, type Item, type StreamOf, TURN_TYPE } from '@tade/protocol/frames'
 import type { Glance } from '@tade/protocol/glance'
 import type {
   Called,
@@ -36,7 +29,6 @@ import { CONVERSATION_TYPES, type Conversations, conversationOf, partsOf } from 
 import { type Glances, NOBODY_GLANCING } from './glances.ts'
 import { type Looks, NOBODY_LOOKING, NOBODY_PEEKING } from './looks.ts'
 import { NO_NODE, type Nodes } from './nodes.ts'
-import type { Proving } from './proving.ts'
 import { NOBODY_THINKING, type Turns } from './turns.ts'
 
 // Tade Server's end of `tade/1` (design §8.4, §8.5): the protocol's
@@ -158,8 +150,6 @@ export interface ServerBackendOptions {
   lanes?: Lanes
   /** The nodes that dial in, which run agents in boxes and keep their lanes (`nodes.ts`). */
   nodes?: Nodes
-  /** The ceremonies for acts that ask for the passkey on the press (`proving.ts`). */
-  proving?: Proving
   /** Each user's orchestrator's turns, as their Tade tells them (`turns.ts`). */
   turns?: Turns
   /** Each user's projects' queued work, schedules and checks — and checkouts and notes — as their Tade reads them (`looks.ts`). */
@@ -195,7 +185,6 @@ export class ServerBackend implements LinkBackend {
       acts: true,
       terminal,
       node: nodes !== undefined,
-      proofs: this.opts.proving !== undefined,
       turns: this.opts.turns !== undefined,
       looks: this.opts.looks !== undefined,
       glances: this.opts.glances !== undefined,
@@ -341,13 +330,8 @@ export class ServerBackend implements LinkBackend {
     return this.opts.glances.glance(asker.user)
   }
 
-  act(asker: Asker, verb: string, body: unknown, proof?: Proof) {
-    return this.opts.acts.act(asker, verb, body, proof)
-  }
-
-  async prove(asker: Asker, verb: string, body: unknown): Promise<Challenge | string> {
-    if (!this.opts.proving) return 'this server sets no passkey ceremony for an act'
-    return this.opts.proving.challenge(asker, verb, body)
+  act(asker: Asker, verb: string, body: unknown) {
+    return this.opts.acts.act(asker, verb, body)
   }
 
   async terminal(

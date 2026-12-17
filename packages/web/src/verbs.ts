@@ -1162,32 +1162,6 @@ export function boundTo(device: string, asked: Asked): string {
   return [device, asked.verb, targetOf(asked), asked.payload].join('\n')
 }
 
-/** What one use of the passkey is good for: this act, on what that screen showed, under this key. */
-export function provedFor(device: string, asked: Asked): string {
-  return [boundTo(device, asked), asked.was, asked.key].join('\n')
-}
-
-/**
- * The verbs a **Tade Server** asks the person's passkey for on the very press
- * (its `proving.ts`, over `tade/1`'s `prove`): what changes more than work, or
- * what others read. The away view asks none — its door is the login, and a
- * logged-in device is the terminal (decided 16 Dec) — but a server's door is
- * its own to decide, so it keeps what it asked before, by name.
- */
-export const PROVED_ON_SERVER: ReadonlySet<string> = new Set([
-  'comment',
-  'set',
-  'tool',
-  'enable',
-  'update',
-  'publish',
-])
-
-/** Whether a Tade Server asks for the passkey on the very press of this verb. */
-export function provedOnServer(verb: Pick<Verb, 'name'>): boolean {
-  return PROVED_ON_SERVER.has(verb.name)
-}
-
 /** What an act is about: its task, or its project where it is about a whole one. */
 export function targetOf(asked: Pick<Asked, 'task' | 'project'>): string {
   return asked.task === '' ? asked.project : asked.task

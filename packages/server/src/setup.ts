@@ -46,9 +46,9 @@ export { moveToTunnel }
 // in a file is done here too. Every step but the first may be left for later,
 // and the desk shows what is unfinished.
 //
-// **Everything here is the owner's, and asks for their passkey**: a signed-in
-// desk session, and for every write a passkey assertion set for exactly that
-// act (`setup <step>`), as revoking a device is. A key is written through the
+// **Everything here is the owner's or an admin's**: a signed-in desk session —
+// a passkey login, which lasts `passkey_hours` — and their role, asked at every
+// write; no step asks for the passkey again (the two doors). A key is written through the
 // one write path (`writeSetting`), checked by loading the config again — put
 // back where it would not load — and written down as `config_changed` with
 // only whether it is set, never its value. A model key is tried once against
@@ -649,18 +649,6 @@ export interface SetupOptions {
   append: (input: EventInput) => Promise<unknown>
   /** The owner's signed-in session, or null. */
   signedIn: (req: IncomingMessage) => string | null
-  /** A challenge for the owner's passkey, set for exactly one act; null where there is no passkey. */
-  challengeFor: (
-    act: string,
-    user?: string,
-  ) => { ceremony: string; options: Record<string, unknown> } | null
-  /** The owner's passkey used for exactly this act: null where it holds, or why not. */
-  proveFor: (
-    ceremony: string,
-    assertion: unknown,
-    act: string,
-    user?: string,
-  ) => Promise<string | null>
   /** Whether the owner has a passkey held to the name the server serves now. */
   passkey: () => boolean
   /** The names the owner's passkeys are held to, where a line says. */
@@ -954,7 +942,7 @@ export class Setup {
     // Setting the server up is an owner's or an admin's; a member keeps only
     // their own key and their own seat, and a viewer nothing (design §7.1).
     const own =
-      /^\/v1\/setup\/models(\/challenge|\/sign-in(\/code|\/state)?)?$/.test(path) &&
+      /^\/v1\/setup\/models(\/sign-in(\/code|\/state)?)?$/.test(path) &&
       (path !== '/v1/setup/models' || body?.mine === true)
     if (role !== 'owner' && role !== 'admin' && !(role === 'member' && own))
       return deny(
@@ -965,29 +953,11 @@ export class Setup {
           : 'a viewer reads, and sets nothing up',
       )
 
-    const challenge =
-      /^\/v1\/setup\/(address|github|models|sentry|jev|hooks|restart|environments)\/challenge$/.exec(
-        path,
-      )
-    if (challenge) {
-      // The signed-in person's own passkey: a member proves their own key or seat.
-      const asked = this.opts.challengeFor(`setup ${challenge[1]}`, user)
-      if (asked === null) return deny(res, 409, 'you have no passkey yet')
-      send(res, 200, asked)
-      return true
-    }
-    const proved = async (step: SetupStepId | 'restart' | 'environments'): Promise<boolean> => {
-      const ceremony = body?.ceremony
-      if (typeof ceremony !== 'string') return false
-      return (await this.opts.proveFor(ceremony, body?.assertion, `setup ${step}`, user)) === null
-    }
-
     if (path === '/v1/setup/environments/setup') {
       // An agent started is spend, so it is the owner's press too; it only
       // ever proposes, and the Apply is another press (design §14.2).
       const start = this.opts.setupAgent
       if (!start) return deny(res, 404, 'this server starts no agents from Setup')
-      if (!(await proved('environments'))) return deny(res, 403, 'not approved')
       const project = body?.project
       if (typeof project !== 'string' || !(this.opts.projects?.() ?? []).includes(project))
         return deny(res, 400, 'say which of the server’s projects')
@@ -1000,13 +970,12 @@ export class Setup {
     }
 
     if (path === '/v1/setup/environments/apply' || path === '/v1/setup/environments/dismiss') {
-      // A blueprint applied or set aside is the owner's own act, with their
-      // passkey for exactly it: never the orchestrator's, never an agent's,
+      // A blueprint applied or set aside is the owner's own act, from their
+      // signed-in desk: never the orchestrator's, never an agent's,
       // which may only propose one (design §14.2). Applied only where what the
       // card was drawn against still stands (`was`).
       const environments = this.opts.environments
       if (!environments) return deny(res, 404, 'this server keeps no environments')
-      if (!(await proved('environments'))) return deny(res, 403, 'not approved')
       const project = body?.project
       const id = body?.id
       if (typeof project !== 'string' || typeof id !== 'string')
@@ -1028,10 +997,9 @@ export class Setup {
     }
 
     if (path === '/v1/setup/restart') {
-      // The owner's own act, with their passkey for exactly it: the server
+      // The owner's own act, from their signed-in desk: the server
       // asks the unit it runs in to start it again (`restart.ts`), and says
       // the command instead where nothing here would.
-      if (!(await proved('restart'))) return deny(res, 403, 'not approved')
       const restart = await this.restarter()
       if (restart === null)
         return deny(
@@ -1049,7 +1017,6 @@ export class Setup {
     }
 
     if (path === '/v1/setup/github/form') {
-      if (!(await proved('github'))) return deny(res, 403, 'not approved')
       const forge = this.opts.forge?.() ?? null
       if (forge === null || !forge.capabilities.apps)
         return deny(res, 409, 'no forge here can make a GitHub App')
@@ -1108,7 +1075,6 @@ export class Setup {
     }
 
     if (path === '/v1/setup/address/tunnel') {
-      if (!(await proved('address'))) return deny(res, 403, 'not approved')
       const serves = this.opts.serves
       if (!serves) return deny(res, 409, 'this server has no listener for a tunnel to deliver to')
       const name = typeof body?.name === 'string' ? body.name.trim().toLowerCase() : ''
@@ -1145,8 +1111,7 @@ export class Setup {
         return deny(res, 403, 'a personal server signs in its owner alone')
       try {
         if (path === '/v1/setup/models/sign-in') {
-          // The owner's act, approved as it begins; the code finishes it, by the handle minted here.
-          if (!(await proved('models'))) return deny(res, 403, 'not approved')
+          // The owner's act; the code finishes it, by the handle minted here.
           // Which vendor's binary signs in, by its harness: Claude Code's unless
           // said. The node refuses one with no sign-in of its own, in its words.
           const harness = body?.harness ?? 'claude-code'
@@ -1178,7 +1143,6 @@ export class Setup {
     }
 
     if (path === '/v1/setup/models') {
-      if (!(await proved('models'))) return deny(res, 403, 'not approved')
       const nodeHome = this.opts.nodeHome
       if (nodeHome === null)
         return deny(res, 409, 'the server knows of no node on this machine to keep a key for')
@@ -1228,7 +1192,6 @@ export class Setup {
       | 'hooks'
       | undefined
     if (step) {
-      if (!(await proved(step))) return deny(res, 403, 'not approved')
       const values = body?.values
       if (values === null || typeof values !== 'object') return deny(res, 400, 'malformed')
       const writes = Object.entries(values as Record<string, unknown>)

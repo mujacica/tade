@@ -223,17 +223,10 @@ export interface ServerSource {
   held(): readonly ServerHeld[]
   /**
    * One of the away view's verbs, asked of the server named: `body` carries
-   * its target, `was`, projection `rev` and key. `press` is given for a verb
-   * that asks for the person's passkey on the very press (`actPressedAt`): it
-   * is handed the page where they press it. Rejects only where nothing can
+   * its target, `was`, projection `rev` and key. Rejects only where nothing can
    * have been asked.
    */
-  act(
-    server: string,
-    verb: string,
-    body: Record<string, unknown>,
-    press?: (at: string) => void,
-  ): Promise<ServerActed>
+  act(server: string, verb: string, body: Record<string, unknown>): Promise<ServerActed>
   /**
    * Words said into the person's orchestrator conversation on the server
    * named, once per `key`: resolves once the server took them, and rejects

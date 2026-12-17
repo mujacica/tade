@@ -2,6 +2,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import type { Server as NetServer } from 'node:net'
 import { join } from 'node:path'
+import { passkeyHoursOf } from '@tade/core/away'
 import { loadConfig, parseConfig } from '@tade/core/config-file'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
@@ -64,7 +65,6 @@ import { Looks } from './looks.ts'
 import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
 import { PREVIEW_LINES, Previews } from './previews.ts'
-import { Proving } from './proving.ts'
 import { Recordings } from './recordings.ts'
 import { finishedBefore, sweepTranscripts } from './retention.ts'
 import type { HeldSettings } from './settings.ts'
@@ -285,8 +285,15 @@ export class Server {
   readonly previews: Previews
   /** What tasks' agents' tests recorded in their boxes, kept with the tasks (`recordings.ts`). */
   readonly recordings: Recordings
-  /** `boxes.previews` as `config.yaml` said when it last changed (`previewsAt`). */
-  private previewsRead: { mtime: number; name: string } = { mtime: -1, name: '' }
+  /**
+   * What `config.yaml` said when it last changed (`configNow`): `boxes.previews`,
+   * and `surfaces.web.passkey_hours`, how long a browser's passkey login lasts.
+   */
+  private configRead: { mtime: number; previews: string; passkeyHours: number } = {
+    mtime: -1,
+    previews: '',
+    passkeyHours: 12,
+  }
   /**
    * Where people talk to their Tade from outside it — Slack, and Linear next —
    * over the integrations handed to it (`surfaces.add`, design §8.1).
@@ -692,29 +699,39 @@ export class Server {
     return file !== null && (file.for ?? this.owner) === user
   }
 
-  /**
-   * `boxes.previews` as the server's `config.yaml` says now: asked on every
-   * request a preview's host might be, so it is read again only when the
-   * file changed, and a file that does not parse keeps what was read before.
-   */
+  /** `boxes.previews` as the server's `config.yaml` says now (`configNow`). */
   private previewsAt(): string {
+    return this.configNow().previews
+  }
+
+  /**
+   * What the server's `config.yaml` says now of what is asked on every request
+   * — a preview's host, a browser's session: read again only when the file
+   * changed, and a file that does not parse keeps what was read before. A
+   * server with no config serves no previews and keeps the default login; one
+   * it cannot read is said.
+   */
+  private configNow(): { previews: string; passkeyHours: number } {
     const path = join(this.home, 'config.yaml')
     let mtime: number
     try {
       mtime = statSync(path).mtimeMs
     } catch (err) {
-      // A server with no config serves no previews; one it cannot read is said.
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return ''
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT')
+        return { previews: '', passkeyHours: 12 }
       throw err
     }
-    if (mtime !== this.previewsRead.mtime) {
+    if (mtime !== this.configRead.mtime) {
       const read = parseConfig(readFileSync(path, 'utf8'), path)
-      this.previewsRead = {
-        mtime,
-        name: read.ok ? read.config.boxes.previews : this.previewsRead.name,
-      }
+      this.configRead = read.ok
+        ? {
+            mtime,
+            previews: read.config.boxes.previews,
+            passkeyHours: read.config.surfaces.web.passkey_hours,
+          }
+        : { ...this.configRead, mtime }
     }
-    return this.previewsRead.name
+    return this.configRead
   }
 
   /** Where a task's recording plays: its task's page on the desk, at the recording. */
@@ -916,26 +933,12 @@ export class Server {
         .catch((cause: unknown) =>
           this.trouble(`${message} (and the journal would not take it: ${words(cause)})`),
         )
-    // The person's passkey for an act that asks for it on the press: set and
-    // checked by the desk once it is up, held to exactly that act.
-    const proving = new Proving({
-      desk: () => this.desk,
-      clock,
-      noted: (what) =>
-        note(what.proved ? 'web_proved' : 'web_denied', {
-          what: 'the passkey for one act',
-          verb: what.verb,
-          device: what.device,
-          ...(what.why ? { why: what.why } : {}),
-        }),
-    })
     const acts = await ServerActs.open({
       home: this.home,
       epoch: () => this.identity.epoch.id,
       append: (input) => this.append(input),
       tell,
       clock,
-      prove: (asker, act, proof) => proving.prove(asker, act, proof),
       refuses: (user, task) => actRefusal(this.people, this.identityNow.mode, user, task),
     })
     this.acts = acts
@@ -967,7 +970,6 @@ export class Server {
       acts,
       ...(opts.lanes ? { lanes: opts.lanes } : {}),
       nodes: this.nodes,
-      proving,
       // A node's journal, given over tade/1: held as its feed, as the local socket hands one in.
       take: (given) => this.take(given),
       noted: (what) =>
@@ -1117,6 +1119,10 @@ export class Server {
       },
       // A preview's host is its own origin, taken before any route of the desk's or the protocol's.
       aside: this.previews,
+      // A browser holds a session only inside its passkey login (`Desk.loginUntil`); until the
+      // desk is up, none — every other device's key alone decides.
+      loginUntil: (device) =>
+        desk ? desk.loginUntil(device) : device.kind === 'browser' ? 0 : null,
       clock,
     })
     this.link = link
@@ -1143,7 +1149,8 @@ export class Server {
       origin: link.originNow,
       link: () => link,
       clock,
-      proving,
+      // A browser's passkey login lasts the server's `passkey_hours`, read as the file says now.
+      passkeyMs: () => passkeyHoursOf(this.configNow().passkeyHours) * 3_600_000,
       setup: {
         nodeHome: opts.setup?.nodeHome ?? null,
         // Signing in to a subscription, in a box on this machine's node while it is linked.

@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { LinkAsk } from '@tade/protocol/frames'
-import { bodyOf, type LinkServer, send } from '@tade/protocol/serve'
+import { bodyOf, type Device, type LinkServer, send } from '@tade/protocol/serve'
 import { Challenges } from '@tade/web/passkeys'
 import { ALGORITHMS, type Credential, userIdOf, verifyMade, verifyProved } from '@tade/web/webauthn'
 import {
@@ -17,7 +17,6 @@ import {
 } from './desk-tasks.ts'
 import { IDENTITY, type People, type Role, USER_ID, userDir, usersDir } from './home.ts'
 import { OwnerLinks } from './owner-link.ts'
-import type { Proving } from './proving.ts'
 import { retired } from './retired.ts'
 import {
   type DeskSettings,
@@ -25,7 +24,6 @@ import {
   type HeldSettings,
   NOT_HELD,
   rowAt,
-  settingAct,
   settingsHere,
 } from './settings.ts'
 import { Setup, type SetupOptions } from './setup.ts'
@@ -41,18 +39,23 @@ import { joinUrl } from './team-asks.ts'
 //   the owner (`users/<id>/passkeys.jsonl`). **Another is made the same way
 //   at a new name** with an owner link (`owner-link.ts`, `tade server
 //   owner-link`), because a passkey is held to its name; the old are kept.
-// - **A browser signs in with it**: the page makes its own device key (WebCrypto,
-//   never sent), proves the passkey, and is enrolled as a device of kind
-//   `browser` with a session — from then on it renews by signing, like any other
-//   device.
+// - **A browser logs in with it, and a login lasts `passkey_hours`** (the two
+//   doors, decided 16 Dec, as the away view's remote door): the page makes its
+//   own device key (WebCrypto, never sent), proves the passkey, and is enrolled
+//   as a device of kind `browser` with a session. It renews by signing, like any
+//   other device, **only until its login is `passkey_hours` old**
+//   (`loginUntil`, `LinkServerOptions.loginUntil`); then nothing signs it in
+//   but the passkey again, which logs that same device in anew. A login is kept
+//   in `logins.jsonl`, so a restart signs nobody out.
+// - **Inside a login nothing asks for the passkey again.** Settings, Setup's
+//   steps, people and devices are acts of the session; the server still checks
+//   each (`may`, the role), and one that cannot be undone gets the page's
+//   `confirm` sheet, never a second proof.
 // - **A link code is approved with it** — the challenge is set for exactly that
 //   act (`link <code> <fingerprint>`), and the code is claimed before the
 //   passkey is looked at, so a wrong passkey, a replay and a race all find
-//   nothing. Revoking a device asks for it the same way (`revoke <device>`).
-// - **An act whose verb asks for the passkey on the press** is proved with it
-//   too (`proving.ts`): a challenge set for exactly that act (`challengeFor`),
-//   answered on the device or, for one that holds no passkey, on `/prove#c=…`,
-//   where the page shows what the press is for before it is made.
+//   nothing. Linking hands out a key that never runs out, so it is no act of
+//   a login: it is a passkey's, every time.
 // - **Challenges are kept by the ceremony that asked**, never by the user, so
 //   two desks approving at once do not replace each other's (the pairing
 //   spike's §2.3 #5).
@@ -73,7 +76,7 @@ import { joinUrl } from './team-asks.ts'
 // - **What a person sees of themselves** (`/v1/me`): their role, linked
 //   accounts, a link code to say back on a platform, and the links a verified
 //   address suggested; **who uses the server** (`/v1/people`) for whoever may
-//   manage it. Every change is a passkey-proved act set for exactly it.
+//   manage it. Every change is an act of the signed-in session.
 
 const OWNER = 'u_1'
 
@@ -128,14 +131,29 @@ type Held = KeptPasskey & { user: string }
 export const passkeysPath = (home: string, user: string) =>
   join(userDir(home, user), 'passkeys.jsonl')
 export const setupPath = (home: string) => join(home, 'setup-url')
+/** When each browser last logged in with a passkey: one line a login, the newest a device's. */
+export const loginsPath = (home: string) => join(home, 'logins.jsonl')
+
+/** One line of `logins.jsonl`: a browser device logged in with its user's passkey, at `at`. */
+interface LoginLine {
+  device: string
+  at: string
+}
+
+/** How long a passkey login lasts where the server says nothing: `surfaces.web.passkey_hours`' default. */
+const LOGIN_MS = 12 * 3_600_000
 
 export interface DeskOptions {
   home: string
   origin: string
   link: () => LinkServer
   clock?: () => number
-  /** The ceremonies set for acts, whose page and press the desk serves. */
-  proving?: Proving
+  /**
+   * How long a browser's passkey login lasts, read at every session:
+   * `surfaces.web.passkey_hours` of the server's config, never under its floor
+   * (`passkeyHoursOf`). Twelve hours where not given.
+   */
+  passkeyMs?: () => number
   /**
    * The wizard's steps 2–7 (`setup.ts`): what it is handed beyond the desk's
    * own — the forge that makes a GitHub App, this machine's node's home and
@@ -218,6 +236,8 @@ export class Desk {
   private setupSecret: string | null = null
   private readonly ownerLinks = new OwnerLinks()
   private readonly setup: Setup | null
+  /** When each browser device last logged in with a passkey (`logins.jsonl`). */
+  private readonly logins = new Map<string, number>()
 
   private constructor(opts: DeskOptions) {
     this.opts = opts
@@ -231,10 +251,6 @@ export class Desk {
             origin: () => this.opts.origin,
             clock: this.clock,
             signedIn: (req) => this.signedIn(req),
-            // The owner's passkeys unless the wizard names whose (a member keeping their own key).
-            challengeFor: (act: string, user?: string) => this.challengeFor(act, user ?? OWNER),
-            proveFor: (ceremony: string, assertion: unknown, act: string, user?: string) =>
-              this.proved(ceremony, assertion, act, user ?? OWNER),
             // A passkey held to another name is no way in here (`tade server owner-link`);
             // one whose name no line says counts, as it did before names were kept.
             passkey: () =>
@@ -256,6 +272,7 @@ export class Desk {
     })
     for (const user of users.filter((one) => USER_ID.test(one)))
       for (const one of await readPasskeys(opts.home, user)) desk.credentials.push({ ...one, user })
+    for (const [device, at] of await readLogins(opts.home)) desk.logins.set(device, at)
     if (desk.ownerKeys().length === 0) {
       desk.setupSecret = randomBytes(20).toString('base64url')
       await writeFile(setupPath(opts.home), `${opts.origin}/setup#k=${desk.setupSecret}\n`, {
@@ -311,31 +328,26 @@ export class Desk {
   }
 
   /**
-   * A challenge for the owner's passkey, set for exactly one act (`proving.ts`):
-   * its ceremony and the options a browser hands its authenticator. Null where
-   * the owner has made no passkey yet.
+   * Until when a device may hold a session (`LinkServerOptions.loginUntil`):
+   * a browser's, its last passkey login plus `passkey_hours` — the epoch for
+   * one that never logged in, so it is signed in nowhere; any other device's
+   * key alone decides (null), as local Tade's and a node's do.
    */
-  challengeFor(
-    act: string,
-    user: string = OWNER,
-  ): { ceremony: string; options: Record<string, unknown> } | null {
-    if (!this.active(user)) return null
-    const keys = this.credentials.filter((one) => one.user === user)
-    if (keys.length === 0) return null
-    return this.askGet(act, keys)
+  loginUntil(device: Pick<Device, 'id' | 'kind'>): number | null {
+    if (device.kind !== 'browser') return null
+    const at = this.logins.get(device.id)
+    return at === undefined ? 0 : at + (this.opts.passkeyMs?.() ?? LOGIN_MS)
   }
 
-  /**
-   * A passkey of `user`'s — the owner's unless said — used for exactly this
-   * act: null where it holds, or why not. Its challenge is taken once.
-   */
-  proveFor(
-    ceremony: string,
-    assertion: unknown,
-    act: string,
-    user: string = OWNER,
-  ): Promise<string | null> {
-    return this.proved(ceremony, assertion, act, user)
+  /** A browser device logged in with its user's passkey now: kept before its session is minted. */
+  private async loggedIn(device: string): Promise<void> {
+    const at = this.clock()
+    await appendFile(
+      loginsPath(this.opts.home),
+      `${JSON.stringify({ device, at: new Date(at).toISOString() } satisfies LoginLine)}\n`,
+      { mode: 0o600 },
+    )
+    this.logins.set(device, at)
   }
 
   /** A ceremony that makes a passkey, for the user whose WebAuthn handle is made from `handle`. */
@@ -416,44 +428,6 @@ export class Desk {
       { mode: 0o600 },
     )
     return { user: credential.user }
-  }
-
-  /** A passkey of `user`'s used for exactly this act: null where it holds, or why not. */
-  private async proved(
-    ceremony: unknown,
-    assertion: unknown,
-    act: string | null,
-    user: string,
-  ): Promise<string | null> {
-    const checked = await this.check(ceremony, assertion, act, user)
-    return 'why' in checked ? checked.why : null
-  }
-
-  /**
-   * A signed-in user's act that asks for their passkey: on `challenge`, the
-   * ceremony set for exactly `act` is sent and false answered; otherwise true
-   * where the body carries their press for it, and 403 sent where it does not.
-   */
-  private async pressedFor(
-    res: ServerResponse,
-    user: string,
-    act: string,
-    challenge: boolean,
-    body: Record<string, unknown> | null,
-  ): Promise<boolean> {
-    if (challenge) {
-      const asked = this.challengeFor(act, user)
-      if (asked === null) deny(res, 409, 'you have no passkey here')
-      else send(res, 200, asked)
-      return false
-    }
-    const why = await this.proved(body?.ceremony, body?.assertion, act, user)
-    if (why !== null) {
-      this.opts.noted?.({ type: 'web_denied', detail: { why: 'passkey', code: act.split(' ')[0] } })
-      deny(res, 403, 'not approved')
-      return false
-    }
-    return true
   }
 
   /** The routes the desk serves beside the protocol's own. True where it answered. */
@@ -542,6 +516,7 @@ export class Desk {
         return true
       }
       const device = await link.enrol(OWNER, ask.data)
+      await this.loggedIn(device.id)
       send(res, 201, {
         ok: true,
         device: device.id,
@@ -567,7 +542,16 @@ export class Desk {
         this.opts.noted?.({ type: 'web_denied', detail: { why: 'passkey', code: 'desk' } })
         return deny(res, 403, 'not signed in')
       }
-      const device = await link.enrol(checked.user, ask.data)
+      // The browser this page already is, logged in anew where it is still the
+      // passkey's own user's and not revoked; any other is enrolled with its key.
+      const again =
+        typeof body?.device === 'string'
+          ? link
+              .devicesOf(checked.user)
+              .find((one) => one.id === body.device && one.kind === 'browser' && !one.revoked)
+          : undefined
+      const device = again ?? (await link.enrol(checked.user, ask.data))
+      await this.loggedIn(device.id)
       send(res, 201, { device: device.id, user: device.user, ...link.sessionFor(device.id) })
       return true
     }
@@ -612,48 +596,21 @@ export class Desk {
       return true
     }
 
-    // The page a device with no passkey of its own sends the person to: what the
-    // press is for, then the press. The ceremony is in the body, never the path.
-    const proving = this.opts.proving
-    if (path === '/v1/acts/proof/look') {
-      const shown = proving?.look((await bodyOf(req))?.ceremony) ?? null
-      if (shown === null) return deny(res, 404, 'no such challenge is waiting')
-      send(res, 200, shown)
-      return true
-    }
-    if (path === '/v1/acts/proof') {
-      if (!proving) return deny(res, 404, 'no such challenge is waiting')
-      const body = await bodyOf(req)
-      const why = await proving.pressed(body?.ceremony, body?.assertion)
-      if (why === 'no such challenge is waiting') return deny(res, 404, why)
-      if (why !== null) return deny(res, 403, 'not approved')
-      send(res, 200, { proved: true })
-      return true
-    }
-
-    if (path === '/v1/settings/challenge' || path === '/v1/settings')
-      return this.settingsWrite(req, res, path === '/v1/settings/challenge')
+    if (path === '/v1/settings') return this.settingsWrite(req, res)
 
     if (path.startsWith('/v1/join/')) return this.join(req, res, path)
     if (path.startsWith('/v1/me/')) return this.meWrite(req, res, path)
     if (path.startsWith('/v1/people/')) return this.peopleWrite(req, res, path)
 
-    const revoke = /^\/v1\/devices\/([0-9a-f]{16})\/revoke(\/challenge)?$/.exec(path)
+    const revoke = /^\/v1\/devices\/([0-9a-f]{16})\/revoke$/.exec(path)
     if (revoke) {
+      // One of the signed-in person's own devices: the page's confirm sheet is the one more press.
       const signedIn = this.signedIn(req)
       if (signedIn === null) return deny(res, 401, 'not signed in')
       const device = revoke[1] as string
       if (!link.devicesOf(signedIn).some((one) => one.id === device && !one.revoked))
         return deny(res, 404, 'no such device')
-      if (revoke[2] !== undefined) {
-        const asked = this.challengeFor(`revoke ${device}`, signedIn)
-        if (asked === null) return deny(res, 409, 'you have no passkey here')
-        send(res, 200, asked)
-        return true
-      }
-      const body = await bodyOf(req)
-      const why = await this.proved(body?.ceremony, body?.assertion, `revoke ${device}`, signedIn)
-      if (why !== null) return deny(res, 403, 'not approved')
+      await bodyOf(req)
       await link.revoke(device)
       send(res, 200, { revoked: device })
       return true
@@ -689,7 +646,6 @@ export class Desk {
       path === '/setup/github/made' ||
       path === '/setup/github/installed' ||
       path === '/devices' ||
-      path === '/prove' ||
       // Taking an invitation up, a person's own page, and who uses the server.
       path === '/join' ||
       path === '/you' ||
@@ -770,15 +726,10 @@ export class Desk {
   }
 
   /**
-   * A setting changed from the desk: the passkey set for exactly that path and
-   * value (`challenge`), then the held Tade's one write with the press. A path
-   * that is no row of its page is refused before any passkey is asked for.
+   * A setting changed from the desk: the held Tade's one write, by whoever may
+   * change the server's settings. A path that is no row of its page is refused.
    */
-  private async settingsWrite(
-    req: IncomingMessage,
-    res: ServerResponse,
-    challenge: boolean,
-  ): Promise<true> {
+  private async settingsWrite(req: IncomingMessage, res: ServerResponse): Promise<true> {
     const user = this.signedIn(req)
     if (user === null) return deny(res, 401, 'not signed in')
     const role = this.roleOf(user)
@@ -791,18 +742,6 @@ export class Desk {
     if (held === null) return deny(res, 409, NOT_HELD)
     if (rowAt(held.rows(), body.path) === null)
       return deny(res, 404, `${body.path} is no setting this server's page has`)
-    const act = settingAct(body.path, body.value)
-    if (challenge) {
-      const asked = this.challengeFor(act, user)
-      if (asked === null) return deny(res, 409, 'the owner has no passkey yet')
-      send(res, 200, asked)
-      return true
-    }
-    const why = await this.proved(body.ceremony, body.assertion, act, user)
-    if (why !== null) {
-      this.opts.noted?.({ type: 'web_denied', detail: { why: 'passkey', code: 'setting' } })
-      return deny(res, 403, 'not approved')
-    }
     try {
       const told = await held.write(body.path, body.value, 'desk')
       send(res, 200, { path: body.path, told })
@@ -895,6 +834,7 @@ export class Desk {
     this.credentials.push({ ...made.credential, rpId: set.rpId, handle, user })
     this.opts.noted?.({ type: 'web_proved', detail: { what: 'somebody took an invitation up' } })
     const device = await this.opts.link().enrol(user, ask.data)
+    await this.loggedIn(device.id)
     send(res, 201, {
       ok: true,
       user,
@@ -945,17 +885,12 @@ export class Desk {
         send(res, 200, { identity: body.identity, linked: body.yes, ...done })
         return true
       }
-      const unlink = /^\/v1\/me\/unlink(\/challenge)?$/.exec(path)
-      if (unlink) {
+      if (path === '/v1/me/unlink') {
         const identity = body?.identity
         if (typeof identity !== 'string' || !IDENTITY.test(identity))
           return deny(res, 400, 'say which account')
         if (!(team.user(user)?.linked ?? []).includes(identity))
           return deny(res, 404, 'that account is not linked to you')
-        if (
-          !(await this.pressedFor(res, user, `unlink ${identity}`, unlink[1] !== undefined, body))
-        )
-          return true
         await team.unlink(user, user, identity)
         send(res, 200, { unlinked: identity })
         return true
@@ -994,9 +929,9 @@ export class Desk {
   }
 
   /**
-   * A change to who uses the server, by an owner or admin, each proved with
-   * their passkey for exactly it (`people <verb> …`); the rules are the
-   * team's, which refuses in words what this role may not do to that person.
+   * A change to who uses the server, by an owner or admin (`people <verb> …`);
+   * the rules are the team's, which refuses in words what this role may not do
+   * to that person.
    */
   private async peopleWrite(
     req: IncomingMessage,
@@ -1007,7 +942,7 @@ export class Desk {
     if (user === null) return deny(res, 401, 'not signed in')
     const team = this.opts.team
     if (!team) return deny(res, 404, 'this server is its owner’s alone')
-    const asked = /^\/v1\/people\/(invite|withdraw|role|disable|enable)(\/challenge)?$/.exec(path)
+    const asked = /^\/v1\/people\/(invite|withdraw|role|disable|enable)$/.exec(path)
     if (!asked) return deny(res, 404, 'no such route')
     const verb = asked[1] as 'invite' | 'withdraw' | 'role' | 'disable' | 'enable'
     if (!this.mayAct(user, verb === 'invite' || verb === 'withdraw' ? 'invite' : 'manage'))
@@ -1024,7 +959,6 @@ export class Desk {
       verb === 'invite'
         ? `people invite ${role}`
         : `people ${verb} ${target}${verb === 'role' ? ` ${role}` : ''}`
-    if (!(await this.pressedFor(res, user, act, asked[2] !== undefined, body))) return true
     try {
       if (verb === 'invite') {
         const made = await team.invite(user, {
@@ -1111,6 +1045,33 @@ export async function deskClient(resolved: string): Promise<string> {
   }
   stripped = stripTypeScriptTypes(await readFile(resolved, 'utf8'), { mode: 'strip' })
   return stripped
+}
+
+/**
+ * When each browser device last logged in (`logins.jsonl`): the newest line a
+ * device's. A line that does not read is skipped, as a passkey's is.
+ */
+export async function readLogins(home: string): Promise<Map<string, number>> {
+  const text = await readFile(loginsPath(home), 'utf8').catch((cause: NodeJS.ErrnoException) => {
+    if (cause.code === 'ENOENT') return ''
+    throw cause
+  })
+  const at = new Map<string, number>()
+  for (const one of text.split('\n')) {
+    if (one.trim() === '') continue
+    let line: Partial<LoginLine>
+    try {
+      line = JSON.parse(one) as Partial<LoginLine>
+    } catch (cause) {
+      // A torn line is skipped, as a passkey's is; anything else is not this file's to hide.
+      if (!(cause instanceof SyntaxError)) throw cause
+      continue
+    }
+    const when = typeof line.at === 'string' ? Date.parse(line.at) : Number.NaN
+    if (typeof line.device === 'string' && Number.isFinite(when))
+      at.set(line.device, Math.max(when, at.get(line.device) ?? 0))
+  }
+  return at
 }
 
 /** A user's passkeys, with the newest counter each was seen at and the name it is held to. */

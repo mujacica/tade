@@ -24,7 +24,6 @@ import {
   MODEL,
   PARK,
   PLACE,
-  provedFor,
   QUEUE,
   QUEUES,
   REMOVE,
@@ -639,9 +638,10 @@ describe('the Desk\u2019s verbs', () => {
     for (const review of [0, -1, 1.5, '412']) expect(ok({ review })).toBe(false)
     for (const more of ['approve', 'resolve', 'event', 'confirm', 'task', 'was2'])
       expect(ok({ [more]: 'x' }), more).toBe(false)
+    // What a receipt binds the key to, with the screen it was pressed on: each change is another act.
     const bound = (over: object) => {
       const got = COMMENT.read({ ...body, ...over })
-      return got.ok ? provedFor('00112233445566aa', got.asked) : null
+      return got.ok ? `${boundTo('00112233445566aa', got.asked)}\n${got.asked.was}` : null
     }
     const all = [
       {},

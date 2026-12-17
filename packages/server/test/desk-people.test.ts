@@ -134,15 +134,9 @@ class Person {
     return done.status
   }
 
-  /** An act proved with the passkey for exactly it: `<path>/challenge`, then `<path>`. */
-  async proved(path: string, body: Record<string, unknown>) {
-    const asked = await this.post(`${path}/challenge`, body)
-    if (asked.status !== 200) return asked
-    return this.post(path, {
-      ...body,
-      ceremony: asked.json.ceremony,
-      assertion: this.assertion(asked.json),
-    })
+  /** An act of the signed-in session: no change asks for the passkey again (the two doors). */
+  act(path: string, body: Record<string, unknown>) {
+    return this.post(path, body)
   }
 }
 
@@ -153,7 +147,7 @@ describe('the desk for many people', () => {
     const { server, url, home } = await teamServer()
     const owner = new Person(url)
     await owner.ownerPasskey(home)
-    const invited = await owner.proved('/v1/people/invite', { role: 'member', name: 'Bea' })
+    const invited = await owner.act('/v1/people/invite', { role: 'member', name: 'Bea' })
     expect(invited.status).toBe(201)
     expect(invited.json.url).toMatch(new RegExp(`^${url}/join#i=ti_`))
     const secret = secretOf(invited.json.url)
@@ -194,24 +188,24 @@ describe('the desk for many people', () => {
     expect((await bea.call('GET', '/v1/me')).json.linked).toEqual(['slack:T1:U2'])
 
     // A member may not invite, nor see who uses the server.
-    expect((await bea.post('/v1/people/invite/challenge', { role: 'member' })).status).toBe(403)
+    expect((await bea.act('/v1/people/invite', { role: 'member' })).status).toBe(403)
     expect((await bea.call('GET', '/v1/people')).status).toBe(403)
     // Nor change the server's settings.
-    expect((await bea.post('/v1/settings/challenge', { path: 'x', value: 'y' })).status).toBe(403)
+    expect((await bea.act('/v1/settings', { path: 'x', value: 'y' })).status).toBe(403)
   })
 
   it('lets an admin invite a member, and a passkey of somebody taken off signs in nowhere', async () => {
     const { server, url, home } = await teamServer()
     const owner = new Person(url)
     await owner.ownerPasskey(home)
-    const asAdmin = await owner.proved('/v1/people/invite', { role: 'admin' })
+    const asAdmin = await owner.act('/v1/people/invite', { role: 'admin' })
     const ada = new Person(url)
     expect(await ada.join(secretOf(asAdmin.json.url))).toBe(201)
 
-    const invited = await ada.proved('/v1/people/invite', { role: 'member' })
+    const invited = await ada.act('/v1/people/invite', { role: 'member' })
     expect(invited.status).toBe(201)
     // Only the owner makes an admin, in the team's own words.
-    const refused = await ada.proved('/v1/people/invite', { role: 'admin' })
+    const refused = await ada.act('/v1/people/invite', { role: 'admin' })
     expect(refused.status).toBe(409)
     expect(refused.json.why).toBe('only the owner invites an admin')
 
@@ -223,13 +217,13 @@ describe('the desk for many people', () => {
     ).toEqual(['u_1 owner', 'u_2 admin', 'u_3 member'])
     expect(JSON.stringify(people.json)).not.toContain('digest')
 
-    expect((await ada.proved('/v1/people/disable', { user: max.user })).status).toBe(200)
+    expect((await ada.act('/v1/people/disable', { user: max.user })).status).toBe(200)
     expect(server.team.user('u_3')).toBeNull()
     // Their session reads nothing, and their passkey signs in nowhere.
     expect((await max.call('GET', '/v1/me')).status).toBe(401)
     expect(await max.signIn()).toBe(403)
     // Put back, it does again.
-    expect((await ada.proved('/v1/people/enable', { user: 'u_3' })).status).toBe(200)
+    expect((await ada.act('/v1/people/enable', { user: 'u_3' })).status).toBe(200)
     expect(await max.signIn()).toBe(201)
   })
 
@@ -237,7 +231,7 @@ describe('the desk for many people', () => {
     const { server, url, home } = await teamServer()
     const owner = new Person(url)
     await owner.ownerPasskey(home)
-    const invited = await owner.proved('/v1/people/invite', { role: 'member' })
+    const invited = await owner.act('/v1/people/invite', { role: 'member' })
     const bea = new Person(url)
     expect(await bea.join(secretOf(invited.json.url))).toBe(201)
 
@@ -276,7 +270,7 @@ describe('the desk for many people', () => {
     const { server, url, home } = await teamServer()
     const owner = new Person(url)
     await owner.ownerPasskey(home)
-    const invited = await owner.proved('/v1/people/invite', { role: 'member' })
+    const invited = await owner.act('/v1/people/invite', { role: 'member' })
     await server.team.setMode(server.owner, 'personal')
     expect(await new Person(url).join(secretOf(invited.json.url))).toBe(404)
   })

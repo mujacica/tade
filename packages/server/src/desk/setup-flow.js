@@ -189,8 +189,11 @@ export function explain(why, about = {}) {
       'That doesn’t look right for this field.',
       'Check you copied all of it, with nothing before or after.',
     )
-  if (/^not approved$|not signed in/i.test(raw))
-    return shaped('Your passkey didn’t approve it.', 'Press the button again and use your passkey.')
+  if (/not signed in/i.test(raw))
+    return shaped(
+      'You’re not signed in any more.',
+      'Sign in with your passkey, then press the button again.',
+    )
   if (/passkey|NotAllowedError|cancel/i.test(raw))
     return shaped('Your passkey wasn’t used.', 'Press the button again and use your passkey.')
   if (/did not answer within|could not be reached|timed out|no answer/i.test(raw))

@@ -13,9 +13,9 @@
 // "applies after a restart" is one bar** across the top of Setup, with the one
 // button or the one command that does it.
 //
-// Every write is the owner's passkey pressed for exactly that step (`write`,
-// `setup.ts`), so a press says "Press your passkey" first, then what it is
-// waiting on.
+// Every write is an act of the signed-in session (`write`, `setup.ts`): the
+// passkey was the login, so a press says what it is doing at once, then what
+// it is waiting on.
 
 import {
   appSteps,
@@ -84,7 +84,7 @@ const KEY_ROUTES = [
 /**
  * Setup's screens. `h` makes an element (text is always text); `read()` is
  * the server's `GET /v1/setup` answer or null; `write(step, path, body, opts)`
- * presses the passkey for that step and posts, throwing the server's words;
+ * posts that step's write with the session, throwing the server's words;
  * `post(path, body, ms)` posts with a session; `place()` and `go(place)` are
  * the page's address; `leave(view)` opens another view of the desk.
  */
@@ -298,7 +298,7 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
   }
 
   async function restartNow() {
-    await run('restart', 'Press your passkey to restart the server.', async () => {
+    await run('restart', 'Asking the server to restart…', async () => {
       let pressed = false
       try {
         await write(
@@ -626,7 +626,7 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
           )
         : acts(
             button('Try it and keep it', () =>
-              run('key', 'Press your passkey to keep it.', async () => {
+              run('key', 'Keeping it…', async () => {
                 const done = await write(
                   'models',
                   '/v1/setup/models',
@@ -806,7 +806,7 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
   async function begin(harness) {
     answers.delete('sign-in')
     const started = Date.now()
-    signIn = { harness, phase: 'starting', said: 'Press your passkey to begin.' }
+    signIn = { harness, phase: 'starting', said: 'Beginning…' }
     draw()
     try {
       const began = await write(
@@ -946,7 +946,7 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
 
   async function makeApp(org) {
     const organisation = org?.field.value.trim()
-    await run('github', 'Press your passkey to make the App.', async () => {
+    await run('github', 'Making the App…', async () => {
       const form = await write(
         'github',
         '/v1/setup/github/form',
@@ -1074,7 +1074,7 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
       token.row,
       acts(
         button('Make the tunnel', () =>
-          run('tunnel', 'Press your passkey to make the tunnel.', async () => {
+          run('tunnel', 'Making the tunnel…', async () => {
             const made = await write(
               'address',
               '/v1/setup/address/tunnel',
@@ -1216,7 +1216,7 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
       h('ol', { class: 'steps' }, ...steps),
       acts(
         button('Keep', () =>
-          run(key, 'Press your passkey to keep it.', async () => {
+          run(key, 'Keeping it…', async () => {
             const values = Object.fromEntries(
               fields
                 .filter((one) => one.field.value.trim() !== '')
@@ -1312,7 +1312,7 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
                   ...made.map((one) => one.made.row),
                   acts(
                     button('Keep', () =>
-                      run(`extra-${one.id}`, 'Press your passkey to keep it.', async () => {
+                      run(`extra-${one.id}`, 'Keeping it…', async () => {
                         const values = Object.fromEntries(
                           made
                             .filter((m) => m.made.field.value.trim() !== '')
@@ -1476,7 +1476,7 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
   }
 
   async function workOut(project) {
-    await run(`environment-${project}`, 'Press your passkey to put an agent on it.', async () => {
+    await run(`environment-${project}`, 'Putting an agent on it…', async () => {
       const got = await write('environments', '/v1/setup/environments/setup', { project })
       return { ok: `${got.task} is on it.`, more: 'Its proposal comes here to apply.' }
     })
@@ -1514,8 +1514,7 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
   }
 
   async function decide(key, how, project, one) {
-    const busy =
-      how === 'apply' ? 'Press your passkey to apply it.' : 'Press your passkey to dismiss it.'
+    const busy = how === 'apply' ? 'Applying it…' : 'Dismissing it…'
     await run(key, busy, async () => {
       await write('environments', `/v1/setup/environments/${how}`, {
         project: project.project,

@@ -57,7 +57,10 @@ export interface Challenge {
   /** The `Origin` it was set for, exactly. The answer must be made there. */
   origin: string
   rpId: string
-  /** The one act it was set for (a Tade Server's `provedFor`), where it was set for one. */
+  /**
+   * The one thing it was set for, where it was set for one: a Tade Server
+   * desk's login, a link code or an invitation.
+   */
   act?: string
 }
 

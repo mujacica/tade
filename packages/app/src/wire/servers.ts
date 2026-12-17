@@ -301,11 +301,7 @@ export class Servers implements Subject {
   private serverActsDeps(): ServerActsDeps {
     const source = this.deps.linkedServers
     if (!source) throw new Error('this window reads no linked servers')
-    return {
-      source,
-      say: (said) => this.deps.say(said),
-      ...(this.deps.openLink ? { openLink: this.deps.openLink } : {}),
-    }
+    return { source }
   }
 
   /** What was typed, sent to the server whose orchestrator's tab is in front: false where none is. */

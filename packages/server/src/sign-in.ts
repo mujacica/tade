@@ -15,7 +15,7 @@ import type { NodeAsk } from './lending.ts'
 // desk**: the node answers with the name it kept it under, and the step's fold
 // reads that the node's `keys.env` has it.
 //
-// A sign-in is the owner's act, approved with their passkey when it begins
+// A sign-in is the owner's act, from their signed-in desk when it begins
 // (`setup models`), and finished by the same signed-in owner with a handle the
 // server minted: good once, for ten minutes, so a code never reaches a box
 // somebody else began.

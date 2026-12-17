@@ -16,8 +16,6 @@ import { Setup, type SetupOptions } from '../src/setup.ts'
 // that puts an agent to work on a project with none. A real `Environments`
 // over a real repository; the node is a fake that builds whatever it is asked.
 
-const PROVED = { ceremony: 'proved', assertion: {} }
-
 const open: HttpServer[] = []
 afterEach(async () => {
   for (const one of open.splice(0)) await new Promise((done) => one.close(done))
@@ -61,9 +59,6 @@ async function desk(given: Partial<SetupOptions> = {}) {
     nodeHome: join(home, 'node'),
     append,
     signedIn: () => 'u_owner',
-    challengeFor: () => null,
-    proveFor: async (ceremony, _assertion, act) =>
-      ceremony === 'proved' && act === 'setup environments' ? null : `not approved for ${act}`,
     passkey: () => true,
     mode: () => 'personal',
     restartSelf: async () => null,
@@ -122,16 +117,8 @@ describe('the desk’s Setup, for each project’s environment', () => {
     expect(card?.open[0]?.text).toMatch(/^install:\n {2}- pnpm install\n/m)
     const id = card?.open[0]?.id as string
 
-    // Without the passkey for exactly this, nothing.
-    const unproved = await post('/v1/setup/environments/apply', {
-      project: 'shop',
-      id,
-      was: card?.was,
-    })
-    expect(unproved.status).toBe(403)
     // Drawn against something that no longer stands, refused in words.
     const stale = await post('/v1/setup/environments/apply', {
-      ...PROVED,
       project: 'shop',
       id,
       was: 'not-what-is-applied',
@@ -140,7 +127,6 @@ describe('the desk’s Setup, for each project’s environment', () => {
     expect(String(stale.json.why)).toMatch(/changed since that card was drawn/)
 
     const applied = await post('/v1/setup/environments/apply', {
-      ...PROVED,
       project: 'shop',
       id,
       was: card?.was,
@@ -157,7 +143,6 @@ describe('the desk’s Setup, for each project’s environment', () => {
       why: '',
     })
     const done = await post('/v1/setup/environments/dismiss', {
-      ...PROVED,
       project: 'shop',
       id: one.id,
     })
@@ -168,10 +153,9 @@ describe('the desk’s Setup, for each project’s environment', () => {
 
   it('puts an agent to work on a project with the owner’s press, and only on one of the server’s projects', async () => {
     const { started, post } = await desk()
-    expect((await post('/v1/setup/environments/setup', { project: 'shop' })).status).toBe(403)
-    const other = await post('/v1/setup/environments/setup', { ...PROVED, project: 'elsewhere' })
+    const other = await post('/v1/setup/environments/setup', { project: 'elsewhere' })
     expect(other.status).toBe(400)
-    const ok = await post('/v1/setup/environments/setup', { ...PROVED, project: 'shop' })
+    const ok = await post('/v1/setup/environments/setup', { project: 'shop' })
     expect(ok).toEqual({ status: 200, json: { task: 'shop/work-out-its-environment' } })
     expect(started).toEqual(['shop'])
   })
@@ -182,7 +166,7 @@ describe('the desk’s Setup, for each project’s environment', () => {
         throw new Error('your Tade on the server is not running to put an agent to work')
       },
     })
-    const refused = await post('/v1/setup/environments/setup', { ...PROVED, project: 'shop' })
+    const refused = await post('/v1/setup/environments/setup', { project: 'shop' })
     expect(refused.status).toBe(409)
     expect(String(refused.json.why)).toMatch(/not running/)
   })

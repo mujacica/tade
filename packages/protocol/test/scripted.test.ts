@@ -4,7 +4,7 @@ import { clientConformance, makeLinkClient, serverConformance } from '../src/con
 import { sessionProof } from '../src/frames.ts'
 import { makeDeviceKey } from '../src/keys.ts'
 import { askToLink, pollOnce } from '../src/linking.ts'
-import { SCRIPTED_LANE, SCRIPTED_PROVED, ScriptedServer, scriptedAnswer } from '../src/scripted.ts'
+import { SCRIPTED_LANE, ScriptedServer } from '../src/scripted.ts'
 
 // The scripted server passes the server suite — which is how the suite is
 // known to ask for nothing a server cannot do — and the one client passes the
@@ -132,19 +132,6 @@ serverConformance('scripted', async () => {
         server.backend.answerCalls = answer
       },
       told: (lane) => server.backend.doings.get(lane),
-    },
-    proofs: {
-      act: async () => ({
-        verb: SCRIPTED_PROVED,
-        body: {
-          task: 'demo/one',
-          was: `r${server.backend.tasks.get('demo/one')!.rev}`,
-          key: Math.random().toString(36).slice(2).padEnd(12, 'x'),
-          words: 'looks right',
-        },
-      }),
-      answer: async (options) => scriptedAnswer(options),
-      press: async (at) => server.backend.press(at),
     },
     close: () => server.stop(),
   }

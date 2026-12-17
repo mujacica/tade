@@ -1,7 +1,6 @@
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
-import type { Item, Proof, Outcome as WireOutcome } from '@tade/protocol/frames'
-import { NO_PROOFS } from '@tade/protocol/serve'
+import type { Item, Outcome as WireOutcome } from '@tade/protocol/frames'
 import {
   AtMachine,
   boundTo,
@@ -14,8 +13,6 @@ import {
   type Outcome,
   OutOfScope,
   type ParkCall,
-  provedFor,
-  provedOnServer,
   Receipts,
   TooMuch,
   targetOf,
@@ -34,17 +31,14 @@ import { NoTaskFile, ParkMovedOn, readTaskFile, setParked } from '@tade/workbenc
 //
 // **Every verb is the user's own Tade's, while it holds the server**
 // (`hold`, `@tade/cli`'s `server-tade.ts`): the away view's acting half over
-// its agents, queue and checks, behind the receipts and the passkey here. With
+// its agents, queue and checks, behind the receipts here. With
 // none holding it, what the server holds itself is what it does: it keeps task
 // files, so `park` is real, refused by `was` when the task moved on since the
 // screen showed it, and every other verb answers in a sentence rather than
 // pretending.
-// A verb that wants the passkey for the very press (`proof`), or one used
-// minutes ago (`fresh`, which a device key's session cannot show here:
-// `provedOnServer`), runs only with the person's press for exactly that act
-// (`proving.ts`), asked after
-// everything else that would refuse it and before the receipt, as the away
-// view asks it (`carryOut`).
+// **No verb asks for a passkey of its own** (the two doors, as the away view's):
+// a browser's session is its passkey login, local Tade's its device key, and
+// the server checks every act by who the device is (`refuses`) whatever it says.
 
 /** What a verb answers while no Tade of the asker's holds the server: only `park` is the server's own. */
 export const NOT_ON_THE_SERVER_YET =
@@ -119,13 +113,6 @@ function actingFor(acting: ServerActing): WebActing {
   })
 }
 
-/** The person's passkey for exactly this act (`Proving.prove`): null where it holds, or why not. */
-export type Prove = (
-  asker: { user: string; device: string },
-  act: string,
-  proof: Proof | undefined,
-) => Promise<string | null>
-
 /**
  * Where a task and its project stand as the user's own Tade sees them now —
  * `taskRev` and `projectRev` over the rows its acting half compares a `was`
@@ -168,7 +155,6 @@ export class ServerActs {
     append: (input: EventInput) => Promise<TadeEvent>
     tell: (said: string) => void
     clock?: () => number
-    prove?: Prove
     /**
      * Why this user may not act now — taken off, a viewer, no start grant on
      * the task's project (`grants.ts`'s `actRefusal`) — in words; null where
@@ -180,12 +166,10 @@ export class ServerActs {
     const receipts = new Receipts({ home: opts.home, epoch: opts.epoch, tell: opts.tell })
     await receipts.open()
     const acts = new ServerActs(opts.home, opts.append, receipts, opts.clock ?? Date.now)
-    if (opts.prove) acts.prove = opts.prove
     if (opts.refuses) acts.refuses = opts.refuses
     return acts
   }
 
-  private prove: Prove | null = null
   private refuses: (user: string, task: string | null) => string | null = () => null
 
   /** Each user's own Tade's verbs, and where its tasks stand, while it holds the server (`hold`). */
@@ -231,12 +215,7 @@ export class ServerActs {
     return this.held.get(user)?.standing?.project(project) ?? null
   }
 
-  async act(
-    asker: { user: string; device: string },
-    name: string,
-    body: unknown,
-    proof?: Proof,
-  ): Promise<Acted> {
+  async act(asker: { user: string; device: string }, name: string, body: unknown): Promise<Acted> {
     const verb = verbFor(name)
     if (verb === null) return { outcome: null, again: false, refused: `there is no verb ${name}` }
     const read = verb.read(body)
@@ -244,13 +223,6 @@ export class ServerActs {
     const asked = read.asked
     const refused = this.refuses(asker.user, targetOf(asked) || null)
     if (refused !== null) return { outcome: null, again: false, refused }
-    if (provedOnServer(verb)) {
-      const refused =
-        this.prove === null
-          ? NO_PROOFS
-          : await this.prove(asker, provedFor(asker.device, asked), proof)
-      if (refused !== null) return { outcome: null, again: false, refused }
-    }
     const bound = boundTo(asker.device, asked)
     const claimed = await this.receipts.claim({
       key: asked.key,

@@ -25,8 +25,6 @@ import { readTunnel, TUNNEL_ENV } from '../src/tunnel.ts'
 
 const CF_TOKEN = 'cf-FAKE-token-0123456789abcdefghijklmn'
 const RUN_WITH = 'eyJhIjoiRkFLRSIsInQiOiJGQUtFIiwicyI6IkZBS0UifQ=='
-const PROVED = { ceremony: 'proved', assertion: {} }
-
 /** Cloudflare's API as far as making a tunnel goes: one zone, nothing in it, and a token that must be this one. */
 const cloudflare: typeof fetch = async (input, init) => {
   const url = new URL(String(input))
@@ -79,7 +77,7 @@ afterEach(async () => {
   for (const one of open.splice(0)) await new Promise((done) => one.close(done))
 })
 
-/** `Setup` behind a listener, signed in as the owner, whose passkey holds for a body carrying `PROVED`. */
+/** `Setup` behind a listener, signed in as the owner, whose passkey holds for a body carrying `{}`. */
 async function desk(given: Partial<SetupOptions> = {}) {
   const home = tmp('tade-setup-routes-')
   const lines: EventInput[] = []
@@ -90,9 +88,6 @@ async function desk(given: Partial<SetupOptions> = {}) {
     fetch: cloudflare,
     append: async (line) => lines.push(line),
     signedIn: () => 'u_owner',
-    challengeFor: () => null,
-    proveFor: async (ceremony, _assertion, act) =>
-      ceremony === 'proved' ? null : `not approved for ${act}`,
     passkey: () => true,
     mode: () => 'personal',
     ...given,
@@ -139,13 +134,9 @@ describe('the webhooks step, a token Notion delivered', () => {
 })
 
 describe('step 3, a tunnel made on the desk', () => {
-  it('needs the owner’s passkey and a listener to deliver to', async () => {
+  it('needs a listener to deliver to', async () => {
     const none = await desk()
-    expect((await none.post('/v1/setup/address/tunnel', { name: 'tade.example.com' })).status).toBe(
-      403,
-    )
     const refused = await none.post('/v1/setup/address/tunnel', {
-      ...PROVED,
       name: 'tade.example.com',
       token: CF_TOKEN,
     })
@@ -160,7 +151,6 @@ describe('step 3, a tunnel made on the desk', () => {
   it('says Cloudflare’s refusal in its words and keeps nothing', async () => {
     const here = await desk({ serves: 'http://127.0.0.1:7480' })
     const wrong = await here.post('/v1/setup/address/tunnel', {
-      ...PROVED,
       name: 'tade.example.com',
       token: 'cf-WRONG-token-0123456789abcdefghijklmn',
     })
@@ -169,7 +159,6 @@ describe('step 3, a tunnel made on the desk', () => {
       /^Cloudflare would not find the zone .*Authentication error \(10000\)/,
     )
     const quick = await here.post('/v1/setup/address/tunnel', {
-      ...PROVED,
       name: 'abc.trycloudflare.com',
       token: CF_TOKEN,
     })
@@ -182,7 +171,6 @@ describe('step 3, a tunnel made on the desk', () => {
   it('makes it, keeps its token apart, writes the change down without it and answers the line that moves to it', async () => {
     const here = await desk({ serves: 'http://127.0.0.1:7480' })
     const made = await here.post('/v1/setup/address/tunnel', {
-      ...PROVED,
       name: ' Tade.Example.com ',
       token: ` ${CF_TOKEN} `,
     })
@@ -250,7 +238,7 @@ describe('step 5, a subscription signed in to in a box', () => {
       '/v1/setup/models/sign-in/code',
       '/v1/setup/models/sign-in/state',
     ])
-      expect(await nobody.post(path, PROVED)).toEqual({
+      expect(await nobody.post(path, {})).toEqual({
         status: 409,
         json: { why: 'the server knows of no node on this machine to sign in from' },
       })
@@ -270,14 +258,14 @@ describe('step 5, a subscription signed in to in a box', () => {
       roleOf: (user) => roles[user] ?? null,
       signIns: new SignIns({ node: async () => node.ask }),
     })
-    expect((await team.post('/v1/setup/models/sign-in', PROVED)).status).toBe(200)
+    expect((await team.post('/v1/setup/models/sign-in', {})).status).toBe(200)
     // A member's seat is theirs (`subscription:u_2`), never the owner's.
     expect(node.bodies.at(-1)).toEqual({ harness: 'claude-code', person: 'u_2' })
     who = 'u_1'
-    expect((await team.post('/v1/setup/models/sign-in', PROVED)).status).toBe(200)
+    expect((await team.post('/v1/setup/models/sign-in', {})).status).toBe(200)
     expect(node.bodies.at(-1)).toEqual({ harness: 'claude-code', person: null })
     who = 'u_3'
-    expect(await team.post('/v1/setup/models/sign-in', PROVED)).toEqual({
+    expect(await team.post('/v1/setup/models/sign-in', {})).toEqual({
       status: 403,
       json: { why: 'a viewer reads, and sets nothing up' },
     })
@@ -287,18 +275,17 @@ describe('step 5, a subscription signed in to in a box', () => {
       roleOf: (user) => roles[user] ?? null,
       signIns: new SignIns({ node: async () => node.ask }),
     })
-    expect(await personal.post('/v1/setup/models/sign-in', PROVED)).toEqual({
+    expect(await personal.post('/v1/setup/models/sign-in', {})).toEqual({
       status: 403,
       json: { why: 'a personal server signs in its owner alone' },
     })
     expect(node.asked.filter((verb) => verb === 'sign-in')).toHaveLength(2)
   })
 
-  it('begins with the passkey, carries the code back once, and writes it down without the token', async () => {
+  it('begins at the press, carries the code back once, and writes it down without the token', async () => {
     const node = fakeNode()
     const here = await desk({ signIns: new SignIns({ node: async () => node.ask }) })
-    expect((await here.post('/v1/setup/models/sign-in', {})).status).toBe(403)
-    const begun = await here.post('/v1/setup/models/sign-in', PROVED)
+    const begun = await here.post('/v1/setup/models/sign-in', {})
     expect(begun.status).toBe(200)
     expect(begun.json.link).toBe('https://claude.ai/oauth/x')
     const handle = begun.json.handle as string
@@ -323,7 +310,7 @@ describe('step 5, a subscription signed in to in a box', () => {
       status: 422,
       json: { why: 'nothing is signing in by that: begin again' },
     })
-    const refused = (await here.post('/v1/setup/models/sign-in', PROVED)).json.handle
+    const refused = (await here.post('/v1/setup/models/sign-in', {})).json.handle
     expect(
       await here.post('/v1/setup/models/sign-in/code', { handle: refused, code: 'stale#s' }),
     ).toEqual({
@@ -338,10 +325,11 @@ describe('step 5, a subscription signed in to in a box', () => {
   it('signs in through the harness asked for, and writes down the vendor’s name it was kept under', async () => {
     const node = fakeNode()
     const here = await desk({ signIns: new SignIns({ node: async () => node.ask }) })
-    expect(await here.post('/v1/setup/models/sign-in', { ...PROVED, harness: 'No Such!' })).toEqual(
-      { status: 400, json: { why: 'malformed' } },
-    )
-    const begun = await here.post('/v1/setup/models/sign-in', { ...PROVED, harness: 'codex' })
+    expect(await here.post('/v1/setup/models/sign-in', { harness: 'No Such!' })).toEqual({
+      status: 400,
+      json: { why: 'malformed' },
+    })
+    const begun = await here.post('/v1/setup/models/sign-in', { harness: 'codex' })
     expect(node.bodies.at(-1)).toEqual({ harness: 'codex', person: null })
     const handle = begun.json.handle as string
     expect(await here.post('/v1/setup/models/sign-in/code', { handle, code: 'good#s' })).toEqual({
@@ -380,7 +368,6 @@ describe('step 5, a person’s own key on a team’s server', () => {
     const keys = () => readFileSync(join(team.home, 'node', 'keys.env'), 'utf8')
     expect(
       await team.post('/v1/setup/models', {
-        ...PROVED,
         route: 'anthropic',
         value: KEY,
         mine: true,
@@ -394,9 +381,7 @@ describe('step 5, a person’s own key on a team’s server', () => {
       detail: { path: 'node.anthropic:u_2', was: '', now: 'set' },
     })
     expect(JSON.stringify(team.lines)).not.toContain(KEY)
-    expect(
-      await team.post('/v1/setup/models', { ...PROVED, route: 'anthropic', value: KEY }),
-    ).toEqual({
+    expect(await team.post('/v1/setup/models', { route: 'anthropic', value: KEY })).toEqual({
       status: 403,
       json: {
         why: 'a member keeps only their own key and their own seat: the server’s setup is an admin’s',
@@ -404,14 +389,13 @@ describe('step 5, a person’s own key on a team’s server', () => {
     })
     // An admin keeps the team's; nobody keeps a team subscription.
     who = 'u_4'
-    expect(
-      (await team.post('/v1/setup/models', { ...PROVED, route: 'anthropic', value: KEY })).status,
-    ).toBe(200)
+    expect((await team.post('/v1/setup/models', { route: 'anthropic', value: KEY })).status).toBe(
+      200,
+    )
     expect(keys()).toContain(`TADE_NODE_KEY_ANTHROPIC=${KEY}`)
     expect(
       (
         await team.post('/v1/setup/models', {
-          ...PROVED,
           route: 'subscription',
           value: 'sk-ant-oat01-FAKE-token-0123456789abcdefghij',
         })
@@ -422,7 +406,6 @@ describe('step 5, a person’s own key on a team’s server', () => {
     expect(
       (
         await team.post('/v1/setup/models', {
-          ...PROVED,
           route: 'anthropic',
           value: KEY,
           mine: true,
@@ -432,7 +415,7 @@ describe('step 5, a person’s own key on a team’s server', () => {
     // Taken away again by its person.
     who = 'u_2'
     expect(
-      await team.post('/v1/setup/models', { ...PROVED, route: 'anthropic', value: '', mine: true }),
+      await team.post('/v1/setup/models', { route: 'anthropic', value: '', mine: true }),
     ).toEqual({ status: 200, json: { kept: false } })
     expect(keys()).not.toContain('ANTHROPIC_U_2')
   })
@@ -441,7 +424,6 @@ describe('step 5, a person’s own key on a team’s server', () => {
     const personal = await desk({ fetch: taken })
     expect(
       await personal.post('/v1/setup/models', {
-        ...PROVED,
         route: 'anthropic',
         value: KEY,
         mine: true,

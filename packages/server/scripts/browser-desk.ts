@@ -5,9 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadConfig, parseSetting, settingsOf, writeSetting } from '@tade/core'
 import type { Forge } from '@tade/forges-core'
-import { LinkClient } from '@tade/protocol/client'
 import type { Glance } from '@tade/protocol/glance'
-import { makeDeviceKey, signWith } from '@tade/protocol/keys'
+import { makeDeviceKey } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
 import { exitFor, type Finding, said, worstOf } from '../../web/test/browser-plan.ts'
 import { setupPath } from '../src/desk.ts'
@@ -23,8 +22,8 @@ import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 // set aside, filtered by project in the address, a Deny pressed and answered
 // under its row, and a project's queue in order with Close confirmed in the
 // sheet; something said to Tade and read back
-// over `tade/1`; a device's code approved at `/link`, one act pressed at
-// `/prove`, that device revoked under Devices after the confirm sheet; and the guided Setup walked
+// over `tade/1`; a device's code approved at `/link`, that device revoked
+// under Devices after the confirm sheet; and the guided Setup walked
 // (`setup-view.js`) — Node (the line that links one, and a look saying why none is), Models (a key refused and explained, then kept, then a
 // subscription signed in to in a box after a refusal), GitHub (an App made
 // through GitHub's two return pages, each landing back on step 3, and a return
@@ -35,8 +34,8 @@ import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 // setup" opening the next step; then Settings (`settings-view.js`) — read off
 // config.yaml with nothing writable while the server's own Tade is not
 // running, found by a word, no key's value on the page — and, once a Tade
-// holds it, `boxes.allow` changed with the passkey and read back. Every write
-// is checked to have pressed the passkey exactly once.
+// holds it, `boxes.allow` changed and read back. Every write is checked to
+// have pressed no passkey: the login was the passkey (the two doors).
 //
 // GitHub and the model provider are stand-ins answering as their documented
 // shapes do — a local server that sends the browser back as the manifest flow
@@ -619,7 +618,6 @@ async function main(): Promise<void> {
     })
 
     const key = makeDeviceKey()
-    let device = ''
     await step('links', async () => {
       const given = await askToLink({
         url: origin,
@@ -634,7 +632,6 @@ async function main(): Promise<void> {
       const polled = await pollOnce(origin, given.device_code)
       if (!('linked' in polled))
         throw new Error(`the device was not linked: ${JSON.stringify(polled)}`)
-      device = polled.linked.device
       return 'a device’s code approved with the passkey, and the device told so'
     })
 
@@ -681,59 +678,32 @@ async function main(): Promise<void> {
       return 'a 429 on the approve says the code still waits, and on the peek says to come back'
     })
 
-    await step('proves', async () => {
-      const client = new LinkClient({
-        url: origin,
-        device,
-        sign: (text) => signWith(key.privateKey, text),
-      })
-      client.connect()
-      try {
-        await client.ready()
-        const body = { project: 'pay', was: 'r1', key: 'browser1', rev: 0, review: 12 }
-        const words = 'ship it once the flake is gone'
-        const challenge = await client.prove('comment', {
-          ...body,
-          thread: 't1',
-          as: 'a-reviewer',
-          words,
-        })
-        await page.goto(challenge.at)
-        await page.waitForSelector(`pre:has-text("${words}")`, { timeout: WAIT })
-        await page.click('text=Approve with my passkey')
-        await page.waitForSelector('h2:has-text("Approved")', { timeout: WAIT })
-        return 'the page said what one act was for, then pressed the passkey for it'
-      } finally {
-        await client.close()
-      }
-    })
-
     await step('revokes', async () => {
       await page.goto(`${origin}/`)
       await linked()
       await page.click('button[data-view="devices"]')
       await page.waitForSelector('td:has-text("laptop")', { timeout: WAIT })
       await page.click('tr:has-text("laptop") >> text=Revoke')
-      // Revoking cannot be undone, so the confirm sheet asks once more before the passkey.
+      // Revoking cannot be undone, so the confirm sheet asks once more; no passkey is asked.
       await page.click('#confirm >> text=Revoke it')
       await page.waitForSelector('tr:has-text("laptop") >> td:has-text("revoked")', {
         timeout: WAIT,
       })
       if (SHOTS) await pictures(page, 'devices')
-      return 'the device revoked under Devices with the passkey'
+      return 'the device revoked under Devices after the confirm sheet'
     })
 
     // --- Setup, guided: one screen a step, the answer under the button pressed ---
 
     const config = () => readFile(join(home, 'config.yaml'), 'utf8').catch(() => '')
     const keys = () => readFile(join(nodeHome, 'keys.env'), 'utf8').catch(() => '')
-    /** The press made, and the passkey pressed exactly once for it. */
+    /** The press made, and no passkey pressed for it: a write is an act of the login. */
     async function once(press: () => Promise<void>, then: () => Promise<unknown>) {
       const before = await presses()
       await press()
       await then()
       const after = await presses()
-      if (after !== before + 1)
+      if (after !== before)
         throw new Error(`the passkey was pressed ${after - before} times for one write`)
     }
     const screen = (name: string) =>
@@ -828,14 +798,14 @@ async function main(): Promise<void> {
         state: 'attached',
         timeout: 1_000,
       })
-      if ((await presses()) !== before + 1) throw new Error('the passkey was not pressed once')
+      if ((await presses()) !== before) throw new Error('the passkey was asked for a write')
       if (SHOTS) await pictures(page, 'setup-signin-refused')
       before = await presses()
       await page.click('ol.steps >> button:has-text("Try again")')
       await page.waitForSelector('a:has-text("Open Claude ↗")', { timeout: WAIT })
       await page.waitForSelector('text=Box ready', { timeout: WAIT })
       await page.waitForSelector('.timer:has-text("more")', { timeout: WAIT })
-      if ((await presses()) !== before + 1) throw new Error('the passkey was not pressed once')
+      if ((await presses()) !== before) throw new Error('the passkey was asked for a write')
       if (SHOTS) await pictures(page, 'setup-signin')
       await page.fill('input[name="code"]', 'FAKE-code#state')
       await page.click('button:has-text("Finish")')
@@ -867,7 +837,7 @@ async function main(): Promise<void> {
       await page.waitForSelector('[data-screen="github"] >> text=✓ Tade (next) is made', {
         timeout: WAIT,
       })
-      if ((await presses()) !== before + 1) throw new Error('the passkey was not pressed once')
+      if ((await presses()) !== before) throw new Error('the passkey was asked for a write')
       const written = await config()
       if (!written.includes('4242') || !written.includes('tade-next'))
         throw new Error('the App is not in config.yaml')

@@ -8,7 +8,6 @@ import {
   BYE_CODE,
   type Bye,
   type Capability,
-  type Challenge,
   ClientFrame,
   type ConversationId,
   type DeviceKind,
@@ -26,7 +25,6 @@ import {
   NONCE_MS,
   type Outcome,
   PROTOCOL,
-  type Proof,
   SESSION_MS,
   type ServerFrame,
   SessionAsk,
@@ -160,10 +158,6 @@ export interface NodeSession {
   ): Promise<TerminalSide | string>
 }
 
-/** Why a passkey for an act cannot be proved where a backend sets no ceremonies. */
-export const NO_PROOFS =
-  'this server sets no passkey ceremony for an act, so one that asks for the passkey on the press is not done here'
-
 export { NO_GLANCES, NO_LOOKS, NO_PEEKS, NO_TURNS }
 
 /** What a backend says it lacks, by capability. */
@@ -182,12 +176,6 @@ export interface BackendCapabilities {
   terminal: boolean
   /** Whether it takes nodes: a device of kind `node` that says `node` in its hello is handed over (`LinkBackend.node`). */
   node?: boolean
-  /**
-   * Whether it sets passkey ceremonies for the acts whose verbs ask for one
-   * (`LinkBackend.prove`). Without it, such an act is refused in words, never
-   * run without its press.
-   */
-  proofs?: boolean
   /** Whether it says its orchestrators' turns and stops one (`LinkBackend.interrupt`). */
   turns?: boolean
   /** Whether it says where a project's queued work, schedules and checks stand (`LinkBackend.look`). */
@@ -258,23 +246,14 @@ export interface LinkBackend {
    */
   peek?(asker: Asker, ask: PeekAsk): Promise<PeekNow | string>
   /**
-   * Run one verb. `proof` is the person's passkey for exactly this act, where
-   * its verb asks for one: a backend runs such a verb only with it, held to the
-   * ceremony it set (`prove`), and good once.
+   * Run one verb, as the device's session: no verb asks for a passkey of its
+   * own (the two doors), so whoever reached the socket logged in already.
    */
   act(
     asker: Asker,
     verb: string,
     body: unknown,
-    proof?: Proof,
   ): Promise<{ outcome: Outcome | null; again: boolean; refused: string | null }>
-  /**
-   * Set a passkey ceremony for exactly this act, which its verb asks for on the
-   * very press: the options for an authenticator, the page a person presses it
-   * on for a device that holds no passkey, and when it runs out. A string is
-   * why not — a verb that asks for none among them. Only where `capabilities.proofs`.
-   */
-  prove?(asker: Asker, verb: string, body: unknown): Promise<Challenge | string>
   /** A lane's terminal; `bytes` is handed what it shows. A string is why not. */
   terminal(
     asker: Asker,
@@ -373,6 +352,15 @@ export interface LinkServerOptions {
   clock?: () => number
   helloMs?: number
   sessionMs?: number
+  /**
+   * Until when a device may hold a session where something beside its key
+   * decides it — a browser's passkey login, which lasts `passkey_hours` on a
+   * Tade Server — or null where its key alone does. No session is minted past
+   * it, and none at all once it has passed (`SESSION_REFUSED.login`), so a
+   * browser whose login ran out signs nothing in until the person's passkey
+   * logs it in again. Asked at every session, so a login is read as it is now.
+   */
+  loginUntil?: (device: Device) => number | null
 }
 
 const digest = (secret: string) => createHash('sha256').update(secret).digest('hex')
@@ -633,7 +621,9 @@ export class LinkServer {
 
   private mintSession(device: Device): { token: string; until: string } {
     const token = randomBytes(32).toString('base64url')
-    const until = this.clock() + (this.opts.sessionMs ?? SESSION_MS)
+    // Never past the device's login, where one decides it: the session ends with it.
+    const login = this.opts.loginUntil?.(device) ?? null
+    const until = Math.min(this.clock() + (this.opts.sessionMs ?? SESSION_MS), login ?? Infinity)
     for (const [key, session] of this.sessions)
       if (this.clock() >= session.until) this.sessions.delete(key)
     this.sessions.set(digest(token), { device: device.id, user: device.user, until })
@@ -798,6 +788,10 @@ export class LinkServer {
       return send(res, 401, { why: SESSION_REFUSED.signature })
     }
     this.refused.delete(id)
+    // A key that signs is not a login: a browser's ran out, and only its passkey mints again.
+    const login = this.opts.loginUntil?.(device) ?? null
+    if (login !== null && this.clock() >= login)
+      return send(res, 401, { why: SESSION_REFUSED.login })
     send(res, 201, this.mintSession(device))
   }
 
@@ -1206,20 +1200,8 @@ class Peer {
             again: false,
             refused: this.backend.capabilities.why.acts ?? 'no acts here',
           })
-        const acted = await this.backend.act(this.asker, frame.verb, frame.body, frame.proof)
+        const acted = await this.backend.act(this.asker, frame.verb, frame.body)
         return this.out({ t: 'acted', id: frame.id, ...acted })
-      }
-      case 'prove': {
-        const why = !this.backend.capabilities.acts
-          ? (this.backend.capabilities.why.acts ?? 'no acts here')
-          : !this.backend.capabilities.proofs || !this.backend.prove
-            ? NO_PROOFS
-            : null
-        if (why !== null) return this.out({ t: 'refused', id: frame.id, why })
-        const set = await this.backend.prove!(this.asker, frame.verb, frame.body)
-        if (typeof set === 'string')
-          return this.out({ t: 'refused', id: frame.id, why: set.slice(0, 300) || 'not set' })
-        return this.out({ t: 'challenge', id: frame.id, ...set })
       }
       case 'open':
         return this.open(frame.id, frame.lane, frame.mode)

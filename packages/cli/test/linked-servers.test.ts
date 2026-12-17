@@ -7,7 +7,7 @@ import type { Item } from '@tade/protocol/frames'
 import { makeDeviceKey } from '@tade/protocol/keys'
 import { keepLinked, readLinked, StreamCopy } from '@tade/protocol/linked'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
-import { SCRIPTED_PAGE, ScriptedServer } from '@tade/protocol/scripted'
+import { ScriptedServer } from '@tade/protocol/scripted'
 import { Server } from '@tade/server'
 import { NOT_ON_THE_SERVER_YET } from '@tade/server/acting'
 import type { WebActing } from '@tade/web'
@@ -128,7 +128,7 @@ describe('the linked servers the window reads', () => {
     expect(agent?.title).toBe('A long one')
   })
 
-  it('acts on a task there with the `was` its lines sent, and a passkey verb through the press', async () => {
+  it('acts on a task there with the `was` its lines sent', async () => {
     const server = new ScriptedServer()
     await server.start()
     stops.push(() => server.stop())
@@ -139,17 +139,7 @@ describe('the linked servers the window reads', () => {
     source.open(() => {})
     await vi.waitFor(() => expect(source.held()[0]?.link).toBe('live'))
     await vi.waitFor(() => expect(source.held()[0]?.lines).toHaveLength(2))
-    const said: string[] = []
-    const opened: string[] = []
-    const deps = {
-      source,
-      say: (one: string) => said.push(one),
-      // The person, at the page it opened, pressing their passkey there.
-      openLink: async (url: string) => {
-        opened.push(url)
-        server.backend.press(url)
-      },
-    }
+    const deps = { source }
     const agent = () => {
       const machine = serverMachine(source.held()[0]!)
       const one = machine.projects[0]!.agents.find((a) => a.id === 'demo/one')!
@@ -182,19 +172,6 @@ describe('the linked servers the window reads', () => {
         parked: false,
       }),
     ).rejects.toThrow('next: the task moved on since your screen showed it')
-
-    // The verb that asks for the passkey on the very press: the page is said and
-    // opened here, and the act is answered once the person pressed it there.
-    const commented = await actOnServer(deps, 'next', 'comment', {
-      task: 'demo/one',
-      was: agent().one.rev,
-      key: 'press-three-comment',
-      words: 'looks right to me',
-    })
-    expect(commented).toBe('next: commented')
-    expect(opened).toHaveLength(1)
-    expect(opened[0]?.startsWith(SCRIPTED_PAGE)).toBe(true)
-    expect(said.some((one) => one.includes('asks for your passkey for this comment'))).toBe(true)
   })
 
   it('acts on a real Tade Server with what its Tade says on every line: a park, and words put in a queue', async () => {
@@ -257,7 +234,7 @@ describe('the linked servers the window reads', () => {
     expect(pay?.rev).toBe('p1')
     expect(pay?.cannot).toEqual([])
 
-    const deps = { source, say: () => {} }
+    const deps = { source }
     const parked = await actOnServer(deps, 'ipax', 'park', {
       task: 'pay/fix',
       was: fix!.rev,
