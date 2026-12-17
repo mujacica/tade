@@ -272,6 +272,46 @@ describe('the agent host', () => {
     expect(log()).not.toContain('not handed on')
   })
 
+  it('leaves word for Tade when it stops handing them on, which the adapter says once as a warning', async () => {
+    const dir = join(tmp('tade-host-run-'), 'durable')
+    const cwd = tmp('tade-host-cwd-')
+    const launch = launchIn(tmp('tade-host-launch-'), 'a')
+    // The tenth host in a row it was handed to, throwing while it waits to open them.
+    const throws = `--import=data:text/javascript,process.on('SIGUSR2',()=>setImmediate(()=>{throw new Error('one agent threw')}))`
+    const next = spawn(process.execPath, [throws, HOST_PATH, dir, '--handed=10'], {
+      stdio: ['pipe', 'ignore', 'ignore'],
+      detached: true,
+    })
+    next.unref()
+    if (next.pid) hosts.push(next.pid)
+    const open = { type: 'open', launch, cwd, env: { PATH: process.env.PATH ?? '' }, opening: '' }
+    next.stdin?.end(`${JSON.stringify(open)}\n`)
+    const log = () =>
+      existsSync(hostPaths(dir).log) ? readFileSync(hostPaths(dir).log, 'utf8') : ''
+    await until(() => log().includes('10 in a row'))
+    const gone = new Promise<number | null>((resolve) => next.once('exit', resolve))
+    process.kill(next.pid as number, 'SIGUSR2')
+    expect(await gone).toBe(0)
+    expect(log()).not.toContain('handed 1 agent(s) to pid')
+    expect(existsSync(hostPaths(dir).gaveUp)).toBe(true)
+
+    const { DurableAdapter } = await import('../src/adapter.ts')
+    const warned: string[] = []
+    const adapter = new DurableAdapter({
+      runDir: join(dir, '..'),
+      socketDir: tmp('tade-hs-'),
+      onWarning: (message) => warned.push(message),
+    })
+    const spec = (run: string) => ({ run, task: 'tade/a', cwd, prompt: '' }) as never
+    await adapter.supervise(spec('tade/a/agent'))
+    await adapter.supervise(spec('tade/b/agent'))
+    expect(warned).toHaveLength(1)
+    expect(warned[0]).toContain('10 agent hosts in a row threw')
+    expect(warned[0]).toContain('one agent threw')
+    expect(existsSync(hostPaths(dir).gaveUp)).toBe(false)
+    await adapter.detach()
+  })
+
   it('passes what it was handed to the host holding the lock, rather than dropping it', async () => {
     const dir = tmp('tade-host-')
     const cwd = tmp('tade-host-cwd-')

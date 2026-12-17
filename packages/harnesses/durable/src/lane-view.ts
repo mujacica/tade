@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { openSync } from 'node:fs'
+import { readFile, rm } from 'node:fs/promises'
 import { connect, type Socket } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { lastingNode } from '@tade/core'
@@ -74,6 +75,21 @@ export async function reachHost(
     if (socket) return socket
   }
   return null
+}
+
+/**
+ * What a host that stopped handing its agents on left for Tade (`paths.gaveUp`), taken so it is
+ * said once; null where there is none. Never throws: one that cannot be read is said as that.
+ */
+export async function gaveUpSaid(paths: HostPaths): Promise<string | null> {
+  try {
+    const said = await readFile(paths.gaveUp, 'utf8')
+    await rm(paths.gaveUp, { force: true })
+    return said.trim() || null
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    return `the agent host left word that it gave up, and it could not be read: ${(err as Error).message}`
+  }
 }
 
 /** One message to the host. */

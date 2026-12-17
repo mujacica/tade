@@ -37,7 +37,8 @@ import { HOST_PATH, reachHost, tellHost } from './lane-view.ts'
 // again. A host that was handed its agents and throws again soon after (`HANDED_FOR_MS`) hands them
 // on all the same, counted (`--handed=<n>`), and the next waits longer before opening them
 // (`waitBeforeOpening`): a throw that passes heals itself. Only `HANDED_AT_MOST` such throws in a
-// row end it, because a throw in opening them would otherwise go round for ever.
+// row end it, because a throw in opening them would otherwise go round for ever — and that is
+// left beside the log (`paths.gaveUp`) for the adapter to say to Tade, since nobody reads the log.
 
 const [dir, handedFlag] = process.argv.slice(2)
 if (!dir) {
@@ -248,7 +249,13 @@ process.on('uncaughtException', (err) => {
   log(`uncaught: ${err.stack ?? err.message}`)
   const next = handed && Date.now() - openedAt < HANDED_FOR_MS ? inARow + 1 : 1
   if (next > HANDED_AT_MOST) {
-    log(`${inARow} hosts in a row threw soon after being handed its agents: they are not handed on`)
+    const said = `${inARow} agent hosts in a row threw soon after being handed their agents, so they were not handed on and wait for Tade to open them again: ${err.message} (its log: ${paths.log})`
+    log(said)
+    try {
+      writeFileSync(paths.gaveUp, said, { mode: 0o600 })
+    } catch (failed) {
+      log(`could not leave that for Tade: ${(failed as Error).message}`)
+    }
   }
   void end('it threw', next > HANDED_AT_MOST ? 0 : next)
 })

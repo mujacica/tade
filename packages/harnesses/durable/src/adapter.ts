@@ -61,7 +61,7 @@ import {
   workIn,
 } from '@tade/harnesses-core'
 import { hostPaths } from './host-wire.ts'
-import { endOnHost } from './lane-view.ts'
+import { endOnHost, gaveUpSaid } from './lane-view.ts'
 import type { DurableLaunch } from './launch.ts'
 import { CLAUDE_CODE, FAMILIES, type Offered, OPENAI_CODEX, resolveSaid, wanted } from './models.ts'
 import {
@@ -481,6 +481,9 @@ export class DurableAdapter implements WorkerAdapter {
 
   async supervise(spec: WorkerSpec): Promise<WorkerHandle> {
     if (this.runs.has(spec.run)) throw new Error(`run already started: ${spec.run}`)
+    // A host that gave up handing its agents on left word, and only Tade can open them again.
+    const gaveUp = await gaveUpSaid(hostPaths(join(this.opts.runDir, DURABLE)))
+    if (gaveUp) this.opts.onWarning(gaveUp)
     const channel = await SignalChannel.listen({
       path: runSocket(this.opts.socketDir, spec.run),
       run: spec.run,

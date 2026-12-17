@@ -90,6 +90,11 @@ export interface HostPaths {
   socket: string
   lock: string
   log: string
+  /**
+   * Left by a host that stopped handing its agents on (`HANDED_AT_MOST`), for the adapter to say
+   * once as a warning (`gaveUpSaid`): the log is read by nobody, and its agents wait for Tade.
+   */
+  gaveUp: string
   /** Where the commands its agents run keep their output and exit (`calls.ts`). */
   calls: string
 }
@@ -113,6 +118,7 @@ export function hostPaths(dir: string): HostPaths {
     socket,
     lock: join(dir, 'host.lock'),
     log: join(dir, 'host.log'),
+    gaveUp: join(dir, 'host.gave-up'),
     calls: join(dir, 'calls'),
   }
 }
