@@ -127,6 +127,8 @@ const GATED = process.env.TADE_APPROVALS === 'policy'
  * window costs nothing, short enough that reopening feels immediate.
  */
 const RETRY_MS = 2_000
+/** How long words held from before pi loaded wait for a first turn before they start one. */
+const HELD_IDLE_MS = 3_000
 
 /** Session totals as last reported, so each turn sends only the difference. */
 let spent: Spent = nothingSpent()
@@ -192,6 +194,26 @@ export default function tadeExtension(pi: PiApi): void {
     pending.clear()
   }
 
+  /** Words Tade sent before pi could be asked anything, in order (`session_start`). */
+  const held: Json[] = []
+  const release = (): void => {
+    for (const command of held.splice(0)) tell(command)
+  }
+  const tell = (command: Json): void => {
+    try {
+      void pi.sendUserMessage?.(String(command.message), {
+        deliverAs: command.type === 'steer' ? 'steer' : 'followUp',
+      })
+    } catch (err) {
+      send({
+        type: 'unsent',
+        words: String(command.message),
+        why: err instanceof Error ? err.message : String(err),
+        stands: 'lost',
+      })
+    }
+  }
+
   const handle = (line: string): void => {
     let command: Json
     try {
@@ -213,9 +235,11 @@ export default function tadeExtension(pi: PiApi): void {
       }
       case 'steer':
       case 'queue': {
-        void pi.sendUserMessage?.(String(command.message), {
-          deliverAs: command.type === 'steer' ? 'steer' : 'followUp',
-        })
+        // The socket dials while pi is still loading its extensions, and pi
+        // throws at anything asked of it then, which took the agent down or
+        // lost the words: held until a session has started, then said.
+        if (!latest) held.push(command)
+        else tell(command)
         return
       }
       case 'extension_result': {
@@ -438,6 +462,7 @@ export default function tadeExtension(pi: PiApi): void {
 
   pi.on('turn_start', ((_event: unknown, ctx: PiContext) => {
     latest = ctx
+    release()
     // Before this turn has spent anything, the session holds only what came
     // before this process: that is the baseline, not news.
     if (!seeded) {
@@ -465,6 +490,15 @@ export default function tadeExtension(pi: PiApi): void {
     if (usage) send({ type: 'context', tokens: usage.tokens, percent: usage.percent })
   }
   pi.on('session_start', ((_event: unknown, ctx: PiContext) => {
+    latest = ctx
+    // Said into its first turn (`turn_start`), so its opening is not
+    // overtaken; with no opening to start one, once it is plainly idle.
+    if (held.length > 0) {
+      const idle = setTimeout(() => {
+        if (latest?.isIdle()) release()
+      }, HELD_IDLE_MS)
+      idle.unref?.()
+    }
     // Every session this process opens — the first, a new one, one resumed or
     // forked — arrives with a history someone else already counted. Counting
     // on from the last one's totals would report nothing until the new session

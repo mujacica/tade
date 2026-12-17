@@ -52,6 +52,7 @@ import {
   type WorkerImage,
   type WorkerModel,
   WorkerNotFoundError,
+  WorkerRefusedError,
   type WorkerSignal,
   type WorkerSignalListener,
   type WorkerSpec,
@@ -103,6 +104,8 @@ export interface DurableAdapterOptions {
   home?: string
   env?: NodeJS.ProcessEnv
   onWarning?: (message: string) => void
+  /** How long a steer waits for its lane to say it has the words (`RECEIVED_MS`). */
+  receivedMs?: number
 }
 
 interface Run {
@@ -119,7 +122,30 @@ interface Run {
   thinking: string | null
   /** Permission requests it is held on, so a decision for one it is not is refused. */
   held: Set<string>
+  /** Its lane says when it has Tade's words (`received`): said first thing as it connects. */
+  hears: boolean
+  /** Words for a lane's agent, by id, until they are in its conversation (`inbox.ts`). */
+  words: Map<string, Words>
 }
+
+/** Words sent to a lane, from the moment they are asked for until its agent has them. */
+interface Words {
+  id: string
+  type: 'steer' | 'queue'
+  message: string
+  /** Written to the lane's socket. */
+  posted: boolean
+  /** The lane said it has them: owed until it says they are in the conversation. */
+  received: boolean
+  settle: ((err?: Error) => void) | null
+  timer: NodeJS.Timeout | null
+}
+
+/**
+ * How long a steer waits for its lane to say it has the words: its lane may still be starting,
+ * and it dials Tade before it loads anything heavy, so this is the room a loaded machine needs.
+ */
+const RECEIVED_MS = 30_000
 
 /** How the policy reads pi's own tools: the same four every pi agent has. */
 const EFFECTS: Readonly<Record<string, ToolEffect>> = {
@@ -474,6 +500,8 @@ export class DurableAdapter implements WorkerAdapter {
       model: chosen.model ? `${chosen.model.provider}/${chosen.model.modelId}` : null,
       thinking: chosen.thinking,
       held: new Set(),
+      hears: false,
+      words: new Map(),
     })
     return { ...handle }
   }
@@ -533,6 +561,8 @@ export class DurableAdapter implements WorkerAdapter {
       model: chosen.model ? `${chosen.model.provider}/${chosen.model.modelId}` : null,
       thinking: chosen.thinking,
       held: new Set(),
+      hears: false,
+      words: new Map(),
     }
     this.runs.set(spec.run, entry)
     let ready: () => void = () => {}
@@ -601,22 +631,92 @@ export class DurableAdapter implements WorkerAdapter {
       })
       return
     }
-    const type = opts.whenBusy === 'queue' ? 'queue' : 'steer'
-    this.send(entry, { type, message: words })
+    await this.tell(entry, opts.whenBusy === 'queue' ? 'queue' : 'steer', words)
   }
 
   async steer(run: RunId, message: string): Promise<void> {
-    this.send(this.require(run), {
-      type: 'steer',
-      message: steeredWords(message, this.capabilities),
-    })
+    await this.tell(this.require(run), 'steer', steeredWords(message, this.capabilities))
   }
 
   async queue(run: RunId, message: string): Promise<void> {
-    this.send(this.require(run), {
-      type: 'queue',
-      message: steeredWords(message, this.capabilities),
+    await this.tell(this.require(run), 'queue', steeredWords(message, this.capabilities))
+  }
+
+  /** How many messages a lane's agent is owed: sent, and not in its conversation yet. */
+  unread(run: RunId): number {
+    return this.runs.get(run)?.words.size ?? 0
+  }
+
+  /** What a lane was never given, or may not have read, as it is let go of. */
+  takeUnsent(run: RunId): { words: string; typed: boolean }[] {
+    const entry = this.runs.get(run)
+    if (!entry) return []
+    const left = [...entry.words.values()]
+    entry.words.clear()
+    for (const one of left)
+      this.settle(one, new WorkerRefusedError('the agent was let go of first'))
+    return left.map((one) => ({ words: one.message, typed: one.posted }))
+  }
+
+  /**
+   * Words for an agent, settled once its side has them. A lane connects some seconds after it
+   * starts and opens its conversation after that, and words written before it hears were dropped
+   * where nobody saw: so they are held here until it connects, sent with an id, and this waits
+   * for the lane to say `received` — and throws, said in words, when it does not. A lane that
+   * never says `received` is one started before lanes did: told as before, and trusted.
+   */
+  private tell(entry: Run, type: 'steer' | 'queue', message: string): Promise<void> {
+    if (entry.child) {
+      this.send(entry, { type, message })
+      return Promise.resolve()
+    }
+    const id = `${Date.now().toString(36)}-${entry.words.size}-${Math.random().toString(36).slice(2, 8)}`
+    const one: Words = {
+      id,
+      type,
+      message,
+      posted: false,
+      received: false,
+      settle: null,
+      timer: null,
+    }
+    return new Promise<void>((resolve, reject) => {
+      one.settle = (err) => (err ? reject(err) : resolve())
+      entry.words.set(id, one)
+      one.timer = setTimeout(() => this.unheard(entry, one), this.opts.receivedMs ?? RECEIVED_MS)
+      one.timer.unref?.()
+      // Posted once the lane says it hears (`received`, id null) — or, from a lane started before
+      // lanes said that, once it says anything at all (`dispatch`).
+      if (entry.hears) this.post(entry, one)
     })
+  }
+
+  private post(entry: Run, one: Words): void {
+    one.posted = true
+    entry.channel?.send({ type: one.type, message: one.message, id: one.id })
+  }
+
+  /** Words whose lane never said it has them, given up and said why. */
+  private unheard(entry: Run, one: Words): void {
+    if (entry.words.get(one.id) !== one || one.received) return
+    entry.words.delete(one.id)
+    const seconds = Math.round((this.opts.receivedMs ?? RECEIVED_MS) / 1000)
+    this.settle(
+      one,
+      new WorkerRefusedError(
+        one.posted
+          ? `its lane did not say it had the message within ${seconds} s, so it may not have it: look in its lane before saying it again`
+          : `its lane did not connect to Tade within ${seconds} s, so nothing was said to it`,
+      ),
+    )
+  }
+
+  private settle(one: Words, err?: Error): void {
+    if (one.timer) clearTimeout(one.timer)
+    one.timer = null
+    const settle = one.settle
+    one.settle = null
+    settle?.(err)
   }
 
   async decide(run: RunId, requestId: string, decision: PermissionDecision): Promise<void> {
@@ -674,6 +774,7 @@ export class DurableAdapter implements WorkerAdapter {
   async stop(run: RunId): Promise<void> {
     const entry = this.runs.get(run)
     if (!entry) return
+    this.takeUnsent(run)
     this.runs.delete(run)
     if (entry.child) {
       this.end(entry, 'it was stopped')
@@ -706,6 +807,7 @@ export class DurableAdapter implements WorkerAdapter {
    */
   async detach(): Promise<void> {
     const runs = [...this.runs.values()]
+    for (const entry of runs) this.takeUnsent(entry.handle.run)
     this.runs.clear()
     for (const entry of runs) if (entry.child) this.end(entry, 'the window let go of it')
     await Promise.all(runs.map((entry) => entry.channel?.close()))
@@ -748,6 +850,16 @@ export class DurableAdapter implements WorkerAdapter {
 
   private dispatch(run: RunId, signal: WorkerSignal): void {
     const entry = this.runs.get(run)
+    if (entry && !entry.child && !entry.hears && signal.type !== 'received') {
+      // A lane started before lanes said `received` is talking, so it is connected: what waited
+      // for it is told now, and trusted as it always was.
+      for (const one of [...entry.words.values()]) {
+        if (one.posted) continue
+        this.post(entry, one)
+        entry.words.delete(one.id)
+        this.settle(one)
+      }
+    }
     if (entry) {
       switch (signal.type) {
         case 'started':
@@ -761,6 +873,29 @@ export class DurableAdapter implements WorkerAdapter {
         case 'permission_resolved':
           entry.held.delete(signal.requestId)
           break
+        case 'received': {
+          if (signal.id === null) {
+            // Connected, and it hears: what waited for it goes now.
+            entry.hears = true
+            for (const one of entry.words.values()) if (!one.posted) this.post(entry, one)
+            break
+          }
+          const one = entry.words.get(signal.id)
+          if (!one) break
+          one.received = true
+          this.settle(one)
+          break
+        }
+        case 'delivered':
+          entry.words.delete(signal.id)
+          break
+        case 'unsent': {
+          const one = signal.id ? entry.words.get(signal.id) : undefined
+          if (!one) break
+          entry.words.delete(one.id)
+          this.settle(one, new WorkerRefusedError(`its agent could not be given it: ${signal.why}`))
+          break
+        }
         case 'usage':
           // A plan's reading arrives with the answer whose usage this is: held before the turn
           // ends, which is when the supervisor writes it down (`plan_said`).

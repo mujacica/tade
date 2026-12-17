@@ -138,6 +138,8 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   persona_decided:
     'what was decided about a persona proposed here, which only this machine’s home holds',
   message_unsent: 'words for an agent of this machine, which its own window keeps or lost',
+  message_sent: 'words for an agent of this machine, said by its own window',
+  message_delivered: 'words for an agent of this machine, which its own harness took',
   output: 'a sample of a lane’s bytes, which compaction drops',
   input: 'a sample of what was typed, which compaction drops',
   node_lost: 'written by the master about its nodes, whose own journal is where it already is',

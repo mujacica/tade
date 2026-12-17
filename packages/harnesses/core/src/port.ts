@@ -313,7 +313,8 @@ export const WorkerSignal = z.discriminatedUnion('type', [
   }),
   /**
    * Words kept for this agent that could not be said to it. `waiting` is tried
-   * again; `unsure` may have been said, so it is never said again.
+   * again; `unsure` may have been said, so it is never said again; `lost` were
+   * never said and never will be. `id` is the one a `received` gave them.
    */
   z.object({
     type: z.literal('unsent'),
@@ -321,7 +322,28 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     at: z.number(),
     words: z.string(),
     why: z.string(),
-    stands: z.enum(['waiting', 'unsure']),
+    stands: z.enum(['waiting', 'unsure', 'lost']),
+    id: z.string().optional(),
+  }),
+  /**
+   * The agent's side has the words Tade sent with this `id` (`WorkerCommand`
+   * steer or queue): held until it is ready, or handed to its conversation.
+   * Not read yet — that is `delivered`. With `id` null, said on connecting:
+   * this side says `received` for every message that carries an id, so the
+   * adapter may wait for it and say so when it does not come.
+   */
+  z.object({ type: z.literal('received'), run: RunId, at: z.number(), id: z.string().nullable() }),
+  /**
+   * Words Tade sent are in the agent's conversation, where its model reads
+   * them: `received` before, and the end of what is owed to it. Until then
+   * its task is not finished (`done` is refused).
+   */
+  z.object({
+    type: z.literal('delivered'),
+    run: RunId,
+    at: z.number(),
+    id: z.string(),
+    words: z.string(),
   }),
   /**
    * A person typed these words to the agent in its own lane, and sent them —
@@ -418,10 +440,13 @@ export const WorkerCommand = z.discriminatedUnion('type', [
     allow: z.boolean(),
     reason: z.string().default(''),
   }),
-  /** Deliver into the running turn. */
-  z.object({ type: z.literal('steer'), message: z.string() }),
-  /** Deliver once the current turn finishes. */
-  z.object({ type: z.literal('queue'), message: z.string() }),
+  /**
+   * Deliver into the running turn. `id` asks for a `received`, then a
+   * `delivered`, from a side that says it gives them.
+   */
+  z.object({ type: z.literal('steer'), message: z.string(), id: z.string().optional() }),
+  /** Deliver once the current turn finishes; `id` as for `steer`. */
+  z.object({ type: z.literal('queue'), message: z.string(), id: z.string().optional() }),
   z.object({ type: z.literal('abort') }),
   z.object({ type: z.literal('shutdown') }),
   /** A name for the work, chosen by a person: the agent's session takes it too. */
@@ -1092,6 +1117,12 @@ export interface WorkerAdapter {
    * none of them is said after this. `typed` where one may have been already.
    */
   takeUnsent?(run: RunId): readonly { words: string; typed: boolean }[]
+  /**
+   * How many messages sent to a run are not in its agent's conversation yet:
+   * its task is not finished while any are (`task_done` waits). Only from a
+   * harness that can tell; absent is none it knows of.
+   */
+  unread?(run: RunId): number
   /**
    * Answer what a run has up in its own lane (`InLane`, by its `id`) with the
    * options picked, by writing the keys a person would press there through the

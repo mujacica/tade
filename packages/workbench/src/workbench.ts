@@ -3523,6 +3523,7 @@ export class Workbench {
       this.workers.told(lane as RunId, words)
       // The newline is the send: without it the words sit in pi's input box.
       await this.registry.write(lane, Buffer.from(`${words}\n`, 'utf8'))
+      await this.workers.sent(lane as RunId, 'typed', words, task as TaskId)
     }
   }
 

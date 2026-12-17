@@ -561,12 +561,30 @@ export class WorkerSupervisor {
     this.require(run)
     this.told(run, message)
     await this.adapterOf(run).steer(run, message)
+    await this.sent(run, 'steer', message)
   }
 
   async queue(run: RunId, message: string): Promise<void> {
     this.require(run)
     this.told(run, message)
     await this.adapterOf(run).queue(run, message)
+    await this.sent(run, 'queue', message)
+  }
+
+  /**
+   * Words Tade said to a run, written down once its harness took them, so
+   * "did it get my message" has an answer: `message_delivered` follows from a
+   * harness that can say its agent read them, `message_unsent` from any that
+   * could not give them. `typed` is the workbench's fallback, at the terminal.
+   */
+  async sent(
+    run: RunId,
+    how: 'steer' | 'queue' | 'prompt' | 'typed',
+    words: string,
+    of: TaskId | null = null,
+  ): Promise<void> {
+    const task = this.runs.get(run)?.task ?? of
+    await this.log.append({ type: 'message_sent', task, run, detail: { how, said: words } })
   }
 
   /**
@@ -613,6 +631,7 @@ export class WorkerSupervisor {
     this.require(run)
     this.told(run, message)
     await this.adapterOf(run).prompt(run, message)
+    await this.sent(run, 'prompt', message)
   }
 
   /** Answer an approval a human was asked for. */
@@ -916,6 +935,22 @@ export class WorkerSupervisor {
         // Marked finished already — by the orchestrator, a person or its rule
         // — and not started since: this finish is written down once (`done-once.ts`).
         if (task && (await finishedAlready(this.log, task))) return
+        // Not finished while it is owed words it has not read: what it was
+        // told may change what finished is. Its harness refuses the call
+        // itself where it can; this is the rule for one that did not.
+        const unread = this.adapterOf(run).unread?.(run) ?? 0
+        if (unread > 0) {
+          const what = unread === 1 ? 'a message' : `${unread} messages`
+          await this.log.append({
+            type: 'warning',
+            task,
+            run,
+            detail: {
+              message: `its agent said it was finished with ${what} from Tade not read yet, so it is not marked done: it reads them next`,
+            },
+          })
+          return
+        }
         const made = await producedDetail(this.home, task)
         const detail = { by: 'agent', summary: signal.summary, ...made }
         await this.log.append({ type: 'task_done', task, run, detail })
@@ -927,6 +962,14 @@ export class WorkerSupervisor {
         await this.log.append({ type: 'message_unsent', task, run, detail })
         return
       }
+      case 'delivered':
+        await this.log.append({
+          type: 'message_delivered',
+          task,
+          run,
+          detail: { said: signal.words },
+        })
+        return
       case 'typed_in_lane':
         // Declared, never sniffed: only a harness that says it can tell is heard.
         if (!state?.adapter.capabilities.typed) return

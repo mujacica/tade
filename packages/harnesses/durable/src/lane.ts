@@ -36,6 +36,7 @@ import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
 import { Decision, gateExtension } from './gate.ts'
 import { healingExtension, statusFaults } from './heal.ts'
+import { Inbox } from './inbox.ts'
 import { readLaunch } from './launch.ts'
 import {
   CLAUDE_CODE,
@@ -153,6 +154,8 @@ const link = SOCKET
       onCommand: (command) => obey(command),
       onConnect: () => {
         term.framed(true)
+        // First, before anything else: this lane says when it has Tade's words (`inbox.ts`).
+        link?.send({ type: 'received', run: RUN, at: Date.now(), id: null })
         for (const waiter of reconnecting) waiter(true)
         reconnecting.clear()
         if (!root) return
@@ -234,15 +237,39 @@ const door: TadeDoor = {
   done(summary) {
     link?.send({ type: 'done', run: RUN, at: Date.now(), summary })
   },
+  owed: () => inbox.count(),
 }
+
+/** Tade's words, held until the conversation is open and told back as they land. */
+const inbox = new Inbox(
+  {
+    received: (id) => link?.send({ type: 'received', run: RUN, at: Date.now(), id }),
+    delivered: (id, words) =>
+      link?.send({ type: 'delivered', run: RUN, at: Date.now(), id, words }),
+    lost(id, words, why) {
+      trouble('could not say that to the agent', new Error(why))
+      link?.send({
+        type: 'unsent',
+        run: RUN,
+        at: Date.now(),
+        words,
+        why,
+        stands: 'lost',
+        ...(id ? { id } : {}),
+      })
+    },
+    unsure: (why) => trouble('could not tell whether the agent has a message yet', new Error(why)),
+  },
+  context,
+)
 
 function obey(command: WorkerCommand): void {
   switch (command.type) {
     case 'steer':
-      void send(command.message, 'steer')
+      inbox.say(command.message, 'steer', command.id)
       return
     case 'queue':
-      void send(command.message, 'followUp')
+      inbox.say(command.message, 'followUp', command.id)
       return
     case 'abort':
       void root?.abort(context).catch((err: Error) => trouble('could not stop the turn', err))
@@ -292,16 +319,6 @@ function obey(command: WorkerCommand): void {
   }
 }
 
-/** Words for the agent: placed in the turn under way (`steer`), or after it (`followUp`). */
-async function send(text: string, whenBusy: 'steer' | 'followUp'): Promise<void> {
-  if (!root || !text.trim()) return
-  try {
-    await root.submit({ type: 'input', content: text, whenBusy }, context)
-  } catch (err) {
-    trouble('could not say that to the agent', err as Error)
-  }
-}
-
 async function configure(model: ModelRef, thinking: string | null): Promise<void> {
   try {
     await reach(model.provider)
@@ -341,6 +358,8 @@ function heard(call: WatchCall<unknown>): void {
   for (const line of step.recorded) record(line)
   for (const text of step.sent) show({ kind: 'you', text })
   for (const said of step.said) say(said)
+  // Whether what Tade said is in the conversation now: told as it lands.
+  void inbox.look()
   if (step.limits) {
     keepLimits(step.limits)
     term.screen = withStatus(term.screen, { plan: step.limits.windows })
@@ -456,7 +475,7 @@ term.listen({
   send(text) {
     show({ kind: 'typed', text })
     link?.send({ type: 'typed_in_lane', run: RUN, at: Date.now(), words: text })
-    void send(text, 'steer')
+    inbox.say(text, 'steer')
   },
   stop() {
     void root?.abort(context).catch((err: Error) => trouble('could not stop the turn', err))
@@ -560,6 +579,8 @@ async function open(): Promise<void> {
     // Said once, whatever starts this line again: the same request id finds the same input.
     await root.submit({ type: 'input', content: opening, requestId: 'tade-opening' }, context)
   }
+  // What Tade or a person said while it opened goes now, after its opening, in order.
+  inbox.open(root)
   sayStarted()
   // Never `idle` with its first instruction about to start a turn: that reads as waiting on you.
   // A turn this lane started, the watcher says itself.

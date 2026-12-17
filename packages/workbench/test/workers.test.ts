@@ -69,6 +69,44 @@ describe('WorkerSupervisor', () => {
     })
   })
 
+  describe('words Tade says to an agent', () => {
+    it('are written down as sent once its harness took them, and as delivered when it says so', async () => {
+      const { log, adapter, supervisor } = await setup('bypass')
+      close = () => log.close()
+      await supervisor.steer('r1', 'read the ledger first')
+      const sent = await logged(log, 'message_sent')
+      expect(sent.map(({ task, detail }) => [task, detail.how, detail.said])).toEqual([
+        ['app/refunds', 'steer', 'read the ledger first'],
+      ])
+      adapter.emit('r1', { type: 'delivered', id: 'm1', words: 'read the ledger first' })
+      await until(async () => (await logged(log, 'message_delivered')).length > 0)
+      expect((await logged(log, 'message_delivered'))[0]?.detail.said).toBe('read the ledger first')
+    })
+
+    it('are not written down as sent when its harness refused them', async () => {
+      const { log, adapter, supervisor } = await setup('bypass')
+      close = () => log.close()
+      adapter.steer = async () => {
+        throw new Error('its lane did not connect')
+      }
+      await expect(supervisor.steer('r1', 'hello')).rejects.toThrow('did not connect')
+      expect(await logged(log, 'message_sent')).toEqual([])
+    })
+
+    it('keep its task from being marked done while any are unread', async () => {
+      const { log, adapter } = await setup('bypass')
+      close = () => log.close()
+      adapter.owed.set('r1', 1)
+      adapter.emit('r1', { type: 'done', summary: 'all done' })
+      await until(async () => (await logged(log, 'warning')).length > 0)
+      expect(await logged(log, 'task_done')).toEqual([])
+      expect(String((await logged(log, 'warning'))[0]?.detail.message)).toContain('not read yet')
+      adapter.owed.set('r1', 0)
+      adapter.emit('r1', { type: 'done', summary: 'all done' })
+      await until(async () => (await logged(log, 'task_done')).length > 0)
+    })
+  })
+
   describe('bypass (the default)', () => {
     it('answers every request immediately, without asking', async () => {
       const { log, adapter, supervisor } = await setup('bypass')

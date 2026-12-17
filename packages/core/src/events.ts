@@ -514,6 +514,20 @@ export const EventType = z.enum([
    * (`unsent.ts`), and telemetry never sends them.
    */
   'message_unsent',
+  /**
+   * Words Tade said to a running agent — a steer, an answer, a queued message
+   * — handed to its harness: `how` (steer, queue, prompt, typed) and the
+   * words in `said`, like `message_unsent`. Whether its agent read them is
+   * `message_delivered`, from a harness that can say; neither is written for
+   * an opening, which `run_started` is.
+   */
+  'message_sent',
+  /**
+   * Words in `message_sent` are in the agent's conversation, where its model
+   * reads them: said by a harness that can tell (Pi Durable). With
+   * `message_sent` and `message_unsent`, what answers "did it get my message".
+   */
+  'message_delivered',
   /** What a turn consumed, in tokens and money. */
   'usage',
   /**
@@ -1280,6 +1294,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // the change, and whoever reads the failure should be able to find why.
   setup_cut_short: 'notable',
   message_unsent: 'notable',
+  // Routine: kept for the record, read back when somebody asks whether it was told.
+  message_sent: 'routine',
+  message_delivered: 'routine',
   // Routine rather than trace: spend is read back out of the journal, and
   // trace is the first thing dropped when a subscriber falls behind.
   usage: 'routine',

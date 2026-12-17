@@ -41,6 +41,11 @@ export interface TadeDoor {
   ): Promise<Answer>
   /** Say the task is finished. */
   done(summary: string): void
+  /**
+   * How many messages for the agent are not in its conversation yet (`inbox.ts`): a task is not
+   * finished while it is owed words it has not read. Absent is none.
+   */
+  owed?(): Promise<number>
 }
 
 export interface Answer {
@@ -145,6 +150,15 @@ const text = (said: string, isError = false) => ({
  * So a refusal is an error result, which Pi Durable hands the model as one.
  */
 async function finish(door: TadeDoor, input: Record<string, unknown>, cancel?: AbortSignal) {
+  // Words sent to it that it has not read yet may change what finished means: read them first.
+  const owed = (await door.owed?.()) ?? 0
+  if (owed > 0) {
+    const what = owed === 1 ? 'a message' : `${owed} messages`
+    return text(
+      `Nothing is finished yet: Tade sent you ${what} you have not read. It arrives in your conversation next; read it, do what it asks, then call ${DONE.name} again.`,
+      true,
+    )
+  }
   // What it left goes first, to the door `tade_leftovers` goes to: a report that is refused is
   // said while nothing is finished yet.
   let left = ''

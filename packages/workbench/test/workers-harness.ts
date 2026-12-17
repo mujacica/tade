@@ -239,6 +239,11 @@ export class FakeAdapter implements WorkerAdapter {
     this.unsent.delete(run)
     return kept
   }
+  /** How many messages each run is owed, as its harness would say (`unread`). */
+  readonly owed = new Map<string, number>()
+  unread(run: RunId): number {
+    return this.owed.get(run) ?? 0
+  }
   async decide(run: RunId, requestId: string, decision: PermissionDecision): Promise<void> {
     this.decisions.push({ run, requestId, decision })
   }
