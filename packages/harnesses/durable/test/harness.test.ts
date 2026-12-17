@@ -73,11 +73,19 @@ async function open(
 
 const ended = (said: Said[]) => said.some((one) => one.type === 'idle')
 
+/**
+ * An answer that calls a tool, as a provider ends one: `toolUse`. pi-ai's faux provider says `stop`
+ * unless told, and Pi Durable 1.10.0 runs a round's tools only on `toolUse` (`generation.js`), so
+ * a faux call left at `stop` is a final answer whose call never runs — no result, and the turn over.
+ */
+const calling = (call: ReturnType<typeof fauxToolCall>) =>
+  fauxAssistantMessage(call, { stopReason: 'toolUse' })
+
 describe('a durable agent’s turn, as Tade hears it', () => {
   it('says the call it made, what came back and what it answered, then that it is idle', async () => {
     const { root, said } = await open(
       [
-        fauxAssistantMessage(fauxToolCall('bash', { command: 'echo durable' }, { id: 'c1' })),
+        calling(fauxToolCall('bash', { command: 'echo durable' }, { id: 'c1' })),
         fauxAssistantMessage(fauxText('It said durable.')),
       ],
       [],
@@ -114,7 +122,7 @@ describe('the gate', () => {
     const { asked, extension } = gate(false)
     const { root, said } = await open(
       [
-        fauxAssistantMessage(fauxToolCall('bash', { command: 'echo free' }, { id: 'c1' })),
+        calling(fauxToolCall('bash', { command: 'echo free' }, { id: 'c1' })),
         fauxAssistantMessage(fauxText('done')),
       ],
       [extension],
@@ -129,7 +137,7 @@ describe('the gate', () => {
     const { asked, extension } = gate(true)
     const { harness, root, said } = await open(
       [
-        fauxAssistantMessage(fauxToolCall('bash', { command: 'echo allowed' }, { id: 'c1' })),
+        calling(fauxToolCall('bash', { command: 'echo allowed' }, { id: 'c1' })),
         fauxAssistantMessage(fauxText('done')),
       ],
       [extension],
@@ -150,7 +158,7 @@ describe('the gate', () => {
     const { asked, extension } = gate(true)
     const { harness, root, said } = await open(
       [
-        fauxAssistantMessage(fauxToolCall('bash', { command: 'rm -rf build' }, { id: 'c1' })),
+        calling(fauxToolCall('bash', { command: 'rm -rf build' }, { id: 'c1' })),
         fauxAssistantMessage(fauxText('I will not.')),
       ],
       [extension],
@@ -175,7 +183,7 @@ describe('the gate', () => {
     const { asked, extension } = gate(true, false)
     const { root, said } = await open(
       [
-        fauxAssistantMessage(fauxToolCall('bash', { command: 'echo nope' }, { id: 'c1' })),
+        calling(fauxToolCall('bash', { command: 'echo nope' }, { id: 'c1' })),
         fauxAssistantMessage(fauxText('ok')),
       ],
       [extension],
@@ -214,7 +222,7 @@ describe('Tade’s tools', () => {
     const tade = door({ checks_run: { ok: true, text: 'all green' } })
     const { root, said } = await open(
       [
-        fauxAssistantMessage(fauxToolCall('checks_run', { related: true }, { id: 'c1' })),
+        calling(fauxToolCall('checks_run', { related: true }, { id: 'c1' })),
         fauxAssistantMessage(fauxText('green')),
       ],
       [tadeExtension(tadeSpecs(lent), tade.door)],
@@ -235,9 +243,7 @@ describe('Tade’s tools', () => {
     ]
     const { root, said } = await open(
       [
-        fauxAssistantMessage(
-          fauxToolCall(DONE.name, { summary: 'did it', leftovers }, { id: 'c1' }),
-        ),
+        calling(fauxToolCall(DONE.name, { summary: 'did it', leftovers }, { id: 'c1' })),
         fauxAssistantMessage(fauxText('bye')),
       ],
       [tadeExtension(tadeSpecs([]), tade.door)],
@@ -255,9 +261,7 @@ describe('Tade’s tools', () => {
     const leftovers = [{ title: 'x', where: 'y', why: 'z', sure: 'unsure' }]
     const { root, said } = await open(
       [
-        fauxAssistantMessage(
-          fauxToolCall(DONE.name, { summary: 'did it', leftovers }, { id: 'c1' }),
-        ),
+        calling(fauxToolCall(DONE.name, { summary: 'did it', leftovers }, { id: 'c1' })),
         fauxAssistantMessage(fauxText('oh')),
       ],
       [tadeExtension(tadeSpecs([]), tade.door)],
@@ -274,7 +278,7 @@ describe('Tade’s tools', () => {
     const tade = door({}, false)
     const { root, said } = await open(
       [
-        fauxAssistantMessage(fauxToolCall('checks_run', {}, { id: 'c1' })),
+        calling(fauxToolCall('checks_run', {}, { id: 'c1' })),
         fauxAssistantMessage(fauxText('later')),
       ],
       [tadeExtension(tadeSpecs(lent), tade.door)],
