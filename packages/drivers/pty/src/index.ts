@@ -7,6 +7,8 @@ import {
   type Availability,
   bracketedAfter,
   type CaptureOptions,
+  focusAfter,
+  focusBytes,
   fullScreenAfter,
   LaneClosedError,
   type LaneExitListener,
@@ -136,6 +138,10 @@ interface Lane {
    * may be a frame behind what the program last said.
    */
   fullScreen: boolean
+  /** Whether the program asked to be told when it has the keyboard (DECSET 1004), read as `bracketed` is. */
+  focus: boolean
+  /** Whether the window last said it has the keyboard: told again the moment the program asks. */
+  keyboard: boolean | null
   /**
    * The tail of the last chunk, so a sequence cut in half by where the read
    * happened to end is still read. Missing one is not a scroll that goes
@@ -323,6 +329,8 @@ export class PtyDriver implements WorkspaceDriver {
       encoding: 'legacy',
       bracketed: false,
       fullScreen: false,
+      focus: false,
+      keyboard: null,
       tail: '',
       sent: 0,
       frame: null,
@@ -359,6 +367,14 @@ export class PtyDriver implements WorkspaceDriver {
       lane.encoding = encodingAfter(lane.tail + data, lane.encoding)
       lane.bracketed = bracketedAfter(lane.tail + data, lane.bracketed)
       lane.fullScreen = fullScreenAfter(lane.tail + data, lane.fullScreen)
+      const asked = !lane.focus
+      lane.focus = focusAfter(lane.tail + data, lane.focus)
+      // Asked after it was told: what the window last said is said again, as a terminal would.
+      if (asked && lane.focus && lane.keyboard !== null)
+        void this.write(spec.id, focusBytes(lane.keyboard)).catch((err: unknown) => {
+          // A lane that closed meanwhile has nobody left to tell.
+          if (!lane.closed) this.opts.trouble?.(err instanceof Error ? err : new Error(String(err)))
+        })
       lane.tail = data.slice(-TAIL)
       // To the emulators first, and as the string node-pty handed over: a
       // `Buffer` made from it comes out of Node's shared pool, and posting one
@@ -556,6 +572,12 @@ export class PtyDriver implements WorkspaceDriver {
 
   async fullScreen(id: LaneId): Promise<boolean> {
     return this.live(id).fullScreen
+  }
+
+  async keyboard(id: LaneId, has: boolean): Promise<void> {
+    const lane = this.live(id)
+    lane.keyboard = has
+    if (lane.focus) await this.write(id, focusBytes(has))
   }
 
   async resize(id: LaneId, cols: number, rows: number): Promise<void> {

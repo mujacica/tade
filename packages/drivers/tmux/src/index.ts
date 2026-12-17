@@ -13,6 +13,8 @@ import {
   type AttachOptions,
   type Availability,
   type CaptureOptions,
+  focusAfter,
+  focusBytes,
   LaneClosedError,
   type LaneExitListener,
   type LaneHandle,
@@ -111,6 +113,16 @@ interface Lane {
   screens: Screens
   /** The size it was told, and from which, until it is seen to be it: never told twice for nothing. */
   told: string | null
+  /**
+   * Whether its program asked to be told when it has the keyboard (DECSET 1004), read off the
+   * output on its way past: tmux has no format for it, and passes `ESC [ I` to a pane that never
+   * asked as keys. A lane adopted from before is read as not having asked until it says so again.
+   */
+  focus: boolean
+  /** Whether the window last said it has the keyboard: told again the moment the program asks. */
+  keyboard: boolean | null
+  /** The end of the last chunk read, so a mode cut in half by a read is still seen. */
+  tail: string
 }
 
 const DEFAULTS = {
@@ -294,6 +306,9 @@ export class TmuxDriver implements WorkspaceDriver {
       deadAt: null,
       screens: new Screens(),
       told: null,
+      focus: false,
+      keyboard: null,
+      tail: '',
     }
     this.lanes.set(spec.id, lane)
 
@@ -546,6 +561,12 @@ export class TmuxDriver implements WorkspaceDriver {
    * tmux's `#{alternate_on}`, asked in the lane's turn so a key written just
    * before the question has reached the pane before it is answered.
    */
+  async keyboard(id: LaneId, has: boolean): Promise<void> {
+    const lane = this.live(id)
+    lane.keyboard = has
+    if (lane.focus) await this.write(id, focusBytes(has))
+  }
+
   async fullScreen(id: LaneId): Promise<boolean> {
     const lane = this.live(id)
     let own = false
@@ -705,6 +726,9 @@ export class TmuxDriver implements WorkspaceDriver {
         deadAt: null,
         screens: new Screens(),
         told: null,
+        focus: false,
+        keyboard: null,
+        tail: '',
       })
       await this.tmux(piping(window, pipe)).catch(() => {})
       found.push({ ...handle })
@@ -941,6 +965,16 @@ export class TmuxDriver implements WorkspaceDriver {
     if (!chunk || chunk.length === 0) return
     lane.offset += chunk.length
     lane.handle.lastOutputAt = Date.now()
+    const text = chunk.toString('utf8')
+    const asked = !lane.focus
+    lane.focus = focusAfter(lane.tail + text, lane.focus)
+    lane.tail = text.slice(-16)
+    // Asked after it was told: what the window last said is said again, as a terminal would.
+    if (asked && lane.focus && lane.keyboard !== null)
+      void this.write(lane.handle.id, focusBytes(lane.keyboard)).catch((err: unknown) => {
+        // A lane that closed meanwhile has nobody left to tell.
+        if (!lane.closed) this.opts.trouble(err instanceof Error ? err : new Error(String(err)))
+      })
     for (const listener of lane.outputs) safely(() => listener(chunk))
   }
 

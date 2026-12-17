@@ -1548,6 +1548,11 @@ export class Workbench {
     return this.registry.paste(lane, text)
   }
 
+  /** Tell a lane whether it has the window's keyboard: a focus report, to a program that asked for them. */
+  keyboard(lane: LaneId, has: boolean): Promise<void> {
+    return this.registry.keyboard(lane, has)
+  }
+
   /** Whether a lane's program has taken the whole screen — nano, vim, less — rather than sitting at a prompt. */
   fullScreen(lane: LaneId): Promise<boolean> {
     return this.registry.fullScreen(lane)

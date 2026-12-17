@@ -260,6 +260,15 @@ export interface WorkspaceDriver {
    */
   paste(lane: LaneId, text: string): Promise<void>
   /**
+   * Tell a lane whether it has the window's keyboard, as a terminal tells a
+   * program it gained or lost focus — `ESC [ I`, `ESC [ O` — and only where
+   * the program asked to be told (DECSET 1004, `focusAfter`): to one that
+   * never asked the bytes are keys. Read off the lane at the moment of
+   * telling, as `paste` reads bracketed paste. A lane that did not ask is sent
+   * nothing, which is not a failure.
+   */
+  keyboard(lane: LaneId, has: boolean): Promise<void>
+  /**
    * Whether the program in a lane has taken the whole screen — switched to
    * the alternate screen (DECSET 1049, 1047 or 47), as nano, vim, less and
    * htop do and a shell at its prompt never does. Read off the lane at the

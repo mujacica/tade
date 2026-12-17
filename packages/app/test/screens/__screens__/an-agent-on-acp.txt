@@ -19,8 +19,8 @@
  ▌ ⠋ Retry failed …  ×  ≡    ▕│                                                                                         
  ▌   working                 ▕│─────────────────────────────────────────────────────────────────────────────────────────
                              ▕│❯                                                                                        
-   ✕ reload                  ▕│  gemini-3-pro                                                                           
-     agent exited with co…   ▕│  context 41k · 4% · worked 1m 10s · ↑ 38k ↓ 2.4k tokens                   ctrl+e unfolds
+   ✕ reload                  ▕│─────────────────────────────────────────────────────────────────────────────────────────
+     agent exited with co…   ▕│  worked 1m 10s · ↑ 38k ↓ 2.4k tokens                                      ctrl+e unfolds
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

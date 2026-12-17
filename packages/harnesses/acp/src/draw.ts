@@ -61,6 +61,12 @@ export interface Call {
 }
 
 export type Entry =
+  /**
+   * What opens the conversation, as Claude Code opens with its logo: Tade's mark, the harness,
+   * the task and where it works — and the model and account, read off the status as they arrive.
+   * Drawn in place while `open`, then printed once and left to scroll away with the rest.
+   */
+  | { kind: 'banner'; banner: Banner; open: boolean }
   /** Words the agent was sent: yours (`you`), Tade's (`tade`), or not known whose (`null`). */
   | { kind: 'you'; text: string; from: 'you' | 'tade' | null; pending: boolean }
   | { kind: 'said'; text: string; streaming: boolean }
@@ -79,6 +85,29 @@ export type Entry =
     }
   | { kind: 'note'; text: string }
   | { kind: 'problem'; text: string }
+
+/** What the banner says of the lane: the rest it reads off the status line's own figures. */
+export interface Banner {
+  /** The harness, in its own words: `Pi Durable`, or the ACP agent's title. */
+  harness: string
+  /** The task it works on, where it was started for one. */
+  task: string | null
+  /** The folder it works in, as a person says it (`~/tade`). */
+  where: string
+}
+
+/**
+ * What is typed, as pi's editor laid it out (`input.ts`): the rows it shows, where the cursor is
+ * in them, and how many rows are out of view above and below once it has stopped growing.
+ */
+export interface Typed {
+  rows: string[]
+  cursor: { row: number; col: number }
+  above: number
+  below: number
+}
+
+export const NOTHING_TYPED: Typed = { rows: [''], cursor: { row: 0, col: 0 }, above: 0, below: 0 }
 
 /** What the agent is doing right now, past what the entries say: read off the harness as it goes. */
 export interface Doing {
@@ -117,8 +146,20 @@ export interface Screen {
   thinking: number | null
   /** A tool call waiting on Tade to allow it: the line read back before approving. */
   held: string | null
-  /** What is being typed. */
-  draft: string
+  /** What is being typed, laid out by pi's editor. */
+  typed: Typed
+  /**
+   * Whether the lane has the keyboard, as a focus report last said (`ESC [ I`, `ESC [ O`): the
+   * window sends one when its keyboard moves into or out of the lane. Null until one is heard.
+   */
+  focused: boolean | null
+  /**
+   * Whether Tade's window is there, round the lane: its supervision link is connected. The
+   * window's header then says the model, its thinking and context, and the rule under it the
+   * account and its plan, so the line under the box says only what the window does not. With no
+   * Tade running nothing round the lane says them, and the line says them all.
+   */
+  framed: boolean
   /** Every call laid out, rather than folded a run to a line. */
   expanded: boolean
   /** When what the agent is doing now began: the turn, the last call ending, the last answer. */
@@ -137,7 +178,9 @@ export function emptyScreen(cwd = ''): Screen {
     printed: 0,
     thinking: null,
     held: null,
-    draft: '',
+    typed: NOTHING_TYPED,
+    focused: null,
+    framed: false,
     expanded: false,
     since: null,
     doing: null,
@@ -312,6 +355,20 @@ export function withStatus(screen: Screen, status: Status): Screen {
 /** Every call laid out, or folded again: the whole of it is printed anew (`lane.ts`). */
 export function toggled(screen: Screen): Screen {
   return { ...screen, expanded: !screen.expanded, printed: 0 }
+}
+
+/** The banner at the top of the conversation, drawn in place until `bannerSettled` prints it. */
+export function withBanner(screen: Screen, banner: Banner): Screen {
+  if (screen.entries.some((entry) => entry.kind === 'banner')) return screen
+  return { ...screen, entries: [{ kind: 'banner', banner, open: true }, ...screen.entries] }
+}
+
+/** Everything the banner says has arrived, or will not: it is printed once and scrolls away. */
+export function bannerSettled(screen: Screen): Screen {
+  const at = screen.entries.findIndex((entry) => entry.kind === 'banner' && entry.open)
+  const was = screen.entries[at]
+  if (at < 0 || was?.kind !== 'banner') return screen
+  return replaceAt(screen, at, { ...was, open: false })
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -790,8 +847,11 @@ export function entryLines(
   paint: Paint,
   now: number,
   expanded = false,
+  status: Status = {},
 ): string[] {
   switch (entry.kind) {
+    case 'banner':
+      return bannerLines(entry.banner, status, width, paint)
     case 'you': {
       const out: string[] = []
       if (entry.from === 'tade')
@@ -845,8 +905,55 @@ export function entryLines(
   }
 }
 
+/**
+ * Tade's mark at rest, four pixels a side: two squares on a diagonal, as the away view's favicon
+ * and the splash `tade` opens with draw it (`restingMark(4)` in the CLI's `splash.ts`, held to it
+ * by a test). Four rows, one for each line beside it.
+ */
+export const BANNER_MARK = ['    ████', '    ████', '████    ', '████    '] as const
+/** The splash's shades of amber, lightest at the top (`WORDMARK_SHADES` in the window's skin). */
+const MARK_SHADES = [221, 214, 214, 208] as const
+/** The mark, the gap after it, and the least the words beside it need: narrower drops the mark. */
+const MARK_ROOM = BANNER_MARK[0].length + 3 + 16
+
+/** A model's name as the status says it: `opus-5-5`, not `claude-code/claude-opus-5-5`. */
+function modelName(model: string): string {
+  return model.replace(/^[^/]+\//, '').replace(/^claude-/, '')
+}
+
+/**
+ * The banner: Tade's mark in amber, and beside it the harness, the task, what it runs on and
+ * where it works. What runs on it is read off the status as it arrives, so it says only what
+ * is known by the time it is printed — never a placeholder that will not be filled in.
+ */
+function bannerLines(banner: Banner, status: Status, width: number, paint: Paint): string[] {
+  const runs = [
+    status.model
+      ? `${modelName(status.model)}${status.thinking ? ` · ${status.thinking}` : ''}`
+      : '',
+    status.account ? printable(status.account) : '',
+  ].filter(Boolean)
+  const words = [
+    `${paint.signal('Tade')} ${paint.hint('·')} ${paint.agent(printable(banner.harness))}`,
+    banner.task ? paint.you(printable(banner.task)) : '',
+    runs.length > 0 ? paint.hint(runs.join(' · ')) : '',
+    paint.hint(printable(banner.where)),
+  ]
+  const markShown = width >= MARK_ROOM
+  const lead = markShown ? BANNER_MARK[0].length + 3 : 2
+  const out = words.map((line, i) => {
+    const mark = markShown
+      ? `  ${paint.colour ? `\x1b[38;5;${MARK_SHADES[i]}m${BANNER_MARK[i]}\x1b[0m` : BANNER_MARK[i]} `
+      : '  '
+    return `${mark}${cut(line, Math.max(4, width - lead - 1))}`
+  })
+  // A line with nothing to say is left out only where no mark is drawn beside it.
+  return ['', ...(markShown ? out : out.filter((_, i) => words[i] !== '')), '']
+}
+
 /** Whether an entry can still change, and so is drawn again rather than printed for good. */
 function moving(entry: Entry, last: boolean, working: boolean): boolean {
+  if (entry.kind === 'banner') return entry.open
   if (entry.kind === 'said') return entry.streaming
   if (entry.kind === 'you') return entry.pending
   if (entry.kind === 'tools') {
@@ -893,7 +1000,7 @@ export function frame(
   const linesOf = (from: number, to: number) =>
     screen.entries
       .slice(from, to)
-      .flatMap((entry) => entryLines(entry, width, paint, now, screen.expanded))
+      .flatMap((entry) => entryLines(entry, width, paint, now, screen.expanded, screen.status))
   let live = linesOf(printed, count)
   while (live.length + footer.lines.length > room && printed < count) {
     printed++
@@ -959,43 +1066,49 @@ function doingLines(screen: Screen, width: number, paint: Paint, now: number): [
 }
 
 /**
- * The two lines under the box: who it runs as — model and effort, the account and plan, a
- * fallback — and its figures — context, the plan's windows, the session's time and tokens. Two
- * rather than one cut short, because at a lane's width one line lost the figures off its end.
+ * What is under the box. Inside Tade's window (`framed`) it is one line, of only what the window
+ * does not say: the header over the lane already names the harness, the model, its thinking and
+ * how full the context is, and the rule under the header the account and what is left of its
+ * plan — so here it is the time worked, the session's tokens, a fallback (which the header cannot
+ * tell from the model asked for) and the key. Attached on its own, with nothing round it, nothing
+ * else says the rest, so it is two lines: who it runs as, then its figures — one cut short lost
+ * the figures off its end at a lane's width.
  */
-function statusLines(screen: Screen, width: number, paint: Paint, now: number): [string, string] {
+function statusLines(screen: Screen, width: number, paint: Paint, now: number): string[] {
   const s = screen.status
   const who: string[] = []
-  if (s.model) {
-    const name = s.model.replace(/^[^/]+\//, '').replace(/^claude-/, '')
-    who.push(paint.agent(`${name}${s.thinking ? ` · ${s.thinking}` : ''}`))
+  if (!screen.framed) {
+    if (s.model)
+      who.push(paint.agent(`${modelName(s.model)}${s.thinking ? ` · ${s.thinking}` : ''}`))
+    if (s.account) who.push(paint.hint(printable(s.account)))
   }
-  if (s.account) who.push(paint.hint(printable(s.account)))
   if (s.fallback) who.push(paint.busy(printable(s.fallback)))
   const figures: string[] = []
   const toned = (words: string, used: number) =>
     used >= 90 ? paint.bad(words) : used >= 70 ? paint.busy(words) : paint.hint(words)
-  if (s.context && (s.context.percent !== null || s.context.tokens !== null)) {
-    // The tokens it holds, and how much of its window that is: on a million-token model the
-    // percent alone read `0%` for a conversation of thousands.
-    const pct = s.context.percent
-    const held = s.context.tokens !== null ? `context ${count(s.context.tokens)}` : 'context'
-    figures.push(
-      pct !== null
-        ? toned(`${held} · ${pct < 1 && (s.context.tokens ?? 0) > 0 ? '<1' : pct}%`, pct)
-        : paint.hint(held),
-    )
-  }
-  for (const window of s.plan ?? []) {
-    const name =
-      window.minutes === 300
-        ? '5h'
-        : window.minutes === 10080
-          ? 'week'
-          : window.minutes > 0
-            ? `${Math.round(window.minutes / 60)}h`
-            : 'plan'
-    figures.push(toned(`${name} ${Math.round(window.used)}%`, window.used))
+  if (!screen.framed) {
+    if (s.context && (s.context.percent !== null || s.context.tokens !== null)) {
+      // The tokens it holds, and how much of its window that is: on a million-token model the
+      // percent alone read `0%` for a conversation of thousands.
+      const pct = s.context.percent
+      const held = s.context.tokens !== null ? `context ${count(s.context.tokens)}` : 'context'
+      figures.push(
+        pct !== null
+          ? toned(`${held} · ${pct < 1 && (s.context.tokens ?? 0) > 0 ? '<1' : pct}%`, pct)
+          : paint.hint(held),
+      )
+    }
+    for (const window of s.plan ?? []) {
+      const name =
+        window.minutes === 300
+          ? '5h'
+          : window.minutes === 10080
+            ? 'week'
+            : window.minutes > 0
+              ? `${Math.round(window.minutes / 60)}h`
+              : 'plan'
+      figures.push(toned(`${name} ${Math.round(window.used)}%`, window.used))
+    }
   }
   const worked = (s.worked ?? 0) + (screen.thinking !== null ? now - screen.thinking : 0)
   if (worked > 0) figures.push(paint.hint(`worked ${took(worked)}`))
@@ -1010,7 +1123,52 @@ function statusLines(screen: Screen, width: number, paint: Paint, now: number): 
     if (!right) return left
     return `${left}${' '.repeat(Math.max(2, width - visibleWidth(left) - visibleWidth(right)))}${right}`
   }
+  if (screen.framed) return [line([...who, ...figures], key)]
   return [line(who, ''), line(figures, key)]
+}
+
+/** The keys said on the rule over the box, as the orchestrator's line says them (`view/line.ts`). */
+const KEYS_EMPTY = 'enter sends · shift+enter new line · esc stops'
+const KEYS_TYPED = 'enter sends · shift+enter new line · ctrl+c clears'
+
+/**
+ * A rule the width of the lane with words on its right — the keys over the box, `↓ 2 more` under
+ * it — in the rule's own tone, or amber over the box while the lane has the keyboard.
+ */
+function ruleWith(
+  words: string,
+  width: number,
+  tone: (text: string) => string,
+  paint: Paint,
+): string {
+  const said = words && visibleWidth(words) + 4 <= width ? ` ${words} ` : ''
+  const run = Math.max(0, width - visibleWidth(said) - 1)
+  return said ? `${tone('─'.repeat(run))}${paint.hint(said)}${tone('─')}` : tone('─'.repeat(width))
+}
+
+/**
+ * The box you type in, as the orchestrator's: a rule over it that turns amber while the lane has
+ * the keyboard and says the keys, the lines pi's editor laid out (`input.ts`) — growing with what
+ * is typed, then scrolling — and a rule under it. A lane that has not heard a focus report yet
+ * draws it lit, as a terminal of its own would: it is the only thing there is to type into.
+ */
+function boxLines(
+  screen: Screen,
+  width: number,
+  paint: Paint,
+): { lines: string[]; cursor: { row: number; col: number } } {
+  const typed = screen.typed
+  const lit = screen.focused !== false
+  const tone = lit ? paint.busy : paint.rule
+  const something = typed.rows.some((row) => row.trim() !== '')
+  const keys = typed.above > 0 ? `↑ ${typed.above} more` : something ? KEYS_TYPED : KEYS_EMPTY
+  const lines = [ruleWith(lit ? keys : '', width, tone, paint)]
+  typed.rows.forEach((row, i) => {
+    const lead = i === 0 ? `${paint.you('❯')} ` : '  '
+    lines.push(`${lead}${paint.you(row)}`)
+  })
+  lines.push(ruleWith(typed.below > 0 ? `↓ ${typed.below} more` : '', width, paint.rule, paint))
+  return { lines, cursor: { row: 1 + typed.cursor.row, col: 2 + typed.cursor.col } }
 }
 
 function footerLines(
@@ -1023,27 +1181,11 @@ function footerLines(
   // While a turn runs it is always two lines, said or blank, so nothing under it moves.
   if (screen.thinking !== null || screen.held !== null)
     lines.push(...doingLines(screen, width, paint, now))
-  lines.push(paint.rule('─'.repeat(width)))
-  // The line you type on, never wrapped: what does not fit scrolls.
-  const room = Math.max(4, width - 3)
-  const draft = printable(screen.draft.replace(/\n/g, '⏎'))
-  const shown = visibleWidth(draft) > room ? `…${sliceEnd(draft, room - 1)}` : draft
-  const cursor = lines.length
-  lines.push(`${paint.you('❯')} ${shown}`)
+  const box = boxLines(screen, width, paint)
+  const cursor = lines.length + box.cursor.row
+  lines.push(...box.lines)
   lines.push(...statusLines(screen, width, paint, now))
-  return { lines, cursor, col: 2 + visibleWidth(shown) }
-}
-
-/** The end of a line that fits in `room` cells. */
-function sliceEnd(text: string, room: number): string {
-  const chars = [...text]
-  let out = ''
-  for (let i = chars.length - 1; i >= 0; i--) {
-    const next = `${chars[i]}${out}`
-    if (visibleWidth(next) > room) break
-    out = next
-  }
-  return out
+  return { lines, cursor, col: box.cursor.col }
 }
 
 /** Whether anything on screen moves by itself, so the lane redraws on a timer only then. */

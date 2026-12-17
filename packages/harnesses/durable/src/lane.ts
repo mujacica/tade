@@ -18,11 +18,13 @@ import { createCodingTools } from '@earendil-works/pi-durable/tools'
 import { runProgram } from '@tade/core'
 import type { Drawn, Said } from '@tade/harnesses-acp/client'
 import {
+  bannerSettled,
   doing,
   drawn,
   emptyScreen,
   replayed,
   signalled,
+  withBanner,
   withStatus,
 } from '@tade/harnesses-acp/draw'
 import { Link } from '@tade/harnesses-acp/link'
@@ -117,9 +119,13 @@ const record = (line: RecordLine) => {
   }
 }
 
-// What was said before, from the record, so a lane opened again reads as it did.
+// What was said before, from the record, so a lane opened again reads as it did, under the banner.
 const { recorded, lines: history } = recordedInSync(launch.record)
-term.screen = replayed(term.screen, history.slice(-400))
+term.screen = withBanner(replayed(term.screen, history.slice(-400)), {
+  harness: 'Pi Durable',
+  task: process.env[WORKER_ENV.task] || null,
+  where: process.cwd().replace(homedir(), '~'),
+})
 
 let harness: Harness | null = null
 let root: Conversation | null = null
@@ -143,11 +149,13 @@ const link = SOCKET
       path: SOCKET,
       onCommand: (command) => obey(command),
       onConnect: () => {
+        term.framed(true)
         if (!root) return
         sayStarted()
         link?.send({ type: watcher.working ? 'turn_started' : 'idle', run: RUN, at: Date.now() })
       },
       onDisconnect: () => {
+        term.framed(false)
         for (const [, answer] of answering)
           answer({ ok: false, text: 'Tade closed before it answered' })
         answering.clear()
@@ -330,9 +338,9 @@ async function sayAccount(provider: string): Promise<void> {
   const which = signInOf(provider)
   try {
     const account = which === 'claude' ? await claudeSaid() : which === 'codex' ? codexSaid() : null
-    term.set(withStatus(term.screen, { account }))
+    term.set(bannerSettled(withStatus(term.screen, { account })))
   } catch (err) {
-    term.set(withStatus(term.screen, { account: 'could not tell which account' }))
+    term.set(bannerSettled(withStatus(term.screen, { account: 'could not tell which account' })))
     show({
       kind: 'note',
       text: `could not tell which account it runs on: ${(err as Error).message}`,
@@ -518,7 +526,8 @@ async function open(): Promise<void> {
   if (!recorded.sessionId) {
     record({ ...SESSION_LINE, at: Date.now(), resumed: false })
   }
-  show({ kind: 'note', text: `Pi Durable, on ${modelName ?? 'no model yet'}` })
+  // The banner says what it runs on; with no model there is no account to wait for.
+  if (!model) term.set(bannerSettled(term.screen))
   if (model) void sayAccount(model.provider)
   const watch = await root.watch(context)
   heard({ kind: 'value', value: watch.value } as never)
@@ -541,6 +550,7 @@ async function open(): Promise<void> {
 
 open().catch((err: Error) => {
   const why = `the durable harness could not start: ${err.message}`
+  term.screen = bannerSettled(term.screen)
   show({ kind: 'problem', text: why })
   link?.send({ type: 'failed', run: RUN, at: Date.now(), error: why })
   // Kept on screen for whoever looks, and the lane ends so Tade sees it end.

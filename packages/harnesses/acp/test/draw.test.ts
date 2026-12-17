@@ -1,11 +1,14 @@
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 import {
+  BANNER_MARK,
+  bannerSettled,
   callOf,
   drawn,
   emptyScreen,
   entryLines,
   frame,
+  NOTHING_TYPED,
   Painter,
   paintFor,
   plainOf,
@@ -16,6 +19,7 @@ import {
   TICK_MS,
   toggled,
   took,
+  withBanner,
   withStatus,
   wrapped,
 } from '../src/draw.ts'
@@ -346,7 +350,10 @@ describe('what a frame writes', () => {
       (s) => signalled(s, { type: 'message_delta', text: 'All ' }, 5_000),
       (s) => signalled(s, { type: 'message_delta', text: 'green.' }, 5_000),
       (s) => drawn(s, { kind: 'typed', text: 'thanks' }),
-      (s) => ({ ...s, draft: 'and th' }),
+      (s) => ({
+        ...s,
+        typed: { rows: ['and th'], cursor: { row: 0, col: 6 }, above: 0, below: 0 },
+      }),
     ]
     let last = frame(screen, 79, 30, paintFor(true), 0)
     for (const [i, step] of steps.entries()) {
@@ -391,5 +398,97 @@ describe('what a frame writes', () => {
       (s) => signalled(s, { type: 'message', text: 'hi \x1b]0;owned\x07 there' }, 0),
     ])
     expect(shown(screen)[0]).not.toContain('\x1b')
+  })
+})
+
+describe('the banner, the box and the line under it', () => {
+  const banner = { harness: 'Pi Durable', task: 'tade/banner', where: '~/tade' }
+  const runs = (s: Screen) =>
+    withStatus(s, {
+      model: 'claude-code/claude-opus-5-5',
+      thinking: 'high',
+      account: 'Claude max · a@b.c',
+      context: { tokens: 182_000, percent: 18 },
+      plan: [{ minutes: 10080, used: 56 }],
+      worked: 2_225_000,
+      session: { input: 6_800_000, output: 215_000 },
+    })
+
+  it('opens the conversation with Tade’s mark, the harness, the task, what it runs on and where', () => {
+    const screen = play([runs, (s) => withBanner(s, banner), bannerSettled])
+    const lines = shown(screen)
+    expect(lines.slice(0, 6)).toEqual([
+      '',
+      '      ████ Tade · Pi Durable',
+      '      ████ tade/banner',
+      '  ████     opus-5-5 · high · Claude max · a@b.c',
+      '  ████     ~/tade',
+      '',
+    ])
+    // Printed once, above everything else, and never again.
+    const printed = frame(screen, 70, 40, plain, 0)
+    expect(plainOf(printed.print)[1]).toBe('      ████ Tade · Pi Durable')
+    expect(plainOf(printed.live).join('\n')).not.toContain('Pi Durable')
+  })
+
+  it('draws the mark as the splash and the away view’s favicon do', async () => {
+    const { restingMark } = await import('../../../cli/src/splash.ts')
+    expect(BANNER_MARK).toEqual(restingMark(4))
+  })
+
+  it('keeps the banner in place until what it says has arrived, then prints it for good', () => {
+    const open = play([(s) => withBanner(s, banner)])
+    expect(frame(open, 70, 40, plain, 0).print).toEqual([])
+    const later = bannerSettled(runs(open))
+    expect(plainOf(frame(later, 70, 40, plain, 0).print).join('\n')).toContain('opus-5-5')
+    // Once: a second banner is not drawn over a lane opened again.
+    expect(withBanner(later, banner).entries.filter((e) => e.kind === 'banner')).toHaveLength(1)
+  })
+
+  it('drops the mark where the lane is too narrow for it, and never cuts its words short of room', () => {
+    const lines = entryLines({ kind: 'banner', banner, open: false }, 20, plain, 0)
+    expect(plainOf(lines).every((line) => line.length <= 20)).toBe(true)
+    expect(lines.join('\n')).not.toContain('████')
+  })
+
+  it('draws the box with the keys on a rule over it, amber while the lane has the keyboard', () => {
+    const typed = { rows: ['one', 'two'], cursor: { row: 1, col: 3 }, above: 0, below: 0 }
+    const screen = { ...play([runs]), framed: true, typed }
+    const lit = frame({ ...screen, focused: true }, 70, 40, paintFor(true), 0)
+    const dark = frame({ ...screen, focused: false }, 70, 40, paintFor(true), 0)
+    const rule = (live: string[]) => live.findIndex((line) => line.includes('─'))
+    expect(lit.live[rule(lit.live)]).toContain('\x1b[38;5;214m─')
+    expect(dark.live[rule(dark.live)]).not.toContain('\x1b[38;5;214m')
+    const text = plainOf(lit.live)
+    expect(text[0]).toMatch(/^─+ enter sends · shift\+enter new line · ctrl\+c clears ─$/)
+    expect(text.slice(1, 4)).toEqual(['❯ one', '  two', '─'.repeat(70)])
+    // The cursor goes where you type: the second row, after what is on it.
+    expect(lit.cursor).toEqual({ row: 2, col: 5 })
+    // Nothing typed, it says what Escape does instead of what ctrl+c would.
+    const empty = frame({ ...screen, typed: NOTHING_TYPED }, 70, 40, plain, 0)
+    expect(plainOf(empty.live)[0]).toContain('enter sends · shift+enter new line · esc stops')
+  })
+
+  it('says how much of what is typed is out of view, on the rules', () => {
+    const typed = { rows: ['c', 'd'], cursor: { row: 1, col: 1 }, above: 2, below: 1 }
+    const text = plainOf(frame({ ...play([]), typed }, 70, 40, plain, 0).live)
+    expect(text[0]).toMatch(/ ↑ 2 more ─$/)
+    expect(text[3]).toMatch(/ ↓ 1 more ─$/)
+  })
+
+  it('says under the box only what Tade’s window does not, on one line, while it is round the lane', () => {
+    const screen = { ...play([runs]), framed: true }
+    const text = plainOf(frame(screen, 90, 40, plain, 0).live)
+    expect(text.at(-1)).toMatch(/^ {2}worked 37m 5s · ↑ 6\.8M ↓ 215k tokens +ctrl\+e unfolds$/)
+    expect(text.at(-2)).toBe('─'.repeat(90))
+    // Attached on its own, nothing else says them: who it runs as, and its figures.
+    const alone = plainOf(frame({ ...screen, framed: false }, 90, 40, plain, 0).live)
+    expect(alone.at(-2)).toBe('  opus-5-5 · high · Claude max · a@b.c')
+    expect(alone.at(-1)).toMatch(/^ {2}context 182k · 18% · week 56% · worked 37m 5s/)
+  })
+
+  it('still says a fallback inside the window, which its header cannot tell from the model', () => {
+    const screen = { ...withStatus(play([]), { fallback: 'fell back from opus-5' }), framed: true }
+    expect(plainOf(frame(screen, 90, 40, plain, 0).live).at(-1)).toContain('fell back from opus-5')
   })
 })

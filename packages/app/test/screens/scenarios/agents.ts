@@ -525,8 +525,15 @@ export const acpOnRetries = ((): string => {
     ],
   ]
   for (const [at, one] of said) screen = signalled(screen, one, at)
-  // The pane's width and rows (`openOn`), at seventy seconds into the turn.
-  const { print, live } = acpFrame(screen, 89, 19, paintFor(true), 70_000)
+  // The pane's width and rows (`openOn`), at seventy seconds into the turn. In the window, which
+  // says its model and context over it, and with the window's keyboard on the list beside it.
+  const { print, live } = acpFrame(
+    { ...screen, framed: true, focused: false },
+    89,
+    19,
+    paintFor(true),
+    70_000,
+  )
   return [...print, ...live].join('\n')
 })()
 
@@ -797,7 +804,7 @@ export const AGENT_SCREENS: Scenario[] = [
   {
     name: 'an-agent-on-acp',
     about:
-      'The same window with an agent over the Agent Client Protocol clicked — Gemini CLI. It has no terminal of its own, so its lane is Tade’s drawing of the conversation: what you said, its answers, the calls between them folded to a line, what it is doing now and for how long, and the line you type on with its model and figures under it. Nothing says how hard it thinks, because ACP has no such setting every agent shares.',
+      'The same window with an agent over the Agent Client Protocol clicked — Gemini CLI. It has no terminal of its own, so its lane is Tade’s drawing of the conversation: what you said, its answers, the calls between them folded to a line, what it is doing now and for how long, and the box you type in with what the window does not already say under it — its time and tokens. Nothing says how hard it thinks, because ACP has no such setting every agent shares.',
     ...openOn('checkout/webhook-retries', acpOnRetries, {
       harness: 'acp',
       model: 'gemini/default',

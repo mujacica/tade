@@ -778,6 +778,27 @@ export function testWorkspaceDriver(
       expect(said.split('got:unbracketed')[1]).not.toContain('paste')
     })
 
+    // A lane Tade draws itself lights its input box while it has the window's keyboard, and is
+    // told by a focus report. To a program that never asked, the report is keys — a shell prints
+    // `[I` — so it is sent only once the program turned mode 1004 on; and told before it asked,
+    // it is told again the moment it does, as a terminal would.
+    it('tells a lane it has the keyboard only once its program asked to be told', async () => {
+      const s = spec()
+      await driver.open(s)
+      await waitFor(s.id, 'ready')
+      await driver.keyboard(s.id, true)
+      await driver.write(s.id, line('before'))
+      await waitFor(s.id, 'got:before')
+      expect(await capture(s.id)).not.toContain('focus:')
+
+      await driver.write(s.id, line('focus'))
+      await waitFor(s.id, 'focus:in')
+      await driver.keyboard(s.id, false)
+      await waitFor(s.id, 'focus:out')
+      await driver.keyboard(s.id, true)
+      await until(async () => (await capture(s.id)).split('focus:in').length === 3)
+    })
+
     // ctrl+k is Search at a shell's prompt and nano's cut inside nano, and
     // what tells the two apart is the alternate screen: so a driver says
     // whether the program in a lane is on it, as it is now, both ways.

@@ -125,6 +125,10 @@ The port is `packages/drivers/core/src/port.ts`; the reference implementation is
   lane's turn, the pty driver `fullScreenAfter` on the output going past. The window asks it as
   ctrl+k arrives in a shell's lane, so it decides whether a key is Search or nano's cut — a stale or
   guessed answer types a key into a program that did not want it.
+- **`keyboard()` tells a lane whether it has the window's keyboard**, as a focus report (`ESC [ I`,
+  `ESC [ O`), and only to a program that turned DECSET 1004 on (`focusAfter`, read off the output
+  going past: tmux has no format for it and passes the report to a pane that never asked as keys).
+  Told before it asked, it is told again the moment it does, as a terminal would.
 - **`attachCommand` must always return something that works.** It is the escape hatch that lets a
   human see a lane whatever the backend is — and, with `remoteAttach`, from any terminal with no
   Tade in the picture, a person's ssh session included. (`AttachOptions.embedded` — nothing of the

@@ -445,6 +445,19 @@ every agent that speaks the Agent Client Protocol (pinned in `protocol.ts`: vers
   are drawn at Enter, not when the harness commits them — drawn late, they landed under a heredoc
   and scrolled away. **Load all of it statically**: a running lane must never pick up drawing code
   edited after it started.
+- **It opens on a banner and types in the orchestrator's box.** The banner (`withBanner`) is Tade's
+  mark (`BANNER_MARK`, held to the splash's `restingMark(4)`), the harness, the task, model and
+  account, and the folder; drawn in place until the lane calls `bannerSettled` — once what it says
+  has arrived — then printed once to scroll away. The box is **pi's editor** (`input.ts`), never a
+  second one: wraps, grows to 30% of the rows then scrolls, shift+enter is a new line, a paste is
+  whole. Its rule is amber while the lane has the keyboard, which it learns as any program learns
+  it has focus: it turns on DECSET 1004 and the window sends `ESC [ I`/`ESC [ O`
+  (`WorkspaceDriver.keyboard`, told from `wire/lane-keyboard.ts`). **Under the box it says only what
+  the window does not** while its supervision link is up (`framed`): the window's header has the
+  model, thinking and context, its rule the account and plan, so the line is time, tokens, a
+  fallback and the key. With no link — attached alone, Tade closed — nothing else says them, so it
+  says all of it on two lines. **Touch `process.stderr` while the terminal is there**: Node makes it
+  lazily, and making it after a hangup blocks for ever — a lane whose window closed never ended.
 - **Which agent is the model's provider.** `gemini/default`, `opencode/anthropic/claude-sonnet-5`:
   the harness routes (`provider: null`), the agent is part of the model chosen for it, and a
   conversation stays with the agent it started in — `setModel` to another agent is refused.

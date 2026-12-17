@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
+import { homedir } from 'node:os'
 import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { AcpClient, type Drawn, type Said } from './client.ts'
-import { drawn, emptyScreen, replayed, signalled } from './draw.ts'
+import { bannerSettled, drawn, emptyScreen, replayed, signalled, withBanner } from './draw.ts'
 import { chooseAgent, readLaunch } from './launch.ts'
 import { Link } from './link.ts'
 import { recordedInSync } from './record.ts'
@@ -45,8 +46,12 @@ try {
 const { recorded, lines: history } = recordedInSync(launch.record)
 const chosen = chooseAgent(launch, recorded.agent)
 
-// What was said before, from the record, so a lane opened again reads as it did.
-term.screen = replayed(term.screen, history.slice(-400))
+// What was said before, from the record, so a lane opened again reads as it did, under the banner.
+term.screen = withBanner(replayed(term.screen, history.slice(-400)), {
+  harness: chosen.agent ? `${chosen.agent.title} · ACP` : 'ACP',
+  task: process.env[WORKER_ENV.task] || null,
+  where: process.cwd().replace(homedir(), '~'),
+})
 
 /** Decisions waiting on Tade, by request id. */
 const deciding = new Map<string, (decision: { allow: boolean; reason: string }) => void>()
@@ -58,6 +63,7 @@ const link = SOCKET
       path: SOCKET,
       onCommand: (command) => obey(command),
       onConnect: () => {
+        term.framed(true)
         // Before its session is open the client says `started` itself.
         if (!client?.sessionId) return
         link?.send({
@@ -71,6 +77,7 @@ const link = SOCKET
         link?.send({ type: client.working ? 'turn_started' : 'idle', run: RUN, at: Date.now() })
       },
       onDisconnect: () => {
+        term.framed(false)
         // A gate with nobody at the other end refuses: approvals are on.
         for (const [, decide] of deciding) {
           decide({ allow: false, reason: 'Tade is not reachable, and approvals are on' })
@@ -186,13 +193,13 @@ term.listen({
 })
 
 if (!chosen.agent) {
+  term.screen = bannerSettled(term.screen)
   show({ kind: 'problem', text: chosen.why })
   link?.send({ type: 'failed', run: RUN, at: Date.now(), error: chosen.why })
   // Kept on screen for whoever looks, and the lane ends so Tade sees it end.
   setTimeout(() => end(1), 2_000)
 } else {
   const agent = chosen.agent
-  show({ kind: 'note', text: `${agent.title}, over the Agent Client Protocol` })
   if (chosen.why) show({ kind: 'note', text: chosen.why })
   const env = { ...process.env }
   // Tade's socket is this lane's, and its tools reach the agent as an MCP server.
@@ -219,7 +226,12 @@ if (!chosen.agent) {
   client
     .start()
     .then(() => {
+      // Its session is open and its model said: the banner has all it will have.
+      term.set(bannerSettled(term.screen))
       if (opening.trim()) client?.send(opening)
     })
-    .catch(() => setTimeout(() => end(1), 2_000))
+    .catch(() => {
+      term.set(bannerSettled(term.screen))
+      setTimeout(() => end(1), 2_000)
+    })
 }

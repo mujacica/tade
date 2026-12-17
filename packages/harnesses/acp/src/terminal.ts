@@ -1,4 +1,5 @@
-import { emitKeypressEvents } from 'node:readline'
+import { matchesKey } from '@earendil-works/pi-tui/dist/keys.js'
+import { StdinBuffer } from '@earendil-works/pi-tui/dist/stdin-buffer.js'
 import {
   animating,
   CLEARED,
@@ -10,6 +11,7 @@ import {
   TICK_MS,
   toggled,
 } from './draw.ts'
+import { LaneInput } from './input.ts'
 
 // The terminal a lane with no agent terminal of its own draws in: an ACP agent's, or a Pi
 // Durable one's. One place for what both did twice — painting a frame, redrawing while something
@@ -18,6 +20,18 @@ import {
 // **Only what changed is written** (`Painter`): a frame that changed nothing writes nothing, and
 // a spinner turning rewrites its row and no other, inside one synchronized update. The redraw
 // timer runs only while something moves, at the window's own four frames a second.
+//
+// **The line you type on is pi's editor** (`input.ts`), the orchestrator's own: it wraps and
+// grows, shift+enter starts a new line, a paste arrives whole. The lane asks its terminal to say
+// when it gains and loses focus (DECSET 1004) and to bracket pastes (2004); Tade's window says
+// which lane has its keyboard the same way (`WorkspaceDriver.keyboard`), so the rule over the box
+// is amber exactly while what you type goes here.
+
+/** Focus reports, and bracketed paste, asked of the terminal; and both handed back on the way out. */
+const ASK = '\x1b[?1004h\x1b[?2004h'
+const UNASK = '\x1b[?2004l\x1b[?1004l'
+const FOCUS_IN = '\x1b[I'
+const FOCUS_OUT = '\x1b[O'
 
 export interface Keys {
   /** Enter, with what was typed. */
@@ -35,12 +49,18 @@ export class LaneTerminal {
   private timer: NodeJS.Timeout | null = null
   private width = 0
   private paused = false
+  /** What is typed: pi's editor, once `listen` has been called. */
+  private input: LaneInput | null = null
 
   constructor(screen: Screen, out: NodeJS.WriteStream = process.stdout) {
     this.out = out
     this.tty = out.isTTY === true
     this.paint = paintFor(this.tty && !process.env.NO_COLOR)
     this.screen = screen
+    // Made now, while the terminal is there. Node makes `process.stderr` the first time anything
+    // touches it, and making it on a terminal that has hung up blocks for ever: closing the
+    // socket to Tade on the way out touched it, so a lane whose window closed never ended.
+    void process.stderr
   }
 
   /** Change what is on screen and draw it. */
@@ -53,6 +73,8 @@ export class LaneTerminal {
     if (this.paused) return
     const width = Math.max(20, (this.out.columns || 80) - 1)
     const rows = this.tty ? this.out.rows || 24 : Number.MAX_SAFE_INTEGER
+    // Laid out at the width the box gives it, past the `❯ ` before each row.
+    if (this.input) this.screen = { ...this.screen, typed: this.input.typed(width - 2) }
     const next = frame(this.screen, width, rows, this.paint, Date.now())
     this.screen = { ...this.screen, printed: next.printed }
     if (!this.tty) {
@@ -95,55 +117,64 @@ export class LaneTerminal {
   /** Hand the terminal to something else (a sign-in), and take it back after. */
   pause(): void {
     this.paused = true
-    this.out.write('\r\n')
+    // What it hands the terminal to did not ask for focus reports or bracketed pastes.
+    this.out.write(`${this.input ? UNASK : ''}\r\n`)
     this.painter.reset()
   }
 
   resume(): void {
     this.paused = false
+    if (this.input) this.out.write(ASK)
     this.redraw()
   }
 
-  /** The line you type on: Enter sends, Escape stops, ctrl+c throws away, ctrl+e unfolds. */
+  /**
+   * The line you type on: pi's editor, with the keys that are the lane's taken first — Escape
+   * stops the turn, ctrl+c throws away what was typed, ctrl+e (or ctrl+o) unfolds, ctrl+l prints
+   * everything again. Enter sends; everything else is the editor's.
+   */
   listen(keys: Keys): void {
     if (!process.stdin.isTTY) return
-    emitKeypressEvents(process.stdin)
-    process.stdin.setRawMode(true)
-    let pasting = false
-    process.stdin.on(
-      'keypress',
-      (
-        chunk: string | undefined,
-        key: { name?: string; ctrl?: boolean; meta?: boolean } | undefined,
-      ) => {
-        const name = key?.name
-        const s = this.screen
-        if (name === 'paste-start') pasting = true
-        else if (name === 'paste-end') pasting = false
-        else if ((name === 'return' || name === 'enter') && !pasting) {
-          this.screen = { ...s, draft: '' }
-          if (s.draft.trim()) keys.send(s.draft)
-        } else if ((name === 'return' || name === 'enter') && pasting) {
-          this.screen = { ...s, draft: `${s.draft}\n` }
-        } else if (name === 'escape') keys.stop()
-        else if (key?.ctrl && name === 'c') this.screen = { ...s, draft: '' }
-        // ctrl+e in the window, where ctrl+o is Tade's own; ctrl+o too, where nothing takes it.
-        else if (key?.ctrl && (name === 'e' || name === 'o')) {
-          this.screen = toggled(s)
-          this.reprint()
-          return
-        } else if (key?.ctrl && name === 'l') {
-          this.reprint()
-          return
-        } else if (name === 'backspace') {
-          this.screen = { ...s, draft: [...s.draft].slice(0, -1).join('') }
-        } else if (chunk && !key?.ctrl && !key?.meta && chunk >= ' ') {
-          this.screen = { ...s, draft: s.draft + chunk }
-        }
-        this.redraw()
-      },
+    const input = new LaneInput(
+      () => (this.tty ? this.out.rows || 24 : 24),
+      (text) => keys.send(text),
     )
+    this.input = input
+    process.stdin.setRawMode(true)
+    this.out.write(ASK)
+    const buffer = new StdinBuffer()
+    buffer.on('paste', (text) => {
+      input.paste(text)
+      this.redraw()
+    })
+    buffer.on('data', (data) => {
+      if (data === FOCUS_IN || data === FOCUS_OUT) {
+        this.screen = { ...this.screen, focused: data === FOCUS_IN }
+      } else if (matchesKey(data, 'escape')) keys.stop()
+      else if (matchesKey(data, 'ctrl+c')) input.clear()
+      // ctrl+e in the window, where ctrl+o is Tade's own; ctrl+o too, where nothing takes it.
+      else if (matchesKey(data, 'ctrl+e') || matchesKey(data, 'ctrl+o')) {
+        this.screen = toggled(this.screen)
+        this.reprint()
+        return
+      } else if (matchesKey(data, 'ctrl+l')) {
+        this.reprint()
+        return
+      } else {
+        // Typing is the lane having the keyboard, whatever was last reported.
+        if (this.screen.focused === false) this.screen = { ...this.screen, focused: true }
+        input.key(data)
+      }
+      this.redraw()
+    })
+    process.stdin.on('data', (chunk) => buffer.process(chunk))
     this.out.on('resize', () => this.redraw())
+  }
+
+  /** Tade's window is round the lane, or is not: the line under the box says less while it is. */
+  framed(framed: boolean): void {
+    if (this.screen.framed === framed) return
+    this.set({ ...this.screen, framed })
   }
 
   /** Leave the terminal as it was found. */
@@ -151,6 +182,7 @@ export class LaneTerminal {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
     if (process.stdin.isTTY) process.stdin.setRawMode(false)
+    if (this.input) this.out.write(UNASK)
     if (this.tty) this.out.write('\r\n')
   }
 }

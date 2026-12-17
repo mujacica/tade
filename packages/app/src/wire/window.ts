@@ -18,6 +18,7 @@ import {
   conversing,
   FOLDED_AT_START,
   focusTask,
+  laneWithKeyboard,
   markOf,
   ORCHESTRATOR_TAB,
   shownName,
@@ -37,6 +38,7 @@ import {
   type Wiring,
   whenShort,
 } from './context.ts'
+import { LaneKeyboard } from './lane-keyboard.ts'
 
 // The window as a window: how big its regions are, what it says in the
 // terminal's own title, and where you were last time.
@@ -126,10 +128,13 @@ export class Window implements Subject {
    * closed keeps it. Undefined until the view is put back.
    */
   private thereWritten: AppState['there'] | undefined = undefined
+  /** Which lane has the keyboard, told to the lanes when it changes (`lane-keyboard.ts`). */
+  private readonly keyboard: LaneKeyboard
 
   constructor(wire: Wiring, deps: WindowDeps) {
     this.wire = wire
     this.deps = deps
+    this.keyboard = new LaneKeyboard(wire.opts.client, (err) => wire.note(err))
   }
 
   /**
@@ -144,6 +149,8 @@ export class Window implements Subject {
     const layout = this.layout()
     this.drawnGrown = layout.grow === true
     const state = this.wire.state
+    // Only the face somebody sits at says which lane its keyboard is in: a phone's is its own.
+    if (this.wire.face.fronts) this.keyboard.now(laneWithKeyboard(state))
     // Only the face somebody sits at writes the window's file (`faces.ts`).
     if (
       this.wire.face.fronts &&

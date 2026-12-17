@@ -524,6 +524,12 @@ export class LaneRegistry {
     await this.driver.paste(id, text)
   }
 
+  /** Tell a lane whether it has the window's keyboard, where its program asked to be told. */
+  async keyboard(id: LaneId, has: boolean): Promise<void> {
+    this.requireAlive(id)
+    await this.driver.keyboard(id, has)
+  }
+
   /** Whether a lane's program has taken the whole screen (the alternate screen), as it is now. */
   async fullScreen(id: LaneId): Promise<boolean> {
     this.requireAlive(id)
