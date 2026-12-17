@@ -1,5 +1,13 @@
 import { IDLE_REASON } from '@tade/core/pure'
 import { offer } from '@tade/harnesses-core/offer'
+import {
+  drawn as acpDrawn,
+  frame as acpFrame,
+  emptyScreen,
+  paintFor,
+  signalled,
+  withStatus,
+} from '../../../../harnesses/acp/src/draw.ts'
 import type { ActionsView, Frame, ListRowView } from '../../../src/frame.ts'
 import {
   type AppState,
@@ -434,27 +442,93 @@ const opencodeOnRefunds = [
 
 /**
  * An ACP agent — Gemini CLI — on webhook retries. It has no terminal of its
- * own, so this is Tade's drawing of its conversation (`acp/src/draw.ts`): what
- * you said after `❯`, its answers after `◆`, each tool on a line that turns
- * `✓` when it is done, and the line you type on last.
+ * own, so its lane is Tade's drawing of the conversation, and this is that
+ * drawing (`acp/src/draw.ts`) run over the turn rather than a copy of it, so
+ * the picture cannot fall behind the lane: what you said on its band, its
+ * answers after `●`, the calls between them folded to one line, what it is
+ * doing now and for how long, and the line you type on with the status under it.
  */
-const acpOnRetries = [
-  '❯ retry a webhook that failed, with backoff, at most five times',
-  '◆ Failed deliveries are dropped after the first try. I will',
-  '  queue them with a delay that doubles, and stop at five.',
-  '  ✓ Read src/webhooks/deliver.ts',
-  '    214 lines',
-  '  ✓ Edit src/webhooks/deliver.ts',
-  '  ✓ Edit src/webhooks/queue.ts',
-  '  ✓ Run pnpm vitest run test/webhooks',
-  '    14 passed',
-  '◆ Retries are queued, back off from 30 seconds and stop at',
-  '  five, and the fifth failure is written down rather than',
-  '  dropped.',
-  '  ⠹ Edit test/webhooks/deliver.test.ts',
-  '  ⠹ thinking · 6s · esc stops it',
-  '❯ ',
-].join('\n')
+export const acpOnRetries = ((): string => {
+  const asked = 'retry a webhook that failed, with backoff, at most five times'
+  let screen = withStatus(emptyScreen('/w'), { model: 'gemini-3-pro' })
+  screen = acpDrawn(acpDrawn(screen, { kind: 'typed', text: asked }), { kind: 'you', text: asked })
+  const said: [number, Parameters<typeof signalled>[1]][] = [
+    [0, { type: 'turn_started' }],
+    [
+      6_000,
+      {
+        type: 'message',
+        text: 'Failed deliveries are dropped after the first try. I will queue them with a delay that doubles, and stop at five.',
+      },
+    ],
+    [
+      7_000,
+      {
+        type: 'tool_call',
+        callId: '1',
+        tool: 'read',
+        input: { path: '/w/src/webhooks/deliver.ts' },
+      },
+    ],
+    [8_000, { type: 'tool_result', callId: '1', ok: true, summary: '214 lines' }],
+    [
+      20_000,
+      {
+        type: 'tool_call',
+        callId: '2',
+        tool: 'edit',
+        input: {
+          path: '/w/src/webhooks/deliver.ts',
+          oldText: 'a\nb\nc',
+          newText: 'a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl',
+        },
+      },
+    ],
+    [22_000, { type: 'tool_result', callId: '2', ok: true, summary: '' }],
+    [
+      30_000,
+      {
+        type: 'tool_call',
+        callId: '3',
+        tool: 'edit',
+        input: { path: '/w/src/webhooks/queue.ts', oldText: 'x', newText: 'x\ny\nz\nw\nv\nu' },
+      },
+    ],
+    [31_000, { type: 'tool_result', callId: '3', ok: true, summary: '' }],
+    [
+      40_000,
+      {
+        type: 'tool_call',
+        callId: '4',
+        tool: 'bash',
+        input: { command: 'pnpm vitest run test/webhooks' },
+      },
+    ],
+    [52_000, { type: 'tool_result', callId: '4', ok: true, summary: '14 passed' }],
+    [
+      60_000,
+      {
+        type: 'message',
+        text: 'Retries are queued, back off from **30 seconds** and stop at five, and the fifth failure is written down rather than dropped.',
+      },
+    ],
+    [61_000, { type: 'usage', input: 38_000, output: 2_400 }],
+    [62_000, { type: 'context', tokens: 41_000, percent: 4 }],
+    [
+      64_000,
+      {
+        type: 'tool_call',
+        callId: '5',
+        tool: 'write',
+        input: { path: '/w/test/webhooks/deliver.test.ts', content: 'a\n'.repeat(40) },
+      },
+    ],
+  ]
+  for (const [at, one] of said) screen = signalled(screen, one, at)
+  // The pane's width and rows (`openOn`), at seventy seconds into the turn.
+  const { print, live } = acpFrame(screen, 89, 19, paintFor(true), 70_000)
+  return [...print, ...live].join('\n')
+})()
 
 /**
  * What ACP lets a person ask of an agent, by the window's own rule (`offer`)
@@ -723,7 +797,7 @@ export const AGENT_SCREENS: Scenario[] = [
   {
     name: 'an-agent-on-acp',
     about:
-      'The same window with an agent over the Agent Client Protocol clicked — Gemini CLI. It has no terminal of its own, so its lane is Tade’s drawing of the conversation: what you said, its answers, each tool it reached for ticked off as it finished, and the line you type on. Nothing says how hard it thinks, because ACP has no such setting every agent shares.',
+      'The same window with an agent over the Agent Client Protocol clicked — Gemini CLI. It has no terminal of its own, so its lane is Tade’s drawing of the conversation: what you said, its answers, the calls between them folded to a line, what it is doing now and for how long, and the line you type on with its model and figures under it. Nothing says how hard it thinks, because ACP has no such setting every agent shares.',
     ...openOn('checkout/webhook-retries', acpOnRetries, {
       harness: 'acp',
       model: 'gemini/default',

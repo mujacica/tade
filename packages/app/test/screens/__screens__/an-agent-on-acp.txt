@@ -6,21 +6,21 @@
                              █│                                                                                         
    ● Update notes …          █│                                                                                         
      idle · waiting for y…   █│                                                                                         
-                             █│❯ retry a webhook that failed, with backoff, at most five times                          
-   ! stripe-v15      $1.26   █│◆ Failed deliveries are dropped after the first try. I will                              
-     wants you to approve…   █│  queue them with a delay that doubles, and stop at five.                                
-                             ▕│  ✓ Read src/webhooks/deliver.ts                                                         
-   ✓ refunds                 ▕│    214 lines                                                                            
-     finished · Refunds c…   ▕│  ✓ Edit src/webhooks/deliver.ts                                                         
-                             ▕│  ✓ Edit src/webhooks/queue.ts                                                           
-   ⠋ Receipts prin…          ▕│  ✓ Run pnpm vitest run test/webhooks                                                    
-     working                 ▕│    14 passed                                                                            
-                             ▕│◆ Retries are queued, back off from 30 seconds and stop at                               
- ▌ ⠋ Retry failed …  ×  ≡    ▕│  five, and the fifth failure is written down rather than                                
- ▌   working                 ▕│  dropped.                                                                               
-                             ▕│  ⠹ Edit test/webhooks/deliver.test.ts                                                   
-   ✕ reload                  ▕│  ⠹ thinking · 6s · esc stops it                                                         
-     agent exited with co…   ▕│❯                                                                                        
+                             █│                                                                                         
+   ! stripe-v15      $1.26   █│                                                                                         
+     wants you to approve…   █│                                                                                         
+                             ▕│ ❯ retry a webhook that failed, with backoff, at most five times                         
+   ✓ refunds                 ▕│● Failed deliveries are dropped after the first try. I will queue them with a delay that 
+     finished · Refunds c…   ▕│  doubles, and stop at five.                                                             
+                             ▕│  ✓ Read 1 file, edited 2 files, ran 1 command · +18 −4 · 45s                            
+   ⠋ Receipts prin…          ▕│● Retries are queued, back off from 30 seconds and stop at five, and the fifth failure is
+     working                 ▕│  written down rather than dropped.                                                      
+                             ▕│  ⠋ Writing test/webhooks/deliver.test.ts · 6s                    turn 1m 10s · esc stops
+ ▌ ⠋ Retry failed …  ×  ≡    ▕│                                                                                         
+ ▌   working                 ▕│─────────────────────────────────────────────────────────────────────────────────────────
+                             ▕│❯                                                                                        
+   ✕ reload                  ▕│  gemini-3-pro                                                                           
+     agent exited with co…   ▕│  context 41k · 4% · worked 1m 10s · ↑ 38k ↓ 2.4k tokens                   ctrl+e unfolds
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
