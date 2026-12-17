@@ -23,6 +23,7 @@ import {
   type Device,
   DevicesUnread,
   factsOf,
+  localNameHere,
   localNameOf,
   PARTS_EVERY_MS,
   PARTS_OF,
@@ -220,6 +221,11 @@ export class Away implements Subject {
   /** What the listener was last brought up for (`builtFrom`), null for down, and the turn doing it. */
   private wanted: string | null = null
   private turning: Promise<void> = Promise.resolve()
+  /**
+   * This machine's `.local` name as last read: the host name's first label
+   * until `localNameHere` has answered, which on a Mac is Bonjour's own name.
+   */
+  private localName: string | null = localNameOf(hostname())
   /** The devices the strip's chip last drew: one more or fewer since is a frame owed. */
   private readers = 0
   /** The certificate and the version, while a public listener is up (`web-public.ts`). */
@@ -325,16 +331,18 @@ export class Away implements Subject {
 
   /**
    * The away view as the config says, with this machine's own `.local` name
-   * for the home network's door (`surfaces.web.network`): read off the host
-   * name at each ask, so a renamed machine is followed — which builds the
-   * listener again (`builtFrom`), with a certificate for the new name.
+   * for the home network's door (`surfaces.web.network`): the one last read
+   * (`localNameHere`), which is read again each time the listener opens or a
+   * setting is followed, so a renamed machine is followed — the listener is
+   * built again (`builtFrom`), with a certificate for the new name.
    */
   private surface(): Surface {
-    return surfaceOf(this.config().surfaces.web, localNameOf(hostname()))
+    return surfaceOf(this.config().surfaces.web, this.localName)
   }
 
   /** The listener made to match the config as a setting changes (`Settings.use`, `web-follow.ts`). */
   follow(): void {
+    this.followName()
     const want = builtFrom(this.surface())
     const was = this.wanted
     if (want === was) return
@@ -350,6 +358,19 @@ export class Away implements Subject {
     const away = { open: () => this.open(), stop: () => this.stop(), mint, failed }
     // One turn after another, never two listeners on a port.
     this.turning = this.turning.then(() => turnTo(was, want, away)).finally(() => this.wire.draw())
+  }
+
+  /**
+   * This machine's `.local` name read again, off this thread, and the listener
+   * followed once more where it changed: a setting changed after a rename in
+   * Sharing builds it for the new name, as `open` would. Never throws.
+   */
+  private followName(): void {
+    void localNameHere().then((name) => {
+      if (name === this.localName) return
+      this.localName = name
+      this.follow()
+    })
   }
 
   /**
@@ -378,7 +399,7 @@ export class Away implements Subject {
         web: { ...config.surfaces.web, enabled: true, acting: true },
       },
     })
-    const surface = surfaceOf(withActing(this.config()).surfaces.web, localNameOf(hostname()))
+    const surface = surfaceOf(withActing(this.config()).surfaces.web, this.localName)
     const trees = this.treesHalf()
     const plain = this.plainHalf()
     const { acting } = halvesFor(surface, {
@@ -452,6 +473,7 @@ export class Away implements Subject {
    * know whether anything was reachable at all.
    */
   async open(): Promise<void> {
+    this.localName = await localNameHere()
     const surface = this.surface()
     this.wanted = builtFrom(surface)
     if (!surface.enabled || this.server !== null) return

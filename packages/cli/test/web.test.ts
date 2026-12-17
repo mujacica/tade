@@ -1,6 +1,5 @@
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PUSH_IS_WHILE_OPEN } from '@tade/core'
@@ -10,7 +9,7 @@ import {
   CONNECT_ON_LAN,
   connectTicketHolds,
   FOR_AN_OLDER_WINDOW,
-  localNameOf,
+  localNameHere,
   writeDevices,
 } from '@tade/web'
 import { lockHome } from '@tade/workbench/lock'
@@ -302,7 +301,7 @@ describe('tade web', () => {
       await tade('web', 'on')
       const said = await tade('web', 'pair')
       expect(said.code).toBe(0)
-      const name = localNameOf(hostname())
+      const name = await localNameHere()
       if (name === null) return
       expect(said.stdout).toContain(`https://${name}:7655/pair#t=`)
       expect(said.stdout).toContain('█')

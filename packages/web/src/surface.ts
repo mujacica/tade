@@ -275,14 +275,12 @@ export function surfaceOf(web: WebConfig, localName: string | null = null): Surf
 }
 
 /**
- * This machine's name on the home network: the first label of its host name,
- * with `.local` — what macOS's Bonjour and Linux's Avahi answer for it — or
- * null where that label is not a name a certificate can carry.
+ * A name on the home network: the first label of `hostname`, with `.local` —
+ * or null where that label is not a name a certificate can carry.
  *
- * Pure: the host name in. On a Mac the host name may be one DHCP handed out
- * (`mk7.fritz.box`); its first label is the local host name all the same,
- * unless somebody gave the two different names in Sharing, which is named as
- * outstanding rather than guessed at.
+ * Pure: the name in. Which name to hand it is `localNameHere`'s
+ * (`local-name.ts`): on a Mac, Bonjour's local host name, which the host name
+ * need not be; elsewhere the host name, which is what Avahi answers.
  */
 export function localNameOf(hostname: string): string | null {
   const first = hostname.trim().toLowerCase().split('.')[0] ?? ''

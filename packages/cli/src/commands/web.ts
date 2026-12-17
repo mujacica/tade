@@ -1,4 +1,3 @@
-import { hostname } from 'node:os'
 import {
   alwaysOpenHere,
   CONNECT_SOURCES,
@@ -25,7 +24,7 @@ import {
   DevicesUnread,
   devicesPath,
   disconnectedSaid,
-  localNameOf,
+  localNameHere,
   mintConnectTicket,
   noPairingSaid,
   PENDING_MS,
@@ -171,7 +170,7 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
       }
       // This machine's `.local` name, so a code goes to the home network's
       // https door where it is on, as the window's does.
-      const surface = surfaceOf(loaded.config.surfaces.web, localNameOf(hostname()))
+      const surface = surfaceOf(loaded.config.surfaces.web, await localNameHere())
       if (!surface.enabled) {
         io.err('the away view is off: `tade web on` first')
         setExit(Exit.error)
