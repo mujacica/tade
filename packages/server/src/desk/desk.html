@@ -151,8 +151,12 @@ main { min-width: 0; min-height: 0; overflow: auto; }
 main:has(> .split), main:has(> .pane) { overflow: hidden; }
 .split { display: grid; grid-template-columns: 400px minmax(0, 1fr); height: 100%; min-height: 0; }
 .split > .list { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; overflow: auto; padding-bottom: calc(var(--s4) + var(--sab)); }
-.list-head { padding: calc(14px + var(--sat)) 16px 10px; display: flex; align-items: center; gap: 10px; }
-.list-head h1 { font-size: 22px; font-weight: 700; margin: 0; letter-spacing: -.015em; line-height: var(--lh-tight); }
+/* A list's head wraps rather than squeezes: its name stays on one line, and
+   what sits beside it (a toggle, presses) goes under it where the column is
+   narrow, never broken mid-word. */
+.list-head { padding: calc(14px + var(--sat)) 16px 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.list-head h1 { font-size: 22px; font-weight: 700; margin: 0; letter-spacing: -.015em; line-height: var(--lh-tight); white-space: nowrap; }
+.list-head .seg button { white-space: nowrap; }
 .list-head .sub { font-size: 13px; color: var(--dim); }
 .list-head .grow { flex: 1; }
 input.find, .find {
@@ -297,9 +301,6 @@ form.say button.send { width: 34px; min-height: 34px; padding: 0; border-radius:
 .nodes .gauges, .nodes .facts { flex: none; }
 .nodes .boxes .row { padding-left: 12px; padding-right: 12px; }
 .nodes .boxes .row:first-child { border-top: 0; }
-/* Its head holds two presses beside the name: the name stays on one line, and the presses go under it where the column is narrow. */
-.nodes .list-head { flex-wrap: wrap; row-gap: 6px; }
-.nodes .list-head h1 { white-space: nowrap; }
 @media (max-width: 760px) { .gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ── records: the audit on lines, a chip a kind, Keeping's segment beside its line ── */
@@ -593,11 +594,8 @@ pre.diff .same { color: var(--dim); }
 .ask-card .refusing:not([hidden]) { display: grid; gap: 8px; justify-items: start; }
 .ask-card .refusing textarea { width: 100%; }
 @media (max-width: 720px) { .checks > div { grid-template-columns: 20px minmax(0, 1fr); } .checks .src { grid-column: 2; } }
-/* Intake's heads wrap rather than squeeze: the list's Requests/Sources goes under
-   Intake, never broken mid-word, and on a phone a request's pills and its
-   Open on … go under its title, which keeps the row beside Back. */
-.intake .list-head { flex-wrap: wrap; row-gap: 6px; }
-.intake .list-head h1, .intake .seg button { white-space: nowrap; }
+/* On a phone a request's pills and its Open on … go under its title rather
+   than squeeze it, which keeps the title's row beside Back. */
 @media (max-width: 720px) {
   .intake .pane-head { flex-wrap: wrap; row-gap: 6px; }
   .intake .pane-head h2 { flex: 1 1 0; min-width: 60%; }
