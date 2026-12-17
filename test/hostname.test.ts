@@ -103,6 +103,12 @@ describe("a machine's host name", () => {
       }
     }
     walk(join(ROOT, 'packages'))
-    expect(readers).toEqual(['packages/core/src/host-names.ts'])
+    // And once more, by the home network's door: its `.local` name is the
+    // address mDNS answers on this network, carried by its certificate and its
+    // pairing link, and never by anything sent past it.
+    expect(readers.sort()).toEqual([
+      'packages/core/src/host-names.ts',
+      'packages/web/src/local-name.ts',
+    ])
   })
 })

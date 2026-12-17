@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { homedir, hostname } from 'node:os'
+import { homedir } from 'node:os'
 import {
   type Arming,
   type Config,
+  machineLabel,
   nobodyHere,
   type Queued,
   type QueueState,
@@ -23,8 +24,8 @@ import {
   type Device,
   DevicesUnread,
   factsOf,
+  localNameAtOnce,
   localNameHere,
-  localNameOf,
   PARTS_EVERY_MS,
   PARTS_OF,
   type PairingAsk,
@@ -225,7 +226,7 @@ export class Away implements Subject {
    * This machine's `.local` name as last read: the host name's first label
    * until `localNameHere` has answered, which on a Mac is Bonjour's own name.
    */
-  private localName: string | null = localNameOf(hostname())
+  private localName: string | null = localNameAtOnce()
   /** The devices the strip's chip last drew: one more or fewer since is a frame owed. */
   private readers = 0
   /** The certificate and the version, while a public listener is up (`web-public.ts`). */
@@ -546,7 +547,7 @@ export class Away implements Subject {
           ? {}
           : {
               link: (url: string) =>
-                (this.wire.opts.linkedServers as Required<ServerSource>).link(url, hostname()),
+                (this.wire.opts.linkedServers as Required<ServerSource>).link(url, machineLabel()),
             }),
         // The panel's own Allow and Deny, for the one that is asking now.
         answerAsking: async (at, allow) => {

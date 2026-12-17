@@ -1,4 +1,4 @@
-import { hostname } from 'node:os'
+import { machineLabel } from '@tade/core'
 import {
   type From,
   HERE,
@@ -13,7 +13,6 @@ import {
   VERBS,
 } from '@tade/web'
 import { listedThere, type Machine, type MachineLink, type Machines } from '../machines.ts'
-import { MACHINE } from './web-panel.ts'
 
 // The machine rail's places, for the away view (`@tade/web`'s `places.ts`).
 //
@@ -60,17 +59,13 @@ export function placeSourceFor(name: string, opts: PlaceSourceOptions): PlaceSou
   return make(opts)
 }
 
-let named: string | null = null
-
 /**
- * This machine's name on its tile: its host name's first label, read once,
- * as the person's other machines know it — `this Mac` where it has none.
+ * This machine's name on its tile, and on each linked server's rail: the name
+ * the person gave it (`machine.name`), or the kind of machine it is — never
+ * its host name (`test/hostname.test.ts`).
  */
 export function hereName(): string {
-  if (named !== null) return named
-  const first = hostname().split('.')[0]?.trim() ?? ''
-  named = first === '' ? MACHINE : first
-  return named
+  return machineLabel()
 }
 
 /** Every verb this machine's own table has: what `HERE` may be asked. */

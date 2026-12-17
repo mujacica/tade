@@ -18,6 +18,15 @@ export interface LocalNameDeps {
 const HERE: LocalNameDeps = { run: runProgram, platform: process.platform, hostname }
 
 /**
+ * This machine's `.local` name before `localNameHere` has answered: the host
+ * name's first label, read here so this file stays the one that reads it for
+ * the door (`test/hostname.test.ts`).
+ */
+export function localNameAtOnce(deps: Pick<LocalNameDeps, 'hostname'> = HERE): string | null {
+  return localNameOf(deps.hostname())
+}
+
+/**
  * This machine's `.local` name as its own responder answers it, or null where
  * it has none a certificate can carry (`localNameOf`).
  *
