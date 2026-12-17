@@ -744,6 +744,11 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
       ? `Your box cannot see Tade's home, where those paths are, and your own tools find nothing at them: read them, and anything there they point at, with ${input.readThrough}.`
       : null,
     'When you finish or get stuck, say so plainly in your last message: that is what the person sees when they come back to you.',
+    // A report in a last message reaches the orchestrator only as a turn that
+    // ended without finishing or asking (`turn-ended.ts`): a net, not the way.
+    input.canSayDone
+      ? 'Never stop just to report progress: a report in your own terminal is read by nobody until somebody looks. Carry on with the work; stop only to finish (tade_done) or to ask (tade_ask).'
+      : null,
     // A `settled` task (a boxed one may ask for it) finishes when its review is
     // merged or closed. Told the ordinary sentence, its agent called tade_done
     // on opening the review, which finished the task at once and stopped its

@@ -344,6 +344,13 @@ describe('composeAgentPrompt', () => {
     expect(composeAgentPrompt(base)).not.toContain('leftovers')
   })
 
+  it('tells every agent that can say it is done that a report in its own terminal reaches nobody', () => {
+    const told = composeAgentPrompt({ ...base, canSayDone: true })
+    expect(told).toContain('Never stop just to report progress')
+    expect(told).toContain('stop only to finish (tade_done) or to ask (tade_ask)')
+    expect(composeAgentPrompt(base)).not.toContain('Never stop just to report progress')
+  })
+
   it('tells an agent whose task finishes when its review settles not to say it is done once it has opened one', () => {
     const told = composeAgentPrompt({ ...base, canSayDone: true, settles: true })
     expect(told).toContain('finishes by itself when the review you open for it is merged or closed')

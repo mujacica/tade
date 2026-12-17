@@ -64,6 +64,7 @@ import { Settings, type SettingsDeps, type SettingTools } from './wire/settings.
 import { Stalls } from './wire/stalls.ts'
 import { AccountSwaps } from './wire/swaps.ts'
 import { TaskRequests } from './wire/task-requests.ts'
+import { TurnsEnded } from './wire/turns-ended.ts'
 import { laneForUpdates, Updates, type UpdateTools } from './wire/updates.ts'
 import { Away, type AwayDeps } from './wire/web.ts'
 import { talkingThrough } from './wire/web-asking.ts'
@@ -432,6 +433,8 @@ export class Heart {
   readonly batches: Batches
   /** Work that has stopped moving, said once it is found (`stalls.ts`). */
   readonly stalls: Stalls
+  /** Agents that ended a turn reaching nobody, told with their last words (`turn-ended.ts`). */
+  readonly turnsEnded: TurnsEnded
   /** Work moved off a plan running low, and back (`workers.swap`, `swaps.ts`). */
   readonly swaps: AccountSwaps
   /** What agents that are done left on the disk, swept; and the disk, watched. */
@@ -564,6 +567,7 @@ export class Heart {
     this.intake = new Intake(this.wire)
     this.batches = new Batches(this.wire, () => this.told)
     this.stalls = new Stalls(this.wire, { comingBack: () => this.agents.comingBack() })
+    this.turnsEnded = new TurnsEnded(this.wire, () => this.told)
     this.swaps = new AccountSwaps(this.wire, () => this.orchestrator.followSwap())
     this.disk = new DiskWatch(this.wire, () => this.told)
     this.projects = new Projects(this.wire, {
@@ -872,6 +876,7 @@ export class Heart {
         void this.orchestrator.reflect(tasks)
         void this.batches.beat()
         this.stalls.beat(this.now())
+        this.turnsEnded.beat(this.now())
         this.swaps.beat(this.now())
         this.disk.beat()
         void this.sync.beat()
@@ -932,6 +937,7 @@ export class Heart {
    * for the orchestrator, so that is said.
    */
   private heard(event: TadeEvent): void {
+    this.turnsEnded.heard(event)
     const told = this.closing.heard(event) || tellNow(this.wire, this.told, event)
     const news = told ? null : eventNews(event, () => knownHere(this.wire, this.wire.opts.config))
     if (news) this.orchestrator.note(news)
