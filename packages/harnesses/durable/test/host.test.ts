@@ -197,3 +197,32 @@ describe('the agent host', () => {
     await until(() => !existsSync(hostPaths(dir).lock))
   })
 })
+
+describe('the adapter stopping an agent its lane is not connected for', () => {
+  it('ends it on the host, so it does not work on with nobody to stop it', async () => {
+    const { DurableAdapter, LANE_PATH } = await import('../src/adapter.ts')
+    const runDir = tmp('tade-host-adapter-')
+    const adapter = new DurableAdapter({ runDir, socketDir: tmp('tade-hs-') })
+    expect(LANE_PATH.endsWith('/view.ts')).toBe(true)
+    const run = 'tade/stopped/agent' as never
+    const spec = { run, task: 'tade/stopped', cwd: tmp('tade-host-cwd-'), prompt: '' } as never
+    const launch = adapter.launchSpec(spec)
+    await adapter.supervise(spec)
+    const dir = join(runDir, 'durable')
+    const lane = await reachHost(hostPaths(dir), { start: () => startHost(dir) })
+    if (!lane) throw new Error('no host')
+    const heard = viewer(lane)
+    tellHost(lane, {
+      type: 'open',
+      launch: launch.args[1] as string,
+      cwd: (spec as { cwd: string }).cwd,
+      env: { PATH: process.env.PATH ?? '' },
+      opening: '',
+    })
+    await until(() => heard.some((one) => one.type === 'settled'))
+    // Its run's socket was never dialled from this env: Tade can only reach it through the host.
+    await adapter.stop(run)
+    await until(() => heard.some((one) => one.type === 'ended'))
+    lane.destroy()
+  })
+})
