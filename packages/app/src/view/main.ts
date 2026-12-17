@@ -1,4 +1,4 @@
-import { printable } from '@tade/core/pure'
+import { duration, printable } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import { type Hit, pointingIn, rowHit, type ScrollArea, sameTarget, type Target } from '../hits.ts'
 import { linkedRow } from '../links.ts'
@@ -207,11 +207,16 @@ export function renderMain(
   const accountRule = (): { text: string; hits: Hit[] } => {
     const rule = new Row(width, skin, pointer)
     if (account === null) return rule.text('─'.repeat(width), skin.chrome).build()
+    // A remembered reading is at most that much left (`≤`), and an old one
+    // says how old: what has been used since nobody here has been told.
+    const said = account.left
     const left =
-      account.left === null ? '' : ` · ${account.left.percent}% of ${account.left.window} left`
-    const said = ` ${printable(account.label)}${left}${account.movable ? ' ▾' : ''} `
+      said === null
+        ? ''
+        : ` · ${said.atMost ? '≤' : ''}${said.percent}% of ${said.window} left${said.ago === undefined ? '' : ` · ${duration(said.ago)} ago`}`
+    const chip = ` ${printable(account.label)}${left}${account.movable ? ' ▾' : ''} `
     const room = Math.max(0, width - 2)
-    const shown = shortened(said, room)
+    const shown = shortened(chip, room)
     const target = account.movable ? switchAccount : undefined
     const lit = target !== undefined && sameTarget(pointer.hover, target)
     rule.text('─'.repeat(Math.max(0, width - 2 - widthOf(shown))), skin.chrome)

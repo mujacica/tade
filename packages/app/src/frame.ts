@@ -463,8 +463,14 @@ export interface Frame {
   account?: {
     /** As every surface names it: `@personal`, `own sign-in`, `claude-code @work` for a borrowed one. */
     label: string
-    /** The fullest window: what is left of it, 0 to 100, and its length (`5h`, `7d`). */
-    left: { percent: number; window: string } | null
+    /**
+     * The fullest window: what is left of it, 0 to 100, and its length (`5h`,
+     * `7d`). `atMost` where the reading is remembered rather than held now (at
+     * most that much is left), and `ago` how long since it was said, where that
+     * is long enough to say (`ACCOUNT_FRESH_MS`). Null where nothing has said
+     * — never drawn as all of it left.
+     */
+    left: { percent: number; window: string; atMost?: true; ago?: number } | null
     /** Whether its harness can move it to another account: the chip is then a menu. */
     movable: boolean
   } | null

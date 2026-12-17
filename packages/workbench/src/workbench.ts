@@ -443,11 +443,13 @@ export class Workbench {
   /**
    * The last reading of each sign-in's plan the journal held when this opened
    * (`plansSaidFrom`, by `planKey`): what a harness that hears its plan only
-   * while working says after a restart, until one of its agents says more.
-   * Read once — every newer reading is held by the very adapter that heard it,
-   * which lives as long as this does.
+   * while working says after a restart, until one of its agents says more —
+   * and kept as each new one is written (`rememberPlans`), so a reading any
+   * adapter heard is here without anybody asking again.
    */
   private readonly plansSaid = new Map<string, PlanSaid>()
+  /** Stops keeping `plansSaid` as `plan_said` lines are written (`rememberPlans`). */
+  private stopRemembering: Unsubscribe | null = null
   /**
    * Every `account_swapped` line (`swap.ts`), read once at open and kept as
    * each is written, and their fold: which sign-in new agents of a sign-in
@@ -1269,8 +1271,25 @@ export class Workbench {
    * as their harnesses hold them, which is what they were before.
    */
   async rememberPlans(): Promise<void> {
-    const said = await this.log.read({ types: ['plan_said'] })
-    for (const [key, reading] of plansSaidFrom(said)) this.plansSaid.set(key, reading)
+    // And every reading written from now on, as it is written: a harness holds
+    // only what its own agents told it, so a reading another adapter heard —
+    // a borrower's, one written by a harness this process did not make — was
+    // otherwise drawn only after a restart. A subscription, never a timer:
+    // nothing is asked, and nothing moves until an agent says something.
+    // Subscribed before the read, so a line written during it is not missed;
+    // the newest wins either way (`keepPlans`).
+    this.stopRemembering ??= this.log.subscribe((event) => this.keepPlans([event]), {
+      types: ['plan_said'],
+    })
+    this.keepPlans(await this.log.read({ types: ['plan_said'] }))
+  }
+
+  /** Keep each sign-in's newest reading out of `said`, never an older one over a newer. */
+  private keepPlans(said: readonly TadeEvent[]): void {
+    for (const [key, reading] of plansSaidFrom(said)) {
+      const was = this.plansSaid.get(key)
+      if (!was || reading.at >= was.at) this.plansSaid.set(key, reading)
+    }
   }
 
   /** Read back every account swap the journal holds (`swapsFrom`), so a reopened Tade redirects as the last did. */
@@ -4121,6 +4140,7 @@ export class Workbench {
     // Stopped rather than waited for, and what was not done is written down.
     await step(() => this.scratches.close())
     await step(() => this.sweeper.close())
+    this.stopRemembering?.()
     await step(() => this.log.close())
     await step(() => this.lock.release())
     if (trouble.length > 0) throw trouble[0]

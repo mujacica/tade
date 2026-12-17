@@ -8,7 +8,7 @@ import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { AppState, TaskSnapshot } from '../../src/model.ts'
 import type { ModelPanel } from '../../src/panels/models/state.ts'
 import { emptyTranscript } from '../../src/transcript.ts'
-import { Routes } from '../../src/wire/routes.ts'
+import { ACCOUNT_FRESH_MS, Routes } from '../../src/wire/routes.ts'
 
 // What each agent's harness lets a person ask of it, learned as the tasks
 // refresh.
@@ -96,24 +96,47 @@ describe('what an agent’s harness offers, learned as the tasks refresh', () =>
 // with its harness, named the way tade_limits names it, and for a harness on
 // another's sign-ins (Pi Durable on Claude Code's) the one it borrows.
 describe('the account an agent runs as, as its header says it', () => {
-  const sign = (harness: string, name: string | null, used: number, ownName?: string) => ({
+  const NOW = Date.parse('2026-12-17T12:00:00Z')
+  const HOUR = 3_600_000
+  /** A row of the accounts list: what names a sign-in, and nothing about its plan. */
+  const sign = (harness: string, name: string | null, ownName?: string) => ({
     harness,
     name,
     ...(ownName ? { ownName } : {}),
     status: { signedIn: true, who: null, plan: null, problem: null },
-    limits: {
-      windows: [
-        { minutes: 300, used },
-        { minutes: 7 * 24 * 60, used: 20 },
-      ],
-    },
+    limits: null,
   })
-  function on(harness: string, account: string | null, accounts: unknown[]) {
+  /** A sign-in's plan as `planUsage` hands it over: its last reading, `ago` before now. */
+  const plan = (
+    harness: string,
+    account: string | null,
+    used: number | null,
+    opts: { ago?: number; remembered?: boolean; resetsIn?: number } = {},
+  ) => ({
+    harness,
+    account,
+    can: 'while-working' as const,
+    pays: 'plan' as const,
+    why: null,
+    said:
+      used === null
+        ? null
+        : {
+            at: NOW - (opts.ago ?? 0),
+            windows: [
+              { label: '5h', used, resetsAt: NOW + (opts.resetsIn ?? HOUR) },
+              { label: '7d', used: 20, resetsAt: NOW + 48 * HOUR },
+            ],
+            ...(opts.remembered ? { remembered: true as const } : {}),
+          },
+  })
+  function on(harness: string, account: string | null, accounts: unknown[], plans: unknown[] = []) {
     const home = tmp('tade-account-')
     const task = 'app/refunds'
     const file = taskFilePath(home, task)
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, 'id: app/refunds\nproject: app\n')
+    let asked = 0
     const wire = {
       opts: {
         home,
@@ -124,14 +147,21 @@ describe('the account an agent runs as, as its header says it', () => {
             account,
             capabilities: { ...capabilities, accounts: true },
           }),
+          planUsage: () => {
+            asked++
+            return plans
+          },
         },
       },
       live: { worktreeOf: () => '/wt/refunds' },
+      now: () => NOW,
       draw: () => {},
     }
     const routes = new Routes(wire as never, { accounts: () => accounts } as never)
     return {
       routes,
+      plans,
+      asked: () => asked,
       learn: () => routes.learnHarnesses([{ task, state: 'working' }] as TaskSnapshot[]),
     }
   }
@@ -142,7 +172,12 @@ describe('the account an agent runs as, as its header says it', () => {
   })
 
   it('names an added account, with what is left of its fullest window', async () => {
-    const { routes, learn } = on('claude-code', 'personal', [sign('claude-code', 'personal', 38)])
+    const { routes, learn } = on(
+      'claude-code',
+      'personal',
+      [sign('claude-code', 'personal')],
+      [plan('claude-code', 'personal', 38)],
+    )
     await learn()
     expect(routes.accountShown('app/refunds')).toEqual({
       label: '@personal',
@@ -152,16 +187,21 @@ describe('the account an agent runs as, as its header says it', () => {
   })
 
   it('calls its harness’s own sign-in by the name it was given, else default', async () => {
-    const named = on('codex', null, [sign('codex', null, 10, 'work')])
+    const named = on('codex', null, [sign('codex', null, 'work')])
     await named.learn()
     expect(named.routes.accountShown('app/refunds')?.label).toBe('@work')
-    const plain = on('codex', null, [sign('codex', null, 10)])
+    const plain = on('codex', null, [sign('codex', null)])
     await plain.learn()
     expect(plain.routes.accountShown('app/refunds')?.label).toBe('default')
   })
 
   it('says a durable agent is on the Claude Code account it borrows', async () => {
-    const { routes, learn } = on('durable', 'vrolta', [sign('claude-code', 'vrolta', 90)])
+    const { routes, learn } = on(
+      'durable',
+      'vrolta',
+      [sign('claude-code', 'vrolta')],
+      [plan('claude-code', 'vrolta', 90)],
+    )
     await learn()
     expect(routes.accountShown('app/refunds')).toMatchObject({
       label: 'claude-code @vrolta',
@@ -169,13 +209,106 @@ describe('the account an agent runs as, as its header says it', () => {
     })
   })
 
+  it('moves as agents report, with the accounts list never read again', async () => {
+    const { routes, learn, plans } = on(
+      'claude-code',
+      'personal',
+      [sign('claude-code', 'personal')],
+      [plan('claude-code', 'personal', 38)],
+    )
+    await learn()
+    expect(routes.accountShown('app/refunds')?.left?.percent).toBe(62)
+    // What an agent's turn ending writes (`plan_said`), and the workbench keeps.
+    plans[0] = plan('claude-code', 'personal', 71)
+    expect(routes.accountShown('app/refunds')?.left?.percent).toBe(29)
+  })
+
+  it('never draws a plan nobody has said as all of it left', async () => {
+    const silent = on('claude-code', 'personal', [], [plan('claude-code', 'personal', null)])
+    await silent.learn()
+    expect(silent.routes.accountShown('app/refunds')?.left).toBeNull()
+    // Every window started over since its reading: what is used of the new one is unknown.
+    const reset = on(
+      'claude-code',
+      'personal',
+      [],
+      [
+        {
+          ...plan('claude-code', 'personal', 95),
+          said: { at: NOW - 6 * HOUR, windows: [{ label: '5h', used: 95, resetsAt: NOW - HOUR }] },
+        },
+      ],
+    )
+    await reset.learn()
+    expect(reset.routes.accountShown('app/refunds')?.left).toBeNull()
+    // And no sign-in at all is nothing, not a full plan.
+    const none = on('claude-code', 'personal', [])
+    await none.learn()
+    expect(none.routes.accountShown('app/refunds')?.left).toBeNull()
+  })
+
+  it('says how old a reading is once it is old, and a remembered one is at most that much left', async () => {
+    const fresh = on(
+      'claude-code',
+      'personal',
+      [],
+      [plan('claude-code', 'personal', 40, { ago: 60_000 })],
+    )
+    await fresh.learn()
+    expect(fresh.routes.accountShown('app/refunds')?.left).toEqual({ percent: 60, window: '5h' })
+    const old = on(
+      'claude-code',
+      'personal',
+      [],
+      [plan('claude-code', 'personal', 40, { ago: ACCOUNT_FRESH_MS })],
+    )
+    await old.learn()
+    expect(old.routes.accountShown('app/refunds')?.left).toEqual({
+      percent: 60,
+      window: '5h',
+      ago: ACCOUNT_FRESH_MS,
+    })
+    const kept = on(
+      'claude-code',
+      'personal',
+      [],
+      [plan('claude-code', 'personal', 40, { ago: 60_000, remembered: true })],
+    )
+    await kept.learn()
+    expect(kept.routes.accountShown('app/refunds')?.left).toEqual({
+      percent: 60,
+      window: '5h',
+      atMost: true,
+      ago: 60_000,
+    })
+  })
+
+  it('costs a frame next to nothing: no wait, and quick over many sign-ins', async () => {
+    const many = Array.from({ length: 40 }, (_, at) => plan('claude-code', `a${at}`, at))
+    const { routes, learn, asked } = on('claude-code', 'a39', [], many)
+    await learn()
+    // Synchronous by its type: a frame reads it and never waits on a harness.
+    const said = routes.accountShown('app/refunds')
+    expect(said).not.toBeInstanceOf(Promise)
+    const was = asked()
+    let best = Number.POSITIVE_INFINITY
+    for (let round = 0; round < 20; round++) {
+      const from = performance.now()
+      for (let frame = 0; frame < 100; frame++) routes.accountShown('app/refunds')
+      best = Math.min(best, (performance.now() - from) / 100)
+    }
+    // One read of what is held per frame, and nothing else asked.
+    expect(asked() - was).toBe(2000)
+    // A quarter of a millisecond: the window draws four frames a second, and
+    // this is one fold over a list of a few sign-ins, held to forty here.
+    expect(best, `${best.toFixed(3)}ms for the chip`).toBeLessThan(0.25)
+  })
+
   it('says it again once it moves', async () => {
     let account: string | null = 'personal'
     const { routes } = on('claude-code', null, [])
-    const wire = (routes as unknown as { wire: { opts: { client: unknown } } }).wire
-    wire.opts.client = {
-      agentHarness: async () => ({ harness: 'claude-code', account, capabilities }),
-    }
+    const wire = (routes as unknown as { wire: { opts: { client: Record<string, unknown> } } }).wire
+    wire.opts.client.agentHarness = async () => ({ harness: 'claude-code', account, capabilities })
     const learn = () =>
       routes.learnHarnesses([{ task: 'app/refunds', state: 'working' }] as TaskSnapshot[])
     await learn()

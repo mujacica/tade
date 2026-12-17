@@ -3,10 +3,12 @@ import {
   HARNESS_CHOICES,
   modelChosen,
   orchestratorRoute,
+  type PlanSource,
+  type PlanWindow,
+  planStandings,
   resolveRoute,
   signsInAs,
   THINKING_LEVELS,
-  windowLabel,
 } from '@tade/core'
 import type { HarnessModels } from '@tade/harnesses-core'
 import { taskFilePath } from '@tade/workbench'
@@ -80,6 +82,37 @@ import type { ThereDoor } from './server-agent.ts'
  */
 function atControl(from: Pressed | undefined): MenuPanel['anchor'] {
   return from ? { row: from.row, col: from.col, control: true } : null
+}
+
+/**
+ * How long a reading stays fresh enough to be said without its age: past it,
+ * the chip says how long ago it was said. Agents write one as each turn ends,
+ * so a plan in use is read again within minutes; one older than this has had
+ * no turn end on it for a while, and anything outside Tade may be using it.
+ */
+export const ACCOUNT_FRESH_MS = 15 * 60_000
+
+/**
+ * What is left of a sign-in's fullest running window, as its header's chip
+ * says it, or null where nothing true can be said — never 100% left for a plan
+ * that has not said, or whose every window started over since (`planStandings`).
+ * A remembered reading is what was used then, so at most that much is left.
+ */
+export function leftOf(source: PlanSource, now: number): NonNullable<Frame['account']>['left'] {
+  const [standing] = planStandings([source], now)
+  if (!standing || standing.at === null) return null
+  const fullest = standing.windows.reduce<PlanWindow | null>(
+    (most, one) => (most === null || one.used > most.used ? one : most),
+    null,
+  )
+  if (fullest === null) return null
+  const ago = Math.max(0, now - standing.at)
+  return {
+    percent: Math.max(0, Math.min(100, Math.round(100 - fullest.used))),
+    window: fullest.label,
+    ...(standing.remembered ? { atMost: true } : {}),
+    ...(standing.remembered || ago >= ACCOUNT_FRESH_MS ? { ago } : {}),
+  }
 }
 
 /** What this subject needs from the rest of the window. */
@@ -467,21 +500,19 @@ export class Routes implements Subject {
     const signIn = signsInAs(harness)
     const name = this.accountByTask.get(task) ?? null
     const row = this.deps.accounts().find((one) => one.harness === signIn && one.name === name)
-    const called = name ?? row?.ownName ?? null
+    // What is left is read where the strip and tade_limits read it: each
+    // harness's last reading, or the journal's newest `plan_said`, which the
+    // workbench keeps as agents write it. The accounts list was read only at
+    // the window's start, a move or Settings, so this went stale while agents
+    // used the plan; this asks nobody anything, so it is free on the beat.
+    const source = this.wire.opts.client
+      .planUsage()
+      .find((one) => one.harness === signIn && one.account === name)
+    const called = name ?? row?.ownName ?? source?.ownName ?? null
     const own = called === null ? 'default' : `@${called}`
-    const fullest = (row?.limits?.windows ?? []).reduce<{ minutes: number; used: number } | null>(
-      (most, one) => (most === null || one.used > most.used ? one : most),
-      null,
-    )
     return {
       label: signIn === harness ? own : `${signIn} ${own}`,
-      left:
-        fullest === null
-          ? null
-          : {
-              percent: Math.max(0, Math.min(100, 100 - fullest.used)),
-              window: windowLabel(fullest.minutes),
-            },
+      left: source ? leftOf(source, this.wire.now()) : null,
       movable: this.offersByTask.get(task)?.accounts ?? false,
     }
   }

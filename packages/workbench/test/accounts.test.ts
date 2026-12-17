@@ -8,6 +8,13 @@ import { harnessAccount, identityOf, listAccounts } from '../src/accounts.ts'
 import { HARNESS_ADAPTERS } from '../src/harnesses.ts'
 import { Workbench } from '../src/workbench.ts'
 
+/** Turn the event loop until `ready` holds: a subscriber is handed its lines a turn or so after they are written. */
+async function until(ready: () => boolean): Promise<void> {
+  for (let turn = 0; turn < 1000 && !ready(); turn++)
+    await new Promise((done) => setImmediate(done))
+  expect(ready()).toBe(true)
+}
+
 // Accounts over a real workbench: named, made ready, chosen for new agents and
 // for one agent, and taken away again. Every harness's own sign-in is looked
 // for in a home made for the test, so nothing here reads or writes yours.
@@ -618,6 +625,60 @@ describe('a plan nothing is talking to, as the workbench remembers it', () => {
       })
     } finally {
       await again.close()
+    }
+  })
+
+  it('keeps each reading as it is written, with nobody asked and no restart', async () => {
+    const repo = mkrepo()
+    const home = tmp('tade-accounts-kept-')
+    writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
+    const make = HARNESS_ADAPTERS['claude-code']
+    if (!make) throw new Error('no claude-code in the registry')
+    let asked = 0
+    const client = await Workbench.open({
+      home,
+      harnessHome: tmp('tade-own-home-'),
+      harnesses: {
+        'claude-code': (opts) => {
+          const adapter = make(opts)
+          // Heard nothing itself: a reading another adapter wrote is the one to keep.
+          adapter.limits = () => null
+          adapter.askLimits = async () => {
+            asked++
+            return null
+          }
+          return adapter
+        },
+      },
+    })
+    try {
+      const own = () =>
+        client.planUsage().find((one) => one.harness === 'claude-code' && !one.account)
+      expect(own()?.said).toBeNull()
+      const now = Date.now()
+      const say = (at: number, used: number) =>
+        client.log.append({
+          type: 'plan_said',
+          task: 'app/a',
+          run: 'app/a/agent',
+          // A durable agent on Claude Code's own sign-in: filed under the sign-in it borrows.
+          detail: {
+            at,
+            windows: [{ minutes: 300, used, resetsAt: now + 3_600_000 }],
+            harness: 'durable',
+          },
+        })
+      await say(now - 1_000, 30)
+      await until(() => own()?.said?.windows[0]?.used === 30)
+      await say(now, 55)
+      await until(() => own()?.said?.windows[0]?.used === 55)
+      // An older reading arriving late never goes over a newer one.
+      await say(now - 5_000, 10)
+      await new Promise((done) => setImmediate(done))
+      expect(own()?.said?.windows[0]?.used).toBe(55)
+      expect(asked, 'no harness was asked for its plan').toBe(0)
+    } finally {
+      await client.close()
     }
   })
 })
