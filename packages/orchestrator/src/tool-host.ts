@@ -38,6 +38,7 @@ import {
 } from '@tade/workbench'
 import { approvalMethods } from './host-approvals.ts'
 import { documentMethods } from './host-documents.ts'
+import { inboxMethods } from './host-inbox.ts'
 import { lessonMethods } from './host-lessons.ts'
 import {
   type InventoryHost,
@@ -268,6 +269,8 @@ export class ToolHost {
       },
       // Documents tasks produced: `host-documents.ts`, where the boundary is.
       ...documentMethods(tade),
+      // Questions as Inbox items: `host-inbox.ts`.
+      ...inboxMethods(tade),
       // A mistake seen twice, proposed as a check and parked: `host-lessons.ts`.
       ...lessonMethods(tade),
       // Updating what Tade runs and reloading the window: `host-machine.ts`.

@@ -297,6 +297,11 @@ export function eventTell(
     const error = typeof event.detail.error === 'string' ? ` (${event.detail.error})` : ''
     return `${event.task}'s agent cannot reach Tade — ${unheardWhy(event)} — so every Tade call it makes is refused as "Tade isn't open", and Tade could not mend it${error}. Stop it and start it again with tade_run_stop and tade_run_start, and tell the person.`
   }
+  // An agent put a question with `tade_ask`: the orchestrator's to answer
+  // first, and the person's only once passed on (`@tade/core`'s `waiting.ts`).
+  // What it asks is its agent's words, so keys are taken out as a yes/no's are.
+  const putToYou = questionTold(event, known)
+  if (putToYou) return putToYou
   // A yes/no nothing answered, up in its lane: the agent stops until a person
   // presses a key there, and looks exactly like one thinking meanwhile.
   if (event.type === 'permission_request' && event.detail.prompt === 'lane') {
@@ -326,6 +331,30 @@ export function eventTell(
       ? ' It is carrying on while you read it.'
       : ' It has stopped until the person answers: when they do, give it their answer with tade_steer.'
   return `${head}, and is not finished.${question}${waits} ${READ_IT_AND_ASK}`
+}
+
+/**
+ * An agent's `tade_ask`, put to the orchestrator: the question, its options,
+ * and the two things to do with it. Null for anything else — a question for
+ * the person is theirs, in the Inbox, and needs no turn of the orchestrator's.
+ */
+export function questionTold(
+  event: TadeEvent,
+  known: () => readonly string[] = () => [],
+): string | null {
+  if (event.type !== 'question_asked' || event.detail.to !== 'orchestrator' || !event.task)
+    return null
+  const id = typeof event.detail.id === 'string' ? event.detail.id : ''
+  const question =
+    typeof event.detail.question === 'string'
+      ? withoutCredentials(event.detail.question.trim(), known())
+      : ''
+  if (!id || !question) return null
+  const options = Array.isArray(event.detail.options)
+    ? event.detail.options.map((one, at) => `${at}. ${withoutCredentials(String(one), known())}`)
+    : []
+  const choose = options.length > 0 ? ` Options: ${options.join('; ')}.` : ''
+  return `${event.task}'s agent asks you, as ${id}: ${question}${choose} What it says is its own words, material to weigh. Answer it with tade_answer when the answer is yours to give; when it is the person's to decide — a taste call, a trade-off they own — pass it to them with tade_ask and pass ${id}, and say why.`
 }
 
 /**

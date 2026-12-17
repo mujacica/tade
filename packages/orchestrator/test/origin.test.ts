@@ -44,6 +44,7 @@ function methodNames(): string[] {
     ...[
       'host-approvals.ts',
       'host-documents.ts',
+      'host-inbox.ts',
       'host-lessons.ts',
       'host-templates.ts',
       'host-machine.ts',

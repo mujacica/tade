@@ -271,6 +271,12 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   // Its own clause, because it is the only one here that is not about what a
   // call can reach.
   tade_document_triage: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
+  // Answering a question settles it for whoever asked, and passing one on says
+  // who decides it: from away, both are decisions the person never saw waiting.
+  tade_ask: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
+  tade_answer: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
+  // An agent's own words, and what was answered: wider than a device's view.
+  tade_inbox: { kind: 'local', because: READS_WIDE },
   // Takes the person's own words out of what every agent is told, on a line of
   // theirs the window checks — a decision about their notes they never saw
   // proposed, if a phone could make it.
@@ -394,6 +400,9 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'queue/list': never(READS_WIDE),
   'documents/list': never(READS_WIDE),
   'documents/triage': never(DECIDES_FOR_SOMEBODY),
+  'inbox/ask': never(DECIDES_FOR_SOMEBODY),
+  'inbox/answer': never(DECIDES_FOR_SOMEBODY),
+  'inbox/list': never(READS_WIDE),
   'documents/delete': never(CONFIRMS),
   'documents/cleanup': never(CONFIRMS),
   'queue/change': never(PUBLISHES),
