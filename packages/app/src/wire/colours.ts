@@ -1,4 +1,4 @@
-import type { TerminalColors } from '@earendil-works/pi-tui'
+import type { TerminalColorScheme, TerminalColors } from '@earendil-works/pi-tui'
 import type { Channels, TerminalColours } from '../skin.ts'
 
 // The terminal's own colours: its ground (OSC 11) and its text (OSC 10), asked
@@ -17,6 +17,15 @@ import type { Channels, TerminalColours } from '../skin.ts'
 // on as keys. The terminal's own DA, which `ProcessTerminal` sends with its
 // keyboard query, is counted and consumed there, so the two never take each
 // other's reply.
+//
+// And again whenever the terminal says its theme changed (mode 2031: Ghostty,
+// kitty, Contour and others send `CSI ? 997 ; 1|2 n` when the system goes dark
+// or light and the theme follows it). The report says only dark or light, never
+// which colours, so it is a reason to ask rather than an answer: the greys are
+// re-derived from what the terminal then says, and a terminal that reports and
+// will not answer leaves them as they were. pi-tui turns the mode on and off
+// with the screen and consumes the reports ahead of every listener, the same
+// as the colour replies, so neither reaches a lane as keys.
 
 /** What the terminal said its ground and text are. Both, or it is no answer. */
 export type { TerminalColours }
@@ -30,12 +39,15 @@ export type { TerminalColours }
  */
 export const COLOURS_MS = 500
 
-/** The part of pi-tui's screen that asks. */
+/** The part of pi-tui's screen that asks, and hears the theme change. */
 export interface AsksColours {
   queryTerminalColors(options: {
     timeoutMs: number
     onLateReply?: (colors: TerminalColors) => void
   }): Promise<TerminalColors>
+  /** Mode 2031: written now on a started screen, and on every start after. */
+  setTerminalColorSchemeNotifications(enabled: boolean): void
+  onTerminalColorSchemeChange(listener: (scheme: TerminalColorScheme) => void): () => void
 }
 
 /**
@@ -57,10 +69,22 @@ export class Colours {
 
   /**
    * Ask, once the screen is the window's: the replies come back as input, and
-   * only a started screen is reading it. `told` hears the answer when it comes,
-   * in time or late, and never hears no answer.
+   * only a started screen is reading it — then ask again every time the
+   * terminal reports its theme changed. `told` hears each answer that differs
+   * from the one before, in time or late, and never hears no answer.
+   *
+   * Every report is asked about, a burst included: pi-tui answers its queries
+   * in the order they went out, so the last answer told is the newest, and
+   * what did not change is not told. A terminal that reports the scheme the
+   * moment the mode goes on costs one more round trip and no redraw.
    */
   ask(screen: AsksColours, told: (colours: TerminalColours) => void = () => {}): void {
+    this.once(screen, told)
+    screen.onTerminalColorSchemeChange(() => this.once(screen, told))
+    screen.setTerminalColorSchemeNotifications(true)
+  }
+
+  private once(screen: AsksColours, told: (colours: TerminalColours) => void): void {
     const take = (reply: TerminalColors) => {
       const colours = coloursFrom(reply)
       // The deadline can hand over both colours and the DA behind them then

@@ -143,6 +143,113 @@ describe("asking the terminal's colours", () => {
   })
 })
 
+describe('following the theme when the terminal says it changed (mode 2031)', () => {
+  let terminal: AnsweringTerminal
+  let screen: Screen
+  let typed: string[]
+
+  // A light theme, said the way the dark one is.
+  const LIGHT_TEXT = `${ESC}]10;rgb:3838/3a3a/4242${ESC}\\`
+  const LIGHT_GROUND = `${ESC}]11;rgb:fafa/fafa/fafa${BEL}`
+  const LIGHT: TerminalColours = {
+    ground: { r: 0xfa, g: 0xfa, b: 0xfa },
+    text: { r: 0x38, g: 0x3a, b: 0x42 },
+  }
+  const WENT_LIGHT = `${ESC}[?997;2n`
+  const WENT_DARK = `${ESC}[?997;1n`
+  const QUERY = `${ESC}]11;?${BEL}`
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    terminal = new AnsweringTerminal()
+    screen = screenFor(terminal)
+    typed = []
+    screen.addInputListener((data) => {
+      typed.push(data)
+      return { consume: true }
+    })
+    screen.start()
+  })
+
+  afterEach(() => {
+    screen.stop()
+    vi.useRealTimers()
+  })
+
+  /** Ask, have the dark answer, and keep every answer `told` hears from then on. */
+  async function dark(): Promise<{ colours: Colours; told: TerminalColours[] }> {
+    const colours = new Colours()
+    const told: TerminalColours[] = []
+    colours.ask(screen, (heard) => told.push(heard))
+    terminal.answer(TEXT, GROUND, DA)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(told).toEqual([GHOSTTY])
+    terminal.written = ''
+    return { colours, told }
+  }
+
+  const asked = () => terminal.written.split(QUERY).length - 1
+
+  it('asks for the reports on the screen it asked, and stops asking with the screen', async () => {
+    terminal.written = ''
+    new Colours().ask(screen)
+    expect(terminal.written).toContain(`${ESC}[?2031h`)
+    screen.stop()
+    expect(terminal.written).toContain(`${ESC}[?2031l`)
+    // Started again, it turns them on again: pi-tui keeps the wish, not the screen.
+    terminal.written = ''
+    screen.start()
+    expect(terminal.written).toContain(`${ESC}[?2031h`)
+  })
+
+  it('asks the colours again on a report and tells the new ones, and the report is never keys', async () => {
+    const { colours, told } = await dark()
+
+    terminal.answer(WENT_LIGHT)
+    expect(asked()).toBe(1)
+    terminal.answer(LIGHT_TEXT, LIGHT_GROUND, DA)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(colours.now()).toEqual(LIGHT)
+    expect(told).toEqual([GHOSTTY, LIGHT])
+
+    terminal.answer(WENT_DARK)
+    terminal.answer(TEXT, GROUND, DA)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(colours.now()).toEqual(GHOSTTY)
+    expect(told).toEqual([GHOSTTY, LIGHT, GHOSTTY])
+    expect(typed).toEqual([])
+  })
+
+  it('tells nothing for a report whose answer is what it already had', async () => {
+    // Some terminals report the scheme the moment the mode goes on.
+    const { told } = await dark()
+    terminal.answer(WENT_DARK)
+    terminal.answer(TEXT, GROUND, DA)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(told).toEqual([GHOSTTY])
+  })
+
+  it('keeps the colours it had where a report is not followed by an answer', async () => {
+    const { colours, told } = await dark()
+    terminal.answer(WENT_LIGHT)
+    terminal.answer(DA)
+    await vi.advanceTimersByTimeAsync(COLOURS_MS)
+    expect(colours.now()).toEqual(GHOSTTY)
+    expect(told).toEqual([GHOSTTY])
+  })
+
+  it('tells the newest of a burst last: every report is asked about, and answered in order', async () => {
+    const { colours, told } = await dark()
+    terminal.answer(WENT_LIGHT, WENT_DARK, WENT_LIGHT)
+    expect(asked()).toBe(3)
+    terminal.answer(LIGHT_TEXT, LIGHT_GROUND, DA, TEXT, GROUND, DA, LIGHT_TEXT, LIGHT_GROUND, DA)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(told).toEqual([GHOSTTY, LIGHT, GHOSTTY, LIGHT])
+    expect(colours.now()).toEqual(LIGHT)
+    expect(typed).toEqual([])
+  })
+})
+
 describe('what a reply comes to', () => {
   it('is nothing with a ground and no text, or text and no ground: neither steps to the other', () => {
     const rgb = { r: 1, g: 2, b: 3 }
