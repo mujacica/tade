@@ -67,6 +67,12 @@ export function plainScreen(ctx, shell) {
   let wanted = ''
   let open = null
   let lost = null
+  /**
+   * The presses sent and not yet answered, by what they send: drawn off until
+   * they are. Removing an account takes seconds while it says Sending…, and a
+   * press meanwhile sent a second removal.
+   */
+  const sending = new Set()
 
   const where = () => ({ at: place?.at ?? '', find: wanted })
 
@@ -213,6 +219,8 @@ export function plainScreen(ctx, shell) {
 
   const isOf = (press, filled) =>
     JSON.stringify([press.verb, press.about, press.was, press.typed, filled])
+  /** A press by everything it sends: own presses differ only in their `post`. */
+  const sentOf = (press) => JSON.stringify([isOf(press, {}), press.post ?? null])
   const keyFor = (is) => (lost !== null && lost.is === is ? lost.key : keyOf())
 
   async function send(press, filled, node) {
@@ -286,7 +294,21 @@ export function plainScreen(ctx, shell) {
       )
       return made
     }
-    const does = () => void send(press, {}, null)
+    const is = sentOf(press)
+    if (sending.has(is)) {
+      const busy = button(press.words)
+      busy.disabled = true
+      return busy
+    }
+    const does = () => {
+      if (sending.has(is)) return
+      sending.add(is)
+      draw()
+      void send(press, {}, null).finally(() => {
+        sending.delete(is)
+        draw()
+      })
+    }
     return press.sure === ''
       ? button(press.words, { does })
       : sureButton(press.words, does, { sure: press.sure })
@@ -400,7 +422,11 @@ export function plainScreen(ctx, shell) {
   }
 
   function pressesIn(box, presses, holder) {
-    const is = JSON.stringify([presses, open === holder ? holder.tadePress : null])
+    const is = JSON.stringify([
+      presses,
+      open === holder ? holder.tadePress : null,
+      presses.map((press) => sending.has(sentOf(press))),
+    ])
     if (box.tadeIs === is) return
     box.tadeIs = is
     const form =

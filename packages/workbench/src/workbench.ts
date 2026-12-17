@@ -505,6 +505,8 @@ export class Workbench {
   private readonly stoppingBoxes = new Set<string>()
   /** Each boxed task's last bringing back, which the next waits for (`bringBack`): one a task. */
   private readonly bringing = new Map<string, Promise<void>>()
+  /** Each account being removed, which a second removal joins (`removeAccount`): one an account. */
+  private readonly removingAccounts = new Map<string, Promise<void>>()
   /** How a tool an agent calls is run here: Tade's own, or an extension's (`answerAgentTool`). */
   private readonly answerTool: ((call: ExtensionCall) => Promise<string>) | null
 
@@ -3168,8 +3170,23 @@ export class Workbench {
   /**
    * Take an account away: signed out, its folder removed, its name gone —
    * and nothing left pointing at it. Refused while an agent runs as it.
+   *
+   * A second removal while one runs joins it rather than starting another:
+   * signing out and deleting the folder take seconds, so a second press — from
+   * the window, the away view or `tade accounts remove` — arrived while the
+   * first was still working, passed every check and wrote `removed` twice.
    */
-  async removeAccount(name: string): Promise<void> {
+  removeAccount(name: string): Promise<void> {
+    const running = this.removingAccounts.get(name)
+    if (running) return running
+    const removal = this.removeAccountOnce(name).finally(() => {
+      this.removingAccounts.delete(name)
+    })
+    this.removingAccounts.set(name, removal)
+    return removal
+  }
+
+  private async removeAccountOnce(name: string): Promise<void> {
     const account = this.config.accounts[name]
     if (!account) throw new Error(`no account called ${name}`)
     const adapter = this.adapterFor(account.harness, name)

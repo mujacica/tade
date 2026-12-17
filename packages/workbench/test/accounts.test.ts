@@ -359,6 +359,20 @@ describe('accounts', () => {
     await expect(client.removeAccount('work')).rejects.toThrow(/no account called work/)
   })
 
+  it('removes one once, however many times it is asked while it is removing', async () => {
+    await client.addAccount({ name: 'work', harness: 'claude-code' })
+    // A second press while the first signs out and deletes the folder joins
+    // it: both answer, and one removal is written down.
+    await Promise.all([client.removeAccount('work'), client.removeAccount('work')])
+    const removed = (await client.events({ types: ['state_change'] })).filter(
+      ({ detail }) => detail.account === 'work' && detail.removed === true,
+    )
+    expect(removed).toHaveLength(1)
+    expect(config().accounts ?? {}).toEqual({})
+    // Once it has answered, asking again is asking about an account that has gone.
+    await expect(client.removeAccount('work')).rejects.toThrow(/no account called work/)
+  })
+
   it('says which sign-in the orchestrator runs as, and keeps that one until it is moved', async () => {
     await client.addAccount({ name: 'work', harness: 'claude-code' })
     client.config = ConfigSchema.parse({
