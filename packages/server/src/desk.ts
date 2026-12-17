@@ -804,40 +804,9 @@ export class Desk {
       res.end(html)
       return true
     }
-    if (
-      path === '/desk/desk.js' ||
-      (path.startsWith('/desk/') && DESK_MODULES.has(path.slice('/desk/'.length)))
-    ) {
-      // The desk's own modules, by name, never a path a browser chose.
-      script(res, await readFile(join(DESK_DIR, path.slice('/desk/'.length)), 'utf8'))
-      return true
-    }
-    if (path === '/desk/passkey.js') {
-      // The away view's own ceremonies: one encoding of a passkey's answer, for both pages.
-      script(
-        res,
-        await readFile(join(dirname(require.resolve('@tade/web')), 'assets', 'passkey.js'), 'utf8'),
-      )
-      return true
-    }
-    if (path === '/desk/glyphs.js') {
-      // The away view's own words for a state — the queue's are `describeQueueState`'s,
-      // held to it by `glyphs.test.ts` — so the desk draws none of its own.
-      script(
-        res,
-        await readFile(join(dirname(require.resolve('@tade/web')), 'assets', 'glyphs.js'), 'utf8'),
-      )
-      return true
-    }
-    if (path === '/desk/waiting.js') {
-      // Every surface's words for what waits (`@tade/core`'s), so the desk's
-      // Inbox heads its groups as the window's DECISIONS and the away view do.
-      script(res, waitingWordsModule())
-      return true
-    }
-    if (path === '/desk/client.js') {
-      // The protocol's own client: the desk and local Tade run one client.
-      script(res, await deskClient(require.resolve('@tade/protocol/client')))
+    const served = await deskScript(path)
+    if (served !== null) {
+      script(res, served)
       return true
     }
     const font = path.startsWith('/desk/fonts/') ? path.slice('/desk/fonts/'.length) : null
@@ -1349,6 +1318,44 @@ export class Desk {
     )
     return true
   }
+}
+
+/** `desk.html`, the one page the desk serves at every address it answers. */
+export const DESK_PAGE = join(DESK_DIR, 'desk.html')
+
+/** Every script path the desk serves: `desk.js` and the modules it imports. */
+export const DESK_SCRIPTS: readonly string[] = [
+  '/desk/desk.js',
+  ...[...DESK_MODULES].map((one) => `/desk/${one}`),
+  '/desk/passkey.js',
+  '/desk/glyphs.js',
+  '/desk/waiting.js',
+  '/desk/client.js',
+]
+
+/**
+ * The script the desk serves at a path, or null where it serves none: what a
+ * browser loads, and what the desk's pictures (`scripts/desk-still-visit.ts`)
+ * load, so the two never disagree about a module.
+ */
+export async function deskScript(path: string): Promise<string | null> {
+  // The desk's own modules, by name, never a path a browser chose.
+  const name = path.startsWith('/desk/') ? path.slice('/desk/'.length) : null
+  if (name !== null && (name === 'desk.js' || DESK_MODULES.has(name)))
+    return readFile(join(DESK_DIR, name), 'utf8')
+  // The away view's own ceremonies: one encoding of a passkey's answer, for both pages.
+  if (path === '/desk/passkey.js')
+    return readFile(join(dirname(require.resolve('@tade/web')), 'assets', 'passkey.js'), 'utf8')
+  // The away view's own words for a state — the queue's are `describeQueueState`'s,
+  // held to it by `glyphs.test.ts` — so the desk draws none of its own.
+  if (path === '/desk/glyphs.js')
+    return readFile(join(dirname(require.resolve('@tade/web')), 'assets', 'glyphs.js'), 'utf8')
+  // Every surface's words for what waits (`@tade/core`'s), so the desk's
+  // Inbox heads its groups as the window's DECISIONS and the away view do.
+  if (path === '/desk/waiting.js') return waitingWordsModule()
+  // The protocol's own client: the desk and local Tade run one client.
+  if (path === '/desk/client.js') return deskClient(require.resolve('@tade/protocol/client'))
+  return null
 }
 
 /** `/desk/waiting.js`: core's group words, as a module the desk's browser imports. */

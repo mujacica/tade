@@ -79,7 +79,7 @@ function listed(tokens: number, usd: number): Spend {
 type Agent = Omit<TaskIn, 'mark' | 'can' | 'cannot'>
 
 /** One task, with the window's own mark and the window's own controls. */
-function task(over: Partial<Agent> & Pick<Agent, 'id' | 'state' | 'title'>): TaskIn {
+export function task(over: Partial<Agent> & Pick<Agent, 'id' | 'state' | 'title'>): TaskIn {
   const made: Agent = {
     project: over.id.split('/')[0] ?? '',
     reason: { kind: 'clause', said: '' },

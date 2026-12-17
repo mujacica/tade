@@ -254,6 +254,12 @@ machine's user-data, or apply the Terraform for
 each lets in ssh from where you say and nothing else. The setup link it leaves in
 `/var/lib/tade-server/setup-url` opens the desk, which gives it a name of yours.
 
+The desk is the server's own page, behind your passkey: its Inbox, its agents and your
+conversation with its Tade, the requests that came in from outside, and the laptops linked to it
+down the side, each one's agents answered from there.
+
+![Tade Server's desk on a laptop and a phone: its Inbox, a linked Mac Studio's agents with Allow and Deny, Intake, and the conversation with Tade](https://raw.githubusercontent.com/mujacica/tade/main/images/server-desk.svg)
+
 ### Linking a Tade Server
 
 ```sh

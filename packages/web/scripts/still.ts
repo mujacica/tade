@@ -98,6 +98,12 @@ export interface Still {
   bodyClass: string
   body: string
   title: string
+  /**
+   * Which page it is of, where it is not the away view's: `server-desk` is Tade
+   * Server's desk (`packages/server/src/desk/desk.html`), whose own stylesheet
+   * and sprite `page-svg.ts` draws it with.
+   */
+  page?: 'server-desk'
 }
 
 /**
@@ -107,6 +113,13 @@ export interface Still {
 export interface WorldAt {
   module: string
   name: string
+  /**
+   * Which page is visited over it: the away view's (absent), or Tade Server's
+   * desk (`server-desk`), whose world is a `DeskWorld`
+   * (`packages/server/scripts/desk-world.ts`) and whose visit boots `desk.js`
+   * (`packages/server/scripts/desk-still-visit.ts`).
+   */
+  page?: 'server-desk'
 }
 
 /** The world itself, from where it is. */
@@ -118,6 +131,11 @@ export async function worldAt(at: WorldAt): Promise<World> {
 }
 
 const VISIT = fileURLToPath(new URL('./still-visit.ts', import.meta.url))
+
+/** The server desk's visit: the same shape of process, booting `desk.js` instead. */
+const DESK_VISIT = fileURLToPath(
+  new URL('../../server/scripts/desk-still-visit.ts', import.meta.url),
+)
 
 /** How long one visit may take before it is a page that hung rather than a slow one. */
 const DEADLINE_MS = 60_000
@@ -136,7 +154,8 @@ export async function stillsOf(at: WorldAt, visits: readonly Visit[]): Promise<S
  */
 function visitedApart(at: WorldAt, visit: Visit): Promise<Still[]> {
   return new Promise((done, failed) => {
-    const child = spawn(process.execPath, [VISIT, at.module, at.name, JSON.stringify(visit)], {
+    const script = at.page === 'server-desk' ? DESK_VISIT : VISIT
+    const child = spawn(process.execPath, [script, at.module, at.name, JSON.stringify(visit)], {
       env: { TZ: 'UTC', PATH: process.env.PATH ?? '' },
       stdio: ['ignore', 'pipe', 'pipe'],
     })

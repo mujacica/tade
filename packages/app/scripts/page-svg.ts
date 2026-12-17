@@ -46,11 +46,13 @@ const XHTML = 'http://www.w3.org/1999/xhtml'
 const escaped = (text: string) =>
   text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
+// A server desk's frame is scoped apart from an away page's of the same size,
+// so neither page's rules ever reach the other's markup.
 const sizeOf = (still: Still): Size => ({
   width: still.width,
   height: still.height,
   pointer: still.pointer,
-  scope: `still-${still.width}x${still.height}`,
+  scope: `still-${still.page === 'server-desk' ? 'desk-' : ''}${still.width}x${still.height}`,
 })
 
 /** The mark a modal dialog carries in a still's markup. */
@@ -99,15 +101,19 @@ export function pageReel(frames: readonly PageFrame[], opts: PageReelOptions): s
   const height = opts.height + BAR + PAD / 2
   // One stylesheet per size, cut to the classes its frames carry, scoped under
   // the size so a phone's rules never reach a desk's frame.
-  const sizes = new Map<string, { size: Size; names: Set<string> }>()
+  const sizes = new Map<string, { size: Size; names: Set<string>; page: Still['page'] }>()
   for (const frame of frames)
     for (const still of frame.stills) {
       const size = sizeOf(still)
-      const held = sizes.get(size.scope) ?? { size, names: new Set<string>() }
+      const held = sizes.get(size.scope) ?? { size, names: new Set<string>(), page: still.page }
       for (const name of namesIn(still)) held.names.add(name)
       sizes.set(size.scope, held)
     }
-  const sheets = [...sizes.values()].map(({ size, names }) => sheetFor(size, names))
+  const sheets = [...sizes.values()].map(({ size, names, page }) => sheetFor(size, names, page))
+  // Each page's sprite once, the away view's first: a reel of its pages alone is the bytes it was.
+  const pages = [...new Set([...sizes.values()].map((one) => one.page))].sort((a, b) =>
+    a === undefined ? -1 : b === undefined ? 1 : 0,
+  )
   // The stand-in for a viewport: what `position: fixed` and the body's height
   // are measured against, as a window would be. And **no scrollbar**, last so
   // it wins over the page's `thin`: a phone never draws one at rest and nor
@@ -150,7 +156,7 @@ export function pageReel(frames: readonly PageFrame[], opts: PageReelOptions): s
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeAttribute(opts.label)}">` +
     `<style><![CDATA[${style}]]></style>` +
-    `<defs>${spriteOf()}</defs>` +
+    `<defs>${pages.map((one) => spriteOf(one)).join('')}</defs>` +
     `<rect width="${width}" height="${height}" rx="8" fill="${THEME.frame}"/>` +
     `<rect x="${PAD / 2}" y="${BAR}" width="${opts.width}" height="${opts.height}" rx="5" fill="${THEME.background}"/>` +
     dots +

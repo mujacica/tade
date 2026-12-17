@@ -370,8 +370,13 @@ export class StillElement extends StillNode {
   }
 
   /** A node, or a string made into one, as `append` and its siblings take them. */
+  /**
+   * What `append` and its kin put in: a node as itself, and anything else as
+   * its text, as a browser does — `append(null)` is the word "null" on the
+   * page, so a still draws it rather than hiding a page's mistake.
+   */
   made(node: StillNode | string): StillNode {
-    return typeof node === 'string' ? new StillText(this.ownerDocument, node) : node
+    return node instanceof StillNode ? node : new StillText(this.ownerDocument, String(node))
   }
 
   get tagName(): string {

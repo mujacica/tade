@@ -187,6 +187,86 @@ export const LOGIN_PAGE = {
   },
 } as const satisfies PageStill
 
+/**
+ * Tade Server's desk, as the README shows it: on a laptop and then a phone,
+ * over **build-box** — the Tade Server the away view's pictures have on their
+ * rail, as its own desk draws it (`packages/cli/test/screens/server-desk.ts`).
+ *
+ * Drawn the way the away view is: the desk's own `desk.js` booted in a
+ * stand-in document over a made-up server whose every answer the server's own
+ * code made (`packages/server/scripts/desk-still-visit.ts`), with `desk.html`'s
+ * own stylesheet. The Mac Studio on its rail is the away view's machine,
+ * reporting itself as a linked laptop does.
+ */
+export const SERVER_REEL = {
+  file: 'server-desk.svg',
+  about:
+    'Tade Server’s desk at build-box on a laptop and then a phone: the Inbox — the 4.2 release ' +
+    'notes asking which changelog to start from, and a GitHub issue waiting to be approved — with ' +
+    'the machine rail holding build-box and the Mac Studio linked to it; the Mac Studio chosen, its ' +
+    'own agents with Allow, Deny and Stop relayed down to it; Intake with the request and every ' +
+    'check it must pass; and on the phone the Inbox, the Mac Studio and the conversation with Tade.',
+  width: 1280,
+  height: 800,
+  /** The server's own name: what the desk heads itself with. */
+  at: 'build-box.example.com',
+  world: {
+    module: new URL('../../cli/test/screens/server-desk.ts', import.meta.url).href,
+    name: 'SERVER_DESK_WORLD',
+    page: 'server-desk',
+  } satisfies WorldAt,
+  desk: {
+    device: DESK.id,
+    width: 1280,
+    height: 800,
+    pointer: 'fine',
+    // The Mac Studio is `MAC_STUDIO` there: the device its Tade linked to build-box as.
+    paths: ['/', '/?m=dev_5c0d1e7a', '/?v=intake'],
+  } satisfies Visit,
+  deskHold: 4,
+  phone: {
+    device: PHONE.id,
+    width: 360,
+    height: 744,
+    pointer: 'coarse',
+    paths: ['/', '/?m=dev_5c0d1e7a', '/?v=tade'],
+  } satisfies Visit,
+  phoneHold: 6,
+} as const
+
+/** The server's Inbox: what waits on you there, with the machine rail. */
+export const SERVER_INBOX_PAGE = {
+  about:
+    'Tade Server’s desk at build-box: the Inbox, with the 4.2 release notes asking which ' +
+    'changelog to start from and a GitHub issue from outside waiting to be approved, and the ' +
+    'machine rail holding build-box and the Mac Studio linked to it.',
+  at: SERVER_REEL.at,
+  world: SERVER_REEL.world,
+  visit: { ...SERVER_REEL.desk, paths: ['/'] },
+} as const satisfies PageStill
+
+/** A laptop chosen on the server's rail: its own agents, answered from the server's desk. */
+export const SERVER_LAPTOP_PAGE = {
+  about:
+    'The Mac Studio chosen on build-box’s machine rail: the laptop’s own projects and agents as ' +
+    'it reports them — the Stripe upgrade waiting on `npm i stripe@15` with Allow and Deny — each ' +
+    'press relayed down to it.',
+  at: SERVER_REEL.at,
+  world: SERVER_REEL.world,
+  visit: { ...SERVER_REEL.desk, paths: ['/?m=dev_5c0d1e7a'] },
+} as const satisfies PageStill
+
+/** Intake: a request from outside, and what the server checks before its work may start. */
+export const SERVER_INTAKE_PAGE = {
+  about:
+    'Intake on build-box’s desk: a GitHub issue from octocat waiting on a person, with Approve ' +
+    'and start, Approve into the queue and Refuse, the grant that let it in, and every check the ' +
+    'server makes again at the moment its work starts.',
+  at: SERVER_REEL.at,
+  world: SERVER_REEL.world,
+  visit: { ...SERVER_REEL.desk, paths: ['/?v=intake'] },
+} as const satisfies PageStill
+
 export const PICTURES: readonly Picture[] = [
   {
     file: 'window.svg',
@@ -420,32 +500,31 @@ export interface Written {
   bytes: number
 }
 
-/** The away view's reel: the page run over `PAGE_WORLD`, a frame a screen, then the phones. */
-async function drawPage(): Promise<Drawn> {
-  const stills = await stillsOf(PAGE_REEL.world, [PAGE_REEL.desk, PAGE_REEL.phone])
-  const desk = stills.slice(0, PAGE_REEL.desk.paths.length)
-  const phone = stills.slice(PAGE_REEL.desk.paths.length)
+/** A page's reel: the page run over its world, a frame a screen on a laptop, then the phones. */
+async function drawPage(
+  reel: typeof PAGE_REEL | typeof SERVER_REEL,
+  label: string,
+): Promise<Drawn> {
+  const stills = await stillsOf(reel.world, [reel.desk, reel.phone])
+  const desk = stills.slice(0, reel.desk.paths.length)
+  const phone = stills.slice(reel.desk.paths.length)
   const frames = [
     ...desk.map((still) => ({
       stills: [still],
-      hold: PAGE_REEL.deskHold,
-      caption: `${PAGE_REEL.at}${still.path}`,
+      hold: reel.deskHold,
+      caption: `${reel.at}${still.path}`,
       about: `${still.path} on a laptop`,
     })),
     {
       stills: phone,
-      hold: PAGE_REEL.phoneHold,
-      caption: `${PAGE_REEL.at} on a phone`,
-      about: `${PAGE_REEL.phone.paths.join(', ')} on a phone`,
+      hold: reel.phoneHold,
+      caption: `${reel.at} on a phone`,
+      about: `${reel.phone.paths.join(', ')} on a phone`,
     },
   ]
   return {
-    file: PAGE_REEL.file,
-    svg: pageReel(frames, {
-      width: PAGE_REEL.width,
-      height: PAGE_REEL.height,
-      label: 'Tade’s away view',
-    }),
+    file: reel.file,
+    svg: pageReel(frames, { width: reel.width, height: reel.height, label }),
   }
 }
 
@@ -478,7 +557,12 @@ export async function drawPictures(): Promise<Drawn[]> {
       ),
     })
   }
-  drawn.push(await drawPage())
+  drawn.push(
+    ...(await Promise.all([
+      drawPage(PAGE_REEL, 'Tade’s away view'),
+      drawPage(SERVER_REEL, 'Tade Server’s desk'),
+    ])),
+  )
   return drawn
 }
 

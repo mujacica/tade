@@ -4,8 +4,9 @@ import { passkeyStanding } from '../src/passkeys.ts'
 import { projector } from '../src/reading.ts'
 import { OFF, type Origin, reachOf, type Surface } from '../src/surface.ts'
 import { noWork } from '../src/work.ts'
-import { type Press, type Still, type Visit, type World, worldAt } from './still.ts'
+import { type Still, type Visit, type World, worldAt } from './still.ts'
 import { Listening, StillDocument, StillElement, StillEvent, SVG } from './still-dom.ts'
+import { onTop, pressed } from './still-press.ts'
 import { xhtmlOf } from './still-xhtml.ts'
 
 // One visit to the away view's page, in a process of its own (`still.ts` starts
@@ -90,65 +91,6 @@ function drewItself(doc: StillDocument, path: string, outside: Visit['outside'])
     throw new Error(`the page at ${path} has no work on it; it says: ${said}`)
   if ((doc.querySelector('.bars')?.children.length ?? 0) > 0)
     throw new Error(`the page at ${path} never went live; it says: ${said}`)
-}
-
-/** What a button is called, as a person or a screen reader hears it: its label, else its words. */
-function nameOf(node: StillElement): string {
-  const label = node.getAttribute('aria-label')
-  if (label !== null && label.trim() !== '') return label.trim()
-  // A key drawn beside the words (`kbd`) is a hint, not the name.
-  const words = (one: StillElement): string =>
-    one.childNodes
-      .map((child) =>
-        child instanceof StillElement
-          ? child.localName === 'kbd'
-            ? ''
-            : words(child)
-          : child.textContent,
-      )
-      .join('')
-  return words(node).replace(/\s+/g, ' ').trim()
-}
-
-/** Whether a person could see a node to press it: neither it nor anything round it hidden. */
-function shown(node: StillElement): boolean {
-  for (let at: StillElement | null = node; at !== null; at = at.parentElement) {
-    if (at.hidden) return false
-    if (at.localName === 'dialog' && !at.open) return false
-  }
-  return true
-}
-
-/**
- * One thing a person does: the first button shown that is called the name, pressed —
- * inside an open dialog where one is up, as a modal leaves nothing under it to press —
- * or the words typed into what has focus.
- */
-function pressed(doc: StillDocument, press: Press, path: string): void {
-  if (typeof press !== 'string') {
-    const field = doc.activeElement
-    if (!(field instanceof StillElement) || !['input', 'textarea'].includes(field.localName))
-      throw new Error(`nothing at ${path} has focus to type “${press.type}” into`)
-    field.value = `${field.value}${press.type}`
-    field.dispatchEvent(new StillEvent('input'))
-    return
-  }
-  const up = doc.querySelectorAll('dialog[open]').filter(shown)
-  const within = up.length > 0 ? up[up.length - 1] : doc.body
-  const found = within
-    ?.querySelectorAll('button')
-    .find((one) => shown(one) && nameOf(one) === press)
-  if (found === undefined) throw new Error(`the page at ${path} has no button called “${press}”`)
-  found.click()
-}
-
-/**
- * A dialog opened as a modal is over everything, wherever its node is: the
- * browser's top layer, which a picture has not got. So it is drawn last in the
- * body (`data-still-modal`, which `page-svg.ts` lays over the whole page).
- */
-function onTop(doc: StillDocument): void {
-  for (const one of doc.querySelectorAll('dialog[open][data-still-modal]')) doc.body.append(one)
 }
 
 /** How long a passkey login lasts, at the default hours. */

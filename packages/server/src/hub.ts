@@ -272,6 +272,22 @@ function agentOf(agent: PlaceReport['projects'][number]['agents'][number]): Plac
   }
 }
 
+/** The server itself as the first tile: live, and asked through its own acts. */
+export function placeOfHere(here: HubHere): Place {
+  return {
+    id: HERE,
+    name: here.name,
+    kind: 'this',
+    state: 'live',
+    asOf: null,
+    said: null,
+    inbox: here.inbox,
+    rev: null,
+    verbs: HERE_VERBS,
+    projects: [],
+  }
+}
+
 /** One local Tade as a tile: drawn from what it last said, live only while its link is. */
 export function placeOfReport(one: {
   device: string
@@ -359,20 +375,7 @@ export class HubPlaces implements PlaceSource {
       was.here.inbox === here.inbox
     )
       return was.places
-    const places: Place[] = [
-      {
-        id: HERE,
-        name: here.name,
-        kind: 'this',
-        state: 'live',
-        asOf: null,
-        said: null,
-        inbox: here.inbox,
-        rev: null,
-        verbs: HERE_VERBS,
-        projects: [],
-      },
-    ]
+    const places: Place[] = [placeOfHere(here)]
     for (const device of known) {
       const one = held.get(device.id)
       // Only this user's own, only a local Tade, and never one revoked.

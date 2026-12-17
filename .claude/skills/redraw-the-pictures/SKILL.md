@@ -132,6 +132,20 @@ Without it every screen is `unrun` and it exits 2.
 A new screen in the reel is a path on `PAGE_REEL.desk` or `.phone` (`pictures.test.ts` holds
 each to a route the page knows), and whatever it reads added to the world.
 
+## Tade Server's desk
+
+`server-desk.svg` (`SERVER_REEL`) is drawn the same way, through the same `stillsOf` and
+`pageReel`: a world whose `WorldAt.page` is `server-desk` boots the desk's own `desk.js`
+(`packages/server/scripts/desk-still-visit.ts`), its modules loaded through the server's own
+`deskScript`, `desk.html`'s body parsed into the stand-in and its inline stylesheet and sprite
+drawn into the picture. The page's real `LinkClient` talks to a stand-in socket, so the world —
+build-box, `packages/cli/test/screens/server-desk.ts`, the Tade Server the away view's rail
+already shows — is `tade/1` frames and route answers, each made by the server's own code
+(`glanceOf`, `placeOfReport` + `deskPlaces`, `intakeRead`, `wizardOf`). A route it has nothing
+for answers `notInPicture`, and a screen showing that is refused rather than drawn. A new screen
+is a path on `SERVER_REEL` and its routes added to the world's `read`; the named ones tade.sh asks
+for are `SERVER_*_PAGE`, held by `packages/app/test/server-stills.test.ts`.
+
 ## Adding a picture
 
 1. Add a scenario to the file for what it is about under `packages/app/test/screens/scenarios/` —

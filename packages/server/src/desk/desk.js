@@ -485,6 +485,17 @@ function titleOf(conversation, user) {
   return conversation
 }
 
+/**
+ * Who said a message, in words: you, your Tade, an agent by its task's name, or
+ * whoever a surface named — never a server's own id for them.
+ */
+function whoSaid(m, user) {
+  if (m.author === user) return 'You'
+  if (m.author === `orchestrator:${user}` || m.role === 'tade') return 'Tade'
+  if (m.author.startsWith('agent:')) return nameOf(m.author.slice('agent:'.length))
+  return m.author
+}
+
 function streamOf(conversation) {
   return conversation.startsWith('thread:')
     ? `thread/${conversation.slice(7)}`
@@ -803,50 +814,57 @@ async function deskPage(start = 'tade', task = null, returned = null) {
             h('summary', {}, `Finished · ${split.finished.length}`),
             ...split.finished.map((one) => agentRow(one, true)),
           )
+    // `h` drops a child that is null; `replaceChildren` would draw it as the word "null".
     agentList.replaceChildren(
-      h(
-        'div',
-        { class: 'list-head' },
-        h('h1', {}, 'Agents'),
-        split.count !== null
-          ? h(
-              'span',
-              { class: 'sub' },
-              split.count === 0 ? 'none running' : `${split.count} running`,
-            )
-          : named.length > 0
-            ? h('span', { class: 'sub' }, `${named.length}`)
-            : null,
-      ),
-      agentsGlanceSaid
-        ? h(
-            'p',
-            { class: 'said is-error', role: 'alert' },
-            `What runs could not be read now: ${agentsGlanceSaid}`,
-          )
-        : null,
-      ...(named.length === 0 && split.live.length === 0
-        ? [
-            h(
-              'div',
-              { class: 'empty' },
-              h('p', { class: 'what' }, 'No agents yet'),
-              h(
-                'p',
-                { class: 'muted' },
-                'Each piece of work your Tade starts shows here, newest first.',
-              ),
-              h('button', { class: 'quiet', onclick: () => go('tade') }, 'Ask Tade for something'),
-            ),
-          ]
-        : [
-            split.live.length === 0
-              ? h('p', { class: 'nothing' }, 'Nothing is running now.')
+      ...[
+        h(
+          'div',
+          { class: 'list-head' },
+          h('h1', {}, 'Agents'),
+          split.count !== null
+            ? h(
+                'span',
+                { class: 'sub' },
+                split.count === 0 ? 'none running' : `${split.count} running`,
+              )
+            : named.length > 0
+              ? h('span', { class: 'sub' }, `${named.length}`)
               : null,
-            // Before a glance is read nothing is split, and a finished one says so by its own line.
-            ...split.live.map((one) => agentRow(one, one.type === 'task_done')),
-            finishedFold,
-          ]),
+        ),
+        agentsGlanceSaid
+          ? h(
+              'p',
+              { class: 'said is-error', role: 'alert' },
+              `What runs could not be read now: ${agentsGlanceSaid}`,
+            )
+          : null,
+        ...(named.length === 0 && split.live.length === 0
+          ? [
+              h(
+                'div',
+                { class: 'empty' },
+                h('p', { class: 'what' }, 'No agents yet'),
+                h(
+                  'p',
+                  { class: 'muted' },
+                  'Each piece of work your Tade starts shows here, newest first.',
+                ),
+                h(
+                  'button',
+                  { class: 'quiet', onclick: () => go('tade') },
+                  'Ask Tade for something',
+                ),
+              ),
+            ]
+          : [
+              split.live.length === 0
+                ? h('p', { class: 'nothing' }, 'Nothing is running now.')
+                : null,
+              // Before a glance is read nothing is split, and a finished one says so by its own line.
+              ...split.live.map((one) => agentRow(one, one.type === 'task_done')),
+              finishedFold,
+            ]),
+      ].filter(Boolean),
     )
   }
 
@@ -1093,7 +1111,7 @@ async function deskPage(start = 'tade', task = null, returned = null) {
               'div',
               { class: 'who' },
               [
-                m.author === user ? 'You' : m.author,
+                whoSaid(m, user),
                 m.surface === 'desk' ? null : `on ${m.surface}`,
                 item.ts.slice(11, 16),
               ]
