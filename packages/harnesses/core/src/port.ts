@@ -283,6 +283,19 @@ export const WorkerSignal = z.discriminatedUnion('type', [
    */
   z.object({ type: z.literal('problem'), run: RunId, at: z.number(), text: z.string() }),
   /**
+   * A harness fault outside any tool call — a provider's check before a turn that did not answer
+   * — declared by the harness as `tool_result`'s `fault` is (`HARNESS_FAULTS`), and written down
+   * the same way. `healed`: the turn went on regardless (a retry answered, or an earlier answer
+   * stood). Never words: what happened is said, if at all, as a `problem`.
+   */
+  z.object({
+    type: z.literal('harness_fault'),
+    run: RunId,
+    at: z.number(),
+    kind: z.enum(HARNESS_FAULTS),
+    healed: z.boolean().default(false),
+  }),
+  /**
    * A tool server did not connect, so this session has none of that server's
    * tools: one it was given (`WorkerExtras.mcp`), or one of the account's own
    * — a server the person put in the harness's config is listed beside

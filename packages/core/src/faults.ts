@@ -32,6 +32,11 @@ export const HARNESS_FAULTS = [
   'tade_unreachable',
   /** The harness broke its own contract running a tool: an invalid park, a malformed result. */
   'harness_error',
+  /**
+   * The provider's own check before a turn — Claude Code's `claude auth status` — did not answer:
+   * stopped at its deadline or failed by itself. Declared outside any tool call.
+   */
+  'status_check',
 ] as const
 export type HarnessFault = (typeof HARNESS_FAULTS)[number]
 
@@ -41,6 +46,7 @@ export const HARNESS_FAULT_MEANS: Readonly<Record<HarnessFault, string>> = {
   tool_unavailable: 'a tool the harness could not run',
   tade_unreachable: "one of Tade's own tools that could not reach Tade",
   harness_error: 'the harness failing while it ran a tool',
+  status_check: "a provider's sign-in check before a turn that did not answer",
 }
 
 /** Who fault work is made by, as `taskOrigin` reads it. */

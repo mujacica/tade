@@ -356,6 +356,20 @@ describe('WorkerSupervisor', () => {
       expect(JSON.stringify(lines[0])).not.toContain('secret')
     })
 
+    it('writes down a fault the harness declared outside any tool call, healed or not', async () => {
+      const { log, adapter } = await setup('bypass')
+      close = () => log.close()
+      adapter.emit('r1', { type: 'harness_fault', kind: 'status_check', healed: true })
+      adapter.emit('r1', { type: 'harness_fault', kind: 'status_check' })
+      await until(async () => (await logged(log, 'harness_fault')).length === 2)
+      const lines = await logged(log, 'harness_fault')
+      expect(lines.map((line) => line.detail)).toEqual([
+        { kind: 'status_check', harness: adapter.id, healed: true },
+        { kind: 'status_check', harness: adapter.id, healed: false },
+      ])
+      expect(lines[0]?.task).toBe('app/refunds')
+    })
+
     it('forgets an agent that has gone', async () => {
       const { log, adapter, supervisor } = await setup('bypass')
       close = () => log.close()

@@ -44,6 +44,18 @@ export interface ClaudeStatus {
    * payload, or returned unparsable JSON. A genuine logout leaves this unset.
    */
   diagnostic?: boolean;
+  /** Set, with `diagnostic`, when it was stopped at its deadline rather than failing by itself. */
+  timedOut?: boolean;
+}
+
+/** A captured process stopped at its deadline (`captureProcess`), told apart from one that failed. */
+export class CaptureTimeout extends Error {
+  readonly timeoutMs: number;
+  constructor(timeoutMs: number) {
+    super(`did not answer within ${Math.round(timeoutMs / 1000)} s, so it was stopped`);
+    this.name = "CaptureTimeout";
+    this.timeoutMs = timeoutMs;
+  }
 }
 
 export interface RunClaudeInput {
@@ -175,7 +187,14 @@ export async function captureProcess(
   timeoutMs = 20_000,
 ): Promise<{ code: number; stdout: string; stderr: string }> {
   signal?.throwIfAborted();
-  const child = spawnCommand(command, args, { env, stdio: ["ignore", "pipe", "pipe"] });
+  // In a process group of its own, as a turn's process is, so stopping it at its deadline stops
+  // what it started too: `killProcessTree` signals the group, and with none it ended the shell or
+  // launcher alone and left its children running.
+  const child = spawnCommand(command, args, {
+    env,
+    detached: process.platform !== "win32",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   let stdout = "";
   let stderr = "";
   child.stdout?.setEncoding("utf8");
@@ -185,10 +204,23 @@ export async function captureProcess(
 
   const abort = () => killProcessTree(child);
   signal?.addEventListener("abort", abort, { once: true });
-  const timer = setTimeout(abort, timeoutMs);
+  // Which ended it is said: Tade's deadline, or the process failing by itself (a signal from
+  // somebody else, a crash). Both used to read "exited from signal SIGKILL".
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    abort();
+  }, timeoutMs);
   try {
-    const code = await childExit(child);
+    let code: number;
+    try {
+      code = await childExit(child);
+    } catch (error) {
+      signal?.throwIfAborted();
+      throw timedOut ? new CaptureTimeout(timeoutMs) : error;
+    }
     signal?.throwIfAborted();
+    if (timedOut) throw new CaptureTimeout(timeoutMs);
     return { code, stdout, stderr };
   } finally {
     clearTimeout(timer);
@@ -219,9 +251,19 @@ function statusPayload(stdout: string): Record<string, unknown> | undefined {
   return undefined;
 }
 
+/**
+ * How long one `claude auth status` is given. It answers in about 3 s on a laptop running 70
+ * agents' worth of load, and in 5–13 s with two dozen started at once; a 20 s deadline was what
+ * ended a Tade agent's turn after 1 h 32 m on 2026-12-17 (`durable-047d6639e1ca9517`: the turn
+ * failed 20.4 s after its last tool result). A minute is what a loaded machine needs, and it is
+ * rarely waited for: a good answer is reused (`READY_STATUS_TTL_MS`).
+ */
+export const STATUS_TIMEOUT_MS = 60_000;
+
 export async function getClaudeStatus(
   envInput: Record<string, string | undefined> = process.env,
   signal?: AbortSignal,
+  timeoutMs = STATUS_TIMEOUT_MS,
 ): Promise<ClaudeStatus> {
   const env = claudeEnvironment(envInput);
   const command = await resolveClaudeExecutable(env);
@@ -229,9 +271,10 @@ export async function getClaudeStatus(
 
   let result: { code: number; stdout: string; stderr: string };
   try {
-    result = await captureProcess(command, ["auth", "status"], env, signal);
+    result = await captureProcess(command, ["auth", "status"], env, signal, timeoutMs);
   } catch (error) {
     if (signal?.aborted) throw error;
+    const timedOut = error instanceof CaptureTimeout;
     const message = error instanceof Error ? error.message : String(error);
     return {
       available: true,
@@ -239,7 +282,10 @@ export async function getClaudeStatus(
       subscription: false,
       command,
       diagnostic: true,
-      detail: `Claude Code status check failed: ${message}`,
+      ...(timedOut ? { timedOut: true } : {}),
+      detail: timedOut
+        ? `Claude Code status check timed out: \`claude auth status\` ${message}`
+        : `Claude Code status check failed: the CLI itself failed (${message})`,
     };
   }
 
@@ -274,18 +320,107 @@ export async function getClaudeStatus(
   };
 }
 
-const READY_STATUS_TTL_MS = 60_000;
-const readyStatusCache = new Map<string, { command: string; expires: number }>();
+// Whether Claude Code is installed and signed in, asked before a turn starts a Claude process.
+//
+// A status check that does not answer is the harness's trouble, never the turn's: on 2026-12-17 a
+// Tade agent's turn ended after 1 h 32 m and 87 tool calls with "model_error: Claude Code status
+// check failed: Claude Code exited from signal SIGKILL" — `claude auth status` had not answered
+// within 20 s on a loaded machine, was killed, and the kill was read as the CLI failing. So:
+//
+// - A good answer is reused for `READY_STATUS_TTL_MS`, and past that it still stands while it is
+//   asked again in the background (for up to `KNOWN_GOOD_MS`): a turn waits on the check only the
+//   first time a process asks. A real sign-out is still seen — by that background check, and by
+//   Claude Code itself refusing the request, which Tade reads as `signedOut`.
+// - With no good answer to stand on, it is asked up to `STATUS_ATTEMPTS` times with backoff, each
+//   with a deadline a loaded machine can meet (`STATUS_TIMEOUT_MS`), and only then fails the turn.
+// - Every check that did not answer is told to `onStatusTrouble` listeners, healed or not, so the
+//   lane declares it as a harness fault (`status_check`) and Tade reports it once per kind.
+
+/** How long a good answer is used without asking again. */
+export const READY_STATUS_TTL_MS = 5 * 60_000;
+/** How long a good answer stands while the checks after it do not answer. */
+export const KNOWN_GOOD_MS = 6 * 3_600_000;
+/** How many times a check is made before a turn with nothing to stand on fails. */
+export const STATUS_ATTEMPTS = 3;
+/** The wait before the first retry; doubled after each. */
+export const STATUS_BACKOFF_MS = 2_000;
+
+/** A status check that did not answer, as told to `onStatusTrouble`. */
+export interface StatusTrouble {
+  /** The turn went on regardless: on an earlier good answer, or on a retry that answered. */
+  healed: boolean;
+  /** It was stopped at its deadline, rather than the CLI failing by itself. */
+  timedOut: boolean;
+  /** Attempts made, the one that answered included. */
+  attempts: number;
+  detail: string;
+}
+
+const statusListeners = new Set<(trouble: StatusTrouble) => void>();
+
+/** Be told of each status check that did not answer. Returns the way to stop being told. */
+export function onStatusTrouble(listener: (trouble: StatusTrouble) => void): () => void {
+  statusListeners.add(listener);
+  return () => statusListeners.delete(listener);
+}
+
+function troubled(trouble: StatusTrouble): void {
+  for (const listener of statusListeners) {
+    try {
+      listener(trouble);
+    } catch {
+      // A listener's own failure is its own; the turn goes on.
+    }
+  }
+}
+
+interface ReadyStatus {
+  command: string;
+  /** Asked at, in ms: fresh for `READY_STATUS_TTL_MS`, standing for `KNOWN_GOOD_MS`. */
+  at: number;
+  /** The background check in flight, so a burst of turns asks once. */
+  asking?: Promise<void>;
+}
+const readyStatusCache = new Map<string, ReadyStatus>();
+
+/** Forget every answer kept: for tests, and after a sign-in changed. */
+export function forgetClaudeStatus(): void {
+  readyStatusCache.clear();
+}
+
+/** What a test may shorten. */
+export interface ReadyOptions {
+  timeoutMs?: number;
+  backoffMs?: number;
+  attempts?: number;
+  now?: () => number;
+}
+
+function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
+    const stop = () => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? new Error("aborted"));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", stop, { once: true });
+  });
+}
 
 /**
- * Resolve a logged-in Claude Code executable. Successful checks are cached
- * briefly because a fresh worker is spawned after every tool call, and an
- * extra `claude auth status` process on each of those turns adds latency.
+ * Resolve a logged-in Claude Code executable. A good answer is reused, and stands while the checks
+ * after it do not answer; with none, the check is retried with backoff before the turn fails.
  */
-async function readyClaudeCommand(
+export async function readyClaudeCommand(
   envInput: Record<string, string | undefined>,
   signal?: AbortSignal,
+  options: ReadyOptions = {},
 ): Promise<string> {
+  const now = options.now ?? Date.now;
   const env = claudeEnvironment(envInput);
   const key = JSON.stringify([
     configuredCommand(env),
@@ -295,16 +430,68 @@ async function readyClaudeCommand(
     envValue(env, POWERSHELL_ENV),
   ]);
   const cached = readyStatusCache.get(key);
-  if (cached && cached.expires > Date.now()) return cached.command;
-
-  const status = await getClaudeStatus(env, signal);
-  if (!status.available || !status.command) throw new Error(INSTALL_HINT);
-  if (!status.loggedIn) {
-    readyStatusCache.delete(key);
-    throw new Error(status.detail ?? LOGIN_HINT);
+  if (cached && now() - cached.at < READY_STATUS_TTL_MS) return cached.command;
+  if (cached && now() - cached.at < KNOWN_GOOD_MS) {
+    // Stale but standing: the turn goes on, and it is asked again beside it.
+    cached.asking ??= recheck(key, cached, env, options).finally(() => {
+      cached.asking = undefined;
+    });
+    return cached.command;
   }
-  readyStatusCache.set(key, { command: status.command, expires: Date.now() + READY_STATUS_TTL_MS });
-  return status.command;
+
+  const attempts = Math.max(1, options.attempts ?? STATUS_ATTEMPTS);
+  let last: ClaudeStatus | undefined;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    if (attempt > 1) await pause((options.backoffMs ?? STATUS_BACKOFF_MS) * 2 ** (attempt - 2), signal);
+    const status = await getClaudeStatus(env, signal, options.timeoutMs);
+    if (!status.available || !status.command) throw new Error(INSTALL_HINT);
+    if (status.diagnostic) {
+      last = status;
+      continue;
+    }
+    if (last) troubled({ healed: true, timedOut: last.timedOut === true, attempts: attempt, detail: last.detail ?? "" });
+    if (!status.loggedIn) {
+      readyStatusCache.delete(key);
+      throw new Error(status.detail ?? LOGIN_HINT);
+    }
+    readyStatusCache.set(key, { command: status.command, at: now() });
+    return status.command;
+  }
+  // It never answered. The executable is there (`command`), and Claude Code refuses a request
+  // itself when it is signed out — which Tade reads as `signedOut` — so the turn goes ahead rather
+  // than dying of a check. Nothing is kept: the next turn asks again. Said unhealed, because the
+  // check kept failing: that is what surfaces it as work.
+  const detail = `${last?.detail ?? "Claude Code status check failed"} (asked ${attempts} times; the turn went ahead without it)`;
+  troubled({ healed: false, timedOut: last?.timedOut === true, attempts, detail });
+  return last!.command!;
+}
+
+/** The check behind a standing answer: a sign-out ends it, a check that did not answer leaves it. */
+async function recheck(
+  key: string,
+  cached: ReadyStatus,
+  env: Record<string, string>,
+  options: ReadyOptions,
+): Promise<void> {
+  const now = options.now ?? Date.now;
+  let status: ClaudeStatus;
+  try {
+    status = await getClaudeStatus(env, undefined, options.timeoutMs);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    troubled({ healed: true, timedOut: false, attempts: 1, detail });
+    return;
+  }
+  if (readyStatusCache.get(key) !== cached) return;
+  if (status.diagnostic) {
+    troubled({ healed: true, timedOut: status.timedOut === true, attempts: 1, detail: status.detail ?? "" });
+    return;
+  }
+  if (!status.available || !status.command || !status.loggedIn) {
+    readyStatusCache.delete(key);
+    return;
+  }
+  readyStatusCache.set(key, { command: status.command, at: now() });
 }
 
 function isDiscoveredModel(value: unknown): value is DiscoveredClaudeModel {

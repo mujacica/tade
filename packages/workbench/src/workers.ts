@@ -1053,6 +1053,19 @@ export class WorkerSupervisor {
           })
         }
         return
+      case 'harness_fault':
+        // The same, outside any tool call: a provider's check before a turn, say.
+        await this.log.append({
+          type: 'harness_fault',
+          task,
+          run,
+          detail: {
+            kind: signal.kind,
+            harness: this.adapterOf(run).id,
+            healed: signal.healed === true,
+          },
+        })
+        return
       default:
         // Streamed messages are noise in the journal; tool calls are recorded
         // when they are decided.

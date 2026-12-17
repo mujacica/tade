@@ -22,7 +22,7 @@ import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
-import { healingExtension } from './heal.ts'
+import { healingExtension, statusFaults } from './heal.ts'
 import { readLaunch } from './launch.ts'
 import { CLAUDE_CODE, type ModelRef, refName, wanted } from './models.ts'
 import { loadModules, modulesExtension } from './modules.ts'
@@ -324,6 +324,7 @@ async function open(): Promise<void> {
     registry.install(createCodingTools({ images: await pictureProcessor() }))
     registry.install(healingExtension({ cwd, processor: ownProcessor }))
   }
+  statusFaults(say)
   const loaded = await loadModules(launch.modules, {
     cwd,
     setModel: async (found) => {

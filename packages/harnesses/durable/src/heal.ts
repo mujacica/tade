@@ -9,6 +9,8 @@ import {
   type ImageProcessor,
   imageLimits,
 } from '@earendil-works/pi-durable/tools'
+import type { Said } from '@tade/harnesses-acp/client'
+import { onStatusTrouble, type StatusTrouble } from '../vendor/pi-claude-code/claude-cli.ts'
 import { healedCode } from './signals.ts'
 
 // Remedies Tade applies in place to a harness fault, where the remedy changes nothing of the
@@ -25,6 +27,35 @@ import { healedCode } from './signals.ts'
 //
 // The other remedy is a retry, and lives with Tade's own tools (`tools.ts`): a call made while the
 // socket to the window is down waits for it to come back, once, before it fails.
+
+/**
+ * Claude Code's status check before a turn, declared as a harness fault whenever it did not
+ * answer (`status_check`): healed where the turn went on regardless — a retry answered, or an
+ * earlier good answer stood (`readyClaudeCommand`) — and unhealed where every attempt failed and
+ * the turn went ahead on nothing. Each is declared, so Tade counts it and reports the kind once;
+ * the words are said in the lane once per kind of trouble, never once per turn. Returns the way
+ * to stop.
+ */
+export function statusFaults(say: (said: Said) => void): () => void {
+  const told = new Set<string>()
+  return onStatusTrouble((trouble: StatusTrouble) => {
+    say({ type: 'harness_fault', kind: 'status_check', healed: trouble.healed })
+    const which = `${trouble.healed}:${trouble.timedOut}`
+    if (told.has(which)) return
+    told.add(which)
+    say({ type: 'problem', text: statusWords(trouble) })
+  })
+}
+
+/** What a status check that did not answer is said as, once. */
+export function statusWords(trouble: StatusTrouble): string {
+  const what = trouble.timedOut
+    ? "Claude Code's sign-in check (`claude auth status`) did not answer in time"
+    : "Claude Code's sign-in check (`claude auth status`) failed by itself"
+  return trouble.healed
+    ? `${what}; the turn went on regardless, and Tade has been told.`
+    : `${what} ${trouble.attempts} times running; the turn went ahead without it, and Tade has been told. ${trouble.detail}`
+}
 
 /** The largest picture prepared again: past this, reading it is the fault, and it is said. */
 const MOST_BYTES = 64 * 1024 * 1024

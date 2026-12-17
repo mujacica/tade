@@ -35,7 +35,7 @@ import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
 import { Decision, gateExtension } from './gate.ts'
-import { healingExtension } from './heal.ts'
+import { healingExtension, statusFaults } from './heal.ts'
 import { readLaunch } from './launch.ts'
 import {
   CLAUDE_CODE,
@@ -468,6 +468,7 @@ async function open(): Promise<void> {
   const registry = createRegistry()
   registry.install(createCodingTools({ images: await pictureProcessor() }))
   registry.install(healingExtension({ cwd, processor: ownProcessor }))
+  statusFaults(say)
   registry.install(promptExtension(promptParts(cwd, launch.skills)))
   registry.install(tadeExtension(tadeSpecs(listed(process.env[WORKER_ENV.tools])), door))
   registry.install(
