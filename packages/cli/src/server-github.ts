@@ -34,16 +34,43 @@ const TRAILER = /^[A-Za-z][A-Za-z0-9-]{0,40}: [^\n\r\0]{1,300}$/
 
 export interface AsTheApp {
   repo: BoxedRepo
-  /** Why it is made as the person after all, where something could not be asked: said, never thrown. */
+  /**
+   * Why it is made as the person after all, where something could not be
+   * asked, or why it names no co-author: said, never thrown.
+   */
   warning: string | null
+}
+
+/** Who asked for a box's work: their entry in `people.yaml`, and whether they are its owner. */
+export interface Asker {
+  name?: string
+  email?: string
+  owner: boolean
+}
+
+/**
+ * Whom the App's commits name as co-author: the person who asked, by the
+ * name and address `people.yaml` keeps for them — never the checkout's git
+ * identity, which is whoever set up the server's machine, not whoever asked.
+ * Only the owner falls back to it, where people.yaml keeps no address for
+ * them (a personal server's one user, as `OWNER` writes it, has none): the
+ * machine is theirs. Anybody else without one is named by nobody, which the
+ * caller says, rather than by somebody else.
+ */
+export function coAuthor(
+  asker: Asker,
+  checkout: BoxedRepo['author'],
+): { name: string; email: string } | null {
+  if (asker.email) return { name: asker.name ?? asker.email, email: asker.email }
+  return asker.owner ? (checkout ?? null) : null
 }
 
 /**
  * The checkout a box is made with, as the App's where the App pushes: its
- * bot as the author, and `Co-authored-by:` the person whose name and address
- * the project's repository gives, `Tade-Session:` the task's page on the
- * desk (`taskOnDesk`) where `origin` is an `https://` one anybody else could
- * open, then `Tade-Task:`, always the last. Unchanged otherwise.
+ * bot as the author, and `Co-authored-by:` the person who asked (`coAuthor`),
+ * `Tade-Session:` the task's page on the desk (`taskOnDesk`) where `origin` is
+ * an `https://` one anybody else could open, then `Tade-Task:`, always the
+ * last. Unchanged otherwise.
  */
 export async function asTheApp(
   repo: BoxedRepo,
@@ -51,6 +78,8 @@ export async function asTheApp(
   how: {
     config: Pick<Config, 'extensions'>
     env: Readonly<Record<string, string | undefined>>
+    /** Who asked for the work, as `people.yaml` keeps them: its co-author. */
+    asker: Asker
     /** Where the server's desk is reached (`LinkServer.originNow`); null where it listens for nobody. */
     origin?: string | null
     fetch?: typeof fetch
@@ -72,8 +101,9 @@ export async function asTheApp(
     const push = await place.forge.appPush(place.repo)
     if (push === null) return { repo, warning: null }
     const author = await place.forge.appAuthor()
+    const by = coAuthor(how.asker, repo.author)
     const trailers = [
-      ...(repo.author ? [`Co-authored-by: ${repo.author.name} <${repo.author.email}>`] : []),
+      ...(by ? [`Co-authored-by: ${by.name} <${by.email}>`] : []),
       // A loopback origin is a link nobody who reads the commit can open, so none is written.
       ...(how.origin?.startsWith('https://')
         ? [`Tade-Session: ${taskOnDesk(how.origin, task)}`]
@@ -81,7 +111,12 @@ export async function asTheApp(
       // Last, as every commit in Tade ends: git reads only the last paragraph's trailers.
       `Tade-Task: ${task}`,
     ].filter((one) => TRAILER.test(one))
-    return { repo: { ...repo, author, trailers }, warning: null }
+    return {
+      repo: { ...repo, author, trailers },
+      warning: by
+        ? null
+        : `${task}'s commits name no co-author: people.yaml keeps no address for whoever asked`,
+    }
   } catch (err) {
     return {
       repo,

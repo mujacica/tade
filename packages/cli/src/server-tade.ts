@@ -259,11 +259,18 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             agent.repo ? rightsAt(agent.repo, { config, env: process.env }) : null,
           )
           if (refused !== null) throw new Error(refused)
-          // By the GitHub App's bot, with the person as co-author, where it pushes (§8.3).
+          // By the GitHub App's bot, with the person who asked as co-author,
+          // where it pushes (§8.3): as people.yaml keeps them now.
+          const asker = server.users.users.find((one) => one.id === user)
           const made = agent.repo
             ? await asTheApp(agent.repo, agent.task, {
                 config,
                 env: process.env,
+                asker: {
+                  ...(asker?.name ? { name: asker.name } : {}),
+                  ...(asker?.email ? { email: asker.email } : {}),
+                  owner: user === server.owner,
+                },
                 origin: server.linked?.originNow ?? null,
               })
             : null
