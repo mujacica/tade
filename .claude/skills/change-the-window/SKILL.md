@@ -25,7 +25,7 @@ description: Change what `tade app` shows, or which keys it claims — panes, th
 | `scrollbar.ts` | The bar down the right of anything that scrolls, and the one along the bottom of anything wider than its pane (`barAcross`) | a terminal |
 | `selection.ts` | `Region`: what a drawing says it drew, so a selection is anchored in lines and not in rows (`cellsIn`, `spanText`) | a terminal |
 | `input.ts` | What is selected in the line you type on and in the file you have open — one model for both (`spanOf`, `wordAt`, `clickedSpan`, `putCaret`, `cutSpan`, `rowStarts`) | a terminal |
-| `skin.ts` | The 256-colour palette and every control's look, plain and painted | a terminal |
+| `skin.ts` | The palette — the designed 256, or greys stepped from the terminal's own ground (`skinFor`) — and every control's look, plain and painted | a terminal |
 | `panels.ts` | The `Panel` union, `PanelInputs`, and the two dispatches — `panelKey` and `panelClick` — and nothing else | a terminal |
 | `panels/` | One folder per panel, its state and its drawing side by side: `settings`, `extensions`, `file`, `diff` (the patch reader), `project`, `spend`, `menu`, `models`, `search`, `summary` (one row of a list, in full), `away` (what the away view is listening as, the code to scan, who is asking in, and every paired device — the recipe is `add-away-surface`), and `small` for the nine that are one question each. Over five shared ones: `comment` (the box a comment on a line is written in, which both diff panels open), `context` (`PanelContext`, `drawPanel`), `frame` (`panelSize`, `column`, `beside`, `bar`, `rowLook`, `searchRow`, `listRow`/`ITEM` — the shell every panel is drawn in, down to how tall a row of its list is), `cells` (`cap`, `pad`, `wrapTo`, the text every panel is built from) and `outcome` (`PanelOutcome`, what a press does) | a terminal |
 | `evaluations.ts` | What the Evaluations panel shows (`/evals`): the tabs (`EVAL_TABS` — a grouping each, then the judge, with any candidate judge asked again, `jev_replay`, under its record) and the fold over a range, kept by `wire/evaluations.ts`, which reads the **whole** journal's lines with the journal's own reader on the beat while something looks | a terminal |
@@ -106,7 +106,10 @@ or answered (`AttachedFace.as`, synchronous only), `wire.state` is that face's v
 writes through it, so a subject never knows there is more than one. What a face can do on its
 machine is **declared** by whoever makes it (`FaceCapabilities`, read as `wire.face`; R3): a door that
 opens a link, an editor or the clipboard asks `cannot(wire.face, …)` and says the sentence where it
-cannot. Anything a subject's `facts()` *does* — which lane is read, where the line's rows are for a
+cannot. **A face is painted in the skin declared for its terminal, or else the window's as it is now**
+(`faceSkin`, asked every frame, so a face follows the derived greys when the terminal answers), and
+whatever a subject paints into its frame, the line you type on, is in that skin (`FaceScreenDeps.paint`).
+`AppOptions.skinFrom` is the env and tty the skin is read from, for a test. Anything a subject's `facts()` *does* — which lane is read, where the line's rows are for a
 click — is done only for the face that `fronts`, or two faces at two sizes take turns undoing each
 other. A second face's frame has a performance test (`test/wire/faces.probe.test.ts`).
 

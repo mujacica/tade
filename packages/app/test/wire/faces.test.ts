@@ -3,6 +3,7 @@ import { NOBODY_LOOKING, ON_ANOTHER_MACHINE, ON_THIS_MACHINE } from '../../src/f
 import { focusTask, initialState } from '../../src/model.ts'
 import { diffPanel } from '../../src/panels/diff/state.ts'
 import { diffBody } from '../../src/panels/diff/view.ts'
+import { COLOUR } from '../../src/skin.ts'
 import { copySaying, type Subject, type Wiring } from '../../src/wire/context.ts'
 import { panelInputsOf } from '../../src/wire/frame.ts'
 import { FakeTerminal, screenOf, until, windowUnderTest } from './harness.ts'
@@ -96,6 +97,52 @@ describe('a second face on a running heart', () => {
     await until('the first face to draw once more', () => terminal.written.length > from + 1)
     expect(second.written.length).toBe(cleared)
     expect(() => attached.face.as(() => 0)).toThrow('that face has gone from this heart')
+  })
+
+  it('is painted in the skin declared for its terminal, the line you type on included, and the window keeps its own', async () => {
+    // The window here paints nothing (a pipe); the face says its terminal
+    // shows colour. What a subject paints into the frame itself — the line's
+    // rules, in the colour of something you can act on — is the face's.
+    const app = await start()
+    const second = sized(120, 36)
+    const attached = app.attach(second, { capabilities: ON_ANOTHER_MACHINE, skin: COLOUR })
+    const line = 'a line both faces draw'
+    attached.face.put({ ...attached.face.state, dictation: line })
+    attached.draw()
+    await until('the second face to draw the line', () => second.written.includes(line))
+    await until('the window to draw it too', () => terminal.written.includes(line))
+    const rule = COLOUR.signal('─')
+    const opening = rule.slice(0, rule.indexOf('─'))
+    expect(second.written, 'the face draws the line’s rules in colour').toContain(opening)
+    expect(terminal.written, 'and the window its own, in none').not.toContain(opening)
+    attached.detach()
+  })
+
+  it('follows the window’s skin when its terminal says its colours, though it came before the answer', async () => {
+    // A window whose terminal shows true colour: it draws the designed 256
+    // until the terminal says its ground and text, then steps its greys off
+    // that ground. A face that declared no skin is drawn in whichever it is.
+    const app = await start({
+      skinFrom: { env: { TERM: 'xterm-ghostty', COLORTERM: 'truecolor' }, tty: true },
+    })
+    const second = sized(120, 36)
+    const attached = app.attach(second, { capabilities: ON_ANOTHER_MACHINE })
+    await until('the second face to draw', () => second.written.includes('refunds'))
+    expect(second.written, 'in the designed 256 before the answer').toContain('\x1b[38;5;')
+    expect(second.written, 'and nothing in true colour yet').not.toContain('\x1b[38;2;')
+
+    // Ghostty's defaults, as it says them, and DA to say the replies are over.
+    const from = second.written.length
+    terminal.press('\x1b]10;rgb:ffff/ffff/ffff\x1b\\')
+    terminal.press('\x1b]11;rgb:2828/2c2c/3434\x07')
+    terminal.press('\x1b[?62;22c')
+    await until('the window to draw in the derived greys', () =>
+      terminal.written.includes('\x1b[38;2;'),
+    )
+    await until('the second face to follow it', () =>
+      second.written.slice(from).includes('\x1b[38;2;'),
+    )
+    attached.detach()
   })
 
   it('lays a panel’s body out at the size of the face it is drawn for, not the machine’s terminal', async () => {

@@ -4,7 +4,7 @@ import { type Arming, attentionFor, closeBy, type Unclosed } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import { VoiceSurface } from '@tade/voice-core'
 import { Speaker } from '@tade/voice-tts'
-import { type FaceCapabilities, NOBODY_LOOKING, ON_THIS_MACHINE } from './faces.ts'
+import { type FaceCapabilities, faceSkin, NOBODY_LOOKING, ON_THIS_MACHINE } from './faces.ts'
 import { Heart, type Said } from './heart.ts'
 import { freeViewportKeys } from './keys.ts'
 import { knownTasks } from './live.ts'
@@ -105,14 +105,24 @@ export class App {
   private readonly heart: Heart
   /** The terminal lent to a form, and the conversation kept where you were reading it. */
   private readonly screens: Screens
+  /** What the skin is read from: the process's environment and terminal unless given (`AppOptions.skinFrom`). */
+  private readonly skinFrom: { env: NodeJS.ProcessEnv; tty: boolean }
   /**
    * What the window paints with: the designed palette until the terminal says
    * its colours, then the greys stepped from its ground (`skinFor`). Drawn into
-   * every frame, so the frame that follows the answer is drawn whole in it.
+   * every frame, so the frame that follows the answer is drawn whole in it —
+   * every face's that declared no skin of its own too (`faceSkin`).
    */
-  private skin: Skin = skinFor(process.env, process.stdout.isTTY === true)
+  private skin: Skin
+  /** The skin a face's frame is being painted in, while one is (`FaceScreenDeps.paint`). */
+  private painting: Skin | null = null
   /** The same skin for the subjects handed one at start: always whichever it is now. */
   private readonly skinNow = following(() => this.skin)
+  /**
+   * What the line you type on is painted in: the face's whose frame it is drawn
+   * into, and otherwise the window's — the one subject that paints into a frame.
+   */
+  private readonly lineSkin = following(() => this.painting ?? this.skin)
   private readonly pointerShapes = pointerShapes(process.env)
   /** Whether the terminal draws a bar on its tab (`OSC 9;4`), which the title's fold writes. */
   private readonly progressShapes = progressShapes(process.env)
@@ -205,6 +215,8 @@ export class App {
   private constructor(opts: AppOptions, unseen: Unseen | null) {
     this.opts = opts
     this.unseen = unseen
+    this.skinFrom = opts.skinFrom ?? { env: process.env, tty: process.stdout.isTTY === true }
+    this.skin = skinFor(this.skinFrom.env, this.skinFrom.tty)
     // The face's halves of everything the heart runs, each asked for when it
     // is needed: every subject named here is made below, after the heart.
     this.heart = new Heart(
@@ -399,7 +411,7 @@ export class App {
       tui: this.tui,
       size: () => this.room(),
       kitty: () => kittyActive(this.terminal),
-      skin: this.skinNow,
+      skin: this.lineSkin,
       stopped: () => this.stopped,
       stop: () => void this.stop(),
       panelInputs: () => this.router.panelInputs(),
@@ -633,6 +645,8 @@ export class App {
    * `terminal`, at its size and from its own place in the window, sharing every
    * fact with this one and doing on its machine only what `capabilities` says.
    * This window keeps drawing as it was. Keys typed there go nowhere yet.
+   * Painted in `skin`, its terminal's, where whoever made it declared one, and
+   * otherwise in this window's, whichever that is by the frame (`faceSkin`).
    */
   attach(
     terminal: Terminal,
@@ -643,7 +657,16 @@ export class App {
       attach: (spec) => this.heart.attach(spec),
       subjects: () => this.subjects,
       terminal,
-      skin: face.skin ?? this.skin,
+      skin: () => faceSkin(face.skin, this.skin),
+      paint: (skin, fn) => {
+        const was = this.painting
+        this.painting = skin
+        try {
+          return fn()
+        } finally {
+          this.painting = was
+        }
+      },
       capabilities: face.capabilities,
     })
     const first = !this.looked()
@@ -790,7 +813,7 @@ export class App {
     // back; never waited on. Nobody's terminal is behind an unseen window.
     if (this.unseen === null)
       this.colours.ask(this.tui, (colours) => {
-        this.skin = skinFor(process.env, process.stdout.isTTY === true, colours)
+        this.skin = skinFor(this.skinFrom.env, this.skinFrom.tty, colours)
         this.draw()
       })
     void Promise.all([this.keyboard.load(), this.earlier.load()])

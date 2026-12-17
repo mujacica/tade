@@ -402,6 +402,13 @@ export interface AppOptions {
    */
   keptBy?: string | null
   now?: () => number
+  /**
+   * What the window's skin is read from (`skinFor`): the environment that says
+   * whether colour is wanted and true colour shown, and whether the window is
+   * on a terminal. The process's own unless given, so a test can draw a window
+   * whose terminal says its colours and watch the skin change.
+   */
+  skinFrom?: { env: NodeJS.ProcessEnv; tty: boolean }
   frameMs?: number
   /**
    * How often status is looked at again (`Live`'s beat), two seconds unless

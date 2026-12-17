@@ -34,8 +34,18 @@ export interface FaceScreenDeps {
   subjects(): readonly Subject[]
   /** The terminal it draws on, at whatever size that is. */
   terminal: Terminal
-  /** How it is coloured: its terminal's own, declared by whoever made it. */
-  skin: Skin
+  /**
+   * How it is coloured, asked every frame: its terminal's own where whoever
+   * made it declared one, or the window's as it is now (`faceSkin`), so the
+   * frame after the window's terminal says its colours is drawn in them.
+   */
+  skin(): Skin
+  /**
+   * Run `fn` with `skin` as the one every subject paints in, for the length of
+   * a frame: what a subject draws into the frame itself — the line you type on
+   * — is then this face's colours, not the machine's window's.
+   */
+  paint<T>(skin: Skin, fn: () => T): T
   /** What it can do on its machine. */
   capabilities: FaceCapabilities
 }
@@ -70,15 +80,18 @@ export class FaceScreen {
   frame(width: number): string[] {
     const timings = timing()
     const at = timings.start()
-    const rows = this.face.as(() => {
-      const state = this.face.state
-      const frame = frameOf(
-        this.deps.subjects(),
-        { width, height: Math.max(6, this.deps.terminal.rows), skin: this.deps.skin },
-        state.panel,
-      )
-      return draw(state, frame, this.last).rows
-    })
+    const skin = this.deps.skin()
+    const rows = this.face.as(() =>
+      this.deps.paint(skin, () => {
+        const state = this.face.state
+        const frame = frameOf(
+          this.deps.subjects(),
+          { width, height: Math.max(6, this.deps.terminal.rows), skin },
+          state.panel,
+        )
+        return draw(state, frame, this.last).rows
+      }),
+    )
     timings.took(FACE_FRAME, at)
     return rows
   }
