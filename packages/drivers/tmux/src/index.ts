@@ -116,7 +116,8 @@ interface Lane {
   /**
    * Whether its program asked to be told when it has the keyboard (DECSET 1004), read off the
    * output on its way past: tmux has no format for it, and passes `ESC [ I` to a pane that never
-   * asked as keys. A lane adopted from before is read as not having asked until it says so again.
+   * asked as keys. A lane adopted from before is read as not having asked until it says so again,
+   * which a lane Tade draws does every time it reconnects to Tade (`LaneTerminal.framed`).
    */
   focus: boolean
   /** Whether the window last said it has the keyboard: told again the moment the program asks. */

@@ -173,6 +173,9 @@ export class LaneTerminal {
 
   /** Tade's window is round the lane, or is not: the line under the box says less while it is. */
   framed(framed: boolean): void {
+    // Asked again on every connection: a window opened since — one that adopted this lane from
+    // tmux — read its output from now on, and never saw it ask the first time.
+    if (framed && this.input && !this.paused) this.out.write(ASK)
     if (this.screen.framed === framed) return
     this.set({ ...this.screen, framed })
   }
