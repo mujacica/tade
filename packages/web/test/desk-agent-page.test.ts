@@ -1241,7 +1241,7 @@ describe('its menu', () => {
 
   it('goes to a terminal where it works', async () => {
     const { page } = await menu()
-    const link = () => page.node.querySelectorAll('a').find((one) => one.textContent === 'Shells')
+    const link = () => page.node.querySelectorAll('a').find((one) => one.textContent === 'Screen')
     expect(link()?.getAttribute('href')).toBe(
       '/?v=terminals&j=parcel-api&w=parcel-api/refill-limiter',
     )
@@ -1262,7 +1262,7 @@ describe('its menu', () => {
     const upright = await menu()
     // Working: Stop, and never beside where to look.
     expect(onHead(upright.page.node)).toEqual(['Stop'])
-    expect(tabsOf(upright.page.node)).toEqual(['Conversation', 'Changes', 'Shells'])
+    expect(tabsOf(upright.page.node)).toEqual(['Conversation', 'Screen', 'Changes', 'Checks'])
     expect(items(upright.dialog).slice(0, 3)).toEqual(['Done', 'Set aside', 'Changes'])
     expect(items(upright.dialog)).not.toContain('Stop')
   })
@@ -1274,11 +1274,17 @@ describe('its menu', () => {
       why: null,
     })
     expect(onHead(page.node)).toEqual(['Stop'])
-    expect([...items(dialog)].slice(0, 4)).toEqual(['Changes', 'Shells', 'Done', 'Set aside'])
+    expect([...items(dialog)].slice(0, 5)).toEqual([
+      'Screen',
+      'Changes',
+      'Checks',
+      'Done',
+      'Set aside',
+    ])
     expect(items(dialog).filter((one) => one === 'Changes')).toHaveLength(1)
     expect(items(dialog)).not.toContain('Mark finished')
     expect(items(dialog)).toContain('Remove agent')
-    const link = dialog.querySelectorAll('a').find((one) => one.textContent === 'Shells')
+    const link = dialog.querySelectorAll('a').find((one) => one.textContent === 'Screen')
     expect(link?.getAttribute('href')).toContain('v=terminals')
     await pick('Done')
     expect(page.posts()).toEqual([])
@@ -1292,7 +1298,7 @@ describe('its menu', () => {
   it('has them where the machine’s own is not answered', async () => {
     low = true
     const none = await menu({ items: [], why: 'the machine took too long' })
-    expect(items(none.dialog)).toEqual(['Changes', 'Shells', 'Done', 'Set aside'])
+    expect(items(none.dialog)).toEqual(['Screen', 'Changes', 'Checks', 'Done', 'Set aside'])
     expect(none.dialog.textContent).toContain('the machine took too long.')
     low = false
   })

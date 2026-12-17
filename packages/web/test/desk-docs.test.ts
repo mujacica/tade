@@ -366,7 +366,7 @@ describe('a document that is open', () => {
     await one.press('Go ahead')
     expect(one.posts()).toEqual([])
     // The confirm says what it asks and where, and its own press does it.
-    expect(one.text()).toContain('Go ahead?')
+    expect(one.text()).toContain('Go ahead, starting search-build?')
     expect(one.text()).toContain('On this machine')
     await one.press('Yes, go ahead')
     expect(one.posts()).toMatchObject([

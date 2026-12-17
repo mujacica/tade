@@ -150,6 +150,8 @@ function page(merges = true) {
     rest(): void
     move(by: number): void
   }
+  // In the page, as a browser has it: a confirm opens beside the press that asked.
+  doc.body.append(screens.node)
   const draw = () => screens.update({ store, rows: everyRow(store), place, now, alone: false })
   return {
     world,
@@ -1931,7 +1933,10 @@ describe('a file edited in the page', () => {
     // Reading it again throws away what was written, so it asks first.
     pressIn(all, 'Read it again')
     expect(box(all).value).toBe('mine\n')
-    pressIn(all, 'Throw away')
+    expect(editor(all).querySelector('.confirm')?.textContent).toContain(
+      'Throw away what you wrote here?',
+    )
+    pressIn(all, 'Yes, read it again')
     await settled()
     await all.at()
     expect(box(all).value).toBe('written by its agent\n')
