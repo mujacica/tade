@@ -64,7 +64,7 @@ import { Settings, type SettingsDeps, type SettingTools } from './wire/settings.
 import { Stalls } from './wire/stalls.ts'
 import { AccountSwaps } from './wire/swaps.ts'
 import { TaskRequests } from './wire/task-requests.ts'
-import { Updates, type UpdateTools } from './wire/updates.ts'
+import { laneForUpdates, Updates, type UpdateTools } from './wire/updates.ts'
 import { Away, type AwayDeps } from './wire/web.ts'
 import { talkingThrough } from './wire/web-asking.ts'
 import { knownHere } from './wire/web-lanes.ts'
@@ -627,6 +627,14 @@ export class Heart {
       inbox: (known) => this.decisions.forAway(known),
       ...face.away,
       plain: {
+        // With no screen, the Desk's Updates page is this heart's own: an
+        // update is typed into a lane the Desk's Shells shows and types into.
+        updates: {
+          shown: () => this.facelessUpdates().shown(),
+          look: () => this.facelessUpdates().lookAtWhatIsInstalled(),
+          check: () => this.facelessUpdates().askNow(),
+          run: async (what) => this.facelessUpdates().runNamed(what),
+        },
         ...face.away.plain,
         runNow: (id) => this.schedules.runNow(id, true),
       },
@@ -1043,6 +1051,11 @@ export class Heart {
    * the unit Tade wrote). A window answers them itself (`App.updateTools`).
    */
   updateTools(): UpdateTools {
+    return this.facelessUpdates().tools()
+  }
+
+  /** Updates with no screen: what is installed and current, and a run a phone asked for. */
+  private facelessUpdates(): Updates {
     this.updates ??= new Updates(this.wire, {
       faceless: true,
       // Only ever where nothing would stop, or the person's phone asked:
@@ -1056,13 +1069,15 @@ export class Heart {
       },
       reloadStops: () => reloadStopsOf(this.wire),
       arm: () => this.orchestrator.arm(),
-      // Never reached: running an update is refused with no screen.
-      terminal: async () => null,
+      // A lane of its own, opened by the workbench in the first project: with
+      // no screen nothing is put in front, and the phone that asked follows it
+      // on the Desk's Shells, where it is typed into like any other.
+      terminal: (name) => laneForUpdates(this.wire, name),
       news: (said) => this.orchestrator.note(said),
       ownCode: () => ({ changed: this.ownCode.owed(), startedOn: this.ownCode.startedOn() }),
       ownNode: () => this.ownNode.replaced(),
     })
-    return this.updates.tools()
+    return this.updates
   }
 
   /**
