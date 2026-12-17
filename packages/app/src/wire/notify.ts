@@ -1,0 +1,117 @@
+import { markOf, printable } from '@tade/core/pure'
+import { type AgentPane, shownName } from '../model.ts'
+
+// A desktop notification when an agent wants you and the window is behind
+// something else (OSC 777, rxvt-unicode's `notify`, which Ghostty turns into a
+// macOS notice). The phone already gets a push for the same moment; this is
+// the Mac you are sitting at, which used to get nothing but a title that
+// changed in a tab you were not looking at.
+//
+// Once per agent per wait: an agent that goes on wanting you is not news a
+// second time, and one that is answered and then asks again is. A wait that
+// began while you had the window is not news either — you were in front of it
+// — and nothing is said for one that was already waiting when the window
+// opened, because nothing new happened.
+
+/**
+ * Whether the terminal turns `OSC 777 ; notify` into a desktop notification.
+ *
+ * Declared, never guessed, like `progressShapes`: a terminal that does not
+ * know the sequence is supposed to drop it, and not every one does. Ghostty
+ * does, and shows it only while it is not the app in front. Others that may
+ * (WezTerm, foot, kitty, VTE) are left out until somebody has seen them do it.
+ */
+export function notifies(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.TERM_PROGRAM === 'ghostty'
+}
+
+/** Longer than these and a notification cuts it anyway, so the tail goes first. */
+const TITLE_ROOM = 80
+const BODY_ROOM = 160
+
+/**
+ * The text as one line the sequence can carry: what `printable` leaves of it,
+ * with any control left over taken out, since this is a string command the
+ * terminal reads, and `;` said as `,`, since `;` is what ends the title and a
+ * terminal may end the body at one too. A summary is an agent's words, or a
+ * command it wants to run, so none of it is trusted to be plain.
+ */
+function carried(text: string, room: number): string {
+  let out = ''
+  for (const one of printable(text)) {
+    const point = one.codePointAt(0) ?? 0
+    out += point < 0x20 || (point >= 0x7f && point < 0xa0) ? ' ' : one === ';' ? ',' : one
+  }
+  const line = out.replace(/\s+/g, ' ').trim()
+  return line.length > room ? `${line.slice(0, room - 1)}…` : line
+}
+
+/** The sequence that asks the terminal for a notification, ended by BEL as `progressSequence` is. */
+export function notifySequence(title: string, body: string): string {
+  return `\x1b]777;notify;${carried(title, TITLE_ROOM)};${carried(body, BODY_ROOM)}\x07`
+}
+
+/** What one agent wanting you is said as. */
+export interface Notice {
+  task: string
+  title: string
+  body: string
+}
+
+/** Why it wants you, in the words the sidebar would use. */
+function whyOf(pane: AgentPane): string {
+  if (pane.approval) {
+    return `approve: ${pane.approval.notSent ? pane.approval.tool : pane.approval.summary}`
+  }
+  if (pane.queued?.state.kind === 'held') return `held: ${pane.queued.state.because}`
+  return pane.reason ?? 'waiting for you'
+}
+
+/** Every agent that wants you now, as a notice would say it (`markOf`'s `needs-you`). */
+export function wanting(panes: readonly AgentPane[]): Notice[] {
+  return panes
+    .filter((pane) => markOf(pane) === 'needs-you')
+    .map((pane) => ({
+      task: pane.task,
+      title: `Tade · ${shownName(pane)} wants you`,
+      body: `${whyOf(pane)} — ${pane.project}`,
+    }))
+}
+
+/** What `Notices` needs from the window. */
+export interface NoticesDeps {
+  /** Whether the terminal has said it lost the keyboard (`Repaint.away`). */
+  away(): boolean
+  /** Whether the person wants them: `surfaces.window.notify`, read at the moment. */
+  wanted(): boolean
+  /** Write to the terminal. */
+  write(sequence: string): void
+}
+
+/**
+ * Which waits have been seen, so each is said at most once.
+ *
+ * The first look only learns what is already waiting. After it, a task that
+ * wants you and did not on the look before is a new wait, said if the window
+ * is behind something and the setting is on; either way it is then seen, so
+ * leaving the window afterwards does not say it late.
+ */
+export class Notices {
+  private readonly deps: NoticesDeps
+  /** The tasks that wanted you at the last look; null before the first. */
+  private seen: ReadonlySet<string> | null = null
+
+  constructor(deps: NoticesDeps) {
+    this.deps = deps
+  }
+
+  look(panes: readonly AgentPane[]): void {
+    const now = wanting(panes)
+    const before = this.seen
+    this.seen = new Set(now.map((one) => one.task))
+    if (before === null || !this.deps.away() || !this.deps.wanted()) return
+    for (const one of now) {
+      if (!before.has(one.task)) this.deps.write(notifySequence(one.title, one.body))
+    }
+  }
+}

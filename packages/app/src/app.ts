@@ -51,6 +51,7 @@ import { Machine } from './wire/machine.ts'
 import { Mouse } from './wire/mouse.ts'
 import { newWhereFor } from './wire/new-where.ts'
 import { Notes } from './wire/notes.ts'
+import { Notices, notifies } from './wire/notify.ts'
 import type { Orchestrator } from './wire/orchestrator.ts'
 import { kittyActive, Repaint, repaintScreen, type Screen, screenFor } from './wire/paint.ts'
 import { Plans } from './wire/plans.ts'
@@ -119,6 +120,16 @@ export class App {
   private readonly looks: Looks
   private timer: NodeJS.Timeout | null = null
   private readonly repaint = new Repaint()
+  /** Whether the terminal shows a desktop notification for `OSC 777` (`notifies`). */
+  private readonly notifies = notifies(process.env)
+  /** One notification per wait, for an agent that starts wanting you while the window is behind. */
+  private readonly notices = new Notices({
+    away: () => this.repaint.away(),
+    wanted: () => this.notifies && this.opts.config.surfaces.window.notify,
+    write: (sequence) => {
+      if (!this.stopped) this.terminal.write(sequence)
+    },
+  })
   /** The terminal's own ground and text, once it has said them (`wire/colours.ts`). */
   private readonly colours = new Colours()
   private release: (() => void) | null = null
@@ -806,6 +817,7 @@ export class App {
       repaintScreen(this.tui, this.terminal)
     const at = await this.lanes.fitPane()
     this.window.titleHere()
+    this.notices.look(this.state.panes)
     // Side by side, and drawn once: neither screen waits behind the other's read.
     const [paneScreen, terminal] = this.looked()
       ? await Promise.all([this.lanes.readPane(at), this.lanes.captureTerminal()])

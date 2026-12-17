@@ -643,6 +643,12 @@ export const ConfigSchema = z
              */
             check_updates: z.enum(UPDATE_CHECKS).default('daily'),
             /**
+             * A desktop notification when an agent starts wanting you while
+             * the window is behind something else — once per wait, and only
+             * where the terminal is known to show one (`notifies`, Ghostty).
+             */
+            notify: z.boolean().default(true),
+            /**
              * The keys the window keeps for itself, by what they do. Anything
              * not here goes to the agent or terminal you are typing at, and
              * while one has the keyboard only `leader`, talking and `search`
