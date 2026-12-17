@@ -1,10 +1,11 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { LEAVE_AT } from '../src/client.ts'
-import { LEAVE_PATH, type LinkGiven } from '../src/frames.ts'
+import { placeReportOf } from '../src/conformance.ts'
+import { LEAVE_PATH, type LinkGiven, MAX_FRAME } from '../src/frames.ts'
 import { fingerprintOf, makeDeviceKey, publicKeyOf, signedBy, signWith } from '../src/keys.ts'
 import {
   clientOf,
@@ -23,6 +24,7 @@ import {
   retryAfterMs,
   waitToBeLinked,
 } from '../src/linking.ts'
+import { AGENTS_MOST, PlaceReport, type PlaceUplink, TALK_MOST, TALK_WORDS } from '../src/place.ts'
 import { ScriptedServer } from '../src/scripted.ts'
 
 // What local Tade keeps of a server it linked to, and the device's side of
@@ -357,6 +359,58 @@ describe('what local Tade keeps of a linked server', () => {
 
   it('asks to leave where the server listens for it', () => {
     expect(LEAVE_AT).toBe(LEAVE_PATH)
+  })
+
+  it('cuts a place report too big for a frame to fit before it goes up, and counts what it cut', async () => {
+    const server = await scripted()
+    const { kept } = await linkedTo(server)
+    let up: PlaceUplink | null = null
+    const client = clientOf(kept, {
+      place: {
+        linked: (given) => {
+          up = given
+        },
+        act: async () => ({ outcome: null, again: false, refused: 'nothing here' }),
+      },
+    })
+    client.connect()
+    await client.ready()
+    await vi.waitFor(() => expect(up).not.toBeNull(), { timeout: 5_000 })
+
+    // A laptop as busy as a report may say: every line of talk at its longest, every agent of a project.
+    const base = placeReportOf('laptop')
+    const agent = base.projects[0]!.agents[0]!
+    const agents = Array.from({ length: AGENTS_MOST }, (_, i) => ({
+      ...agent,
+      task: `shop/${i}`,
+      reason: 'r'.repeat(600),
+    }))
+    const talk = Array.from({ length: TALK_MOST }, (_, i) => ({
+      who: 'person' as const,
+      text: `${i}`.padEnd(TALK_WORDS, 'w'),
+      cut: 0,
+      at: '2026-12-16T09:10:00.000Z',
+    }))
+    const big: PlaceReport = { ...base, projects: [{ ...base.projects[0]!, agents }], talk }
+    const bytes = (one: unknown) => new TextEncoder().encode(JSON.stringify(one)).length
+    expect(bytes(big)).toBeGreaterThan(MAX_FRAME)
+    ;(up as unknown as PlaceUplink).report(big)
+
+    await vi.waitFor(() => expect(server.backend.placeReports.has(kept.device)).toBe(true), {
+      timeout: 5_000,
+    })
+    const got = server.backend.placeReports.get(kept.device)!
+    expect(PlaceReport.safeParse(got).success).toBe(true)
+    expect(bytes({ t: 'report', place: got })).toBeLessThan(MAX_FRAME)
+    // What was cut is from the end and counted, never dropped in silence.
+    const project = got.projects[0]!
+    expect(project.agents).toEqual(agents.slice(0, project.agents.length))
+    expect(project.agents.length + project.agentsMore).toBe(AGENTS_MOST)
+    expect(project.agentsMore).toBeGreaterThan(0)
+    for (const line of got.talk) expect(line.text.length + line.cut).toBe(TALK_WORDS)
+    // The link it went up on is the one it stays on.
+    expect(client.status).toBe('open')
+    await client.close()
   })
 
   it('forgets a server: let go there first, then everything of it here removed', async () => {
