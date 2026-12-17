@@ -200,8 +200,23 @@ export const CAPABILITIES = [
   'tells',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
-const Caps = z.partialRecord(z.enum(CAPABILITIES), z.boolean())
-const Why = z.partialRecord(z.enum(CAPABILITIES), z.string().min(1).max(300))
+
+/**
+ * A side's capabilities as the other reads them: a name it does not know is
+ * dropped, never refused. A side newer than the one it talks to says names the
+ * older never heard of — a laptop updated before its Server says `tells` — and
+ * not knowing one is exactly not having it, where refusing the hello would end
+ * the socket as `malformed` and the two could never link.
+ */
+function known<V extends z.ZodType>(value: V) {
+  return z.record(z.string().min(1).max(40), value).transform((said) => {
+    const kept: Partial<Record<Capability, z.output<V>>> = {}
+    for (const cap of CAPABILITIES) if (Object.hasOwn(said, cap)) kept[cap] = said[cap]
+    return kept
+  })
+}
+const Caps = known(z.boolean())
+const Why = known(z.string().min(1).max(300))
 
 /** An idempotency key, as the client mints one (the away view's `KEY`). */
 export const Key = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/)
