@@ -83,7 +83,9 @@ export function stage(opts: { out?: string; version: string; changelog?: string 
     for (const path of tracked(manifest.dir)) {
       const name = posix.basename(path)
       const under = path.slice(manifest.dir.length + 1)
-      if (!under.startsWith('src/') && !under.startsWith('skills/')) continue
+      // `vendor/` is code somebody else wrote that a package's `src/` imports
+      // (Pi Durable's pi-claude-code, its LICENSE beside it), so it ships too.
+      if (!['src/', 'skills/', 'vendor/'].some((dir) => under.startsWith(dir))) continue
       const text = path.endsWith('.ts') ? readFileSync(join(ROOT, path), 'utf8') : null
       if (notShipped(name)) {
         if (text !== null) held.push(...imported(text))
