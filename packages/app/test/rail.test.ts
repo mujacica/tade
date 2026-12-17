@@ -5,7 +5,7 @@ import type { Frame } from '../src/frame.ts'
 import { sameTarget, scrollAt } from '../src/hits.ts'
 import { keyOutcome } from '../src/keymap.ts'
 import { afterLeader } from '../src/keys.ts'
-import { RAIL, railToggled, railWidthOf, resolveLayout } from '../src/layout.ts'
+import { RAIL, railShown, railToggled, railWidthOf, resolveLayout } from '../src/layout.ts'
 import {
   type Machine,
   machineAlone,
@@ -102,6 +102,14 @@ describe('the rail’s width', () => {
     expect(railToggled(RAIL.boxes)).toBe(RAIL.most)
     expect(railToggled(16)).toBe(RAIL.boxes)
     expect(railToggled(RAIL.most)).toBe(RAIL.boxes)
+  })
+
+  it('is shown while a server is linked, anything waits, or the Inbox is open, and not otherwise', () => {
+    expect(railShown(0, 0, false)).toBe(false)
+    expect(railShown(1, 0, false)).toBe(true)
+    expect(railShown(0, 2, false)).toBe(true)
+    // Opened, it stays while you answer the last one, so the way back is still there.
+    expect(railShown(0, 0, true)).toBe(true)
   })
 
   it('comes off what everything below the top row has, and only while a server is linked', () => {

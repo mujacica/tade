@@ -320,6 +320,24 @@ describe('the window, remembering itself', () => {
 // frame for nothing; one made once would go on saying a time from yesterday
 // as if it were today's. Built by hand: the whole of it is what `facts` hands
 // over as the day goes by, which no screen could show without waiting a day.
+describe('the rail the lanes are sized by', () => {
+  const windowWaiting = (waiting: number) =>
+    new Window(
+      {
+        opts: { config: ConfigSchema.parse({}), home: '/tmp/tade-home' },
+        state: initialState(),
+        now: () => 0,
+        face: ON_THIS_MACHINE,
+      } as unknown as Wiring,
+      { setTitle: () => {}, stop: async () => {}, news: () => {}, waiting: () => waiting },
+    )
+
+  it('is there while anything waits on you, with no server linked, as the drawing has it', () => {
+    expect(windowWaiting(0).layout().rail).toBe(false)
+    expect(windowWaiting(2).layout().rail).toBe(true)
+  })
+})
+
 describe('how the window says a moment', () => {
   function windowAt(now: { at: number }): Window {
     const wire = {
