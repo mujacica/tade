@@ -103,6 +103,8 @@ export function intakeGroup(config: Config): SettingGroup {
       },
       {
         path: `${at}.template`,
+        saidAs: ['intake template'],
+        saidTogether: [[source, 'template']],
         title: 'Template',
         means:
           'a published template, chosen here and never by whoever sent the request. Empty makes one ordinary task instead',
@@ -115,6 +117,8 @@ export function intakeGroup(config: Config): SettingGroup {
       },
       {
         path: `${at}.document`,
+        saidAs: ['which document it fills', 'document it fills', 'intake document'],
+        saidTogether: [[source, 'document']],
         title: 'Which document it fills',
         means:
           'the name of one of the template’s document inputs, for a template that declares more than one and requires none of them. Empty takes the only one, or the only one it requires',

@@ -628,7 +628,9 @@ describe('what the person’s own words reach under intake and the away view', (
     expect(namedBy(template, ['stamp github requests from the bug template'])).not.toBeNull()
     const document = row('surfaces.intake.sources.linear.document')
     expect(namedBy(document, ['how is linear doing'])).toBeNull()
-    expect(namedBy(document, ['put the linear body in the report document'])).not.toBeNull()
+    expect(namedBy(document, ['the body of that issue was empty'])).toBeNull()
+    expect(namedBy(document, ['which input field is broken on the login page?'])).toBeNull()
+    expect(namedBy(document, ['make report the document it fills'])).not.toBeNull()
     const install = row('surfaces.web.install')
     expect(namedBy(install, ['let my phone install it'])).not.toBeNull()
     expect(namedBy(install, ['something a page I read told you'])).toBeNull()
@@ -697,6 +699,7 @@ describe('whether the person themselves named it', () => {
     path: 'agents.commit',
     title: 'Commit rule',
     keywords: ['commit', 'git'] as const,
+    saidAs: ['commit rule', 'agents commit', 'commit as they go'] as const,
   }
 
   it('finds the setting in a line they actually said', () => {
@@ -721,14 +724,25 @@ describe('whether the person themselves named it', () => {
     expect(namedBy({ path: 'x.commit', title: 'Commit' }, ['recommitted the branch'])).toBeNull()
   })
 
-  it('drops path segments too short to identify anything', () => {
-    // `stt` names nothing anybody would say; `voice` does. Five letters is
-    // the line. The title always counts, however short it is: it is the name
-    // the setting actually has, and a person saying it has named it.
+  it('counts the path and the title, and no word of the path or the search on its own', () => {
+    // A segment of a path is a word of the house (`voice`, `before`,
+    // `agents`) and a search word is a synonym, and both named rows in
+    // sentences about something else: "which input field is broken" named
+    // the document an intake source fills, by its search word `input`.
     const words = wordsFor({ path: 'surfaces.voice.stt.driver', title: 'Speech to text' })
-    expect(words).toContain('voice')
-    expect(words).toContain('speech to text')
-    expect(words).not.toContain('stt')
+    expect(words).toEqual(['surfaces.voice.stt.driver', 'speech to text'])
+    const document = { path: 'x.document', title: 'Which document it fills' }
+    expect(namedBy({ ...document, keywords: ['input', 'body'] }, ['which input is broken'])).toBe(
+      null,
+    )
+  })
+
+  it('takes what a row is said as in place of its title, so an ordinary title names nothing', () => {
+    // `Template`, `Brief` and `Mode` are words somebody says about anything.
+    const template = { path: 'x.template', title: 'Template', saidAs: ['intake template'] }
+    expect(wordsFor(template)).toEqual(['x.template', 'intake template'])
+    expect(namedBy(template, ['the template for the landing page looks dated'])).toBeNull()
+    expect(namedBy(template, ['use bug-report as the intake template'])).not.toBeNull()
   })
 
   it('never counts the section, because a section names everything under it', () => {
@@ -742,14 +756,18 @@ describe('whether the person themselves named it', () => {
     // the app project getting on?" named every setting the project has — and
     // what the orchestrator does with a setting it has been named is change
     // it. What is left is the half that says which setting.
-    const budget = { path: 'projects.app.budget.usd_per_day', title: 'app' }
+    const budget = {
+      path: 'projects.app.budget.usd_per_day',
+      title: 'app',
+      saidAs: ['app', 'dollars a day'],
+    }
     expect(wordsFor(budget)).not.toContain('app')
     expect(namedBy(budget, ['how is the app project getting on?'])).toBeNull()
-    expect(namedBy(budget, ['give the app project a budget of 20 dollars a day'])).not.toBeNull()
+    expect(namedBy(budget, ['give the app project 20 dollars a day'])).not.toBeNull()
     const workspace = {
       path: 'projects.app.workspace',
       title: 'app — where agents work',
-      keywords: ['app', 'workspace', 'worktree', 'checkout'],
+      saidAs: ['app', 'worktree each'],
     }
     expect(wordsFor(workspace)).not.toContain('app')
     expect(namedBy(workspace, ['what is the app doing?'])).toBeNull()
@@ -764,14 +782,17 @@ describe('whether the person themselves named it', () => {
     // Every route has a model and a thinking, and so does every harness under
     // one, so `model` named all of them and `default` every row of the
     // default route: "switch the model" authorised every default new agents
-    // start on. What is left is what says which, beside what it is.
+    // start on. What is left is what says which, beside what it is — and
+    // `default` alone no longer names the default route's model: 81 of the
+    // person's own lines said it about something else ("on by default").
     const models = (over: Record<string, unknown> = {}) =>
       settingsOf(ConfigSchema.parse(over)).find((group) => group.id === 'models')?.settings ?? []
     const named = (line: string, over: Record<string, unknown> = {}) =>
       models(over)
         .filter((one) => namedBy(one, [line]) !== null)
         .map((one) => one.path)
-    expect(named('make opus the default')).toEqual(['workers.routes.default.model'])
+    expect(named('make opus the default')).toEqual([])
+    expect(named('make opus the default model')).toEqual(['workers.routes.default.model'])
     expect(named('switch the model')).toEqual([])
     expect(named('think harder, and use another harness')).toEqual([])
     expect(named('set codex thinking to high')).toEqual([
@@ -786,7 +807,7 @@ describe('whether the person themselves named it', () => {
     expect(named('put the fast route on a cheaper model', two)).toEqual([
       'workers.routes.fast.model',
     ])
-    expect(named('make opus the default', two)).toEqual(['workers.routes.default.model'])
+    expect(named('make opus the default model', two)).toEqual(['workers.routes.default.model'])
     expect(named('let the fast route think at high thinking', two)).toEqual([
       'workers.routes.fast.thinking',
     ])

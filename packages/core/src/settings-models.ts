@@ -80,6 +80,7 @@ function accountRows(config: Config): Setting[] {
         },
         live: true,
         keywords: [`${harness.title} sign-in`, `${harness.title} subscription`],
+        saidAs: accountSaidAs(harness.title),
       },
     ]
   })
@@ -110,6 +111,7 @@ function swapRows(config: Config): Setting[] {
   return [
     {
       path: 'workers.swap.enabled',
+      saidAs: ['swap accounts when a plan runs low', 'swap accounts', 'account swapping'],
       title: 'Swap accounts when a plan runs low',
       means: `on: once a plan window of the account agents run as is ${swap.at}% used, new agents run as another signed-in account of the same harness that has room, and running ones move there as each finishes its turn, their conversations carried; off: work stays on the account you chose`,
       short: 'move work to another of your accounts as a plan runs out',
@@ -121,6 +123,7 @@ function swapRows(config: Config): Setting[] {
     },
     {
       path: 'workers.swap.at',
+      saidAs: ['swap accounts at', 'swap threshold'],
       title: 'Swap accounts at',
       means: 'how full a plan window may get, in percent, before its work moves to another account',
       value: String(swap.at),
@@ -131,6 +134,7 @@ function swapRows(config: Config): Setting[] {
     },
     {
       path: 'workers.swap.back',
+      saidAs: ['swap accounts back', 'swap back'],
       title: 'Swap accounts back',
       means:
         'on: once the window that moved work resets, new agents run as the first account again and the agents moved off it go back between turns; off: work stays where it was moved',
@@ -176,6 +180,10 @@ function routeChoiceRows(config: Config): Setting[] {
         fallback: config.workers.default,
         type: { kind: 'choice', options: ['', ...routes] },
         live: true,
+        saidAs:
+          role === 'act'
+            ? ['route for changing code', 'act route', 'coding route', 'route for code']
+            : ['route for writing plans', 'plan route', 'planning route', 'route for plans'],
         keywords:
           role === 'act'
             ? ['act route', 'coding route', 'route for code']
@@ -242,6 +250,11 @@ export function rowToAdd(config: Config, path: string): Setting | null {
     : null
 }
 
+/** What names a harness's account row, the machine's or a project's: its account, sign-in or subscription. */
+export function accountSaidAs(title: string): string[] {
+  return [`${title} account`, `${title} sign-in`, `${title} subscription`]
+}
+
 /** A harness's own sign-in as a choice says it: by the name somebody gave it, where they did. */
 export function ownSignInSaid(title: string, called: string | null): string {
   return called === null ? `${title}'s own sign-in` : `${called} (${title}'s own sign-in)`
@@ -263,6 +276,7 @@ function nameRow(harness: { id: string; title: string }, called: string | null):
     type: { kind: 'text', placeholder: 'work' },
     live: true,
     keywords: [`${harness.title} default account name`],
+    saidAs: [`${harness.title} own sign-in name`, `${harness.title} default account name`],
   }
 }
 

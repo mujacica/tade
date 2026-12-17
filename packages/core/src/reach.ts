@@ -556,7 +556,10 @@ export const RELOAD_REACH: Reaches = {
 
 /** The line of theirs that asks for an update, or null when none does. */
 export function updateNamedBy(lines: readonly string[]): string | null {
-  return namedBy({ path: 'update', title: 'upgrade', keywords: ['updates', 'updating'] }, lines)
+  return namedBy(
+    { path: 'update', title: 'upgrade', saidAs: ['upgrade', 'updates', 'updating'] },
+    lines,
+  )
 }
 
 /**
@@ -580,7 +583,8 @@ export function envMoveNamedBy(lines: readonly string[]): string | null {
     {
       path: 'consolidate',
       title: 'move my keys',
-      keywords: [
+      saidAs: [
+        'move my keys',
         'consolidating',
         'move the keys',
         'keys into one file',
@@ -595,7 +599,7 @@ export function envMoveNamedBy(lines: readonly string[]): string | null {
 /** The line of theirs that asks for the window to reload, or null when none does. */
 export function reloadNamedBy(lines: readonly string[]): string | null {
   return namedBy(
-    { path: 'reload', title: 'reloading', keywords: ['relaunch', 'restart tade'] },
+    { path: 'reload', title: 'reloading', saidAs: ['reloading', 'relaunch', 'restart tade'] },
     lines,
   )
 }
@@ -618,112 +622,61 @@ export function watchNamedBy(
 ): string | null {
   const own = watch.id.split('.').slice(1).join('.')
   return namedBy(
-    { path: watch.id, title: watch.title, keywords: [own, own.replace(/-/g, ' ')] },
+    {
+      path: watch.id,
+      title: watch.title,
+      saidAs: [watch.title, own, own.replace(/-/g, ' ')],
+    },
     lines,
   )
 }
 
 /**
- * The words that identify one setting: what a person would have to say for a
- * line of theirs to be about it.
+ * The words that identify one setting on their own: what a person would have
+ * to say for a line of theirs to be about it.
  *
- * Its dotted path, its title as a phrase, whatever it declared as keywords,
- * and the segments of its path long enough to mean something on their own —
- * five letters, which keeps `commit`, `thinking`, `harness`, `workspace` and
- * drops `mode`, `keys`, `stt`, `mic`.
+ * **Its dotted path, and what it is said as** — its `saidAs` phrases where it
+ * declares some, and its title where it does not. Nothing else: not its
+ * search `keywords`, and not a segment of its path. A search word is a
+ * synonym, and a synonym is an ordinary word: with them in, "which input
+ * field is broken" named the document an intake source fills (`input`), "the
+ * body of that issue was empty" the same (`body`), "how are the agents
+ * getting on?" what telemetry sends about agents, "push it when convenient"
+ * what agents push, and "I saw it before" the checks needed before a push.
+ * The audit in `reach-words.test.ts` holds every `asked` row to a corpus of
+ * ordinary sentences, out of what the person actually said, naming none of
+ * them, and to its own phrasing naming it.
  *
- * **The first segment never counts.** It is the section, and a section names
- * everything under it: with `agents` in, "how are the agents getting on" was
- * somebody asking for the commit rule to be changed. That is not hypothetical
- * — it is what the first run of this rule's own test did.
+ * **`saidAs` replaces the title rather than adding to it**, which is what a
+ * row whose title is an ordinary word does: `Template`, `Brief`, `Mode`,
+ * `Search`, `Reload` and `Notifications` are each a word somebody says about
+ * something else, so each such row says what names it instead — "intake
+ * template", "project brief", "talk mode".
  *
- * **And a project's name never counts inside that project**, for exactly the
- * same reason and with exactly the same evidence. `projects.app.budget.…` is
- * titled `app` and `projects.app.workspace` carries `app` as a keyword, so
- * every one of a project's settings was named by any sentence with the
- * project's name in it — "how is the app project getting on?" authorised
- * changing what it may spend a day. A project is a section like `agents` is,
- * so its name is dropped wherever it appears as a word of its own, and what is
- * left is the half that says *which* setting: `app budget`, `app brief`,
- * `workspace`, `checks`. The dotted path itself always counts, however, which
- * is what keeps `namedBy` usable for a thing whose whole path is its name —
- * closing a project is checked that way.
+ * **A section, a project's name or a scope never counts as a word of its
+ * own**, even where it is the title: each names everything under it, so
+ * "how is the app project getting on?" was once a budget change. The dotted
+ * path itself always counts, which is what keeps `namedBy` usable for a thing
+ * whose whole path is its name — closing a project is checked that way.
  *
- * **The same is true of any scope** (`Setting.scope`): every segment of the
- * path up to and including it is what holds that scope's settings, so none of
- * them counts. `surfaces.intake.sources.github.template` is named by `template`
- * and never by `intake`, `sources` or `github`, each of which names all eight
- * of that source's settings and six of them no words reach.
+ * **Some rows are named by words said together** (`wordsTogether`), on top
+ * of their title: any row by a set it declares (`saidTogether`, "github …
+ * template"); a route's row by its route's or harness's name with the
+ * setting (`default thinking`, `default model`, `codex model`); an account
+ * row by the harness with `account`; an own sign-in's name by the harness
+ * with a naming word; a price by the model, the figure and `price`; an
+ * extension's own setting by the extension's name with its key, or with every
+ * entry of a map a write changes ("point vrolta-platform's Sentry at …").
  *
- * **And a route's row counts no word of its path on its own**, for the same
- * reason a third time. Every route has a `model`, a `thinking` and a
- * `harness`, and every harness kept under one (`harnesses.<h>`) a model and a
- * thinking, so each of those words named that row under every route, and
- * `default` named every row of the default route — "switch the model" named
- * every default a new agent starts on. A line names one by saying what is its
- * own together with what it is (`wordsTogether`): the route's name and the
- * setting — `default thinking`, `fast model` — or a harness's name and the
- * setting — `codex thinking` — with the route's name as well under any route
- * but the default. The one word that may stand alone is `default`, for the
- * default route's model, because that is how a default is asked for — "make
- * opus the default" — and only in a line that does not say which other of the
- * route's settings it means: "make the default thinking high" is not about
- * its model.
+ * **And a row whose title is only what kind of setting it is** (`OWNED_ROWS`:
+ * the orchestrator's own `Model`, `Thinking`, `Harness` and `Account`) by
+ * whose it is said in front of the title — "your model" — and never the title
+ * alone: "use a cheaper model for refunds" is about refunds.
  *
- * The default route is the one called `default`, which is what Tade makes:
- * this reads the path and not `workers.default`, so one renamed in
- * `config.yaml` is named by its own name and its title and never by `default`
- * — refused more, never less. And a line about another route's harness, "the
- * fast route's codex thinking", names the default route's codex thinking too,
- * which takes no route word: the same harness and the same setting they named.
- *
- * **An account row is the same shape a fourth time.** `accounts` is in every
- * one of them and a harness's name in every row about it, so "how are my
- * accounts" named which sign-in every project runs as. A line names one by
- * the harness and the word together — "the claude code account", "codex
- * accounts" — and the machine's row and a project's both by those, the
- * project's name counting for nothing inside it, as everywhere.
- *
- * The title always counts however short it is: it is the name the setting
- * actually has, and somebody who says it has named it. Which is also the shape
- * of the ordinary conversation here — the orchestrator says the setting back
- * by name, and they answer naming it.
- *
- * **Except where the title is only what kind of setting it is** (`OWNED_ROWS`):
- * the orchestrator's own `Model`, `Thinking` and `Harness`, which are titled
- * that way because the page draws them under its heading. Any line with
- * "model" in it named the first, so "use a cheaper model for refunds" was the
- * person letting the orchestrator change its own model. Those take whose they
- * are said with the title, as one phrase — "your model", "the orchestrator's
- * thinking" — and neither word alone, nor the two apart: "orchestrator, use a
- * cheaper model for refunds" is about refunds. Nor any of their `keywords`,
- * which are what the panel's search finds them by: the harness's are `agent`,
- * `code`, `claude` and `pi`, so "start an agent on refunds" was the person
- * letting it change what it runs in. Every other title, being specific, still
- * counts.
- *
- * **An extension's own setting is the same shape a fifth time**
- * (`extensions.<name>.<key>`). The extension's name is a section, so with it
- * in "how is sentry doing?" named which projects Sentry reads, its brief and
- * what the brief counts; and its keys are the ordinary words `ignore`,
- * `include`, `brief`, so "ignore that warning" named what deps leaves out and
- * "what is in the brief" every extension's brief. A line names one by the
- * extension's name and the key together — "the deps ignore", "sentry's brief
- * query" — and none of its keywords, which are what the panel's search finds
- * it by. And one entry of a map by the extension's name and the entry's
- * together (`namedBy`'s `entries`), which is how a person asks for one:
- * "point vrolta-platform's Sentry at vrolta-platform and vrolta-staff".
- *
- * Known looseness, said rather than hidden: a leaf that is an ordinary word of
- * this house — `checks.before`, `telemetry.agents` — is matched by a line that
- * meant something else by it. An English stop list is the kind of thing that
- * rots, and what it would buy is bounded: everything that could widen what an
- * agent may do is in the tier no words reach at all, and what is left here can
- * only change when Tade runs checks unasked, or what it times.
+ * It may only ever refuse more: a line that names nothing is told which words
+ * would (`spokenAs`), and a person saying them is the whole cost.
  */
-export function wordsFor(
-  setting: Pick<Setting, 'path' | 'title' | 'keywords' | 'scope'>,
-): string[] {
+export function wordsFor(setting: Pick<Setting, 'path' | 'title' | 'saidAs' | 'scope'>): string[] {
   const parts = setting.path.split('.')
   const section = parts[0] ?? ''
   const scopeAt = setting.scope === undefined ? -1 : parts.indexOf(setting.scope)
@@ -732,21 +685,12 @@ export function wordsFor(
       .filter((part) => part !== '')
       .map((part) => part.toLowerCase()),
   )
-  // A route's row is named by its words together, never one of them, and a
-  // row whose title is only its kind by whose it is with it (`wordsTogether`).
+  // A row whose title is only its kind is named by whose it is with it
+  // (`wordsTogether`), never alone. What a row is said as replaces its title
+  // rather than adding to it, which is how a title that is an ordinary word
+  // (`Template`, `Brief`, `Mode`) is left out.
   const owned = Object.hasOwn(OWNED_ROWS, setting.path)
-  const extension = EXTENSION_SETTING.test(setting.path)
-  const together =
-    extension ||
-    ROUTE_ROW.test(setting.path.toLowerCase()) ||
-    ROUTE_CHOICE_ROW.test(setting.path) ||
-    BY_TITLE.includes(setting.path) ||
-    PRICE_ROW.test(setting.path) ||
-    ACCOUNT_ROW.test(setting.path) ||
-    DEFAULT_NAME_ROW.test(setting.path)
-  const segments = together ? [] : parts.slice(1).filter((part) => part.length >= 5)
-  const keywords = owned || extension ? [] : (setting.keywords ?? [])
-  const rest = (owned ? [] : [setting.title, ...keywords, ...segments])
+  const rest = (owned ? [] : (setting.saidAs ?? [setting.title]))
     .map((word) => word.trim().toLowerCase())
     .filter((word) => word !== '' && !sections.has(word))
   return [setting.path.trim().toLowerCase(), ...rest]
@@ -772,10 +716,11 @@ const OWNED_ROWS: Readonly<Record<string, readonly string[]>> = {
  * What a person says to name a setting, as a refusal asks them for it: its
  * title, or where the title is only its kind, whose it is with it.
  */
-export function spokenAs(setting: Pick<Setting, 'path' | 'title'>): string {
+export function spokenAs(setting: Pick<Setting, 'path' | 'title' | 'saidAs'>): string {
   const title = setting.title.toLowerCase()
   const owners = Object.hasOwn(OWNED_ROWS, setting.path) ? OWNED_ROWS[setting.path] : undefined
-  return owners?.[0] ? `${owners[0]} ${title}` : title
+  if (owners?.[0]) return `${owners[0]} ${title}`
+  return setting.saidAs?.[0]?.toLowerCase() ?? title
 }
 
 /** The route Tade makes, and the default one unless `workers.default` was renamed. */
@@ -787,19 +732,6 @@ const DEFAULT_ROUTE = 'default'
  * start on in another harness under it.
  */
 const ROUTE_ROW = /^workers\.routes\.([^.]+)\.(?:harnesses\.([^.]+)\.)?([^.]+)$/
-
-/**
- * Which route new agents run on (`workers.default`) and each step does
- * (`workers.roles.<role>`): `default`, `roles` and a role's name each name
- * more than one row, so only the title, a keyword or the path does.
- */
-const ROUTE_CHOICE_ROW = /^workers\.(?:default|roles\.[^.]+)$/
-
-/**
- * Rows whose last segment is a word every model row has: the whisper model
- * file is named by its title, and `model` alone names no row (`wordsFor`).
- */
-const BY_TITLE: readonly string[] = ['surfaces.voice.stt.model']
 
 /**
  * One figure of what a model costs (`prices.<model>.<figure>`): the model's
@@ -832,13 +764,9 @@ const DEFAULT_NAME_ROW = /^workers\.default_names\.([^.]+)$/
 /** The words that, with a harness's name, ask for its own sign-in to be called something. */
 const NAMING = ['name', 'names', 'named', 'rename', 'call', 'called']
 
-/** What every route has a row of: a line saying one of the others is not about its model. */
-const ROUTE_SETTINGS = ['model', 'thinking', 'harness']
-
-/** Words a line names something by: every one of `all`, and none of `unless`. */
+/** Words a line names something by: every one of `all`. */
 interface Together {
   all: readonly string[]
-  unless?: readonly string[]
 }
 
 /**
@@ -846,9 +774,7 @@ interface Together {
  * word on its own and in any order: the route's name and the setting's, and
  * under a harness that harness's name as well — in place of the route's on
  * the default route. A harness is said as its id or with spaces for its
- * hyphens, as `watchNamedBy` says a watch: `claude-code`, `claude code`. And
- * the default route's model by `default` alone, where the line says none of
- * the route's other settings.
+ * hyphens, as `watchNamedBy` says a watch: `claude-code`, `claude code`.
  *
  * A row whose title is only its kind (`OWNED_ROWS`) is one phrase instead:
  * whose it is in front of the title, `your model`.
@@ -859,8 +785,19 @@ interface Together {
  * those entries of a map.
  */
 function wordsTogether(
-  row: Pick<Setting, 'path' | 'title'>,
+  row: Pick<Setting, 'path' | 'title' | 'saidTogether'>,
   entries: readonly string[] = [],
+): Together[] {
+  const declared = (row.saidTogether ?? []).map((all) => ({
+    all: all.map((word) => word.trim().toLowerCase()),
+  }))
+  return [...declared, ...shapedTogether(row, entries)]
+}
+
+/** The words together a row's path gives it, by its shape: a route's, an account's, a price's. */
+function shapedTogether(
+  row: Pick<Setting, 'path' | 'title'>,
+  entries: readonly string[],
 ): Together[] {
   const { path } = row
   if (Object.hasOwn(OWNED_ROWS, path)) {
@@ -899,11 +836,10 @@ function wordsTogether(
   if (!found) return []
   const [, route = '', harness, setting = ''] = found
   if (harness === undefined) {
-    const own = { all: [route, setting] }
-    if (route !== DEFAULT_ROUTE || setting !== 'model') return [own]
-    // "Make fast the default route" is about which route, not its model.
-    const unless = [...ROUTE_SETTINGS.filter((one) => one !== setting), 'route']
-    return [own, { all: [route], unless }]
+    // `default` alone named the default route's model, and 81 of the
+    // person's own lines said it about something else ("enabled per
+    // default"): the route and the setting, always both.
+    return [{ all: [route, setting] }]
   }
   return [...new Set([harness, harness.replace(/-/g, ' ')])].map((said) => ({
     all: route === DEFAULT_ROUTE ? [said, setting] : [route, said, setting],
@@ -944,7 +880,7 @@ function saidIn(line: string, phrase: string): boolean {
  * another's.
  */
 export function namedBy(
-  setting: Pick<Setting, 'path' | 'title' | 'keywords' | 'scope'>,
+  setting: Pick<Setting, 'path' | 'title' | 'saidAs' | 'saidTogether' | 'scope' | 'keywords'>,
   lines: readonly string[],
   entries: readonly string[] = [],
 ): string | null {
@@ -953,7 +889,7 @@ export function namedBy(
   for (const line of lines) {
     const said = line.toLowerCase()
     const says = (word: string) => saidIn(said, word)
-    const saysAll = ({ all, unless = [] }: Together) => all.every(says) && !unless.some(says)
+    const saysAll = ({ all }: Together) => all.every(says)
     if (words.some(says) || together.some(saysAll)) return line
   }
   return null

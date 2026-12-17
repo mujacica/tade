@@ -271,6 +271,11 @@ export function awayGroup(config: Config, keptBy: string | null = null): Setting
       },
       {
         path: 'surfaces.web.install',
+        saidAs: ['install the page', 'install the away', 'phone install', 'pwa'],
+        saidTogether: [
+          ['phone', 'install'],
+          ['device', 'install'],
+        ],
         // A **sixth** decision, and the first one whose effect is on somebody
         // else's hardware. The row says what is put there — the page, and
         // nothing of the work — and then the two things a person cannot find
@@ -303,6 +308,11 @@ export function awayGroup(config: Config, keptBy: string | null = null): Setting
       },
       {
         path: 'surfaces.web.offline',
+        saidAs: ['keep its last view', 'work offline', 'offline view'],
+        saidTogether: [
+          ['phone', 'offline'],
+          ['device', 'offline'],
+        ],
         // A **seventh** decision, under the sixth rather than beside it: this
         // is for the cold open and there is no cold open without a shell to
         // open. The sentence is a *list* of what is kept, because minimal and

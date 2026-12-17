@@ -61,6 +61,12 @@ export function windowGroup(config: Config): SettingGroup {
       },
       {
         path: 'surfaces.window.notify',
+        saidAs: [
+          'desktop notifications',
+          'desktop notification',
+          'tade notifications',
+          'window notifications',
+        ],
         title: 'Notifications',
         means:
           'a desktop notification when an agent starts wanting you while the window is behind something else, once each time it waits — where the terminal shows one: Ghostty',

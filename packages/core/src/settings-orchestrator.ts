@@ -61,6 +61,16 @@ export function orchestratorGroup(config: Config, levels: readonly ThinkingLevel
         // conversation between turns (`wire/keeping.ts`), which reads that
         // conversation whole once — so it is said, not hidden.
         path: 'orchestrator.personality',
+        saidAs: [
+          'personality of yours',
+          'your personality',
+          'a personality',
+          'grumpy personality',
+          "orchestrator's personality",
+          'orchestrator’s personality',
+          'mission control',
+          'grumpy senior',
+        ],
         title: 'Personality',
         means:
           'how it sounds — its wording and humour, never what it does or may change. It moves between turns, and switching reads its conversation again once',
@@ -117,6 +127,7 @@ export function orchestratorGroup(config: Config, levels: readonly ThinkingLevel
       {
         // Read by the window between turns, so it moves at once.
         path: 'orchestrator.compact_at',
+        saidAs: ['compact at', 'compact your context', 'when you compact'],
         title: 'Compact at',
         means:
           'how full its context may get before Tade compacts it — between turns, never while you type — keeping the conversation and its session, shorter. 0 leaves it to the harness',

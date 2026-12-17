@@ -206,17 +206,20 @@ which run as you) or where something is sent or run from (`surfaces.voice.stt.ba
 Two consequences when you add a key:
 
 - The other half of the `asked` decision is whether a person can *say* the setting's name. The check
-  is `namedBy`, which reads the setting's path, its title as a phrase, its `keywords` and its path
-  segments (`wordsFor`) — so `keywords` that are the words somebody would actually say is what keeps
-  a legitimate request from being refused. It is the same list the panel's search reads, so this
-  costs nothing extra. A segment every row of its kind shares names none of them: a section, a
-  project's name, a scope, and every word of a route's row, which a line names only by the route's
-  or the harness's name *with* the setting's (`wordsTogether`) — "switch the model" names no
-  route's model, "make the default thinking high" names one row; an extension's own setting
-  likewise by the extension's name with its key or the map entries it changes. A title counts on its own unless
-  it is only the kind of setting it is: the orchestrator's own `Model`, `Thinking` and `Harness`
-  need whose said in front (`OWNED_ROWS`, "your model"), and their `keywords` only find them on
-  the panel, so a row whose title is that bare goes there too.
+  is `namedBy`, which reads the setting's path and what it is said as (`wordsFor`): its `saidAs`
+  phrases, or its title where it has none — **never its `keywords`**, which only find it on the
+  panel, and never a segment of its path. A search word is a synonym, and a synonym is an ordinary
+  word: `input` as a search word let "which input field is broken" change what an intake source
+  fills. So give a row whose title is an ordinary word (`Template`, `Brief`, `Mode`, a key's
+  `Search`) `saidAs` phrases that say *this* setting — "intake template", "project brief", "reload
+  key" — or `saidTogether` sets, where two ordinary words are this setting only side by side
+  ("github … template") — and the audit (`packages/core/test/reach-words.test.ts`) holds every `asked` row to
+  ordinary sentences naming none of them, and to `spokenAs` naming it. A line it catches is a row to
+  narrow, never a line to take out; and a new phrase may only narrow — the rule may refuse more,
+  never less. A section, a project's name and a scope never count; a route's,
+  an account's, a price's and an extension's row is named by words together (`wordsTogether`) —
+  "switch the model" names no route's model, "the default model" does — and the orchestrator's own
+  `Model`, `Thinking`, `Harness` and `Account` by whose said in front (`OWNED_ROWS`, "your model").
 - Every change writes `config_changed` — the path, what it was, what it is now, who asked, and their
   words — because a change nobody watched has to be one somebody can find and undo. A credential is
   said there as `set` or `not set` (`held` in `wire/settings.ts`) and is never read back by any tool,
