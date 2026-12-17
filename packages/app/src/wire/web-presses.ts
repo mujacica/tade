@@ -162,19 +162,26 @@ export function proposedSkills(home: string): { name: string; text: string }[] {
   let files: string[] = []
   try {
     files = loadableSkills(readdirSync(dirs.proposed))
-  } catch {
-    return []
+  } catch (err) {
+    // No folder is nothing proposed; anything else is a folder that could not be read.
+    if (missing(err)) return []
+    throw err
   }
   return files.flatMap((file) => {
     try {
       return [
         { name: file.replace(/\.md$/, ''), text: readFileSync(join(dirs.proposed, file), 'utf8') },
       ]
-    } catch {
-      return []
+    } catch (err) {
+      // Decided about between the listing and the read: it is not proposed any more.
+      if (missing(err)) return []
+      throw err
     }
   })
 }
+
+/** Whether an error is a file or folder that is not there. */
+const missing = (err: unknown): boolean => (err as { code?: unknown } | null)?.code === 'ENOENT'
 
 /** The tool servers written down here, in a word that moves when one is added or taken out. */
 export function serversRev(names: readonly string[]): string {

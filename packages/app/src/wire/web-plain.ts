@@ -274,11 +274,19 @@ export function plainWired(
     proposals: (wanted) => proposalsPage(proposalsHere(wire), wanted),
     finished: async (wanted) => {
       const tasks = finishedHere(wire)
-      const documents = await documentsOf(client).catch(() => [])
-      const unread = tasks.filter((task) =>
-        documents.some(
-          (one) => one.task === task && one.triaged === null && one.state === 'written',
-        ),
+      // Documents that could not be read are said at the machine, and every
+      // finished agent is then named as maybe carrying one nobody read: the
+      // warning before Close all is never dropped for not knowing.
+      const documents = await documentsOf(client).catch((err: unknown) => {
+        wire.note(err)
+        return null
+      })
+      const unread = tasks.filter(
+        (task) =>
+          documents === null ||
+          documents.some(
+            (one) => one.task === task && one.triaged === null && one.state === 'written',
+          ),
       )
       return finishedPage(tasks, unread, wanted)
     },
