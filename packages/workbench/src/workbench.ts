@@ -132,6 +132,7 @@ import { parse as parseYaml } from 'yaml'
 import type { AccountView } from './accounts.ts'
 import {
   askPlans,
+  borrowersOf,
   carryRefused,
   harnessAccount,
   identityOf,
@@ -1232,6 +1233,7 @@ export class Workbench {
       adapterFor: this.adapterFor.bind(this),
       identity: (harness, name) => this.identities.get(`${harness}\u0000${name ?? ''}`) ?? null,
       remembered: (harness, name) => this.plansSaid.get(planKey(harness, name)) ?? null,
+      borrowing: this.borrowing.bind(this),
     })
   }
 
@@ -1241,10 +1243,20 @@ export class Workbench {
       {
         adapterFor: this.adapterFor.bind(this),
         remembered: (harness, name) => this.plansSaid.get(planKey(harness, name)) ?? null,
+        borrowing: this.borrowing.bind(this),
       },
       timeoutMs,
       only,
     )
+  }
+
+  /**
+   * The adapters already made for the harnesses that run on a sign-in without
+   * being its own (`borrowersOf`), whose live plan reading is that sign-in's:
+   * never one made to ask, which would add a harness nobody started.
+   */
+  private borrowing(harness: string, name: string | null): WorkerAdapter[] {
+    return borrowersOf(harness).flatMap((id) => this.adapters[adapterKey(id, name)] ?? [])
   }
 
   /**
