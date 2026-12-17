@@ -133,6 +133,18 @@ export function textOf(content: unknown): string {
     .join('')
 }
 
+/**
+ * What a tool said, as a person reads it: Pi Durable hands the model a result's diagnostics
+ * wrapped in `<harness>` and `</harness>` lines (`renderDiagnostics`), so drawn as it is a
+ * result's first line was always `<harness>` — a failed read said that and not why. The wrapper
+ * is for the model; the `[error] …` lines inside are what happened.
+ */
+export function resultText(content: unknown): string {
+  return textOf(content)
+    .replace(/^<harness>\n([\s\S]*?)\n<\/harness>$/gm, '$1')
+    .trim()
+}
+
 /** Files a call of one of pi's own tools writes, as the tool names them. */
 export function writesOf(tool: string, input: unknown): string[] | undefined {
   if ((tool === 'write' || tool === 'edit') && isObject(input) && typeof input.path === 'string') {
@@ -270,7 +282,7 @@ export class Watcher {
     }
     if (message.role === 'toolResult') {
       const callId = typeof message.toolCallId === 'string' ? message.toolCallId : entry.id
-      const result = textOf(message.content)
+      const result = resultText(message.content)
       const ok = message.isError !== true
       const summary = result.length > 500 ? `${result.slice(0, 499)}…` : result
       out.said.push({ type: 'tool_result', callId, ok, summary })

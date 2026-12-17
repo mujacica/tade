@@ -5,6 +5,7 @@ import { copyFile, mkdir } from 'node:fs/promises'
 import type { Socket } from 'node:net'
 import { basename, extname, join } from 'node:path'
 import { forgetOldPictures, located, runProgram } from '@tade/core'
+import { fittingCopy } from '@tade/harnesses-core/fit'
 
 // Pictures: screenshots dropped on the window or pasted into it.
 //
@@ -132,13 +133,21 @@ export function readImage(path: string): { path: string; data: string; mimeType:
  * whole path: a screenshot somebody pasted is nobody else's, and putting one
  * where `git status` can see it is what made every project need a rule about
  * Tade's files.
+ *
+ * A picture larger than a model takes gets a copy that fits beside it
+ * (`fittingCopy`), named in the sentence, and that copy is what goes with the
+ * prompt: a harness that cannot shrink a picture itself refused the original,
+ * and a Retina screenshot is routinely past 2000 px.
  */
 export async function handOffFiles(
   paths: readonly string[],
   dir: string,
+  fit: (path: string) => Promise<string | null> = fittingCopy,
 ): Promise<{ note: string; images: { path: string; data: string; mimeType: string }[] }> {
   if (paths.length === 0) return { note: '', images: [] }
   const copied: string[] = []
+  const fitted: string[] = []
+  const unfitted: string[] = []
   const gone: string[] = []
   const images: { path: string; data: string; mimeType: string }[] = []
   for (const path of paths) {
@@ -147,11 +156,18 @@ export async function handOffFiles(
       await mkdir(dir, { recursive: true })
       await copyFile(path, join(dir, name))
       copied.push(name)
-      const image = readImage(path)
-      if (image) images.push(image)
     } catch {
       gone.push(name)
+      continue
     }
+    const image = readImage(path)
+    if (!image) continue
+    const copy = await fit(join(dir, name)).catch((err: unknown) => {
+      unfitted.push(`${name} (${err instanceof Error ? err.message : String(err)})`)
+      return null
+    })
+    if (copy) fitted.push(copy)
+    images.push((copy && readImage(copy)) || image)
   }
   const notes = [
     copied.length === 1
@@ -159,6 +175,12 @@ export async function handOffFiles(
       : copied.length > 1
         ? `Attachments are in ${dir}/: ${copied.join(', ')}.`
         : '',
+    fitted.length > 0
+      ? `Shrunk to fit a model, beside ${fitted.length === 1 ? 'it' : 'them'}: ${fitted.join(', ')}.`
+      : '',
+    unfitted.length > 0
+      ? `Could not be shrunk, so may be too large to read: ${unfitted.join(', ')}.`
+      : '',
     gone.length > 0 ? `Also attached, but gone before it could be copied: ${gone.join(', ')}.` : '',
   ]
   return { note: notes.filter(Boolean).join(' '), images }

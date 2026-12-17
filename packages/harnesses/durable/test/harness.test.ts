@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { createModels } from '@earendil-works/pi-ai/models'
 import {
@@ -16,8 +18,10 @@ import {
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { createCodingTools } from '@earendil-works/pi-durable/tools'
 import type { Said } from '@tade/harnesses-acp/client'
+import { pictureProcessor } from '@tade/harnesses-core/fit'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { png } from '../../../../test/fixtures/png.ts'
 import { type Asked, Decision, gateExtension } from '../src/gate.ts'
 import { Watcher } from '../src/signals.ts'
 import { type Answer, DONE, type TadeDoor, tadeExtension, tadeSpecs } from '../src/tools.ts'
@@ -43,14 +47,15 @@ async function until(what: () => boolean, ms = 10_000): Promise<void> {
 async function open(
   steps: ReturnType<typeof fauxAssistantMessage>[],
   extensions: Extension[],
+  cwd = tmp('tade-durable-work-'),
 ): Promise<{ harness: Harness; root: Conversation; said: Said[] }> {
-  const cwd = tmp('tade-durable-work-')
   const faux = fauxProvider({ provider: 'faux', models: [{ id: 'm', contextWindow: 1000 }] })
   const models = createModels()
   models.setProvider(faux.provider)
   faux.setResponses(steps)
   const registry = createRegistry()
-  registry.install(createCodingTools())
+  // As the lane installs them: with the processor that shrinks a picture too large for a model.
+  registry.install(createCodingTools({ images: await pictureProcessor() }))
   for (const extension of extensions) registry.install(extension)
   const harness = await Harness.open(
     new MemoryStorage(),
@@ -102,6 +107,32 @@ describe('a durable agent’s turn, as Tade hears it', () => {
     expect((result as { summary: string }).summary).toContain('durable')
     expect(said).toContainEqual({ type: 'message', text: 'It said durable.' })
     expect(said.find((one) => one.type === 'turn_done')).toMatchObject({ status: 'ok' })
+  })
+})
+
+describe('a picture larger than a model takes', () => {
+  it('is shrunk by read to fit rather than refused, as Claude Code reads it', async () => {
+    const cwd = tmp('tade-durable-work-')
+    // The size of the screenshot a durable agent could not read: wider than 2000 px.
+    writeFileSync(join(cwd, 'shot.png'), png(3384, 222))
+    const { root, said } = await open(
+      [
+        calling(fauxToolCall('read', { path: 'shot.png' }, { id: 'c1' })),
+        fauxAssistantMessage(fauxText('I see it.')),
+      ],
+      [],
+      cwd,
+    )
+    await root.submit({ type: 'input', content: 'look' }, context)
+    await until(() => ended(said))
+    const result = said.find((one) => one.type === 'tool_result') as {
+      ok: boolean
+      summary: string
+    }
+    expect(result.ok).toBe(true)
+    expect(result.summary).toContain('Read image file [image/png]')
+    expect(result.summary).not.toContain('no image processor')
+    expect(result.summary).not.toContain('<harness>')
   })
 })
 

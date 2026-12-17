@@ -28,6 +28,7 @@ import {
 import { Link } from '@tade/harnesses-acp/link'
 import { LaneTerminal } from '@tade/harnesses-acp/terminal'
 import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
+import { pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
@@ -439,7 +440,7 @@ term.listen({
 async function open(): Promise<void> {
   const cwd = process.cwd()
   const registry = createRegistry()
-  registry.install(createCodingTools())
+  registry.install(createCodingTools({ images: await pictureProcessor() }))
   registry.install(promptExtension(promptParts(cwd, launch.skills)))
   registry.install(tadeExtension(tadeSpecs(listed(process.env[WORKER_ENV.tools])), door))
   registry.install(

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   doingOf,
+  resultText,
   sessionOf,
   summaryOf,
   textOf,
@@ -326,5 +327,30 @@ describe('what a call is, read back', () => {
       textOf([{ type: 'text', text: 'a' }, { type: 'image' }, { type: 'text', text: 'b' }]),
     ).toBe('ab')
     expect(textOf(null)).toBe('')
+  })
+
+  it('says what a failed read said, not the wrapper Pi Durable puts round it for the model', () => {
+    const said = '<harness>\n[error] /a/shot.png is an image (image/png) of 3384x222\n</harness>'
+    expect(resultText([{ type: 'text', text: said }])).toBe(
+      '[error] /a/shot.png is an image (image/png) of 3384x222',
+    )
+    const ok = 'line 1\n<harness>\n[info] 271 more lines in file.\n</harness>'
+    expect(resultText([{ type: 'text', text: ok }])).toBe('line 1\n[info] 271 more lines in file.')
+    // Words the tool printed itself are its own, wherever they stand.
+    expect(resultText([{ type: 'text', text: 'see <harness> here' }])).toBe('see <harness> here')
+  })
+
+  it('draws a failed call with its result as said, never `<harness>` as its first line', () => {
+    const watcher = new Watcher({ now: () => 1 })
+    watcher.step(idle([]))
+    const failed = watcher.step(
+      idle([result('9', 'c1', '<harness>\n[error] too large\n</harness>', true)]),
+    )
+    expect(failed.said).toContainEqual({
+      type: 'tool_result',
+      callId: 'c1',
+      ok: false,
+      summary: '[error] too large',
+    })
   })
 })
