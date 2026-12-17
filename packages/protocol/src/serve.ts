@@ -424,7 +424,12 @@ export class LinkServer {
   private readonly pendingCodes = new Map<string, Pending>()
   /** The join tokens minted and not yet shown, by digest: when each lapses (`mintJoinToken`). */
   private readonly joinTokens = new Map<string, number>()
-  private readonly approved = new Map<string, { device: string; user: string; until: number }>()
+  private readonly approved = new Map<
+    string,
+    { device: string; user: string; until: number; label?: string }
+  >()
+  /** The names of nodes being enrolled now, so two at once are never both given one (`nodeNameFree`). */
+  private readonly naming = new Set<string>()
   /**
    * Codes claimed and not yet decided, by the digest their device polls with,
    * each until it lapses. Claiming takes a code out before the passkey is looked
@@ -530,7 +535,29 @@ export class LinkServer {
   pendingCode(code: string): { label: string; kind: DeviceKind; fingerprint: string } | null {
     const one = this.pendingCodes.get(code)
     if (!one || this.clock() >= one.until) return null
-    return { label: one.ask.label, kind: one.ask.kind, fingerprint: one.fingerprint }
+    // A node is shown the name it will be given, which is not always the one it asked for.
+    const label = one.ask.kind === 'node' ? this.nodeNameFree(one.ask.label) : one.ask.label
+    return { label, kind: one.ask.kind, fingerprint: one.fingerprint }
+  }
+
+  /**
+   * The name a node asking to be called `asked` is given: that, or — where a
+   * linked node is called so already, or one is being enrolled under it — the
+   * first of `asked-2`, `asked-3`, … that no node has. The fleet, the ledger
+   * and a node's own journal all know a node by its name, so two answering to
+   * one would be counted as one; and `tade node` calls every node `node`
+   * unless told otherwise. A revoked node's name is free again.
+   */
+  private nodeNameFree(asked: string): string {
+    const taken = new Set(this.naming)
+    for (const one of this.byId.values())
+      if (one.kind === 'node' && !one.revoked) taken.add(one.label)
+    if (!taken.has(asked)) return asked
+    for (let n = 2; ; n++) {
+      const suffix = `-${n}`
+      const name = `${asked.slice(0, 63 - suffix.length)}${suffix}`
+      if (!taken.has(name)) return name
+    }
   }
 
   /**
@@ -579,19 +606,31 @@ export class LinkServer {
   async enrol(user: string, ask: LinkAsk, polls: string | null = null): Promise<Device> {
     const key = publicKeyOf(ask.key)
     if (!key.ok) throw new Error(key.why)
+    const label = ask.kind === 'node' ? this.nodeNameFree(ask.label) : ask.label
     const device: Device = {
       id: randomBytes(8).toString('hex'),
       user,
       kind: ask.kind,
-      label: ask.label,
+      label,
       key: ask.key,
       linked: new Date(this.clock()).toISOString(),
       revoked: false,
     }
-    await this.backend.tellDevice({ kind: 'linked', device })
+    if (ask.kind === 'node') this.naming.add(label)
+    try {
+      await this.backend.tellDevice({ kind: 'linked', device })
+    } finally {
+      this.naming.delete(label)
+    }
     this.byId.set(device.id, device)
     if (polls !== null)
-      this.approved.set(polls, { device: device.id, user, until: this.clock() + LINK_MS })
+      this.approved.set(polls, {
+        device: device.id,
+        user,
+        until: this.clock() + LINK_MS,
+        // Said only where it is not what the device asked for, which an older device cannot read.
+        ...(label !== ask.label ? { label } : {}),
+      })
     this.backend.noted?.({ type: 'linked', device: device.id })
     return device
   }
@@ -747,7 +786,11 @@ export class LinkServer {
       label: parsed.data.label,
       kind: 'node',
     })
-    send(res, 201, { device: device.id, user: device.user })
+    send(res, 201, {
+      device: device.id,
+      user: device.user,
+      ...(device.label !== parsed.data.label ? { label: device.label } : {}),
+    })
   }
 
   /** Personal mode: a device is its one user's, the owner's, until team mode says whose. */
@@ -763,7 +806,11 @@ export class LinkServer {
     const yes = this.approved.get(polls)
     if (yes && this.clock() < yes.until) {
       this.approved.delete(polls) // answered once
-      return send(res, 200, { device: yes.device, user: yes.user })
+      return send(res, 200, {
+        device: yes.device,
+        user: yes.user,
+        ...(yes.label !== undefined ? { label: yes.label } : {}),
+      })
     }
     for (const one of this.pendingCodes.values())
       if (sameDigest(one.polls, polls) && this.clock() < one.until)

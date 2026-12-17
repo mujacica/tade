@@ -904,6 +904,8 @@ export class Server {
             return {
               device: device.id,
               user: device.user,
+              // What it is called here, which is not what it asked where a node has that name already.
+              label: device.label,
               port: server.port,
               origin: link.originNow,
             }

@@ -577,8 +577,16 @@ export const LinkGiven = z.strictObject({
 })
 export type LinkGiven = z.infer<typeof LinkGiven>
 
-/** `POST /v1/devices/link/poll`'s answer once approved. */
-export const Linked = z.strictObject({ device: z.string(), user: UserId })
+/**
+ * `POST /v1/devices/link/poll`'s answer once approved, and `/v1/devices/join`'s.
+ * `label` only where the server called the device something other than it
+ * asked: a node whose name another linked node has already (`node-2`).
+ */
+export const Linked = z.strictObject({
+  device: z.string(),
+  user: UserId,
+  label: z.string().min(1).max(64).optional(),
+})
 export type Linked = z.infer<typeof Linked>
 
 /** `POST /v1/sessions`: the device's signature over `sessionProof`. */
