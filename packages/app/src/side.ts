@@ -473,15 +473,23 @@ const ID_ACTIONS = [
   'queue-remove',
 ] as const
 
+/** Open project, pressed in a pane drawn from another machine: said, never this one's folders. */
+export const OPEN_PROJECT_THERE = 'open-project-there'
+
 /**
  * The actions that mean the agent in front of you, and what each is for one
  * there: the card's answer to its approval, and opening its lane — which,
- * there, is a terminal here that is it.
+ * there, is a terminal here that is it. And the one control of an empty pane
+ * there that would otherwise be this machine's: Open project.
  */
 const FOCUSED_THERE: Readonly<Record<string, string>> = {
   approve: 'remote-allow',
   deny: 'remote-deny',
   'open-agent': 'remote-attach',
+  // The empty pane's Open project, standing on that machine: a project there
+  // is opened there, never out of this machine's folders (`wire/projects.ts`).
+  // The top row draws no `+` there for the same reason (`view/top.ts`).
+  'open-project': OPEN_PROJECT_THERE,
 }
 const FOCUSED_HERE: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries(FOCUSED_THERE).map(([here, there]) => [there, here]),

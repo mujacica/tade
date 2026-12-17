@@ -14,6 +14,7 @@ import {
 import { ATTACHED } from '@tade/workbench/attached'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
+import { elsewhereOf, machineAlone } from '../machines.ts'
 import {
   moveProject,
   notice,
@@ -50,6 +51,7 @@ import {
   whatIsAt,
 } from '../projects.ts'
 import { addProject } from '../settings.ts'
+import { OPEN_PROJECT_THERE } from '../side.ts'
 import { projectStandings } from '../view/standing.ts'
 import { projectSays } from '../view/top.ts'
 import {
@@ -169,6 +171,23 @@ export class Projects implements Subject {
         // A fresh list: the folders on disk may have changed since last time.
         this.cache = null
         this.wire.put({ ...this.wire.state, panel: openProjectPanel(homedir()) })
+        this.wire.draw()
+      },
+      // Open project in a pane drawn from a server you stand on, alone or in
+      // one of its projects (`side.ts`): said, never this machine's folders —
+      // a project there is opened on that machine, and the orchestrator below
+      // is that machine's. Where you have since come back, it is this one's.
+      [OPEN_PROJECT_THERE]: (rest, from) => {
+        const state = this.wire.state
+        const machine = elsewhereOf(state)?.machine ?? machineAlone(state)
+        if (machine === null) return this.actions()['open-project']?.(rest, from)
+        this.wire.put(
+          notice(
+            state,
+            `a project on ${machine} is opened on ${machine}: ask its orchestrator, below`,
+            this.wire.now(),
+          ),
+        )
         this.wire.draw()
       },
       // The `×` on a tab. It asks nothing first, because there is nothing to

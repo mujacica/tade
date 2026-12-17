@@ -1,4 +1,5 @@
-import type { Machine, Machines } from '../machines.ts'
+import { type Machine, type Machines, machineAlone } from '../machines.ts'
+import { notice } from '../model.ts'
 import { type MenuItem, menuPanel } from '../panels/menu/state.ts'
 import { promptPanel } from '../panels/small/state.ts'
 import {
@@ -98,12 +99,52 @@ export class NewWhere implements Subject {
     }
   }
 
+  /**
+   * The `+` while you stand on a server in none of its projects
+   * (`machineAlone`): where on *that* machine, never this one's — the side and
+   * the pane are that machine's, so a new agent from them is too. A server
+   * with no project to take one says why rather than offering this machine.
+   */
+  elsewhere(): Actions {
+    const alone = machineAlone(this.wire.state)
+    if (alone === null) return {}
+    return {
+      'new-agent-where': (_rest, from) => {
+        const machine = this.deps.machines().remotes.find((one) => one.name === alone)
+        const off = machine === undefined ? `${alone} is not linked right now` : notNow(machine)
+        this.wire.put(
+          off !== null
+            ? notice(this.wire.state, `no new agent on ${alone}: ${off}`, this.wire.now())
+            : {
+                ...this.wire.state,
+                panel: menuPanel(
+                  { kind: 'new-where', what: 'agent', on: alone },
+                  'New agent',
+                  atControl(from),
+                ),
+              },
+        )
+        this.wire.draw()
+      },
+    }
+  }
+
   menus(): Menus {
     return {
       'new-where': {
         title: () => 'New agent',
-        items: () => {
+        items: (subject) => {
           const machines = this.deps.machines()
+          if (subject.on !== undefined) {
+            const on = subject.on
+            const offered = placesOffered(
+              { ...machines, remotes: machines.remotes.filter((one) => one.name === on) },
+              { label: '' },
+              'New agent',
+              'there:',
+            )
+            return offered.slice(1).map((item, i) => (i === 0 ? { ...item, divider: false } : item))
+          }
           const project = this.wire.state.project
           return placesOffered(
             machines,

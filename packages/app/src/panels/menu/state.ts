@@ -55,8 +55,11 @@ export type MenuSubject =
    * machine's own menu for it offers: `id` is its id here (`there.ts`).
    */
   | { kind: 'model-there'; id: string }
-  /** Where the `+` opens what it opens, once there is a second machine: this one first. */
-  | { kind: 'new-where'; what: 'agent' }
+  /**
+   * Where the `+` opens what it opens, once there is a second machine: this
+   * one first — or, `on` a machine you stand on alone, only its projects.
+   */
+  | { kind: 'new-where'; what: 'agent'; on?: string }
   /**
    * A file, a folder, a change or the branch in a project on another machine
    * you stand in: its FILES, CHANGES and GIT, as the side there named them
