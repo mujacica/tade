@@ -294,6 +294,19 @@ const ALLOWED: Record<string, number> = {
   'packages/harnesses/core/src/history.ts': 2,
   'packages/harnesses/core/src/port.ts': 1,
   'packages/harnesses/core/src/reaper.ts': 1,
+  // Pi Durable (c07a1875, 1286321a). The adapter has Grok's listener that
+  // throws, Claude Code's probe asked about but never required (its own
+  // probe answers in values; a throw is only its version left unsaid), and a
+  // plan reading not there yet or half-written, which the next answer brings
+  // again. Its lane: the same reading not kept, the store and Claude Code
+  // closed on the way out, and a sign-in check that could not answer keeping
+  // the model, as Ultimate does. The prompt leaves out a guide or a skill it
+  // cannot read — never a failed start — and a folder of skills that is not
+  // there; the lent tools are none when Tade's file of them is unreadable.
+  'packages/harnesses/durable/src/adapter.ts': 3,
+  'packages/harnesses/durable/src/lane.ts': 4,
+  'packages/harnesses/durable/src/prompt.ts': 3,
+  'packages/harnesses/durable/src/tools.ts': 1,
   // Grok Build's adapter came from Claude Code's (709dc306), and so did these: the
   // `/rename` typed before a prompt, `inTurn`'s chain, a listener that throws,
   // the channel closed on the way out, `skillIn`'s fallback, an answer that is
