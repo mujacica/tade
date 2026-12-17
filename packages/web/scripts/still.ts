@@ -51,7 +51,27 @@ export interface Visit {
    */
   theme?: 'dark' | 'light'
   paths: readonly string[]
+  /**
+   * What a person does on the screen before it is taken, in order: press the
+   * button a name names — its `aria-label`, else its words — or type into
+   * whatever has focus. How a picture shows what opens only on a press: Find
+   * (`'Find or do anything'`), the confirm an act you cannot undo opens. Only
+   * for a visit of one path, so which screen it is done on is never a guess,
+   * and a name no button has is a page that changed, said rather than drawn.
+   */
+  presses?: readonly Press[]
+  /**
+   * The screen is the passkey login, drawn on purpose: the one page off the
+   * Desk a picture may be of. Its device must be one the login is asked of —
+   * reaching the machine from outside, at a name served over https, with a
+   * login that has run out — or the visit is refused, as a login is anywhere
+   * else.
+   */
+  outside?: 'login'
 }
+
+/** One thing a person does: press a button by its name, or type into what has focus. */
+export type Press = string | { type: string }
 
 /** The made-up world a visit is drawn against. */
 export interface World {

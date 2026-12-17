@@ -53,6 +53,9 @@ const sizeOf = (still: Still): Size => ({
   scope: `still-${still.width}x${still.height}`,
 })
 
+/** The mark a modal dialog carries in a still's markup. */
+const MODAL = ' data-still-modal=""'
+
 /** Every class and id a still's markup carries, as `.name` and `#name`. */
 function namesIn(still: Still): string[] {
   const out = [...`${still.rootClass} ${still.bodyClass}`.split(/\s+/).map((one) => `.${one}`)]
@@ -113,6 +116,15 @@ export function pageReel(frames: readonly PageFrame[], opts: PageReelOptions): s
   const viewport =
     '.still-html{position:relative;contain:layout paint;overflow:hidden}' +
     '.still-html,.still-html *{scrollbar-width:none}'
+  // A dialog the page opened as a modal (`data-still-modal`, `still-dom.ts`)
+  // is over the whole page, with the page's veil round it, as the browser's
+  // top layer and its `::backdrop` would draw it. Only where a frame has one,
+  // so a picture with none is the bytes it was.
+  const modal = frames.some((one) => one.stills.some((still) => still.body.includes(MODAL)))
+  const over = modal
+    ? '.still-html dialog[data-still-modal]{position:absolute;inset:0;z-index:2147483647;' +
+      'box-shadow:0 0 0 4000px var(--veil),0 12px 48px var(--shade)}'
+    : ''
   const style = [
     ...cuts(
       frames.map((one) => one.hold),
@@ -120,6 +132,7 @@ export function pageReel(frames: readonly PageFrame[], opts: PageReelOptions): s
     ),
     ...sheets,
     viewport,
+    over,
   ].join('')
   if (style.includes(']]>')) throw new Error('a stylesheet the pictures carry ends a CDATA section')
   const drawn = frames.map((frame, i) => {

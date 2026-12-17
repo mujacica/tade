@@ -105,7 +105,14 @@ What makes the bytes the same everywhere, and each is load-bearing:
 - **The stage refuses what is not the page**: a boot that threw, the pairing screen, a page that
   never went live and *Nothing here* each throw rather than becoming a picture. A selector the
   stand-in cannot read throws too, and `packages/web/test/still.test.ts` reads every one the
-  page asks, offline.
+  page asks, offline. The passkey login is the one page off the Desk a visit may ask for
+  (`outside: 'login'`), from a device at a public https name whose login ran out — the door is
+  the device's (`doorOf`), never written into the visit.
+- **What opens only on a press is pressed** (`Visit.presses`: a button by its name, or words
+  typed into what has focus, on a visit of one path); a name no button has throws. A modal is
+  drawn last and over the page with its veil (`data-still-modal`), as the top layer would. The
+  screens tade.sh asks for by name — Find, another machine on the rail, a confirm, the login —
+  are `PageStill`s in `pictures.ts`, held by `packages/app/test/page-stills.test.ts`.
 
 Whether the stand-in builds what a browser builds is the one thing it cannot say about itself:
 

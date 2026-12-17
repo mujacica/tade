@@ -212,4 +212,28 @@ describe('a visit', () => {
   it('refuses a screen the page could not draw, rather than taking a picture of it', async () => {
     await expect(stillsOf(at, [{ ...visit, device: 'nobody' }])).rejects.toThrow(/no device/)
   })
+
+  it('presses a button by its name, and types into what has focus', async () => {
+    const [found] = await stillsOf(at, [
+      { ...visit, presses: ['Find or do anything', { type: 'settings' }] },
+    ])
+    expect(found?.body).toMatch(/<dialog class="over find"[^>]*data-still-modal=""/)
+    expect(found?.body).toContain('value="settings"')
+  })
+
+  it('refuses a press it cannot make, and a login that is not asked for', async () => {
+    await expect(stillsOf(at, [{ ...visit, presses: ['No such button'] }])).rejects.toThrow(
+      /no button called “No such button”/,
+    )
+    await expect(stillsOf(at, [{ ...visit, presses: [{ type: 'x' }] }])).rejects.toThrow(
+      /nothing at \/ has focus/,
+    )
+    await expect(
+      stillsOf(at, [{ ...visit, paths: ['/', '/?v=tade'], presses: ['Find or do anything'] }]),
+    ).rejects.toThrow(/one path/)
+    // This device is on the machine's own loopback, where no login is ever asked.
+    await expect(stillsOf(at, [{ ...visit, outside: 'login' }])).rejects.toThrow(
+      /not the passkey login/,
+    )
+  })
 })

@@ -681,8 +681,14 @@ export class StillElement extends StillNode {
   scrollTo(): void {}
   scrollBy(): void {}
 
+  /**
+   * Open, and over everything: a browser puts a modal in its top layer, which
+   * a picture has not got, so it is marked (`data-still-modal`) and drawn last
+   * and over the whole page (`still-visit.ts`'s `onTop`, `page-svg.ts`).
+   */
   showModal(): void {
     this.open = true
+    this.setAttribute('data-still-modal', '')
   }
 
   show(): void {
@@ -691,6 +697,7 @@ export class StillElement extends StillNode {
 
   close(): void {
     this.open = false
+    this.removeAttribute('data-still-modal')
   }
 
   getBoundingClientRect() {

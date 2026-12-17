@@ -2,9 +2,9 @@ import { type Device, listing } from '../src/devices.ts'
 import { keepingOf } from '../src/installable.ts'
 import { passkeyStanding } from '../src/passkeys.ts'
 import { projector } from '../src/reading.ts'
-import { OFF, reachOf } from '../src/surface.ts'
+import { OFF, type Origin, reachOf, type Surface } from '../src/surface.ts'
 import { noWork } from '../src/work.ts'
-import { type Still, type Visit, type World, worldAt } from './still.ts'
+import { type Press, type Still, type Visit, type World, worldAt } from './still.ts'
 import { Listening, StillDocument, StillElement, StillEvent, SVG } from './still-dom.ts'
 import { xhtmlOf } from './still-xhtml.ts'
 
@@ -22,14 +22,19 @@ const BOOT = new URL('../src/assets/next/boot.js', import.meta.url)
 async function visited(world: World, visit: Visit): Promise<Still[]> {
   const device = world.devices.find((one) => one.id === visit.device)
   if (device === undefined) throw new Error(`the world has no device ${visit.device}`)
+  if ((visit.presses?.length ?? 0) > 0 && visit.paths.length !== 1)
+    throw new Error('a visit that presses anything is a visit of one path')
   const reading = projector(world.input(reachOf(device)), world.now, { agent: world.agent })
   const page = staged(world, device, visit, reading)
   const doc = page.doc
   page.go(visit.paths[0] ?? '/')
   await import(BOOT.href)
   await page.settle()
-  page.connect()
-  await page.settle()
+  // The login opens no stream: the machine answers nothing more until it is used.
+  if (visit.outside !== 'login') {
+    page.connect()
+    await page.settle()
+  }
   const shot: Still[] = []
   for (const [at, path] of visit.paths.entries()) {
     if (at > 0) {
@@ -37,7 +42,12 @@ async function visited(world: World, visit: Visit): Promise<Still[]> {
       page.window.dispatchEvent(new StillEvent('popstate'))
       await page.settle()
     }
-    drewItself(doc, path)
+    for (const press of visit.presses ?? []) {
+      pressed(doc, press, path)
+      await page.settle()
+    }
+    drewItself(doc, path, visit.outside)
+    onTop(doc)
     shot.push({
       path,
       width: visit.width,
@@ -65,14 +75,98 @@ async function visited(world: World, visit: Visit): Promise<Still[]> {
  * never went live. Each is a real screen, and a picture of one is a README
  * showing a broken page with every test passing.
  */
-function drewItself(doc: StillDocument, path: string): void {
+function drewItself(doc: StillDocument, path: string, outside: Visit['outside']): void {
   const said = doc.body.textContent.replace(/\s+/g, ' ').trim().slice(0, 160)
+  // The login, asked for: it and nothing else, with its press there to be pressed.
+  if (outside === 'login') {
+    const press = doc.querySelector('main.outside.login .login-press')
+    if (press === null || press.hidden)
+      throw new Error(`the page at ${path} is not the passkey login; it says: ${said}`)
+    return
+  }
   if (doc.querySelector('main.outside') !== null || doc.querySelector('.side') === null)
     throw new Error(`the page did not start at ${path}; it says: ${said}`)
   if (doc.querySelectorAll('.row').length === 0)
     throw new Error(`the page at ${path} has no work on it; it says: ${said}`)
   if ((doc.querySelector('.bars')?.children.length ?? 0) > 0)
     throw new Error(`the page at ${path} never went live; it says: ${said}`)
+}
+
+/** What a button is called, as a person or a screen reader hears it: its label, else its words. */
+function nameOf(node: StillElement): string {
+  const label = node.getAttribute('aria-label')
+  if (label !== null && label.trim() !== '') return label.trim()
+  // A key drawn beside the words (`kbd`) is a hint, not the name.
+  const words = (one: StillElement): string =>
+    one.childNodes
+      .map((child) =>
+        child instanceof StillElement
+          ? child.localName === 'kbd'
+            ? ''
+            : words(child)
+          : child.textContent,
+      )
+      .join('')
+  return words(node).replace(/\s+/g, ' ').trim()
+}
+
+/** Whether a person could see a node to press it: neither it nor anything round it hidden. */
+function shown(node: StillElement): boolean {
+  for (let at: StillElement | null = node; at !== null; at = at.parentElement) {
+    if (at.hidden) return false
+    if (at.localName === 'dialog' && !at.open) return false
+  }
+  return true
+}
+
+/**
+ * One thing a person does: the first button shown that is called the name, pressed —
+ * inside an open dialog where one is up, as a modal leaves nothing under it to press —
+ * or the words typed into what has focus.
+ */
+function pressed(doc: StillDocument, press: Press, path: string): void {
+  if (typeof press !== 'string') {
+    const field = doc.activeElement
+    if (!(field instanceof StillElement) || !['input', 'textarea'].includes(field.localName))
+      throw new Error(`nothing at ${path} has focus to type “${press.type}” into`)
+    field.value = `${field.value}${press.type}`
+    field.dispatchEvent(new StillEvent('input'))
+    return
+  }
+  const up = doc.querySelectorAll('dialog[open]').filter(shown)
+  const within = up.length > 0 ? up[up.length - 1] : doc.body
+  const found = within
+    ?.querySelectorAll('button')
+    .find((one) => shown(one) && nameOf(one) === press)
+  if (found === undefined) throw new Error(`the page at ${path} has no button called “${press}”`)
+  found.click()
+}
+
+/**
+ * A dialog opened as a modal is over everything, wherever its node is: the
+ * browser's top layer, which a picture has not got. So it is drawn last in the
+ * body (`data-still-modal`, which `page-svg.ts` lays over the whole page).
+ */
+function onTop(doc: StillDocument): void {
+  for (const one of doc.querySelectorAll('dialog[open][data-still-modal]')) doc.body.append(one)
+}
+
+/** How long a passkey login lasts, at the default hours. */
+const PASSKEY_MS = 12 * 3_600_000
+
+/**
+ * The door a device comes in by: this machine's own loopback, where it paired at
+ * `localhost`, or the public listener at the https name it paired at — where
+ * the machine asks for a passkey (`passkeys.ts`'s `asks`).
+ */
+function doorOf(device: Device): { origin: Origin; surface: Surface } {
+  const surface = { ...OFF, enabled: true, passkeyMs: PASSKEY_MS }
+  if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(device.host))
+    return { origin: { scheme: 'http', host: 'localhost', listener: 'loopback' }, surface }
+  return {
+    origin: { scheme: 'https', host: device.host, listener: 'public' },
+    surface: { ...surface, publicName: device.host },
+  }
 }
 
 /** A Response, as far as `boot.js`'s `ask` reads one. */
@@ -84,6 +178,7 @@ const answered = (status: number, body: unknown) =>
  * page's, and ends with it.
  */
 function staged(world: World, device: Device, visit: Visit, reading: ReturnType<typeof projector>) {
+  const door = doorOf(device)
   const doc = new StillDocument()
   doc.measured = visit.measured ?? {}
   doc.tall = visit.height
@@ -111,15 +206,11 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
           device,
           world.devices,
           keepingOf({ installing: false, keepsView: false }),
-          // What the server's own function answers this device, which is on
-          // this machine's loopback listener at the default hours: nothing is
-          // asked, so the page draws no bar — the world's, not written here.
-          passkeyStanding(
-            device,
-            { scheme: 'http', host: 'localhost', listener: 'loopback' },
-            { ...OFF, enabled: true, passkeyMs: 12 * 3_600_000 },
-            world.now,
-          ),
+          // What the server's own function answers this device, at the door
+          // it comes in by, at the default hours: on this machine's loopback
+          // nothing is asked, so the page draws no bar, and from outside its
+          // login is the world's to have run out or not — never written here.
+          passkeyStanding(device, door.origin, door.surface, world.now),
         ),
       )
     if (url.pathname === '/api/snapshot') return answered(200, reading.snapshot())
@@ -203,6 +294,7 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
       get search() {
         return at.search
       },
+      host: device.host,
       origin: 'http://still.invalid',
       reload() {},
       replace() {},
@@ -267,7 +359,10 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
     /** The stream opens and its first frame is the snapshot, as the server sends it. */
     connect() {
       const stream = streams[streams.length - 1]
-      if (stream === undefined) throw new Error('the page opened no stream')
+      if (stream === undefined) {
+        const said = doc.body.textContent.replace(/\s+/g, ' ').trim().slice(0, 160)
+        throw new Error(`the page opened no stream; it says: ${said}`)
+      }
       stream.readyState = 1
       stream.dispatchEvent(new StillEvent('open'))
       stream.dispatchEvent(new StillEvent('snapshot', JSON.stringify(reading.snapshot())))

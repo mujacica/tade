@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { stillsOf, type Visit, type WorldAt } from '../../web/scripts/still.ts'
 import { draw } from '../src/view.ts'
-import { DESK, PHONE } from '../test/screens/scenarios/away-page.ts'
+import { AWAY_PHONE, DESK, PHONE } from '../test/screens/scenarios/away-page.ts'
 import { SCENARIOS, type Scenario } from '../test/screens/scenarios.ts'
 import { type Box, cropGrid, reel, type Shot, shot } from './ansi-svg.ts'
 import { pageReel } from './page-svg.ts'
@@ -94,7 +94,8 @@ export const PAGE_REEL = {
   file: 'away-page.svg',
   about:
     'Tade’s page on a laptop and then a phone, drawing the same morning as the window: the ' +
-    'projects and machines, every agent by what it needs — waiting on you, failed, open for ' +
+    'machine rail with this Mac and the Tade Server it links to, the projects, every agent by ' +
+    'what it needs — waiting on you, failed, open for ' +
     'review, working — and the agent waiting on `npm i stripe@15` open beside them with Allow ' +
     'and Deny; on the phone the list, that agent and the conversation with Tade, side by side.',
   width: 1280,
@@ -123,6 +124,68 @@ export const PAGE_REEL = {
   } satisfies Visit,
   phoneHold: 6,
 } as const
+
+/**
+ * One screen of the away page a picture may be of that only a press, another
+ * machine or a door off this one reaches: a world, a visit, and where the
+ * page is. Not in the README; tade.sh's sync asks for each by its name
+ * (`from`), and `page-stills.test.ts` holds each to what it is of.
+ */
+export interface PageStill {
+  about: string
+  at: string
+  world: WorldAt
+  visit: Visit
+}
+
+/** Every machine: the Tade Server this Mac links to, chosen on the rail — its projects and agents. */
+export const MACHINES_PAGE = {
+  about:
+    'Tade’s page on a laptop with build-box chosen on the machine rail: the Tade Server this Mac ' +
+    'links to, up, with its own projects — the 4.2 release notes waiting on you, a flaky login ' +
+    'test being found, the nightly dependency bump finished — each with Set aside and Stop.',
+  at: PAGE_REEL.at,
+  world: PAGE_REEL.world,
+  visit: { ...PAGE_REEL.desk, paths: ['/?m=build-box'] },
+} as const satisfies PageStill
+
+/** Find or do anything: ⌘K over the open agent, every act it lists. */
+export const FIND_PAGE = {
+  about:
+    'Tade’s page on a laptop with Find open over stripe-v15: one line to find an agent, a ' +
+    'project, a document, a setting or a machine, or to do any act there is.',
+  at: PAGE_REEL.at,
+  world: PAGE_REEL.world,
+  visit: { ...PAGE_REEL.desk, presses: ['Find or do anything'] },
+} as const satisfies PageStill
+
+/** Asks once: an act you cannot undo, on another machine, opens a confirm that names it. */
+export const CONFIRM_PAGE = {
+  about:
+    'Stop pressed on an agent at build-box: a drawer asks “Stop?”, says it is on build-box, and ' +
+    'offers Stop on build-box or Keep it as it is — one more press, and no passkey.',
+  at: PAGE_REEL.at,
+  world: PAGE_REEL.world,
+  visit: { ...PAGE_REEL.desk, paths: ['/?m=build-box'], presses: ['Stop'] },
+} as const satisfies PageStill
+
+/** The passkey login: a phone at the public name whose last login ran out. */
+export const LOGIN_PAGE = {
+  about:
+    'Tade’s page on a phone reaching it from outside at tade.example.com: the passkey login and ' +
+    'nothing else — this device is paired as Pixel, one press of Use passkey logs it in for 12 ' +
+    'hours, and Sign out.',
+  at: AWAY_PHONE.host,
+  world: PAGE_REEL.world,
+  visit: {
+    device: AWAY_PHONE.id,
+    width: PAGE_REEL.phone.width,
+    height: PAGE_REEL.phone.height,
+    pointer: 'coarse',
+    outside: 'login',
+    paths: ['/'],
+  },
+} as const satisfies PageStill
 
 export const PICTURES: readonly Picture[] = [
   {
