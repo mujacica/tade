@@ -410,6 +410,11 @@ describe('People and You in the frame (the Server spike’s piece 5)', () => {
     // You: your own seat, Tade and reach, read by anybody signed in.
     const me = await member.call('GET', '/v1/me')
     expect(me.json.seat.kept).toEqual(['Claude subscription'])
+    // …said to them, where People says it about them.
+    expect(me.json.seat.said).toBe('your own, used only for work you ask for')
+    expect((await admin.call('GET', '/v1/me')).json.seat.said).toBe(
+      'none of your own: your work uses the server’s keys, and never the owner’s subscription',
+    )
     // The keys a member may keep as their own, on You rather than in Setup.
     expect(me.json.keys.map((one: { route: string }) => one.route)).toEqual([
       'anthropic',

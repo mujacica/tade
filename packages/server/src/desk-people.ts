@@ -168,11 +168,15 @@ const SEATS: ReadonlyArray<{ name: string; title: string }> = [
 export const NO_NODE_HERE =
   'this server knows of no node on its own machine, so what is kept for anybody’s model calls cannot be read here'
 
-/** What the node here keeps for somebody's work: by name, never a value. */
+/**
+ * What the node here keeps for somebody's work: by name, never a value. Said about them on People,
+ * and to them (`you`) on their own You page.
+ */
 export function seatOf(
   kept: ReadonlySet<string> | null,
   person: { id: string; role: Role },
   mode: Mode,
+  you = false,
 ): DeskSeat {
   if (kept === null) return { kept: [], said: '', unread: NO_NODE_HERE }
   const owner = person.role === 'owner'
@@ -184,10 +188,16 @@ export function seatOf(
       ? 'the server’s own'
       : 'the server keeps none yet'
     : mode !== 'team'
-      ? 'nothing of theirs runs while the server is personal'
+      ? you
+        ? 'nothing of yours runs while the server is personal'
+        : 'nothing of theirs runs while the server is personal'
       : titles.length > 0
-        ? 'their own, used only for work they ask for'
-        : 'none of their own: their work uses the server’s keys, and never the owner’s subscription'
+        ? you
+          ? 'your own, used only for work you ask for'
+          : 'their own, used only for work they ask for'
+        : you
+          ? 'none of your own: your work uses the server’s keys, and never the owner’s subscription'
+          : 'none of their own: their work uses the server’s keys, and never the owner’s subscription'
   return { kept: titles, said, unread: null }
 }
 
@@ -370,7 +380,7 @@ export function yourself(ctx: PeopleRouteContext): {
   const me = activeUser(ctx.people, ctx.mode, ctx.user) ?? { id: ctx.user, role: 'viewer' as Role }
   const kept = ctx.kept()
   return {
-    seat: seatOf(kept, me, ctx.mode),
+    seat: seatOf(kept, me, ctx.mode, true),
     keys: ownKeys(kept, me, ctx.mode),
     signIns: ownSignIns(kept, me, ctx.mode),
     tade: tadeOf(ctx, ctx.user),
