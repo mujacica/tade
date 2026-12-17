@@ -33,6 +33,8 @@ export class StillEvent {
   readonly type: string
   target: StillNode | null = null
   defaultPrevented = false
+  /** Whether a handler said no node further out hears it (`click()`'s bubbling). */
+  stopped = false
   readonly button = 0
   readonly metaKey = false
   readonly ctrlKey = false
@@ -49,7 +51,9 @@ export class StillEvent {
     this.defaultPrevented = true
   }
 
-  stopPropagation(): void {}
+  stopPropagation(): void {
+    this.stopped = true
+  }
 }
 
 /** Listeners by type, for an element, the document and the window alike. */
@@ -676,10 +680,17 @@ export class StillElement extends StillNode {
     if (this.ownerDocument.activeElement === this) this.ownerDocument.activeElement = null
   }
 
+  /**
+   * A press, heard by the node and then by each one round it out to the
+   * document, as a browser's click bubbles: a row that opens when its title
+   * is pressed is a listener on the row, not on the title.
+   */
   click(): void {
     const event = new StillEvent('click')
     event.target = this
-    this.dispatchEvent(event)
+    for (let at: StillElement | null = this; at !== null && !event.stopped; at = at.parentNode)
+      at.dispatchEvent(event)
+    if (!event.stopped && this.isConnected) this.ownerDocument.dispatchEvent(event)
   }
 
   scrollIntoView(): void {}

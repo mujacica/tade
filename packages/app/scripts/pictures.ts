@@ -267,6 +267,50 @@ export const SERVER_INTAKE_PAGE = {
   visit: { ...SERVER_REEL.desk, paths: ['/?v=intake'] },
 } as const satisfies PageStill
 
+// The same three on a phone, in the desk's own phone layout rather than the
+// laptop's desk shrunk to fit one: a top bar with the server's name and the
+// machine pill, one column at a time, and the tab bar at the foot.
+
+/** The server's Inbox on a phone: the tab bar, and the machine pill where the rail was. */
+export const SERVER_INBOX_PHONE = {
+  about:
+    'Tade Server’s desk at build-box on a phone: the Inbox, with the 4.2 release notes asking ' +
+    'which changelog to start from and a GitHub issue from outside with Approve and start; ' +
+    'build-box on the machine pill at the top, and Inbox, Tade, Agents, Projects and More at the foot.',
+  at: SERVER_REEL.at,
+  world: SERVER_REEL.world,
+  visit: { ...SERVER_REEL.phone, paths: ['/'] },
+} as const satisfies PageStill
+
+/** A laptop chosen on the server's machine pill, on a phone: the whole screen is the laptop's. */
+export const SERVER_LAPTOP_PHONE = {
+  about:
+    'The Mac Studio chosen on build-box’s machine pill, on a phone: the laptop’s own agents as it ' +
+    'reports them, the whole screen its own — the Stripe upgrade waiting on `npm i stripe@15` with ' +
+    'Allow and Deny — each press relayed down to it.',
+  at: SERVER_REEL.at,
+  world: SERVER_REEL.world,
+  visit: { ...SERVER_REEL.phone, paths: ['/?m=dev_5c0d1e7a'] },
+} as const satisfies PageStill
+
+/**
+ * A request opened from Intake on a phone: a phone shows the list or the
+ * request, never both, so the request is pressed open — as a thumb would.
+ */
+export const SERVER_INTAKE_PHONE = {
+  about:
+    'A request opened from Intake on build-box’s desk, on a phone: a GitHub issue from octocat ' +
+    'waiting on a person, with Approve and start, Approve into the queue and Refuse, the grant that ' +
+    'let it in, and the checks the server makes again as its work starts; More lit in the tab bar.',
+  at: SERVER_REEL.at,
+  world: SERVER_REEL.world,
+  visit: {
+    ...SERVER_REEL.phone,
+    paths: ['/?v=intake'],
+    presses: ['Push notifications arrive twice on Android'],
+  },
+} as const satisfies PageStill
+
 export const PICTURES: readonly Picture[] = [
   {
     file: 'window.svg',
