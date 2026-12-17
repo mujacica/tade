@@ -881,11 +881,15 @@ function registerLinked(server: Command, io: Io, setExit: (code: number) => void
       'Link this machine to a Tade Server: prints a code to approve at the desk with your passkey, then keeps this machine’s device key for it',
     )
     .option('--name <name>', 'what this machine calls it (default: its host’s first word)')
-    .option('--label <label>', 'what the server calls this machine (default: its hostname)')
+    .option(
+      '--label <label>',
+      'what the server calls this machine (default: its machine.name, or the kind of machine it is)',
+    )
     .option('--json', 'the outcome as JSON')
     .action(async (url: string, opts: { name?: string; label?: string; json?: boolean }) => {
-      const { hostname } = await import('node:os')
-      const { serverDir, tadeHome } = await import('@tade/core/home')
+      const { defaultConfigPath, serverDir, tadeHome } = await import('@tade/core/home')
+      const { loadConfig } = await import('@tade/core/config-file')
+      const { machineLabel } = await import('@tade/core/machine-name')
       const { askToLink, waitToBeLinked } = await import('@tade/protocol/linking')
       const { keepLinked, readLinked } = await import('@tade/protocol/linked')
       const { makeDeviceKey } = await import('@tade/protocol/keys')
@@ -917,12 +921,15 @@ function registerLinked(server: Command, io: Io, setExit: (code: number) => void
         setExit(Exit.invalidInput)
         return
       }
+      // Named as `test/hostname.test.ts` says a machine is called, never by its host name: a
+      // config that does not load leaves the default for its kind of machine.
+      if (opts.label === undefined) await loadConfig(defaultConfigPath())
       const key = makeDeviceKey()
       try {
         const given = await askToLink({
           url: base.origin,
           key: key.publicKey,
-          label: (opts.label ?? hostname()).slice(0, 64) || 'a machine',
+          label: (opts.label ?? machineLabel()).slice(0, 64) || 'a machine',
           kind: 'local',
         })
         io.err(`Approve this machine at ${given.approve} with your passkey.`)

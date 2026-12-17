@@ -88,6 +88,14 @@ describe("a machine's host name", () => {
   })
 
   it('is read in one file, and only to refuse it', () => {
+    // However `node:os` is reached — imported by name, awaited, as a namespace
+    // or a default — a file that has it and asks it for `hostname` is a reader.
+    // A URL's `.hostname` is a property, never called, so it is not one.
+    const os = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*)['"](?:node:)?os['"]/
+    const readsHostName = (text: string): boolean =>
+      os.test(text) &&
+      (/\{[^}]*\bhostname\b[^}]*\}\s*(?:from\b|=)/.test(text) ||
+        /\.hostname\s*\(|\[\s*['"]hostname['"]\s*\]/.test(text))
     const readers: string[] = []
     const walk = (dir: string): void => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -96,7 +104,7 @@ describe("a machine's host name", () => {
         if (entry.isDirectory()) walk(path)
         else if (entry.name.endsWith('.ts')) {
           const text = readFileSync(path, 'utf8')
-          if (/import \{[^}]*\bhostname\b[^}]*\} from 'node:os'/.test(text)) {
+          if (readsHostName(text)) {
             readers.push(relative(ROOT, path))
           }
         }

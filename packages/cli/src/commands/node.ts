@@ -130,7 +130,10 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
       'Link this node to its server: prints a code to approve at the desk with your passkey, then keeps the node’s device key in its home. With --local, a server on this machine run as this same user enrols it through its own socket, with no code',
     )
     .option(...homeOption)
-    .option('--name <name>', 'what the node is called (default: this host’s first word)')
+    .option(
+      '--name <name>',
+      'what the node is called, to its server (default: node — never its host name)',
+    )
     .option(
       '--local <server-home>',
       'the home of a server on this machine, run as this same user: linked through its socket, no code to approve',
@@ -141,7 +144,6 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
         url: string | undefined,
         opts: { home?: string; name?: string; local?: string; json?: boolean },
       ) => {
-        const { hostname } = await import('node:os')
         const { askToLink, waitToBeLinked } = await import('@tade/protocol/linking')
         const { keepLinked, readLinked } = await import('@tade/protocol/linked')
         const { makeDeviceKey } = await import('@tade/protocol/keys')
@@ -153,7 +155,7 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
             setExit(Exit.invalidInput)
             return
           }
-          const name = (opts.name ?? hostname().split('.')[0] ?? 'node').toLowerCase()
+          const name = (opts.name ?? 'node').toLowerCase()
           if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) {
             io.err(
               `a node may be called lower case letters, digits and dashes, not "${name}" (--name)`,
@@ -221,7 +223,7 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
           setExit(Exit.invalidInput)
           return
         }
-        const name = (opts.name ?? hostname().split('.')[0] ?? 'node').toLowerCase()
+        const name = (opts.name ?? 'node').toLowerCase()
         if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) {
           io.err(
             `a node may be called lower case letters, digits and dashes, not "${name}" (--name)`,
@@ -284,14 +286,16 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
     )
     .requiredOption('--token <token>', 'the one-time join token: tj_…')
     .option(...homeOption)
-    .option('--name <name>', 'what the node is called (default: this host’s first word)')
+    .option(
+      '--name <name>',
+      'what the node is called, to its server (default: node — never its host name)',
+    )
     .option('--provider <name>', 'the sandbox provider its boxes come from', 'gvisor')
     .option('--label <label...>', 'what this node is labelled, for work that wants a label')
     .option('--max-boxes <n>', 'the most boxes it holds at once (default 4)')
     .option('--no-run', 'join, and keep its key, without running it')
     .action(
       async (url: string, opts: RunOptions & { token: string; name?: string; run: boolean }) => {
-        const { hostname } = await import('node:os')
         const { joinWithToken } = await import('@tade/protocol/linking')
         const { keepLinked, readLinked } = await import('@tade/protocol/linked')
         const { makeDeviceKey } = await import('@tade/protocol/keys')
@@ -311,7 +315,7 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
           setExit(Exit.invalidInput)
           return
         }
-        const name = (opts.name ?? hostname().split('.')[0] ?? 'node').toLowerCase()
+        const name = (opts.name ?? 'node').toLowerCase()
         if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) {
           io.err(
             `a node may be called lower case letters, digits and dashes, not "${name}" (--name)`,
