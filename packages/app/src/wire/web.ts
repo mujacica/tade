@@ -73,7 +73,7 @@ import { ASKING_FIRST, AWAY_CONTROLS, awayPanel, BEHIND_THE_PANEL } from '../pan
 import type { AwayView } from '../panels/away/view.ts'
 import type { PanelInputs } from '../panels.ts'
 import { scheduleViews } from '../queue.ts'
-import type { PlaceOffer } from '../servers.ts'
+import type { PlaceOffer, ServerSource } from '../servers.ts'
 import { shortModel } from '../view/text.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
 import { hooksFor } from './doorbell.ts'
@@ -541,6 +541,13 @@ export class Away implements Subject {
         sessions: () => this.sessions(),
         tickets: this.tickets,
         log: (line) => this.log(line),
+        // `tade server link`'s act, through the linked servers this window holds.
+        ...(this.wire.opts.linkedServers?.link === undefined
+          ? {}
+          : {
+              link: (url: string) =>
+                (this.wire.opts.linkedServers as Required<ServerSource>).link(url, hostname()),
+            }),
         // The panel's own Allow and Deny, for the one that is asking now.
         answerAsking: async (at, allow) => {
           if (this.asking === null || this.asking.at !== at) {

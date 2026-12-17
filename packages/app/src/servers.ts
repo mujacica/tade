@@ -219,6 +219,20 @@ export function forgotSays(forgot: ServerForgot): string {
   return `Forgot ${forgot.server} on this machine: ${there}. Nothing on ${forgot.server} was deleted.`
 }
 
+/** A link asked for and not yet approved: where, and the code the person compares. */
+export interface ServerLinking {
+  /** What this machine will call it. */
+  server: string
+  /** The desk's page where it is approved with the person's passkey. */
+  approve: string
+  /** The short code the desk shows beside it. */
+  code: string
+  /** The device key's fingerprint, as the desk shows it. */
+  fingerprint: string
+  /** How long the code is good for. */
+  minutes: number
+}
+
 export interface ServerSource {
   open(changed: () => void): void
   held(): readonly ServerHeld[]
@@ -250,6 +264,15 @@ export interface ServerSource {
   forget(server: string): Promise<ServerForgot>
   /** A server a terminal forgot (`tade server unlink`), let go of here: its tabs go. */
   forgotten(server: string): Promise<void>
+  /**
+   * Link this machine to the Tade Server at `url` (`tade server link`'s act),
+   * asked from the person's own page: answers at once with where to approve it
+   * with their passkey and the code to compare, and keeps waiting on its own
+   * until the server says yes, then keeps the device key and opens it here like
+   * any other. Rejects where it is no server's address or one by that name is
+   * linked already. Absent where nothing here can link one.
+   */
+  link?(url: string, label: string): Promise<ServerLinking>
   /**
    * How a terminal here takes the keyboard of a lane on the server named:
    * the command to run in a lane of this window's, or why there is none.

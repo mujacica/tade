@@ -9,6 +9,7 @@ import {
   type ServerForgot,
   type ServerHeld,
   type ServerLine,
+  type ServerLinking,
   type ServerSource,
   type ServerTerminal,
 } from '@tade/app/servers'
@@ -16,13 +17,17 @@ import { serverDir } from '@tade/core/home'
 import { lastingNode } from '@tade/core/lasting-node'
 import type { LinkClient } from '@tade/protocol/client'
 import { type ConversationId, type Item, turnOf } from '@tade/protocol/frames'
+import { makeDeviceKey } from '@tade/protocol/keys'
 import {
   clientOf,
   forgetLinked,
+  keepLinked,
   type LinkedServer,
   listLinked,
+  readLinked,
   StreamCopy,
 } from '@tade/protocol/linked'
+import { askToLink, waitToBeLinked } from '@tade/protocol/linking'
 import { type PlaceHandler, REPORT_EVERY_MS } from '@tade/protocol/place'
 import type { ProjectStanding } from '@tade/protocol/standing'
 import { LOST } from './server-attach.ts'
@@ -121,6 +126,26 @@ interface One {
 const projectOf = (task: string): string => task.slice(0, Math.max(0, task.indexOf('/')))
 
 /** The servers linked under `<home>/servers`, read for the window. */
+/** A row that says why there is nothing to draw under a name, rather than nothing. */
+function downRow(name: string, said: string): One {
+  return {
+    name,
+    link: 'down',
+    said,
+    asOf: null,
+    lines: [],
+    earlier: copyFold(),
+    told: new Map(),
+    talk: [],
+    turn: null,
+    conversation: null,
+    standing: new Map(),
+    look: () => {},
+    client: null,
+    close: async () => {},
+  }
+}
+
 export function linkedServers(
   home: string,
   opts: {
@@ -130,6 +155,8 @@ export function linkedServers(
     self?: ServerTerminal
     /** How long forgetting one waits on it (`forgetLinked`); its own unless said. */
     forgetMs?: number
+    /** How a link is asked for and waited on (`tade server link`'s); the protocol's own unless said. */
+    linking?: { ask: typeof askToLink; wait: typeof waitToBeLinked }
   } = {},
 ): ServerSource {
   const now = opts.now ?? Date.now
@@ -371,24 +398,62 @@ export function linkedServers(
         .then((servers) => Promise.all(servers.map((server) => read(server))))
         .catch((err: Error) => {
           // Said on a row of its own, since no server can be named.
-          all.push({
-            name: 'servers',
-            link: 'down',
-            said: `the linked servers could not be read: ${err.message}`,
-            asOf: null,
-            lines: [],
-            earlier: copyFold(),
-            told: new Map(),
-            talk: [],
-            turn: null,
-            conversation: null,
-            standing: new Map(),
-            look: () => {},
-            client: null,
-            close: async () => {},
-          })
+          all.push(downRow('servers', `the linked servers could not be read: ${err.message}`))
           moved()
         })
+    },
+    async link(url, label): Promise<ServerLinking> {
+      const base = URL.canParse(url) ? new URL(url) : null
+      const here = ['127.0.0.1', 'localhost', '[::1]']
+      if (
+        base === null ||
+        !(base.protocol === 'https:' || (base.protocol === 'http:' && here.includes(base.hostname)))
+      ) {
+        throw new Error(`${url} is not a server's address: https://next.tade.example`)
+      }
+      const name = (base.hostname.split('.')[0] || 'server').toLowerCase()
+      const dir = serverDir(home, name)
+      if (kept.has(name) || (await readLinked(dir)) !== null) {
+        throw new Error(`This machine is linked to a server called ${name} already.`)
+      }
+      const key = makeDeviceKey()
+      const linking = opts.linking ?? { ask: askToLink, wait: waitToBeLinked }
+      const given = await linking.ask({
+        url: base.origin,
+        key: key.publicKey,
+        label: label.slice(0, 64) || 'a machine',
+        kind: 'local',
+      })
+      // Waited on here, as `tade server link` waits: once the person approves it
+      // at the desk, the key is kept and the server is opened like any other.
+      void linking
+        .wait(base.origin, given)
+        .then(async (linked) => {
+          if (linked === null) throw new Error('the code lapsed or was refused; nothing was kept')
+          if (closed) return
+          const record: LinkedServer = {
+            name,
+            url: base.origin,
+            device: linked.device,
+            user: linked.user,
+            key,
+            linked: new Date(now()).toISOString(),
+          }
+          await keepLinked(dir, record)
+          await read(record)
+        })
+        .catch((err: Error) => {
+          // Said on a row of its own, where the person who asked will look.
+          all.push(downRow(name, `linking ${base.origin} did not finish: ${err.message}`))
+          moved()
+        })
+      return {
+        server: name,
+        approve: given.approve,
+        code: given.user_code,
+        fingerprint: given.fingerprint,
+        minutes: Math.round(given.expires_in / 60),
+      }
     },
     held() {
       if (dirty) {

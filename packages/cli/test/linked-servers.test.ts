@@ -6,7 +6,7 @@ import { serverDir } from '@tade/core/home'
 import type { Item } from '@tade/protocol/frames'
 import { makeDeviceKey } from '@tade/protocol/keys'
 import { keepLinked, readLinked, StreamCopy } from '@tade/protocol/linked'
-import { askToLink, pollOnce } from '@tade/protocol/linking'
+import { askToLink, pollOnce, waitToBeLinked } from '@tade/protocol/linking'
 import { ScriptedServer } from '@tade/protocol/scripted'
 import { Server } from '@tade/server'
 import { NOT_ON_THE_SERVER_YET } from '@tade/server/acting'
@@ -456,6 +456,42 @@ describe('the linked servers the window reads', () => {
     await vi.waitFor(() => expect(source.held()[0]?.standing?.has('demo')).toBe(false))
     expect(serverMachine(source.held()[0]!).projects[0]?.agents.every((one) => !one.queued)).toBe(
       true,
+    )
+  })
+
+  it('links a server asked for from a page: where to approve it, then opened here once it is', async () => {
+    const server = new ScriptedServer()
+    await server.start()
+    stops.push(() => server.stop())
+    const home = tmp('tade-linked-servers-')
+    const source = linkedServers(home, {
+      linking: {
+        ask: askToLink,
+        wait: (url, given) =>
+          waitToBeLinked(url, given, {
+            wait: (ms) => new Promise((done) => setTimeout(done, Math.min(ms, 20))),
+          }),
+      },
+    })
+    stops.push(() => source.close())
+    source.open(() => {})
+    await expect(source.link?.('ftp://nowhere', 'laptop')).rejects.toThrow(/not a server/)
+    const asked = await source.link?.(server.url, 'laptop')
+    expect(asked).toMatchObject({
+      server: '127',
+      code: expect.stringMatching(/^[B-Z]{4}-[B-Z]{4}$/),
+    })
+    expect(asked?.approve).toContain(server.url.replace(/\/$/, ''))
+    // Nothing is kept until the person approves it at the desk.
+    expect(await readLinked(serverDir(home, '127'))).toBeNull()
+    await server.link.claim(asked?.code ?? '')!.finish(true)
+    await vi.waitFor(async () => expect(await readLinked(serverDir(home, '127'))).not.toBeNull(), {
+      timeout: 20_000,
+    })
+    await vi.waitFor(() => expect(source.held().map((one) => one.name)).toContain('127'))
+    // And asked again, it is linked already.
+    await expect(source.link?.(server.url, 'laptop')).rejects.toThrow(
+      /linked to a server called 127/,
     )
   })
 

@@ -11,7 +11,7 @@ import {
   type Told,
 } from '@tade/web'
 import { afterEach, describe, expect, it } from 'vitest'
-import { awayThereFrom } from '../../src/wire/web-away-there.ts'
+import { type AwayThereDeps, awayThereFrom } from '../../src/wire/web-away-there.ts'
 import type { PanelFacts } from '../../src/wire/web-panel.ts'
 import type { Sessions } from '../../src/wire/web-sessions.ts'
 
@@ -63,6 +63,7 @@ const HERE: Device = {
 async function made(
   over: Partial<PanelFacts> = {},
   answerAsking?: (at: number, allow: boolean) => Promise<void>,
+  link?: AwayThereDeps['link'],
 ) {
   const home = await mkdtemp(join(tmpdir(), 'tade-away-there-'))
   homes.push(home)
@@ -104,6 +105,7 @@ async function made(
       told.push(line)
     },
     ...(answerAsking === undefined ? {} : { answerAsking }),
+    ...(link === undefined ? {} : { link }),
   })
   return { home, half, told, letGo }
 }
@@ -223,6 +225,30 @@ describe('this machine’s away view, for another machine’s tab', () => {
     expect((await none.half({ press: 'allow', at: 1, allow: false }, 'phone')).cannot).toBe(
       'no device is asking now',
     )
+  })
+
+  it('links a Tade Server where it can, and answers where to approve it, that once', async () => {
+    const none = await made()
+    const refused = await none.half({ press: 'link', url: 'https://ipax.example' }, 'phone')
+    expect(refused.cannot).toBe('this Tade links no server')
+    expect(refused.linking).toBeNull()
+    const asked: string[] = []
+    const linking = {
+      server: 'ipax',
+      approve: 'https://ipax.example/link#c=x',
+      code: 'BCDF-GHJK',
+      fingerprint: 'ab:cd',
+      minutes: 15,
+    }
+    const { half } = await made({}, undefined, async (url) => {
+      asked.push(url)
+      return linking
+    })
+    const answer = await half({ press: 'link', url: 'https://ipax.example' }, 'phone')
+    expect(asked).toEqual(['https://ipax.example'])
+    expect(answer.linking).toEqual(linking)
+    // A look afterwards carries nothing of it.
+    expect((await half({}, 'phone')).linking).toBeNull()
   })
 
   it('disconnects everything, codes nobody claimed included', async () => {

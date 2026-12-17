@@ -236,6 +236,31 @@ export function devicesPage(away, mine, told, now) {
         ],
         presses: [call('Make a pairing link', { press: 'code' })],
       }),
+      // This machine linked to a Tade Server, approved at that server's desk with
+      // your passkey, as `tade server link` does.
+      part('link', 'Link a Tade Server', {
+        rows:
+          away.linking === null || away.linking === undefined
+            ? []
+            : [
+                row('linking', `Approve it at ${away.linking.server}’s desk`, {
+                  said: `code ${away.linking.code}`,
+                  facts: [
+                    fact('Code', away.linking.code),
+                    fact('Key', away.linking.fingerprint),
+                    fact('Good for', `${away.linking.minutes} min`),
+                  ],
+                  long: away.linking.approve,
+                }),
+              ],
+        presses: [
+          call(
+            'Link one',
+            { press: 'link' },
+            { asks: [ask('url', 'Its address, like https://tade.example.com')] },
+          ),
+        ],
+      }),
       part('devices', 'Devices', {
         said: away.devices.length === 0 ? 'None is paired.' : '',
         rows: away.devices.map((one) =>

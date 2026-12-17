@@ -616,6 +616,7 @@ export const AWAY = (at: number): AwayAnswer => ({
   codes: [],
   code: null,
   asking: null,
+  linking: null,
   streams: 1,
   problem: null,
   cannot: null,

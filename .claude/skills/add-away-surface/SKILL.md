@@ -820,7 +820,11 @@ that was read and a conversation on one resolved (`approve`, `resolve`, on a rev
 `review_approve`/`review_resolve` and the forge's own: a person's press, never Tade's verdict). Notes, keep-awake, intake approval and every
 `never` setting already had theirs (`note`, `set`, `park`).
 
-**Not built yet**: linking a Tade Server from a page (`tade server link` is the terminal's today).
+Linking a Tade Server from a page is `MACHINE`'s `away` `link` (Devices › Link a Tade Server): the
+window hands the address to `ServerSource.link` (`cli/src/linked-servers.ts`), which asks the
+server for a code as `tade server link` does, answers with where to approve it at that server's desk
+with the person's passkey, and keeps waiting on its own; once approved the key is kept and the
+server opened like any other. The approval is the server's door, never this page's.
 
 **Never the page's, whoever is proven**, because none of them limits the person:
 - **the orchestrator's `never` reach** (`core/src/reach.ts`) limits what a *model* can be talked

@@ -40,6 +40,8 @@ export interface AwayThereDeps {
    * panel's Allow and Deny do; throws why not where that one is not asking.
    */
   answerAsking?: (at: number, allow: boolean) => Promise<void>
+  /** Link this machine to a Tade Server (`ServerSource.link`); absent where nothing here can. */
+  link?: (url: string) => Promise<NonNullable<AwayAnswer['linking']>>
 }
 
 /** The window's `WebAway`. Never throws: what failed is the answer's `problem`. */
@@ -48,12 +50,14 @@ export function awayThereFrom(deps: AwayThereDeps): WebAway {
     let code: AwayAnswer['code'] = null
     let cannot: string | null = null
     let problem: string | null = null
+    let linking: AwayAnswer['linking'] = null
     const pressed = 'press' in asked ? (asked as Pressed) : null
     if (pressed !== null) {
       try {
         const done = await press(deps, pressed)
         code = done.code
         cannot = done.cannot
+        linking = done.linking ?? null
       } catch (err) {
         problem = err instanceof Error ? err.message : String(err)
       }
@@ -67,7 +71,7 @@ export function awayThereFrom(deps: AwayThereDeps): WebAway {
         },
       })
     }
-    return answerOf(deps, code, cannot, problem)
+    return { ...(await answerOf(deps, code, cannot, problem)), linking }
   }
 }
 
@@ -78,8 +82,12 @@ type Pressed = Extract<AwayAsk, { press: string }>
 async function press(
   deps: AwayThereDeps,
   asked: Pressed,
-): Promise<{ code: AwayAnswer['code']; cannot: string | null }> {
+): Promise<{ code: AwayAnswer['code']; cannot: string | null; linking?: AwayAnswer['linking'] }> {
   const facts = deps.facts()
+  if (asked.press === 'link') {
+    if (deps.link === undefined) return { code: null, cannot: 'this Tade links no server' }
+    return { code: null, cannot: null, linking: await deps.link(asked.url) }
+  }
   if (asked.press === 'code') {
     if (!facts.listening) return { code: null, cannot: 'the away view is off there' }
     const base = pairingUrl(facts.surface)
@@ -149,6 +157,7 @@ async function answerOf(
     devices: deviceViews(facts, AWAY_ITSELF),
     codes,
     code,
+    linking: null,
     asking:
       facts.asking === null
         ? null
