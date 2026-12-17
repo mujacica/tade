@@ -22,6 +22,7 @@ import { menuPanel } from '../src/panels/menu/state.ts'
 import { modelPanel } from '../src/panels/models/state.ts'
 import { searchPanel } from '../src/panels/search/state.ts'
 import { branchPanel } from '../src/panels/small/state.ts'
+import { PLAIN } from '../src/skin.ts'
 import { sourceLines, textLines, type ViewedFile } from '../src/viewer.ts'
 import { requireHighlighter } from '../src/wire/highlighter.ts'
 import { expectOnlyText, hostile, see } from './outside-text.ts'
@@ -329,7 +330,7 @@ describe('what a project, git and its checks said', () => {
     }
     const viewing = {
       file,
-      source: sourceLines(file, true),
+      source: sourceLines(file, PLAIN),
       text: textLines(file),
       formatted: null,
       inline: null,

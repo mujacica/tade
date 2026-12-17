@@ -213,6 +213,16 @@ export interface Skin {
   hovered(row: string): string
   /** A whole row laid on a panel's surface. */
   surface(row: string): string
+
+  /**
+   * One of the 256 as a foreground for words on the terminal's ground, as SGR
+   * parameters (`38;5;176`, `38;2;…`), for what keeps a palette of its own in
+   * the designed numbers — code highlighting. Designed, it is that number; on
+   * the terminal's own colours a grey keeps the contrast it had on the designed
+   * ground and an accent keeps its hue, darkened where it would not read
+   * (`derived`). Plain is nothing.
+   */
+  tint(tone: number): string
 }
 
 const ESC = '\x1b['
@@ -532,6 +542,8 @@ interface Palette {
   }
   /** `add`'s label: the amber as words on a button at rest. */
   readonly addInk: Shade
+  /** Any of the 256 as words on the terminal's ground (`Skin.tint`). */
+  readonly ink: (tone: number) => Shade
 }
 
 /** The palette as it was designed, on `#1c1c1c`: every value one of the 256. */
@@ -540,6 +552,7 @@ const DESIGNED: Palette = {
   tone: TONE,
   said: { amber: TONE.amber, violet: TONE.violetText, green: TONE.green, red: TONE.red },
   addInk: TONE.amber,
+  ink: (tone) => tone,
 }
 
 /** Every look of a painted skin, out of the palette it is painted with. */
@@ -627,6 +640,7 @@ function painted(p: Palette): Skin {
 
   return {
     colour: true,
+    tint: (tone) => `38;${sgr(p.ink(tone))}`,
     chrome: paint(fg(GREY.chrome)),
     edge: paint(fg(GREY.edge)),
     brand: paint(`${fg(said.amber)}${BOLD}`),
@@ -809,6 +823,7 @@ export const PLAIN: Skin = {
   // The same rule, dashed: what a bar looks like where there is no thumb to
   // draw and never will be.
   scrollElsewhere: () => '┆',
+  tint: () => '',
   button: (label) => `[ ${label} ]`,
   // A chip that is on has to say so in its shape here, because the colour that
   // says it elsewhere is gone: `<H>` switched on against `[H]` at rest, the
@@ -942,6 +957,33 @@ function derived(colours: TerminalColours): Palette {
     // On a button at rest rather than on the terminal's ground: the block it
     // is drawn on is a step off the ground, and the `+` has to read on that.
     addInk: readable(TONE.amber, grey.control),
+    ink: inksOn(ground, text),
+  }
+}
+
+/**
+ * Any of the 256 as words on a ground, the way the palette's own are: a grey
+ * (red, green and blue all one) is the step off the ground that stands as far
+ * off it as the designed grey stood off the designed ground, and anything else
+ * is that tone, kept where it reads and darkened or lightened in its own hue
+ * where it does not (`readable`). Worked out once a tone: a file is coloured
+ * token by token.
+ */
+function inksOn(ground: Rgb, text: Rgb): (tone: number) => Shade {
+  const known = new Map<number, Shade>()
+  return (tone) => {
+    // The first sixteen are the terminal's theme's own, already its to say.
+    if (tone < 16) return tone
+    let ink = known.get(tone)
+    if (ink === undefined) {
+      const [r, g, b] = rgbOf(tone)
+      ink =
+        r === g && g === b
+          ? stepOff(ground, text, contrast(tone, DESIGNED_GROUND))
+          : readable(tone, ground)
+      known.set(tone, ink)
+    }
+    return ink
   }
 }
 

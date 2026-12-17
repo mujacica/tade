@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { colourWith } from '../src/highlight.ts'
 import { offsetOf, placeOf } from '../src/input.ts'
+import { COLOUR, PLAIN } from '../src/skin.ts'
 import {
   caretAt,
   cellOf,
@@ -44,7 +45,7 @@ describe('reading a file to look at', () => {
       error: null,
     })
     // No empty line for the newline at the end.
-    expect(sourceLines(file, true)).toEqual(['const a = 1', 'const b = 2'])
+    expect(sourceLines(file, PLAIN)).toEqual(['const a = 1', 'const b = 2'])
   })
 
   it('says a binary file is one, rather than showing it', () => {
@@ -52,7 +53,7 @@ describe('reading a file to look at', () => {
     writeFileSync(join(dir, 'logo.png'), Buffer.from([137, 80, 78, 71, 0, 0, 1]))
     const file = readForView(join(dir, 'logo.png'))
     expect(file.binary).toBe(true)
-    expect(sourceLines(file, true)).toEqual([])
+    expect(sourceLines(file, PLAIN)).toEqual([])
   })
 
   it('leaves pictures, films, sounds and PDFs to their app, and only those', () => {
@@ -123,7 +124,7 @@ describe('reading a file to look at', () => {
     writeFileSync(join(dir, 'app.ts'), "const a = 'x'\nconst b = 2\n")
     const file = readForView(join(dir, 'app.ts'))
     expect(textLines(file)).toEqual(["const a = 'x'", 'const b = 2'])
-    expect(textLines(file)).toHaveLength(sourceLines(file, false).length)
+    expect(textLines(file)).toHaveLength(sourceLines(file, COLOUR).length)
   })
 })
 

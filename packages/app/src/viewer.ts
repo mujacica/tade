@@ -1,7 +1,7 @@
 import { Markdown, type MarkdownTheme } from '@earendil-works/pi-tui/dist/components/markdown.js'
 import { visibleWidth } from '@earendil-works/pi-tui/dist/utils.js'
 import { printableLines } from '@tade/core/pure'
-import { highlight } from './highlight.ts'
+import { highlight, type Tints } from './highlight.ts'
 import { placeOf, type Span, wordStep } from './input.ts'
 import { extensionOf } from './paths.ts'
 import { QUIET } from './skin.ts'
@@ -93,10 +93,10 @@ export function formattable(file: ViewedFile): boolean {
   return file.language === 'markdown' && !file.binary && file.error === null
 }
 
-/** The source, one coloured line per line of the file. */
-export function sourceLines(file: ViewedFile, plain: boolean): string[] {
+/** The source, one line per line of the file, coloured in a skin. */
+export function sourceLines(file: ViewedFile, skin: Tints): string[] {
   if (file.binary || file.error) return []
-  const lines = highlight(file.text, file.language, plain)
+  const lines = highlight(file.text, file.language, skin)
   // A file ending in a newline has no empty last line to show.
   if (lines.length > 1 && lines.at(-1) === '') lines.pop()
   return lines
@@ -115,8 +115,8 @@ export function textLines(file: ViewedFile): string[] {
 }
 
 /** One line coloured on its own: a line just typed, which no whole-file pass has seen. */
-export function colouredLine(text: string, language: string | null, plain: boolean): string {
-  return highlight(text, language, plain)[0] ?? text
+export function colouredLine(text: string, language: string | null, skin: Tints): string {
+  return highlight(text, language, skin)[0] ?? text
 }
 
 /** Markdown as it reads, at a width: headings, lists and code blocks laid out. */
