@@ -23,5 +23,6 @@ declare module '*/desk/grants.js' {
   export function personNote(person: GrantPerson, project: DeskGrantProject): string
   export function projectsTyped(text: string | null | undefined): string[]
   export function whoSaid(person: { id: string; name: string | null; role: string }): string
+  export function calledOf(person: { id: string; name: string | null; role: string }): string
   export function couldPath(user: string, project: string, channel: string | null): string
 }

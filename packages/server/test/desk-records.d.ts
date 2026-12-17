@@ -33,4 +33,11 @@ declare module '*/desk/records.js' {
   export function personSaid(person: Pick<RecordsPerson, 'id' | 'name' | 'role' | 'off'>): string
   export function nobodySaid(records: Pick<DeskRecords, 'mode' | 'people'>): string
   export function exportFile(answer: RecordsExport, now: number): { name: string; text: string }
+  export function readsSaid(row: import('../src/knowledge-access.ts').WhoReads): {
+    who: string
+    projects: string
+    repos: string
+    documents: string
+    why: string | null
+  }
 }

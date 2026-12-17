@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { SoftAuthenticator } from '../../web/test/authenticator.ts'
 import { passkeysPath, setupPath } from '../src/desk.ts'
+import { ownKeys } from '../src/desk-people.ts'
 import { keysPath, writeNodeKey } from '../src/node-keys.ts'
 import { Server } from '../src/server.ts'
 
@@ -269,6 +270,18 @@ describe('the desk for many people', () => {
     const nav = /<nav id="nav"[\s\S]*?<\/nav>/.exec(desk)?.[0]
     expect(nav).toContain('data-view="me"')
     expect(nav).toContain('data-view="people" hidden')
+    // Setup is shown only to whoever may set the server up, once `/v1/me` says so: a member
+    // keeps their own key on You, and a viewer nothing.
+    expect(nav).toContain('data-view="setup" hidden')
+    const sheet = /<dialog id="more"[\s\S]*?<\/dialog>/.exec(desk)?.[0] ?? ''
+    expect(sheet).toContain('data-more="setup" hidden')
+    // More holds one You, the same press as the sidebar's.
+    expect(sheet.match(/>You</g)).toHaveLength(1)
+    expect(sheet).not.toContain('href="/you"')
+    const script = await (await fetch(new URL('/desk/desk.js', url))).text()
+    expect(script).toMatch(
+      /'\[data-view="setup"\], \[data-more="setup"\]'\)\)\s*at\.hidden = who\?\.may\?\.settings !== true/,
+    )
     // A desk's modules are served by name, the words People and You are drawn in among them.
     expect((await fetch(new URL('/desk/people.js', url))).status).toBe(200)
   })
@@ -391,6 +404,13 @@ describe('People and You in the frame (the Server spike’s piece 5)', () => {
     // You: your own seat, Tade and reach, read by anybody signed in.
     const me = await member.call('GET', '/v1/me')
     expect(me.json.seat.kept).toEqual(['Claude subscription'])
+    // The keys a member may keep as their own, on You rather than in Setup.
+    expect(me.json.keys.map((one: { route: string }) => one.route)).toEqual([
+      'anthropic',
+      'openrouter',
+      'openai',
+      'subscription',
+    ])
     expect(me.json.tade.running).toBe(false)
     expect(me.json.asked).toEqual([])
     expect(Array.isArray(me.json.reach)).toBe(true)
@@ -479,5 +499,29 @@ describe('People and You in the frame (the Server spike’s piece 5)', () => {
     expect((await owner.act('/v1/people/tade', { user: 'u_3' })).json.why).toBe(
       'they do not use the server now',
     )
+  })
+})
+
+describe('the keys somebody keeps as their own from You', () => {
+  const kept = new Set<string>()
+
+  it('are offered to a member or an admin on a team’s server with a node here', () => {
+    expect(ownKeys(kept, { role: 'member' }, 'team').map((one) => one.route)).toEqual([
+      'anthropic',
+      'openrouter',
+      'openai',
+      'subscription',
+    ])
+    expect(ownKeys(kept, { role: 'admin' }, 'team')[0]).toEqual({
+      route: 'anthropic',
+      title: 'Anthropic API key',
+    })
+  })
+
+  it('are offered to nobody else: the owner keeps the server’s own in Setup, a viewer nothing', () => {
+    expect(ownKeys(kept, { role: 'owner' }, 'team')).toEqual([])
+    expect(ownKeys(kept, { role: 'viewer' }, 'team')).toEqual([])
+    expect(ownKeys(kept, { role: 'member' }, 'personal')).toEqual([])
+    expect(ownKeys(null, { role: 'member' }, 'team')).toEqual([])
   })
 })

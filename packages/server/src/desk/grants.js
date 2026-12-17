@@ -83,9 +83,16 @@ export const projectsTyped = (text) => [
   ),
 ]
 
+/** Who somebody is in a few words: their name, `owner` for an owner people.yaml names not, or their id. */
+export const calledOf = (person) => person.name ?? (person.role === 'owner' ? 'owner' : person.id)
+
 /** A person's name as a picker says it: their name and role, or their id. */
 export const whoSaid = (person) =>
-  `${person.name ?? person.id} · ${person.role}${person.name ? ` (${person.id})` : ''}`
+  person.name
+    ? `${person.name} · ${person.role} (${person.id})`
+    : person.role === 'owner'
+      ? `owner (${person.id})`
+      : `${person.id} · ${person.role}`
 
 /** The address Could … start here? reads, for a person, a project and a channel or none. */
 export function couldPath(user, project, channel) {

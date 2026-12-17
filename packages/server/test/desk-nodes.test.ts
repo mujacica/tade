@@ -221,9 +221,9 @@ function context(
       if (refuse !== null) throw new Error(refuse)
       drained.push(asked)
     },
-    rebuild: async (project) => {
+    rebuild: async (project, by) => {
       if (refuse !== null) throw new Error(refuse)
-      rebuilt.push(project)
+      rebuilt.push(`${project} as ${by}`)
     },
   }
   return ctx
@@ -315,7 +315,8 @@ describe('Build again, by role', () => {
     expect(
       await rebuildWrite(context('u_1', [], null, rebuilt), { project: 'broken' }),
     ).toMatchObject({ status: 200 })
-    expect(rebuilt).toEqual(['tade', 'broken'])
+    // Built again as whoever pressed, which `environment_retried` writes down.
+    expect(rebuilt).toEqual(['tade as u_2', 'broken as u_1'])
     expect(await rebuildWrite(context('u_1', [], null, rebuilt), { project: 'elsewhere' })).toEqual(
       {
         status: 404,
@@ -326,7 +327,7 @@ describe('Build again, by role', () => {
       status: 400,
     })
     expect(await rebuildWrite(context('u_1'), {})).toMatchObject({ status: 400 })
-    expect(rebuilt).toEqual(['tade', 'broken'])
+    expect(rebuilt).toEqual(['tade as u_2', 'broken as u_1'])
     const no = await rebuildWrite(
       context(
         'u_1',

@@ -1347,7 +1347,7 @@ export class Server {
         drain: (node, draining, by) => this.nodes.drain(node, draining, by),
       },
       environment: (project) => this.environments.stateOf(project),
-      rebuild: (project) => this.environments.again(project),
+      rebuild: (project, by) => this.environments.again(project, by),
       noted: (what) => note(what.type, what.detail),
     })
     this.desk = desk

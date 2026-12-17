@@ -156,8 +156,10 @@ describe('the desk’s Setup, for each project’s environment', () => {
     const roles: Record<string, 'owner' | 'admin' | 'member'> = { u_owner: 'member' }
     const { environments, post, read } = await desk({ roleOf: (user) => roles[user] ?? null })
     const one = await environments.propose('shop', 'test: make test\n', { by: 'mia', why: '' })
-    // The Inbox draws `blueprints` as rows with Apply: a member has none to see.
+    // The Inbox draws `blueprints` as rows with Apply: a member has none to see,
+    // and no wizard either, so their Inbox offers no Setup that is not theirs.
     expect((await read()).blueprints).toEqual([])
+    expect((await read()).wizard).toBeNull()
     const refused = await post('/v1/setup/environments/apply', {
       project: 'shop',
       id: one.id,
@@ -166,6 +168,7 @@ describe('the desk’s Setup, for each project’s environment', () => {
     expect(refused.status).toBe(403)
     roles.u_owner = 'admin'
     expect((await read()).blueprints.map((project) => project.open[0]?.id)).toEqual([one.id])
+    expect((await read()).wizard).not.toBeNull()
   })
 
   it('puts an agent to work on a project with the owner’s press, and only on one of the server’s projects', async () => {

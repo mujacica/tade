@@ -101,8 +101,8 @@ export interface NodesRouteContext {
   projects: () => readonly string[]
   /** A node drained or taken back into use, as `by` (`Nodes.drain`); null where the server holds no nodes. */
   drain: ((node: string, draining: boolean, by: string) => Promise<void>) | null
-  /** A project's failed environment built again now (`Environments.again`); null where the server keeps none. */
-  rebuild: ((project: string) => Promise<void>) | null
+  /** A project's failed environment built again now, as `by` (`Environments.again`); null where the server keeps none. */
+  rebuild: ((project: string, by: string) => Promise<void>) | null
 }
 
 /** What Build again is asked with: the project whose environment failed. */
@@ -256,7 +256,7 @@ export async function rebuildWrite(ctx: NodesRouteContext, body: unknown): Promi
   if (!ctx.projects().includes(project))
     return refused(404, `there is no project called ${project}`)
   try {
-    await ctx.rebuild(project)
+    await ctx.rebuild(project, ctx.user)
   } catch (cause) {
     return refused(409, cause instanceof Error ? cause.message : String(cause))
   }

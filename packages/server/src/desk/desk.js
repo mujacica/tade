@@ -1037,7 +1037,10 @@ async function deskPage(start = 'tade', task = null, returned = null) {
       at.hidden = !placed
     if (who?.may?.manage === true) intake.peek()
     if (placed) nodes.peek()
-    // Setting the server up is an owner's or an admin's (`setup.ts`): their row says how far it is.
+    // Setting the server up is an owner's or an admin's (`setup.ts`): only they see its row, which
+    // says how far it is. A member keeps their own key on You, and a viewer nothing.
+    for (const at of document.querySelectorAll('[data-view="setup"], [data-more="setup"]'))
+      at.hidden = who?.may?.settings !== true
     if (who?.may?.settings === true) setup.peek()
   })
 

@@ -35,6 +35,7 @@ export const AUDITED: readonly EventType[] = [
   'web_revoked',
   'web_denied',
   'node_drained',
+  'environment_retried',
   'intake_answered',
 ]
 
@@ -62,7 +63,7 @@ export const AUDIT_KINDS = {
   intake: ['intake_answered'],
   devices: ['web_paired', 'web_revoked', 'web_denied'],
   settings: ['config_changed', 'retention_swept', 'journal_compacted'],
-  nodes: ['node_drained'],
+  nodes: ['node_drained', 'environment_retried'],
   refused: ['access_checked', 'web_denied'],
 } as const satisfies Record<string, readonly EventType[]>
 
@@ -135,6 +136,8 @@ export function whatOf(event: TadeEvent): string {
       return d.draining === true
         ? `drained node ${str(d.node)}: it takes no new box`
         : `took node ${str(d.node)} back into use`
+    case 'environment_retried':
+      return `built ${str(d.project)}’s environment again after it failed`
     case 'intake_answered': {
       const tasks = Array.isArray(d.tasks) && d.tasks.length > 0 ? ` (${d.tasks.join(', ')})` : ''
       return `${INTAKE_DONE[str(d.act)] ?? str(d.act)} ${str(d.item)}${tasks}`

@@ -2,8 +2,9 @@ import type { SettingGroup } from '@tade/core'
 import { AUDIT_KINDS, type Audited, type AuditKind } from './audit.ts'
 import type { Answered } from './desk-intake.ts'
 import { erasable } from './erasure.ts'
-import { type People, type Role, USER_ID } from './home.ts'
-import type { Act, Mode } from './people.ts'
+import { OWNER, type People, type Role, USER_ID } from './home.ts'
+import { type WhoReads, whoReadsWhat } from './knowledge-access.ts'
+import { type Act, calledIn, type Mode } from './people.ts'
 import { rowAt } from './settings.ts'
 
 // Records on the server's desk (the Server spike's §3.4, piece 8): what
@@ -25,6 +26,9 @@ import { rowAt } from './settings.ts'
 // - **Erase is a press that cannot be undone**: the page asks in its `confirm`
 //   sheet, and the server asks `erasable` whatever the page offered — a team's
 //   server, somebody already taken off, never yourself or the owner.
+// - **Who may read what is `knowledge-access.ts`'s rule** (`whoReadsWhat`),
+//   said rather than asked: a repository is whose GitHub rights decide it,
+//   never a request to the forge per page.
 
 /** One line of the audit as the page draws it: the line, and who each id is. */
 export interface DeskAudited extends Audited {
@@ -71,6 +75,8 @@ export interface DeskRecords {
   older: number | null
   keeping: DeskKeeping
   people: RecordsPerson[]
+  /** Who may read what of the server's knowledge, everybody using it now. */
+  reads: WhoReads[]
 }
 
 /** What the page's export hands the browser: every file, as text, or base64 where it is not. */
@@ -88,6 +94,8 @@ export interface RecordsRouteContext {
   role: Role | null
   people: People
   mode: Mode
+  /** The projects the owner's Tade has now; any a grant names are added to them. */
+  projects: () => readonly string[]
   /** A page of the audit, newest first (`Server.auditPage`); null where the server keeps no journal here. */
   audit:
     | ((ask: {
@@ -140,10 +148,8 @@ export function recordsAsked(
   }
 }
 
-/** Who an id on a line is, as the page says it: a person's name, or what the line says. */
-function nameOn(people: People, id: string): string {
-  return people.users.find((one) => one.id === id)?.name ?? id
-}
+/** Who an id on a line is, as the page says it: a person's name, the owner, or what the line says. */
+const nameOn = (people: People, id: string): string => calledIn(people, id)
 
 /** The audit's lines with who each id is. Pure. */
 export function auditedFor(lines: readonly Audited[], people: People, user: string): DeskAudited[] {
@@ -248,6 +254,12 @@ export async function recordsRead(
       older: page.older,
       keeping: await keepingOf(ctx),
       people: recordsPeople(ctx.people, ctx.mode, ctx.user),
+      reads: whoReadsWhat({
+        people: ctx.people,
+        mode: ctx.mode,
+        owner: ctx.people.users.find((one) => one.role === 'owner')?.id ?? OWNER.id,
+        projects: [...ctx.projects(), ...Object.keys(ctx.people.grants?.projects ?? {})],
+      }),
     } satisfies DeskRecords,
   }
 }
@@ -331,7 +343,7 @@ export async function eraseWrite(
   const user = whomOf(body)
   if (user === null) return refused(400, 'say whom by their id, as u_2')
   if (ctx.erase === null) return refused(404, 'this server erases nobody from here')
-  const name = ctx.people.users.find((one) => one.id === user)?.name ?? user
+  const name = calledIn(ctx.people, user)
   try {
     const done = await ctx.erase(ctx.user, user)
     const n = (value: unknown) => (typeof value === 'number' ? value : 0)

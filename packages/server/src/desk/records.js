@@ -116,9 +116,9 @@ export const keepPressed = (keeping) =>
 /** Whom Erase may name: somebody taken off, whom the server says the signed-in person may erase. */
 export const erasableOf = (people) => people.filter((one) => one.off && one.erase === null)
 
-/** A person as a picker says them: their name and role, taken off where they are. */
+/** A person as a picker says them: their name and role, taken off where they are; a nameless owner as `owner`. */
 export const personSaid = (person) =>
-  `${person.name ?? person.id} · ${person.role}${person.off ? ' · taken off' : ''}`
+  `${person.name ? `${person.name} · ${person.role}` : person.role === 'owner' ? `owner (${person.id})` : `${person.id} · ${person.role}`}${person.off ? ' · taken off' : ''}`
 
 /** Why Erase names nobody, in words. */
 export function nobodySaid(records) {
@@ -135,5 +135,45 @@ export function exportFile(answer, now) {
   return {
     name: `tade-export-${answer.user}-${stamp}.json`,
     text: `${JSON.stringify(answer, null, 2)}\n`,
+  }
+}
+
+/** A list of names as a sentence says them: `a`, `a and b`, `a, b and c`. */
+const listed = (names) =>
+  names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+
+/**
+ * One row of Who may read what, in words (`knowledge-access.ts`'s rule): who,
+ * which projects' notes and tasks, which repositories and whose GitHub rights
+ * decide them, and the team's documents.
+ */
+export function readsSaid(row) {
+  const who = row.name ?? (row.role === 'owner' ? 'owner' : row.id)
+  if (row.all !== null)
+    return {
+      who,
+      projects: 'Every project',
+      repos: 'Every repository the server holds',
+      documents: 'Yes',
+      why: row.all,
+    }
+  const logins = row.github.map((login) => `GitHub · ${login}`)
+  return {
+    who,
+    projects:
+      row.projects.length === 0
+        ? 'None'
+        : row.not.length === 0
+          ? 'Every project'
+          : listed(row.projects),
+    repos:
+      logins.length === 0
+        ? 'None: no GitHub account linked'
+        : `What ${listed(logins)} may read on GitHub${row.not.length > 0 ? `, but not ${listed(row.not)}’s` : ''}`,
+    documents: row.documents ? 'Yes, as everybody using the server' : 'No',
+    why:
+      row.not.length > 0
+        ? `${listed(row.not)} ${row.not.length === 1 ? 'is' : 'are'} restricted, and ${who} is not named`
+        : null,
   }
 }

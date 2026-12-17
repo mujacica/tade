@@ -246,19 +246,29 @@ describe('a project’s environment', () => {
     expect(w.asked).toHaveLength(1)
     expect(await w.environments.stateOf('shop')).toMatchObject({ state: 'failed' })
     // Started and not waited for: a build asked for while it runs waits on that one.
-    await w.environments.again('shop')
+    await w.environments.again('shop', 'u_admin')
     await w.environments.build('shop')
     expect(w.asked).toHaveLength(2)
     expect(w.asked[1]!.environment).toBe(w.asked[0]!.environment)
-    await expect(w.environments.again('elsewhere')).rejects.toThrow(/no project called elsewhere/)
+    // Who pressed it is written down, for Records' audit; how it went is the node's line.
+    expect(w.events.filter((event) => event.type === 'environment_retried')).toEqual([
+      expect.objectContaining({
+        actor: 'u_admin',
+        task: environmentTask('shop'),
+        detail: { project: 'shop', by: 'u_admin' },
+      }),
+    ])
+    await expect(w.environments.again('elsewhere', 'u_admin')).rejects.toThrow(
+      /no project called elsewhere/,
+    )
     w.unlink()
-    await expect(w.environments.again('shop')).rejects.toThrow(/no node is linked/)
+    await expect(w.environments.again('shop', 'u_admin')).rejects.toThrow(/no node is linked/)
 
     const ready = world()
     const passing = await ready.environments.propose('shop', BLUEPRINT, { by: 'a', why: 'b' })
     await ready.environments.apply('shop', passing.id, blueprintRev(null), 'u_owner', 'desk')
     await ready.environments.build('shop')
-    await expect(ready.environments.again('shop')).rejects.toThrow(
+    await expect(ready.environments.again('shop', 'u_admin')).rejects.toThrow(
       /has not failed, so there is nothing to build again: it is ready/,
     )
     expect(ready.asked).toHaveLength(1)

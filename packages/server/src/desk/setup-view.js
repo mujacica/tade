@@ -1602,6 +1602,22 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
       fill(pane, h('div', { class: 'pane-empty' }, ''))
       return
     }
+    if (data.wizard === null) {
+      // The server gives its wizard only to whoever sets it up (`setup.ts`): anybody else reached here by its address.
+      fill(top)
+      split.classList.remove('picked')
+      fill(
+        list,
+        bareHead(),
+        h(
+          'p',
+          { class: 'muted' },
+          'Setting the server up is its owner’s or an admin’s. Your own key is kept on You.',
+        ),
+      )
+      fill(pane, h('div', { class: 'pane-empty' }, ''))
+      return
+    }
     const open = screen()
     const step = STEPS.includes(open)
     fill(top, restartBar())

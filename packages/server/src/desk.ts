@@ -325,8 +325,8 @@ export interface DeskOptions {
   }
   /** A project's environment now (`Environments.stateOf`), for Boxes & nodes. None, and none is kept. */
   environment?: (project: string) => Promise<EnvironmentState>
-  /** A project's failed environment built again now (`Environments.again`), Boxes & nodes' Build again. None, and none is kept. */
-  rebuild?: (project: string) => Promise<void>
+  /** A project's failed environment built again now, as `by` (`Environments.again`), Boxes & nodes' Build again. None, and none is kept. */
+  rebuild?: (project: string, by: string) => Promise<void>
   /** Told of what happened, for the journal. */
   noted?: (what: {
     type: 'web_paired' | 'web_denied' | 'web_proved'
@@ -1019,6 +1019,7 @@ export class Desk {
       role: this.roleOf(user),
       people,
       mode: this.opts.team?.mode ?? 'personal',
+      projects: () => this.opts.projects?.() ?? [],
       audit: records === null ? null : (ask) => records.page(ask),
       verify: records === null ? null : () => records.verify(),
       swept: async () => (records === null ? null : await records.swept()),

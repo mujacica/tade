@@ -307,16 +307,38 @@ export function peopleRead(ctx: PeopleRouteContext): Answered {
   return { status: 200, body }
 }
 
-/** What `/v1/me` adds for You: your seat, your Tade, how far you reach and who asked you to link. */
+/**
+ * The keys somebody may keep as their own from You (`POST /v1/setup/models`
+ * with `mine`, `setup.ts`): a member's or an admin's on a team's server with a
+ * node here. None for the owner, whose key is the server's own and kept in
+ * Setup; none for a viewer, who starts nothing; none on a personal server.
+ */
+export function ownKeys(
+  kept: ReadonlySet<string> | null,
+  person: { role: Role },
+  mode: Mode,
+): Array<{ route: ModelRoute; title: string }> {
+  if (kept === null || mode !== 'team') return []
+  if (person.role !== 'member' && person.role !== 'admin') return []
+  return (Object.keys(MODEL_ROUTES) as ModelRoute[]).map((route) => ({
+    route,
+    title: MODEL_ROUTES[route].title,
+  }))
+}
+
+/** What `/v1/me` adds for You: your seat, the keys you may keep, your Tade, how far you reach and who asked you to link. */
 export function yourself(ctx: PeopleRouteContext): {
   seat: DeskSeat
+  keys: Array<{ route: ModelRoute; title: string }>
   tade: DeskTade
   reach: PersonReach[]
   asked: Array<{ by: string; at: string }>
 } {
   const me = activeUser(ctx.people, ctx.mode, ctx.user) ?? { id: ctx.user, role: 'viewer' as Role }
+  const kept = ctx.kept()
   return {
-    seat: seatOf(ctx.kept(), me, ctx.mode),
+    seat: seatOf(kept, me, ctx.mode),
+    keys: ownKeys(kept, me, ctx.mode),
     tade: tadeOf(ctx, ctx.user),
     reach: reachOf(ctx, ctx.user),
     asked: ctx.asks.of(ctx.user, ctx.now).map((one) => ({

@@ -60,6 +60,16 @@ export function activeIn(people: People, mode: Mode): Person[] {
   )
 }
 
+/**
+ * Who an id is, as a page says it: their name where people.yaml gives one, an
+ * owner with none as `owner` (an owner made by `tade server` alone is
+ * nameless, and `u_1` reads as nobody), and the id otherwise.
+ */
+export function calledIn(people: People, id: string): string {
+  const person = people.users.find((one) => one.id === id)
+  return person?.name ?? (person?.role === 'owner' ? 'owner' : id)
+}
+
 /** A person by id, using the server now; null for nobody, somebody taken off, or anybody but the owner in personal mode. */
 export function activeUser(people: People, mode: Mode, user: string): Person | null {
   return activeIn(people, mode).find((one) => one.id === user) ?? null

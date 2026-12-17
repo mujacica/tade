@@ -2,7 +2,8 @@
 // `tade server audit | retention | export | erase` do, on one page for whoever
 // manages the server — the audit newest first, filtered by kind, a page at a
 // time, with the hash chain's state at the top; Keeping, the setting that says
-// how long a finished task's words stay; and Export & erase.
+// how long a finished task's words stay; Export & erase; and Who may read what,
+// `knowledge-access.ts`'s rule for everybody using the server now.
 //
 // What is drawn is `GET /v1/records` and `/v1/records/chain`
 // (`desk-records.ts`), put in words by `records.js`. **Every line is the
@@ -23,6 +24,7 @@ import {
   nobodySaid,
   personSaid,
   RECORD_KINDS,
+  readsSaid,
   recordsPath,
   sweptSaid,
   whatSaid,
@@ -43,8 +45,8 @@ export async function pressRecords(authed, route, body) {
   return done.json
 }
 
-/** A file handed to the browser to save, from text made here. */
-function save(name, text) {
+/** A file handed to the browser to save, from text made here: Records' export, and You's own. */
+export function save(name, text) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
   const link = document.createElement('a')
   link.href = url
@@ -381,6 +383,61 @@ export function recordsScreen({ h, authed, confirm }) {
     ]
   }
 
+  function whoReads() {
+    const rows = data.reads ?? []
+    return [
+      h('div', { class: 'sec-h' }, 'Who may read what'),
+      h(
+        'p',
+        { class: 'reason' },
+        'What each person’s questions may be answered from. A repository is read as GitHub says their linked account may; somebody taken off reads nothing.',
+      ),
+      rows.length === 0
+        ? h('p', { class: 'nothing' }, 'Nobody uses the server now.')
+        : h(
+            'table',
+            { class: 'audit reads' },
+            h(
+              'thead',
+              {},
+              h(
+                'tr',
+                {},
+                h('th', {}, 'Who'),
+                h('th', {}, 'Projects'),
+                h('th', {}, 'Repositories'),
+                h('th', {}, 'Documents'),
+              ),
+            ),
+            h(
+              'tbody',
+              {},
+              ...rows.map((row) => {
+                const said = readsSaid(row)
+                return h(
+                  'tr',
+                  { 'data-user': row.id },
+                  h(
+                    'td',
+                    { class: 'who' },
+                    said.who,
+                    h('span', { class: 'dim' }, ` · ${row.role}`),
+                  ),
+                  h(
+                    'td',
+                    { title: said.why ?? '' },
+                    said.projects,
+                    said.why ? h('div', { class: 'dim' }, said.why) : null,
+                  ),
+                  h('td', {}, said.repos),
+                  h('td', {}, said.documents),
+                )
+              }),
+            ),
+          ),
+    ]
+  }
+
   function draw() {
     const now = Date.now()
     fill(
@@ -411,6 +468,7 @@ export function recordsScreen({ h, authed, confirm }) {
         : null,
       data !== null ? keeping(now) : null,
       data !== null ? exportAndErase() : null,
+      data !== null ? whoReads() : null,
     )
   }
 

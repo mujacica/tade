@@ -171,6 +171,8 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
     'a person’s act on the server that keeps the blueprints, said in its own journal',
   blueprint_dismissed:
     'a person’s act on the server that keeps the blueprints, said in its own journal',
+  environment_retried:
+    'a person’s act on the server that keeps the environments, said in its own journal',
   web_proved: 'the person proving it is them at this machine’s door, every few hours',
   web_pushed: 'a notification this machine sent, which the person has already seen',
   remote_linked:

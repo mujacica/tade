@@ -16,6 +16,7 @@
 // Read when it is opened and after every press, never on a clock of its own.
 
 import {
+  calledOf,
   channelLine,
   couldPath,
   LEVEL_WORDS,
@@ -204,7 +205,7 @@ export function grantsScreen({ h, icon, authed, confirm }) {
             {
               class: 'seg',
               role: 'group',
-              'aria-label': `${person.name ?? person.id} on ${project.project}`,
+              'aria-label': `${calledOf(person)} on ${project.project}`,
             },
             ...['none', 'read', 'start'].map((level) =>
               h(
@@ -230,8 +231,13 @@ export function grantsScreen({ h, icon, authed, confirm }) {
       h(
         'span',
         { class: 'who' },
-        person.name ?? person.id,
-        h('span', { class: 'sub' }, person.role),
+        calledOf(person),
+        // A nameless owner is called `owner` already, so the line under it says which id.
+        h(
+          'span',
+          { class: 'sub' },
+          person.name || person.role !== 'owner' ? person.role : person.id,
+        ),
       ),
       control,
       h('span', { class: 'note' }, personNote(person, project)),
@@ -352,7 +358,7 @@ export function grantsScreen({ h, icon, authed, confirm }) {
                     note: 'its grants are forgotten',
                     bullets: [
                       named.length > 0
-                        ? `Forgets who it named: ${named.map((one) => one.name ?? one.id).join(', ')}.`
+                        ? `Forgets who it named: ${named.map(calledOf).join(', ')}.`
                         : 'It names nobody now.',
                       'Every member may start work in it, and every viewer read it.',
                     ],

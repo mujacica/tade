@@ -1,12 +1,19 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SettingGroup } from '@tade/core'
+import type { TadeEvent } from '@tade/core/events'
 import { makeDeviceKey } from '@tade/protocol/keys'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { SoftAuthenticator } from '../../web/test/authenticator.ts'
-import { type Audited, audited } from '../src/audit.ts'
-import { daySaid, personNote, sinceSaid } from '../src/desk/grants.js'
+import { AUDIT_KINDS, type Audited, audited } from '../src/audit.ts'
+import {
+  calledOf,
+  daySaid,
+  whoSaid as grantsWhoSaid,
+  personNote,
+  sinceSaid,
+} from '../src/desk/grants.js'
 import {
   chainSaid,
   erasableOf,
@@ -14,6 +21,8 @@ import {
   keepPressed,
   keepSaid,
   nobodySaid,
+  personSaid,
+  readsSaid,
   recordsPath,
   sweptSaid,
   whatSaid,
@@ -36,7 +45,8 @@ import {
   recordsRead,
 } from '../src/desk-records.ts'
 import type { People } from '../src/home.ts'
-import { type Act, MAY } from '../src/people.ts'
+import { readableFor, whoReadsWhat } from '../src/knowledge-access.ts'
+import { type Act, calledIn, MAY } from '../src/people.ts'
 import { Server } from '../src/server.ts'
 
 // Records on the server's desk (the Server spike's §3.4, piece 8): the audit a
@@ -97,6 +107,7 @@ function context(user: string, over: Partial<RecordsRouteContext> = {}): Records
     role,
     people,
     mode: 'team',
+    projects: () => ['vrolta'],
     audit: async () => ({ lines: [line(7, { actor: 'u_2', for: 'u_3' }), line(6)], older: 6 }),
     verify: async () => ({ segments: 3, wrong: [] }),
     swept: async () => null,
@@ -672,5 +683,164 @@ describe('Records at a real server’s desk', () => {
     })
     expect(written).toEqual(['transcripts.keep_days=30 by desk'])
     expect((await get('/v1/records', token)).json.keeping).toMatchObject({ days: 30, write: true })
+  })
+})
+
+describe('Records’ Who may read what, as knowledge-access.ts rules it', () => {
+  const team: People = {
+    users: [
+      { id: 'u_1', role: 'owner' },
+      { id: 'u_2', role: 'admin', name: 'Ada' },
+      { id: 'u_3', role: 'member', name: 'Mia', linked: ['github:mia-k', 'slack:U1'] },
+      {
+        id: 'u_4',
+        role: 'member',
+        name: 'Jon',
+        disabled: { by: 'u_1', at: '2026-12-01T00:00:00Z' },
+      },
+      { id: 'u_5', role: 'viewer', name: 'Lea' },
+    ],
+    grants: { projects: { zahlen: { u_5: 'read' } } },
+  }
+  const projects = ['vrolta', 'tade', 'zahlen', 'tade']
+
+  it('lists everybody using the server, and what each reads by the rule', () => {
+    const rows = whoReadsWhat({ people: team, mode: 'team', owner: 'u_1', projects })
+    // Jon is taken off, and reads nothing.
+    expect(rows.map((one) => one.id)).toEqual(['u_1', 'u_2', 'u_3', 'u_5'])
+    expect(rows[0]).toMatchObject({
+      all: expect.stringMatching(/^the owner reads everything/),
+      projects: ['tade', 'vrolta', 'zahlen'],
+    })
+    expect(rows[1]).toMatchObject({ all: null, projects: ['tade', 'vrolta', 'zahlen'], not: [] })
+    expect(rows[2]).toEqual({
+      id: 'u_3',
+      name: 'Mia',
+      role: 'member',
+      all: null,
+      projects: ['tade', 'vrolta'],
+      not: ['zahlen'],
+      github: ['mia-k'],
+      documents: true,
+    })
+    expect(rows[3]).toMatchObject({ projects: ['tade', 'vrolta', 'zahlen'], github: [] })
+    const personal = whoReadsWhat({ people: team, mode: 'personal', owner: 'u_1', projects })
+    expect(personal.map((one) => [one.id, one.all])).toEqual([
+      ['u_1', 'the server is personal, and its one user reads everything'],
+    ])
+  })
+
+  it('says the same of every project as the answers’ own Readable', async () => {
+    const rows = whoReadsWhat({ people: team, mode: 'team', owner: 'u_1', projects })
+    for (const row of rows) {
+      const readable = await readableFor({
+        people: team,
+        mode: 'team',
+        owner: 'u_1',
+        user: row.id,
+        repos: [],
+        rights: async () => ({ kind: 'known', can: 'read' }),
+      })
+      for (const project of ['tade', 'vrolta', 'zahlen'])
+        expect([row.id, project, row.projects.includes(project)]).toEqual([
+          row.id,
+          project,
+          readable === null || readable.project(project),
+        ])
+    }
+  })
+
+  it('is read with the page, the server’s projects and the ones a grant names', async () => {
+    const read = await recordsRead(
+      context('u_2', { people: team, projects: () => ['vrolta', 'tade'] }),
+      new URLSearchParams(),
+    )
+    const body = read.body as DeskRecords
+    expect(body.reads.map((one) => one.id)).toEqual(['u_1', 'u_2', 'u_3', 'u_5'])
+    expect(body.reads.find((one) => one.id === 'u_3')).toMatchObject({
+      projects: ['tade', 'vrolta'],
+      not: ['zahlen'],
+    })
+  })
+
+  it('says each row in words', () => {
+    const [owner, admin, mia] = whoReadsWhat({ people: team, mode: 'team', owner: 'u_1', projects })
+    expect(readsSaid(owner!)).toMatchObject({
+      who: 'owner',
+      projects: 'Every project',
+      repos: 'Every repository the server holds',
+    })
+    expect(readsSaid(admin!)).toEqual({
+      who: 'Ada',
+      projects: 'Every project',
+      repos: 'None: no GitHub account linked',
+      documents: 'Yes, as everybody using the server',
+      why: null,
+    })
+    expect(readsSaid(mia!)).toEqual({
+      who: 'Mia',
+      projects: 'tade and vrolta',
+      repos: 'What GitHub · mia-k may read on GitHub, but not zahlen’s',
+      documents: 'Yes, as everybody using the server',
+      why: 'zahlen is restricted, and Mia is not named',
+    })
+  })
+})
+
+describe('an owner people.yaml gives no name', () => {
+  const nameless: People = {
+    users: [
+      { id: 'u_1', role: 'owner' },
+      { id: 'u_3', role: 'member', name: 'Mia' },
+      { id: 'u_7', role: 'member' },
+    ],
+  }
+
+  it('is called owner in the audit, and anybody else nameless by their id', () => {
+    expect(calledIn(nameless, 'u_1')).toBe('owner')
+    expect(calledIn(nameless, 'u_3')).toBe('Mia')
+    expect(calledIn(nameless, 'u_7')).toBe('u_7')
+    expect(calledIn(nameless, 'u_9')).toBe('u_9')
+    const [line1] = auditedFor(
+      [line(1, { actor: 'u_1', for: 'u_7', what: 'u_7 on vrolta: none → read' })],
+      nameless,
+      'u_3',
+    )
+    expect(line1).toMatchObject({ who: 'owner', whom: 'u_7' })
+  })
+
+  it('is called owner on Grants and Records’ pickers', () => {
+    expect(calledOf({ id: 'u_1', name: null, role: 'owner' })).toBe('owner')
+    expect(calledOf({ id: 'u_7', name: null, role: 'member' })).toBe('u_7')
+    expect(grantsWhoSaid({ id: 'u_1', name: null, role: 'owner' })).toBe('owner (u_1)')
+    expect(grantsWhoSaid({ id: 'u_3', name: 'Mia', role: 'member' })).toBe('Mia · member (u_3)')
+    expect(personSaid({ id: 'u_1', name: null, role: 'owner', off: false })).toBe('owner (u_1)')
+    expect(personSaid({ id: 'u_7', name: null, role: 'member', off: true })).toBe(
+      'u_7 · member · taken off',
+    )
+  })
+})
+
+describe('Build again, in the audit', () => {
+  it('reads who built which environment again, among the nodes’ lines', () => {
+    expect(AUDIT_KINDS.nodes).toContain('environment_retried')
+    const [one] = audited([
+      {
+        seq: 9,
+        ts: '2026-12-17T10:00:00.000Z',
+        type: 'environment_retried',
+        urgency: 'routine',
+        actor: 'u_2',
+        task: 'vrolta/environment',
+        lane: null,
+        run: null,
+        detail: { project: 'vrolta', by: 'u_2' },
+      } as unknown as TadeEvent,
+    ])
+    expect(auditedFor([one!], people, 'u_1')[0]).toMatchObject({
+      who: 'Ada',
+      what: 'built vrolta’s environment again after it failed',
+      task: 'vrolta/environment',
+    })
   })
 })

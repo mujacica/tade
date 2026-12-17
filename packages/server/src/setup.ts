@@ -893,7 +893,7 @@ export class Setup {
     return out
   }
 
-  /** Whether a user may apply or dismiss a blueprint: the owner's or an admin's, as the POST below decides it. */
+  /** Whether a user may set the server up — its wizard, and a blueprint's Apply or Dismiss: the owner's or an admin's, as the POST below decides it. */
   private mayApply(user: string): boolean {
     const role = this.opts.roleOf ? this.opts.roleOf(user) : 'owner'
     return role === 'owner' || role === 'admin'
@@ -910,8 +910,9 @@ export class Setup {
       const facts = await this.facts()
       const forge = this.opts.forge?.() ?? null
       send(res, 200, {
-        // The guided Setup the desk walks (`wizard.ts`), and what waits on a restart.
-        wizard: wizardOf(facts),
+        // The guided Setup the desk walks (`wizard.ts`), and what waits on a restart: only to a
+        // role that sets the server up, so a member's Inbox never offers a Setup that is not theirs.
+        wizard: this.mayApply(user) ? wizardOf(facts) : null,
         mode: facts.mode,
         restart: {
           pending: restartPending(this.atStart, heldIn(this.configPath)),

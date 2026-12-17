@@ -210,6 +210,7 @@ export function summariseWork(
         )
         break
       case 'blueprint_dismissed':
+      case 'environment_retried':
         break
       case 'scratch_saved':
       case 'scratch_kept':

@@ -2,7 +2,7 @@ import type { TadeEvent } from '@tade/core/events'
 import type { Answered } from './desk-intake.ts'
 import { levelIn, setChannel, setGrant, startRefusal } from './grants.ts'
 import type { Level, People, Role } from './home.ts'
-import { activeIn, activeUser, type Mode, may } from './people.ts'
+import { activeIn, activeUser, calledIn, type Mode, may } from './people.ts'
 import { GovernAsk } from './socket.ts'
 import type { Team } from './team.ts'
 
@@ -124,8 +124,7 @@ export interface CouldStart {
 export const PERSONAL =
   'this server is personal, so its one user reaches every project already: grants are kept for when it is a team’s again'
 
-const nameOf = (people: People, user: string): string =>
-  people.users.find((one) => one.id === user)?.name ?? user
+const nameOf = (people: People, user: string): string => calledIn(people, user)
 
 /** The `grant_changed` lines Grants folds, and whose eyes they are read for. */
 export interface GrantHistory {

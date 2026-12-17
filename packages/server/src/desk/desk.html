@@ -710,7 +710,7 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
     <button type="button" class="nav-row" data-view="history"><svg class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
     <button type="button" class="nav-row" data-view="settings"><svg class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     <div class="nav-h">Server</div>
-    <button type="button" class="nav-row" data-view="setup"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup<span class="n" data-count="setup"></span></button>
+    <button type="button" class="nav-row" data-view="setup" hidden><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup<span class="n" data-count="setup"></span></button>
     <button type="button" class="nav-row" data-view="people" hidden><svg class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
     <button type="button" class="nav-row" data-view="intake" hidden><svg class="i" aria-hidden="true"><use href="#i-intake"/></svg>Intake<span class="n need" data-count="intake"></span></button>
     <button type="button" class="nav-row" data-view="grants" hidden><svg class="i" aria-hidden="true"><use href="#i-key"/></svg>Grants</button>
@@ -738,14 +738,13 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
     </div>
     <div class="sheet-h">Server</div>
     <div class="more-grid">
-      <button type="submit" value="setup" data-more="setup"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup</button>
+      <button type="submit" value="setup" data-more="setup" hidden><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup</button>
       <button type="submit" value="people" data-more="people" hidden><svg class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
       <button type="submit" value="intake" data-more="intake" hidden><svg class="i" aria-hidden="true"><use href="#i-intake"/></svg>Intake</button>
       <button type="submit" value="grants" data-more="grants" hidden><svg class="i" aria-hidden="true"><use href="#i-key"/></svg>Grants</button>
       <button type="submit" value="nodes" data-more="nodes" hidden><svg class="i" aria-hidden="true"><use href="#i-box"/></svg>Boxes &amp; nodes</button>
       <button type="submit" value="records" data-more="records" hidden><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>Records</button>
       <button type="submit" value="me" data-more="me"><svg class="i" aria-hidden="true"><use href="#i-pass"/></svg>You</button>
-      <a href="/you"><svg class="i" aria-hidden="true"><use href="#i-pass"/></svg>You</a>
     </div>
   </form>
 </dialog>

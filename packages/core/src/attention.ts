@@ -322,6 +322,8 @@ export function describeEvent(event: TadeEvent): string {
       return `had an environment applied for ${String(event.detail.project ?? 'its project')}`
     case 'blueprint_dismissed':
       return `had a proposed environment for ${String(event.detail.project ?? 'its project')} set aside`
+    case 'environment_retried':
+      return `had its environment for ${String(event.detail.project ?? 'its project')} built again`
     case 'review_settled':
       return `had its review ${event.detail.state === 'merged' ? 'merged' : 'closed without merging'}`
     case 'proposal_decided':

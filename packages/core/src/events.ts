@@ -589,6 +589,12 @@ export const EventType = z.enum([
   /** A person set a proposed blueprint aside without applying it: its project, `id`, `by`. */
   'blueprint_dismissed',
   /**
+   * A person pressed Build again on an environment whose build failed (Boxes &
+   * nodes): its project and who (`by`). Written once the build is started;
+   * how it went is the node's `environment_built`.
+   */
+  'environment_retried',
+  /**
    * How much of a plan's windows was used as a turn ended, as the service told
    * the harness: each window's length, share used and reset, and when it said.
    *
@@ -1266,6 +1272,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   blueprint_proposed: 'notable',
   blueprint_applied: 'notable',
   blueprint_dismissed: 'routine',
+  environment_retried: 'routine',
   // Routine, for the reason `usage` is: it is read back to answer how full a
   // plan ran, and a reading dropped under backpressure is one nobody has.
   plan_said: 'routine',

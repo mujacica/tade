@@ -28,6 +28,8 @@ import {
   shown,
   tadeLine,
 } from '/desk/people.js'
+import { exportFile } from '/desk/records.js'
+import { save } from '/desk/records-view.js'
 
 /** Put children in an element, leaving out what is not there. */
 const fill = (element, ...children) =>
@@ -878,9 +880,9 @@ export function youScreen({ h, icon, authed, confirm, device, here, go }) {
         h,
         'Seat',
         seatLine(me.seat),
-        me.role === 'viewer'
-          ? null
-          : h(
+        // The owner's key is the server's own, kept in Setup; anybody else keeps theirs here, below.
+        me.role === 'owner' && me.may.settings
+          ? h(
               'button',
               {
                 type: 'button',
@@ -888,8 +890,10 @@ export function youScreen({ h, icon, authed, confirm, device, here, go }) {
                 onclick: () => go('setup', 'models'),
               },
               'Change',
-            ),
+            )
+          : null,
       ),
+      ownKey(),
       kv(
         h,
         'Your Tade',
@@ -919,7 +923,113 @@ export function youScreen({ h, icon, authed, confirm, device, here, go }) {
       me.may.manage || me.may.invite
         ? h('p', { class: 'muted' }, 'Everybody else’s devices, roles and seats are under People.')
         : null,
+      h('div', { class: 'sec-h' }, 'Your records'),
+      kv(
+        h,
+        'Everything that is yours',
+        'As one file: your entry, every journal line by or about you, your own folder and your tasks’ files. Nothing of it is kept on the server.',
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'quiet small',
+            'data-act': 'export-mine',
+            onclick: () => void exportMine(),
+          },
+          'Export my records',
+        ),
+      ),
     )
+  }
+
+  /**
+   * Your own key, kept on the server's node as yours and used only for work
+   * you ask for (`POST /v1/setup/models` with `mine`): offered where the
+   * server says you may keep one (`me.keys`), and refused again by it
+   * whatever is offered here.
+   */
+  function ownKey() {
+    if (!Array.isArray(me.keys) || me.keys.length === 0) return null
+    const route = h(
+      'select',
+      { 'aria-label': 'Which key' },
+      ...me.keys.map((one) => h('option', { value: one.route }, one.title)),
+    )
+    const value = h('input', {
+      type: 'password',
+      autocomplete: 'off',
+      spellcheck: 'false',
+      placeholder: 'Paste it here',
+      'aria-label': 'Your key',
+    })
+    return h(
+      'div',
+      { class: 'kv setting', 'data-own-key': '' },
+      h('div', { class: 'name' }, h('span', {}, 'Your own key')),
+      h(
+        'p',
+        { class: 'reason' },
+        'Kept on the server’s node as yours, and used only for work you ask for. A Claude subscription token is what claude setup-token prints on your own machine.',
+      ),
+      h(
+        'div',
+        { class: 'set' },
+        route,
+        value,
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'quiet small',
+            'data-act': 'own-key',
+            onclick: () => void keepKey(route.value, value.value),
+          },
+          'Keep it',
+        ),
+        me.seat.kept.length > 0
+          ? h(
+              'button',
+              {
+                type: 'button',
+                class: 'bare small',
+                'data-act': 'forget-key',
+                onclick: () => void keepKey(route.value, ''),
+              },
+              'Forget this one',
+            )
+          : null,
+      ),
+    )
+  }
+
+  /** Your key kept, or forgotten where `value` is empty: what the server said, or why not. */
+  async function keepKey(route, value) {
+    told = value.trim() === '' ? 'Forgetting it…' : 'Trying it…'
+    draw()
+    try {
+      const done = await pressed(authed, '/v1/setup/models', { route, value, mine: true })
+      told = done?.kept
+        ? `Kept as yours${done.tried ? ': it answered when it was tried' : ''}.`
+        : 'Forgotten: your work uses the server’s keys again.'
+    } catch (error) {
+      told = error.message
+    }
+    await read()
+  }
+
+  /** Everything of yours written out by the server and handed to the browser as one file. */
+  async function exportMine() {
+    told = 'Writing your records out…'
+    draw()
+    try {
+      const done = await pressed(authed, '/v1/records/export', { user: me.user })
+      const file = exportFile(done, Date.now())
+      save(file.name, file.text)
+      told = `${file.name}: ${done.lines} journal lines and ${done.files} files.`
+    } catch (error) {
+      told = error.message
+    }
+    draw()
   }
 
   return {
