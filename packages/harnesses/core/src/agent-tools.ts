@@ -69,3 +69,31 @@ export const LEFTOVERS_TOOL = {
     additionalProperties: false,
   },
 } as const
+
+/**
+ * The tool an agent says the person answered it with, directly in its own
+ * lane, where its harness cannot tell Tade so itself (`capabilities.typed`).
+ * Without it the orchestrator — which put the question to them, or was about
+ * to — goes on treating it as open, because it never heard the answer.
+ */
+export const PERSON_ANSWERED_TOOL = {
+  name: 'tade_person_answered',
+  description:
+    'Tell Tade the person answered you directly, by typing in your own terminal rather than through Tade: a question you asked, an approval, a decision, or new instructions. Pass their words exactly as they typed them. The orchestrator is told, so it stops treating your question as open and does not ask them again. Call it once for each such message, as soon as you read it; never for a message Tade passed on, and never for words that are not theirs.',
+  parameters: {
+    type: 'object',
+    properties: {
+      words: {
+        type: 'string',
+        description: 'What the person typed to you, word for word.',
+      },
+      asked: {
+        type: 'string',
+        description:
+          'What you had asked them that this answers, in one line. Leave it out when it answers nothing you asked.',
+      },
+    },
+    required: ['words'],
+    additionalProperties: false,
+  },
+} as const

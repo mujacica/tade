@@ -187,6 +187,22 @@ export const EventType = z.enum([
    */
   'document_triaged',
   /**
+   * The person answered an agent directly, in its own lane, rather than
+   * through the orchestrator: `words`, exactly as they typed them, and `how`
+   * Tade knows — `lane`, its harness heard them typed and told them apart from
+   * Tade's own (`typed_in_lane`), or `agent`, its agent said so
+   * (`tade_person_answered`) where the harness cannot tell, with `asked`, what
+   * it says they answered. `clipped`, the full length, where the words were
+   * longer than a line keeps.
+   *
+   * Told rather than derived because the orchestrator never sees a lane: it
+   * put a question to the person, and without this it goes on treating it as
+   * open. It answers a document handed over and waiting (`documentsIn`), and
+   * is news (`eventNews`). Never a `said` line: it authorises nothing
+   * (`namedBy` reads only those), since the second kind is an agent's word.
+   */
+  'person_answered',
+  /**
    * A document a task produced was moved to where documents are kept now —
    * out of its task's own folder, which goes when the task does, into the
    * project's documents folder. `from` and `into`, so the fold follows it and
@@ -247,6 +263,19 @@ export const EventType = z.enum([
    * conflict forecast, a hold — is a fold (`planCheckScore`), not a verdict.
    */
   'plan_checked',
+  /**
+   * The orchestrator proposed a persona from how past tasks ran
+   * (`persona-proposals.ts`): its `name`, `title`, `why`, whether it
+   * `replaces` one of that name, and `by`. Its words are in
+   * `<TADE_HOME>/personas/proposed/<name>.md`, never here.
+   */
+  'persona_proposed',
+  /**
+   * A proposed persona was decided: `name`, `decision` (`use` or `leave`),
+   * `because` — a sentence somebody wrote — and `by`. The Inbox's trace of
+   * who decided it (`answeredFrom`).
+   */
+  'persona_decided',
   /**
    * Work has stopped moving and somebody should know (`stalls.ts`): its
    * `kind` (`queue_stalled`, `slots_held_idle`, `waits_never_end`,
@@ -1108,6 +1137,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable: a record nobody can reconstruct, so it is worth the fsync that
   // `notable` is the threshold for. Never `blocking` — nothing waits on it.
   document_triaged: 'notable',
+  // Routine, as `said` is: the person did it themselves, so nothing about it
+  // is worth a sound, and it is the end of a wait rather than the start of one.
+  person_answered: 'routine',
   // Notable for the same reason: nothing else will ever say where it went.
   document_moved: 'notable',
   document_deleted: 'notable',
@@ -1126,6 +1158,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // orchestrator is told in words.
   conflict_forecast: 'notable',
   plan_checked: 'routine',
+  persona_proposed: 'notable',
+  persona_decided: 'notable',
   // Notable, not blocking: nothing new is waiting on the person because of
   // the line, which only says what has been waiting already.
   stall_found: 'notable',

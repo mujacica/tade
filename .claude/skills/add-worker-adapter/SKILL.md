@@ -76,6 +76,14 @@ closes, which is the thing this design exists to avoid.
   the work twice. What decides who is nudged is `toContinue` (`core/src/sleep.ts`), what is said is
   `CONTINUE` and nothing else, and it is once per wake per agent — never the opening instruction
   again.
+- **`typed` says the person answering in its lane reaches the orchestrator.** Declare it only where
+  the harness tells a prompt a person submitted in its own lane from what Tade typed there or opened
+  it with, and say it as `typed_in_lane`, verbatim (Claude Code's `UserPromptSubmit` against what
+  its adapter typed, `typedByPerson`; pi's `input` with `source: 'interactive'`). The supervisor
+  checks the words again against what Tade said to that run (`saidByTade`) and writes
+  `person_answered`. Absent, the agent is told to call `tade_person_answered` instead, so its tool
+  server must offer it (`PERSON_ANSWERED_TOOL`) — and a harness that declares it must not, or an
+  answer is told twice.
 - Declare what it needs of the machine (`programs`): the program the harness actually is, what it
   is needed for, the arguments that make it print its version, and how to install it (`install`,
   only where you are sure of the package — `instead` says where to get it otherwise). `probe()` says

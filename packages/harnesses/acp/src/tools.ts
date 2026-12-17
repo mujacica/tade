@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { WORKER_ENV } from '@tade/harnesses-core'
-import { LEFTOVER_ITEMS, LEFTOVERS_TOOL, TOOL_CALL_MS } from '@tade/harnesses-core/agent-tools'
+import {
+  LEFTOVER_ITEMS,
+  LEFTOVERS_TOOL,
+  PERSON_ANSWERED_TOOL,
+  TOOL_CALL_MS,
+} from '@tade/harnesses-core/agent-tools'
 import { Link } from './link.ts'
 
 // Tade's tools, lent to an ACP agent as an MCP server over stdio.
@@ -81,7 +86,13 @@ function listed(path: string | undefined): ToolSpec[] {
 
 const SOCKET = process.env[WORKER_ENV.socket]
 const RUN = process.env[WORKER_ENV.run] ?? ''
-const tools = [...listed(process.env[WORKER_ENV.tools]), DOCUMENT_READY, LEFTOVERS_TOOL, DONE]
+const tools = [
+  ...listed(process.env[WORKER_ENV.tools]),
+  DOCUMENT_READY,
+  LEFTOVERS_TOOL,
+  PERSON_ANSWERED_TOOL,
+  DONE,
+]
 
 /** Calls waiting on Tade's answer, by id. */
 const waiting = new Map<string, (answer: { ok: boolean; text: string }) => void>()

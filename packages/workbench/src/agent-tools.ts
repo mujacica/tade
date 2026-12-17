@@ -1,6 +1,7 @@
 import type { EventInput } from '@tade/core'
 import type { BoxedAgents } from './boxed.ts'
 import { LEFTOVERS, reportLeftovers } from './leftovers.ts'
+import { answeredByAgent, PERSON_ANSWERED } from './person-answered.ts'
 import { READ_FOR_BOX, readForBox } from './read-for-box.ts'
 import {
   PREVIEW_FROM_BOX,
@@ -68,6 +69,8 @@ export async function answerAgentTool(
   // What a boxed agent shows people: a port of its box, and what its test recorded (`shown-from-box.ts`).
   if (call.tool === PREVIEW_FROM_BOX) return previewFromBox(deps.held?.agents ?? {}, call)
   if (call.tool === RECORD_FROM_BOX) return recordFromBox(deps.held?.agents ?? {}, call)
+  // Where its harness cannot tell Tade the person typed to it (`person-answered.ts`).
+  if (call.tool === PERSON_ANSWERED) return answeredByAgent(deps.log, call)
   if (call.tool === LEFTOVERS) {
     if (!deps.tasks) throw new Error('Tade cannot make work here, so it cannot take a report')
     return reportLeftovers(deps.tasks(), call)

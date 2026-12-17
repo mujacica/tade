@@ -609,6 +609,11 @@ export interface AgentPromptInput {
   }
   /** Its harness gives it a way to say its task is finished (`tade_done`). */
   canSayDone?: boolean
+  /**
+   * Its harness tells Tade what the person types in its lane (`capabilities.typed`).
+   * Where it does not, the agent is told to say so itself (`tade_person_answered`).
+   */
+  heardTyped?: boolean
   /** Its done rule is `settled`: the review it opens finishing is what finishes it. */
   settles?: boolean
   /**
@@ -749,6 +754,11 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
       : input.canSayDone
         ? 'When your task is finished — done, and committed if you commit — call tade_done with one line saying what you did: other work may be waiting on yours. When you need the person instead, ask, and do not call it.'
         : null,
+    // Only where its harness cannot tell Tade so: an answer typed into its own
+    // terminal never reaches the orchestrator, which asks the person again.
+    input.canSayDone && !input.heardTyped
+      ? 'The person may answer you directly in your terminal instead of through Tade: when they do — an answer, an approval, new instructions — call tade_person_answered with their words exactly, so the orchestrator stops treating your question as open. Never for a message Tade passed on to you.'
+      : null,
     // A tool beside the line, because an agent that finds something outside
     // its task rightly leaves it and then says so in its last message, where
     // nobody acts on it (`core/src/leftovers.ts`).

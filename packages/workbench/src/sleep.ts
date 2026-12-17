@@ -18,6 +18,8 @@ export interface Continuing {
   /** The task whose agent this run is, for the record. */
   task: string
   log: EventStore
+  /** Whoever keeps what Tade said to a run, so the nudge is never taken for the person's words. */
+  told?: (run: RunId, words: string) => void
 }
 
 /**
@@ -42,6 +44,7 @@ export interface Continuing {
  * keeps a laptop that sleeps nightly from being a loop with a long period.
  */
 export async function continueRun(run: RunId, slept: number, on: Continuing): Promise<void> {
+  on.told?.(run, CONTINUE)
   await on.adapter.prompt(run, CONTINUE, undefined, { whenBusy: 'queue' })
   await on.log.append({
     type: 'agent_continued',

@@ -4,6 +4,7 @@ import {
   DONE_CALL_MS,
   LEFTOVER_ITEMS,
   LEFTOVERS_TOOL,
+  PERSON_ANSWERED_TOOL,
   TOOL_CALL_MS,
 } from '@tade/harnesses-core/agent-tools'
 import { reach, SOCKET } from './ask.ts'
@@ -86,7 +87,13 @@ function listed(path: string | undefined): ToolSpec[] {
   }
 }
 
-const tools = [...listed(process.env.TADE_EXTENSION_TOOLS), DOCUMENT_READY, LEFTOVERS_TOOL, DONE]
+const tools = [
+  ...listed(process.env.TADE_EXTENSION_TOOLS),
+  DOCUMENT_READY,
+  LEFTOVERS_TOOL,
+  PERSON_ANSWERED_TOOL,
+  DONE,
+]
 
 /**
  * The calls Codex is still waiting on, by its own request id, and what each is

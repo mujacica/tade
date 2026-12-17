@@ -429,8 +429,13 @@ if (process.stdin.isTTY) {
       else if ((name === 'return' || name === 'enter') && !pasting) {
         const text = screen.draft
         screen = { ...screen, draft: '' }
-        // Typed here mid-turn, it joins the turn: what a person types is what they mean now.
-        if (text.trim()) void send(text, 'steer')
+        // Typed here mid-turn, it joins the turn: what a person types is what they mean now. And
+        // Tade is told it was typed here (`capabilities.typed`): Tade's own words never come
+        // through this line, only over the socket (`obey`) or as the opening on the command line.
+        if (text.trim()) {
+          link?.send({ type: 'typed_in_lane', run: RUN, at: Date.now(), words: text })
+          void send(text, 'steer')
+        }
       } else if ((name === 'return' || name === 'enter') && pasting) {
         screen = { ...screen, draft: `${screen.draft}\n` }
       } else if (name === 'escape') {

@@ -134,6 +134,9 @@ export class DurableAdapter implements WorkerAdapter {
     resume: true,
     resumeKeeps: true,
     continues: true,
+    // Its lane is Tade's own program, so the line a person types on is ours to hear: what they
+    // send there is said as `typed_in_lane`, and the agent needs no `tade_person_answered`.
+    typed: true,
     background: false,
     done: true,
     nativeExtensions: false,

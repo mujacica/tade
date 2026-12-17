@@ -319,6 +319,8 @@ describe('ClaudeAdapter', () => {
         'started',
         'turn_started',
         'titled',
+        // Nothing of Tade's was typed or opened it, so these are the person's.
+        'typed_in_lane',
         'tool_call',
         'tool_result',
         'message',
@@ -338,7 +340,26 @@ describe('ClaudeAdapter', () => {
         hook_event_name: 'UserPromptSubmit',
         prompt: 'Read your context file first, then fix the refund retries',
       })
-      expect(kinds()).toEqual(['turn_started'])
+      expect(kinds()).toEqual(['turn_started', 'typed_in_lane'])
+    })
+
+    it('says what the person typed in its lane, and never what Tade typed there', async () => {
+      const { adapter, hook, signals, spec } = await setUp()
+      await hook({ hook_event_name: 'SessionStart', session_id: 's' })
+      await adapter?.steer(spec.run, '/zatvoreni never looks up the refund')
+      // Claude Code hears the pasted words submitted, kept words and all.
+      await hook({
+        hook_event_name: 'UserPromptSubmit',
+        prompt: '`/zatvoreni` never looks up the refund',
+      })
+      await hook({ hook_event_name: 'Stop', last_assistant_message: 'Which refund?' })
+      await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'the one from Tuesday' })
+      // Its own commands and the turns it begins itself are nobody's answer.
+      await hook({ hook_event_name: 'UserPromptSubmit', prompt: '/compact' })
+      await hook({ hook_event_name: 'UserPromptSubmit', prompt: '<task-notification>x' })
+      expect(signals.filter((s) => s.type === 'typed_in_lane')).toMatchObject([
+        { words: 'the one from Tuesday' },
+      ])
     })
 
     it('does not name the work after a turn it started itself', async () => {

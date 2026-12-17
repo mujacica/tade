@@ -225,6 +225,7 @@ describe('an ACP agent in a lane', () => {
     expect(listed.tools?.map((tool) => tool.name)).toEqual([
       'tade_document_ready',
       'tade_leftovers',
+      'tade_person_answered',
       'tade_done',
     ])
     // Tade's own tools: asked of Tade, answered by it.

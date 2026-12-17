@@ -132,6 +132,7 @@ import { parse as parseYaml } from 'yaml'
 import type { AccountView } from './accounts.ts'
 import {
   askPlans,
+  borrowersOf,
   carryRefused,
   harnessAccount,
   identityOf,
@@ -1232,6 +1233,7 @@ export class Workbench {
       adapterFor: this.adapterFor.bind(this),
       identity: (harness, name) => this.identities.get(`${harness}\u0000${name ?? ''}`) ?? null,
       remembered: (harness, name) => this.plansSaid.get(planKey(harness, name)) ?? null,
+      borrowing: this.borrowing.bind(this),
     })
   }
 
@@ -1241,10 +1243,20 @@ export class Workbench {
       {
         adapterFor: this.adapterFor.bind(this),
         remembered: (harness, name) => this.plansSaid.get(planKey(harness, name)) ?? null,
+        borrowing: this.borrowing.bind(this),
       },
       timeoutMs,
       only,
     )
+  }
+
+  /**
+   * The adapters already made for the harnesses that run on a sign-in without
+   * being its own (`borrowersOf`), whose live plan reading is that sign-in's:
+   * never one made to ask, which would add a harness nobody started.
+   */
+  private borrowing(harness: string, name: string | null): WorkerAdapter[] {
+    return borrowersOf(harness).flatMap((id) => this.adapters[adapterKey(id, name)] ?? [])
   }
 
   /**
@@ -2328,7 +2340,7 @@ export class Workbench {
           cwd: req.cwd,
           harness,
         }),
-      await this.agentPrompt(req.task, req.cwd, adapter.capabilities.done),
+      await this.agentPrompt(req.task, req.cwd, adapter.capabilities),
     )
     const { chosen } = await taskSaid(this.home, req.task)
     // Titled by its work, never by what it is told first (`titleForWork`).
@@ -2497,7 +2509,7 @@ export class Workbench {
           harness,
           boxed: true,
         }),
-      await this.agentPrompt(req.task, req.cwd, this.adapterFor(harness).capabilities.done, {
+      await this.agentPrompt(req.task, req.cwd, this.adapterFor(harness).capabilities, {
         worktree: workdir ?? 'the working folder of your box',
         branch: `${TASK_BRANCH_PREFIX}${name}`,
         ...(setup ? { setup } : {}),
@@ -2789,7 +2801,8 @@ export class Workbench {
   private async agentPrompt(
     task: string,
     cwd: string,
-    canSayDone: boolean,
+    /** What its harness lets it say: that it is done, and whether the person typed to it (`typed`). */
+    can: Pick<WorkerCapabilities, 'done' | 'typed'>,
     /**
      * Where an agent in a box works: its own checkout, on its own branch, and
      * nothing of this machine's — the setup it was readied with too, whose log
@@ -2850,7 +2863,9 @@ export class Workbench {
       ...(produces && !producesProblem(produces)
         ? { produces: producesPath(this.home, task, produces) }
         : {}),
-      canSayDone,
+      canSayDone: can.done,
+      // Told to say the person answered it in its lane only where nothing else can.
+      heardTyped: can.typed === true,
       // Told it finishes when its review settles only where it can open one:
       // a `settled` task whose project pushes nothing was told to wait for a
       // review nobody could open, and sat idle on a slot (ipax, 13 Dec).
@@ -3411,6 +3426,8 @@ export class Workbench {
       // as words whatever they begin with (`steeredWords`): a command nobody
       // can vouch for is never run by typing it.
       const words = steeredWords(message, { commands: [] })
+      // Tade's words, typed: never to be taken for the person's (`saidByTade`).
+      this.workers.told(lane as RunId, words)
       // The newline is the send: without it the words sit in pi's input box.
       await this.registry.write(lane, Buffer.from(`${words}\n`, 'utf8'))
     }
@@ -3890,7 +3907,12 @@ export class Workbench {
   async continueRun(run: RunId, slept: number): Promise<void> {
     const handle = this.workers.list().find((one) => one.run === run)
     if (!handle) throw new WorkerNotFoundError(run)
-    const on = { adapter: this.workers.adapterOf(run), task: handle.task, log: this.log }
+    const on = {
+      adapter: this.workers.adapterOf(run),
+      task: handle.task,
+      log: this.log,
+      told: (said: RunId, words: string) => this.workers.told(said, words),
+    }
     await continueAgent(run, slept, on)
   }
 

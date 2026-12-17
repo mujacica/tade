@@ -40,12 +40,17 @@ import { type Doing, Doings, type TurnEnd } from './doing.ts'
 import { finishedAlready } from './done-once.ts'
 import type { EventStore } from './events.ts'
 import { adapterParts } from './harnesses.ts'
+import { PERSON_ANSWERED, personAnswered, plainWords, sameWords } from './person-answered.ts'
 import { producedDetail } from './tasks.ts'
 
 // Runs agents and decides what they may do. Every tool call arrives here held;
 // the approval policy answers it, and the log records what happened either
 // way — including in bypass mode, where nothing is ever held up but the
 // journal still knows a force push went through.
+
+/** How long, and how many, of what Tade said to a run are kept to tell its words from the person's. */
+const TOLD_KEPT_MS = 60 * 60_000
+const TOLD_KEPT = 20
 
 export interface StartRunRequest {
   task: TaskId
@@ -336,6 +341,13 @@ export class WorkerSupervisor {
    * agent runs is how people learn to scroll past it.
    */
   private readonly saidAbout = new Map<string, Set<string>>()
+  /**
+   * By run: what Tade itself said to it lately — its opening, steers, queued
+   * words — so words it says the person typed are never Tade's own said back
+   * (`saidByTade`): an agent cannot tell a steer from typing, and a harness
+   * that tells them apart is checked here too.
+   */
+  private readonly toldBy = new Map<string, { words: string; at: number }[]>()
 
   /** Each agent's turn while it is in it, as the work of a model. */
   private readonly timing: AgentTurns
@@ -416,6 +428,8 @@ export class WorkerSupervisor {
     const worktree = request.worktree ?? request.cwd
 
     const adapter = this.harness(request.harness)
+    // Its opening is Tade's words, which its harness may hear typed.
+    if (request.prompt) this.told(run, request.prompt)
     // Subscribe before starting: the first signals arrive during start().
     const stop = adapter.onSignal(run, (signal) => {
       void this.onSignal(run, signal).finally(() => this.onChanged?.(run))
@@ -434,6 +448,7 @@ export class WorkerSupervisor {
       })
     } catch (err) {
       stop()
+      this.toldBy.delete(run)
       throw err
     }
     const facts = factsOf(request, adapter)
@@ -544,12 +559,39 @@ export class WorkerSupervisor {
 
   async steer(run: RunId, message: string): Promise<void> {
     this.require(run)
+    this.told(run, message)
     await this.adapterOf(run).steer(run, message)
   }
 
   async queue(run: RunId, message: string): Promise<void> {
     this.require(run)
+    this.told(run, message)
     await this.adapterOf(run).queue(run, message)
+  }
+
+  /**
+   * Words Tade said to a run, by whatever way it said them — the workbench
+   * types a steer at the terminal where the adapter could not — so they are
+   * never taken for the person's (`saidByTade`). Before they are said: the
+   * harness may hear them typed before the call returns.
+   */
+  told(run: RunId, words: string): void {
+    const now = Date.now()
+    const kept = (this.toldBy.get(run) ?? []).filter((one) => now - one.at < TOLD_KEPT_MS)
+    kept.push({ words: plainWords(words), at: now })
+    this.toldBy.set(run, kept.slice(-TOLD_KEPT))
+  }
+
+  /**
+   * Whether words said to be the person's are words Tade itself said to this
+   * run lately; `quoted` where its agent says so, and may quote part of them.
+   */
+  saidByTade(run: RunId, words: string, quoted = false): boolean {
+    const typed = plainWords(words)
+    const now = Date.now()
+    return (this.toldBy.get(run) ?? []).some(
+      (one) => now - one.at < TOLD_KEPT_MS && sameWords(one.words, typed, quoted),
+    )
   }
 
   async setModel(run: RunId, model: WorkerModel): Promise<void> {
@@ -569,6 +611,7 @@ export class WorkerSupervisor {
 
   async prompt(run: RunId, message: string): Promise<void> {
     this.require(run)
+    this.told(run, message)
     await this.adapterOf(run).prompt(run, message)
   }
 
@@ -734,6 +777,7 @@ export class WorkerSupervisor {
     for (const controller of this.reading.get(run) ?? []) controller.abort()
     this.reading.delete(run)
     this.saidAbout.delete(run)
+    this.toldBy.delete(run)
     this.timing.gone(run)
     this.doing.forget(run)
     const state = this.runs.get(run)
@@ -883,6 +927,19 @@ export class WorkerSupervisor {
         await this.log.append({ type: 'message_unsent', task, run, detail })
         return
       }
+      case 'typed_in_lane':
+        // Declared, never sniffed: only a harness that says it can tell is heard.
+        if (!state?.adapter.capabilities.typed) return
+        // A prompt was submitted in its lane, so nothing is up there any more:
+        // a form put away there with Escape runs no hook of its own, and its
+        // turn is still running, so `turn_started` does not clear it.
+        this.upInLane.delete(run)
+        this.answering.delete(run)
+        if (!task) return
+        // And never Tade's own words, whatever the harness made of them.
+        if (this.saidByTade(run, signal.words)) return
+        await personAnswered(this.log, { task, run, words: signal.words, how: 'lane' })
+        return
       case 'idle':
         this.turns.set(run, 'idle')
         return
@@ -1105,6 +1162,16 @@ export class WorkerSupervisor {
     let result: { ok: boolean; text: string }
     if (!this.onExtensionCall || !state) {
       result = { ok: false, text: 'Tade has no extension tools to run here' }
+    } else if (
+      signal.tool === PERSON_ANSWERED &&
+      typeof signal.input.words === 'string' &&
+      this.saidByTade(run, signal.input.words, true)
+    ) {
+      // Only this supervisor knows what Tade said to its runs (`saidByTade`).
+      result = {
+        ok: false,
+        text: 'those words are what Tade passed on to you, not something the person typed in your terminal: there is nothing to report, so carry on with them',
+      }
     } else {
       const key = `${run}:${signal.callId}`
       const controller = new AbortController()

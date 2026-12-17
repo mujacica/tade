@@ -293,6 +293,14 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     why: z.string(),
     stands: z.enum(['waiting', 'unsure']),
   }),
+  /**
+   * A person typed these words to the agent in its own lane, and sent them —
+   * not Tade, whose own words (its opening, a steer, a queued message) the
+   * harness tells apart and never says here. Verbatim. Only from a harness
+   * that declares it (`capabilities.typed`): the orchestrator is told, so a
+   * question it put to the person that they answered there is not still open.
+   */
+  z.object({ type: z.literal('typed_in_lane'), run: RunId, at: z.number(), words: z.string() }),
   /** No turn in flight and nothing queued: the agent is waiting on a human. */
   z.object({ type: z.literal('idle'), run: RunId, at: z.number() }),
   /**
@@ -512,6 +520,13 @@ export interface WorkerCapabilities {
    * task's rule cannot be `said`: nothing would ever say it.
    */
   done: boolean
+  /**
+   * Says what a person typed to its agent in its own lane, told apart from
+   * what Tade typed there (the `typed_in_lane` signal). Absent is no: its
+   * agent is told to say so itself instead (`tade_person_answered`), because
+   * otherwise an answer given there never reaches the orchestrator.
+   */
+  typed?: boolean
   /** Loads an extension's native modules for this harness (`WorkerExtras.extensions`). */
   nativeExtensions: boolean
   /** Loads an extension's skills (`WorkerExtras.skills`). */

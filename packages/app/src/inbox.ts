@@ -224,6 +224,10 @@ export function eventNews(
     const by = event.detail.by === 'person' ? 'The person' : 'Somebody'
     return `${by} read the document ${event.task} produced and decided: ${decided || 'nothing said'}. It is no longer waiting on anybody.`
   }
+  // The person answered an agent in its own lane, which the orchestrator never
+  // sees: what it asked them, or was about to, is answered.
+  const answered = answeredSaid(event, known)
+  if (answered) return answered
   // Work that stopped moving (`stalls.ts`), found by this window's own look:
   // news, not now — it has been waiting hours, and goes with the next thing
   // said. Written once per occurrence, so the line is what tells it once.
@@ -254,6 +258,37 @@ export function eventNews(
   // A summary is somebody's own sentence and may or may not end in a stop:
   // two full stops in the middle of one line read as a bug.
   return `${head}${/[.!?]$/.test(head) ? '' : '.'} It ${clause}`
+}
+
+/** How much of what the person typed in a lane the orchestrator is told: the rest is in the lane. */
+export const ANSWER_SAID_MAX = 1_200
+
+/**
+ * The person answering an agent in its own lane (`person_answered`), as news:
+ * whose, their words — keys taken out, as a yes/no's are, since a key typed to
+ * an agent is still a key — and what to do with it, which is to stop treating
+ * the question as open. Where its agent said so rather than its harness, it is
+ * said as the agent's word, because it is.
+ */
+export function answeredSaid(
+  event: TadeEvent,
+  known: () => readonly string[] = () => [],
+): string | null {
+  if (event.type !== 'person_answered' || !event.task) return null
+  const typed = typeof event.detail.words === 'string' ? event.detail.words.trim() : ''
+  if (!typed) return null
+  const clean = withoutCredentials(typed, known())
+  const words =
+    clean.length > ANSWER_SAID_MAX
+      ? `${clean.slice(0, ANSWER_SAID_MAX)}… (and more, in its lane)`
+      : clean
+  const asked = typeof event.detail.asked === 'string' ? event.detail.asked.trim() : ''
+  const about = asked ? `, answering "${withoutCredentials(asked, known())}"` : ''
+  const head =
+    event.detail.how === 'agent'
+      ? `${event.task}'s agent says the person answered it directly in its own lane${about}`
+      : `The person answered ${event.task} directly in its own lane, not through you${about}`
+  return `${head}: "${words}". Whatever it asked them is answered: do not put it to them again, and steer it only if they ask you to.`
 }
 
 /**

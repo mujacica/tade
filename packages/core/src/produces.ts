@@ -181,6 +181,7 @@ export const DOCUMENT_EVENTS = [
   'task_removed',
   'run_started',
   'document_triaged',
+  'person_answered',
   'document_moved',
   'document_deleted',
 ] as const satisfies readonly EventType[]
@@ -336,6 +337,19 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
           at: event.ts,
           approved: event.detail.approved === true,
         }
+      }
+      continue
+    }
+    // **Answered in its agent's own lane is decided.** The person read what it
+    // handed over and told it, there, what to do: a document still waiting on
+    // that run is decided by their words, as a triage of theirs would be — but
+    // never approved, which takes a line said to Tade (`triageDocument`).
+    if (event.type === 'person_answered') {
+      const words = said(event.detail.words)
+      if (!words) continue
+      for (const one of mine) {
+        if (one.triaged || !handed.has(keyOf(task, one.path))) continue
+        one.triaged = { by: 'person', decided: words, at: event.ts, approved: false }
       }
       continue
     }

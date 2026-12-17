@@ -56,6 +56,22 @@ interface PiContext {
   }
 }
 
+/**
+ * Whether words pi took in were typed by a person in its own editor: said by
+ * pi to come from there (`interactive`), not a command or a shell line, and
+ * not the opening Tade put on its command line, which pi hands over as typed.
+ * The window checks again against what it said itself (`saidByTade`).
+ */
+export function typedHere(
+  source: string | undefined,
+  text: string,
+  argv: readonly string[] = process.argv,
+): boolean {
+  if (source !== 'interactive' || text === '') return false
+  if (text.startsWith('/') || text.startsWith('!')) return false
+  return !argv.some((arg) => arg.trim() === text)
+}
+
 /** A tool as Tade lists it for an agent: what pi needs to register it. */
 interface ToolSpec {
   name: string
@@ -508,12 +524,16 @@ export default function tadeExtension(pi: PiApi): void {
     sayName()
   }) as never)
   pi.on('turn_start', (() => sayName()) as never)
-  pi.on('input', ((event: { text?: string }) => {
+  pi.on('input', ((event: { text?: string; source?: string }) => {
     sayName()
     const text = (event.text ?? '').trim()
     if (text !== '' && !text.startsWith('/') && !text.startsWith('!') && prompts.length < 6) {
       prompts.push(text)
     }
+    // Typed in its own editor — Tade's words come as `extension` or `rpc` —
+    // and not its opening, which its command line hands it the same way: the
+    // person answering it there, which the orchestrator otherwise never hears.
+    if (typedHere(event.source, text)) send({ type: 'typed_in_lane', words: text })
     return { action: 'continue' }
   }) as never)
 

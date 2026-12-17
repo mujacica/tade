@@ -300,6 +300,12 @@ interface Run {
   turn: 'starting' | 'running' | 'idle'
   /** Said while a turn ran, to be said once it ends. */
   queued: string[]
+  /**
+   * What Tade itself typed into its lane lately, and its opening, as
+   * `plainPrompt`: a prompt its hook says was submitted that is none of these
+   * is the person's (`typed_in_lane`).
+   */
+  ours?: string[]
   /** What of it is being said now: `typed` once a key of it was sent, `dropped` where it must not be. */
   saying: { words: string; typed: boolean; dropped: boolean } | null
   /** Why what is queued waits, as it was last told, so each is told once. */
@@ -420,6 +426,35 @@ class TurnBeganError extends WorkerRefusedError {
 
 function cannotTell(why: string): string {
   return `Tade cannot tell whether the agent has a question up, because ${why}. Answer it in its own lane`
+}
+
+/** How many of the things Tade typed into a lane are kept to tell its words from the person's. */
+const OURS_KEPT = 20
+
+/** A prompt as compared, never as kept: whitespace run together, backticks off (`asWords`). */
+function plainPrompt(text: string): string {
+  return text.replace(/`/g, '').replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * Whether a prompt its hook heard submitted was typed by a person in its lane:
+ * not headless, where nobody can type; not a turn it began itself; not one of
+ * its commands, which answer nothing; and none of what Tade typed there or
+ * opened it with — taken off the list once heard, since each is submitted once.
+ * Tade's words carry the paths of images after them, so one that begins a
+ * prompt is Tade's too.
+ */
+export function typedByPerson(entry: Pick<Run, 'child' | 'ours'>, prompt: string): boolean {
+  if (entry.child) return false
+  // Read as it was submitted: kept words begin with a backtick, not a command.
+  const raw = prompt.trim()
+  if (!raw || raw.startsWith('<task-notification>') || raw.startsWith('/')) return false
+  const said = plainPrompt(prompt)
+  const ours = entry.ours ?? []
+  const at = ours.findIndex((one) => one === said || (one.length > 0 && said.startsWith(one)))
+  if (at < 0) return true
+  entry.ours = ours.filter((_, i) => i !== at)
+  return false
 }
 
 /** A question it puts to a person, kept from when it is asked until it is over. */
@@ -973,6 +1008,8 @@ export class ClaudeAdapter implements WorkerAdapter {
         cwd: spec.cwd,
         turn: 'starting',
         queued: [],
+        // Its opening is said on its command line, and its hook hears it submitted.
+        ours: spec.prompt ? [plainPrompt(spec.prompt)] : [],
         saying: null,
         told: '',
         again: null,
@@ -1694,6 +1731,9 @@ export class ClaudeAdapter implements WorkerAdapter {
             this.say(entry, { type: 'titled', title, named: false })
           }
         }
+        // Words somebody typed in its lane rather than Tade: the person
+        // answering it there, which the orchestrator otherwise never hears.
+        if (typedByPerson(entry, prompt)) this.say(entry, { type: 'typed_in_lane', words: prompt })
         return null
       }
       case 'PreToolUse': {
@@ -2289,6 +2329,8 @@ export class ClaudeAdapter implements WorkerAdapter {
       }
       // From here a key of it may have reached its lane, whatever comes of it.
       if (this.opts.type) as.typing?.()
+      // Tade's words, which its hook will hear submitted: never the person's.
+      entry.ours = [...(entry.ours ?? []), plainPrompt(text)].slice(-OURS_KEPT)
       await this.keys(entry, `\x1b[200~${text}\x1b[201~`)
       // Enter on its own, once the paste has landed.
       await new Promise((resolve) => setTimeout(resolve, 40))

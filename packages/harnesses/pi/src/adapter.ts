@@ -303,6 +303,9 @@ export class PiAdapter implements WorkerAdapter {
     images: 'inline',
     // The supervision extension gives every agent `tade_done`.
     done: true,
+    // Its `input` event says whether words came from its own editor, which is
+    // the person, or from Tade (`extension`, `rpc`).
+    typed: true,
     nativeExtensions: true,
     skills: true,
     tools: true,

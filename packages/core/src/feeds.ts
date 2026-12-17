@@ -50,6 +50,7 @@ export const FEED_TYPES: readonly EventType[] = [
   'agent_closed',
   'document_ready',
   'document_triaged',
+  'person_answered',
   'document_moved',
   'document_deleted',
   'context_added',
@@ -128,6 +129,10 @@ export const FEED_TYPES: readonly EventType[] = [
 export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   plan_checked:
     'what a judge read in a plan, kept as evidence here: its record is this machine’s plans, and nothing elsewhere folds it',
+  persona_proposed:
+    'a persona proposed from this machine’s own tasks, whose words are in this machine’s home',
+  persona_decided:
+    'what was decided about a persona proposed here, which only this machine’s home holds',
   message_unsent: 'words for an agent of this machine, which its own window keeps or lost',
   output: 'a sample of a lane’s bytes, which compaction drops',
   input: 'a sample of what was typed, which compaction drops',

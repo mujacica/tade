@@ -248,7 +248,7 @@ export function about(
 }
 
 /** Events nobody needs to see twice, and events that are nobody's business. */
-const NEVER = new Set(['output', 'input', 'said'])
+const NEVER = new Set(['output', 'input', 'said', 'person_answered'])
 
 /**
  * A number from an event's detail, or nothing. Detail is `unknown`, and a

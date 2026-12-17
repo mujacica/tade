@@ -336,6 +336,9 @@ export function describeEvent(event: TadeEvent): string {
       return event.detail.waits === false
         ? 'handed over a draft of its document'
         : 'has a document waiting on your decision'
+    // Their words are the orchestrator's to hear (`eventNews`), not a line's.
+    case 'person_answered':
+      return 'was answered by you in its own lane'
     // Work stopped moving: the whole sentence is the orchestrator's to say.
     case 'stall_found':
       return event.detail.gone === true ? 'is moving again' : 'has stopped moving'

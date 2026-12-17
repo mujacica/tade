@@ -1,9 +1,11 @@
 import { AWAY_WORDS, type TadeEvent } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import {
+  ANSWER_SAID_MAX,
   addEnded,
   addNews,
   agentEnded,
+  answeredSaid,
   eventNews,
   eventTell,
   NEWS_MAX,
@@ -560,5 +562,39 @@ describe('a harness’s own permission prompt', () => {
     const said = eventTell(waiting, [], () => [key])
     expect(said).not.toContain(key)
     expect(said).toContain('app/refunds is waiting on a yes/no in its lane (Allow Bash: ./deploy')
+  })
+})
+
+describe('the person answering an agent in its own lane', () => {
+  const answered = (detail: Record<string, unknown>) =>
+    event({ type: 'person_answered', urgency: 'routine', run: 'r1', detail })
+
+  it('is news, in their words, that what it asked is answered', () => {
+    expect(eventNews(answered({ words: 'B, and keep the old endpoint', how: 'lane' }))).toBe(
+      'The person answered app/refunds directly in its own lane, not through you: "B, and keep the old endpoint". Whatever it asked them is answered: do not put it to them again, and steer it only if they ask you to.',
+    )
+    // Never told now: nothing is waiting on the orchestrator because of it.
+    expect(eventTell(answered({ words: 'B', how: 'lane' }), [])).toBeNull()
+  })
+
+  it('is its agent’s word where its harness could not hear it, with what it says it answered', () => {
+    expect(eventNews(answered({ words: 'B', how: 'agent', asked: 'A or B?' }))).toBe(
+      'app/refunds\'s agent says the person answered it directly in its own lane, answering "A or B?": "B". Whatever it asked them is answered: do not put it to them again, and steer it only if they ask you to.',
+    )
+  })
+
+  it('takes a key out of what they typed, and says only the start of a long answer', () => {
+    const key = 'sk-live-0123456789abcdefghij'
+    expect(answeredSaid(answered({ words: `use ${key}`, how: 'lane' }), () => [key])).not.toContain(
+      key,
+    )
+    const long = answeredSaid(answered({ words: 'y'.repeat(ANSWER_SAID_MAX + 50), how: 'lane' }))
+    expect(long).toContain('… (and more, in its lane)')
+    expect(long).not.toContain('y'.repeat(ANSWER_SAID_MAX + 1))
+  })
+
+  it('is nothing without words, or about no task', () => {
+    expect(answeredSaid(answered({ words: '  ', how: 'lane' }))).toBeNull()
+    expect(answeredSaid({ ...answered({ words: 'B', how: 'lane' }), task: null })).toBeNull()
   })
 })

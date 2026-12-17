@@ -51,6 +51,9 @@ export function claudeCapabilities(
     background: true,
     images: 'path',
     done: true,
+    // Its `UserPromptSubmit` hook hears every prompt submitted in its lane,
+    // and what Tade typed there is known (`typedByPerson`).
+    typed: true,
     nativeExtensions: false,
     skills: true,
     tools: true,
