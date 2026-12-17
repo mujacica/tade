@@ -7,6 +7,7 @@ import {
   grownSince,
   type LayoutPrefs,
   type RememberedWindow,
+  railShown,
   whereYouWere,
   worthKeeping,
 } from '../layout.ts'
@@ -62,6 +63,8 @@ export interface WindowDeps {
    * beside this machine's own; none linked where absent.
    */
   machines?(): Machines
+  /** What waits on the person here (DECISIONS' count): while any does, the rail is drawn. */
+  waiting?(): number
 }
 
 /** The lanes ending this Tade now would end, counting `besides` beside the agents' own. */
@@ -392,9 +395,14 @@ export class Window implements Subject {
     const sizes = this.wire.state.sizes
     const sidebarWidth = sizes.sidebarWidth ?? window.sidebar_width
     const stripHeight = sizes.stripHeight ?? window.strip_height
-    // The machine rail while a server is linked, as the drawing has it
-    // (`view.ts`): a lane sized without its columns would draw under it.
-    const rail = (this.wire.opts.linkedServers?.held().length ?? 0) > 0
+    // The rail while a server is linked or anything waits on you, as the
+    // drawing has it (`view.ts`, `railShown`): a lane sized without its
+    // columns would draw under it.
+    const rail = railShown(
+      this.wire.opts.linkedServers?.held().length ?? 0,
+      this.deps.waiting?.() ?? 0,
+      this.wire.state.side === 'decisions',
+    )
     return {
       ...(sidebarWidth ? { sidebarWidth } : {}),
       ...(stripHeight ? { stripHeight } : {}),

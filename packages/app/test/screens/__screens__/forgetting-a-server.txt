@@ -1,34 +1,34 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ●   ×  ≡     +                 ! 2  ⠋ 3   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▌ M  │ ▾ AGENTS  2                  +    █│ checkout › refunds    agent    actions     +             pi ▾     claude-opus-5 ▾     high ▾   ctx ██░░░░ 41%   ×   
-▌ !  │   ! stripe-v15         880k tok   █│─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  V  │     wants you to approve npm i…   █│                                                                                                                     
-  !  │                                   █│                                                                                                                     
-  L  │ ▌ ⠋ refunds               $0.62   █│                                                                                                                     
-     │ ▌   working                       █│                                                                                                                     
-     │                                   █│    ╭─ Forget vps? ──────────────────────────────────────────── esc ─╮                                               
-     │ ▸ SMART QUEUE   nothing is queued █│    │                                                                │                                               
-     │ ▸ SCHEDULES    nothing on a clock █│    │ This machine stops reading vps and asks it to let this machine │                                               
-     │ ▾ CHANGES  3              vs main █│    │ go.                                                            │                                               
-     │  M package.json             +2 −1 █│    │ Nothing on vps is deleted. Linking again takes its desk and    │                                               
-     │  A src/webhooks.test.ts       +48 █│    │ your passkey.                                                  │                                               
-     │  M src/webhooks.ts         +12 −4 █│    │                                                                │                                               
-     │                                   █│    │                                           Keep it     Forget   │                                               
-     │ ▾ FILES                           ▕│    ╰────────────────────────────────────────────────────────────────╯                                               
-     │   ▾ src/                          ▕│  ● Upgrading stripe to v15. The webhook signature API changed,                                                      
-     ┃       webhooks.test.ts            ▕│    so src/webhooks.ts needs the new constructEvent signature.                                                       
-     │       webhooks.ts                 ▕│                                                                                                                     
-     │   ▸ test/                         ▕│  ▸ Read src/webhooks.ts                                                                                             
-     │     package.json                  ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                                     
-     │     README.md                     ▕│  ▸ bash npm i stripe@15                                                                                             
-     │━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
-     │                                                                                                                                                          
-     │                                                                                                                                                         ▕
-     │                                                                                                                                                         ▕
-     │                                                                                                                                                         ▕
-     │                                                                                                                                                         ▕
-     │ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                    ▕
-     │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-     │ Ask Tade anything                                                                                                    type, or hold    ctrl   +   space   
-     │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-     │   Extensions     Settings     Mute     Keep awake                    away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 
+         │ ▾ AGENTS  2                  +    █│ checkout › refunds    agent    actions     +         pi ▾     claude-opus-5 ▾     high ▾   ctx ██░░░░ 41%   ×   
+    0    │   ! stripe-v15         880k tok   █│─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+         │     wants you to approve npm i…   █│                                                                                                                 
+         │                                   █│                                                                                                                 
+─────────│ ▌ ⠋ refunds               $0.62   █│                                                                                                                 
+▌          ▌   working                       █│                                                                                                                 
+▌   M                                        █│╭─ Forget vps? ──────────────────────────────────────────── esc ─╮                                               
+▌          ▸ SMART QUEUE   nothing is queued █││                                                                │                                               
+         │ ▸ SCHEDULES    nothing on a clock █││ This machine stops reading vps and asks it to let this machine │                                               
+▌        │ ▾ CHANGES  3              vs main █││ go.                                                            │                                               
+▌   V    │  M package.json             +2 −1 █││ Nothing on vps is deleted. Linking again takes its desk and    │                                               
+▌        │  A src/webhooks.test.ts       +48 █││ your passkey.                                                  │                                               
+         │  M src/webhooks.ts         +12 −4 █││                                                                │                                               
+         │                                   █││                                           Keep it     Forget   │                                               
+    L    │ ▾ FILES                           ▕│╰────────────────────────────────────────────────────────────────╯                                               
+         │   ▾ src/                          ▕│  ● Upgrading stripe to v15. The webhook signature API changed,                                                  
+         ┃       webhooks.test.ts            ▕│    so src/webhooks.ts needs the new constructEvent signature.                                                   
+         │       webhooks.ts                 ▕│                                                                                                                 
+         │   ▸ test/                         ▕│  ▸ Read src/webhooks.ts                                                                                         
+         │     package.json                  ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                                 
+         │     README.md                     ▕│  ▸ bash npm i stripe@15                                                                                         
+         │━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+         │                                                                                                                                                      
+         │                                                                                                                                                     ▕
+         │                                                                                                                                                     ▕
+         │                                                                                                                                                     ▕
+         │                                                                                                                                                     ▕
+         │ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                ▕
+         │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+         │ Ask Tade anything                                                                                                type, or hold    ctrl   +   space   
+         │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+         │   Extensions     Settings     Mute     Keep awake                away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 

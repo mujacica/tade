@@ -1,6 +1,7 @@
+import { waitingCounts } from '@tade/core/pure'
 import type { Frame } from './frame.ts'
 import { type Hit, rowHit, sameTarget, shift, type Target } from './hits.ts'
-import { resolveLayout } from './layout.ts'
+import { railShown, resolveLayout } from './layout.ts'
 import { type AppState, conversing } from './model.ts'
 import { drawPanel } from './panels/context.ts'
 import type { MenuPanel } from './panels/menu/state.ts'
@@ -11,7 +12,7 @@ import { type Drawn, overlay, type Pointer, shiftRegions } from './ui.ts'
 import { renderFoot } from './view/foot.ts'
 import { drawnFor, fittedRows, type LastFrame, type RegionName } from './view/last-frame.ts'
 import { renderMain } from './view/main.ts'
-import { renderRail } from './view/rail.ts'
+import { openRows, renderRail } from './view/rail.ts'
 import { renderSidebar } from './view/sidebar.ts'
 import { renderStrip } from './view/strip.ts'
 import { clockOf } from './view/text.ts'
@@ -57,9 +58,13 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
   // filling — and grown for the conversation as the window holds it, which
   // outlasts the turn (`grownSince`); a frame that does not say goes by the turn.
   const grow = frame.layout?.grow ?? conversing(state)
-  // The machine rail is drawn while a server is linked, and only then: the
-  // same answer the window sizes its lanes by (`Window.layout`).
-  const rail = (frame.machines?.remotes.length ?? 0) > 0
+  // The rail is drawn while a server is linked or anything waits on you: the
+  // same answer the window sizes its lanes by (`Window.layout`, `railShown`).
+  const rail = railShown(
+    frame.machines?.remotes.length ?? 0,
+    waitingCounts(frame.waiting ?? []).total,
+    state.side === 'decisions',
+  )
   const { railWidth, sidebarWidth, stripHeight, mainWidth, bodyHeight } = resolveLayout(
     { ...frame.layout, ...state.sizes, bottom: state.bottomMode, grow, rail },
     frame,
@@ -138,7 +143,7 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
   /**
    * The rail down the left of everything below the top row, and its edge: a
    * handle like the sidebar's, with a grip halfway down to say so. Asked for
-   * in every frame, drawn into none without a server linked.
+   * in every frame, drawn into none where `railShown` says no.
    */
   function composeRail(): void {
     const height = rows.length - below
@@ -151,9 +156,14 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     const line = lit ? skin.signal('┃') : skin.chrome('│')
     const grip = lit ? line : skin.edge('┃')
     const middle = Math.floor(height / 2)
+    // The open tile runs on through its edge, so it is the tab of the page
+    // beside it: its rows of the divider take its ground (`openRows`).
+    const open = lit ? [] : openRows(state, frame, height)
     const lefts = last?.fitted(drawn, railWidth, height) ?? fittedRows(drawn, railWidth, height)
-    for (let i = 0; i < height; i++)
-      rows[below + i] = `${lefts[i]}${i === middle ? grip : line}${rows[below + i]}`
+    for (let i = 0; i < height; i++) {
+      const cell = open.includes(i) ? skin.selected(' ') : i === middle ? grip : line
+      rows[below + i] = `${lefts[i]}${cell}${rows[below + i]}`
+    }
     hits.push(...(last?.placed(drawn, below).hits ?? shift(drawn.hits, below)))
     for (let i = 0; i < height; i++)
       hits.push({ row: below + i, from: railWidth, to: railWidth, target: edge })

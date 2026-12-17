@@ -27,8 +27,9 @@ export interface LayoutPrefs {
   /** Filling the window above the buttons, or folded to its row of tabs. */
   bottom?: 'open' | 'max' | 'min'
   /**
-   * The machine rail is drawn down the left (`view/rail.ts`): only while a
-   * Tade Server is linked, since with one machine there is nothing to choose.
+   * The rail is drawn down the left (`view/rail.ts`): while a Tade Server is
+   * linked or anything waits on you (`railShown`), since with one machine and
+   * nothing waiting there is nothing to choose.
    */
   rail?: boolean
   /** Columns for the rail, as dragged to; snapped and clamped by `railWidthOf`. */
@@ -100,7 +101,15 @@ export const SIDEBAR_MOST = 80
  * the line under it start, where its counted marks join the name, and the
  * most it is ever given — past that nothing it draws is cut.
  */
-export const RAIL = { boxes: 5, named: 12, counted: 20, most: 24 } as const
+export const RAIL = { boxes: 9, named: 16, counted: 24, most: 28 } as const
+
+/**
+ * Whether the rail is drawn: a server linked, anything waiting on the person,
+ * or the Inbox open. The one answer the drawing and the lanes are sized by.
+ */
+export function railShown(servers: number, waiting: number, inboxOpen: boolean): boolean {
+  return servers > 0 || waiting > 0 || inboxOpen
+}
 
 /**
  * The rail at the width somebody wants: between the boxes and `named` it

@@ -365,7 +365,11 @@ export class Servers implements Subject {
   private stand(machine: string | null): void {
     const there = this.deps.there?.()
     const machines = there === undefined ? this.machines() : withoutHidden(this.machines(), there)
-    this.deps.view?.((state) => standOn(state, machine, machines))
+    // A machine's tile is the agents' list there: off the Inbox, if it was open.
+    this.deps.view?.((state) => {
+      const stood = standOn(state, machine, machines)
+      return stood.side === 'decisions' ? { ...stood, side: 'agents' } : stood
+    })
   }
 
   /** Stand in a project on a server. */

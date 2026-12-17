@@ -8,12 +8,12 @@ import {
   waitingCounts,
 } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
-import { type Hit, pointingIn, type Target } from '../hits.ts'
+import { type Hit, pointingIn, sameTarget, shift, type Target } from '../hits.ts'
 import type { AppState } from '../model.ts'
-import type { Band, Skin } from '../skin.ts'
+import type { Band, Look, Skin } from '../skin.ts'
 import { blank, type Drawn, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
-import { type ListItem, type Section, secondRow, TAB_EDGES, tabbed, tabList } from './rows.ts'
+import { type ListItem, type Section, TAB_EDGES, tabbed, tabList } from './rows.ts'
 import { shortened, wrapWords } from './text.ts'
 
 // DECISIONS: what waits on somebody, down the side in place of the agents, and
@@ -24,6 +24,9 @@ import { shortened, wrapWords } from './text.ts'
 // away view and a place's badge cannot disagree about it.
 //
 // Pure, like every region: no `node:` import, no clock read (the frame's `now`).
+
+/** The answer that opens a line for a document's answer in the person's own words. */
+export const ANSWER_IN_WORDS = 'Answer in your own words…'
 
 /** The actions this drawing's controls name: `wire/decisions.ts` answers them. */
 export const DECISIONS_ACTIONS = {
@@ -39,6 +42,8 @@ export const DECISIONS_ACTIONS = {
   open: 'decision-open:',
   /** Every ticked item, or the chosen one, onto the orchestrator's line. */
   hand: 'decisions-hand',
+  /** The chosen one left for later: the next one in front, this one where it was. */
+  later: 'decisions-later',
   /** Untick everything. */
   untick: 'decisions-untick',
 } as const
@@ -90,67 +95,48 @@ export function waitingAnswers(item: Waiting): string[] {
   if (item.options.length > 0) return [...item.options]
   if (item.kind === 'approval' || (item.kind === 'lane' && item.says.startsWith('allow ')))
     return ['Allow', 'Deny']
-  if (item.kind === 'document') return ['Nothing follows']
+  // A document is answered in your own words — what Tade should do about it —
+  // or closed with nothing to do. The first opens a line to type it on.
+  if (item.kind === 'document') return [...item.options, ANSWER_IN_WORDS, 'Nothing follows']
   if (item.kind === 'proposal' && item.key.startsWith(PERSONA_KEY)) return ['Use it', 'Leave']
   if (item.kind === 'proposal') return ['Start', 'Leave']
   return []
 }
 
+/** Where an item came from, as its rows and its card say it: `project › agent`. */
+export function cameFrom(item: Pick<Waiting, 'task' | 'kind' | 'project'>): {
+  project: string
+  agent: string
+} {
+  return { project: item.project, agent: waitingName(item) }
+}
+
 /**
- * The two tabs at the top of the side, in both lists: which one it is
- * drawing, and the other — while anything waits on the person, or DECISIONS
- * is open. Two rows: the labels, and a strip under them, the brand's amber
- * under the one you are on and the window's quiet rule under the rest, so
- * they read as tabs rather than as two headings side by side.
+ * The head of the Inbox down the side: what it is, what waits and what of it
+ * is new, and that it is every machine's — never the project you came from.
+ * Two rows, the second a rule.
  */
-export function sideToggle(
-  state: AppState,
+export function inboxHead(
   frame: Frame,
   width: number,
   skin: Skin,
   pointer: Pointer,
-  agents: number,
-): { text: string; hits: Hit[] }[] | null {
+): { text: string; hits: Hit[] }[] {
   const counts = waitingCounts(frame.waiting ?? [])
-  if (counts.total === 0 && state.side !== 'decisions') return null
-  const toAgents: Target = { kind: 'action', name: DECISIONS_ACTIONS.agents }
-  const toDecisions: Target = { kind: 'action', name: DECISIONS_ACTIONS.decisions }
-  const on = state.side === 'decisions'
-  const look = (chosen: boolean, target: Target) =>
-    chosen ? skin.label : sameHover(pointer, target) ? skin.link : skin.hint
-  const row = new Row(width, skin, pointer).space()
-  const agentsFrom = row.used
-  row.text(`AGENTS ${agents}`, look(!on, toAgents), toAgents)
-  const agentsTo = row.used
-  row.space(3)
-  const decisionsFrom = row.used
-  row.text('DECISIONS', look(on, toDecisions), toDecisions)
-  // The two figures every badge draws: what waits on you, and what of it you
-  // have not looked at — the second is what must never go quiet.
-  if (counts.total > 0) row.space().text(String(counts.total), skin.waiting, toDecisions)
-  if (counts.unseen > 0 && widthOf(`●${counts.unseen}`) + row.used + 1 <= width)
-    row.space().text(`●${counts.unseen}`, skin.signal, toDecisions)
-  const decisionsTo = row.used
-  // The strip: each tab's own columns, pressable like its label, and a thin
-  // rule everywhere else so the pair sits on one line.
-  const strip = new Row(width, skin, pointer)
-  const under = (from: number, to: number, chosen: boolean, target: Target) =>
-    strip.text(
-      chosen ? '━'.repeat(to - from) : '─'.repeat(to - from),
-      chosen ? skin.signal : skin.chrome,
-      target,
-    )
-  strip.text('─'.repeat(agentsFrom), skin.chrome)
-  under(agentsFrom, agentsTo, !on, toAgents)
-  strip.text('─'.repeat(decisionsFrom - agentsTo), skin.chrome)
-  under(decisionsFrom, decisionsTo, on, toDecisions)
-  strip.text('─'.repeat(Math.max(0, width - decisionsTo)), skin.chrome)
-  return [row.build(), strip.build()]
+  const row = new Row(width, skin, pointer).space().text('INBOX', skin.label)
+  if (counts.total > 0) row.space(2).text(String(counts.total), skin.waiting)
+  if (counts.unseen > 0) row.space().text(`●${counts.unseen}`, skin.signal)
+  const tail = 'every machine'
+  if (row.used + widthOf(tail) + 3 <= width) row.right((r) => r.text(tail, skin.hint).space())
+  return [row.build(), { text: skin.chrome('─'.repeat(width)), hits: [] }]
 }
 
-const sameHover = (pointer: Pointer, target: Target): boolean => pointingIn(pointer.hover, [target])
-
-/** One item as a tab down the side: its glyph, its name and how long, then what it asks. */
+/**
+ * One item as a tab down the side, two rows: the unseen dot, its glyph, the
+ * agent it came from and how long it has waited; then the project it is of,
+ * in the colour where-you-are is said in. What it asks is the card's, where
+ * it has the room to be read.
+ */
 function itemRow(
   width: number,
   skin: Skin,
@@ -170,23 +156,31 @@ function itemRow(
   // nobody can see is a trap, and one on every row is noise.
   if (ticked) inner.text('✓', skin.signal, tick)
   else if (pointed || state.ticked.length > 0) inner.text('□', skin.hint, tick)
-  else inner.space()
-  inner.text(item.seen ? ' ' : '●', skin.signal, target)
-  const tone = item.owner === 'orchestrator' ? skin.hint : skin.waiting
-  inner.text(waitingGlyph(item), tone, target).space()
+  else inner.text(item.seen ? ' ' : '●', skin.signal, target)
+  inner.text(waitingGlyph(item), toneOf(item, skin), target).space()
   const age = waited(item.since, now)
   const room = Math.max(1, inner.width - inner.used - widthOf(age) - 2)
   inner.text(shortened(waitingName(item), room), chosen ? skin.you : (t) => t, target)
   inner.right((r) => {
     if (age) r.text(age, skin.hint, target).space()
   })
+  const from = new Row(Math.max(0, width - TAB_EDGES), skin, pointer).space(3)
+  from.text(shortened(item.project || 'Tade', Math.max(1, from.width - 4)), skin.where, target)
   return {
     rows: [
       tabbed(width, skin, band, inner.build(), target),
-      secondRow(width, skin, pointer, band, printable(item.says), target, 4),
+      tabbed(width, skin, band, from.build(), target),
     ],
     band,
   }
+}
+
+/** The tone an item's glyph is said in: what asks is violet, what is red is red, a document or a proposal Tade's amber. */
+function toneOf(item: Waiting, skin: Skin): (text: string) => string {
+  if (item.owner === 'orchestrator') return skin.hint
+  if (item.group === 'red' || item.group === 'stuck') return skin.bad
+  if (item.group === 'decide' || item.group === 'proposed') return skin.busy
+  return skin.waiting
 }
 
 /** One answered item, on one line: what, the answer, and who. */
@@ -294,7 +288,36 @@ function kindWords(item: Waiting): string {
   }
 }
 
-/** The chosen item in the main pane: what it asks, its answers, and the doors. */
+/** The widest the card is drawn: past it a line of what is asked is too long to read. */
+export const CARD_MOST = 74
+/** The least room UP NEXT is given beside the card; with less it goes under it. */
+const NEXT_LEAST = 30
+/** How many of what comes after it UP NEXT shows. */
+const NEXT_MOST = 4
+
+/** What waits on the person after `item`, in the list's order. */
+function after(items: readonly Waiting[], item: Waiting): Waiting[] {
+  const at = items.findIndex((one) => one.key === item.key)
+  return items.slice(at + 1).filter((one) => one.owner === 'person')
+}
+
+/**
+ * What a press of an answer looks like: the one recommended in Tade's amber,
+ * a yes the window's muted green, a no quiet until pointed at, everything else
+ * a plain block. Colour only ever helps — the number and the words say it.
+ */
+function answerLook(item: Waiting, at: number, answer: string): Look {
+  if (item.recommended === at) return 'primary'
+  if (answer === 'Allow' || answer === 'Start' || answer === 'Use it') return 'attention'
+  if (answer === 'Deny' || answer === 'Leave' || answer === 'Nothing follows') return 'harm'
+  return 'rest'
+}
+
+/**
+ * The chosen item: where it came from, what it asks, its answers, the doors,
+ * and Tade's, apart — at a width that reads (`CARD_MOST`), with what comes
+ * after it beside it (UP NEXT) where there is room and under it where not.
+ */
 export function renderDecision(
   frame: Frame,
   item: Waiting,
@@ -303,66 +326,184 @@ export function renderDecision(
   skin: Skin,
   pointer: Pointer,
 ): Drawn {
+  const items = frame.waiting ?? []
+  const next = after(items, item)
+  const card = Math.min(width, CARD_MOST)
+  const beside = width - card - 1 >= NEXT_LEAST ? width - card - 1 : 0
+  const rows = cardRows(frame, item, card, skin, pointer)
+  if (beside === 0) {
+    if (next.length > 0) {
+      rows.push(blank(card), { text: skin.chrome('─'.repeat(card)), hits: [] })
+      rows.push(...nextRows(next, card, skin, pointer, frame.now ?? 0, 2))
+    }
+    while (rows.length < height) rows.push(blank(width))
+    return stack(rows.slice(0, height).map((row) => padTo(row, width)))
+  }
+  const side = [
+    blank(beside),
+    blank(beside),
+    ...nextRows(next, beside, skin, pointer, frame.now ?? 0, NEXT_MOST),
+  ]
+  const out: { text: string; hits: Hit[] }[] = []
+  for (let i = 0; i < height; i++) {
+    const left = rows[i] ?? blank(card)
+    const right = side[i] ?? blank(beside)
+    out.push({
+      text: `${left.text}${skin.chrome('│')}${right.text}`,
+      hits: [...left.hits, ...shift(right.hits, 0, card + 1)],
+    })
+  }
+  return stack(out)
+}
+
+/** A row widened to `width` with blank columns: the card is narrower than the pane. */
+function padTo(row: { text: string; hits: Hit[] }, width: number): { text: string; hits: Hit[] } {
+  const short = width - widthOf(row.text)
+  return short > 0 ? { ...row, text: row.text + ' '.repeat(short) } : row
+}
+
+/** The card itself, `width` wide. */
+function cardRows(
+  frame: Frame,
+  item: Waiting,
+  width: number,
+  skin: Skin,
+  pointer: Pointer,
+): { text: string; hits: Hit[] }[] {
   const now = frame.now ?? 0
-  const rows: { text: string; hits: Hit[] }[] = []
+  const items = frame.waiting ?? []
+  const theirs = items.filter((one) => one.owner === 'person')
+  const rows: { text: string; hits: Hit[] }[] = [blank(width)]
   const open: Target = { kind: 'action', name: `${DECISIONS_ACTIONS.open}${item.key}` }
   const hand: Target = { kind: 'action', name: DECISIONS_ACTIONS.hand }
-  const head = new Row(width, skin, pointer).space()
-  head.text(shortened(waitingName(item), Math.max(8, Math.floor(width / 3))), skin.you).space(3)
-  head.text(kindWords(item), item.owner === 'person' ? skin.waiting : skin.hint).space(3)
+  const later: Target = { kind: 'action', name: DECISIONS_ACTIONS.later }
+  // Where it came from, first: the project, then the agent; where it is in the
+  // list at the right, with the steps through it.
+  const head = new Row(width, skin, pointer).space(2)
+  const { project, agent } = cameFrom(item)
+  if (project)
+    head
+      .text(shortened(project, Math.max(4, Math.floor(width / 4))), skin.where)
+      .text(' › ', skin.hint)
+  head.text(shortened(agent, Math.max(6, Math.floor(width / 3))), skin.you)
+  const at = theirs.findIndex((one) => one.key === item.key)
+  if (at >= 0 && theirs.length > 1) {
+    const before = theirs[at - 1]
+    const following = theirs[at + 1]
+    head.right((r) => {
+      r.text(`${at + 1} of ${theirs.length}`, skin.hint).space(2)
+      if (before) r.icon('‹', { kind: 'action', name: `${DECISIONS_ACTIONS.choose}${before.key}` })
+      else r.space(3)
+      if (following)
+        r.icon('›', { kind: 'action', name: `${DECISIONS_ACTIONS.choose}${following.key}` })
+      else r.space(3)
+      r.space()
+    })
+  }
+  rows.push(head.build())
+  const kind = new Row(width, skin, pointer).space(2)
+  kind
+    .text(waitingGlyph(item), toneOf(item, skin))
+    .space()
+    .text(kindWords(item), toneOf(item, skin))
   const age = waited(item.since, now)
-  if (age) head.text(age, skin.hint).space(3)
-  if (item.project) head.text(item.project, skin.hint)
-  head.right((r) => {
-    if (item.task) r.button('Open agent', open).space()
-    r.button('Hand to Tade', hand, 'primary').space()
-  })
-  rows.push(head.build(), { text: skin.chrome('─'.repeat(width)), hits: [] }, blank(width))
-  for (const line of wrapWords(printable(item.says), Math.max(10, width - 4))) {
-    rows.push(new Row(width, skin, pointer).space(2).text(line).build())
+  if (age) kind.text(` · waiting ${age}`, skin.hint)
+  rows.push(kind.build(), blank(width))
+  for (const line of wrapWords(printable(item.says), Math.max(10, width - 6))) {
+    rows.push(new Row(width, skin, pointer).space(3).text(line).build())
   }
   rows.push(blank(width))
+  // The answers: a button each, numbered, three columns apart where they fit
+  // on one row and a row each where they do not.
   const answers = waitingAnswers(item)
-  answers.forEach((answer, at) => {
-    const pick: Target = { kind: 'action', name: `${DECISIONS_ACTIONS.pick}${at} ${item.key}` }
-    const row = new Row(width, skin, pointer).space(2)
-    row
-      .text(`${at + 1}`, skin.signal, pick)
-      .space(3)
-      .button(shortened(answer, width - 30), pick)
-    if (item.recommended === at) row.space(2).text('recommended', skin.hint, pick)
-    rows.push(row.build())
+  const across =
+    answers.length > 0 &&
+    answers.every((one) => widthOf(one) <= 14) &&
+    answers.reduce((n, one) => n + widthOf(one) + 9, 3) <= width
+  const pickOf = (n: number): Target => ({
+    kind: 'action',
+    name: `${DECISIONS_ACTIONS.pick}${n} ${item.key}`,
   })
-  if (answers.length > 0) rows.push(blank(width))
+  if (across) {
+    const row = new Row(width, skin, pointer).space(3)
+    answers.forEach((answer, n) => {
+      if (n > 0) row.space(3)
+      row
+        .text(`${n + 1}`, skin.signal, pickOf(n))
+        .space()
+        .button(answer, pickOf(n), answerLook(item, n, answer))
+    })
+    rows.push(row.build(), blank(width))
+  } else {
+    answers.forEach((answer, n) => {
+      const row = new Row(width, skin, pointer).space(3)
+      row.text(`${n + 1}`, skin.signal, pickOf(n)).space()
+      row.button(shortened(answer, Math.max(4, width - 24)), pickOf(n), answerLook(item, n, answer))
+      if (item.recommended === n) row.space(2).text('★ recommended', skin.busy, pickOf(n))
+      rows.push(row.build(), blank(width))
+    })
+  }
+  // The doors, a second group: smaller, quieter, apart from the answers.
+  const doors = new Row(width, skin, pointer).space(3)
+  if (item.task) doors.chip('Open agent', open).space(2)
+  doors.chip('Later', later)
+  rows.push(doors.build(), blank(width))
+  // Tade's, out of both: for whatever the buttons do not say.
   rows.push(
     new Row(width, skin, pointer)
-      .space(2)
-      .text('in your own words  ', skin.hint)
-      .text('Hand to Tade', skin.link, hand)
+      .space(3)
+      .text('or ', skin.hint)
+      .text('hand it to Tade', sameTarget(pointer.hover, hand) ? skin.link : skin.signal, hand)
+      .text(' — say what you want in your own words', skin.hint)
       .build(),
   )
-  // What comes after it, so answering one is a step through the list.
-  const items = frame.waiting ?? []
-  const after = items
-    .slice(items.findIndex((one) => one.key === item.key) + 1)
-    .find((one) => one.owner === 'person')
-  if (after) {
-    const next: Target = { kind: 'action', name: `${DECISIONS_ACTIONS.choose}${after.key}` }
-    rows.push(
-      blank(width),
-      new Row(width, skin, pointer)
-        .space(2)
-        .text('next  ', skin.hint, next)
-        .text(
-          shortened(`${waitingName(after)} · ${printable(after.says)}`, width - 10),
-          skin.link,
-          next,
-        )
-        .build(),
+  return rows
+}
+
+/** What comes after it, a few lines each: its glyph, the agent and how long, the project, what it asks. */
+function nextRows(
+  next: readonly Waiting[],
+  width: number,
+  skin: Skin,
+  pointer: Pointer,
+  now: number,
+  most: number,
+): { text: string; hits: Hit[] }[] {
+  if (next.length === 0) return []
+  const rows: { text: string; hits: Hit[] }[] = [
+    new Row(width, skin, pointer)
+      .space(2)
+      .text('UP NEXT', skin.label)
+      .space(2)
+      .text(String(next.length), skin.hint)
+      .build(),
+    blank(width),
+  ]
+  for (const one of next.slice(0, most)) {
+    const go: Target = { kind: 'action', name: `${DECISIONS_ACTIONS.choose}${one.key}` }
+    const lit = sameTarget(pointer.hover, go)
+    const age = waited(one.since, now)
+    const top = new Row(width, skin, pointer)
+      .space(2)
+      .text(waitingGlyph(one), toneOf(one, skin), go)
+      .space()
+    top.text(
+      shortened(waitingName(one), Math.max(1, width - top.used - widthOf(age) - 2)),
+      lit ? skin.link : skin.tab,
+      go,
     )
+    top.right((r) => {
+      if (age) r.text(age, skin.hint, go).space()
+    })
+    const from = new Row(width, skin, pointer)
+      .space(4)
+      .text(shortened(one.project || 'Tade', Math.max(1, width - 6)), skin.where, go)
+    const says = new Row(width, skin, pointer)
+      .space(4)
+      .text(shortened(printable(one.says), Math.max(1, width - 6)), skin.hint, go)
+    rows.push(top.build(), from.build(), says.build(), blank(width))
   }
-  while (rows.length < height) rows.push(blank(width))
-  return stack(rows.slice(0, height))
+  return rows
 }
 
 /** The main pane while several are ticked: what they are, the presses they share, and the line. */

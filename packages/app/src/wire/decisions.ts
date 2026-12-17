@@ -31,8 +31,22 @@ import { decidePersona } from '@tade/workbench/persona-proposals'
 import { handedSays, waitingTasksOf } from '../decisions.ts'
 import type { Frame } from '../frame.ts'
 import { focusTask } from '../model.ts'
-import { DECISIONS_ACTIONS, waitingAnswers } from '../view/decisions.ts'
-import { type Actions, notify, type Subject, type Wiring, why } from './context.ts'
+import { promptPanel } from '../panels/small/state.ts'
+import {
+  ANSWER_IN_WORDS,
+  DECISIONS_ACTIONS,
+  waitingAnswers,
+  waitingName,
+} from '../view/decisions.ts'
+import {
+  type Actions,
+  notify,
+  type Prompts,
+  promptFailed,
+  type Subject,
+  type Wiring,
+  why,
+} from './context.ts'
 import type { ProposalRequest } from './proposals.ts'
 import { documentName, documentsHeld } from './web-documents.ts'
 
@@ -255,6 +269,12 @@ export class Decisions implements Subject {
         this.wire.draw()
       },
       [DECISIONS_ACTIONS.hand]: () => this.hand(),
+      // Left for later: the next one in front; this one stays where it was, unanswered.
+      [DECISIONS_ACTIONS.later]: () => {
+        const key = this.wire.state.decision
+        const next = key === null ? null : this.nextAfter(key)
+        if (next !== null) put({ decision: next })
+      },
       [DECISIONS_ACTIONS.pick]: (rest) => this.pick(rest),
     }
   }
@@ -292,6 +312,23 @@ export class Decisions implements Subject {
       return found ? [found] : []
     })
     const said: string[] = []
+    // A document answered in their own words: a line to type it on, never an act yet.
+    const only = items.length === 1 ? items[0] : undefined
+    if (only && waitingAnswers(only)[n] === ANSWER_IN_WORDS) {
+      this.wire.put({
+        ...this.wire.state,
+        panel: {
+          ...promptPanel(
+            'document-answer',
+            `What should Tade do about ${waitingName(only)}?`,
+            'Your answer',
+          ),
+          target: only.key,
+        },
+      })
+      this.wire.draw()
+      return
+    }
     for (const item of items) {
       const answer = waitingAnswers(item)[n]
       if (answer === undefined) continue
@@ -301,13 +338,25 @@ export class Decisions implements Subject {
         said.push(`${item.task ?? item.key}: ${why(err)}`)
       }
     }
+    // What comes after the one answered is in front at once: answering is a
+    // step through the list, never back to an empty pane.
+    const following = key === '*' ? null : this.nextAfter(key)
     this.wire.put({
       ...this.wire.state,
       ticked: this.wire.state.ticked.filter((one) => !keys.includes(one)),
+      ...(following === null || this.wire.state.decision !== key ? {} : { decision: following }),
     })
     if (said.length > 0) notify(this.wire, said.join(' · '))
     await this.wire.live?.refresh()
     this.wire.draw()
+  }
+
+  /** The key of what waits on the person after `key` — or before it, where it was the last — or null. */
+  private nextAfter(key: string): string | null {
+    const theirs = this.waiting().filter((one) => one.owner === 'person')
+    const at = theirs.findIndex((one) => one.key === key)
+    if (at < 0) return null
+    return (theirs[at + 1] ?? theirs[at - 1])?.key ?? null
   }
 
   /** Carry one answer out through the door its kind has, and say what came of it. */
@@ -336,22 +385,12 @@ export class Decisions implements Subject {
       return `${task}: ${done.said}`
     }
     if (item.kind === 'document') {
-      const one = documentsHeld(this.events()).findLast(
-        (doc) => `doc:${doc.task}:${doc.path}` === item.key,
-      )
-      if (!one) throw new Error('that document is not waiting any more')
-      const done = await acting.decide(
-        {
-          project: item.project,
-          was: documentRev({ at: Date.parse(one.at) || 0, decided: one.triaged }),
-          task,
-          name: documentName(this.wire.opts.home, one),
-          decision: 'nothing',
-          said: '',
-        },
-        HERE,
-      )
-      return `${task}: ${done.said}`
+      // An option the agent offered is its words as the answer; Nothing follows
+      // closes it; the line for their own words never reaches here (`pick`).
+      if (answer === ANSWER_IN_WORDS) throw new Error('that one is answered on the line it opens')
+      return answer === 'Nothing follows'
+        ? this.decideDocument(item, 'nothing', '')
+        : this.decideDocument(item, 'answer', answer)
     }
     // A persona the orchestrator proposed: used or left, from here, as a person's word.
     if (item.key.startsWith(PERSONA_KEY)) {
@@ -370,6 +409,63 @@ export class Decisions implements Subject {
       })
     }
     throw new Error('this one is answered by opening it, or by handing it to Tade')
+  }
+
+  /**
+   * A document decided through the away view's own act (`decide`): closed with
+   * nothing to do, or answered in words the orchestrator acts on and records
+   * once (`document_answered`, `tade/document-decisions-flow`).
+   */
+  private async decideDocument(
+    item: Waiting,
+    decision: 'answer' | 'nothing',
+    said: string,
+  ): Promise<string> {
+    const one = documentsHeld(this.events()).findLast(
+      (doc) => `doc:${doc.task}:${doc.path}` === item.key,
+    )
+    if (!one) throw new Error('that document is not waiting any more')
+    const task = item.task ?? ''
+    const done = await this.deps.acting().decide(
+      {
+        project: item.project,
+        was: documentRev({ at: Date.parse(one.at) || 0, decided: one.triaged }),
+        task,
+        name: documentName(this.wire.opts.home, one),
+        decision,
+        said,
+      },
+      HERE,
+    )
+    return `${task}: ${done.said}`
+  }
+
+  /** The line a document's answer is typed on: what was typed goes as the answer, and the next comes in front. */
+  prompts(): Prompts {
+    return {
+      'document-answer': async (panel, text) => {
+        const item = panel.target === undefined ? undefined : this.item(panel.target)
+        const words = text.trim()
+        if (!item) return promptFailed(this.wire, panel, 'That document is not waiting any more.')
+        if (words === '') return promptFailed(this.wire, panel, 'Say what Tade should do about it.')
+        const following = this.nextAfter(item.key)
+        try {
+          const said = await this.decideDocument(item, 'answer', words)
+          this.wire.put({
+            ...this.wire.state,
+            panel: null,
+            ...(this.wire.state.decision === item.key && following !== null
+              ? { decision: following }
+              : {}),
+          })
+          notify(this.wire, said)
+        } catch (err) {
+          return promptFailed(this.wire, panel, why(err))
+        }
+        await this.wire.live?.refresh()
+        this.wire.draw()
+      },
+    }
   }
 
   /**

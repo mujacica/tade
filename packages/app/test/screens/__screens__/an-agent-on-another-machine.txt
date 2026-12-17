@@ -1,34 +1,34 @@
  ▄▀   T A D E       vps    tade ! ⠋2 ◌   ≡   web ✓   ≡         ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  M  │ ▾ AGENTS  3                  +    █│ tade › Webhooks ring the doorbell    agent    actions     +     agent ▾     its default model ▾     think ▾     ×   
-  !  │ ▌ ! Webhooks ring the d…          █│─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-▌ V  │ ▌   wants approval: gh api        █│                                                                                                                     
-▌ !  │                                   █│                                                                                                                     
-  L  │   ⠋ remote-link                   █│                                                                                                                     
-     │     working · running the suite   █│                                                                                                                     
-     │                                   █│                                                                                                                     
-     │   ⠋ mirror-branches               █│                                                                                                                     
-     │     working                       █│                                                                                                                     
-     │                                   █│                                                                                                                     
-     │ ▾ SMART QUEUE  1                  █│                                                                                                                     
-     │   ◌ linear-door                   █│> wire the GitHub webhook to the doorbell, then prove a delivery wakes the watch                                     
-     │     ❯ waits its turn              █│                                                                                                                     
-     │                                   █│● I will register the hook on acme/checkout and send a test delivery.                                                
-     │ ▸ SCHEDULES    nothing on a clock █│                                                                                                                     
-     │ ▾ CHANGES                         █│● Bash(gh api repos/acme/checkout/hooks --method POST -f name=web …)                                                 
-     ┃   no checkout here                █│                                                                                                                     
-     │                                   █│  Do you want to proceed?                                                                                            
-     │ ▾ FILES                           ▕│  ❯ 1. Yes                                                                                                           
-     │   …                               ▕│    2. Yes, and don’t ask again for gh api commands                                                                  
-     │                                   ▕│    3. No, and tell Claude what to do differently                                                                    
-     │━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
-     │                                                                                                                                                          
-     │                                                                                                                                                         ▕
-     │                                                                                                                                                         ▕
-     │                                                                                                                                                         ▕
-     │                                                                                                                                                         ▕
-     │ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                    ▕
-     │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-     │ Ask Tade anything                                                                                                    type, or hold    ctrl   +   space   
-     │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-     │   Extensions     Settings     Mute     Keep awake                    away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 
+         │ ▾ AGENTS  3                  +    █│ tade › Webhooks ring the doorbell    agent    actions     +             its default model ▾     think ▾     ×   
+    0    │ ▌ ! Webhooks ring the d…          █│─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+         │ ▌   wants approval: gh api        █│                                                                                                                 
+         │                                   █│                                                                                                                 
+─────────│   ⠋ remote-link                   █│                                                                                                                 
+▌        │     working · running the suite   █│                                                                                                                 
+▌   M    │                                   █│                                                                                                                 
+▌        │   ⠋ mirror-branches               █│                                                                                                                 
+         │     working                       █│                                                                                                                 
+▌                                            █│                                                                                                                 
+▌   V      ▾ SMART QUEUE  1                  █│                                                                                                                 
+▌            ◌ linear-door                   █│> wire the GitHub webhook to the doorbell, then prove a delivery wakes the watch                                 
+         │     ❯ waits its turn              █│                                                                                                                 
+         │                                   █│● I will register the hook on acme/checkout and send a test delivery.                                            
+    L    │ ▸ SCHEDULES    nothing on a clock █│                                                                                                                 
+         │ ▾ CHANGES                         █│● Bash(gh api repos/acme/checkout/hooks --method POST -f name=web …)                                             
+         ┃   no checkout here                █│                                                                                                                 
+         │                                   █│  Do you want to proceed?                                                                                        
+         │ ▾ FILES                           ▕│  ❯ 1. Yes                                                                                                       
+         │   …                               ▕│    2. Yes, and don’t ask again for gh api commands                                                              
+         │                                   ▕│    3. No, and tell Claude what to do differently                                                                
+         │━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+         │                                                                                                                                                      
+         │                                                                                                                                                     ▕
+         │                                                                                                                                                     ▕
+         │                                                                                                                                                     ▕
+         │                                                                                                                                                     ▕
+         │ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                ▕
+         │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+         │ Ask Tade anything                                                                                                type, or hold    ctrl   +   space   
+         │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+         │   Extensions     Settings     Mute     Keep awake                away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 

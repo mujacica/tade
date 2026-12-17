@@ -16,7 +16,7 @@ import { BAR, barAcross } from '../scrollbar.ts'
 import type { Band, Look, Skin } from '../skin.ts'
 import { blank, type Drawn, NO_POINTER, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
-import { decisionSections, sideToggle } from './decisions.ts'
+import { decisionSections, inboxHead } from './decisions.ts'
 import { listItem, rowsHere } from './list.ts'
 import { type QueueTree, queueSection, queueSpread, queueStems } from './queue.ts'
 import {
@@ -271,11 +271,10 @@ export function renderSidebar(
 
   const out: { text: string; hits: Hit[] }[] = []
   const make = () => new Row(width, skin, pointer)
-  // Which list this is, and the other one, while anything waits on you or
-  // DECISIONS is open: what waits is one press away from wherever the side is,
-  // and a side with nothing waiting is the side it always was.
-  const toggle = sideToggle(state, frame, width, skin, pointer, all)
-  if (toggle !== null) out.push(...toggle)
+  // The Inbox's head while it is the list: what it is, and that it is every
+  // machine's. Which list this is was the tabs' to say; it is the rail's now,
+  // whose first tile is the Inbox (`view/rail.ts`).
+  if (state.side === 'decisions') out.push(...inboxHead(frame, width, skin, pointer))
   let previousOpen = false
   let previousBanded = false
   sections.forEach((section, i) => {

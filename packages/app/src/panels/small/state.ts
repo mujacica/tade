@@ -128,6 +128,12 @@ export interface PromptPanel {
      * machine and its project there, joined by a NUL.
      */
     | 'note-there'
+    /**
+     * What to do about a document, in the person's own words, from DECISIONS:
+     * `target` is the item's key. It goes through the away view's own act as
+     * an answer (`decide`, `answer`), and the orchestrator acts on it.
+     */
+    | 'document-answer'
   /**
    * The terminal or agent it is about, for renaming one or running a command
    * in it; for a note being changed, when it was said and what it said, joined

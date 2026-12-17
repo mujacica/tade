@@ -88,6 +88,8 @@ export interface Skin {
   done(text: string): string
   /** What you are typing right now, and the names that matter. */
   you(text: string): string
+  /** Where something is: a project's name beside what came from it. The cyan, the one complement. */
+  where(text: string): string
   /** Anything said quietly: hints, paths, prices. */
   hint(text: string): string
   /** The window behind a panel: there, but not asking for attention. */
@@ -148,6 +150,20 @@ export interface Skin {
    * what tells machines apart, and the colour only ever helps.
    */
   machine(letter: string, tone: number | null): string
+  /**
+   * One row of a tile down the rail (`view/rail.ts`): `text`, exactly its own
+   * columns, on the tile's tone — the machine's, or the Inbox's violet — or on
+   * a grey with the text quiet where it is down (`tone` null). A tile is three
+   * of these, the letter in the middle one. Plain, the text as it is: the rail
+   * brackets the letter itself.
+   */
+  tile(text: string, tone: number | null): string
+  /**
+   * The edge down a tile's left: one cell, a bar in the mark's own tone — the
+   * most severe of what is on that machine (`MARK_TONES`) — and `dim` the same
+   * hue a step down, which is how working breathes. Plain, `▌`.
+   */
+  railEdge(tone: 'waiting' | 'bad' | 'busy' | 'done', dim?: boolean): string
   /** A field's body, already padded to its width by the caller. */
   field(text: string, hint: boolean, hover?: boolean): string
   /**
@@ -326,6 +342,9 @@ const TONE = {
   /** Ink for anything laid on a mid ground. */
   inkLight: 231,
 } as const
+
+/** Where something is, as words: the cyan, read through each palette's own ink (`Palette.ink`). */
+const CYAN = TONE.cyan
 
 /** Greys, darkest first: the window is built from these and lit by the tones. */
 const GREY = {
@@ -607,6 +626,17 @@ function painted(p: Palette): Skin {
    */
   const MARKER = solid(TONE.amberDark, '▌')
 
+  /**
+   * The edge down a rail tile, in the tones the marks are said in, each with
+   * the step of its own hue that working breathes down to (`railEdge`).
+   */
+  const EDGE_TONES: Record<'waiting' | 'bad' | 'busy' | 'done', readonly [Shade, Shade]> = {
+    waiting: [said.violet, p.ink(133)],
+    bad: [said.red, p.ink(167)],
+    busy: [said.amber, p.ink(136)],
+    done: [said.green, p.ink(71)],
+  }
+
   const LOOKS: Record<Look, Paint> = {
     rest: { ground: GREY.control },
     hover: { ground: GREY.hovered },
@@ -689,6 +719,7 @@ function painted(p: Palette): Skin {
     bad: paint(fg(said.red)),
     done: paint(fg(said.green)),
     you: paint(`${fg(GREY.bright)}${BOLD}`),
+    where: paint(fg(p.ink(CYAN))),
     hint: paint(fg(GREY.quiet)),
     faded: paint(fg(GREY.faded)),
     // Hue kept where the terminal's ground is known; otherwise the one grey,
@@ -741,6 +772,13 @@ function painted(p: Palette): Skin {
       tone === null
         ? block(letter, { ground: GREY.control, ink: GREY.quiet }, ' ')
         : block(letter, { ground: tone, bold: true }, ' '),
+    tile: (text, tone) =>
+      tone === null
+        ? block(text, { ground: GREY.control, ink: GREY.quiet }, '')
+        : block(text, { ground: tone, bold: true }, ''),
+    // Each tone's bright step, and the one below it that working breathes to:
+    // the same hue, so the edge is never read as a second state.
+    railEdge: (tone, dim) => paint(fg(EDGE_TONES[tone][dim === true ? 1 : 0]))('▌'),
     tabbed: tabBlock,
     keycap: (label, hover) => {
       const ground = hover === true ? GREY.bright : GREY.pressed
@@ -843,6 +881,7 @@ export const PLAIN: Skin = {
   bad: identity,
   done: identity,
   you: identity,
+  where: identity,
   hint: identity,
   faded: identity,
   fade: flattened(identity),
@@ -878,6 +917,8 @@ export const PLAIN: Skin = {
   keycap: (label) => `[${label}]`,
   badge: (text) => `(${text.trim()})`.padEnd(text.length),
   machine: (letter) => `[${letter}]`,
+  tile: (text) => text,
+  railEdge: () => '▌',
   field: (text) => text,
   // The same 12 columns and the same shape the painted switch has: a knob in a
   // track, at the right for on and at the left for off, with the word saying

@@ -474,13 +474,26 @@ export const PICTURES: readonly Picture[] = [
       'plan is used, and what can be done to each.',
   },
   {
+    file: 'inbox.svg',
+    scenario: 'the-inbox',
+    crop: { top: 0, height: 25 },
+    about:
+      'The Inbox: the rail’s first tile, violet with the count of what waits on you on every ' +
+      'machine, above this Mac, the VPS and the lab box, each with an edge in the colour of the ' +
+      'most severe thing on it. Down the side what waits, grouped — needs you, documents to ' +
+      'decide, proposals, red checks — each item its agent, how long, and its project. In the ' +
+      'middle the question in front: its project and agent, what it asks, two numbered answers ' +
+      'with the recommended one in amber, Open agent and Later apart, and handing it to Tade ' +
+      'under them; beside it, what comes next.',
+  },
+  {
     file: 'machines.svg',
     scenario: 'a-project-on-another-machine',
     crop: { top: 0, height: 21 },
     about:
-      'Every machine down the left: this Mac, the VPS and the lab box, each a letter in a box of ' +
-      'its own colour with the most urgent thing there under it, and the bar beside the VPS, where ' +
-      'you stand. Its projects are the tabs along the top, tade and web, each carrying the marks ' +
+      'Every machine down the left under the Inbox: this Mac, the VPS and the lab box, each a ' +
+      'letter in a box of its own colour with an edge in the colour of the most severe thing ' +
+      'there, and the VPS open, where you stand. Its projects are the tabs along the top, tade and web, each carrying the marks ' +
       'the VPS gave its agents; standing in tade, the side lists its agents, its queued work and ' +
       'its schedules, and the pane says where it is and how it stands.',
   },

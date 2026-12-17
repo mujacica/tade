@@ -335,6 +335,7 @@ export class App {
       stop: () => this.stop(),
       news: () => this.news(),
       machines: () => this.servers.machines(),
+      waiting: () => this.heart.decisions.count(),
     })
     this.machine = new Machine(this.wire, {
       reload: () => this.window.reload(),

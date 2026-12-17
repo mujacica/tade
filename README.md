@@ -121,11 +121,20 @@ and ask — in the window, by voice or from your phone.
 
 ![An agent stopped at a command it wants to run, with Allow once and Deny beside it](https://raw.githubusercontent.com/mujacica/tade/main/images/approval.svg)
 
+## One Inbox for every machine
+
+What waits on you — a question, a command to allow, a document to decide, a proposal, a red check —
+is one list, the first tile down the left, whichever project and machine it came from. Each item says
+its project and agent; answer with a number, and the next one is in front, with what comes after it
+beside it. Anything the buttons do not say, hand to Tade in your own words.
+
+![The Inbox: what waits on every machine down the side, the question in front with its answers, and what comes next](https://raw.githubusercontent.com/mujacica/tade/main/images/inbox.svg)
+
 ## Many projects, and your Tade Server
 
 Projects are tabs along the top, each saying what is happening in it. Link a Tade Server with
-`tade server link` and every machine gets a box down the left, a letter in its own colour with what
-waits there under it. Click one to stand on it: its projects along the top, its agents, queued work
+`tade server link` and every machine gets a box down the left, a letter in its own colour with an
+edge in the colour of what is happening there. Click one to stand on it: its projects along the top, its agents, queued work
 and schedules, an agent's conversation or its terminal, and your orchestrator there to talk to.
 Drag the rail's edge, or press `ctrl+]` then `0`, for each machine's name and counts.
 

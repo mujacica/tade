@@ -1094,18 +1094,21 @@ one in the lower pane. It is the only other machine the window draws; no Tade li
   every string reduced to text (`printable`) and bounded there, so anything new drawn from a server is
   a field of `Machine` added in that fold, never a read of a line in a view. `wire/servers.ts`
   (`Servers`) is the subject, so `app.ts` never heard of any of it.
-- **Every machine is a box down the rail** (`view/rail.ts`), drawn only while a server is linked —
-  `resolveLayout`'s `rail`, decided once from what is linked, so the drawing (`frame.machines`) and
-  the lanes' sizes (`Window.layout`) agree; everything below the top row starts `railWidth + 1` in.
-  **The boxes never move**: column 0 is the bar of the machine you stand on, 1–3 its letter on its
-  own tone (`badgesOf`, `MACHINE_TONES`, `[M]` plain), every machine the same rows; widening only
-  draws what is to their right — names and a line from `RAIL.named`, counted marks from
-  `RAIL.counted`, 6–11 snapping back to the boxes (`railWidthOf`). Under each box one glyph off the
-  machine's own standings and its orchestrator's turn, so one you are not on never goes quiet. A
-  click stands on it (`standOn`, the servers' `stand:`), a right-click is its menu, the edge drags
-  (`sizes.railWidth`) and the leader then `0` folds or opens it (`afterLeader`), a digit after the
-  leader being a machine by its place. More machines than rows and it scrolls like every list
-  (`paged`, the `rail` area, `railScroll`): the wheel anywhere on it, its bar in the gap's column.
+- **The rail is the Inbox, then every machine** (`view/rail.ts`), drawn while a server is linked or
+  anything waits on you — `railShown`, decided once, so the drawing and the lanes' sizes
+  (`Window.layout`, its `waiting` dep) agree; everything below the top row starts `railWidth + 1` in.
+  **A tile never moves and is three rows** (`TILE`): column 0 its edge, a gap, a box `TILE.box` wide
+  with the letter (or the Inbox's count) in the middle row (`skin.tile`, `[M]` plain), `TILE.after`
+  of room before the divider. **The edge is the most severe of what is there** (`edgeOf`: waiting,
+  red, working, settled, in the marks' tones, `skin.railEdge`), steady but for working, which breathes
+  on the spinner's clock (`breathesOut`); the agents' own glyphs are never drawn here. **The tile
+  shown is open, never barred**: on the selected ground, which its rows of the divider take too
+  (`openRows`, `view.ts`). Widening draws names and a line from `RAIL.named` and counted marks from
+  `RAIL.counted` (`railWidthOf` snaps below `named`). A click stands on a machine (`standOn`, the
+  servers' `stand:`, which leaves the Inbox) or opens the Inbox (`INBOX_TILE`); a right-click is a
+  machine's menu, the edge drags (`sizes.railWidth`), the leader then `0` folds or opens it, a digit
+  after the leader a machine by its place. More tiles than rows and it scrolls like every list
+  (`paged`, `rail`, `railScroll`).
 - **The top row is the tabs of the machine you stand on**, never a group per machine: a server's
   name's chip, whose menu is its projects, then a tab per project carrying the marks the server's
   lines said (`remoteStanding`); every other machine is only its box. Short of room a server folds
@@ -1174,11 +1177,21 @@ one in the lower pane. It is the only other machine the window draws; no Tade li
 
 ## DECISIONS: what waits on you
 
-The side's first rows are the tabs `AGENTS n   DECISIONS total ●unseen` and a strip under them — the
-brand's amber `━` under the one you are on, the quiet rule `─` under the other (`view/decisions.ts`), drawn only
-while something waits on the person or DECISIONS is open, so a window with nothing waiting draws
-what it always did. `state.side`, `state.decision` and `state.ticked` are a face's own.
+The Inbox is the rail's first tile, never a tab of a project's side: it is every machine's. Open,
+the side heads it `INBOX n ●unseen  every machine` (`inboxHead`) over its groups, each item two
+rows — its glyph, agent and age, then its project in `skin.where` — and the pane is the chosen item
+(`view/decisions.ts`). `state.side`, `state.decision` and `state.ticked` are a face's own.
 
+- **The card reads at `CARD_MOST` columns**, what comes after it (UP NEXT) beside it where
+  `NEXT_LEAST` is left and under it where not. Where it came from first (`project › agent`, `n of m`
+  with `‹ ›`), then what it asks, its answers numbered a row apart (side by side, three columns
+  apart, where all are short — `answerLook`: recommended amber, a yes green, a no `harm`), the doors a
+  smaller group of their own (Open agent, Later), and handing to Tade a line under both, never one of
+  the answers.
+- **An answer puts the next one in front** (`nextAfter`; Later the same without answering). A
+  document is answered in the person's own words on a prompt line (`ANSWER_IN_WORDS`,
+  `document-answer`) through the away view's `decide` as an `answer`, which the orchestrator acts on
+  (`document_answered`), or closed as Nothing follows.
 - **What waits is `@tade/core`'s `waitingItems`, never decided here.** `wire/decisions.ts` folds it
   once a beat from the away projection's task rows and `QUEUE_READS` (whole-journal lines, never
   the 500-line tail). The same fold is this machine's tile on the away view's rail and

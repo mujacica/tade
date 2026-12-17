@@ -7,7 +7,8 @@ import { Moved, type WebActing } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import { blocked, task } from '../../../web/test/fixtures.ts'
 import { type AppState, initialState } from '../../src/model.ts'
-import { DECISIONS_ACTIONS } from '../../src/view/decisions.ts'
+import { promptPanel } from '../../src/panels/small/state.ts'
+import { ANSWER_IN_WORDS, DECISIONS_ACTIONS, waitingAnswers } from '../../src/view/decisions.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { Decisions } from '../../src/wire/decisions.ts'
 
@@ -50,6 +51,10 @@ function windowWith(rows = [blocked(), task()], events: TadeEvent[] = [], home =
     answer: async (call: unknown, from: unknown) => {
       answered.push({ call, from })
       return { did: true, rev: 'r', said: 'allowed Bash' }
+    },
+    decide: async (call: unknown, from: unknown) => {
+      answered.push({ call, from })
+      return { did: true, rev: 'r', said: 'Handed to Tade' }
     },
   } as unknown as WebActing
   const decisions = new Decisions(wire, {
@@ -118,6 +123,32 @@ describe('answering', () => {
     ])
   })
 
+  it('puts what comes after the one answered in front, so answering steps through the list', async () => {
+    const red = task({
+      id: 'sentry/red',
+      checks: { state: 'fail', failed: ['tests'], missing: [], overridden: false },
+    })
+    const w = windowWith([blocked(), red])
+    const [first, second] = w.decisions.waiting()
+    w.set({ side: 'decisions', decision: first?.key ?? null })
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${first?.key}`)
+    expect(w.state.decision).toBe(second?.key)
+  })
+
+  it('leaves one for later: the next in front, and nothing answered', () => {
+    const red = task({
+      id: 'sentry/red',
+      checks: { state: 'fail', failed: ['tests'], missing: [], overridden: false },
+    })
+    const w = windowWith([blocked(), red])
+    const [first, second] = w.decisions.waiting()
+    w.set({ side: 'decisions', decision: first?.key ?? null })
+    w.decisions.actions()[DECISIONS_ACTIONS.later]?.('')
+    expect(w.state.decision).toBe(second?.key)
+    expect(w.answered).toEqual([])
+    expect(w.decisions.waiting()).toHaveLength(2)
+  })
+
   it('answers a question put with tade_ask, writes who, and tells the orchestrator that asked', async () => {
     const asked: TadeEvent = {
       seq: 1,
@@ -177,6 +208,70 @@ function line(
 }
 
 const DEVICE = 'device 00112233445566aa'
+
+describe('answering a document', () => {
+  const ready: TadeEvent = {
+    seq: 1,
+    ts: new Date(NOW - 60_000).toISOString(),
+    type: 'document_ready',
+    urgency: 'blocking',
+    task: 'sentry/plan',
+    lane: null,
+    run: null,
+    detail: { produces: '/nowhere/plan.md', asked: 'Which way?' },
+  }
+  const docOf = (w: ReturnType<typeof windowWith>) =>
+    w.decisions.waiting().find((one) => one.kind === 'document')!
+
+  it('offers their own words and nothing follows, the words a line to type on', async () => {
+    const w = windowWith([], [ready])
+    const doc = docOf(w)
+    expect(waitingAnswers(doc)).toEqual([ANSWER_IN_WORDS, 'Nothing follows'])
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${doc.key}`)
+    expect(w.answered).toEqual([])
+    expect(w.state.panel).toMatchObject({
+      kind: 'prompt',
+      purpose: 'document-answer',
+      target: doc.key,
+    })
+  })
+
+  it('sends what was typed as the answer, through the away view’s own decide', async () => {
+    const w = windowWith([], [ready])
+    const doc = docOf(w)
+    const panel = { ...promptPanel('document-answer', 't', 'l'), target: doc.key }
+    await w.decisions.prompts()['document-answer']?.(panel, '  go with B  ', undefined)
+    expect(w.answered).toEqual([
+      {
+        call: expect.objectContaining({
+          task: 'sentry/plan',
+          decision: 'answer',
+          said: 'go with B',
+        }),
+        from: { how: 'local' },
+      },
+    ])
+    expect(w.state.panel).toBeNull()
+  })
+
+  it('refuses an empty answer on its line, and sends nothing', async () => {
+    const w = windowWith([], [ready])
+    const panel = { ...promptPanel('document-answer', 't', 'l'), target: docOf(w).key }
+    w.set({ panel })
+    await w.decisions.prompts()['document-answer']?.(panel, '   ', undefined)
+    expect(w.answered).toEqual([])
+    expect(w.state.panel).toMatchObject({ error: 'Say what Tade should do about it.' })
+  })
+
+  it('closes it with nothing to do', async () => {
+    const w = windowWith([], [ready])
+    const doc = docOf(w)
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`1 ${doc.key}`)
+    expect(w.answered).toEqual([
+      { call: expect.objectContaining({ decision: 'nothing', said: '' }), from: { how: 'local' } },
+    ])
+  })
+})
 
 describe('answering from a paired device, as DECISIONS answers', () => {
   const asked = line(1, 'question_asked', {

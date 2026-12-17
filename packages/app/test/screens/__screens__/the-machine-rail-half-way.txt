@@ -1,34 +1,34 @@
  ▄▀   T A D E       ○ vps    tade ! ⠋2 ◌   ≡   web ✓   ≡       ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  M  this Mac   │ ▾ AGENTS  3                  +    █│                                                                                                          
-  !  2 projects │   ! Webhooks ring the d…          █│                                                                                                          
-▌ V  vps        │     wants approval: gh api        █│                                                                                                          
-▌ ○  down · as… │                                   █│                                                                                                          
-  L  lab        │   ⠋ remote-link                   █│                                                                                                          
-     1 project  │     working · running the suite   █│                                  ████████   ▄████▄   ██████▄   ████████                                  
-                │                                   █│                                     ██     ██▀  ▀██  ██   ▀██  ██                                        
-                │   ⠋ mirror-branches               █│                                     ██     ████████  ██    ██  ██████                                    
-                │     working                       █│                                     ██     ██    ██  ██   ▄██  ██                                        
-                │                                   █│                                     ██     ██    ██  ██████▀   ████████                                  
-                │ ▾ SMART QUEUE  1                  █│                                                                                                          
-                │   ◌ linear-door                   █│                                             said, and done.                                              
-                │     ❯ waits its turn              █│                                                                                                          
-                │                                   █│                                 + New agent      Open project     in tade                                
-                │ ▸ SCHEDULES    nothing on a clock █│                                                                                                          
-                │ ▾ CHANGES                         █│                                                                                                          
-                ┃   no checkout here                █│                                                                                                          
-                │                                   █│                                                                                                          
-                │ ▾ FILES                           ▕│                                                                                                          
-                │   …                               ▕│                                                                                                          
-                │                                   ▕│                                                                                                          
-                │━   ○ orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
-                │                                                                                                                                               
-                │                                                                                                                                              ▕
-                │                                                                                                                                              ▕
-                │                                                                                                                                              ▕
-                │                                                                                                                                              ▕
-                │ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                         ▕
-                │───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                │ Ask Tade anything                                                                                         type, or hold    ctrl   +   space   
-                │───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                │   Extensions     Settings     Mute     Keep awake         away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 
+         Inbox      │ ▾ AGENTS  3                 +    █│                                                                                                       
+    0    nothing w… │   ! Webhooks ring the …          █│                                                                                                       
+                    │     wants approval: gh api       █│                                                                                                       
+                    │                                  █│                                                                                                       
+────────────────────│   ⠋ remote-link                  █│                                                                                                       
+▌        this Mac   │     working · running the sui…   █│                                ████████   ▄████▄   ██████▄   ████████                                 
+▌   M    2 projects │                                  █│                                   ██     ██▀  ▀██  ██   ▀██  ██                                       
+▌                   │   ⠋ mirror-branches              █│                                   ██     ████████  ██    ██  ██████                                   
+                    │     working                      █│                                   ██     ██    ██  ██   ▄██  ██                                       
+         vps ○                                         █│                                   ██     ██    ██  ██████▀   ████████                                 
+    V    down · as…   ▾ SMART QUEUE  1                 █│                                                                                                       
+                        ◌ linear-door                  █│                                            said, and done.                                            
+                    │     ❯ waits its turn             █│                                                                                                       
+         lab        │                                  █│                                + New agent      Open project     in tade                              
+    L    1 project  │ ▸ SCHEDULES   nothing on a clock █│                                                                                                       
+                    │ ▾ CHANGES                        █│                                                                                                       
+                    ┃   no checkout here               █│                                                                                                       
+                    │                                  █│                                                                                                       
+                    │ ▾ FILES                          ▕│                                                                                                       
+                    │   …                              ▕│                                                                                                       
+                    │                                  ▕│                                                                                                       
+                    │━   ○ orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                    │                                                                                                                                           
+                    │                                                                                                                                          ▕
+                    │                                                                                                                                          ▕
+                    │                                                                                                                                          ▕
+                    │                                                                                                                                          ▕
+                    │ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                     ▕
+                    │───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+                    │ Ask Tade anything                                                                                     type, or hold    ctrl   +   space   
+                    │───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+                    │   Extensions     Settings     Mute     Keep awake     away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 

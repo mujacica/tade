@@ -343,6 +343,11 @@ body {
   color: var(--dim);
   font-size: 13px;
 }
+/* In the Inbox the project is where it came from, said in the colour where-you-are
+   is said in, as the window's DECISIONS says it (`skin.where`). */
+.grp-rows .row .pj {
+  color: var(--st-here);
+}
 .row .t {
   /* Not --faint: at 12.5px on the light theme's white that is 4.4:1, which axe refuses. */
   color: var(--dim);
@@ -426,7 +431,8 @@ body {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
-  gap: calc(var(--s1) + 2px);
+  /* Apart, so two answers never read as one control. */
+  gap: var(--s2);
   padding: 0 var(--s4) calc(var(--s2) + 2px) calc(var(--s6) + var(--s1));
 }
 .row-choices .btn {

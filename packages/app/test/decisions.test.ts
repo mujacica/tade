@@ -1,4 +1,4 @@
-import { stripTerminalSequences } from '@earendil-works/pi-tui'
+import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui'
 import { type Waiting, waitingItems } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { blocked, task } from '../../web/test/fixtures.ts'
@@ -8,10 +8,12 @@ import { initialState } from '../src/model.ts'
 import { COLOUR } from '../src/skin.ts'
 import { NO_POINTER } from '../src/ui.ts'
 import {
+  CARD_MOST,
+  DECISIONS_ACTIONS,
   decisionSections,
+  inboxHead,
   renderDecision,
   renderTicked,
-  sideToggle,
   waited,
   waitingAnswers,
   waitingGlyph,
@@ -119,37 +121,28 @@ describe('handing to Tade', () => {
 })
 
 describe('the side', () => {
-  it('draws no toggle where nothing waits, so an empty side is the side it was', () => {
-    const state = initialState()
-    expect(sideToggle(state, frameOf([]), 30, COLOUR, NO_POINTER, 3)).toBeNull()
-    expect(lines(renderSidebar(state, frameOf([]), 30, 10, COLOUR, NO_POINTER))).not.toContain(
-      'DECISIONS',
-    )
-  })
-
-  it('draws the toggle with what waits and what is new, above the agents', () => {
+  it('draws no tabs at its head: which list it is, is the rail’s to say', () => {
     const side = lines(renderSidebar(initialState(), frameOf([asked]), 34, 10, COLOUR, NO_POINTER))
-    expect(side.split('\n')[0]).toMatch(/AGENTS 0 {3}DECISIONS 1 ●1/)
-    expect(side).toContain('AGENTS')
+    expect(side).not.toContain('DECISIONS')
+    expect(side.split('\n')[0]).toMatch(/AGENTS/)
   })
 
-  it('marks the tab you are on with a strip under it, and the other with the quiet rule', () => {
-    const strip = (side: 'agents' | 'decisions') => {
-      const state = { ...initialState(), side }
-      const rows = renderSidebar(state, frameOf([asked]), 34, 10, COLOUR, NO_POINTER).rows
-      return { labels: plain(rows[0] ?? ''), under: plain(rows[1] ?? ''), painted: rows[1] ?? '' }
-    }
-    const agents = strip('agents')
-    const at = agents.labels.indexOf('AGENTS')
-    const decisionsAt = agents.labels.indexOf('DECISIONS')
-    // The heavy strip under AGENTS, exactly as wide as its label and count.
-    expect(agents.under.slice(at, at + 'AGENTS 0'.length)).toBe('━'.repeat(8))
-    expect(agents.under.slice(decisionsAt, decisionsAt + 9)).toBe('─'.repeat(9))
-    // In the brand's amber, the same as the rail's bar.
-    expect(agents.painted).toContain(COLOUR.signal('━━━━━━━━'))
-    const decisions = strip('decisions')
-    expect(decisions.under.slice(at, at + 8)).toBe('─'.repeat(8))
-    expect(decisions.under.slice(decisionsAt, decisionsAt + 9)).toBe('━'.repeat(9))
+  it('heads the Inbox with what waits, what is new, and that it is every machine’s', () => {
+    const state = { ...initialState(), side: 'decisions' as const, decision: 'asked:q1' }
+    const rows = renderSidebar(state, frameOf([asked]), 40, 12, COLOUR, NO_POINTER).rows.map(plain)
+    expect(rows[0]).toMatch(/^ INBOX {2}1 ●1 +every machine /)
+    expect(rows[1]?.startsWith('─'.repeat(36))).toBe(true)
+    expect(inboxHead(frameOf([]), 30, COLOUR, NO_POINTER)[0]?.text).not.toContain('●')
+  })
+
+  it('says each item’s agent, how long, and on a row of its own the project it is of', () => {
+    const state = { ...initialState(), side: 'decisions' as const, decision: 'asked:q1' }
+    const rows = renderSidebar(state, frameOf([asked]), 34, 12, COLOUR, NO_POINTER).rows
+    const at = rows.findIndex((row) => plain(row).includes('server-ui'))
+    expect(plain(rows[at] ?? '')).toMatch(/server-ui +14m/)
+    expect(plain(rows[at + 1] ?? '')).toMatch(/^ ▌ +sentry +▕?$/)
+    // The project in the colour where-you-are is said in.
+    expect(rows[at + 1]).toContain(COLOUR.where('sentry'))
   })
 
   it('lists each group with its items in DECISIONS, and what was answered folded under', () => {
@@ -187,13 +180,59 @@ describe('the side', () => {
 })
 
 describe('the main pane', () => {
-  it('draws the chosen item with its answers, the one recommended, and what is next', () => {
-    const next = folded()[1]!
-    const card = lines(renderDecision(frameOf([asked, next]), asked, 90, 20, COLOUR, NO_POINTER))
-    expect(card).toContain('Which direction should the Server desk take?')
-    expect(card).toMatch(/1 {3}.*A · a tile on the rail.*recommended/)
-    expect(card).toContain('Hand to Tade')
-    expect(card).toContain('next  form · Fold or split?')
+  it('says where it came from first: the project, the agent, and where it is in the list', () => {
+    const next = folded()[0]!
+    const card = renderDecision(frameOf([asked, next]), asked, 120, 24, COLOUR, NO_POINTER)
+    const rows = card.rows.map(plain)
+    expect(rows[1]).toMatch(/^ {2}sentry › server-ui +1 of 2 /)
+    expect(rows[2]).toMatch(/\? asks you · waiting 14m/)
+  })
+
+  it('reads at a width a line can be read at, with what comes after it beside it', () => {
+    const next = folded()[0]!
+    const rows = renderDecision(frameOf([asked, next]), asked, 120, 24, COLOUR, NO_POINTER).rows
+    for (const row of rows) expect(visibleWidth(row)).toBe(120)
+    const text = rows.map(plain)
+    // The card stops at CARD_MOST, and UP NEXT starts after its edge.
+    expect(text.every((row) => row.slice(CARD_MOST, CARD_MOST + 1) === '│')).toBe(true)
+    const beside = text.map((row) => row.slice(CARD_MOST))
+    expect(beside.some((row) => row.includes('UP NEXT  1'))).toBe(true)
+    expect(beside.some((row) => row.includes(next.task?.split('/')[1] ?? '—'))).toBe(true)
+  })
+
+  it('puts what comes after it under the card where there is no room beside it', () => {
+    const next = folded()[0]!
+    const text = lines(renderDecision(frameOf([asked, next]), asked, 80, 40, COLOUR, NO_POINTER))
+    expect(text).not.toContain('│')
+    expect(text.indexOf('UP NEXT')).toBeGreaterThan(text.indexOf('hand it to Tade'))
+  })
+
+  it('numbers its answers as buttons apart, the doors a group of their own, and Tade’s out of both', () => {
+    const drawn = renderDecision(frameOf([asked]), asked, 90, 24, COLOUR, NO_POINTER)
+    const text = drawn.rows.map(plain)
+    const first = text.findIndex((row) => row.includes('A · a tile on the rail'))
+    const second = text.findIndex((row) => row.includes('B · a page of its own'))
+    expect(text[first]).toMatch(/1 {3}A · a tile on the rail {4}★ recommended/)
+    // A row apart: a button each, never two run together.
+    expect(second - first).toBe(2)
+    const doors = text.findIndex((row) => row.includes('Open agent'))
+    expect(doors).toBeGreaterThan(second)
+    expect(text[doors]).toMatch(/Open agent {4}Later/)
+    // Hand to Tade is not one of the answers or the doors.
+    expect(text[doors]).not.toContain('Tade')
+    expect(text.findIndex((row) => row.includes('hand it to Tade'))).toBeGreaterThan(doors)
+    // The recommended one is the primary block; each answer presses its own pick.
+    expect(drawn.rows[first]).toContain(COLOUR.button('A · a tile on the rail', 'primary'))
+    const picks = drawn.hits.filter(
+      (hit) => hit.target.kind === 'action' && hit.target.name.startsWith(DECISIONS_ACTIONS.pick),
+    )
+    expect(new Set(picks.map((hit) => (hit.target as { name: string }).name)).size).toBe(2)
+  })
+
+  it('lays short answers side by side, three columns apart', () => {
+    const approval = folded().find((one) => waitingAnswers(one)[0] === 'Allow')!
+    const text = lines(renderDecision(frameOf([approval]), approval, 90, 24, COLOUR, NO_POINTER))
+    expect(text).toMatch(/1 {3}Allow {5}2 {3}Deny/)
   })
 
   it('draws the chosen item in place of the agent while DECISIONS is open', () => {

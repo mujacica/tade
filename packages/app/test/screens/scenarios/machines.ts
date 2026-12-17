@@ -1,4 +1,4 @@
-import { IDLE_REASON } from '@tade/core/pure'
+import { IDLE_REASON, type Waiting } from '@tade/core/pure'
 import type { Frame } from '../../../src/frame.ts'
 import {
   goElsewhere,
@@ -9,6 +9,7 @@ import {
   type RemoteTalk,
 } from '../../../src/machines.ts'
 import {
+  type AppState,
   focusTask,
   initialState,
   withProjects,
@@ -201,6 +202,80 @@ export const onThisMac = () =>
 
 const wide = (over: Partial<Frame> = {}): Frame => frame({ width: 160, height: 34, ...over })
 
+/** One thing waiting, as `waitingItems` would fold it. */
+const waits = (
+  over: Partial<Waiting> & Pick<Waiting, 'key' | 'kind' | 'project' | 'task' | 'says'>,
+): Waiting => ({
+  rev: 'r1',
+  group: 'asks',
+  owner: 'person',
+  since: NOW - 10 * MINUTE,
+  options: [],
+  recommended: null,
+  asked: null,
+  seen: true,
+  ...over,
+})
+
+/** The morning's Inbox, across this Mac and the VPS: what each surface counts and lists. */
+export const INBOX: Waiting[] = [
+  waits({
+    key: 'approval:checkout/stripe-v15:r9',
+    kind: 'approval',
+    project: 'checkout',
+    task: 'checkout/stripe-v15',
+    says: 'allow Bash: npm i stripe@15',
+    since: NOW - 2 * MINUTE,
+    seen: false,
+  }),
+  waits({
+    key: 'asked:q1',
+    kind: 'asked',
+    project: 'tade',
+    task: 'tade/intake-webhooks',
+    says: 'Register the webhook on acme/checkout now, or wait for the doorbell? Registering now means a test delivery reaches the watch today; waiting keeps the repository untouched until the doorbell lands.',
+    options: ['Register it now', 'Wait for the doorbell'],
+    recommended: 0,
+    asked: 'q1',
+    since: NOW - 14 * MINUTE,
+    seen: false,
+  }),
+  waits({
+    key: 'doc:search/rankings-audit:/r/audit.md',
+    kind: 'document',
+    group: 'decide',
+    project: 'search',
+    task: 'search/rankings-audit',
+    says: 'The ranking cache never expires: fix it in place, or rebuild the index nightly?',
+    since: NOW - 62 * MINUTE,
+  }),
+  waits({
+    key: 'proposal:checkout/ledger-retry',
+    kind: 'proposal',
+    group: 'proposed',
+    project: 'checkout',
+    task: 'checkout/ledger-retry',
+    says: 'Leftover: a refund retried after a timeout can post twice to the ledger.',
+    since: NOW - 190 * MINUTE,
+  }),
+  waits({
+    key: 'red:checkout/refunds',
+    kind: 'red',
+    group: 'red',
+    project: 'checkout',
+    task: 'checkout/refunds',
+    says: 'tests failed at 4f2a91c: refunds.test.ts › partial refund rounds down',
+    since: NOW - 25 * MINUTE,
+  }),
+]
+
+/** Standing in the Inbox, the question in front. */
+const inInbox = (state: AppState): AppState => ({
+  ...state,
+  side: 'decisions',
+  decision: 'asked:q1',
+})
+
 /** What the agent waiting on you there shows on its own screen, as the VPS read it. */
 const DOORBELL = [
   '> wire the GitHub webhook to the doorbell, then prove a delivery wakes the watch',
@@ -343,7 +418,7 @@ export const MACHINE_SCREENS: Scenario[] = [
       'boxes stay in the columns they had at their narrowest.',
     state: {
       ...goElsewhere(onThisMac(), { machine: 'vps', project: 'tade' }),
-      sizes: { railWidth: 16 },
+      sizes: { railWidth: 20 },
     },
     frame: wide({ machines: machines(down, lab) }),
   },
@@ -352,8 +427,34 @@ export const MACHINE_SCREENS: Scenario[] = [
     about:
       'The rail all the way out (dragged, or the leader then `0`): every name whole, and on its row ' +
       'what is counted there — `!1 ⠋2` — so what waits where is read without standing on it.',
-    state: { ...onThisMac(), sizes: { railWidth: 24 } },
+    state: { ...onThisMac(), sizes: { railWidth: 28 } },
     frame: wide({ machines: machines(vps(), lab) }),
+  },
+  {
+    name: 'the-inbox',
+    about:
+      'The Inbox, the rail’s first tile: what waits on you on every machine, grouped, each item ' +
+      'its agent and how long, and the project it is of. The question in front is read at a ' +
+      'width a line can be read at: where it came from, what it asks, its answers numbered and ' +
+      'apart with the one recommended in amber, the doors in a group of their own, and handing ' +
+      'it to Tade out of both — and what comes after it beside it.',
+    state: inInbox(onThisMac()),
+    frame: wide({ machines: machines(vps(), lab), waiting: INBOX }),
+  },
+  {
+    name: 'the-inbox-in-a-narrow-window',
+    about:
+      'The same Inbox in a narrow window: what comes after the question in front goes under it.',
+    state: inInbox(onThisMac()),
+    frame: frame({ width: 100, height: 40, machines: machines(vps(), lab), waiting: INBOX }),
+  },
+  {
+    name: 'the-inbox-with-no-server',
+    about:
+      'One machine and something waiting: the rail is drawn for the Inbox alone, its count in a ' +
+      'violet box, and this machine under it, the way back to its agents — with nothing waiting it is not drawn at all.',
+    state: onThisMac(),
+    frame: wide({ waiting: INBOX.slice(0, 3) }),
   },
   {
     name: 'forgetting-a-server',
