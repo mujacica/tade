@@ -284,6 +284,11 @@ export interface ServerOptions {
    * whoever runs it.
    */
   interfaces?: () => Readonly<Record<string, readonly NetworkAddress[] | undefined>>
+  /**
+   * Where the home network's listener binds (`surfaces.web.network`): every
+   * interface unless a test says otherwise, because no test may bind the LAN.
+   */
+  networkAt?: readonly string[]
 }
 
 /** The away view, as the window holds it. */
@@ -301,6 +306,13 @@ export interface WebServer {
   readonly bound: readonly string[]
   /** The socket Caddy connects to, while the public listener is up; null otherwise. */
   readonly public: string | null
+  /** The home network's `name:port`, while its listener is up; null otherwise. */
+  readonly network: string | null
+  /**
+   * The certificate authority a phone installs to trust it, while it is up:
+   * its fingerprint as a phone draws it, and the plain-http page that serves it.
+   */
+  readonly networkCa: { fingerprint: string; page: string } | null
   /** Why there is no public listener where a public name is set: the warning's own words. */
   readonly publicTrouble: string | null
   /**

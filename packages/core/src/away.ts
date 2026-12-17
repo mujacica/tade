@@ -38,6 +38,44 @@ export const LAN_IS_PLAINTEXT =
 export const LAN_IS_PLAINTEXT_SHORT = 'plain HTTP: anybody on the same wifi can read it'
 
 /**
+ * Why a plain `lan` bind pairs nothing, in one line — said on its control, in
+ * the panel, and in the journal when a phone tries (`paired.ts`).
+ *
+ * Under the two doors (16 Dec) a device off this machine logs in with its
+ * passkey, and a passkey needs an https name: a phone paired over plain http
+ * on the wifi could never log in, so it is not let pair at all. The way out is
+ * in the same line.
+ */
+export const LAN_CANNOT_PAIR =
+  'plain http cannot pair: a phone logs in with a passkey, and a passkey needs https — use the home network’s https name instead'
+
+/**
+ * What is true of the home network's door (`surfaces.web.network`), said
+ * where it is turned on and off.
+ *
+ * Who can reach it first — anybody on the wifi — then what still stands, then
+ * the half a comfortable version would drop: the phone installs a certificate
+ * authority, and its key is a file here that an agent here can read. What
+ * makes that small is said with it: the authority may name this machine's own
+ * `.local` name and nothing else, so it can never stand in for another site.
+ * Then the way out.
+ */
+export const NETWORK_CA_IS_HERE =
+  'On your home network the away view listens on every interface, over https, at this ' +
+  'machine’s .local name: anybody on the same wifi can load the page and ask to pair, pairing ' +
+  'still needs the code this machine shows, and a phone logs in only with its passkey, before ' +
+  'which it reads nothing and does nothing. A phone trusts the https once it installs this ' +
+  'machine’s certificate authority, from the page the link under the code opens. Its key is a ' +
+  'file in Tade’s home, 0600 — which keeps it from other people, and an agent here is not ' +
+  'another person — and it can name this machine’s .local name and nothing else, so a phone ' +
+  'that installed it trusts no other site because of it. Turning this off stops the listening; ' +
+  'removing the profile on the phone stops the trust.'
+
+/** The short clause, for the line under the row and the away panel's status. */
+export const NETWORK_CA_IS_HERE_SHORT =
+  'anybody on your wifi can load it and ask to pair; a phone installs this machine’s certificate once'
+
+/**
  * Why a cookie prefix is not the answer to a port, said where somebody would
  * otherwise believe it is.
  *
@@ -482,6 +520,23 @@ export const WebSurface = z
      * later (`Device.clear`).
      */
     bind: z.enum(['loopback', 'lan']).default('loopback'),
+    /**
+     * Whether the away view listens on the home network too, over https — on
+     * by default, so a phone on the same wifi reaches it with nothing turned
+     * on (Amir, 16 Dec: *"always start available on the network so I can
+     * connect from my phone when I am at home"*).
+     *
+     * **A second listener beside the loopback one, which stays as it was**:
+     * every interface, on `port + 1`, at this machine's `<host>.local` name,
+     * with a certificate from a certificate authority this machine made and a
+     * phone installs once (`@tade/web`'s `certificates.ts`, which says why
+     * that and not a tailnet's or a public one). Everything on it is a remote
+     * door: pairing needs the code this machine shows, and a device logs in
+     * with its passkey every `passkey_hours`. `NETWORK_CA_IS_HERE` is what is
+     * said where it is decided. Narrowed under `enabled`, like everything
+     * here.
+     */
+    network: z.boolean().default(true),
     /**
      * Unassigned in IANA's registry, which is the whole of why it is
      * this number. Already in use is a **named warning** and nothing

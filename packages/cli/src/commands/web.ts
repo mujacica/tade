@@ -1,3 +1,4 @@
+import { hostname } from 'node:os'
 import {
   alwaysOpenHere,
   CONNECT_SOURCES,
@@ -24,7 +25,9 @@ import {
   DevicesUnread,
   devicesPath,
   disconnectedSaid,
+  localNameOf,
   mintConnectTicket,
+  noPairingSaid,
   PENDING_MS,
   pairingUrl,
   readDevices,
@@ -166,7 +169,9 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
         setExit(Exit.error)
         return
       }
-      const surface = surfaceOf(loaded.config.surfaces.web)
+      // This machine's `.local` name, so a code goes to the home network's
+      // https door where it is on, as the window's does.
+      const surface = surfaceOf(loaded.config.surfaces.web, localNameOf(hostname()))
       if (!surface.enabled) {
         io.err('the away view is off: `tade web on` first')
         setExit(Exit.error)
@@ -590,7 +595,7 @@ async function pairCode(
 ): Promise<boolean> {
   const base = pairingUrl(surface)
   if (base === null) {
-    io.err('no network: nothing could reach this machine, so a code would go nowhere')
+    io.err(noPairingSaid(surface))
     setExit(Exit.error)
     return false
   }

@@ -272,9 +272,10 @@ attached to the decision it governs. Load the matching one rather than working f
   was working**: an agent running when Tade closed is marked `lost` and reopened where it left off.
 - **A tool fails by throwing.** Anything else reaches the model as an empty answer that looks like
   success.
-- **There is no server on a machine you did not make one**: a public name is the away view behind
-  Caddy and nothing else (`listeners.ts`). **Two doors** (`guard.ts`'s `proven`): locally the away view is
-  the terminal; remotely a session is a passkey login, and the terminal until it expires.
+- **Away listens on loopback and, by default, the home network** (https at `<host>.local`,
+  `listeners.ts`); a public name is it behind Caddy. **Two doors** (`guard.ts`'s `proven`):
+  locally the away view is the terminal; remotely a session is a passkey login, and the terminal
+  until it expires.
 - **No Tade links another**: a laptop dials a Server's `tade/1`; it runs only its owner's
   acts relayed (`place.ts`).
   The `ToolHost` is the window's to its children, undiscoverable, dead with it. **Everything Tade starts runs detached**, so whoever started one ends it.

@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PUSH_IS_WHILE_OPEN } from '@tade/core'
@@ -9,6 +10,7 @@ import {
   CONNECT_ON_LAN,
   connectTicketHolds,
   FOR_AN_OLDER_WINDOW,
+  localNameOf,
   writeDevices,
 } from '@tade/web'
 import { lockHome } from '@tade/workbench/lock'
@@ -296,8 +298,24 @@ describe('tade web', () => {
       expect(said.stderr).toContain('tade web on')
     })
 
-    it('writes a code with no window, and says nothing answers until one is open', async () => {
+    it('writes a code to the home network’s https name where it is on, which a phone follows', async () => {
       await tade('web', 'on')
+      const said = await tade('web', 'pair')
+      expect(said.code).toBe(0)
+      const name = localNameOf(hostname())
+      if (name === null) return
+      expect(said.stdout).toContain(`https://${name}:7655/pair#t=`)
+      expect(said.stdout).toContain('█')
+      const written = await lines()
+      expect(written[0]).toMatchObject({ kind: 'pending', host: `${name}:7655` })
+    })
+
+    it('writes a code with no window, and says nothing answers until one is open', async () => {
+      // On this machine alone: the home network turned off.
+      writeFileSync(
+        join(home, 'config.yaml'),
+        'surfaces:\n  web:\n    enabled: true\n    network: false\n',
+      )
       const said = await tade('web', 'pair')
       expect(said.code).toBe(0)
       const link = /http:\/\/localhost:7654\/pair#t=([A-Za-z0-9_-]{27})/.exec(said.stdout)

@@ -1,6 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { networkInterfaces } from 'node:os'
-import { routesOf } from '@tade/core'
+import { LAN_CANNOT_PAIR } from '@tade/core'
 import type { Surface } from './surface.ts'
 
 // Pairing tickets: 160 random bits, one use, ninety seconds, in memory only.
@@ -208,25 +207,32 @@ export class Tickets {
 /**
  * Where a phone should go, as a URL with no ticket on it yet.
  *
- * On a `lan` bind it is a reachable address — `routesOf`'s rule, so never a
- * link-local and never loopback, because a code for one of those scans
- * perfectly and goes nowhere. On a loopback bind it is `localhost`, which is
- * also what `tailscale serve` connects to.
+ * An https name first, because a device off this machine logs in with its
+ * passkey and a passkey needs one: a trusted host where somebody named one —
+ * the public name, or a proxy's — because it keeps working off this wifi;
+ * then the home network's own `.local` name. On a loopback bind with neither
+ * it is `localhost`, which is also what `tailscale serve` connects to. **A
+ * plain `lan` bind with neither is null**: a code for plain http on the wifi
+ * would pair a phone that could never log in, so nothing is minted and
+ * `noPairingSaid` says why.
  *
  * Here, beside the tickets, because two things put a ticket on it: the
  * window's pairing panel, and `tade web pair` writing a code (`pending.ts`).
  */
 export function pairingUrl(surface: Surface): string | null {
-  // A trusted host first, when somebody named one: that is the `https` origin
-  // a proxy terminates for, and it is the only one worth printing when it
-  // exists, because it is the one that keeps working off this wifi.
   const trusted = surface.trustedHosts[0]
   if (trusted !== undefined) return `https://${trusted}/pair`
+  const network = surface.network ?? null
+  if (network !== null) return `https://${network.name}:${network.port}/pair`
   if (surface.bind === 'loopback') return `http://localhost:${surface.port}/pair`
-  const address = routesOf(networkInterfaces())[0]
-  if (address === undefined) return null
-  const host = address.includes(':') ? `[${address}]` : address
-  return `http://${host}:${surface.port}/pair`
+  return null
+}
+
+/** Why there is no pairing address, where `pairingUrl` has none. */
+export function noPairingSaid(surface: Surface): string {
+  return surface.bind === 'lan'
+    ? LAN_CANNOT_PAIR
+    : 'no network: nothing could reach this machine, so a code would go nowhere'
 }
 
 /**

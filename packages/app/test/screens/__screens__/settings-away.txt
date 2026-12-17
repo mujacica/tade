@@ -9,22 +9,22 @@
     │                            █│▌                                                                              █│    
     │  Orchestrator              █│ Who can reach it            ◉ loopback     ○ lan                              █│    
  ▸ S│                            █│                                                                               █│    
- ▸ S│  Queue                     █│ Port                        ‹   7654   ›                                      █│    
+ ▸ S│  Queue                     █│ On your home network      ────████ on                                         █│    
  ▾ C│                            █│                                                                               █│    
-  M │  Checks                    █│ Trusted hostnames          none                                               █│    
+  M │  Checks                    █│ Port                        ‹   7654   ›                                      █│    
   A │                            █│                                                                               █│    
-  M │  Voice                     █│ Public name                none                                               █│    
+  M │  Voice                     █│ Trusted hostnames          none                                               █│    
     │                            █│                                                                               █│    
- ▾ F│  Window                    █│ Passkey before acting       ‹   12   ›    hours                               █│    
+ ▾ F│  Window                    █│ Public name                none                                               █│    
    ▾│                            █│                                                                               █│    
-    │▌ Away view                 █│ Notification signing key   generated when it is first needed                  █│    
+    │▌ Away view                 █│ Passkey before acting       ‹   12   ›    hours                               █│    
     │▌                           █│                                                                               █│    
-   ▸│  Intake                    █│ A PAIRED DEVICE MAY                                                           █│    
-    │                            █│ Act                       ────████ on                                         ▕│    
-━   │  Projects              ● 1 █│                                                                               ▕│   ━
-    │                            ▕│ Talk to Tade              ────████ on                                         ▕│    
+   ▸│  Intake                    █│ Notification signing key   generated when it is first needed                  ▕│    
+    │                            █│                                                                               ▕│    
+━   │  Projects              ● 1 █│ A PAIRED DEVICE MAY                                                           ▕│   ━
+    │                            ▕│ Act                       ────████ on                                         ▕│    
     │  Journal                   ▕│                                                                               ▕│   ▕
-    │                            ▕│ Install the page          ────████ on                                         ▕│   ▕
+    │                            ▕│ Talk to Tade              ────████ on                                         ▕│   ▕
     │  Telemetry                 ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

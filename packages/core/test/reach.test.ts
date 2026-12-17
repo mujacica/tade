@@ -534,6 +534,9 @@ describe('the shape of the rule', () => {
       'surfaces.web.acting',
       'surfaces.web.bind',
       'surfaces.web.enabled',
+      // The home network over https, on by default: who can reach the
+      // control room, so `never` by the subtree like `bind`.
+      'surfaces.web.network',
       // `install` and `offline` were here, by the subtree alone, and are not:
       // neither grants a device anything — one puts the static page on a phone
       // already paired and the other lets that phone keep counts it was already
@@ -645,6 +648,7 @@ describe('what the person’s own words reach under intake and the away view', (
     expect(reach).toEqual({
       'surfaces.web.enabled': 'never',
       'surfaces.web.bind': 'never',
+      'surfaces.web.network': 'never',
       'surfaces.web.port': 'never',
       'surfaces.web.trusted_hosts': 'never',
       'surfaces.web.public': 'never',

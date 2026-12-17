@@ -29,7 +29,7 @@
    b│                            ▕│      █ ███ █ ▄ █▄▀█▀  █▄▄██▀██▀▀▀▀ ▀ █                                        █│    
    f│  Shortcuts                 ▕│      █ ▀▀▀ █ ▀▀█▄ ▀▀▄▄▄█     ▀ ▀▀▄▀▀ ▄                                        █│    
    w│                            ▕│      ▀▀▀▀▀▀▀ ▀▀▀▀ ▀ ▀ ▀▀▀▀▀▀▀  ▀   ▀                                          █│    
-   p│  Accounts              ● 3 ▕│                                                                               █│    
+   p│  Accounts              ● 5 ▕│                                                                               █│    
     │                            ▕│                                                                               █│    
     │  Updates                   ▕│                                                                               █│    
     │                            ▕│ http://localhost:7654/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8             Open   Copy  █│    
@@ -44,17 +44,17 @@
     │                            ▕│                                                                               █│    
     │                            ▕│ Who can reach it            ◉ loopback     ○ lan                              █│    
     │                            ▕│                                                                               █│    
-    │                            ▕│ Port                        ‹   7654   ›                                      █│    
+    │                            ▕│ On your home network      ────████ on                                         ▕│    
+    │                            ▕│                                                                               ▕│    
+    │                            ▕│ Port                        ‹   7654   ›                                      ▕│    
     │                            ▕│                                                                               ▕│    
     │                            ▕│ Trusted hostnames          none                                               ▕│    
     │                            ▕│                                                                               ▕│    
     │                            ▕│ Public name                none                                               ▕│    
-    │                            ▕│                                                                               ▕│    
-    │                            ▕│ Passkey before acting       ‹   12   ›    hours                               ▕│    
 ━   │                            ▕│                                                                               ▕│   ━
-    │                            ▕│ Notification signing key   generated when it is first needed                  ▕│    
+    │                            ▕│ Passkey before acting       ‹   12   ›    hours                               ▕│    
     │                            ▕│                                                                               ▕│   ▕
-    │                            ▕│ A PAIRED DEVICE MAY                                                           ▕│   ▕
+    │                            ▕│ Notification signing key   generated when it is first needed                  ▕│   ▕
     │                            ▕│ ● Saved as you change it.                                                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

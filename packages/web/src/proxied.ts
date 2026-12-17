@@ -23,6 +23,15 @@ export function peerOf(socket: object): string | undefined {
   return told.get(socket)
 }
 
+/**
+ * The client's address for a connection whose socket cannot say it: the home
+ * network's TLS half, which is handed a stream rather than the socket
+ * (`network-listener.ts`). The socket's own address, never a header's.
+ */
+export function peerIs(socket: object, address: string): void {
+  told.set(socket, address)
+}
+
 /** What a socket needs to be read here: Node's own, narrowed to what is used. */
 interface Socket {
   on(event: 'data', listener: (chunk: Buffer) => void): unknown

@@ -4,6 +4,7 @@ import { LOGGING_IN, type Route } from './routes.ts'
 import {
   type Listener,
   loopbackHost,
+  networkHost,
   type Origin,
   type Surface,
   sameHost,
@@ -192,11 +193,21 @@ export function proven(
  * `lan` bind by `localhost`: it is a device on the network like the phone, at
  * the address the network knows it by.
  */
-export function hostAllowed(host: string | null, listener: Listener, guarding: Guarding): boolean {
+export function hostAllowed(
+  host: string | null,
+  listener: Listener,
+  guarding: Guarding,
+  tls = false,
+): boolean {
   if (host === null || host === '') return false
   const bare = hostOf(host)
   if (bare === null) return false
   if (loopbackHost(bare)) return listener === 'loopback'
+  // **The home network's name is its own TLS listener's alone** — the one
+  // listener here that ends TLS itself, so `tls` is that socket's and nobody's
+  // claim. On any plain listener the name is somebody saying it, and it is not
+  // in `trustedHosts`, so no `X-Forwarded` trick or proxy can make it `https`.
+  if (networkHost(bare, guarding.surface)) return tls && listener === 'public'
   // **The public name is the public listener's alone**, the mirror of the
   // rule above. Caddy reaches it through the socket (`listeners.ts`), so on
   // the loopback listener the name is a claim made by something already on
@@ -335,7 +346,7 @@ function defaultPort(scheme: string): string {
  * place the host that was offered or the check that failed is ever written.
  */
 export function allowed(asking: Asking, route: Route, guarding: Guarding): Verdict {
-  if (!hostAllowed(asking.host, asking.listener, guarding)) {
+  if (!hostAllowed(asking.host, asking.listener, guarding, asking.tls)) {
     return no(
       'bad_origin',
       `host offered: ${quoted(asking.host)} on the ${asking.listener} listener`,

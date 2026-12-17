@@ -9,6 +9,7 @@ import { answerHere } from './answering.ts'
 import { carryAsk } from './asked.ts'
 import { assetsDir } from './assets.ts'
 import { awayThereHere } from './away-there.ts'
+import type { NetworkTls } from './certificates.ts'
 import { connectTicketHolds } from './connect-tickets.ts'
 import { ConnectStates, carryConnect } from './connected.ts'
 import {
@@ -47,6 +48,8 @@ import { headersFor } from './headers.ts'
 import { keepingOf } from './installable.ts'
 import { listenAll, listenPublic } from './listeners.ts'
 import { carryLooking } from './looking.ts'
+import { caUrlOf } from './network-listener.ts'
+import { NETWORK_TLS_DIR, networkTls } from './network-tls.ts'
 import { carryPairing } from './paired.ts'
 import { wantsParts } from './parts.ts'
 import { Passkeys } from './passkeyed.ts'
@@ -186,6 +189,8 @@ export function webServer(opts: ServerOptions): WebServer {
   const boundHosts: string[] = []
   let publicAt: string | null = null
   let publicTrouble: string | null = null
+  let networkAt: string | null = null
+  let networkCa: { fingerprint: string; page: string } | null = null
   let stopping = false
   let lastSkipped = 0
   let lastUnread = false
@@ -1048,6 +1053,12 @@ export function webServer(opts: ServerOptions): WebServer {
     get public() {
       return publicAt
     },
+    get network() {
+      return networkAt
+    },
+    get networkCa() {
+      return networkCa
+    },
     get publicTrouble() {
       return publicTrouble
     },
@@ -1090,12 +1101,39 @@ export function webServer(opts: ServerOptions): WebServer {
           },
         })
       }
-      const up = await listenAll(opts.surface, handle, opts.publicSocket ?? publicSocket(), warn)
+      // **The home network's certificate, made or read before it listens**
+      // (`network-tls.ts`): one that cannot be is a warning, and that listener
+      // does not come up — never one over plain http in its place.
+      let tls: NetworkTls | null = null
+      const network = opts.surface.network ?? null
+      if (network !== null) {
+        try {
+          tls = await networkTls(opts.home, network.name, now())
+        } catch (error) {
+          warn(
+            `the away view could not make its home network certificate, so it listens on this machine alone — ${String(error).slice(0, 200)}`,
+            NETWORK_TLS_DIR,
+          )
+        }
+      }
+      const up = await listenAll(
+        opts.surface,
+        handle,
+        opts.publicSocket ?? publicSocket(),
+        warn,
+        tls,
+        opts.networkAt,
+      )
       servers.push(...up.servers)
       bound.push(...up.bound)
       boundHosts.push(...up.hosts)
       publicAt = up.public
       publicTrouble = up.trouble
+      networkAt = up.network
+      networkCa =
+        up.network === null || tls === null || network === null
+          ? null
+          : { fingerprint: tls.fingerprint, page: caUrlOf(up.network) }
       // **Live reload, from the repository and asked for** (`reloading.ts`):
       // the folder changed on disk, so what was read is dropped and every
       // open page is told. An installed Tade is never this, and neither is a
@@ -1152,6 +1190,8 @@ export function webServer(opts: ServerOptions): WebServer {
       boundHosts.length = 0
       publicAt = null
       publicTrouble = null
+      networkAt = null
+      networkCa = null
     },
   }
 }

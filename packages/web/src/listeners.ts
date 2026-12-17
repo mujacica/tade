@@ -2,6 +2,8 @@ import { chmod, lstat, stat, unlink } from 'node:fs/promises'
 import { type IncomingMessage, request, type Server, type ServerResponse } from 'node:http'
 import { dirname } from 'node:path'
 import { type DirSeen, publicDirProblem } from '@tade/core'
+import type { NetworkTls } from './certificates.ts'
+import { networkServer } from './network-listener.ts'
 import { readsProxyHeaders } from './proxied.ts'
 import { codeOf, serverFor } from './request.ts'
 import { type Listener, listenerAt, listenOn, type Surface } from './surface.ts'
@@ -13,7 +15,8 @@ import { type Listener, listenerAt, listenOn, type Surface } from './surface.ts'
 // **Every server says which listener it is when it is made** (`serverFor`),
 // so nothing about a request can make it another: a TCP one by the address it
 // is bound to (`listenerAt`), and the proxy's socket `public`, whatever is on
-// the other end of it and whatever a request on it names.
+// the other end of it and whatever a request on it names — and the home
+// network's (`network-listener.ts`) `public` too, on every interface.
 //
 // **A failure to listen is a named warning and nothing listens there.** Never
 // a quiet bind somewhere else: a URL in somebody's hand that goes nowhere is
@@ -30,6 +33,8 @@ export interface Listening {
   hosts: string[]
   /** The socket Caddy connects to, where the public listener came up. */
   public: string | null
+  /** The home network's `name:port`, where its listener came up on at least one address. */
+  network: string | null
   /** Why it did not, where a public name is set and it did not. Also a warning. */
   trouble: string | null
 }
@@ -40,8 +45,17 @@ export async function listenAll(
   handle: Handle,
   socket: string,
   warn: (message: string, where: string) => void,
+  tls: NetworkTls | null = null,
+  networkAt: readonly string[] = NETWORK_AT,
 ): Promise<Listening> {
-  const out: Listening = { servers: [], bound: [], hosts: [], public: null, trouble: null }
+  const out: Listening = {
+    servers: [],
+    bound: [],
+    hosts: [],
+    public: null,
+    network: null,
+    trouble: null,
+  }
   for (const host of listenOn(surface)) {
     const server = serverFor(listenerAt(host), handle)
     const failed = await listening(server, { host, port: surface.port, ipv6Only: host === '::' })
@@ -58,6 +72,29 @@ export async function listenAll(
     if (at !== null && typeof at !== 'string') {
       out.bound.push(`${at.address}:${at.port}`)
       out.hosts.push(at.address)
+    }
+  }
+  const network = surface.network ?? null
+  if (network !== null && tls !== null && out.servers.length > 0) {
+    // Never alone either, for the public listener's reason below; and a
+    // certificate that could not be made is said where it was made
+    // (`server.ts`), so nothing here listens without one.
+    for (const host of networkAt) {
+      const server = networkServer(handle, tls, network)
+      const failed = await listening(server, { host, port: network.port, ipv6Only: host === '::' })
+      if (failed !== null) {
+        server.close()
+        warn(
+          `the away view could not listen on the home network at ${host}:${network.port} — ${failed}`,
+          host,
+        )
+        continue
+      }
+      out.servers.push(server)
+      // The port as bound, which is the one asked for but in a test of port 0.
+      const at = server.address() as { port: number } | string | null
+      const port = at !== null && typeof at !== 'string' ? at.port : network.port
+      out.network ??= `${network.name}:${port}`
     }
   }
   if (surface.publicName !== null) {
@@ -79,6 +116,14 @@ export async function listenAll(
   }
   return out
 }
+
+/**
+ * Where the home network's listener binds: every interface, IPv4 and IPv6
+ * apart (`listenOn`'s reason). A test, which may not bind the network, hands
+ * `listenAll` loopback instead — the listener is `public` whatever it is bound
+ * to, because that is fixed where it is made (`networkServer`).
+ */
+export const NETWORK_AT: readonly string[] = ['0.0.0.0', '::']
 
 /**
  * The public listener, on `socket`, or why not.

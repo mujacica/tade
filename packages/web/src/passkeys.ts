@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { Device } from './devices.ts'
 import { hostOf, proven } from './guard.ts'
-import { type Origin, type Surface, thisMachine } from './surface.ts'
+import { networkHost, type Origin, type Surface, sameHost, thisMachine } from './surface.ts'
 import { ALGORITHMS, relyingParty, userIdOf } from './webauthn.ts'
 
 // A passkey per device, and the login it is off this machine's door: the
@@ -26,11 +26,13 @@ import { ALGORITHMS, relyingParty, userIdOf } from './webauthn.ts'
 // second quietly replacing the first, which iOS does for one relying party and
 // one user — and the first device could then never prove itself again.
 //
-// **Every door but this machine's asks** (`proven`, `guard.ts`), and only the
-// public listener offers one yet (`asks`): a passkey's relying party is the
-// name, which is what the public listener has and a LAN address never did. A
-// remote door that cannot offer one is a door nobody logs in at, and the page
-// says so (`offered`).
+// **Every door but this machine's asks** (`proven`, `guard.ts`), and **every
+// https name offers one** (`asks`, the spike's piece 3): the public name, a
+// name in `trusted_hosts` (a tailnet's, through `tailscale serve`), and the
+// home network's `.local` name on its own TLS listener. A passkey's relying
+// party is a name, which an address never is, and it needs a secure context,
+// which plain http on a network never is — so a plain `lan` bind and a bare
+// address are doors nobody logs in at, and the page says so (`offered`).
 
 /** How long after pairing a device may make its passkey. */
 export const ENROL_MS = 15 * 60_000
@@ -114,18 +116,37 @@ export class Challenges {
 }
 
 /**
- * Whether a request is where a passkey can be made and used: the public
- * listener, with the hours above nought, on a host that is a name.
+ * Whether a request is where a passkey can be made and used: off this
+ * machine's own door, with the hours above nought, on a host that is a name
+ * served over https — the public name, a trusted host, or the home network's
+ * own name.
  *
  * **Not the scheme**, which a read cannot say: a browser sends no `Origin` on a
  * same-origin `GET`, so `/api/devices` arriving through Caddy's plaintext
- * socket reads as `http` while the page is `https`. The two passkey routes
- * are mutations, whose `Origin` is the page's own, and ask `https` themselves
- * (`passkeyed.ts`).
+ * socket reads as `http` while the page is `https`. So the host decides: each
+ * of those three is a name somebody serves https for — Caddy, a proxy named on
+ * purpose, this machine's own TLS (`hostAllowed` lets the `.local` name in on
+ * nothing else). The two passkey routes are mutations, whose `Origin` is the
+ * page's own, and ask `https` themselves (`passkeyed.ts`).
  */
 export function asks(origin: Origin, surface: Surface): boolean {
-  if (origin.listener !== 'public' || surface.passkeyMs <= 0) return false
-  return relyingParty(origin.host)
+  return surface.passkeyMs > 0 && !thisMachine(origin) && httpsName(origin, surface)
+}
+
+/**
+ * Whether a request names a host somebody serves https for, so a passkey could
+ * be made there at all: a name and never an address, and one of the three —
+ * the public name on the public listener (Caddy's socket), a trusted host (a
+ * proxy named on purpose), or the home network's own name on its TLS listener.
+ * What pairing asks (`paired.ts`), whatever the hours say.
+ */
+export function httpsName(origin: Origin, surface: Surface): boolean {
+  if (!relyingParty(origin.host)) return false
+  if (origin.listener === 'public' && networkHost(origin.host, surface)) return true
+  // The public name is the public listener's alone (`hostAllowed`).
+  const named = surface.publicName
+  if (named !== null && sameHost(named, origin.host)) return origin.listener === 'public'
+  return surface.trustedHosts.some((one) => sameHost(one, origin.host))
 }
 
 /** Which ceremony this device may begin now, or null for neither. */

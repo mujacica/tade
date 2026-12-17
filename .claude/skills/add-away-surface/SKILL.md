@@ -203,8 +203,10 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
   session *is* a passkey login younger than `passkey_hours`: without one it reaches only
   `LOGGING_IN` (its standing, the two passkey routes, signing out) and reads nothing; with one it
   is the terminal, every route, until it runs out. No verb asks a passkey of its own, and nothing
-  is held at the machine. Only the public listener offers a passkey yet (`asks`), so a tailnet or
-  LAN door logs nobody in (`offered: false`, the page says so). **An hour at least**
+  is held at the machine. **Every https name offers one** (`asks`): the public name, a
+  `trusted_hosts` name (a tailnet's, through `tailscale serve`) and the home network's `.local`
+  name; a plain `lan` bind or a bare address pairs nothing at all (`paired.ts`, `LAN_CANNOT_PAIR`),
+  because a phone paired there could never log in. **An hour at least**
   (`PASSKEY_FLOOR_HOURS`, `passkeyHoursOf`), and nought proves nothing. A device's row says when
   its passkey was **made** as well as used, because in the minutes after pairing a copied cookie
   can make one.
@@ -369,6 +371,20 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
   which it is**: a proxy's socket is `public`,
   whatever is on the other end. `test/guard.test.ts` holds every cell of {listener} × {`Host`} ×
   {session}, and `server.test.ts` the same over sockets.
+- **The home network is a listener of its own, on by default** (`surfaces.web.network`, decided
+  16 Dec: *"always start available on the network"*): every interface, `port + 1`, at
+  `localNameOf`'s `<host>.local`, beside the loopback listener and never instead of it. **One port,
+  told apart by the first byte** (`network-listener.ts`): https is the away view, `public` like any
+  remote door; plain http answers only `CA_PAGE`, `CA_PATH` and a redirect to https, never a route
+  of the away view's. The TLS half is handed a stream carrying the first chunk (Node's TLS reads a
+  socket's handle, so an `unshift` is lost and the handshake hangs) and the peer is carried by
+  `peerIs`. **The certificate is this machine's own CA, name-constrained to that one name**
+  (`certificates.ts`, hand-built DER; `network-tls.ts` keeps it in `<home>/away-tls/`, `0700`/`0600`,
+  and makes the leaf again a month before its 397 days end), which a phone installs once from the
+  plain-http page — chosen over a tailnet's (needs Tailscale on the phone; still works as a
+  `trusted_hosts` name) and a public one (needs DNS). **The name is allowed only on that TLS
+  listener** (`hostAllowed`'s `tls`), and is never put in `trusted_hosts`, so no plain listener or
+  proxy can claim it is https. `NETWORK_CA_IS_HERE` says the CA's key is readable by agents.
 - **A public name is a second socket, and everything on it is public** (`surfaces.web.public`,
   `listeners.ts`). The loopback listener stays as it was; Caddy connects to `/run/tade/away.sock`,
   in a directory that must be this user's, `2750`, setgid, Caddy's group — **refused, never
@@ -735,8 +751,7 @@ terminal until `passkey_hours` ends it, with no sliding renewal past it. No per-
 `fresh`, nothing held at the machine (`heldAtMachine` is gone: every setting has its press), and
 outside work is approved from away like any park (`parked.ts`'s `NotYours` refuses only what is not
 the person). The doors are `proven` in `guard.ts`, all of every route in `test/proven.test.ts`.
-Until the spike's piece 3, only the public name offers a passkey, so a tailnet or LAN https door
-logs nobody in and says so (`offered: false`). **Kept, unchanged, because
+Since piece 3, every https name offers one (`asks`), and the home network is on by default (below). **Kept, unchanged, because
 they are then the whole of the security:** the `Host` allow-list and `localhost` only on loopback,
 `Sec-Fetch-Site` plus exact `Origin` plus JSON plus CSRF (which matters most on the local door,
 where nothing else asks), the session bound to its `Host`, paired-in-the-clear never acting, the
@@ -790,8 +805,7 @@ running, renaming and removing a schedule or a watch (`timer`) and pausing one (
 editing a file in a project's tree (`save`) and sending comments on a change's lines to its agent
 (one `steer`); and revoking a device or all of them (`/api/away revoke`).
 
-**Not built yet** (the spike's pieces 3–7, `spike-away-ui` in Tade's documents): a passkey on any
-https name, not only the public one (a tailnet or LAN door logs nobody in today); a press for changing an agent's harness, closing every finished
+**Not built yet** (the spike's pieces 4–7, `spike-away-ui` in Tade's documents): a press for changing an agent's harness, closing every finished
 agent, making a schedule, deciding a parked proposal, deleting and triaging documents, retiring and
 editing a note, hushing a watch, choosing where a check runs, renaming a shell, keeping the machine
 awake, adding an MCP server, running an extension's action, activating a skill, pushing, approving
@@ -1018,7 +1032,10 @@ one `tade web pair` prints into an SSH session; an installed iPhone page pairing
 (it keeps its own cookies, so it has to claim one itself); a Let's Encrypt
 certificate on a real name, and a phone's carrier address through Caddy (the public listener was
 proved in a container, against Caddy's own CA and the container's own address); iOS Safari's local-network
-prompt; whether `.local` resolves on the owner's devices; whether a real reverse proxy passes a
+prompt; whether `.local` resolves on the owner's devices, a name-constrained CA's profile installs
+and is honoured on iOS, and a passkey's relying party may be a `.local` name there (Node and
+OpenSSL hold the constraint, `test/certificates.test.ts`; no phone was asked); whether a Mac whose
+Sharing name differs from its host name's first label answers `localNameOf`'s name; whether a real reverse proxy passes a
 stream through unbuffered; **whether the page is beautiful or useful**, which is the owner's after a
 week; and how it behaves in Safari and Firefox — the harness drives Chromium, and the other two are
 named rather than claimed. Each is **named as outstanding** rather than ticked. `test/qr.test.ts`

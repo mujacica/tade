@@ -6,7 +6,9 @@ import {
   DEVICES_AND_AGENTS,
   DEVICES_SEEN_BY_AGENTS,
   HTTPONLY_IS_NOT_XSS,
+  LAN_CANNOT_PAIR,
   LAN_IS_PLAINTEXT,
+  NETWORK_CA_IS_HERE,
   PUBLIC_IS_THE_INTERNET,
   PUSH_GOES_THROUGH_A_STRANGER,
   PUSH_IS_WHILE_OPEN,
@@ -37,7 +39,9 @@ export {
   DEVICES_AND_AGENTS,
   DEVICES_SEEN_BY_AGENTS,
   HTTPONLY_IS_NOT_XSS,
+  LAN_CANNOT_PAIR,
   LAN_IS_PLAINTEXT,
+  NETWORK_CA_IS_HERE,
   PUBLIC_IS_THE_INTERNET,
   PUSH_GOES_THROUGH_A_STRANGER,
   PUSH_IS_WHILE_OPEN,
@@ -83,6 +87,18 @@ export interface Surface {
    * a pairing code carries.
    */
   publicName: string | null
+  /**
+   * The home network's door (`surfaces.web.network`): every interface, over
+   * https on `port + 1`, at this machine's own `.local` name with a certificate
+   * from a CA it made (`certificates.ts`) — or null for none.
+   *
+   * Null while the away view is off, while the setting is, and where this
+   * machine has no name a phone could reach it by (`localNameOf`). The name is
+   * a host this listener alone answers to, and only over its own TLS: it is
+   * never one of `trustedHosts`, so no proxy, and no plain listener, can claim
+   * it. Absent is none.
+   */
+  network?: Network | null
   /**
    * How long a passkey login lasts off this machine's door, in milliseconds
    * (`surfaces.web.passkey_hours`): never under an hour while the away view is
@@ -170,6 +186,13 @@ export interface Surface {
   pushDetails: boolean
 }
 
+/** The home network's door: the name it answers to and the port it listens on. */
+export interface Network {
+  /** `<host>.local`, lowercase. */
+  name: string
+  port: number
+}
+
 /** The `surfaces.web` block, as the one reader of it sees it. */
 export interface WebConfig {
   enabled: boolean
@@ -177,6 +200,8 @@ export interface WebConfig {
   port: number
   trusted_hosts: readonly string[]
   public: string
+  /** Absent is off: a block written before this key, or a test's. */
+  network?: boolean
   passkey_hours: number
   acting: boolean
   orchestrator: boolean
@@ -193,6 +218,7 @@ export const OFF: Surface = {
   port: 7654,
   trustedHosts: [],
   publicName: null,
+  network: null,
   passkeyMs: 0,
   acting: false,
   talking: false,
@@ -211,15 +237,26 @@ export const OFF: Surface = {
  * reason — a config that says a device may act and that nothing is listening
  * says, together, that nothing may act. Nothing here can turn anything on
  * that the file did not.
+ *
+ * `localName` is this machine's own `.local` name (`localNameOf`), handed in
+ * by whoever read the host name, so this stays pure; with none there is no
+ * home network door, whatever the setting says.
  */
-export function surfaceOf(web: WebConfig): Surface {
+export function surfaceOf(web: WebConfig, localName: string | null = null): Surface {
   const named = web.public === '' ? [] : [web.public.toLowerCase()]
+  // The port after the away view's own, so it never meets the loopback
+  // listener's: a wildcard and a loopback bind of one port collide on Linux.
+  const network =
+    web.enabled && web.network === true && localName !== null && web.port < 65535
+      ? { name: localName, port: web.port + 1 }
+      : null
   return {
     enabled: web.enabled,
     bind: web.enabled ? web.bind : 'loopback',
     port: web.port,
     trustedHosts: web.enabled ? [...new Set([...named, ...web.trusted_hosts])] : [],
     publicName: web.enabled ? (named[0] ?? null) : null,
+    network,
     passkeyMs: web.enabled ? passkeyHoursOf(web.passkey_hours) * 3_600_000 : 0,
     acting: web.enabled && web.acting,
     talking: web.enabled && web.orchestrator,
@@ -235,6 +272,28 @@ export function surfaceOf(web: WebConfig): Surface {
     // on while nothing could be sent is a setting Tade accepts and ignores.
     pushDetails: web.enabled && web.install && web.push && web.push_details,
   }
+}
+
+/**
+ * This machine's name on the home network: the first label of its host name,
+ * with `.local` — what macOS's Bonjour and Linux's Avahi answer for it — or
+ * null where that label is not a name a certificate can carry.
+ *
+ * Pure: the host name in. On a Mac the host name may be one DHCP handed out
+ * (`mk7.fritz.box`); its first label is the local host name all the same,
+ * unless somebody gave the two different names in Sharing, which is named as
+ * outstanding rather than guessed at.
+ */
+export function localNameOf(hostname: string): string | null {
+  const first = hostname.trim().toLowerCase().split('.')[0] ?? ''
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(first)) return null
+  if (first === 'localhost') return null
+  return `${first}.local`
+}
+
+/** Whether `host` is the home network's door's own name. */
+export function networkHost(host: string, surface: Surface): boolean {
+  return surface.network != null && sameHost(surface.network.name, host)
 }
 
 /**
@@ -312,6 +371,9 @@ export function thisMachine(origin: Origin): boolean {
 export function trusted(origin: Origin, surface: Surface = OFF): boolean {
   if (thisMachine(origin)) return true
   if (origin.scheme !== 'https') return false
+  // The home network's name is allowed only on its own TLS listener
+  // (`hostAllowed`), so `https` on it is this machine's own TLS.
+  if (origin.listener === 'public' && networkHost(origin.host, surface)) return true
   return surface.trustedHosts.some((one) => sameHost(one, origin.host))
 }
 

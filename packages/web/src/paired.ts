@@ -2,11 +2,12 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { appendDevice, DevicesUnread, type PendingCode, readDevices } from './devices.ts'
 import { type Refusal, refuse, refuseUnread } from './errors.ts'
 import { type Asking, PAIR_TRIES, pairKeyOf, type Window } from './guard.ts'
+import { httpsName } from './passkeys.ts'
 import { claimWritten } from './pending.ts'
 import { inTime, labelOf, readBody } from './request.ts'
 import type { Confirmed, PairingAsk, Told } from './serving.ts'
 import { mint, SESSION_MS, setCookie } from './sessions.ts'
-import { type Origin, type Surface, trusted } from './surface.ts'
+import { LAN_CANNOT_PAIR, type Origin, type Surface, thisMachine, trusted } from './surface.ts'
 import { couldBeTicket, type Tickets } from './tickets.ts'
 
 // The pairing exchange: the one route that mints a credential, and the one
@@ -71,6 +72,16 @@ export async function carryPairing(
   ctx: Pairing,
 ): Promise<void> {
   const { asking, request, now, tell } = ctx
+  // **Nothing pairs where it could never log in** (two doors, 16 Dec): off
+  // this machine's door a device is a passkey login, and a passkey needs an
+  // https name (`httpsName`). A phone paired over plain http on the wifi would be a
+  // device that can do nothing, so it is refused before any ticket is looked
+  // at — the code stays good for the address that can — and the page says to
+  // open the https name (`needs`).
+  if (!thisMachine(ctx.origin) && !httpsName(ctx.origin, ctx.surface)) {
+    ctx.said(`pairing refused: ${LAN_CANNOT_PAIR}`)
+    return ctx.answer(refuse('locked', { needs: ['https'] }))
+  }
   // Per network rather than per address where the address is IPv6 (`pairKeyOf`).
   const tries = pairKeyOf(asking.from)
   if (ctx.pairing.over(tries, now())) {

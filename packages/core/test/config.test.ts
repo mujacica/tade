@@ -1231,6 +1231,17 @@ describe('what a project pushes', () => {
     expect(read.ok && read.warnings).toEqual([])
   })
 
+  it('is on the home network once it is on, and that is one switch to turn off', () => {
+    // 16 Dec: "always start available on the network so I can connect from my
+    // phone when I am at home" — https at this machine's `.local` name.
+    expect(ConfigSchema.parse({}).surfaces.web.network).toBe(true)
+    const off = parseConfig('surfaces:\n  web:\n    enabled: true\n    network: false\n')
+    expect(off.ok && off.config.surfaces.web.network).toBe(false)
+    const bad = parseConfig('surfaces:\n  web:\n    network: sometimes\n')
+    expect(bad.ok).toBe(false)
+    if (!bad.ok) expect(bad.issues[0]?.path).toBe('surfaces.web.network')
+  })
+
   it('takes a public name, none by default, and refuses what is not a name', () => {
     expect(ConfigSchema.parse({}).surfaces.web.public).toBe('')
     const named = parseConfig('surfaces:\n  web:\n    public: tade.example.com\n')

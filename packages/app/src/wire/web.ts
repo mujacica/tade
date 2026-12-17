@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { homedir } from 'node:os'
+import { homedir, hostname } from 'node:os'
 import {
   type Arming,
   type Config,
@@ -23,6 +23,7 @@ import {
   type Device,
   DevicesUnread,
   factsOf,
+  localNameOf,
   PARTS_EVERY_MS,
   PARTS_OF,
   type PairingAsk,
@@ -38,6 +39,7 @@ import {
   type Snapshot,
   type SnapshotInput,
   Streams,
+  type Surface,
   surfaceOf,
   type TaskFacts,
   type TaskIn,
@@ -320,9 +322,19 @@ export class Away implements Subject {
     })
   }
 
+  /**
+   * The away view as the config says, with this machine's own `.local` name
+   * for the home network's door (`surfaces.web.network`): read off the host
+   * name at each ask, so a renamed machine is followed — which builds the
+   * listener again (`builtFrom`), with a certificate for the new name.
+   */
+  private surface(): Surface {
+    return surfaceOf(this.config().surfaces.web, localNameOf(hostname()))
+  }
+
   /** The listener made to match the config as a setting changes (`Settings.use`, `web-follow.ts`). */
   follow(): void {
-    const want = builtFrom(surfaceOf(this.config().surfaces.web))
+    const want = builtFrom(this.surface())
     const was = this.wanted
     if (want === was) return
     this.wanted = want
@@ -365,7 +377,7 @@ export class Away implements Subject {
         web: { ...config.surfaces.web, enabled: true, acting: true },
       },
     })
-    const surface = surfaceOf(withActing(this.config()).surfaces.web)
+    const surface = surfaceOf(withActing(this.config()).surfaces.web, localNameOf(hostname()))
     const trees = this.treesHalf()
     const plain = this.plainHalf()
     const { acting } = halvesFor(surface, {
@@ -438,7 +450,7 @@ export class Away implements Subject {
    * know whether anything was reachable at all.
    */
   async open(): Promise<void> {
-    const surface = surfaceOf(this.config().surfaces.web)
+    const surface = this.surface()
     this.wanted = builtFrom(surface)
     if (!surface.enabled || this.server !== null) return
     this.problem = null
@@ -559,7 +571,7 @@ export class Away implements Subject {
       .listenPublicAgain()
       .then((up) => {
         if (!up || this.server !== server) return
-        const name = surfaceOf(this.config().surfaces.web).publicName
+        const name = this.surface().publicName
         this.health.up(name)
         this.deps.news(`the away view now answers Caddy for ${name ?? 'the public name'}`)
       })
@@ -864,7 +876,7 @@ export class Away implements Subject {
       return { connect: this.connectHere() }
     }
     if (codeShownOn(this.wire.state.panel) === null) return {}
-    const surface = surfaceOf(this.config().surfaces.web)
+    const surface = this.surface()
     keepCode(this.tickets, surface, (this.server?.bound.length ?? 0) > 0, this.wire.now())
     return { away: this.view() }
   }
@@ -980,7 +992,7 @@ export class Away implements Subject {
   /** A fresh ticket for the address a phone would reach this on. */
   private mint(): void {
     if (this.server === null) return
-    mintPairing(this.tickets, surfaceOf(this.config().surfaces.web), this.wire.now())
+    mintPairing(this.tickets, this.surface(), this.wire.now())
   }
 
   /**
@@ -990,7 +1002,7 @@ export class Away implements Subject {
    */
   private connectHere(): ConnectWhere {
     const up = this.server !== null && this.server.bound.length > 0
-    return connectWhere(surfaceOf(this.config().surfaces.web), up)
+    return connectWhere(this.surface(), up)
   }
 
   /** What the panel draws, out of what this subject holds at this moment. */
@@ -1003,11 +1015,15 @@ export class Away implements Subject {
     const now = this.wire.now()
     const ticket = this.tickets.outstanding(now)[0] ?? null
     return {
-      surface: surfaceOf(this.config().surfaces.web),
+      surface: this.surface(),
       bound: this.server?.bound ?? [],
       listening: this.server !== null && this.server.bound.length > 0,
       publicAt: this.server?.public ?? null,
       publicTrouble: this.server?.publicTrouble ?? null,
+      network:
+        this.server?.network != null && this.server.networkCa !== null
+          ? { at: this.server.network, ca: this.server.networkCa.page }
+          : null,
       health: this.health.lines(),
       ticket,
       asking: this.asking,
@@ -1192,7 +1208,7 @@ export class Away implements Subject {
         this.wire.state.panes.find((pane) => pane.task === task)?.name ??
         task.split('/').at(-1) ??
         task,
-      acting: () => surfaceOf(this.config().surfaces.web).acting,
+      acting: () => this.surface().acting,
       known: () => this.known(),
       moved: () => {
         void this.wire.live
@@ -1399,7 +1415,7 @@ export class Away implements Subject {
   }
 
   private talking(): boolean {
-    return surfaceOf(this.config().surfaces.web).talking
+    return this.surface().talking
   }
 
   /** The conversation as it stands: the one fact a message assumes, and whose. */

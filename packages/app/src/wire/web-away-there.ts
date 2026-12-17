@@ -3,6 +3,7 @@ import {
   type AwayAnswer,
   type AwayAsk,
   type PendingCode,
+  noPairingSaid,
   pairingUrl,
   readDevices,
   type Tickets,
@@ -78,7 +79,7 @@ async function press(
     if (!facts.listening) return { code: null, cannot: 'the away view is off there' }
     const base = pairingUrl(facts.surface)
     if (base === null) {
-      return { code: null, cannot: 'no network: nothing could reach that machine' }
+      return { code: null, cannot: noPairingSaid(facts.surface) }
     }
     const now = facts.now
     const written = await writeCode(deps.home, { host: new URL(base).host, label: '' }, now)

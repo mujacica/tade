@@ -2,7 +2,9 @@ import { stripTerminalSequences } from '@earendil-works/pi-tui'
 import {
   ConfigSchema,
   DEVICES_SEEN_BY_AGENTS,
+  LAN_CANNOT_PAIR,
   LAN_IS_PLAINTEXT_SHORT,
+  NETWORK_CA_IS_HERE_SHORT,
   PUBLIC_IS_THE_INTERNET_SHORT,
 } from '@tade/core'
 import { blocksFor, codeFor, surfaceOf } from '@tade/web'
@@ -632,6 +634,74 @@ describe('on the Away page of Settings', () => {
     })
     // Off, there is no listener of either kind to say anything about.
     expect(awayView({ ...facts, listening: false }).public).toBeNull()
+  })
+})
+
+describe('the home network', () => {
+  const HOME = 'studio.local'
+  const facts = (over: Record<string, unknown> = {}) => ({
+    surface: surfaceOf(
+      ConfigSchema.parse({ surfaces: { web: { enabled: true, ...over } } }).surfaces.web,
+      HOME,
+    ),
+    bound: ['127.0.0.1:7654'],
+    listening: true,
+    ticket: null,
+    asking: null,
+    devices: [],
+    live: new Set<string>(),
+    streams: 0,
+    problem: null,
+    publicAt: null,
+    publicTrouble: null,
+    health: [],
+    now: 0,
+  })
+
+  it('says who the wifi lets in while it is up, and never goes silent where it is not', () => {
+    const up = { at: `${HOME}:7655`, ca: `http://${HOME}:7655/ca` }
+    expect(awayView({ ...facts(), network: up }).network).toEqual({
+      at: `${HOME}:7655`,
+      up: true,
+      ca: `http://${HOME}:7655/ca`,
+      said: NETWORK_CA_IS_HERE_SHORT,
+    })
+    expect(awayView(facts()).network?.up).toBe(false)
+    expect(awayView(facts({ network: false })).network).toBeNull()
+  })
+
+  it('draws it above the code, and under the code where a phone trusts this machine first', () => {
+    const url = `https://${HOME}:7655/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8`
+    const code = codeFor(url)
+    const text = words(
+      said(
+        {
+          ticket: { url, secondsLeft: 84 },
+          code: code === null ? [] : blocksFor(code),
+          network: {
+            at: `${HOME}:7655`,
+            up: true,
+            ca: `http://${HOME}:7655/ca`,
+            said: NETWORK_CA_IS_HERE_SHORT,
+          },
+        },
+        { height: 90 },
+      ),
+    )
+    expect(text).toContain('On — this Mac and your home network reach it')
+    expect(text).toContain(`${HOME}:7655: ${NETWORK_CA_IS_HERE_SHORT}`)
+    expect(text).toContain(`First time on a phone? Trust this machine: http://${HOME}:7655/ca`)
+    expect(text.indexOf(NETWORK_CA_IS_HERE_SHORT)).toBeLessThan(text.indexOf('First time'))
+  })
+
+  it('draws no code on a plain lan bind, and says in one line why', () => {
+    const view = awayView(facts({ bind: 'lan', network: false }))
+    expect(view.cannotPair).toBe(LAN_CANNOT_PAIR)
+    const text = words(said({ bind: 'lan', ticket: null, code: [], cannotPair: LAN_CANNOT_PAIR }))
+    expect(text).toContain(LAN_CANNOT_PAIR)
+    expect(text).not.toContain('New code')
+    // With the home network on, a lan bind still has a code: the https one.
+    expect(awayView(facts({ bind: 'lan' })).cannotPair).toBeUndefined()
   })
 })
 
