@@ -1160,8 +1160,10 @@ export const SAVE: Verb = {
  * - **a diff, a review's text, a lane's output.** Each ships source or an
  *   agent's bytes to a phone and to a browser cache; that is a *reading*
  *   with its own threat model (`fields.ts`'s `NEVER_A_FIELD`), not a verb:
- *   a file is written from away only as all of it, by `save`, and what a
- *   person says to an agent goes through `steer` or through Tade.
+ *   a file is written from away only as all of it, by `save`. What a person
+ *   says to an agent goes through `steer` or through Tade, and the keys they
+ *   type into an agent's own screen go the way a terminal's do: the shells'
+ *   route (`shells.ts`), never a verb.
  *
  * **Stopping an agent used to be another**, because it was not a hold and
  * not undoable by the same verb. It is here now beside `start`, which
