@@ -81,6 +81,8 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
 | **an agent's open questions on the Desk** | `src/assets/next/asking.js`: one question with one choice is answered by its button, several are picked and sent as one message, each with a box for other words, which are kept by the question's `call` until it is answered, cleared or gone (`ends` in `agent-work.js`, which says nothing where it cannot tell). All of it is the `steer` verb, so nothing new may be done. A plan is answered in the box below |
 | words sent as they are written, between two beats | `src/parts.ts` (a part moves no revision and may be lost; the next delta is whole), `Streams.part`, `talkMoved` in the window's `wire/web.ts`, and `PLACES` in `talk-lines.js`: an agent's words are one more `in` and one more row there |
 | **a line of a file or a change told to its agent** | `src/assets/next/tree-line.js`: `pickLines` (a listbox of the lines, with the arrows and Enter; a tap that missed is put right by Line above and Line below), `lineDialog`, and `lineSaid`, which is what goes in the box; drawn by `tree-files.js` where `tells` is set (its own agent, where `steer` may be pressed), put there by `ctx.tell` and the pane's `put`, and never sent by any of it; `told` in `scripts/browser-desk-trees.ts` |
+| **comments on the lines of a change, sent to its agent** | `tree-line.js` again: Add as a comment keeps the words under `boxName(<agent>, 'comment', lineSaid(…, ''))` (`unsent.js`, so they outlive the page as a draft does; `boxesOf().under` lists them), `commentsBar` draws them over the tree's screens with Take it out, marks their lines `is-said`, and sends all of them as **one** `steer` (`commentsSaid`, never longer than `STEER_MOST`: past it the press is off and says by how much), clearing only what went. Tests: `comments on lines` in `test/desk-trees.test.ts` |
+| **a file edited in the page** (the menu's `editor` item opens its Files) | the read is the tree kind `source` (`src/trees.ts`: `sourceOf`, `blobOf` — git's blob id of the bytes, `lineEndsOf`; all of a text file up to `SOURCE_MOST`, or why not: `binary`, `too big`, `line ends`, and `kept here` where `cleanPiece` would take anything out or `placesOnly` would shorten a place — then nothing of it crosses); the write is the project verb `save` (`SAVE` in `src/verbs.ts`, the one verb with a body past `BODY_MAX`, `Verb.most` → `Route.most` → `door`), `was` the blob's id; the window's half is `packages/app/src/wire/web-save.ts` (the tree asked again, `within` and `O_NOFOLLOW`, the blob compared before and again just before a rename over it, its mode and `\r\n` kept, one save of a file at a time). The page's `next/tree-edit.js` (read when Edit is pressed: kept by the file while the page is open, a refused save keeps the words and says the file moved). Tests: `packages/app/test/wire/web-save.test.ts`, `test/save.test.ts`, `a file edited in the page` in `test/desk-trees.test.ts` |
 | **the branch of an agent with a folder of its own, renamed** (`?v=branches`) | `packages/app/src/wire/web-agent-branch.ts`, the `branch` verb with a `task` (`rename` alone): `git branch -m`, and the new name in the journal as `task_named`, or it is put back. Refused where it is pushed (git's own refs, then each remote asked at the press; one that cannot be asked is a no), has a review, queued work begins from it, or `taskFolderOf` (the rule status finds a task by) would not find this task by the new name |
 | **a picture the person sent to an agent**, drawn in its work | `src/sent-picture.ts`, `GET …/work/picture/:id` (the event's number and which of its pictures, with its record: never a path), `pictures` on a `sent` event; the window's `packages/app/src/wire/web-sent-pictures.ts` looks it up in the agent's record and sends only a file `promptWithImages` wrote for that agent (`keptPicture`): no link of either kind, and a picture by its first bytes. `test/sent-picture.test.ts`, `pictures` in `scripts/browser-desk-agent.ts` |
 | a picture or a file handed to Tade | `src/handed.ts` (the two routes), the window's `packages/app/src/wire/web-files.ts` (kept in Tade's home, with a limit) |
@@ -783,8 +785,9 @@ agent in your own words (`agent`) and queued work (`add`); allowing what waits f
 publishing a workflow (`publish`); turning a tool or an MCP server on (`enable`) and off (`tool`);
 an account's key and sign-in (`/api/accounts`, a `MACHINE` route); retelling queued work and what it
 waits for (`retell`, from the Queued page and from the agent menu's Wait on… and Retell…);
-running, renaming and removing a schedule or a watch (`timer`) and pausing one (`clock`); and
-revoking a device or all of them (`/api/away revoke`).
+running, renaming and removing a schedule or a watch (`timer`) and pausing one (`clock`);
+editing a file in a project's tree (`save`) and sending comments on a change's lines to its agent
+(one `steer`); and revoking a device or all of them (`/api/away revoke`).
 
 **Not built yet** (the spike's pieces 3–7, `spike-away-ui` in Tade's documents): a passkey on any
 https name, not only the public one (a tailnet or LAN door logs nobody in today); a press for changing an agent's harness, closing every finished
@@ -793,8 +796,7 @@ editing a note, hushing a watch, choosing where a check runs, renaming a shell, 
 awake, adding an MCP server, running an extension's action, activating a skill, pushing, approving
 a review, resolving a thread, allowing a device that asks to pair, linking a
 Tade Server (`tade server link` is the terminal's today), and updating in a lane; keys typed into an
-agent's own lane (`shells.ts` takes a shell's only); editing a file in the page (the menu's `editor`
-item is drawn `here`).
+agent's own lane (`shells.ts` takes a shell's only).
 
 **Never the page's, whoever is proven**, because none of them limits the person:
 - **the orchestrator's `never` reach** (`core/src/reach.ts`) limits what a *model* can be talked

@@ -166,7 +166,13 @@ export function agentMenuOf(ctx, on) {
           class: `btn ${kind}`,
           text: item.label,
           attrs: {
-            href: pathOf(treePlace(HOME, { project: row.project, of: row.id }, 'changes')),
+            href: pathOf(
+              treePlace(
+                HOME,
+                { project: row.project, of: row.id },
+                act.does === 'files' ? 'files' : 'changes',
+              ),
+            ),
           },
         })
       default:

@@ -75,11 +75,20 @@ describe('an agent’s menu, from away', () => {
     ])
   })
 
-  it('draws what stays at the machine off, with why, and never as a press', () => {
-    const items = awayMenuOf(running(), EXTRAS)
-    const editor = items.find((one) => one.id === 'editor')
-    expect(editor?.act).toEqual({ kind: 'here', asks: false })
-    expect(editor?.off).toContain('machine')
+  it('opens an agent’s files on the page, where each is edited, rather than an editor at the machine', () => {
+    const editor = awayMenuOf(running(), EXTRAS).find((one) => one.id === 'editor')
+    expect(editor?.act).toEqual({ kind: 'page', does: 'files' })
+    expect(editor?.off).toBeNull()
+  })
+
+  it('draws an item it does not know off, with why, and as something Tade may be asked', () => {
+    const items = awayMenuOf(
+      [...running(), { id: 'somewhere-new', label: 'Somewhere new' }],
+      EXTRAS,
+    )
+    const unknown = items.find((one) => one.id === 'somewhere-new')
+    expect(unknown?.act).toEqual({ kind: 'here', asks: true })
+    expect(unknown?.off).toContain('machine')
   })
 
   it('opens an agent’s changes as its own screen, off with the window’s word while it has none', () => {

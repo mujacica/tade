@@ -70,7 +70,7 @@ export type MenuAct =
       empty?: boolean
     }
   | { kind: 'choose'; verb: string; choices: MenuChoiceIn[]; why: string | null }
-  | { kind: 'page'; does: 'open' | 'copy-branch' | 'changes' }
+  | { kind: 'page'; does: 'open' | 'copy-branch' | 'changes' | 'files' }
   | { kind: 'here'; asks?: boolean }
 
 /** One item, as the window's menu has it, and what it does from away. */

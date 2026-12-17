@@ -20,6 +20,7 @@ import {
   NotThere,
   type Outcome,
   type ParkCall,
+  type PressActing,
   type QueueCall,
   type ReplyCall,
   type SteerCall,
@@ -34,6 +35,7 @@ import type { FinishActing } from './web-finish.ts'
 import type { LifecycleActing, LifecycleDeps } from './web-lifecycle.ts'
 import type { PlainActing } from './web-plain-acts.ts'
 import type { QueueActing } from './web-queue.ts'
+import type { SaveActing } from './web-save.ts'
 
 // The window's end of acting: what a verb actually does.
 //
@@ -181,7 +183,9 @@ export function webActing(
   | keyof QueueActing
   | 'decide'
   | keyof FinishActing
+  | keyof SaveActing
   | keyof PlainActing
+  | keyof PressActing
 > {
   return {
     // Read out of the live config at every act. **This is the half of the

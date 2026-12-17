@@ -6,7 +6,12 @@ import { HOME, onTree, pathOf, placeOf, treePlace } from '../src/assets/next/pla
 import { REVIEWS_MS, reviewRows } from '../src/assets/next/review-rows.js'
 import { PANE_VIEWS, screensOf } from '../src/assets/next/screens.js'
 import { logAt, logOf, REASON_MOST } from '../src/assets/next/tree-checks.js'
-import { lineSaid } from '../src/assets/next/tree-line.js'
+import {
+  SOURCE_MOST as PAGE_SOURCE_MOST,
+  saveBody,
+  unsavedWhy,
+} from '../src/assets/next/tree-edit.js'
+import { commentsSaid, lineSaid } from '../src/assets/next/tree-line.js'
 import { mergeBand } from '../src/assets/next/tree-reviews.js'
 import { COMMENT_MOST, cameOf, unsentWhy } from '../src/assets/next/tree-say.js'
 import {
@@ -36,10 +41,11 @@ import {
   treePath,
   whySaid,
 } from '../src/assets/next/trees.js'
+import { STEER_MOST } from '../src/assets/next/words.js'
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import { projector } from '../src/reading.ts'
-import { NOTHING, TREE_PAGES, TREE_WHYS } from '../src/trees.ts'
-import { COMMENT } from '../src/verbs.ts'
+import { blobOf, NOTHING, SOURCE_MOST, TREE_PAGES, TREE_WHYS } from '../src/trees.ts'
+import { COMMENT, SAVE, STEER } from '../src/verbs.ts'
 import {
   CHECKS,
   HEAD,
@@ -1809,5 +1815,255 @@ describe('writing on a review', () => {
     reply.world.review = { threads: [], all: 0 }
     await check(reply, 'Mine')
     expect(seen(reply)).toContain('That conversation is gone.')
+  })
+})
+
+describe('a file edited in the page', () => {
+  const editor = (all: ReturnType<typeof page>) => {
+    const node = all.screens.node.querySelector('dialog.wedit')
+    if (node === null) throw new Error('no editor')
+    return node
+  }
+  const box = (all: ReturnType<typeof page>): any => editor(all).querySelector('textarea')
+  const type = (all: ReturnType<typeof page>, words: string) => {
+    box(all).value = words
+    box(all).dispatchEvent(new StillEvent('input'))
+  }
+  const pressIn = (all: ReturnType<typeof page>, words: string) => {
+    const found = editor(all)
+      .querySelectorAll('button')
+      .find((one) => !one.hidden && one.textContent.startsWith(words))
+    if (found === undefined) throw new Error(`no press in the editor says ${words}`)
+    click(found)
+  }
+  /** Opened from its file, and read. */
+  async function opened(
+    path = 'src/index.ts',
+    set: (all: ReturnType<typeof page>) => void = () => {},
+  ) {
+    const all = page()
+    set(all)
+    await all.at(treePlace(HOME, TREE, 'files', path))
+    all.press('Edit')
+    await vi.waitFor(() => {
+      if (!editor(all).open) throw new Error('not open yet')
+    })
+    await settled()
+    await all.at()
+    return all
+  }
+
+  it('has the machine’s own bound on what is opened, and says why words are not saved', () => {
+    expect(PAGE_SOURCE_MOST).toBe(SOURCE_MOST)
+    const one = { blob: 'b'.repeat(40), text: 'a\n', words: 'a\n' }
+    expect(unsavedWhy({ ...one, blob: '' })).toBe('It has not been read.')
+    expect(unsavedWhy(one)).toBe('Nothing in it changed.')
+    expect(unsavedWhy({ ...one, words: 'b\n' })).toBe('')
+    expect(unsavedWhy({ ...one, words: 'é'.repeat(SOURCE_MOST / 2 + 1) })).toMatch(
+      /^2 bytes too long/,
+    )
+    expect(unsavedWhy({ ...one, words: 'a\0' })).toContain('no text file has')
+    // What it sends is a body the verb takes, about the tree it was opened in.
+    const at = { tree: { project: PROJECT, of: TASK }, path: 'src/a.ts' }
+    const body = saveBody(at, { ...one, words: 'b\n' }, 'savekey1234567', 3)
+    expect(body).toEqual({
+      project: PROJECT,
+      task: TASK,
+      path: 'src/a.ts',
+      text: 'b\n',
+      was: one.blob,
+      key: 'savekey1234567',
+      rev: 3,
+    })
+    expect(SAVE.read(body).ok).toBe(true)
+  })
+
+  it('opens all of a file, saves it as the screen read it, and reads it again', async () => {
+    const path = 'src/index.ts'
+    const all = await opened(path)
+    const was = all.world.texts[path] ?? ''
+    expect(box(all).value).toBe(was)
+    expect(all.posts).toEqual([])
+    // Saved at the machine, as a window would.
+    const ask = all.ctx.ask as (method: string, at: string, body?: any) => Promise<unknown>
+    all.ctx.ask = async (method: string, at: string, body?: any) => {
+      if (method === 'POST') all.world.texts[path] = body.text
+      return ask(method, at, body)
+    }
+    type(all, `${was}export const more = 1\n`)
+    pressIn(all, 'Save')
+    await settled()
+    await all.at()
+    expect(all.posts).toHaveLength(1)
+    expect(all.posts[0]?.path).toBe('/api/act/save')
+    expect(all.posts[0]?.body).toMatchObject({
+      project: PROJECT,
+      task: TASK,
+      path,
+      text: `${was}export const more = 1\n`,
+      was: blobOf(Buffer.from(was)),
+    })
+    expect(SAVE.read(all.posts[0]?.body).ok).toBe(true)
+    expect(editor(all).textContent).toContain('done.')
+    // Read again, it is what was saved, and nothing is left to save.
+    expect(box(all).value).toBe(`${was}export const more = 1\n`)
+    pressIn(all, 'Save')
+    await settled()
+    expect(all.posts).toHaveLength(1)
+  })
+
+  it('keeps what was written where the file changed under it, and says so', async () => {
+    const path = 'src/index.ts'
+    const all = await opened(path)
+    all.world.texts[path] = 'written by its agent\n'
+    type(all, 'mine\n')
+    all.answers({ status: 409, body: { error: 'stale', rev: 'x' } })
+    pressIn(all, 'Save')
+    await settled()
+    await all.at()
+    expect(box(all).value).toBe('mine\n')
+    expect(editor(all).textContent).toContain('It changed at the machine since you opened it')
+    // Reading it again throws away what was written, so it asks first.
+    pressIn(all, 'Read it again')
+    expect(box(all).value).toBe('mine\n')
+    pressIn(all, 'Throw away')
+    await settled()
+    await all.at()
+    expect(box(all).value).toBe('written by its agent\n')
+  })
+
+  it('says why one is edited at the machine, and offers nothing to save', async () => {
+    const all = await opened('.env', (one) => {
+      one.world.texts['.env'] = 'KEY=sk-live-1234\n'
+    })
+    expect(editor(all).textContent).toContain('It holds what looks like a key')
+    expect(editor(all).textContent).toContain('It is edited at the machine.')
+    expect(box(all).hidden).toBe(true)
+    expect(() => pressIn(all, 'Save')).toThrow()
+  })
+
+  it('is opened from a change of the tree’s own, and never from a commit or for a file removed', async () => {
+    const all = page()
+    await all.at()
+    const edits = () => all.all('.file-edit')
+    expect(edits().length).toBeGreaterThan(0)
+    click(edits()[0])
+    await vi.waitFor(() => {
+      if (!editor(all).open) throw new Error('not open yet')
+    })
+    const first = all.all('.file-fold code')[0]?.textContent
+    expect(editor(all).querySelector('h2')?.textContent).toBe(first)
+    await all.at(treePlace(HOME, TREE, 'commits', '1'.padStart(40, 'c')))
+    expect(edits()).toEqual([])
+    // Another tree's screen closes it, so nothing is saved into the wrong one.
+    await all.at(treePlace(HOME, OWN, 'changes'))
+    expect(editor(all).open).toBe(false)
+  })
+
+  it('is not offered to a device that may not change anything', async () => {
+    const all = page()
+    all.may(false)
+    await all.at(treePlace(HOME, TREE, 'files', 'src/index.ts'))
+    expect(() => all.press('Edit')).toThrow()
+    await all.at()
+    expect(all.all('.file-edit')).toEqual([])
+  })
+})
+
+describe('comments on lines, sent to the agent', () => {
+  const picks = (all: ReturnType<typeof page>) => all.all('.dl[role="option"]')
+  const dialog = (all: ReturnType<typeof page>) => {
+    const node = all.screens.node.querySelector('dialog.wline')
+    if (node === null) throw new Error('no dialog')
+    return node
+  }
+  function tap(node: StillElement | null | undefined) {
+    const event = Object.assign(new StillEvent('click'), { target: node ?? null })
+    node?.closest('.diff, .text-body')?.dispatchEvent(event)
+  }
+  function comment(all: ReturnType<typeof page>, line: StillElement | undefined, words: string) {
+    tap(line)
+    const input: any = dialog(all).querySelector('textarea')
+    input.value = words
+    input.dispatchEvent(new StillEvent('input'))
+    click(
+      dialog(all)
+        .querySelectorAll('button')
+        .find((one) => one.textContent.startsWith('Add as a comment')),
+    )
+  }
+  const bar = (all: ReturnType<typeof page>) => all.one('.wcomments')
+
+  it('are kept on their lines, with nothing told and nothing sent, until all go as one message', async () => {
+    const all = page()
+    await all.at()
+    const lines = picks(all)
+    comment(all, lines[0], 'Why this?')
+    expect(dialog(all).open).toBe(false)
+    comment(all, lines[2], 'And this')
+    await all.at()
+    expect(all.told).toEqual([])
+    expect(all.posts).toEqual([])
+    expect(bar(all)?.textContent).toContain('2 comments for')
+    expect(all.all('.dl.is-said')).toHaveLength(2)
+    const path = all.all('.file-fold code')[0]?.textContent
+    const n = (line: StillElement | undefined) => line?.querySelector('.dl-n')?.textContent
+    all.press('Send them to')
+    await settled()
+    await all.at()
+    expect(all.posts).toHaveLength(1)
+    expect(all.posts[0]?.path).toBe('/api/act/steer')
+    const said = all.posts[0]?.body.said
+    expect(said).toBe(
+      commentsSaid([
+        {
+          at: `${path}:${n(lines[0])}${lines[0]?.classList.contains('is-del') ? ' (removed)' : ''}: `,
+          words: 'Why this?',
+        },
+        {
+          at: `${path}:${n(lines[2])}${lines[2]?.classList.contains('is-del') ? ' (removed)' : ''}: `,
+          words: 'And this',
+        },
+      ]),
+    )
+    expect(STEER.read(all.posts[0]?.body).ok).toBe(true)
+    // Sent, they are gone, and what came of it is said.
+    expect(all.all('.dl.is-said')).toEqual([])
+    expect(bar(all)?.textContent).toContain('done.')
+    expect(bar(all)?.textContent).not.toContain('comments for')
+  })
+
+  it('are kept where the message was not taken, and one can be taken out', async () => {
+    const all = page()
+    await all.at()
+    const lines = picks(all)
+    comment(all, lines[0], 'One')
+    comment(all, lines[1], 'Two')
+    await all.at()
+    all.answers({ status: 409, body: { error: 'stale', rev: 'x' } })
+    all.press('Send them to')
+    await settled()
+    await all.at()
+    expect(bar(all)?.textContent).toContain('2 comments for')
+    all.press('Take it out')
+    await all.at()
+    expect(bar(all)?.textContent).toContain('1 comment for')
+    expect(all.all('.dl.is-said')).toHaveLength(1)
+    // Opened again, a line says the comment it has.
+    tap(all.one('.dl.is-said'))
+    expect(dialog(all).textContent).toContain('Your comment here: Two')
+  })
+
+  it('come back when the page opens again, and are never one message longer than one may be', async () => {
+    const first = page()
+    await first.at()
+    comment(first, picks(first)[0], 'x'.repeat(STEER_MOST))
+    const again = page()
+    await again.at()
+    await again.at()
+    expect(bar(again)?.textContent).toContain('1 comment for')
+    expect(bar(again)?.textContent).toMatch(/characters too long for one message/)
+    const send = again.all('button').find((one) => one.textContent.startsWith('Send them to'))
+    expect(send?.disabled).toBe(true)
   })
 })

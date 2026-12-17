@@ -261,6 +261,7 @@ describe('the real folder', () => {
       'next/shell-screen.js',
       'next/shells.js',
       'next/tree-checks.js',
+      'next/tree-edit.js',
       'next/tree-files.js',
       'next/tree-findings.js',
       'next/tree-line.js',
@@ -310,7 +311,10 @@ describe('the real folder', () => {
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
     // `queue-part.js` came over from the first visit when the Queue screen went.
-    expect(after).toBeLessThan(54 * 1024)
+    // 54 KB until 2026-12-17, when a file could be edited in the page and lines
+    // of a change commented to its agent (`tree-edit.js`, and the comments in
+    // `tree-line.js`): about 5.1 KB, asked for by the person (the spike's P11).
+    expect(after).toBeLessThan(57 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -358,7 +362,10 @@ describe('the real folder', () => {
     // 308 KB until the Desk carried Start, Hold and Put back to another
     // machine's rows and the add box got Ask Tade (e7efc6e2, in `work-acts.js`,
     // `queue-part.js`, `acts.js`, `there.js`), asked for by the person: about
-    // 1.5 KB, which put the whole at 308.2 KB on 2026-12-07.
-    expect(wire).toBeLessThan(310 * 1024)
+    // 1.5 KB, which put the whole at 308.2 KB on 2026-12-07. 310 KB until a file
+    // could be edited in the page and a change's lines commented to its agent
+    // (`tree-edit.js`, `tree-line.js`): about 5.6 KB, asked for by the person
+    // (the spike's P11), which put the whole at 310.1 KB on 2026-12-17.
+    expect(wire).toBeLessThan(312 * 1024)
   })
 })

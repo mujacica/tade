@@ -13,6 +13,7 @@ import {
   type WebActing,
 } from './acting.ts'
 import type { Scope } from './surface.ts'
+import { SOURCE_MOST, TreePath } from './trees.ts'
 import { MACHINE_VERBS } from './verbs-machine.ts'
 
 // Every verb a paired device may ask for, as a closed table.
@@ -261,6 +262,30 @@ const CommentBody = z.strictObject({
   words: authored(BOUNDS.comment).refine((text) => !/[\0-\x08\x0b-\x1f\x7f]/.test(text)),
 })
 
+/**
+ * All of a file, as the person left it: what was shown of it is `was`, its
+ * blob's id (`blobOf`). Its lines end `\n`, as a page's text box gives them,
+ * and the window writes them back as the file had them; no `\0`, which no text
+ * has, and at most `SOURCE_MOST` bytes, which is what may be opened. Empty is a
+ * file somebody emptied.
+ */
+const SaveBody = z
+  .strictObject({
+    ...OnProject,
+    task: Tree,
+    path: TreePath,
+    text: z
+      .string()
+      .max(SOURCE_MOST)
+      .refine((text) => !/[\0\r]/.test(text))
+      .refine((text) => new TextEncoder().encode(text).length <= SOURCE_MOST),
+  })
+  .refine((body) => body.task === '' || projectOf(body.task) === body.project)
+  .refine((body) => /^[0-9a-f]{40}$/.test(body.was))
+
+/** What a body carrying all of a file may come to on the wire: every byte escaped, and the rest. */
+export const SAVE_BODY_MOST = SOURCE_MOST * 6 + 16 * 1024
+
 const MergeBody = z.strictObject({
   ...OnProject,
   /** Its number in the project's own repository, and never an address. */
@@ -324,6 +349,8 @@ export interface Verb {
    * neither carries the other's.
    */
   on: 'task' | 'project' | 'machine'
+  /** How many bytes its body may be, where that is more than any other's (`BODY_MAX`). */
+  most?: number
   read(body: unknown): Reading
 }
 
@@ -1073,6 +1100,35 @@ export const COMMENT: Verb = {
 }
 
 /**
+ * Write all of one file in a project's checkout or a task's own tree, where it
+ * still is what the screen showed (`was`, its blob's id): the editor's Save.
+ * `projects`: a project's files are what everybody's work is made of. Never a
+ * new file, a folder, a link or anything of git's own (`TreePath`), and the
+ * window asks again where the path leads at the act (`web-save.ts`).
+ */
+export const SAVE: Verb = {
+  name: 'save',
+  needs: 'projects',
+  about: 'write all of a file in a project’s tree, where it is still what was opened',
+  on: 'project',
+  most: SAVE_BODY_MOST,
+  read(body) {
+    const got = SaveBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const { project, was, task, path, text } = got.data
+    return onProjectOf(
+      'save',
+      got.data,
+      // The words last, so nothing in them can read as another field.
+      `task=${task}\npath=${path}\ntext=${text}`,
+      // Never the words: the journal says which file, and nothing of what is in it.
+      `saved ${path}`,
+      (acting, from) => acting.save({ project, was, task, path, text }, from),
+    )
+  },
+}
+
+/**
  * The verbs there are, and the whole of what a paired device may ever do.
  *
  * Twenty-two, and the order is the order they arrived in rather than a ranking:
@@ -1088,7 +1144,9 @@ export const COMMENT: Verb = {
  * comment written on one. What they have in common is
  * the shape the first one established — a target, the state it expects, and a
  * method on `WebActing` — and what they have in common is also the limit:
- * **none of them takes a path, a command, a credential or a setting**, and
+ * **none of them takes a command, a credential or a setting**, one alone takes
+ * a path — `save`, a file inside a project's tree, all of whose bytes the page
+ * was shown and whose blob is its `was` — and
  * none starts an agent on words a device sent: `add` makes queued work of them,
  * which the queue's own rule starts. A model or an account is a *name* out of
  * what the machine itself offered, asked again at the act. There is no push and no
@@ -1101,8 +1159,8 @@ export const COMMENT: Verb = {
  * - **a diff, a review's text, a lane's output.** Each ships source or an
  *   agent's bytes to a phone and to a browser cache; that is a *reading*
  *   with its own threat model (`fields.ts`'s `NEVER_A_FIELD`), not a verb:
- *   nothing writes a file or types into a lane from away, and what a person
- *   says to an agent goes through `steer` or through Tade.
+ *   a file is written from away only as all of it, by `save`, and what a
+ *   person says to an agent goes through `steer` or through Tade.
  *
  * **Stopping an agent used to be another**, because it was not a hold and
  * not undoable by the same verb. It is here now beside `start`, which
@@ -1135,6 +1193,7 @@ export const VERBS: readonly Verb[] = [
   OVERRULE,
   MERGE,
   COMMENT,
+  SAVE,
   ...MACHINE_VERBS,
 ]
 

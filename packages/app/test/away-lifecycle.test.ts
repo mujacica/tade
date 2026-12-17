@@ -109,6 +109,7 @@ describe('the projects that may be opened again', () => {
           { verb: 'check', why: 'the project is closed' },
           { verb: 'overrule', why: 'the project is closed' },
           { verb: 'comment', why: 'the project is closed' },
+          { verb: 'save', why: 'the project is closed' },
           { verb: 'merge', why: 'the project is closed' },
         ],
       },
@@ -140,6 +141,7 @@ describe('the projects that may be opened again', () => {
         'merge',
         'overrule',
         'queues',
+        'save',
       ])
       for (const one of made.cannot) expect(one.why.length).toBeGreaterThan(5)
     }

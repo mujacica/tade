@@ -63,6 +63,7 @@ export const NEEDS = {
   overrule: 'projects',
   merge: 'projects',
   comment: 'projects',
+  save: 'projects',
   // The plain screens'.
   set: 'projects',
   note: 'steer',

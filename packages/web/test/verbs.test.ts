@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { From, Outcome, ParkCall, WebActing } from '../src/acting.ts'
 import { BOUNDS, projectRev, taskRev } from '../src/acting.ts'
 import { clockRev, queueRev } from '../src/desk.ts'
+import { BODY_MAX } from '../src/request.ts'
 import {
   ACTS,
   CONNECTS,
@@ -10,6 +11,7 @@ import {
   routeFor,
   routesFor,
 } from '../src/routes.ts'
+import { SOURCE_MOST } from '../src/trees.ts'
 import {
   ACCOUNT,
   ADD,
@@ -29,6 +31,8 @@ import {
   REMOVE,
   RENAME,
   REPLY,
+  SAVE,
+  SAVE_BODY_MOST,
   START,
   STEER,
   STOP,
@@ -116,6 +120,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   },
   merge: { ...PROJECT, review: 412, confirm: true },
   comment: { ...PROJECT, review: 412, thread: 'PRRT_x', as: 'mona', words: 'the words typed' },
+  save: { ...PROJECT, task: '', path: 'src/a.ts', text: 'the file typed\n', was: 'b'.repeat(40) },
   set: { ...MACHINE, setting: 'workers.harness', value: 'the value typed' },
   note: { ...MACHINE, change: 'add', note: '', words: 'the note typed', scope: '' },
   tool: { ...MACHINE, kind: 'server', name: 'linear', on: false },
@@ -160,10 +165,17 @@ const TYPED = [
   'the name typed',
   'the title typed',
   'the agent’s words',
+  'the file typed',
 ]
 
 /** The fields among those below that a person decided one verb takes. */
-const DELIBERATE = ['set setting', 'open path']
+const DELIBERATE = [
+  'set setting',
+  'open path',
+  // A file edited in the page (decided 16 Dec, the spike's P11): a path inside
+  // the tree, which the window follows and confines at the act (`web-save.ts`).
+  'save path',
+]
 
 function asked(over: Record<string, unknown> = {}) {
   const got = PARK.read({ ...BODY, ...over })
@@ -245,6 +257,8 @@ describe('the verb table', () => {
         ['overrule', 'projects'],
         ['merge', 'projects'],
         ['comment', 'projects'],
+        // A project's files are what everybody's work is made of.
+        ['save', 'projects'],
         // About this machine, and two more about a project.
         ['set', 'projects'],
         ['note', 'steer'],
@@ -522,6 +536,7 @@ describe('the lifecycle verbs', () => {
       'overrule',
       'merge',
       'comment',
+      'save',
       'agent',
       'timer',
       'retell',
@@ -615,6 +630,54 @@ describe('the Desk\u2019s verbs', () => {
     expect(QUEUES.read({ ...PROJECT, change: 'resume' }).ok).toBe(true)
     expect(CLOCK.read({ ...PROJECT, clock: '', change: 'pause' }).ok).toBe(false)
     expect(CLOCK.read({ ...PROJECT, clock: 'x'.repeat(201), change: 'pause' }).ok).toBe(false)
+  })
+
+  it('saves all of a file where it is still the blob that was shown, and nothing else', () => {
+    const body = bodyFor(SAVE)
+    const ok = (over: object) => SAVE.read({ ...body, ...over }).ok
+    expect(ok({})).toBe(true)
+    // A task's own tree, an emptied file, and as much as may be opened.
+    expect(ok({ task: 'tade/plan' })).toBe(true)
+    expect(ok({ text: '' })).toBe(true)
+    expect(ok({ text: 'x'.repeat(SOURCE_MOST) })).toBe(true)
+    for (const [field, value] of [
+      ['text', 'x'.repeat(SOURCE_MOST + 1)],
+      ['text', 'é'.repeat(SOURCE_MOST / 2 + 1)],
+      ['text', 'a\r\nb'],
+      ['text', 'a\0b'],
+      ['was', 'p0'],
+      ['was', 'B'.repeat(40)],
+      ['task', 'shop/plan'],
+      ['path', '../x'],
+      ['path', '.git/config'],
+      ['path', '/etc/passwd'],
+      ['path', 'a//b'],
+      ['path', ''],
+    ] as const)
+      expect(ok({ [field]: value }), `${field} ${value.slice(0, 20)}`).toBe(false)
+    for (const more of ['mode', 'create', 'append', 'from', 'confirm'])
+      expect(ok({ [more]: 'x' }), more).toBe(false)
+    // The words are bound, so other words under one key are another act; the
+    // journal says which file and never what is in it.
+    const got = SAVE.read(body)
+    if (!got.ok) throw new Error('that body did not parse')
+    expect(got.asked.payload).toBe('task=\npath=src/a.ts\ntext=the file typed\n')
+    expect(got.asked.said).toBe('saved src/a.ts')
+    const other = SAVE.read({ ...body, text: 'other\n' })
+    expect(other.ok && boundTo('00112233445566aa', other.asked)).not.toBe(
+      boundTo('00112233445566aa', got.asked),
+    )
+  })
+
+  it('takes a body as long as all of a file, and only for a save', () => {
+    const route = ACTS.find((one) => one.verb === 'save')
+    expect(route?.most).toBe(SAVE_BODY_MOST)
+    // Every byte of a file escaped, at its longest, still fits.
+    expect(JSON.stringify({ text: '\u0001'.repeat(SOURCE_MOST) }).length).toBeLessThan(
+      SAVE_BODY_MOST,
+    )
+    for (const one of ACTS) if (one.verb !== 'save') expect(one.most, one.name).toBeUndefined()
+    expect(SAVE_BODY_MOST).toBeGreaterThan(BODY_MAX)
   })
 
   it('writes a comment as it was typed, bound to its review, conversation and account', () => {
@@ -819,6 +882,7 @@ describe('the route table', () => {
       '/api/act/overrule',
       '/api/act/merge',
       '/api/act/comment',
+      '/api/act/save',
       '/api/act/set',
       '/api/act/note',
       '/api/act/tool',
@@ -829,7 +893,6 @@ describe('the route table', () => {
       '/api/act/enable',
       '/api/act/publish',
       '/api/act/agent',
-      '/api/act/pick',
       '/api/act/timer',
       '/api/act/retell',
       '/api/act/branch',

@@ -72,6 +72,7 @@ export function actingStub(over: Partial<WebActing> = {}): WebActing {
     overrule: no('overrule'),
     merge: no('merge'),
     comment: no('comment'),
+    save: no('save'),
     set: no('set'),
     note: no('note'),
     tool: no('tool'),

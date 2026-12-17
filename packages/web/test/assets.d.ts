@@ -553,6 +553,19 @@ declare module '*/assets/next/tree-line.js' {
     of: { path: string; line: number; removed?: boolean; sha?: string },
     words: string,
   ): string
+  export function commentsName(key: string): string
+  export function commentsSaid(comments: readonly { at: string; words: string }[]): string
+}
+
+declare module '*/assets/next/tree-edit.js' {
+  export const SOURCE_MOST: number
+  export function unsavedWhy(one: { blob: string; text: string; words: string }): string
+  export function saveBody(
+    at: { tree: { project: string; of: string }; path: string },
+    one: { blob: string; words: string },
+    key: string,
+    rev: number,
+  ): Record<string, unknown>
 }
 
 declare module '*/assets/next/trees.js' {
@@ -969,6 +982,7 @@ declare module '*/assets/next/work-acts.js' {
 }
 
 declare module '*/assets/next/words.js' {
+  export const STEER_MOST: number
   export const WHYS: Readonly<Record<string, string>>
   export function whySaid(why: string): string
   export function agentDoing(task: unknown, queued: unknown, group: string): string

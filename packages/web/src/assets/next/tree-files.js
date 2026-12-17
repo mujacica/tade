@@ -101,10 +101,11 @@ export function pieceFoot(reader, words) {
 }
 
 /**
- * A list of changed files. `update({ tree, kind, asked, files, next, key, see })`:
+ * A list of changed files. `update({ tree, kind, asked, files, next, key, see, edit })`:
  * `kind` and `asked` are what each one's diff is asked for with, and `key` says
  * which change it is, so another's starts again. `see(node, path)` is told of
- * each diff that was drawn.
+ * each diff that was drawn, and `edit(path)`, where it is given, opens one to
+ * be edited: only where the change is what the tree holds now.
  */
 export function filesPart(ctx, more) {
   const node = el('div', { class: 'cfiles' })
@@ -156,12 +157,16 @@ export function filesPart(ctx, more) {
     )
     one.changed = changed
     one.stamp = stampOf(one.file)
-    into(one.body, changed, one.diff.node, one.foot.node)
+    // Where the change is the tree's own, the file is edited in the page.
+    one.edit = button('Edit this file', { does: () => view.edit?.(one.file.path) })
+    one.edit.classList.add('file-edit')
+    into(one.body, changed, one.edit, one.diff.node, one.foot.node)
   }
 
   function bodyIn(one) {
     const held = one.reader.held()
     one.changed.hidden = one.stamp === stampOf(one.file)
+    one.edit.hidden = view.edit === undefined || one.file.what === 'removed'
     one.diff.update(held.pieces)
     view.see?.(one.diff.node, one.file.path)
     one.foot.update()

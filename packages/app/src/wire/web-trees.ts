@@ -22,7 +22,10 @@ import {
   type Places,
   pieceFrom,
   pieceUpTo,
+  SOURCE_MOST,
+  type SourcePage,
   type Stretch,
+  sourceOf,
   TREE_PAGES,
   type TreeAnswers,
   type TreeHead,
@@ -134,6 +137,7 @@ export function treesFor(held: TreesHeld): WebTrees {
     findings: (wanted) => findingsAt(held, wanted),
     folder: (wanted) => folder(held, wanted),
     file: (wanted) => file(held, wanted),
+    source: (wanted) => source(held, wanted),
     ...held.reviews,
   }
   return {
@@ -602,6 +606,35 @@ async function file(held: TreesHeld, wanted: TreeWanted<'file'>): Promise<TreePi
       read: (from: number, most: number) => readAt(handle, from, most),
     }
     return pieceSaid(held, tree, await pieceFrom(stretch, wanted.from), mark, size)
+  } finally {
+    await handle.close()
+  }
+}
+
+/** All of a file, to be edited, or why it is not to be (`sourceOf`). */
+async function source(held: TreesHeld, wanted: TreeWanted<'source'>): Promise<SourcePage> {
+  const tree = await treeAt(held, wanted)
+  if (tree === null) return NOTHING.source('none')
+  const real = await within(tree.root, wanted.path)
+  if (real === null) return NOTHING.source('none')
+  const bytes = await wholeOf(real)
+  const places = held.places(tree.head.task)
+  // Kept here where a piece of it would have crossed with something taken out
+  // or a place of this machine's shortened: then all of it never crosses.
+  const kept = (text: string): boolean =>
+    cleanPiece({ before: '', piece: text, after: '' }, held.known()).taken === 0 &&
+    placesOnly(text, tree.root, places) === text
+  return sourceOf(wanted.path, bytes, kept)
+}
+
+/**
+ * All of a file, never what a link leads to, read to its end or one byte past
+ * `SOURCE_MOST`, whichever comes first: a longer one is too big, never cut.
+ */
+export async function wholeOf(real: string): Promise<Buffer> {
+  const handle = await openedIn(real)
+  try {
+    return Buffer.from(await readAt(handle, 0, SOURCE_MOST + 1))
   } finally {
     await handle.close()
   }

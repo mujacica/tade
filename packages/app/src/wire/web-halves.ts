@@ -21,6 +21,7 @@ import { type FinishDeps, finishActing } from './web-finish.ts'
 import { type Lifecycle, lifecycleActing, projectSeen } from './web-lifecycle.ts'
 import type { PlainActing } from './web-plain-acts.ts'
 import { queueActing } from './web-queue.ts'
+import { saveActing } from './web-save.ts'
 
 // The halves of the away view the window hands over, and the one rule they
 // share.
@@ -177,6 +178,8 @@ function actingFor(deps: Halving): ServerOptions['acting'] {
     ...queueActing({ ...doors, work: deps.tade }),
     ...decideActing({ ...doors, work: deps.tade }),
     ...finishActing(deps.finish),
+    // A file edited on a page, written over the same trees the page read it from.
+    ...saveActing(deps.finish),
     ...deps.plain,
   }
 }

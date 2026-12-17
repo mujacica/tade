@@ -93,6 +93,8 @@ export interface Route {
   says?: string
   /** Whether it is the one act on a terminal (`shells.ts`). */
   shells?: true
+  /** How many bytes its body may be, where a verb carries more than `BODY_MAX` (`Verb.most`). */
+  most?: number
   /**
    * Whether it changes anything at all. Mutations carry the cross-site layers:
    * an exact `Origin`, JSON only, and the session's own token.
@@ -446,6 +448,7 @@ export const ACTS: readonly Route[] = VERBS.map((verb) => ({
   needs: verb.needs,
   mutates: true,
   verb: verb.name,
+  ...(verb.most === undefined ? {} : { most: verb.most }),
 }))
 
 /**

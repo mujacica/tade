@@ -50,14 +50,6 @@ export interface QueuedWords {
   waits: readonly string[]
 }
 
-/** Why an item that is the machine's own is never sent: its words, by the window's id. */
-const AT_THE_MACHINE: Readonly<Record<string, string>> = {
-  editor: 'it opens an editor on the machine’s own screen',
-}
-
-/** What only the machine's own screen can show, so nobody can be asked for it in words. */
-const ON_ITS_SCREEN: ReadonlySet<string> = new Set(['editor'])
-
 /** The queue's own choices, by the window's item id (`queueMenuItems`). */
 const QUEUE: Readonly<Record<string, string>> = {
   'queue-start': 'start',
@@ -130,6 +122,9 @@ function itemOf(item: MenuItem, extras: MenuExtras): MenuItemIn {
     case 'changes':
       // Its own screen on a phone: every file and its diff, on `lanes`.
       return { ...base, act: { kind: 'page', does: 'changes' } }
+    case 'editor':
+      // Its files on a phone, where each is opened and edited in the page (`save`).
+      return { ...base, act: { kind: 'page', does: 'files' } }
     case 'start':
     case 'stop':
     case 'park':
@@ -176,10 +171,9 @@ function itemOf(item: MenuItem, extras: MenuExtras): MenuItemIn {
       return {
         ...base,
         // Already off with the window's word, or off with why it stays here.
-        off: base.off ?? AT_THE_MACHINE[item.id] ?? 'only at the machine',
-        // Tade can be asked for it in words, where the window did not turn it off
-        // and it is not something drawn on the machine's own screen.
-        act: { kind: 'here', asks: base.off === null && !ON_ITS_SCREEN.has(item.id) },
+        off: base.off ?? 'only at the machine',
+        // Tade can be asked for it in words, where the window did not turn it off.
+        act: { kind: 'here', asks: base.off === null },
       }
   }
 }

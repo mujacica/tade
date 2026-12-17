@@ -382,6 +382,16 @@ export interface CommentCall extends ProjectTarget {
   words: string
 }
 
+/** All of one file, written where it is still what was opened: `was` is its blob's id. */
+export interface SaveCall extends ProjectTarget {
+  /** The task whose tree it is in, or the empty string for the project's checkout. */
+  task: string
+  /** Inside that tree, as `TreePath` takes one. */
+  path: string
+  /** All of it, its lines ending `\n`. */
+  text: string
+}
+
 /**
  * Where one task's agent stands, as its lane says.
  *
@@ -492,6 +502,8 @@ export interface WebActing {
   overrule(call: OverruleCall, from: From): Promise<Outcome>
   merge(call: MergeCall, from: From): Promise<Outcome>
   comment(call: CommentCall, from: From): Promise<Outcome>
+  /** Write all of a file, where it is still what was opened. */
+  save(call: SaveCall, from: From): Promise<Outcome>
   set(call: SetCall, from: From): Promise<Outcome>
   note(call: NoteCall, from: From): Promise<Outcome>
   tool(call: ToolCall, from: From): Promise<Outcome>

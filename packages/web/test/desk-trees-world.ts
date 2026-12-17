@@ -14,6 +14,7 @@ import {
   type ReviewPage,
   type ReviewRow,
   reviewRev,
+  sourceOf,
   TREE_PAGES,
   type TreeAnswers,
   type TreeHead,
@@ -35,7 +36,7 @@ export const HEAD = SHA(1)
 export const PROJECT = 'tally-billing'
 export const TASK = 'tally-billing/refund-emails'
 
-/** The world, with its projects able to run, overrule and, where `merges`, merge. */
+/** The world, with its projects able to run, overrule, save a file and, where `merges`, merge. */
 export function treesInput(merges = true, over: Partial<SnapshotInput> = {}): SnapshotInput {
   const made = deskInput()
   return deskInput({
@@ -43,7 +44,7 @@ export function treesInput(merges = true, over: Partial<SnapshotInput> = {}): Sn
       ...one,
       can: [
         ...one.can,
-        ...['check', 'overrule', 'comment', ...(merges ? ['merge'] : [])].map((verb) => ({
+        ...['check', 'overrule', 'comment', 'save', ...(merges ? ['merge'] : [])].map((verb) => ({
           verb,
           how: 'now' as const,
         })),
@@ -348,6 +349,8 @@ export interface TreesWorld extends WebTrees {
   /** A log that is being written. */
   going: string | null
   asked: string[]
+  /** The files of its tree as they are now, by path: what is read and saved. */
+  texts: Record<string, string>
 }
 
 export function treesWorld(): TreesWorld {
@@ -492,8 +495,13 @@ export function treesWorld(): TreesWorld {
       return { path: wanted.path, entries: page, all: entries.length, from: wanted.from, why: null }
     },
     file: (wanted) => {
-      const words = FILES[wanted.path]
+      const words = world.texts[wanted.path]
       return words === undefined ? noTreePiece('none') : piece(words, wanted)
+    },
+    source: (wanted) => {
+      const words = world.texts[wanted.path]
+      if (words === undefined) return NOTHING.source('none')
+      return sourceOf(wanted.path, Buffer.from(words), (text) => !text.includes('sk-live'))
     },
   }
   const world: TreesWorld = {
@@ -512,6 +520,7 @@ export function treesWorld(): TreesWorld {
     why: {},
     going: null,
     asked: [],
+    texts: { ...FILES },
     async read(kind, wanted) {
       world.asked.push(kind)
       const why = world.why[kind]

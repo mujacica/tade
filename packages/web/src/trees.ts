@@ -43,6 +43,10 @@ export const TREE_WHYS = {
   unread: 'it could not be read',
   slow: 'it took too long to read',
   busy: 'too much is being read at once',
+  'too big': 'it is too big to edit here',
+  'kept here':
+    'it holds what looks like a key, or names where this machine keeps things, and neither leaves it',
+  'line ends': 'its lines end in more than one way',
 } as const
 export type TreeWhy = keyof typeof TREE_WHYS
 /** A why of Tade's own, or somebody else's words: the forge's, another machine's. */
@@ -307,6 +311,25 @@ export interface ReviewPage {
   why: Why
 }
 
+/**
+ * All of one file, to be edited (`source`): never cut, so what is saved is all
+ * of it. Only a text file of at most `SOURCE_MOST` bytes, whose lines end one
+ * way, in which the cleaning a piece of it is sent through finds nothing to
+ * take out — anything else is why there is nothing, and is edited at the machine.
+ */
+export interface SourcePage {
+  path: string
+  /** Its words, with every `\r\n` read as `\n` where that is how each line ends (`crlf`). */
+  text: string
+  /** Its blob's id as git makes one from these bytes: what a save must still find there. */
+  blob: string
+  /** Every line of it ends `\r\n`, and is written back so. */
+  crlf: boolean
+  /** How long it is on the disk, or null where nobody counted. */
+  bytes: number | null
+  why: Why
+}
+
 export interface FolderPage {
   path: string
   entries: { name: string; what: 'folder' | 'file' | 'link' | 'other'; size: number | null }[]
@@ -329,6 +352,7 @@ export interface TreeAnswers {
   patch: TreePiece
   folder: FolderPage
   file: TreePiece
+  source: SourcePage
 }
 export type TreeKind = keyof TreeAnswers
 
@@ -396,6 +420,7 @@ export const NOTHING: { [K in TreeKind]: (why: Why) => TreeAnswers[K] } = {
   patch: noTreePiece,
   folder: (why) => ({ path: '', entries: [], all: 0, from: 0, why }),
   file: noTreePiece,
+  source: (why) => ({ path: '', text: '', blob: '', crlf: false, bytes: null, why }),
 }
 
 /** What an act on a tree's checks assumes: the commit, how it stood, and what last ran. */
@@ -453,6 +478,8 @@ const named = (part: string): boolean => part !== '' && part !== '.' && part !==
 const inside = (path: string): boolean =>
   !path.includes('\0') && path.split('/').every(named) && !/^\.git(?:\/|$)/i.test(path)
 const Path = z.string().min(1).max(2_000).refine(inside)
+/** A file's path inside a tree, as every ask and the `save` verb take one. */
+export const TreePath = Path
 
 const Tree = { project: Project, task: Task.default('') }
 const From = { from: Whole.default('0') }
@@ -488,6 +515,7 @@ const WANTED = {
   patch: z.strictObject({ project: Project, number: Whole, path: Path, ...Piece }),
   folder: z.strictObject({ ...Tree, path: z.union([z.literal(''), Path]).default(''), ...From }),
   file: z.strictObject({ ...Tree, path: Path, ...Piece }),
+  source: z.strictObject({ ...Tree, path: Path }),
 } as const
 
 type Read<K extends TreeKind> = z.infer<(typeof WANTED)[K]>
@@ -513,6 +541,61 @@ export function treeWanted<K extends TreeKind>(
   for (const name of ['from', 'number']) if (name in given) out[name] = Number(given[name])
   if ('end' in given) out.end = given.end === '' ? null : Number(given.end)
   return out as TreeWanted<K>
+}
+
+/** The most of a file that is opened to be edited, in bytes. */
+export const SOURCE_MOST = 256 * 1024
+
+/**
+ * A blob's id as git makes one: `sha1("blob <length>\0" + bytes)`. Asked of
+ * the bytes themselves rather than of git, so a file git does not track has one
+ * too, and nothing is spawned to say whether a file moved.
+ */
+export function blobOf(bytes: Uint8Array): string {
+  return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')
+}
+
+/** How a text's lines end: all with `\n`, all with `\r\n`, or more than one way. */
+export function lineEndsOf(text: string): 'lf' | 'crlf' | 'mixed' {
+  const crlf = text.split('\r\n').length - 1
+  const lf = text.split('\n').length - 1 - crlf
+  const cr = text.split('\r').length - 1 - crlf
+  if (cr > 0 || (crlf > 0 && lf > 0)) return 'mixed'
+  return crlf > 0 ? 'crlf' : 'lf'
+}
+
+/**
+ * All of a file as a page may edit it, or why it may not: `kept` says whether
+ * the cleaning a piece of it would be sent through takes nothing out, so a key
+ * never crosses whole where a piece of it would have crossed cut.
+ */
+export function sourceOf(
+  path: string,
+  bytes: Uint8Array,
+  kept: (text: string) => boolean,
+): SourcePage {
+  const no = (why: TreeWhy): SourcePage => ({ ...NOTHING.source(why), path, bytes: bytes.length })
+  if (bytes.length > SOURCE_MOST) return no('too big')
+  if (bytes.includes(0)) return no('binary')
+  let text: string
+  try {
+    // The mark at its start is kept, so it is written back as it was.
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+  } catch {
+    return no('binary')
+  }
+  const ends = lineEndsOf(text)
+  if (ends === 'mixed') return no('line ends')
+  if (!kept(text)) return no('kept here')
+  const crlf = ends === 'crlf'
+  return {
+    path,
+    text: crlf ? text.replaceAll('\r\n', '\n') : text,
+    blob: blobOf(bytes),
+    crlf,
+    bytes: bytes.length,
+    why: null,
+  }
 }
 
 /** The window's half. None of it writes anything, and none of it throws for what is not there. */

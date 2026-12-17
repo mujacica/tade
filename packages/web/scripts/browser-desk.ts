@@ -93,6 +93,7 @@ const acting: WebActing = {
   overrule: (call) => did('overrule', call),
   merge: (call) => did('merge', call),
   comment: (call) => did('comment', call),
+  save: (call) => did('save', call),
   set: (call) => did('set', call),
   note: (call) => did('note', call),
   tool: (call) => did('tool', call),

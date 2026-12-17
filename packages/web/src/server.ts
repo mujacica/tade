@@ -802,6 +802,7 @@ export function webServer(opts: ServerOptions): WebServer {
           ...standing(device, at, () => acting.unlocked()),
         }),
       ({ task, ...detail }) => ({ type: 'web_did', ...(task === '' ? {} : { task }), detail }),
+      route.most,
     )
   }
 
@@ -877,8 +878,9 @@ export function webServer(opts: ServerOptions): WebServer {
     at: At,
     carry: (body: unknown) => Promise<Carried>,
     line: (did: Did) => Told,
+    most?: number,
   ): Promise<void> {
-    const got = await readBody(at.req)
+    const got = await readBody(at.req, most)
     if (!got.read) return answer(res, got.refusal)
     carried(res, at, await carry(got.body), line)
   }
