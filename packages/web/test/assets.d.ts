@@ -1037,7 +1037,14 @@ declare module '*/assets/next/inbox.js' {
     place: Place,
     seen: Seen,
     now: number,
+    answered?: readonly Row[],
   ): (Section & { fresh: number })[]
+  export function foldedRows(
+    rows: readonly Row[],
+    inbox: unknown,
+    keyOf: (id: string) => string,
+  ): (Row & { folded?: string | null; waiting?: unknown })[]
+  export function answeredRows(inbox: unknown, keyOf: (id: string) => string): Row[]
   export function needCount(rows: readonly Row[], place?: Place | null): number
   export const ROW_COMMAND: number
   export interface Deadline {

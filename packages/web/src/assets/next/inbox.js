@@ -12,7 +12,7 @@
 // Pure: rows in, sections out (`test/desk-inbox.test.ts`). The rows are
 // `folds.js`'s, and so is every answer about what state work is in.
 
-import { inFilter } from './place.js'
+import { docIdOf, inFilter } from './place.js'
 import { laneAsked } from './words.js'
 
 /** The groups, in the order they are answered. Only `running` is not counted. */
@@ -22,8 +22,13 @@ export const INBOX = [
   { key: 'proposed', word: 'Proposals and requests', open: true },
   { key: 'red', word: 'Red checks', open: true },
   { key: 'stuck', word: 'Failed or stuck', open: true },
+  // What the orchestrator decides first (`waitingItems`' owner): shown, never counted.
+  { key: 'tade', word: 'With Tade', open: false },
   { key: 'running', word: 'Running', open: false },
 ]
+
+/** The groups that are not waiting on the person: drawn, and never in a count. */
+const UNCOUNTED = new Set(['running', 'tade'])
 
 /** How long a row that came after the first paint is drawn as new. */
 export const NEW_MS = 120_000
@@ -33,6 +38,12 @@ const LIVE = new Set(['work', 'idle', 'review'])
 
 /** The group a row goes in, or null where it is not the Inbox's at all. */
 export function inboxGroupOf(row) {
+  // The machine's fold says (`foldedRows`): what waits, and nothing else.
+  if (row.folded !== undefined) {
+    if (row.folded !== null) return row.folded
+    if (row.kind === 'task' && (row.group === 'work' || row.group === 'idle')) return 'running'
+    return null
+  }
   if (row.kind === 'doc') return 'decide'
   if (row.kind === 'ask' || row.kind === 'review') return 'proposed'
   if (row.kind !== 'task') return null
@@ -42,6 +53,84 @@ export function inboxGroupOf(row) {
   if (LIVE.has(row.group) && row.task?.checks?.state === 'fail') return 'red'
   if (row.group === 'work' || row.group === 'idle') return 'running'
   return null
+}
+
+/**
+ * The machine's fold laid over the page's rows (`snapshot.inbox`, core's
+ * `waitingItems`): each task and document row takes the group the fold put it
+ * in, or none, and each question put with `tade_ask` is a row of its own — so
+ * the Inbox, this machine's tile and the window's DECISIONS are one list. A
+ * request from outside is grouped by the page as before. Null `inbox` is an
+ * older Tade, and the rows are as they were.
+ */
+export function foldedRows(rows, inbox, keyOf) {
+  if (inbox === null || inbox === undefined) return rows
+  const byTask = new Map()
+  const byDoc = new Map()
+  for (const one of inbox.waiting) {
+    if (one.kind === 'document') {
+      if (one.task !== null && one.doc !== null) byDoc.set(docIdOf(one.task, one.doc), one)
+    } else if (one.kind !== 'asked' && one.task !== null && !byTask.has(one.task)) {
+      byTask.set(one.task, one)
+    }
+  }
+  const out = rows.map((row) => {
+    if (row.kind === 'ask' || row.kind === 'review') return row
+    const one = row.kind === 'doc' ? byDoc.get(row.id) : byTask.get(row.id)
+    return { ...row, folded: one?.group ?? null, waiting: one ?? null }
+  })
+  for (const one of inbox.waiting) {
+    if (one.kind !== 'asked') continue
+    const id = one.task
+    out.push({
+      kind: 'asked',
+      key: keyOf(one.key),
+      id,
+      project: one.project,
+      name: id === null ? 'Tade' : id.slice(id.indexOf('/') + 1),
+      group: 'need',
+      task: null,
+      queued: null,
+      at: one.since,
+      what: one.says?.words ?? '',
+      folded: one.group,
+      waiting: one,
+    })
+  }
+  return out
+}
+
+/** Who answered, in the Inbox's words. */
+const WHO = {
+  person: 'you',
+  orchestrator: 'Tade',
+  agent: 'its agent',
+  rule: 'a rule',
+  unknown: '—',
+}
+
+/**
+ * What was answered and by whom, newest first, as rows of the Inbox's last
+ * section (`snapshot.inbox.answered`): drawn as finished, and never pressed.
+ */
+export function answeredRows(inbox, keyOf) {
+  if (inbox === null || inbox === undefined) return []
+  return inbox.answered.map((one) => {
+    const by = one.by === 'person' && one.device !== null ? 'a device' : WHO[one.by]
+    const answer = one.answer?.words ?? ''
+    return {
+      kind: 'answered',
+      key: keyOf(`${one.key}\u001f${one.at}`),
+      id: one.task,
+      project: one.task === null ? '' : one.task.slice(0, one.task.indexOf('/')),
+      name: one.task === null ? 'Tade' : one.task.slice(one.task.indexOf('/') + 1),
+      group: 'done',
+      task: null,
+      queued: null,
+      at: one.at,
+      what: answer ? `${answer} · ${by}` : `answered by ${by}`,
+    }
+  })
 }
 
 /** What a row is known by in the order: a row moving group arrives in the new one. */
@@ -74,7 +163,7 @@ export function seenIn(seen, rows, now) {
  * they were first drawn, `fresh` how many of them are new. By project, each
  * project is a section with its rows in the same order, what is running last.
  */
-export function inboxOf(rows, place, seen, now) {
+export function inboxOf(rows, place, seen, now, answered = []) {
   const held = []
   for (const row of rows) {
     if (!inFilter(place, row)) continue
@@ -97,29 +186,35 @@ export function inboxOf(rows, place, seen, now) {
         word: name,
         open: true,
         project: true,
-        rows: mine.filter((row) => row.inbox !== 'running'),
-        rest: mine.filter((row) => row.inbox === 'running'),
-        fresh: mine.filter((row) => row.fresh && row.inbox !== 'running').length,
+        rows: mine.filter((row) => !UNCOUNTED.has(row.inbox)),
+        rest: mine.filter((row) => UNCOUNTED.has(row.inbox)),
+        fresh: mine.filter((row) => row.fresh && !UNCOUNTED.has(row.inbox)).length,
       }
     })
   }
-  return INBOX.map((group) => {
+  const sections = INBOX.map((group) => {
     const mine = held.filter((row) => row.inbox === group.key)
     return {
       key: group.key,
       word: group.word,
       open: group.open,
       rows: mine,
-      fresh: group.key === 'running' ? 0 : mine.filter((row) => row.fresh).length,
+      fresh: UNCOUNTED.has(group.key) ? 0 : mine.filter((row) => row.fresh).length,
     }
   }).filter((section) => section.rows.length > 0)
+  // What was answered and by whom, folded at the foot: the trace, never a count.
+  const done = answered.filter((one) => inFilter(place, one))
+  if (done.length > 0) {
+    sections.push({ key: 'answered', word: 'Answered', open: false, rows: done, fresh: 0 })
+  }
+  return sections
 }
 
 /** How many rows wait on the person: the badge, the tab's title and the sidebar's count. */
 export function needCount(rows, place = null) {
   return rows.filter((row) => {
     const group = inboxGroupOf(row)
-    return group !== null && group !== 'running' && (place === null || inFilter(place, row))
+    return group !== null && !UNCOUNTED.has(group) && (place === null || inFilter(place, row))
   }).length
 }
 
@@ -140,6 +235,9 @@ export function rowPressOf(row, now = null) {
   const group = row.inbox ?? inboxGroupOf(row)
   // Its harness gave up waiting: nothing is up to press any more, only to look at.
   if (now !== null && deadlineOf(row, now)?.lapsed === true) return { kind: 'open', word: 'Look' }
+  // A question put with `tade_ask`: read where it was asked, and answered there.
+  if (row.kind === 'asked') return { kind: 'open', word: 'Answer' }
+  if (group === 'tade') return { kind: 'open', word: 'Look' }
   if (group === 'decide') return { kind: 'decide', word: 'Decide' }
   if (group === 'proposed') return { kind: 'open', word: row.kind === 'review' ? 'Review' : 'Look' }
   if (group === 'stuck') return { kind: 'open', word: 'Look' }

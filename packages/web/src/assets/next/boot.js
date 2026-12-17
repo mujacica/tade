@@ -36,7 +36,16 @@ import {
   sorted,
 } from './folds.js'
 import { frameOf, limitsOf as limitsNode, talkBeside, themeActions } from './frame.js'
-import { deadlineOf, emptySaid, inboxGroupOf, inboxOf, needCount, seenIn } from './inbox.js'
+import {
+  answeredRows,
+  deadlineOf,
+  emptySaid,
+  foldedRows,
+  inboxGroupOf,
+  inboxOf,
+  needCount,
+  seenIn,
+} from './inbox.js'
 import { rowPress } from './inbox-press.js'
 import { listOf } from './list.js'
 import { filterOf, findOf } from './over.js'
@@ -585,7 +594,8 @@ function paint() {
 
 function draw() {
   const now = Date.now()
-  rows = everyRow(held.store)
+  // Grouped by the machine's own fold where it sends one (`foldedRows`).
+  rows = foldedRows(everyRow(held.store), held.store.inbox, keyOf)
   offered.due(now)
   rows.push(...offered.rows(rows))
   const open = opened()
@@ -633,7 +643,7 @@ function draw() {
     outside: all.need - counts.need,
   })
   list.update({
-    sections: inboxOf(rows, place, seen, now),
+    sections: inboxOf(rows, place, seen, now, answeredRows(held.store.inbox, keyOf)),
     place,
     open: read?.key ?? open?.key ?? null,
     now,

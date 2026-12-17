@@ -5,9 +5,11 @@ import { describe, expect, it } from 'vitest'
 import { everyRow, limitsOf, machinesIn, type Row } from '../src/assets/next/folds.js'
 import { namedApart } from '../src/assets/next/frame.js'
 import {
+  answeredRows,
   deadlineOf,
   deadlineSaid,
   emptySaid,
+  foldedRows,
   INBOX,
   inboxGroupOf,
   inboxOf,
@@ -168,6 +170,106 @@ describe('the Inbox', () => {
   it('says it is empty with when the machine last said so', () => {
     expect(emptySaid(false, '16:20')).toBe('Nothing needs you · as of 16:20')
     expect(emptySaid(true, '')).toBe('Nothing needs you inside this filter')
+  })
+})
+
+describe('the Inbox, grouped by the machine’s fold', () => {
+  // What `snapshot.inbox` carries (`inbox-out.ts`): core's `waitingItems`,
+  // so the page, this machine's tile and the window's DECISIONS are one list.
+  const keyOf = (id: string) => `\u001f${id}`
+  const item = (over: Record<string, unknown>) => ({
+    key: 'x',
+    kind: 'approval',
+    group: 'asks',
+    owner: 'person',
+    project: 'app',
+    task: 'app/a',
+    doc: null,
+    since: NOW - 60_000,
+    says: { words: 'allow pnpm i', more: false },
+    options: [],
+    recommended: null,
+    asked: null,
+    seen: false,
+    ...over,
+  })
+  const inbox = {
+    waiting: [
+      item({ key: 'red:app/r', kind: 'red', group: 'red', task: 'app/r' }),
+      item({
+        key: 'proposal:app/p',
+        kind: 'proposal',
+        group: 'tade',
+        owner: 'orchestrator',
+        task: 'app/p',
+      }),
+      item({
+        key: 'asked:q1',
+        kind: 'asked',
+        group: 'asks',
+        task: null,
+        project: '',
+        says: { words: 'A or B?', more: false },
+        options: ['A', 'B'],
+        asked: 'q1',
+      }),
+    ],
+    answered: [
+      {
+        key: 'proposal:app/old',
+        kind: 'proposal',
+        task: 'app/old',
+        says: { words: 'old', more: false },
+        answer: { words: 'leave: done already', more: false },
+        by: 'orchestrator',
+        device: null,
+        at: NOW - 3_600_000,
+      },
+    ],
+  }
+
+  it('takes each row’s group from the fold, and nothing the fold left out', () => {
+    const rows = foldedRows(
+      [
+        row({ key: 'app/r', group: 'idle' }),
+        row({ key: 'app/p', group: 'off' }),
+        row({ key: 'app/w', group: 'work' }),
+        row({ key: 'app/n', group: 'need' }),
+      ],
+      inbox,
+      keyOf,
+    )
+    const groups = Object.fromEntries(rows.map((one) => [one.id ?? one.kind, inboxGroupOf(one)]))
+    expect(groups).toEqual({
+      'app/r': 'red',
+      'app/p': 'tade',
+      'app/w': 'running',
+      // The page's own rule would say asks; the machine's fold says nothing waits.
+      'app/n': null,
+      asked: 'asks',
+    })
+  })
+
+  it('never counts what Tade decides first, and makes a question a row with its press', () => {
+    const rows = foldedRows([row({ key: 'app/p', group: 'off' })], inbox, keyOf)
+    expect(needCount(rows)).toBe(1)
+    const question = rows.find((one) => one.kind === 'asked')
+    expect(question).toMatchObject({ name: 'Tade', what: 'A or B?' })
+    expect(rowPressOf(question!)?.word).toBe('Answer')
+    expect(inboxOf(rows, HOME, new Map(), NOW).find((one) => one.key === 'tade')?.open).toBe(false)
+  })
+
+  it('folds what was answered, and by whom, at the foot', () => {
+    const answered = answeredRows(inbox, keyOf)
+    expect(answered[0]).toMatchObject({ name: 'old', what: 'leave: done already · Tade' })
+    const sections = inboxOf([], HOME, new Map(), NOW, answered)
+    expect(sections.at(-1)).toMatchObject({ key: 'answered', open: false })
+  })
+
+  it('leaves an older Tade’s rows as they were', () => {
+    const rows = [row({ key: 'app/n', group: 'need' })]
+    expect(foldedRows(rows, null, keyOf)).toBe(rows)
+    expect(answeredRows(undefined, keyOf)).toEqual([])
   })
 })
 
