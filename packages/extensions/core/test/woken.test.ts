@@ -48,7 +48,9 @@ describe('what wakes a watch', () => {
     expect(wokenBy(OFFERS, { watch: 'jev.review' })).toEqual(['jev.verdicts'])
     // Its own look waking itself would be a look for ever.
     expect(wokenBy(OFFERS, { watch: 'jev.verdicts' })).toEqual([])
-    expect(wokenBy(OFFERS, { watch: 'other.review' })).toEqual([])
+    // Another extension's watch of the same name wakes that extension's own
+    // watch, never jev's.
+    expect(wokenBy(OFFERS, { watch: 'other.review' })).toEqual(['other.sweep'])
   })
 
   it('wakes on a journal line, whoever’s watch it is', () => {
