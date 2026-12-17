@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { AGENT_LANES, HOWS } from './acting.ts'
 import { DeskOutSchema } from './desk.ts'
 import { InboxOutSchema } from './inbox-out.ts'
+import { PLACE_KINDS } from './places.ts'
 import {
   type IntakeRow,
   IntakeRowSchema,
@@ -819,7 +820,7 @@ export type PlaceAgentRow = z.infer<typeof PlaceAgentRowSchema>
 export const PlaceRowSchema = z.strictObject({
   id: z.string().max(64),
   name: z.string().max(80),
-  kind: z.enum(['this', 'server']),
+  kind: z.enum(PLACE_KINDS),
   state: z.enum(['live', 'stale', 'down']),
   /** When it was last heard from; null for this machine and before anything. */
   asOf: z.string().max(40).nullable(),

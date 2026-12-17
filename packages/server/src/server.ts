@@ -31,6 +31,7 @@ import {
   Window,
 } from '@tade/web'
 import { listenProxied } from '@tade/web/listeners'
+import type { PlaceSource } from '@tade/web/places'
 import { peerOf } from '@tade/web/proxied'
 import { type HomeLock, lockHome } from '@tade/workbench/lock'
 import { readTaskFile } from '@tade/workbench/tasks'
@@ -59,6 +60,7 @@ import {
   socketPath,
   USER_ID,
 } from './home.ts'
+import { Hub } from './hub.ts'
 import { Lending, type NodeAsk } from './lending.ts'
 import { type Lanes, ServerBackend } from './link.ts'
 import { Looks } from './looks.ts'
@@ -317,6 +319,8 @@ export class Server {
   private desk: Desk | null = null
   /** The acts devices ask for, once it listens for them. */
   private acts: ServerActs | null = null
+  /** The local Tades linked here as places on their owners' rails (`hub.ts`), once devices are listened for. */
+  private hub: Hub | null = null
   /** The API and the MCP server (`api.ts`), once it listens for devices. */
   private api: Api | null = null
   /**
@@ -919,6 +923,24 @@ export class Server {
     }
   }
 
+  /** The local Tades linked here as places (`hub.ts`); null before devices are listened for. */
+  get hubNow(): Hub | null {
+    return this.hub
+  }
+
+  /**
+   * One person's rail (the `hub` source, `hub.ts`): this server, then each of
+   * their own linked local Tades that offered itself, drawn from its last
+   * report. Null before devices are listened for.
+   */
+  placesFor(user: string): PlaceSource | null {
+    const hub = this.hub
+    if (hub === null) return null
+    return hub.placesFor(user, {
+      here: () => ({ name: serverNameOf(this.link?.originNow ?? null), inbox: null }),
+      known: () => this.link?.devicesOf(user) ?? [],
+    })
+  }
   /**
    * Serve `tade/1` and the desk: devices, sessions, streams, says, acts and
    * terminals over the journal (`link.ts`), the desk's passkey routes beside
@@ -933,6 +955,9 @@ export class Server {
         .catch((cause: unknown) =>
           this.trouble(`${message} (and the journal would not take it: ${words(cause)})`),
         )
+    // The local Tades linked here that offer themselves as places (R2), each one's last word kept.
+    const hub = await Hub.open({ home: this.home, clock, tell })
+    this.hub = hub
     const acts = await ServerActs.open({
       home: this.home,
       epoch: () => this.identity.epoch.id,
@@ -940,6 +965,7 @@ export class Server {
       tell,
       clock,
       refuses: (user, task) => actRefusal(this.people, this.identityNow.mode, user, task),
+      places: (user) => this.placesFor(user),
     })
     this.acts = acts
     const note = (
@@ -970,9 +996,12 @@ export class Server {
       acts,
       ...(opts.lanes ? { lanes: opts.lanes } : {}),
       nodes: this.nodes,
+      hub,
       // A node's journal, given over tade/1: held as its feed, as the local socket hands one in.
       take: (given) => this.take(given),
-      noted: (what) =>
+      noted: (what) => {
+        // A device revoked is no place on anybody's rail, here or on disk.
+        if (what.type === 'revoked' && what.device !== null) hub.forget(what.device)
         note(
           what.type === 'linked'
             ? 'web_paired'
@@ -984,7 +1013,8 @@ export class Server {
             code: 'link',
             ...(what.why ? { why: what.why } : {}),
           },
-        ),
+        )
+      },
     })
     // Ten tries a minute from one address (its /64 for IPv6), as pairing at the away view is held:
     // asking for a code and the desk's challenge and approve — refused ones counted, so a guesser
@@ -1149,6 +1179,8 @@ export class Server {
       origin: link.originNow,
       link: () => link,
       clock,
+      // The person's rail: this server, then their own linked local Tades (R2).
+      places: (user) => this.placesFor(user),
       // A browser's passkey login lasts the server's `passkey_hours`, read as the file says now.
       passkeyMs: () => passkeyHoursOf(this.configNow().passkeyHours) * 3_600_000,
       setup: {
@@ -1780,4 +1812,11 @@ export function previewUrl(origin: string | null, host: string): string {
   const at = origin ? new URL(origin) : null
   if (!at || at.protocol === 'https:') return `https://${host}/`
   return `${at.protocol}//${host}${at.port ? `:${at.port}` : ''}/`
+}
+
+/** What this server is called on its own tile: its address's first name, or what it is where it has none. */
+export function serverNameOf(origin: string | null): string {
+  const host = origin !== null && URL.canParse(origin) ? new URL(origin).hostname : ''
+  const first = host.split('.')[0] ?? ''
+  return first === '' || /^\d+$/.test(first) ? 'this server' : first
 }

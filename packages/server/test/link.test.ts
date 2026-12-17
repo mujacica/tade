@@ -292,6 +292,10 @@ serverConformance('Tade Server', async () => {
       return 'pay/refunds'
     },
     node: (device) => server.nodes.of(device),
+    places: {
+      held: (device) => server.hubNow?.sessionOf(device) ?? null,
+      reported: (device) => server.hubNow?.reportOf(device),
+    },
     agentTools: {
       answerWith: (answer) => {
         server.nodes.answerCalls(answer)

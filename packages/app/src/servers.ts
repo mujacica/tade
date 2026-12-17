@@ -1,5 +1,6 @@
 import type { AgentMark, QueueState, TadeEvent } from '@tade/core'
 import { printable, printableLines, refusalOf, refusedReason } from '@tade/core/pure'
+import type { HereReport } from '@tade/web/reported'
 import type { FileEntry } from './files.ts'
 import type { Change, NoteShown } from './frame.ts'
 import type { ScheduleThere } from './machine-there.ts'
@@ -260,7 +261,34 @@ export interface ServerSource {
    * why where it does not say, or nothing could be asked.
    */
   peek(server: string, ask: PeekAskThere): Promise<PeekThere>
+  /**
+   * This machine as a place on each linked server's rail (the Server as hub,
+   * R2): what it reports of itself, and how it runs a verb a server relays
+   * down. Handed over once, by the window that holds the away view; a server
+   * whose link offers it nothing is told nothing and relayed nothing. Absent
+   * on a source that offers no place.
+   */
+  offer?(place: PlaceOffer): void
   close(): Promise<void>
+}
+
+/** This machine as a place on its linked servers' rails, as the window offers it (`ServerSource.offer`). */
+export interface PlaceOffer {
+  /** What it says of itself now (`@tade/web`'s `hereReport`); null where it cannot say yet. */
+  report(): HereReport | null
+  /**
+   * A verb the server named relayed down, run by this machine's own table,
+   * `was` check and receipts (`@tade/web`'s `carryRelayed`): its answer, or a
+   * refusal in its words. `by` is the server's id for the device that pressed it.
+   */
+  act(server: string, verb: string, body: unknown, by: string): Promise<PlaceAnswer>
+}
+
+/** What a relayed verb came to, as the server is answered. */
+export interface PlaceAnswer {
+  outcome: { did: boolean; rev: string; said: string } | null
+  again: boolean
+  refused: string | null
 }
 
 /** What a window asks a server of one project's checkout and notes (`@tade/protocol`'s `PeekAsk`). */

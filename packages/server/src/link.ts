@@ -14,6 +14,7 @@ import type {
   ToolCall,
 } from '@tade/protocol/node'
 import type { PeekAsk, PeekNow } from '@tade/protocol/peek'
+import type { PlaceReport, PlaceSession } from '@tade/protocol/place'
 import type {
   Asker,
   BackendCapabilities,
@@ -27,6 +28,7 @@ import type { ProjectStanding } from '@tade/protocol/standing'
 import type { ServerActs } from './acting.ts'
 import { CONVERSATION_TYPES, type Conversations, conversationOf, partsOf } from './conversations.ts'
 import { type Glances, NOBODY_GLANCING } from './glances.ts'
+import type { Hub } from './hub.ts'
 import { type Looks, NOBODY_LOOKING, NOBODY_PEEKING } from './looks.ts'
 import { NO_NODE, type Nodes } from './nodes.ts'
 import { NOBODY_THINKING, type Turns } from './turns.ts'
@@ -156,6 +158,8 @@ export interface ServerBackendOptions {
   looks?: Looks
   /** What waits on each user and how their queues stand, as their Tade reads it (`glances.ts`). */
   glances?: Glances
+  /** The local Tades linked here that offer themselves as places on their owner's rail (`hub.ts`). */
+  hub?: Hub
   noted?: LinkBackend['noted']
   /**
    * Hold a batch of a node's journal (`Server.take`): what a node gives over
@@ -189,6 +193,7 @@ export class ServerBackend implements LinkBackend {
       looks: this.opts.looks !== undefined,
       glances: this.opts.glances !== undefined,
       peeks: this.opts.looks !== undefined,
+      hub: this.opts.hub !== undefined,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
     }
   }
@@ -196,6 +201,17 @@ export class ServerBackend implements LinkBackend {
   node(asker: Asker, session: NodeSession): () => void {
     if (!this.opts.nodes) return () => {}
     return this.opts.nodes.join(asker, session)
+  }
+
+  /** A local Tade that offered itself: a place on its owner's rail while its socket is open (`Hub.join`). */
+  place(place: { device: string; name: string; user: string }, session: PlaceSession): () => void {
+    if (!this.opts.hub) return () => {}
+    return this.opts.hub.join(place, session)
+  }
+
+  /** What such a Tade said of itself, kept as its tile (`Hub.reported`). */
+  placeReported(place: { device: string; name: string; user: string }, report: PlaceReport): void {
+    this.opts.hub?.reported(place, report)
   }
 
   noted?: LinkBackend['noted']

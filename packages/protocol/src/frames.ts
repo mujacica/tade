@@ -12,6 +12,7 @@ import {
   ToolCall,
 } from './node.ts'
 import { PeekAsk, PeekNow } from './peek.ts'
+import { PlaceReport } from './place.ts'
 import { ProjectName, ProjectStanding } from './standing.ts'
 
 // `tade/1`, defined once (design §8.4): the frames a server and every client —
@@ -184,6 +185,12 @@ export const CAPABILITIES = [
   'peeks',
   /** It takes what a node's agent left running past its turn on a `doing` (`LaneDoing.background`). */
   'background',
+  /**
+   * The Server as hub (`place.ts`): a local Tade that says it in its hello
+   * reports itself up and runs the verbs relayed down to it; a server that
+   * says it in its welcome holds those reports and relays its owner's acts.
+   */
+  'hub',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 const Caps = z.partialRecord(z.enum(CAPABILITIES), z.boolean())
@@ -331,11 +338,29 @@ export const ClientFrame = z.discriminatedUnion('t', [
    */
   z.strictObject({ t: z.literal('doing'), lane: LaneName, now: LaneDoing.nullable() }),
   /**
-   * What the node is and how full it is (`NodeReport`), every 10 s and on
-   * every link: what its server places boxes by, and what says it is alive.
-   * Nothing answers it.
+   * What the node is and how full it is (`report`, a `NodeReport`), every
+   * 10 s and on every link: what its server places boxes by, and what says it
+   * is alive. Or — from a local Tade welcomed with `hub` — what it says of
+   * itself as a place on its server's rail (`place`, `place.ts`), as it moves
+   * and on every link. Nothing answers it.
    */
-  z.strictObject({ t: z.literal('report'), report: NodeReport }),
+  z.strictObject({
+    t: z.literal('report'),
+    report: NodeReport.optional(),
+    place: PlaceReport.optional(),
+  }),
+  /**
+   * What a local Tade's own verb table did with an `act` its server relayed
+   * down: its outcome, or why not in its words. Only from a device welcomed
+   * with `hub`.
+   */
+  z.strictObject({
+    t: z.literal('acted'),
+    id: Id,
+    outcome: z.strictObject({ did: z.boolean(), rev: z.string(), said: z.string() }).nullable(),
+    again: z.boolean(),
+    refused: z.string().min(1).max(300).nullable(),
+  }),
 ])
 export type ClientFrame = z.infer<typeof ClientFrame>
 
@@ -492,6 +517,21 @@ export const ServerFrame = z.discriminatedUnion('t', [
     channel: z.int().min(1).max(255),
     cols: z.int().min(1).max(1000),
     rows: z.int().min(1).max(1000),
+  }),
+  // --- to a local Tade welcomed with `hub` (`place.ts`) ---
+  /**
+   * One of the away view's verbs, relayed down from a device of this user's
+   * that pressed it at the server: `body` is that verb's own body as the
+   * device sent it, less `place`, and `by` the server's id for that device.
+   * The local Tade runs it by its own table, `was` check and receipts, and
+   * answers `acted` of the same id.
+   */
+  z.strictObject({
+    t: z.literal('act'),
+    id: Id,
+    verb: z.string().min(1).max(32),
+    body: z.unknown(),
+    by: z.string().min(1).max(64),
   }),
 ])
 export type ServerFrame = z.infer<typeof ServerFrame>

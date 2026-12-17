@@ -19,6 +19,8 @@ import type {
   ToolCall,
 } from './node.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
+// Never `frames.ts` at run time (below): `place.ts` reads it for its types only.
+import { fitPlaceReport, type PlaceHandler, type PlaceReport } from './place.ts'
 import type { ProjectStanding } from './standing.ts'
 
 /**
@@ -118,6 +120,12 @@ export interface ClientOptions {
    * boxes and carry their lanes' terminals.
    */
   node?: NodeHandler
+  /**
+   * For a local Tade: itself as a place on its server's rail (`place.ts`).
+   * With one, the hello says `hub`, and a server that is a hub is told what it
+   * reports and relays its owner's acts down to it.
+   */
+  place?: PlaceHandler
   /** How long `open` waits for the server to say a terminal opened, or why not. */
   openMs?: number
   /** For a node: how long it gives itself to open a lane it was asked for before it says it could not. */
@@ -206,6 +214,9 @@ export interface NodeHandler {
  * on one. Written out rather than imported, since this file imports types only.
  */
 const NODE_PIECE = 64 * 1024 - 1
+
+/** The most bytes a place's report is as JSON: a frame's `MAX_FRAME`, less room for the frame around it. */
+const PLACE_REPORT_MOST = 64 * 1024 - 512
 
 /** What a stream hands its reader. */
 export interface StreamReader {
@@ -513,6 +524,16 @@ export class LinkClient {
     if (this.state === 'open') this.raw({ t: 'report', report })
   }
 
+  /**
+   * What this local Tade says of itself as a place, told a server that took
+   * it as one (`hub`), cut to fit a frame; nothing while not linked, or to a
+   * server that is no hub — an older one would end the socket on it.
+   */
+  reportPlace(report: PlaceReport): void {
+    if (this.state !== 'open' || this.welcomed?.caps.hub !== true) return
+    this.raw({ t: 'report', place: fitPlaceReport(report, PLACE_REPORT_MOST) })
+  }
+
   /** Watch a lane's terminal, or take its keyboard. */
   open(lane: string, mode: 'watch' | 'take', reader: TerminalReader): Promise<Terminal> {
     if (this.state !== 'open')
@@ -734,6 +755,7 @@ export class LinkClient {
         caps: {
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),
           ...(this.opts.node ? { node: true } : {}),
+          ...(this.opts.place ? { hub: true } : {}),
         },
         why: this.opts.why ?? {},
       })
@@ -973,6 +995,38 @@ export class LinkClient {
       case 'resume':
         this.carried.get(frame.channel)?.resume?.()
         return
+      case 'act':
+        void this.relayed(frame)
+        return
+    }
+  }
+
+  /**
+   * A verb the server relayed down to this local Tade: run by its own table,
+   * and answered in its words. A device that is no place runs nothing.
+   */
+  private async relayed(frame: Extract<ServerFrame, { t: 'act' }>): Promise<void> {
+    const place = this.opts.place
+    const refused = (why: string) =>
+      this.raw({
+        t: 'acted',
+        id: frame.id,
+        outcome: null,
+        again: false,
+        refused: why.trim().slice(0, 300) || 'not done',
+      })
+    if (!place) return refused('this device runs no verb its server relays')
+    try {
+      const done = await place.act(frame.verb, frame.body, frame.by)
+      this.raw({
+        t: 'acted',
+        id: frame.id,
+        outcome: done.outcome,
+        again: done.again,
+        refused: done.refused === null ? null : done.refused.trim().slice(0, 300) || 'not done',
+      })
+    } catch (cause) {
+      refused(words(cause))
     }
   }
 
@@ -1158,6 +1212,11 @@ export class LinkClient {
           report: (report) => this.report(report),
         }),
       )
+    }
+    // A local Tade a hub took as a place is told so, and reports itself again from the start.
+    if (frame.caps.hub && this.opts.place?.linked) {
+      const { linked } = this.opts.place
+      void Promise.resolve().then(() => linked({ report: (report) => this.reportPlace(report) }))
     }
     const waiters = this.waiters
     this.waiters = []

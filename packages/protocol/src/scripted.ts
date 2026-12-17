@@ -3,6 +3,7 @@ import { type ConversationId, type Item, type Outcome, type StreamOf, TURN_TYPE 
 import type { Glance } from './glance.ts'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from './node.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
+import type { PlaceReport, PlaceSession } from './place.ts'
 import {
   type Asker,
   type DeviceLine,
@@ -46,6 +47,7 @@ export class ScriptedBackend implements LinkBackend {
     looks: true,
     glances: true,
     peeks: true,
+    hub: true,
     why: {},
   }
   /** Where each project stands past its tasks, as a test sets it: what `look` answers. */
@@ -56,6 +58,10 @@ export class ScriptedBackend implements LinkBackend {
   readonly peeked = new Map<string, PeekNow>()
   /** The nodes linked in now, by device: what a test asks of each. */
   readonly nodes = new Map<string, NodeSession>()
+  /** The local Tades linked in as places now, by device: what a test relays an act down. */
+  readonly places = new Map<string, PlaceSession>()
+  /** What each place reported of itself last, by device, past its link. */
+  readonly placeReports = new Map<string, PlaceReport>()
   private epochId = randomBytes(6).toString('hex')
   private readonly lines: Item[] = []
   private readonly deviceLines: DeviceLine[] = []
@@ -307,6 +313,19 @@ export class ScriptedBackend implements LinkBackend {
     return () => {
       if (this.nodes.get(asker.device) === session) this.nodes.delete(asker.device)
     }
+  }
+
+  /** A local Tade that offered itself as a place, held while its socket is open. */
+  place(place: { device: string }, session: PlaceSession): () => void {
+    this.places.set(place.device, session)
+    return () => {
+      if (this.places.get(place.device) === session) this.places.delete(place.device)
+    }
+  }
+
+  /** What a place said of itself last, kept past its link: what its tile is drawn from. */
+  placeReported(place: { device: string }, report: PlaceReport): void {
+    this.placeReports.set(place.device, report)
   }
 
   /**

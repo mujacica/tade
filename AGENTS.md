@@ -275,8 +275,8 @@ attached to the decision it governs. Load the matching one rather than working f
 - **There is no server on a machine you did not make one**: a public name is the away view behind
   Caddy and nothing else (`listeners.ts`). **Two doors** (`guard.ts`'s `proven`): locally the away view is
   the terminal; remotely a session is a passkey login, and the terminal until it expires.
-- **No Tade links another**: local Tade reaches only a Tade Server, and only over `tade/1`
-  (`tade server link`).
+- **No Tade links another**: a laptop dials a Server's `tade/1`; it runs only its owner's
+  acts relayed (`place.ts`).
   The `ToolHost` is the window's to its children, undiscoverable, dead with it. **Everything Tade starts runs detached**, so whoever started one ends it.
 - **One window per home, and questions never need it.** Opening the workbench locks `TADE_HOME`, so
   anything that only reads — `status`, `logs`, `notes`, `summary`, `spend` — reads the files directly

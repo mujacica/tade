@@ -127,6 +127,10 @@ serverConformance('scripted', async () => {
       await server.restart()
     },
     node: (device) => server.backend.nodes.get(device) ?? null,
+    places: {
+      held: (device) => server.backend.places.get(device) ?? null,
+      reported: (device) => server.backend.placeReports.get(device),
+    },
     agentTools: {
       answerWith: (answer) => {
         server.backend.answerCalls = answer

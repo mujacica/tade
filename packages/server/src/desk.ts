@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url'
 import { LinkAsk } from '@tade/protocol/frames'
 import { bodyOf, type Device, type LinkServer, send } from '@tade/protocol/serve'
 import { Challenges } from '@tade/web/passkeys'
+import type { PlaceSource } from '@tade/web/places'
 import { ALGORITHMS, type Credential, userIdOf, verifyMade, verifyProved } from '@tade/web/webauthn'
+import { deskPlaces } from './desk-places.ts'
 import {
   type DoneLine,
   HISTORY_LINES,
@@ -90,6 +92,8 @@ const DESK_MODULES = new Set([
   'for-you.js',
   'for-you-view.js',
   'people-view.js',
+  'rail.js',
+  'rail-view.js',
   'settings-view.js',
   'shown-view.js',
   'setup-flow.js',
@@ -183,6 +187,11 @@ export interface DeskOptions {
    * where it is not.
    */
   settings?: (user: string) => HeldSettings | null
+  /**
+   * One person's rail (`hub.ts`'s `hub` source): this server, then their own
+   * linked local Tades. Only this server's tile where none is given.
+   */
+  places?: (user: string) => PlaceSource | null
   proposals?: {
     waiting(user: string): Waiting[]
     answer(user: string, id: string, yes: boolean): Promise<string | null>
@@ -439,6 +448,7 @@ export class Desk {
       if (path === '/v1/devices') return this.devices(req, res)
       if (path === '/v1/settings') return this.settingsRead(req, res)
       if (path === '/v1/me') return this.me(req, res)
+      if (path === '/v1/places') return this.placesRead(req, res)
       if (path === '/v1/people') return this.peopleRead(req, res)
       if (path === '/v1/history') return this.history(req, res, url)
       return path === '/v1/proposals' ? this.waiting(req, res) : this.page(path, res)
@@ -618,6 +628,16 @@ export class Desk {
     return false
   }
 
+  /**
+   * The person's rail (`desk-places.ts`): this server, then each of their own
+   * linked local Tades as it last reported itself. Theirs alone, by session.
+   */
+  private placesRead(req: IncomingMessage, res: ServerResponse): true {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    send(res, 200, deskPlaces(this.opts.places?.(user) ?? null))
+    return true
+  }
   /** The user a desk request's bearer session is, or null. */
   private signedIn(req: IncomingMessage): string | null {
     const header = req.headers.authorization ?? ''

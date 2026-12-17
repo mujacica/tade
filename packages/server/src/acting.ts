@@ -21,6 +21,8 @@ import {
   verbFor,
   type WebActing,
 } from '@tade/web'
+import { bodyPlace, HERE, NoSuchPlace, PLACE_ID, type PlaceSource } from '@tade/web/places'
+import type { Verb } from '@tade/web/verbs'
 import { NoTaskFile, ParkMovedOn, readTaskFile, setParked } from '@tade/workbench/tasks'
 
 // Acts on the server (design §8.4): `act(verb, target, was, key)` is the away
@@ -150,6 +152,11 @@ export class ServerActs {
 
   static async open(opts: {
     home: string
+    /**
+     * One user's rail (`hub.ts`'s `hub` source): this server, then their own
+     * linked local Tades, where a verb naming one is relayed down.
+     */
+    places?: (user: string) => PlaceSource | null
     /** Read at every act: an erasure begins a new epoch while this is open. */
     epoch: string | (() => string)
     append: (input: EventInput) => Promise<TadeEvent>
@@ -167,7 +174,79 @@ export class ServerActs {
     await receipts.open()
     const acts = new ServerActs(opts.home, opts.append, receipts, opts.clock ?? Date.now)
     if (opts.refuses) acts.refuses = opts.refuses
+    if (opts.places) acts.places = opts.places
     return acts
+  }
+
+  private places: ((user: string) => PlaceSource | null) | null = null
+
+  /**
+   * A verb for one of this user's own linked local Tades (`hub.ts`): who may
+   * act is asked here, as of any act, and the key is claimed here bound to the
+   * place — then it is **relayed, never run**: that Tade runs it by its own
+   * verb table, `was` check and receipts. Done is its outcome; a refusal is a
+   * `did: false` in its words; one that may have been done there leaves the
+   * key standing as not known, and is never relayed again by itself.
+   */
+  private async carryThere(
+    asker: { user: string; device: string },
+    verb: Verb,
+    place: string,
+    body: unknown,
+  ): Promise<Acted> {
+    const read = verb.read(body)
+    if (!read.ok) return { outcome: null, again: false, refused: 'malformed' }
+    const asked = read.asked
+    // The person may act at all; that Tade's projects are its own, never this server's grants.
+    const refused = this.refuses(asker.user, null)
+    if (refused !== null) return { outcome: null, again: false, refused }
+    const places = this.places?.(asker.user) ?? null
+    const listed =
+      places !== null &&
+      PLACE_ID.test(place) &&
+      places.places().some((one) => one.id === place && one.id !== HERE)
+    if (places === null || !listed)
+      return { outcome: null, again: false, refused: 'there is no such place on your rail' }
+    const bound = `${place}\n${boundTo(asker.device, asked)}`
+    const claimed = await this.receipts.claim({
+      key: asked.key,
+      bound,
+      device: asker.device,
+      verb: asked.verb,
+      task: targetOf(asked),
+      now: this.clock(),
+    })
+    if (claimed.kind === 'again') return { outcome: claimed.outcome, again: true, refused: null }
+    if (claimed.kind === 'running')
+      return { outcome: await claimed.outcome, again: true, refused: null }
+    if (claimed.kind === 'reused')
+      return { outcome: null, again: false, refused: 'that key was used for a different act' }
+    if (claimed.kind === 'unsure')
+      return {
+        outcome: null,
+        again: false,
+        refused:
+          'that act was relayed before and nothing says how it ended; look before asking again',
+      }
+    let outcome: Outcome
+    try {
+      outcome = await this.receipts.while(asked.key, async () => {
+        const acted = await places.act(place, asked.verb, body as Record<string, unknown>, {
+          how: 'remote',
+          device: asker.device,
+        })
+        if (acted.kind === 'did') return acted.outcome
+        if (acted.kind === 'not') return { did: false, rev: '', said: acted.said }
+        throw new Unsure(acted.said)
+      })
+    } catch (error) {
+      // Relayed and not answered: it may have been done there, and the key stands as not known.
+      if (error instanceof Unsure || error instanceof NoSuchPlace)
+        return { outcome: null, again: false, refused: error.message.slice(0, 300) }
+      throw error
+    }
+    await this.receipts.came(asked.key, bound, outcome, this.clock())
+    return { outcome, again: false, refused: null }
   }
 
   private refuses: (user: string, task: string | null) => string | null = () => null
@@ -218,7 +297,10 @@ export class ServerActs {
   async act(asker: { user: string; device: string }, name: string, body: unknown): Promise<Acted> {
     const verb = verbFor(name)
     if (verb === null) return { outcome: null, again: false, refused: `there is no verb ${name}` }
-    const read = verb.read(body)
+    // Which place on the person's rail it is for (`hub.ts`): never part of what is asked.
+    const { place, rest } = bodyPlace(body)
+    if (place !== HERE) return this.carryThere(asker, verb, place, rest)
+    const read = verb.read(rest)
     if (!read.ok) return { outcome: null, again: false, refused: 'malformed' }
     const asked = read.asked
     const refused = this.refuses(asker.user, targetOf(asked) || null)

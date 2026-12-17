@@ -3,6 +3,7 @@ import type { MachineLink } from '@tade/app/machines'
 import {
   copyFold,
   foldLines,
+  type PlaceOffer,
   type ServerActed,
   type ServerFold,
   type ServerForgot,
@@ -22,6 +23,7 @@ import {
   listLinked,
   StreamCopy,
 } from '@tade/protocol/linked'
+import { type PlaceHandler, REPORT_EVERY_MS } from '@tade/protocol/place'
 import type { ProjectStanding } from '@tade/protocol/standing'
 import { LOST } from './server-attach.ts'
 
@@ -53,6 +55,10 @@ import { LOST } from './server-attach.ts'
 // (`peek`) by the window, only while it stands in the project, of a server
 // whose welcome says `peeks`. `terminal` is the command that takes
 // a lane's keyboard there (`tade server attach`), run in a lane by the window.
+
+/** Why a relayed verb is refused before the window has offered this machine as a place. */
+export const NOT_OFFERED =
+  'this Tade is still opening, so it runs nothing yet: ask again in a moment'
 
 /** The stream the window reads of each server. */
 const STREAM = 'tasks'
@@ -138,6 +144,8 @@ export function linkedServers(
   /** Servers let go of, so a read still opening one stops there. */
   const dropped = new Set<One>()
   let changed: () => void = () => {}
+  /** This machine as a place, as the window offered it; null until it has. */
+  let offered: PlaceOffer | null = null
   const moved = () => {
     dirty = true
     changed()
@@ -228,6 +236,32 @@ export function linkedServers(
     for (const item of talkBefore.items) said(item)
     moved()
     if (closed || dropped.has(one)) return
+    // This machine as a place on that server's rail (R2): what the window
+    // offers (`offer`) is reported as it moves, and a verb the server relays
+    // down is run by this machine's own table. A server that is no hub is
+    // told nothing and relays nothing (`hub` in its welcome).
+    let reporting: ReturnType<typeof setInterval> | null = null
+    const place: PlaceHandler = {
+      linked: (up) => {
+        if (reporting !== null) clearInterval(reporting)
+        let last = ''
+        const report = () => {
+          const said = offered?.report() ?? null
+          if (said === null) return
+          const text = JSON.stringify(said)
+          if (text === last) return
+          last = text
+          up.report(said)
+        }
+        report()
+        reporting = setInterval(report, REPORT_EVERY_MS)
+        reporting.unref?.()
+      },
+      act: async (verb, body, by) =>
+        offered === null
+          ? { outcome: null, again: false, refused: NOT_OFFERED }
+          : await offered.act(server.name, verb, body, by),
+    }
     const client = clientOf(server, {
       onState: (state, why) => {
         one.link = LINK_OF[state] ?? 'down'
@@ -238,6 +272,7 @@ export function linkedServers(
         }
         moved()
       },
+      place,
     })
     one.client = client
     let writes = Promise.resolve()
@@ -308,6 +343,7 @@ export function linkedServers(
     every.unref?.()
     one.close = async () => {
       clearInterval(every)
+      if (reporting !== null) clearInterval(reporting)
       for (const sub of subs) sub.close()
       await client.close()
       await writes
@@ -326,6 +362,9 @@ export function linkedServers(
   }
 
   return {
+    offer(place) {
+      offered = place
+    },
     open(onChange) {
       changed = onChange
       void list(join(home, 'servers'))

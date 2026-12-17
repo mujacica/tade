@@ -10,8 +10,9 @@
    the server's own page: Ledger's tokens and components, a sidebar of rows with
    a Server group under a hairline, a list column and a pane, and on a phone a
    tab bar with a More sheet. The fonts are Ledger's own files — the away view's,
-   byte for byte — served from `/desk/fonts/` (`desk.ts`). The server's page knows
-   only itself, so it has no rail: the sidebar carries the mark. */
+   byte for byte — served from `/desk/fonts/` (`desk.ts`). Where your own laptops
+   are linked to it, the server's page has the machine rail (the `hub` source);
+   where none is, it knows only itself and the sidebar carries the mark. */
 @font-face {
   font-family: Schibsted;
   src: url(/desk/fonts/schibsted-grotesk-latin-wght-normal.woff2) format("woff2");
@@ -568,6 +569,49 @@ pre.diff .same { color: var(--dim); }
   ol.check > li { flex-wrap: wrap; }
   ol.check .v { flex-basis: 100%; order: 4; text-align: left; padding-left: calc(20px + var(--s3)); }
   .card.center { margin-top: 6vh; }
+}
+/* The machine rail (`rail-view.js`, the Away spike's R2): this server, then each
+   of your own linked laptops. Only where there is more than one place
+   (`has-rail`), so a server nobody's laptop is linked to is drawn as it always was.
+   A column of tiles on a wide screen; a pill and a sheet on a phone. Choosing a
+   laptop (`elsewhere`) hides this server's own sidebar and views. */
+.places, .machine-pill { display: none; }
+.rail-tile { position: relative; width: 40px; height: 40px; flex: none; border-radius: 10px; display: grid; place-items: center; padding: 0; background: var(--bg); border: 1px solid var(--line); color: var(--dim); font: inherit; font-weight: 700; font-size: 14px; letter-spacing: 0.02em; }
+.rail-tile.on { background: var(--sel); color: var(--ink); border-color: var(--line2); }
+.rail-tile.stale { border-style: dashed; border-color: var(--faint); }
+.rail-tile.down { border-color: var(--st-fail); color: var(--st-fail); }
+.rail-badge { position: absolute; top: -6px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--st-need); color: var(--bg); font-size: 11px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--side); }
+.rail-badge.is-dot { min-width: 10px; height: 10px; padding: 0; top: -3px; right: -3px; }
+.machine-pill { align-items: center; gap: var(--s2); min-height: 44px; max-width: 60vw; padding: 0 var(--s3) 0 4px; border-radius: 22px; background: var(--side); border: 1px solid var(--line); color: var(--ink); font: inherit; font-weight: 700; }
+.machine-pill .mono-tile { width: 32px; height: 32px; flex: none; border-radius: 16px; background: var(--sel); display: grid; place-items: center; font-size: 12px; }
+.machine-pill .pill-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.machine-pill .else { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--st-need); color: var(--bg); font-size: 11px; display: grid; place-items: center; }
+.m-rows { display: grid; gap: var(--s1); }
+.m-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: var(--s3); min-height: 56px; padding: var(--s2); border: 0; border-radius: 10px; background: none; color: var(--ink); font: inherit; text-align: left; }
+.m-row.on { background: var(--sel); }
+.m-row .rail-tile { width: 44px; height: 44px; }
+.m-words { display: grid; min-width: 0; }
+.m-words .sub { color: var(--dim); font-size: 13px; }
+body.elsewhere > .side, body.elsewhere > .tabbar { display: none !important; }
+body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.place-screen { padding: calc(var(--s5) + var(--sat)) var(--s5) calc(var(--s5) + var(--sab)); max-width: 880px; }
+.place-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-bottom: var(--s3); }
+.place-head h1 { margin: 0; font-size: 22px; }
+.place-head .quiet { flex-basis: 100%; margin: 0; }
+.place-project, .place-talk { margin-top: var(--s4); }
+.place-project h2, .place-talk h2 { margin: 0 0 var(--s2); font-size: 15px; }
+.place-project ol { list-style: none; margin: 0; padding: 0; }
+.place-talk .chat-line { white-space: pre-wrap; margin: 0 0 var(--s2); font-size: 14.5px; }
+.place-talk .chat-line.own { justify-self: end; background: var(--sel); border-radius: 14px 14px 4px 14px; padding: 9px 13px; max-width: 78%; margin-left: auto; width: fit-content; }
+@media (min-width: 721px) {
+  body.has-rail { padding-left: calc(64px + var(--sal)); }
+  body.has-rail .places { display: flex; position: fixed; inset: 0 auto 0 0; width: calc(64px + var(--sal)); padding: calc(var(--s4) + var(--sat)) 0 var(--s4) var(--sal); background: var(--side); border-right: 1px solid var(--line); overflow: auto; z-index: 5; }
+  .rail-tiles { display: flex; flex-direction: column; align-items: center; gap: var(--s3); width: 100%; padding-top: 6px; }
+  .rail-tile.on::before { content: ""; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--amber); }
+}
+@media (max-width: 720px) {
+  body.has-rail .machine-pill:not([hidden]) { display: inline-flex; }
+  .place-screen { padding-left: var(--s4); padding-right: var(--s4); }
 }
 </style>
 </head>

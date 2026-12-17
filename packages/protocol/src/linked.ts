@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { LinkClient, type LinkState } from './client.ts'
 import type { Cursor, Item } from './frames.ts'
 import { type DeviceKey, signWith } from './keys.ts'
+import type { PlaceHandler } from './place.ts'
 
 // What local Tade keeps of a server it is linked to (design §8.4, §8.5), under
 // `<TADE_HOME>/servers/<name>/` (`serverDir`):
@@ -17,7 +18,9 @@ import { type DeviceKey, signWith } from './keys.ts'
 //   never a second truth**: the server is the only writer, a `resync` throws
 //   the copy away, and the folder is always safe to delete.
 //
-// Nothing else crosses the link: no journal feed, no notes, no projection.
+// Nothing else crosses the link but one thing, where the window offers it: what
+// this machine says of itself as a place on that server's rail (`place.ts`'s
+// `PlaceReport`, the Server as hub) — no journal feed, no notes, no projection.
 
 export interface LinkedServer {
   /** What this machine calls it: `ipax`, `next`. */
@@ -81,9 +84,12 @@ export function clientOf(
     onState?: (state: LinkState, why: string | null) => void
     /** How it asks over HTTPS: `fetch`'s own unless said, as a deadline wraps it. */
     fetch?: typeof fetch
+    /** This machine as a place on that server's rail: what the window offers (`place.ts`). */
+    place?: PlaceHandler
   } = {},
 ): LinkClient {
   return new LinkClient({
+    ...(opts.place ? { place: opts.place } : {}),
     url: server.url,
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
     device: server.device,

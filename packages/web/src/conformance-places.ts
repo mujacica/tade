@@ -20,6 +20,10 @@ import {
 // and a verb carried to another place exactly as it was sent — never to this
 // one, never to a place it does not list, and never asked of one that is down.
 //
+// Written for `links` and held by `hub` too (`@tade/server`'s `hub.ts`), so
+// what it asks of another place is what both can say: never its kind beyond
+// "not this one", and why it is not live in words, never which words.
+//
 // A source is handed a world rather than built by the test, so each
 // implementation adapts the same world to what it reads (the window's linked
 // servers, a Server's reports) and the assertions are about the port alone.
@@ -174,9 +178,15 @@ export function placeSourceConformance(name: string, make: (world: PlaceWorld) =
         expect(PLACE_STATES).toContain(one.state)
       }
       const [, ipax, lab, old] = places
-      expect(ipax).toMatchObject({ kind: 'server', state: 'live', said: null, rev: 41 })
-      expect(lab).toMatchObject({ kind: 'server', state: 'stale', asOf: 3_000, rev: 7 })
-      expect(old).toMatchObject({ kind: 'server', state: 'down', said: 'signed out' })
+      // Another place is a Server on a laptop's rail (`links`) and a laptop on a
+      // Server's (`hub`): never this one, and each source says which.
+      for (const one of [ipax, lab, old]) expect(one?.kind).not.toBe('this')
+      expect(ipax).toMatchObject({ state: 'live', said: null, rev: 41 })
+      expect(lab).toMatchObject({ state: 'stale', asOf: 3_000, rev: 7 })
+      expect(lab?.said).toMatch(/\w/)
+      // Why it is down, in words: the place's own where it said any, the source's where not.
+      expect(old).toMatchObject({ state: 'down' })
+      expect(old?.said).toMatch(/\w+ \w+/)
     })
 
     it('draws a place that stopped answering from what it last said, never as nothing', () => {

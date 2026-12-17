@@ -22,6 +22,7 @@ import { nameOf, placeFrom } from '/desk/for-you.js'
 import { agoOf, forYouScreens, searchOf } from '/desk/for-you-view.js'
 import { answerOf, creationIn, refusedBy, requestIn, textOf } from '/desk/passkey.js'
 import { joinPage, peoplePage, youPage } from '/desk/people-view.js'
+import { mountRail } from '/desk/rail-view.js'
 import { settingsScreen } from '/desk/settings-view.js'
 import { setupScreens } from '/desk/setup-view.js'
 import { shownCard } from '/desk/shown-view.js'
@@ -769,6 +770,8 @@ async function deskPage(start = 'tade', task = null, returned = null) {
 
   // --- Inbox, Projects and one project, and History (`for-you-view.js`), over `glance` ---
 
+  /** The machine rail, once it is mounted below: what this server's Inbox count is handed to. */
+  let rail = null
   const screens = forYouScreens({
     h,
     icon,
@@ -785,7 +788,21 @@ async function deskPage(start = 'tade', task = null, returned = null) {
     count: (n) => {
       for (const at of document.querySelectorAll('[data-count="inbox"]'))
         at.textContent = n > 0 ? String(n) : ''
+      rail?.here(n)
     },
+  })
+
+  // The machine rail (R2, `rail-view.js`): this server, then your own linked
+  // laptops, each drawn from its last report, and a press on one relayed down.
+  rail = mountRail({
+    h,
+    get: authed.get,
+    act: (verb, body) => client.act(verb, body),
+    confirm: confirmAct,
+    newKey,
+    main,
+    back: () => go(view, false),
+    ago: (at) => agoOf(at),
   })
 
   /** Move to a place the address can say: its view, its filter, its project. */

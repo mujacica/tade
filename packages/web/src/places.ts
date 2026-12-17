@@ -28,8 +28,12 @@ import type { From, Outcome } from './acting.ts'
 /** The place a verb with no `place`, or this one, is about: the Tade the device is talking to. */
 export const HERE = 'here'
 
-/** What a place is: the Tade you are on, or a Tade Server it is linked to. */
-export const PLACE_KINDS = ['this', 'server'] as const
+/**
+ * What a place is: the Tade you are on, a Tade Server it is linked to (R1,
+ * `links`), or — on a Server's own rail (R2, `hub`) — a local Tade linked to
+ * that Server, drawn from what it last reported.
+ */
+export const PLACE_KINDS = ['this', 'server', 'local'] as const
 export type PlaceKind = (typeof PLACE_KINDS)[number]
 
 /**
@@ -103,6 +107,20 @@ export interface Place {
    * chosen. Empty for `HERE`, which the device's own snapshot draws.
    */
   projects: readonly PlaceProject[]
+  /**
+   * The newest of the person's conversation with that place's orchestrator,
+   * oldest first, as it last said it. Absent where the source carries none,
+   * which is never drawn as a conversation with nothing in it.
+   */
+  talk?: readonly PlaceLine[]
+}
+
+/** One line of the person's conversation with another place's orchestrator: theirs, or its. */
+export interface PlaceLine {
+  who: 'person' | 'tade'
+  text: string
+  /** When it was said, in this machine's clock; null where that place did not say. */
+  at: number | null
 }
 
 /**

@@ -1210,6 +1210,19 @@ first.** What breaks quietly:
   (`recordings.ts`): `take` carries the file out in pieces held to the node's hash, into the task's
   folder; `recording_kept` lists it; the desk plays it from a `blob:` fetched with its session.
   Both reach agents as `tade_preview` and `tade_record`, lent only where `BoxedAgents` offers them.
+- **The Server as hub (R2) reverses one direction, and only this far** (`protocol/src/place.ts`):
+  a local Tade that says `hub` in its hello is a place on its owner's rail — it `report`s itself up
+  (`PlaceReport`, read off `Away.own` by `@tade/web`'s `hereReport`; fitted to a frame), and the
+  server relays a verb whose body names it down as `act`, answered `acted`. **Only to a `local`
+  device that offered itself, at a server whose welcome says `hub`** — neither end sends a frame
+  the other would read as malformed. The laptop runs it by **its own** table, `was` and receipts
+  (`web/src/relayed.ts`, `<home>/relayed/`), never carries it on, and writes `web_did` with `via`.
+  The server claims the key bound to the place first (`ServerActs.carryThere`), relays and never
+  widens; one sent and not answered (`RELAY_MS`, a dropped link) is `unsure`, one never sent
+  (`NotRelayed`) is not done. `server/src/hub.ts` is the `hub` `PlaceSource`: per user, only their
+  own unrevoked `local` devices, each drawn from its last report kept in `places.json` past the
+  link and a restart (stale, with `asOf`). The desk's rail is `GET /v1/places` and
+  `desk/rail.js`/`rail-view.js`, drawn only where there is more than one place.
 - **The server's API and MCP server are the same verbs over HTTPS** (`packages/server/src/api.ts`,
   design §6.1, §14.2): `POST /api/v1/tasks` is the `add` verb through `ServerActs.act`, its
   `Idempotency-Key` the act's own key (so its receipts make the work once, and the task it made is

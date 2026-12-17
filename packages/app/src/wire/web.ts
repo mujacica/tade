@@ -70,10 +70,12 @@ import { ASKING_FIRST, AWAY_CONTROLS, awayPanel, BEHIND_THE_PANEL } from '../pan
 import type { AwayView } from '../panels/away/view.ts'
 import type { PanelInputs } from '../panels.ts'
 import { scheduleViews } from '../queue.ts'
+import type { PlaceOffer } from '../servers.ts'
 import { shortModel } from '../view/text.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
 import { hooksFor } from './doorbell.ts'
 import { evaluationsAnswer } from './evaluations.ts'
+import { hereName } from './places.ts'
 import { startAlone } from './queue.ts'
 import type { RecordDoor } from './record-door.ts'
 import { vocabulary } from './voice.ts'
@@ -94,6 +96,7 @@ import { knownHere, Lanes } from './web-lanes.ts'
 import { projectSeen } from './web-lifecycle.ts'
 import { carryConnect, carryLink, isConnect, isLink } from './web-link.ts'
 import { awayView, codeShownOn, keepCode, mintPairing, type PanelFacts } from './web-panel.ts'
+import { placeOfferFor } from './web-place.ts'
 import { plainWired } from './web-plain.ts'
 import { PublicHealth } from './web-public.ts'
 import { pushFor, type WebPush } from './web-push.ts'
@@ -270,6 +273,26 @@ export class Away implements Subject {
         tell: (told) => void this.log(told),
       },
     )
+    // This machine as a place on each linked Tade Server's rail (R2): what it
+    // reports of itself, and the verbs a server relays down to it.
+    wire.opts.linkedServers?.offer?.(this.placeOffer())
+  }
+
+  /**
+   * This machine as a place on its linked servers' rails (`web-place.ts`):
+   * its report out of its own whole projection, and a relayed verb run by its
+   * own table over the acting half a Tade Server's held Tade is handed.
+   */
+  placeOffer(): PlaceOffer {
+    return placeOfferFor({
+      home: this.wire.opts.home,
+      name: hereName,
+      own: () => this.own(),
+      acting: () => this.serverActing(),
+      log: this.log,
+      epoch: this.offEpoch,
+      now: () => this.wire.now(),
+    })
   }
 
   /** Keys and credentials taken out of words a page is sent (`screen.ts`). */
