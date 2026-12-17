@@ -163,7 +163,7 @@ export class Viewed {
       return { file: held.file, source: held.source, text: held.text, formatted: null, inline }
     const room = fileViewSize(width, height).width - 4
     if (held.formatted?.width !== room) {
-      held.formatted = { width: room, lines: formattedLines(held.file, room, !skin.colour) }
+      held.formatted = { width: room, lines: formattedLines(held.file, room, skin) }
     }
     return {
       file: held.file,

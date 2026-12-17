@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { colourWith } from '../src/highlight.ts'
 import { offsetOf, placeOf } from '../src/input.ts'
-import { COLOUR, PLAIN } from '../src/skin.ts'
+import { COLOUR, contrast, PLAIN, READABLE, type Rgb, skinFor } from '../src/skin.ts'
 import {
   caretAt,
   cellOf,
@@ -19,6 +19,8 @@ import {
   formattable,
   formattedLines,
   leftOf,
+  markdownLines,
+  markdownTints,
   matchesIn,
   shownByItsApp,
   sourceLines,
@@ -111,7 +113,7 @@ describe('reading a file to look at', () => {
     writeFileSync(join(dir, 'README.md'), '# Title\n\nSome **bold** words.\n')
     const file = readForView(join(dir, 'README.md'))
     expect(formattable(file)).toBe(true)
-    const text = formattedLines(file, 40, true)
+    const text = formattedLines(file, 40, PLAIN)
       .map((line) => stripTerminalSequences(line))
       .join('\n')
     expect(text).toContain('Some bold words.')
@@ -125,6 +127,82 @@ describe('reading a file to look at', () => {
     const file = readForView(join(dir, 'app.ts'))
     expect(textLines(file)).toEqual(["const a = 'x'", 'const b = 2'])
     expect(textLines(file)).toHaveLength(sourceLines(file, COLOUR).length)
+  })
+})
+
+describe("markdown in the terminal's own colours", () => {
+  const LIGHT = skinFor({ TERM: 'xterm-ghostty', COLORTERM: 'truecolor' }, true, {
+    ground: { r: 255, g: 255, b: 255 },
+    text: { r: 0x38, g: 0x3a, b: 0x42 },
+  })
+  const PAGE = [
+    '# Title',
+    '',
+    '> quoted, with `code` and a [link](https://x.example)',
+    '',
+    '- one',
+    '',
+    '---',
+    '',
+    '```chart',
+    'project   done',
+    '● tade    ████░░  66%',
+    '```',
+    '',
+    '```',
+    'plain block',
+    '```',
+  ].join('\n')
+
+  /** Every foreground a drawing sets, as red, green and blue or one of the 256. */
+  function foregrounds(lines: readonly string[]): (Rgb | number)[] {
+    const found: (Rgb | number)[] = []
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: colour codes are what it reads.
+    for (const [, codes] of lines.join('').matchAll(/\x1b\[([\d;]*)m/g)) {
+      const rgb = /38;2;(\d+);(\d+);(\d+)/.exec(codes ?? '')
+      const tone = /38;5;(\d+)/.exec(codes ?? '')
+      if (rgb) found.push([Number(rgb[1]), Number(rgb[2]), Number(rgb[3])])
+      else if (tone) found.push(Number(tone[1]))
+    }
+    return found
+  }
+
+  it('is the designed 256 where the terminal has not said its colours', () => {
+    const drawn = markdownLines(PAGE, 60, COLOUR).join('')
+    for (const code of [
+      '38;5;80;1',
+      '38;5;248;3',
+      '38;5;240',
+      '38;5;214',
+      '38;5;255',
+      '38;5;114',
+    ]) {
+      expect(drawn).toContain(`\x1b[${code}m`)
+    }
+  })
+
+  it('reads on a white ground as well as it was designed to on #1c1c1c', () => {
+    // The same page, so the same marks in the same order: each one's look on
+    // white beside its designed look. Words reach 4.5:1; a rule, a quiet grey
+    // by design, keeps the contrast it was drawn with rather than vanishing.
+    const designed = foregrounds(markdownLines(PAGE, 60, COLOUR))
+    const light = foregrounds(markdownLines(PAGE, 60, LIGHT))
+    expect(light).toHaveLength(designed.length)
+    expect(light.length).toBeGreaterThan(8)
+    designed.forEach((tone, at) => {
+      const shade = light[at] ?? 0
+      const meant = Math.min(READABLE, contrast(tone, [0x1c, 0x1c, 0x1c]))
+      expect(contrast(shade, [255, 255, 255]), `${tone} as ${shade}`).toBeGreaterThan(meant - 0.1)
+    })
+    expect(light).not.toContain(240)
+    expect(light).not.toContain(248)
+  })
+
+  it('says which colours it was laid out in, so a kept layout is redone in new ones', () => {
+    expect(markdownTints(PLAIN)).toBe('')
+    expect(markdownTints(LIGHT)).not.toBe(markdownTints(COLOUR))
+    expect(markdownTints(LIGHT)).toBe(markdownTints(LIGHT))
+    expect(markdownLines(PAGE, 60, PLAIN).join('')).not.toContain('\x1b[')
   })
 })
 

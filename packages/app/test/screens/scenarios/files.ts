@@ -85,7 +85,7 @@ function viewing(file: ViewedFile, width?: number, diff?: ParsedDiff, edit?: Edi
     file,
     source: sourceLines(file, COLOUR),
     text,
-    formatted: width ? formattedLines(file, width, false) : null,
+    formatted: width ? formattedLines(file, width, COLOUR) : null,
     // The rows git's answer makes of it, worked out the way the window works
     // them out: from where each line the panel holds came from in the file.
     inline: diff
