@@ -132,6 +132,11 @@ describe('Lending', () => {
     expect(lending.plainly('Invalid API key · Please run /login')).toContain(
       'Your orchestrator has no sign-in',
     )
+    // Anybody but the owner is sent to You, which they see, never to Setup, which they may not.
+    await lending.lend('claude-code', 'ann')
+    expect(lending.plainly('Not logged in · Please run /login', 'ann')).toBe(
+      "Your orchestrator has no sign-in: sign in to your own subscription or keep your own Anthropic or OpenRouter key on You on the desk, or ask an admin for the team's (no node here).",
+    )
     // A reply that only mentions /login is the orchestrator's own words.
     expect(lending.plainly('Type /login on your phone to sign in.')).toBe(
       'Type /login on your phone to sign in.',

@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadConfig, parseSetting, settingsOf, writeSetting } from '@tade/core'
 import type { Forge } from '@tade/forges-core'
+import { LinkClient } from '@tade/protocol/client'
 import type { Glance } from '@tade/protocol/glance'
-import { makeDeviceKey } from '@tade/protocol/keys'
+import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
+import type { PlaceHandler, PlaceReport, PlaceView, Relayed } from '@tade/protocol/place'
 import { exitFor, type Finding, said, worstOf } from '../../web/test/browser-plan.ts'
 import { setupPath } from '../src/desk.ts'
 import { keysPath, writeNodeKey } from '../src/node-keys.ts'
@@ -37,6 +39,19 @@ import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 // holds it, `boxes.allow` changed and read back. Every write is checked to
 // have pressed no passkey: the login was the passkey (the two doors).
 //
+// Then a laptop of the owner's links and reports itself over `tade/1` — a
+// scripted place (`PlaceHandler`) answering as a laptop's Tade does — so the
+// rail draws: its tile, its screen with what each agent waits on, Allow, a
+// choice, the sheet of several questions, steer and Stop relayed down to it,
+// words said to its Tade, an agent opened on its screen and conversation, and
+// the phone's machine pill and sheet. Then every screen is walked, by its own
+// row or tab or More, at a desk's size and a phone's: its heading drawn, its
+// row lit, nothing wider than the screen. Last, a member: invited, taken up in
+// a browser of their own with a passkey of their own, signed in to their own
+// Claude subscription on You — its box, link, countdown, code and stages, at a
+// desk's size and again at a phone's — kept as theirs on the node, and every
+// screen walked as them, the owner's and admins' rows nowhere to be pressed.
+//
 // GitHub and the model provider are stand-ins answering as their documented
 // shapes do — a local server that sends the browser back as the manifest flow
 // does, and a fetch that takes one key — so no real app, account or key.
@@ -55,7 +70,8 @@ import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 //
 // With `TADE_SHOTS=<folder>` it also puts pictures of every Setup screen, the
 // Inbox, a project, History, Agents, Devices and Settings there, at a desk's size and a phone's, to
-// be looked at.
+// be looked at — and of every screen of the walk (`walk-<who>-<view>-<size>.png`), the
+// laptop's screens and the member's sign-in.
 
 const PLAYWRIGHT = process.env.TADE_PLAYWRIGHT ?? 'playwright'
 /** A folder to put pictures of every screen in, at a desk and a phone's size. */
@@ -91,6 +107,7 @@ interface Page {
 interface Context {
   newPage(): Promise<Page>
   newCDPSession(page: Page): Promise<{ send(method: string, params?: object): Promise<unknown> }>
+  close(): Promise<void>
 }
 interface Engine {
   newContext(opts: object): Promise<Context>
@@ -356,7 +373,9 @@ function nodeStandIn(nodeHome: string) {
   const asked: string[] = []
   let refused = false
   let finishing = 0
-  const ask = (async (verb: string) => {
+  /** Whose seat each box signs in to, as the server asked: null for the owner's. */
+  const boxes = new Map<string, string | null>()
+  const ask = (async (verb: string, body: unknown) => {
     if (verb === 'sign-in-state') {
       const ms = Date.now() - finishing
       return { stage: ms < 2_000 ? 'checking' : 'token', ms: ms % 2_000, within: 60_000 }
@@ -365,9 +384,11 @@ function nodeStandIn(nodeHome: string) {
     if (verb === 'sign-in-code') finishing = Date.now()
     await new Promise((resolve) => setTimeout(resolve, verb === 'sign-in-code' ? 4_000 : 1_500))
     if (verb === 'sign-in-code') {
-      // Kept where the node keeps it, as the real one does: never a real token.
-      writeNodeKey(keysPath(nodeHome), 'subscription', 'sk-ant-oat01-FAKEFAKEFAKEFAKEFAKEFAKE')
-      return { kept: 'subscription' }
+      // Kept where the node keeps it, under whose it is, as the real one does: never a real token.
+      const person = boxes.get((body as { id: string }).id) ?? null
+      const kept = person === null ? 'subscription' : `subscription:${person}`
+      writeNodeKey(keysPath(nodeHome), kept, 'sk-ant-oat01-FAKEFAKEFAKEFAKEFAKEFAKE')
+      return { kept }
     }
     if (!refused) {
       refused = true
@@ -375,9 +396,383 @@ function nodeStandIn(nodeHome: string) {
         'claude setup-token ended (127) before a link to sign in at: sh: claude: not found',
       )
     }
-    return { id: 'signin-0123456789ab', link: 'https://claude.ai/oauth/authorize?FAKE=1' }
+    const id = `signin-${String(boxes.size + 1).padStart(12, '0')}`
+    boxes.set(id, (body as { person?: string | null }).person ?? null)
+    return { id, link: 'https://claude.ai/oauth/authorize?FAKE=1' }
   }) as SignInAsk
   return { signIns: new SignIns({ node: async () => ask }), asked }
+}
+
+/** A browser of its own — its own IndexedDB, so its own device key — with a passkey nobody presses. */
+async function browserOf(made: Engine, errors: string[]) {
+  const context = await made.newContext({})
+  const page = await context.newPage()
+  page.on('pageerror', (error) => errors.push(error.message))
+  const devtools = await context.newCDPSession(page)
+  await devtools.send('WebAuthn.enable')
+  const { authenticatorId } = (await devtools.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  })) as { authenticatorId: string }
+  /** How many times the passkey has signed: one more for every press. */
+  const presses = async () => {
+    const held = (await devtools.send('WebAuthn.getCredentials', { authenticatorId })) as {
+      credentials: Array<{ signCount: number }>
+    }
+    return held.credentials.reduce((sum, one) => sum + one.signCount, 0)
+  }
+  return { context, page, presses }
+}
+
+const AT = '2026-12-17T09:12:00.000Z'
+
+/**
+ * What a laptop of the owner's says of itself, as its Tade's report would: an
+ * agent waiting on a command, one asking one question, one asking several, and
+ * one at work — so every kind of row and press the rail draws is drawn.
+ */
+const laptopReport: PlaceReport = {
+  name: 'studio-laptop',
+  rev: 12,
+  inbox: 3,
+  projects: [
+    {
+      name: 'shop',
+      title: 'Shop',
+      rev: 'p1',
+      can: [],
+      cannot: [],
+      agents: [
+        {
+          task: 'shop/cart',
+          title: 'Fix the cart',
+          mark: 'needs-you',
+          reason: 'a command waits on your yes',
+          movedAt: AT,
+          rev: 'r1',
+          queued: false,
+          parked: false,
+          can: ['stop', 'answer', 'steer'],
+          cannot: [],
+          approval: { id: 'call_1', tool: 'bash', command: 'pnpm test', notShown: 0 },
+          asked: null,
+        },
+        {
+          task: 'shop/stores',
+          title: 'Pick the store',
+          mark: 'needs-you',
+          reason: 'it asked you something',
+          movedAt: AT,
+          rev: 'r2',
+          queued: false,
+          parked: false,
+          can: ['reply', 'park', 'stop'],
+          cannot: [],
+          approval: null,
+          asked: {
+            id: 'ask_1',
+            kind: 'question',
+            says: 'Which store first?',
+            questions: [
+              {
+                ask: 'Which store first?',
+                header: null,
+                many: false,
+                options: [
+                  { label: 'EU', detail: null },
+                  { label: 'US', detail: 'the default' },
+                ],
+              },
+            ],
+            pressable: true,
+            why: null,
+          },
+        },
+        {
+          task: 'shop/rollout',
+          title: 'Plan the rollout',
+          mark: 'needs-you',
+          reason: 'it asked you something',
+          movedAt: AT,
+          rev: 'r3',
+          queued: false,
+          parked: false,
+          can: ['reply'],
+          cannot: [],
+          approval: null,
+          asked: {
+            id: 'ask_2',
+            kind: 'question',
+            says: 'Two things before it starts',
+            questions: [
+              {
+                ask: 'Which day?',
+                header: 'Day',
+                many: false,
+                options: [
+                  { label: 'Monday', detail: null },
+                  { label: 'Friday', detail: null },
+                ],
+              },
+              {
+                ask: 'Who hears of it?',
+                header: 'Told',
+                many: true,
+                options: [
+                  { label: 'Support', detail: null },
+                  { label: 'Sales', detail: null },
+                ],
+              },
+            ],
+            pressable: true,
+            why: null,
+          },
+        },
+      ],
+      agentsMore: 0,
+    },
+    {
+      name: 'docs',
+      title: null,
+      rev: 'p2',
+      can: [],
+      cannot: [],
+      agents: [
+        {
+          task: 'docs/readme',
+          title: 'Tidy the README',
+          mark: 'working',
+          reason: 'its agent is working',
+          movedAt: AT,
+          rev: 'r4',
+          queued: false,
+          parked: false,
+          can: ['park'],
+          cannot: [],
+          approval: null,
+          asked: null,
+        },
+      ],
+      agentsMore: 0,
+    },
+  ],
+  projectsMore: 0,
+  talk: [
+    { who: 'person', text: 'What is the cart waiting on?', cut: 0, at: AT },
+    { who: 'tade', text: 'Your yes on pnpm test, in shop.', cut: 0, at: AT },
+  ],
+  talkMore: 0,
+}
+
+/** One agent of the laptop's, looked at: its screen and conversation, as its away view would answer. */
+const laptopLook = (task: string): PlaceView => ({
+  task,
+  here: true,
+  screen: {
+    lines: ['$ pnpm test', ' ✓ cart totals (12)', ' ✗ refunds round to the cent'],
+    at: AT,
+    above: 0,
+    cut: 0,
+    taken: 0,
+  },
+  why: null,
+  conversation: {
+    rev: 'c1',
+    turns: [
+      {
+        id: '1',
+        at: AT,
+        kind: 'sent',
+        text: 'Fix the cart’s totals.',
+        tool: null,
+        brief: null,
+        outcome: null,
+        more: false,
+      },
+      {
+        id: '2',
+        at: AT,
+        kind: 'reply',
+        text: 'The totals add up now; one refund test is red.',
+        tool: null,
+        brief: null,
+        outcome: null,
+        more: false,
+      },
+    ],
+    more: 0,
+    earlier: false,
+    taken: 0,
+  },
+  unread: null,
+})
+
+/**
+ * A laptop of the owner's, linked and reporting itself as a place on the
+ * server's rail over `tade/1`, as a laptop's Tade does (`linked-servers.ts`):
+ * scripted, so every verb, word and look relayed down to it is written down
+ * and answered as done there.
+ */
+async function laptopStandIn(server: Server, origin: string) {
+  const key = makeDeviceKey()
+  const device = await server.linked!.enrol(server.owner, {
+    key: key.publicKey,
+    label: 'studio-laptop',
+    kind: 'local',
+  })
+  const acted: Array<{ verb: string; body: Record<string, unknown> }> = []
+  const told: string[] = []
+  const looked: string[] = []
+  const done = (said: string): Relayed => ({
+    outcome: { did: true, rev: 'r9', said },
+    again: false,
+    refused: null,
+  })
+  const place: PlaceHandler = {
+    linked: (up) => up.report(laptopReport),
+    act: async (verb, body) => {
+      acted.push({ verb, body: body as Record<string, unknown> })
+      return done(`${verb} done on studio-laptop`)
+    },
+    tell: async (text) => {
+      told.push(text)
+      return done('Tade on studio-laptop is answering')
+    },
+    view: async (task) => {
+      looked.push(task)
+      return { agent: laptopLook(task), refused: null }
+    },
+  }
+  const client = new LinkClient({
+    url: origin,
+    device: device.id,
+    sign: (text) => signWith(key.privateKey, text),
+    backoff: () => 200,
+    place,
+  })
+  client.connect()
+  return { id: device.id, acted, told, looked, close: () => client.close() }
+}
+
+/** A view of the desk's, and what says it is drawn. */
+interface Screen {
+  view: string
+  heading: string
+}
+
+/**
+ * Every view the desk has, each by the heading it draws first (`desk.js`'s
+ * `go`), seen: a list's, or — where a phone opens a view on its pane, as Tade
+ * opens on your conversation and Setup on a step — the pane's.
+ */
+const SCREENS: readonly Screen[] = [
+  { view: 'inbox', heading: 'main h1:has-text("Inbox"):visible' },
+  {
+    view: 'tade',
+    heading: 'main h1:has-text("Tade"):visible, main h2:has-text("Your Tade"):visible',
+  },
+  { view: 'agents', heading: 'main h1:has-text("Agents"):visible' },
+  { view: 'projects', heading: 'main h1:has-text("Projects"):visible' },
+  { view: 'history', heading: 'main h1:has-text("History"):visible' },
+  { view: 'settings', heading: 'main h2:has-text("Settings"):visible' },
+  { view: 'setup', heading: 'main h1:has-text("Setup"):visible, main [data-screen] h2:visible' },
+  { view: 'people', heading: 'main h1:has-text("People"):visible' },
+  { view: 'intake', heading: 'main h1:has-text("Intake"):visible' },
+  { view: 'grants', heading: 'main h1:has-text("Grants"):visible' },
+  { view: 'nodes', heading: 'main h1:has-text("Boxes & nodes"):visible' },
+  { view: 'records', heading: 'main h2:has-text("Records"):visible' },
+  { view: 'me', heading: 'main .you .pane-head h2:visible' },
+]
+
+/** The views a phone's tab bar opens (`desk.js`'s `TABS`); every other is under More. */
+const PHONE_TABS = ['inbox', 'tade', 'agents', 'projects']
+
+/** The two sizes every screen is walked at. */
+const SIZES = [
+  ['desk', 1440, 900],
+  ['phone', 390, 844],
+] as const
+
+/**
+ * Every screen `who` reaches, walked at a desk's size and a phone's by its own
+ * row, tab or More — its heading drawn, its row lit, nothing wider than the
+ * screen — and every row `who` may not press nowhere to be pressed. Says
+ * every screen that is wrong, not only the first.
+ */
+async function walk(
+  page: Page,
+  origin: string,
+  who: string,
+  hidden: readonly string[],
+): Promise<string> {
+  const wrong: string[] = []
+  const shown = SCREENS.filter((one) => !hidden.includes(one.view))
+  for (const [size, width, height] of SIZES) {
+    await page.setViewportSize({ width, height })
+    await page.goto(`${origin}/`)
+    await page.waitForSelector('#state.is-open', { state: 'attached', timeout: WAIT })
+    // The rows a role may see are shown once `/v1/me` answers: You is everybody's, Boxes & nodes whoever starts work.
+    await page.waitForSelector('#nav [data-view="nodes"]:not([hidden])', {
+      state: 'attached',
+      timeout: WAIT,
+    })
+    for (const view of hidden) {
+      const offered = await page.evaluate<string[]>(
+        `[...document.querySelectorAll('[data-view="${view}"], [data-more="${view}"]')].filter((one) => !one.hidden).map((one) => one.id || one.closest('[id]')?.id || one.tagName)`,
+      )
+      if (offered.length > 0)
+        wrong.push(`${view} @ ${size}: offered to ${who} in ${offered.join(', ')}`)
+    }
+    for (const { view, heading } of shown) {
+      const where = `${view} @ ${size}`
+      try {
+        if (size === 'desk') await page.click(`#nav [data-view="${view}"]`)
+        else if (PHONE_TABS.includes(view)) await page.click(`#tabs [data-tab="${view}"]`)
+        else {
+          await page.click('#tabs [data-tab="more"]')
+          await page.click(`#more [data-more="${view}"]`)
+        }
+        await page.waitForSelector(heading, { timeout: WAIT })
+        const lit =
+          size === 'desk'
+            ? `#nav [data-view="${view}"][aria-current="page"]`
+            : `#tabs [data-tab="${PHONE_TABS.includes(view) ? view : 'more'}"][aria-current="page"]`
+        await page.waitForSelector(lit, { state: 'attached', timeout: 1_000 })
+        const wider = await page.evaluate<number>(
+          'Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth',
+        )
+        if (wider > 1) throw new Error(`the page is ${wider}px wider than the screen`)
+        const mainWider = await page.evaluate<number>(
+          "(() => { const main = document.querySelector('main'); return main.scrollWidth - main.clientWidth })()",
+        )
+        if (mainWider > 1) throw new Error(`what main holds is ${mainWider}px wider than it`)
+        if (SHOTS) await shot(page, `walk-${who}-${view}-${size}`, width, height)
+      } catch (problem) {
+        wrong.push(`${where}: ${said(problem)}`)
+        if (SHOTS)
+          await page
+            .screenshot({ path: join(SHOTS, `failed-walk-${who}-${view}-${size}.png`) })
+            .catch(() => {})
+      }
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 720 })
+  if (wrong.length > 0) throw new Error(wrong.join(' · '))
+  return `${shown.length} screens drawn at a desk’s size and a phone’s, each by its own row or tab, lit, nothing sideways${hidden.length > 0 ? `; ${hidden.join(', ')} nowhere to be pressed` : ''}`
+}
+
+/** The screen as it is at one size, into `TADE_SHOTS`, as tall as what main holds. */
+async function shot(page: Page, name: string, width: number, height: number): Promise<void> {
+  const tall = await page.evaluate<number>("document.querySelector('main')?.scrollHeight ?? 0")
+  if (tall > height) await page.setViewportSize({ width, height: tall + 80 })
+  await page.screenshot({ path: join(SHOTS ?? '.', `${name}.png`), fullPage: true })
+  await page.setViewportSize({ width, height })
 }
 
 /** A port nobody holds, so the server's origin can be said before it listens. */
@@ -420,30 +815,13 @@ async function main(): Promise<void> {
     },
   })
   const errors: string[] = []
+  /** The laptop on the rail, once it has linked. */
+  let laptop: Awaited<ReturnType<typeof laptopStandIn>> | null = null
+  /** Stops the laptop's link: nothing until it has linked. */
+  let unlinkLaptop = () => {}
   try {
-    const context = await made.newContext({})
-    const page = await context.newPage()
+    const { page, presses } = await browserOf(made, errors)
     failedOn = page
-    page.on('pageerror', (error) => errors.push(error.message))
-    const devtools = await context.newCDPSession(page)
-    await devtools.send('WebAuthn.enable')
-    const { authenticatorId } = (await devtools.send('WebAuthn.addVirtualAuthenticator', {
-      options: {
-        protocol: 'ctap2',
-        transport: 'internal',
-        hasResidentKey: true,
-        hasUserVerification: true,
-        isUserVerified: true,
-        automaticPresenceSimulation: true,
-      },
-    })) as { authenticatorId: string }
-    /** How many times the passkey has signed: one more for every press. */
-    const presses = async () => {
-      const held = (await devtools.send('WebAuthn.getCredentials', { authenticatorId })) as {
-        credentials: Array<{ signCount: number }>
-      }
-      return held.credentials.reduce((sum, one) => sum + one.signCount, 0)
-    }
     const shows = (text: string) => page.waitForSelector(`text=${text}`, { timeout: WAIT })
     const linked = () =>
       // Attached, not shown: a Setup step has the page to itself, the sidebar's chip with it.
@@ -586,6 +964,8 @@ async function main(): Promise<void> {
       )
         throw new Error('the find box lost its focus')
       await page.fill('input.find', '')
+      // Emptied, the list is drawn again, filter and all: opened before that, it is drawn shut.
+      await page.waitForSelector('[data-task="pay/fix-refunds"]', { timeout: WAIT })
       await page.click('.filter summary')
       await page.check('.pick:has-text("pay") input')
       await page.waitForSelector('[data-task="web/login-page"]', {
@@ -1099,12 +1479,315 @@ async function main(): Promise<void> {
       }
     })
 
+    // --- A laptop on the rail: a place of the owner's, its screen, its presses and its Tade ---
+
+    await step('a laptop reports', async () => {
+      laptop = await laptopStandIn(server, origin)
+      unlinkLaptop = laptop.close
+      const id = laptop.id
+      // Its first report is in the server's places before the page is asked to read them.
+      const until = Date.now() + WAIT
+      while (
+        !server
+          .placesFor(server.owner)
+          ?.places()
+          .some((one) => one.id === id && one.rev === 12)
+      ) {
+        if (Date.now() > until) throw new Error('the laptop’s report never reached the server')
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      await page.goto(`${origin}/`)
+      await linked()
+      await page.waitForSelector('body.has-rail', { state: 'attached', timeout: WAIT })
+      // This server first, then the laptop, its name, that it is up and what waits there in its label.
+      await page.waitForSelector('.rail-tile[aria-label="studio-laptop, up, 3 waiting"]', {
+        timeout: WAIT,
+      })
+      const tiles = await page.evaluate<string[]>(
+        "[...document.querySelectorAll('nav.rail .rail-tile')].map((one) => one.getAttribute('aria-label'))",
+      )
+      if (tiles.length !== 2) throw new Error(`the rail has ${tiles.join(' | ')}`)
+      return 'a laptop of the owner’s linked over tade/1 and reported itself, and the rail drew this server and its tile, up, with what waits there'
+    })
+
+    const laptopRow = (title: string) => `.place-screen li.row:has(.title:text-is("${title}"))`
+
+    await step('the laptop’s screen', async () => {
+      await page.click('nav.rail .rail-tile[aria-label^="studio-laptop"]')
+      await page.waitForSelector('.place-screen .place-head h1:has-text("studio-laptop")', {
+        timeout: WAIT,
+      })
+      if (!page.url().includes(`m=${laptop?.id}`)) throw new Error(`the address says ${page.url()}`)
+      await page.waitForSelector('.place-project h2:has-text("shop")', { timeout: WAIT })
+      await page.waitForSelector('.place-project h2:has-text("docs")', { timeout: WAIT })
+      // What waits there, drawn so it can be answered here.
+      await page.waitForSelector(`${laptopRow('Fix the cart')} pre.cmd:has-text("pnpm test")`, {
+        timeout: WAIT,
+      })
+      for (const word of ['Allow', 'Deny', 'Stop'])
+        await page.waitForSelector(`${laptopRow('Fix the cart')} button:text-is("${word}")`, {
+          timeout: 1_000,
+        })
+      await page.waitForSelector(`${laptopRow('Pick the store')} button:text-is("EU")`, {
+        timeout: 1_000,
+      })
+      await page.waitForSelector(`${laptopRow('Plan the rollout')} button:text-is("Answer…")`, {
+        timeout: 1_000,
+      })
+      await page.waitForSelector(
+        `${laptopRow('Fix the cart')} textarea[aria-label="Tell its agent something"]`,
+        {
+          timeout: 1_000,
+        },
+      )
+      await page.waitForSelector('.place-talk h2:has-text("Tade on studio-laptop")', {
+        timeout: 1_000,
+      })
+      await shows('Your yes on pnpm test, in shop.')
+      // Kept across a reload: the address names it.
+      await page.reload()
+      await linked()
+      await page.waitForSelector('.place-screen .place-head h1:has-text("studio-laptop")', {
+        timeout: WAIT,
+      })
+      if (SHOTS) await pictures(page, 'laptop')
+      // `pictures` leaves the desk's size, so the rows are pressed at it.
+      return 'its screen: each project and agent, the command one waits on with Allow, Deny and Stop, a question’s options, Answer… for several, steer, and Tade on it — kept in the address across a reload'
+    })
+
+    await step('the laptop’s presses', async () => {
+      const relayed = () => laptop?.acted ?? []
+      const was = (verb: string, check: (body: Record<string, unknown>) => boolean) =>
+        relayed().some((one) => one.verb === verb && check(one.body))
+      await page.click(`${laptopRow('Fix the cart')} button:text-is("Allow")`)
+      await page.waitForSelector(
+        `${laptopRow('Fix the cart')} .said:has-text("answer done on studio-laptop")`,
+        {
+          timeout: WAIT,
+        },
+      )
+      if (!was('answer', (body) => body.allow === true && body.approval === 'call_1'))
+        throw new Error(`Allow relayed ${JSON.stringify(relayed())}`)
+      await page.click(`${laptopRow('Pick the store')} button:text-is("US")`)
+      await page.waitForSelector(`${laptopRow('Pick the store')} .said:has-text("reply done")`, {
+        timeout: WAIT,
+      })
+      if (!was('reply', (body) => body.asked === 'ask_1' && JSON.stringify(body.picks) === '[[1]]'))
+        throw new Error(`US relayed ${JSON.stringify(relayed())}`)
+      // Several questions: picked in a sheet, sent together once every one has an answer.
+      await page.click(`${laptopRow('Plan the rollout')} button:text-is("Answer…")`)
+      await page.waitForSelector('dialog.pick-sheet[open]', { timeout: WAIT })
+      if (!(await page.isDisabled('dialog.pick-sheet >> button:text-is("Send")')))
+        throw new Error('the sheet can be sent with nothing picked')
+      await page.click('dialog.pick-sheet >> button:text-is("Friday")')
+      await page.click('dialog.pick-sheet >> button:text-is("Support")')
+      await page.click('dialog.pick-sheet >> button:text-is("Sales")')
+      if (SHOTS) await pictures(page, 'laptop-sheet')
+      await page.click('dialog.pick-sheet >> button:text-is("Send")')
+      await page.waitForSelector('dialog.pick-sheet', { state: 'detached', timeout: WAIT })
+      if (
+        !was(
+          'reply',
+          (body) => body.asked === 'ask_2' && JSON.stringify(body.picks) === '[[1],[0,1]]',
+        )
+      )
+        throw new Error(`the sheet relayed ${JSON.stringify(relayed())}`)
+      await page.fill(`${laptopRow('Fix the cart')} textarea`, 'Leave the refunds test for now')
+      await page.click(`${laptopRow('Fix the cart')} button:text-is("Tell it")`)
+      await page.waitForSelector(
+        `${laptopRow('Fix the cart')} .place-steer .said:has-text("steer done")`,
+        {
+          timeout: WAIT,
+        },
+      )
+      if (!was('steer', (body) => body.said === 'Leave the refunds test for now'))
+        throw new Error(`steer relayed ${JSON.stringify(relayed())}`)
+      // Stopping cannot be undone from here: one more press, in the confirm sheet.
+      await page.click(`${laptopRow('Fix the cart')} button:text-is("Stop")`)
+      await page.waitForSelector('#confirm[open] >> text=On studio-laptop', { timeout: WAIT })
+      await page.click('#confirm >> text=Stop it')
+      await page.waitForSelector(`${laptopRow('Fix the cart')} .said:has-text("stop done")`, {
+        timeout: WAIT,
+      })
+      if (!was('stop', (body) => body.confirm === true))
+        throw new Error(`Stop relayed ${JSON.stringify(relayed())}`)
+      return 'Allow, an option, the sheet of several questions, steer and Stop (after the confirm sheet) each relayed down to the laptop with its own body, and its answer said under the row'
+    })
+
+    await step('talking to its Tade', async () => {
+      await page.fill(
+        'textarea[aria-label="Say something to Tade on studio-laptop"]',
+        'Is the cart done?',
+      )
+      await page.keyboard.press('Enter')
+      await page.waitForSelector(
+        '.place-say .said:has-text("Tade on studio-laptop is answering")',
+        {
+          timeout: WAIT,
+        },
+      )
+      if (laptop?.told.join(' · ') !== 'Is the cart done?')
+        throw new Error(`the laptop was told ${laptop?.told.join(' · ') || 'nothing'}`)
+      if (
+        (await page.inputValue('textarea[aria-label="Say something to Tade on studio-laptop"]')) !==
+        ''
+      )
+        throw new Error('what was said is still in the box')
+      return 'words said to the laptop’s Tade with Enter, relayed down once, and the box emptied'
+    })
+
+    await step('the laptop’s agent opened', async () => {
+      await page.click('button[aria-label="Open Fix the cart"]')
+      await page.waitForSelector('.place-look h2:has-text("Screen")', { timeout: WAIT })
+      await page.waitForSelector('.look-screen:has-text("refunds round to the cent")', {
+        timeout: WAIT,
+      })
+      await page.waitForSelector('.place-look h2:has-text("Conversation")', { timeout: WAIT })
+      await shows('The totals add up now; one refund test is red.')
+      if (!laptop?.looked.includes('shop/cart'))
+        throw new Error('the laptop was never asked to look')
+      if (SHOTS) await pictures(page, 'laptop-agent')
+      await page.click('button:has-text("← studio-laptop")')
+      await page.waitForSelector('.place-project h2:has-text("shop")', { timeout: WAIT })
+      return 'an agent there opened: its screen and conversation as the laptop answered the look, and back to its list'
+    })
+
+    await step('the laptop on a phone', async () => {
+      await page.setViewportSize({ width: 390, height: 844 })
+      // While a laptop is chosen its screen is the whole page: this server's tabs are not drawn,
+      // and the machine pill is the way back.
+      if (
+        (await page.evaluate<string>(
+          "getComputedStyle(document.querySelector('#tabs')).display",
+        )) !== 'none'
+      )
+        throw new Error('this server’s tabs are drawn over the laptop’s screen')
+      await page.click('.machine-pill:visible')
+      await page.waitForSelector('dialog.sheet[open] .m-row:has-text("studio-laptop")', {
+        timeout: WAIT,
+      })
+      if (SHOTS) await shot(page, 'laptop-machines-phone', 390, 844)
+      await page.click('dialog.sheet[open] .m-row >> nth=0')
+      await page.waitForSelector('#tabs [data-tab="inbox"]:visible', { timeout: WAIT })
+      await page.waitForSelector('main h1:has-text("Inbox")', { timeout: WAIT })
+      // And from this server's own Inbox, the pill again to the laptop.
+      await page.click('.machine-pill:visible')
+      await page.click('dialog.sheet[open] .m-row:has-text("studio-laptop")')
+      await page.waitForSelector('.place-screen .place-head h1:has-text("studio-laptop")', {
+        timeout: WAIT,
+      })
+      await page.waitForSelector('.machine-pill:visible .pill-name:has-text("studio-laptop")', {
+        timeout: WAIT,
+      })
+      const wider = await page.evaluate<number>(
+        'Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth',
+      )
+      if (wider > 1) throw new Error(`the laptop’s screen is ${wider}px wider than a phone`)
+      await page.setViewportSize({ width: 1280, height: 720 })
+      return 'on a phone the laptop’s screen is the page, the machine pill opens the sheet of machines, back to this server’s Inbox and to the laptop again, no wider than the phone'
+    })
+
+    // --- Every screen, walked at a desk's size and a phone's ---
+
+    await step('every screen, as the owner', () => walk(page, origin, 'owner', []))
+
+    // --- A member: invited, taken up with a passkey of their own, and signed in to their own subscription on You ---
+
+    await server.team.setMode(server.owner, 'team')
+    const invited = await server.team.invite(server.owner, { role: 'member', name: 'Mia' })
+    const member = await browserOf(made, errors)
+    const mia = member.page
+    /** The member's id, once they have taken the invitation up. */
+    let miaId = ''
+
+    await step('a member joins', async () => {
+      failedOn = mia
+      await mia.goto(`${origin}/join#i=${invited.secret}`)
+      await mia.waitForSelector('h2:has-text("Join as a member")', { timeout: WAIT })
+      await mia.click('text=Make my passkey and join')
+      await mia.waitForSelector('.you .pane-head h2:has-text("Mia on")', { timeout: WAIT })
+      await mia.waitForSelector('#state.is-open', { state: 'attached', timeout: WAIT })
+      miaId = server.team.active().find((one) => one.name === 'Mia')?.id ?? ''
+      if (miaId === '') throw new Error('nobody called Mia uses the server')
+      return 'the invitation taken up in a browser of the member’s own with their own passkey, onto You'
+    })
+
+    const ownSignIn = '.you .kv:has-text("Claude subscription")'
+    const signInHere = '.you .sign-in-here'
+
+    const SIZE_OF = { desk: [1440, 900], phone: [390, 844] } as const
+
+    /** The member's sign-in to Claude on You, through every stage, at the size the page is. */
+    async function signsIn(size: keyof typeof SIZE_OF, again: boolean) {
+      const before = await member.presses()
+      await mia.click(`${ownSignIn} button:has-text("${again ? 'Sign in again' : 'Sign in'}")`)
+      await mia.click(`${signInHere} ol.steps >> button:has-text("Start")`)
+      await mia.waitForSelector(`${signInHere} >> text=Starting a box`, { timeout: 2_000 })
+      await mia.waitForSelector(`${signInHere} >> text=Box ready`, { timeout: WAIT })
+      await mia.waitForSelector(`${signInHere} a:has-text("Open Claude ↗")`, { timeout: WAIT })
+      // The countdown: how long the link and its code wait on the node.
+      await mia.waitForSelector(`${signInHere} .timer:has-text("more")`, { timeout: WAIT })
+      const wider = await mia.evaluate<number>(
+        'Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth',
+      )
+      if (wider > 1) throw new Error(`the sign-in is ${wider}px wider than the screen at ${size}`)
+      if (SHOTS) await shot(mia, `member-signin-${size}`, SIZE_OF[size][0], SIZE_OF[size][1])
+      await mia.fill(`${signInHere} input[name="code"]`, 'FAKE-code#state')
+      await mia.click(`${signInHere} button:has-text("Finish")`)
+      // Each stage as the node sees it, never a countdown beside them.
+      await mia.waitForSelector(
+        `${signInHere} ul.stages li.is-now:has-text("Claude checking the code")`,
+        {
+          timeout: WAIT,
+        },
+      )
+      await mia.waitForSelector(
+        `${signInHere} ul.stages li.is-done:has-text("Code sent to the box")`,
+        {
+          timeout: 1_000,
+        },
+      )
+      if (await mia.evaluate<boolean>("document.querySelector('.you .timer') !== null"))
+        throw new Error(`a countdown is drawn beside the stages at ${size}`)
+      if (SHOTS)
+        await shot(mia, `member-signin-finishing-${size}`, SIZE_OF[size][0], SIZE_OF[size][1])
+      await mia.waitForSelector(
+        `${ownSignIn}:has-text("Signed in: yours, used only for work you ask for")`,
+        {
+          timeout: WAIT,
+        },
+      )
+      if ((await member.presses()) !== before)
+        throw new Error(`the passkey was asked for a sign-in at ${size}`)
+    }
+
+    await step('a member signs in on You', async () => {
+      await mia.setViewportSize({ width: 1440, height: 900 })
+      await mia.waitForSelector(`${ownSignIn}:has-text("Not signed in")`, { timeout: WAIT })
+      // Setup is the owner's and admins': a member signs in from You, never from there.
+      await signsIn('desk', false)
+      const kept = await keys()
+      const theirs = `TADE_NODE_KEY_SUBSCRIPTION_${miaId.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}=`
+      if (!kept.includes(theirs)) throw new Error('the member’s sign-in is not kept as theirs')
+      // And again on a phone: the same box, link, countdown, code and stages, at its width.
+      await mia.setViewportSize({ width: 390, height: 844 })
+      await signsIn('phone', true)
+      await mia.setViewportSize({ width: 1280, height: 720 })
+      return 'Sign in on You at a desk’s size and a phone’s: the box, the link, the countdown, the code carried and each stage, no passkey asked, kept on the node as the member’s own'
+    })
+
+    await step('every screen, as a member', () =>
+      walk(mia, origin, 'member', ['setup', 'people', 'intake', 'grants', 'records']),
+    )
+    await member.context.close().catch(() => {})
+
     note(
       'no page errors',
       errors.length === 0,
       errors.length === 0 ? 'nothing thrown in the page' : errors.join(' · '),
     )
   } finally {
+    unlinkLaptop()
     await made.close().catch(() => {})
     await server.close().catch(() => {})
     await github.close().catch(() => {})
