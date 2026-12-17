@@ -14,6 +14,16 @@ Why vendored rather than a dependency:
 - `tade-sh` is installed with npm, where a pnpm patch never applies;
 - the trial needs Ultimate's fixes.
 
-Tade's own changes: every file starts `// @ts-nocheck` (it is not held to Tade's compiler settings), and the
-constructors' parameter properties are written out, so Node can strip the types. `index.ts`, pi's own
-extension entry, is left out. Upgrading means taking upstream again and reapplying both.
+Tade's own changes:
+
+- every file starts `// @ts-nocheck` (it is not held to Tade's compiler settings), and the constructors'
+  parameter properties are written out, so Node can strip the types;
+- `index.ts`, pi's own extension entry, is left out;
+- the status check in `claude-cli.ts` (Tade `dfb3ba0a8`, held by `test/status.test.ts`): a good
+  `claude auth status` answer is reused (`READY_STATUS_TTL_MS`) and stands while it is asked again in the
+  background (`KNOWN_GOOD_MS`); with none, it is retried with backoff (`STATUS_ATTEMPTS`,
+  `STATUS_BACKOFF_MS`) under a 60 s deadline (`STATUS_TIMEOUT_MS`); `captureProcess` runs its child in a
+  process group of its own and says a deadline as `CaptureTimeout` rather than a bare SIGKILL; and every
+  check that did not answer is told to `onStatusTrouble`, which `src/heal.ts` declares a harness fault.
+
+Upgrading means taking upstream again and reapplying all of them.
