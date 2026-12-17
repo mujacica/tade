@@ -253,13 +253,7 @@ export function devicesPage(away, mine, told, now) {
                   long: away.linking.approve,
                 }),
               ],
-        presses: [
-          call(
-            'Link one',
-            { press: 'link' },
-            { asks: [ask('url', 'Its address, like https://tade.example.com')] },
-          ),
-        ],
+        presses: [call('Link one', { press: 'link' }, { asks: [ask('url', 'Its https address')] })],
       }),
       part('devices', 'Devices', {
         said: away.devices.length === 0 ? 'None is paired.' : '',

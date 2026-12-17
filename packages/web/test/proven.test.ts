@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { type Asking, allowed, type Guarding, proven } from '../src/guard.ts'
-import { LOGGING_IN, type Route, routesFor } from '../src/routes.ts'
+import { type Asking, allowed, type Guarding, LOGGING_IN, proven } from '../src/guard.ts'
+import { type Route, routesFor } from '../src/routes.ts'
 import type { Origin, Surface } from '../src/surface.ts'
 
 // The two doors (decided 16 Dec), as the cross-product over every route there

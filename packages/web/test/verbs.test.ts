@@ -178,6 +178,8 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   push: { ...PROJECT, task: 'tade/plan', confirm: true },
   approve: { ...PROJECT, review: 412, confirm: true },
   resolve: { ...PROJECT, review: 412, thread: 'PRRT_x' },
+  question: { ...MACHINE, id: 'ask-1', picked: null, words: 'the answer typed' },
+  persona: { ...MACHINE, name: 'reviewer', decision: 'use' },
 }
 
 /** That verb's own valid body, with whatever a test wants changed. */
@@ -206,6 +208,7 @@ const TYPED = [
   'the why typed',
   'the about typed',
   'the file typed',
+  'the answer typed',
 ]
 
 /** The fields among those below that a person decided one verb takes. */
@@ -295,6 +298,9 @@ describe('the verb table', () => {
         // What is decided of a document: words to an agent that runs already, or
         // work somebody planned to wait for exactly this.
         ['decide', 'steer'],
+        // A question put with tade_ask, answered as `answer` answers an
+        // approval: what is already waiting.
+        ['question', 'steer'],
         // Finishing: the machine put to work, a push let past a rule, and work
         // joined with everybody's.
         ['check', 'agents'],
@@ -323,6 +329,8 @@ describe('the verb table', () => {
         // what a project is or what this machine has, as `overrule` and `set` do.
         ['harness', 'agents'],
         ['proposal', 'steer'],
+        // A persona the orchestrator proposed, used or left, as `proposal` is.
+        ['persona', 'steer'],
         ['finished', 'agents'],
         ['schedule', 'agents'],
         ['hush', 'steer'],
@@ -613,6 +621,7 @@ describe('the lifecycle verbs', () => {
       'resolve',
     ])
     expect(VERBS.filter((verb) => verb.on === 'machine').map((verb) => verb.name)).toEqual([
+      'question',
       'set',
       'note',
       'tool',
@@ -622,6 +631,7 @@ describe('the lifecycle verbs', () => {
       'template',
       'enable',
       'publish',
+      'persona',
       'finished',
       'skill',
       'server',
@@ -952,6 +962,7 @@ describe('the route table', () => {
       '/api/act/queues',
       '/api/act/clock',
       '/api/act/decide',
+      '/api/act/question',
       '/api/act/check',
       '/api/act/overrule',
       '/api/act/merge',
@@ -972,6 +983,7 @@ describe('the route table', () => {
       '/api/act/branch',
       '/api/act/harness',
       '/api/act/proposal',
+      '/api/act/persona',
       '/api/act/finished',
       '/api/act/schedule',
       '/api/act/hush',

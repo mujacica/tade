@@ -651,6 +651,9 @@ describe('the sentences', () => {
       push: 'push a task’s branch — never forced',
       approve: 'approve one',
       resolve: 'resolve a conversation on it as you',
+      // The Ledger's Inbox rows (piece 8).
+      question: 'answer a question put to you by one of its options',
+      persona: 'use a persona tade proposed or leave it',
     }
     expect(Object.keys(names).sort()).toEqual(VERBS.map((verb) => verb.name).sort())
     for (const [verb, clause] of Object.entries(names)) {

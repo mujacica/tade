@@ -362,7 +362,9 @@ describe('the Inbox, grouped by the machine’s fold', () => {
     const passed = foldedRows(
       [row({ key: 'app/p', group: 'off' })],
       {
-        waiting: [item({ key: 'proposal:app/p', kind: 'proposal', group: 'proposed' })],
+        waiting: [
+          item({ key: 'proposal:app/p', kind: 'proposal', group: 'proposed', task: 'app/p' }),
+        ],
         answered: [],
       },
       keyOf,

@@ -162,8 +162,13 @@ async function away(
   await page.goto(`${origin}/?v=docs`)
   await page.waitForSelector('.last-counts', { timeout: 8_000 })
   await look(page, size, dark, 'not-answering')
+  // The page's own Try now, waited for while the machine is still away: a bare
+  // `button.main` could be one of the Desk's, hidden, and under load the page's
+  // own retry can answer before a click lands, leaving only those to wait on.
+  const tryNow = '.outside button.main:visible:enabled'
+  await page.waitForSelector(tryNow, { timeout: 8_000 })
   down = false
-  await page.click('button.main')
+  await page.click(tryNow)
   await page.waitForSelector('.qr, .row', { state: 'attached', timeout: 8_000 })
   note('answers', size.name, addressOf(page) === '/?v=docs', `open at ${addressOf(page)}`)
   await context.close()

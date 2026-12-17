@@ -92,6 +92,9 @@ export const NEEDS = {
   push: 'projects',
   approve: 'projects',
   resolve: 'projects',
+  // The Ledger's Inbox rows.
+  question: 'steer',
+  persona: 'steer',
 }
 
 /**

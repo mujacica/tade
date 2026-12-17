@@ -158,7 +158,8 @@ export const ACTING_IS_NOT_YOU =
   'merge setting allows it, write a comment on one as you, approve one or resolve a conversation on it as you, mark work finished, stop an ' +
   'agent, start one — saying nothing to it, where it left off if it ran before — rename it, ' +
   'switch its model, change how hard it thinks, run it as another account or in another harness, let it spend $10 more, remove an agent with its worktree and branch, ' +
-  'close every finished agent, push a task’s branch — never forced — decide about proposed work, delete a document for a reason that is written down, ' +
+  'close every finished agent, push a task’s branch — never forced — decide about proposed work, answer a question put to you by one of its options or in your own words, ' +
+  'use a persona Tade proposed or leave it, delete a document for a reason that is written down, ' +
   'and close a project: closing deletes nothing and stops nothing, but the project’s own ' +
   'settings go with it. It can also start a new agent in your own words, open a folder as a project, ' +
   'open or close a chat, write or forget a note, make a schedule, run, rename or remove a schedule or a watch, hush a watch’s trouble, ' +

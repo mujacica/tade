@@ -75,7 +75,7 @@ export function makeAuthority(name: string, now: number): Pem {
   const spki = publicKey.export({ type: 'spki', format: 'der' })
   const subject = nameOf(`Tade on ${name}`)
   const ski = keyId(spki)
-  const tbs = seq(
+  const tbs = sequence(
     explicit(0, int(Buffer.from([2]))),
     serial(),
     ECDSA_SHA256,
@@ -85,11 +85,15 @@ export function makeAuthority(name: string, now: number): Pem {
     spki,
     explicit(
       3,
-      seq(
-        extension(BASIC_CONSTRAINTS, true, seq(bool(true), int(Buffer.from([0])))),
+      sequence(
+        extension(BASIC_CONSTRAINTS, true, sequence(bool(true), int(Buffer.from([0])))),
         // keyCertSign and cRLSign, and digitalSignature.
         extension(KEY_USAGE, true, bits(Buffer.from([0x86]), 1)),
-        extension(NAME_CONSTRAINTS, true, seq(tagged(0xa0, seq(tagged(0x82, ascii(name)))))),
+        extension(
+          NAME_CONSTRAINTS,
+          true,
+          sequence(tagged(0xa0, sequence(tagged(0x82, ascii(name))))),
+        ),
         extension(SUBJECT_KEY_ID, false, octets(ski)),
       ),
     ),
@@ -105,7 +109,7 @@ export function makeLeaf(authority: Pem, name: string, now: number): Pem {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
   const spki = publicKey.export({ type: 'spki', format: 'der' })
   const caSpki = createPublicKey(authority.key).export({ type: 'spki', format: 'der' })
-  const tbs = seq(
+  const tbs = sequence(
     explicit(0, int(Buffer.from([2]))),
     serial(),
     ECDSA_SHA256,
@@ -116,13 +120,13 @@ export function makeLeaf(authority: Pem, name: string, now: number): Pem {
     spki,
     explicit(
       3,
-      seq(
-        extension(BASIC_CONSTRAINTS, true, seq()),
+      sequence(
+        extension(BASIC_CONSTRAINTS, true, sequence()),
         extension(KEY_USAGE, true, bits(Buffer.from([0x80]), 7)),
-        extension(EXT_KEY_USAGE, false, seq(oid(SERVER_AUTH))),
-        extension(ALT_NAME, false, seq(tagged(0x82, ascii(name)))),
+        extension(EXT_KEY_USAGE, false, sequence(oid(SERVER_AUTH))),
+        extension(ALT_NAME, false, sequence(tagged(0x82, ascii(name)))),
         extension(SUBJECT_KEY_ID, false, octets(keyId(spki))),
-        extension(AUTHORITY_KEY_ID, false, seq(tagged(0x80, keyId(caSpki)))),
+        extension(AUTHORITY_KEY_ID, false, sequence(tagged(0x80, keyId(caSpki)))),
       ),
     ),
   )
@@ -146,7 +150,7 @@ export function fingerprintOf(der: Buffer): string {
 
 // ── DER, as little of it as a certificate needs ─────────────────────────────
 
-const ECDSA_SHA256 = seq(oid('1.2.840.10045.4.3.2'))
+const ECDSA_SHA256 = sequence(oid('1.2.840.10045.4.3.2'))
 const COMMON_NAME = '2.5.4.3'
 const BASIC_CONSTRAINTS = '2.5.29.19'
 const KEY_USAGE = '2.5.29.15'
@@ -159,7 +163,7 @@ const SERVER_AUTH = '1.3.6.1.5.5.7.3.1'
 
 function signed(tbs: Buffer, key: Parameters<typeof sign>[2]): Buffer {
   const signature = sign('sha256', tbs, key)
-  return seq(tbs, ECDSA_SHA256, bits(signature, 0))
+  return sequence(tbs, ECDSA_SHA256, bits(signature, 0))
 }
 
 function pemOf(der: Buffer): string {
@@ -172,12 +176,14 @@ function keyId(spki: Buffer): Buffer {
 }
 
 function nameOf(common: string): Buffer {
-  return seq(tagged(0x31, seq(oid(COMMON_NAME), tagged(0x0c, Buffer.from(common, 'utf8')))))
+  return sequence(
+    tagged(0x31, sequence(oid(COMMON_NAME), tagged(0x0c, Buffer.from(common, 'utf8')))),
+  )
 }
 
 function validity(now: number, days: number): Buffer {
   // An hour back, for a phone whose clock is a little behind this machine's.
-  return seq(time(now - 3_600_000), time(now + days * 86_400_000))
+  return sequence(time(now - 3_600_000), time(now + days * 86_400_000))
 }
 
 /** UTCTime before 2050 and GeneralizedTime from it, as RFC 5280 §4.1.2.5 says. */
@@ -197,10 +203,10 @@ function serial(): Buffer {
 }
 
 function extension(id: string, critical: boolean, value: Buffer): Buffer {
-  return critical ? seq(oid(id), bool(true), octets(value)) : seq(oid(id), octets(value))
+  return critical ? sequence(oid(id), bool(true), octets(value)) : sequence(oid(id), octets(value))
 }
 
-function seq(...parts: Buffer[]): Buffer {
+function sequence(...parts: Buffer[]): Buffer {
   return tagged(0x30, Buffer.concat(parts))
 }
 

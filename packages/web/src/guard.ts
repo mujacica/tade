@@ -1,6 +1,6 @@
 import { CONNECT_UNTICKETED } from '@tade/core'
 import { type ErrorKind, type Refusal, refuse } from './errors.ts'
-import { LOGGING_IN, type Route } from './routes.ts'
+import type { Route } from './routes.ts'
 import {
   type Listener,
   loopbackHost,
@@ -152,6 +152,20 @@ export interface Session {
    */
   clear?: boolean
 }
+
+/**
+ * What a session on the remote door may ask before its passkey login
+ * (`allowed`): where its passkey stands, the login itself, and leaving. Nothing
+ * of the work — a device that has not proven itself reads nothing. Here rather
+ * than in `routes.ts`, which reads `asked.ts`, whose `devices.ts` reads this
+ * file: a value from there would close that loop at load.
+ */
+export const LOGGING_IN: ReadonlySet<string> = new Set([
+  'devices',
+  'sign out',
+  'passkey challenge',
+  'passkey answer',
+])
 
 /**
  * Whether a request is past the passkey: on this machine's own door there is
