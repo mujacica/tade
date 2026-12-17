@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { LinkClient, type LinkState } from './client.ts'
 import type { Cursor, Item } from './frames.ts'
 import { type DeviceKey, signWith } from './keys.ts'
-import { fitPlaceReport, type PlaceHandler } from './place.ts'
+import { fitPlaceReport, type PlaceHandler, withoutWaiting } from './place.ts'
 
 // What local Tade keeps of a server it is linked to (design §8.4, §8.5), under
 // `<TADE_HOME>/servers/<name>/` (`serverDir`):
@@ -110,10 +110,19 @@ const PLACE_REPORT_MOST = 64 * 1024 - 512
  */
 function fittedPlace(place: PlaceHandler): PlaceHandler {
   if (!place.linked) return place
+  const { tell } = place
   return {
     act: (verb, body, by) => place.act(verb, body, by),
+    ...(tell ? { tell: (text: string, key: string, by: string) => tell(text, key, by) } : {}),
     linked: (up) =>
-      place.linked?.({ report: (report) => up.report(fitPlaceReport(report, PLACE_REPORT_MOST)) }),
+      place.linked?.({
+        // What an agent waits on goes only to a server that reads it (`tells`).
+        report: (report) =>
+          up.report(
+            fitPlaceReport(up.tells === true ? report : withoutWaiting(report), PLACE_REPORT_MOST),
+          ),
+        ...(up.tells === undefined ? {} : { tells: up.tells }),
+      }),
   }
 }
 

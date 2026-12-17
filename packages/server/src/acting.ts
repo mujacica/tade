@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
 import type { Item, Outcome as WireOutcome } from '@tade/protocol/frames'
@@ -246,6 +247,78 @@ export class ServerActs {
       throw error
     }
     await this.receipts.came(asked.key, bound, outcome, this.clock())
+    return { outcome, again: false, refused: null }
+  }
+
+  /**
+   * The person's own words for the orchestrator of one of their own linked
+   * local Tades (`hub.ts`'s `tell`): who may act is asked as of any act, the
+   * key is claimed here bound to the place and the words — so the same key
+   * with other words is refused, and the same words sent again are answered
+   * out of the record rather than said twice — and then they are **relayed,
+   * never answered here**: that Tade hands them over as theirs, under its own
+   * receipts. One relayed and not answered leaves the key standing as not
+   * known, and is never relayed again by itself.
+   */
+  async tellThere(
+    asker: { user: string; device: string },
+    place: string,
+    text: string,
+    key: string,
+  ): Promise<Acted> {
+    const refused = this.refuses(asker.user, null)
+    if (refused !== null) return { outcome: null, again: false, refused }
+    const places = this.places?.(asker.user) ?? null
+    const listed =
+      places !== null &&
+      PLACE_ID.test(place) &&
+      places.places().some((one) => one.id === place && one.id !== HERE)
+    if (places === null || !listed)
+      return { outcome: null, again: false, refused: 'there is no such place on your rail' }
+    const tell = places.tell?.bind(places)
+    if (places.capabilities.tells !== true || tell === undefined)
+      return {
+        outcome: null,
+        again: false,
+        refused: places.capabilities.why.tells ?? 'nothing said here is carried to another machine',
+      }
+    // The words are what the key is bound to, by digest: never written down here.
+    const words = createHash('sha256').update(text).digest('hex')
+    const bound = `${place}\ntell\n${asker.device}\n${words}`
+    const claimed = await this.receipts.claim({
+      key,
+      bound,
+      device: asker.device,
+      verb: 'tell',
+      task: '',
+      now: this.clock(),
+    })
+    if (claimed.kind === 'again') return { outcome: claimed.outcome, again: true, refused: null }
+    if (claimed.kind === 'running')
+      return { outcome: await claimed.outcome, again: true, refused: null }
+    if (claimed.kind === 'reused')
+      return { outcome: null, again: false, refused: 'that key was used for other words' }
+    if (claimed.kind === 'unsure')
+      return {
+        outcome: null,
+        again: false,
+        refused:
+          'those words were relayed before and nothing says whether they arrived; look before saying them again',
+      }
+    let outcome: Outcome
+    try {
+      outcome = await this.receipts.while(key, async () => {
+        const told = await tell(place, text, key, { how: 'remote', device: asker.device })
+        if (told.kind === 'did') return told.outcome
+        if (told.kind === 'not') return { did: false, rev: '', said: told.said }
+        throw new Unsure(told.said)
+      })
+    } catch (error) {
+      if (error instanceof Unsure || error instanceof NoSuchPlace)
+        return { outcome: null, again: false, refused: error.message.slice(0, 300) }
+      throw error
+    }
+    await this.receipts.came(key, bound, outcome, this.clock())
     return { outcome, again: false, refused: null }
   }
 

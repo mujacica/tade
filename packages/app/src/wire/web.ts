@@ -53,6 +53,7 @@ import {
   type WebActing,
   type WebActivity,
   type WebAnswers,
+  type WebAsking,
   type WebDocuments,
   type WebEarlier,
   type WebFinding,
@@ -85,7 +86,7 @@ import { hereName } from './places.ts'
 import { startAlone } from './queue.ts'
 import type { RecordDoor } from './record-door.ts'
 import { vocabulary } from './voice.ts'
-import { armingFor, type Paired, seenFrom } from './web-asking.ts'
+import { armingFor, type Paired, seenFrom, webAsking } from './web-asking.ts'
 import { awayThereFrom } from './web-away-there.ts'
 import { type AwayHeld, nothingYet, partsFrom, talkFor, upSinceOf } from './web-beat.ts'
 import { Calls } from './web-calls.ts'
@@ -102,7 +103,7 @@ import { knownHere, Lanes } from './web-lanes.ts'
 import { projectSeen } from './web-lifecycle.ts'
 import { carryConnect, carryLink, isConnect, isLink } from './web-link.ts'
 import { awayView, codeShownOn, keepCode, mintPairing, type PanelFacts } from './web-panel.ts'
-import { placeOfferFor } from './web-place.ts'
+import { placeOfferFor, relayedId } from './web-place.ts'
 import { plainWired } from './web-plain.ts'
 import { pressDoorsFor } from './web-presses.ts'
 import { PublicHealth } from './web-public.ts'
@@ -301,10 +302,66 @@ export class Away implements Subject {
       name: hereName,
       own: () => this.own(),
       acting: () => this.serverActing(),
+      asking: (server, by) => this.relayedAsking(server, by),
       log: this.log,
       epoch: this.offEpoch,
       now: () => this.wire.now(),
     })
+  }
+
+  /**
+   * The person's own devices on a Tade Server this machine is linked to, that
+   * words were relayed down from (`tell`), by their id here (`relayedId`) and
+   * the server they came through. Never written down: a turn under one holds
+   * the keyboard's reach only while that server's link holds this machine
+   * (`relayedPaired`), as a paired phone's does only while it is paired.
+   */
+  private readonly relayed = new Map<string, string>()
+
+  /**
+   * What words a server relayed are handed over by: the away view's own
+   * talking half (`webAsking`), whatever this machine's own away listener is
+   * set to — they never came through it, as a relayed act does not — over the
+   * one device they came from. The server asked that person's passkey; this
+   * machine trusts the link it made itself.
+   */
+  relayedAsking(server: string, by: string): WebAsking {
+    const id = relayedId(server, by)
+    this.relayed.set(id, server)
+    const device: Device = {
+      id,
+      label: `via ${server}`,
+      digest: '',
+      host: '',
+      csrf: '',
+      until: Number.POSITIVE_INFINITY,
+      pairedAt: 0,
+      clear: false,
+      from: server,
+      revoked: null,
+      owner: false,
+      passkey: null,
+    }
+    const talk = this.deps.talk
+    return webAsking({
+      talking: () => true,
+      devices: () => (this.relayedPaired(id) === null ? [] : [device]),
+      seen: () => this.conversation(),
+      ask: (said, arm, files) => talk.askRemote(said, arm, files),
+      stop: () => talk.stopTurn(),
+      said: (text, from, sent) => talk.remoteSaid(text, from, sent),
+      theirs: (text) => talk.theirSaid(text),
+      heldBack: async (text, from, sent) => (await talk.heldBack?.(text, from, sent)) ?? null,
+      now: () => this.wire.now(),
+    })
+  }
+
+  /** A device words were relayed from, while the server they came through still holds this machine. */
+  private relayedPaired(device: string): Paired | null {
+    const server = this.relayed.get(device)
+    if (server === undefined) return null
+    const held = this.wire.opts.linkedServers?.held().find((one) => one.name === server)
+    return held?.link === 'live' ? {} : null
   }
 
   /** Keys and credentials taken out of words a page is sent (`screen.ts`). */
@@ -1486,7 +1543,10 @@ export class Away implements Subject {
     return {
       ...talk,
       model: model ? shortModel(provider ? `${provider}/${model}` : model) : null,
-      devices: new Map(this.devices.map((one) => [one.id, one.label])),
+      devices: new Map([
+        ...this.devices.map((one) => [one.id, one.label] as const),
+        ...[...this.relayed].map(([id, server]) => [id, `via ${server}`] as const),
+      ]),
       later: (calls) => this.calls.take(calls),
     }
   }
@@ -1513,7 +1573,8 @@ export class Away implements Subject {
     const snapshot = (one: Device) => this.readingFor(reachOf(one)).snapshot()
     return armingFor({
       arm: () => this.deps.talk.arm(),
-      paired: (device) => this.paired(device) ?? this.linkedThere(device),
+      paired: (device) =>
+        this.paired(device) ?? this.linkedThere(device) ?? this.relayedPaired(device),
       seen: (arm) => seenFrom(arm, (id) => this.paired(id), snapshot),
       log: (event) => this.wire.opts.client.log.append(event),
       note: (said) => this.deps.news(said),

@@ -14,6 +14,33 @@ declare module '*/desk/rail.js' {
     parked: boolean
     can: string[]
     cannot: { verb: string; why: string }[]
+    approval?: RailApproval | null
+    asked?: RailAsked | null
+  }
+  export interface RailApproval {
+    id: string
+    tool: string
+    command: string | null
+    notShown: number
+  }
+  export interface RailAsked {
+    id: string
+    kind: 'permission' | 'question' | 'plan'
+    says: string
+    questions: {
+      ask: string
+      header: string | null
+      many: boolean
+      options: { label: string; detail: string | null }[]
+    }[]
+    pressable: boolean
+    why: string | null
+  }
+  export interface RailPress {
+    verb: string
+    word: string
+    sure: boolean
+    allow?: boolean
   }
   export interface RailPlace {
     id: string
@@ -56,12 +83,25 @@ declare module '*/desk/rail.js' {
   export function heardAt(asOf: string | null, now?: number): string
   export function standingOf(place: RailPlace, now?: number): string
   export function projectsOf(place: RailPlace): { name: string; agents: RailAgent[] }[]
-  export function pressesOf(agent: RailAgent): { verb: string; word: string; sure: boolean }[]
+  export function pressesOf(agent: RailAgent): RailPress[]
+  export function shownWhole(approval: RailApproval | null | undefined): boolean
+  export function waitsOn(
+    agent: RailAgent,
+  ): { tool: string; command: string | null; whole: boolean } | null
+  export function choicesOf(
+    agent: RailAgent,
+  ): { verb: 'reply'; word: string; detail: string | null; picks: number[][] }[]
+  export function choicesWhy(agent: RailAgent): string | null
+  export function steerable(agent: RailAgent): boolean
+  export const STEER_MOST: number
+  export const TELL_MOST: number
+  export function wordsRefusal(text: string, most: number): string | null
   export function bodyOf(
     verb: string,
     place: RailPlace,
     agent: RailAgent,
     key: string,
+    press?: { allow?: boolean; picks?: number[][]; said?: string },
   ): Record<string, unknown> | null
   export function answerOf(acted: {
     outcome: { did: boolean; rev: string; said: string } | null

@@ -1,6 +1,14 @@
+import { createHash } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Snapshot, Told, WebActing } from '@tade/web'
+import {
+  chatRev,
+  type From,
+  type Snapshot,
+  type Told,
+  type WebActing,
+  type WebAsking,
+} from '@tade/web'
 import { Receipts } from '@tade/web/receipts'
 import { carryRelayed } from '@tade/web/relayed'
 import { hereReport } from '@tade/web/reported'
@@ -17,9 +25,27 @@ import type { PlaceOffer } from '../servers.ts'
 // listener — which may be off — need not be up for a relayed act to be kept
 // once. Every act is written in this machine's journal as a page's is
 // (`web_did`), with the server it came through as `via`.
+//
+// **Words a server relayed down (`tell`) are the person's own**, typed on the
+// server's desk on this machine's screen by a device the server let in with
+// its passkey: handed to this machine's orchestrator as its own away view
+// hands a paired phone's (`Away.relayedAsking`, the owner arm with `theirs`),
+// under the same receipts — the key bound to the server, the device and the
+// words — and written down as `web_asked` with `via`, never the words.
 
 /** Where the relayed acts' receipts are kept, under this machine's home. */
 export const relayedHome = (home: string) => join(home, 'relayed')
+
+/**
+ * The id here of a device of the person's on a linked server that words were
+ * relayed from: the server's id for it, behind the server's name — so it is
+ * never mistaken for a device paired with this machine's own away view.
+ */
+export const relayedId = (server: string, by: string) => `${server}/${by}`
+
+/** What the server is told where words could not be handed over for a reason Tade did not write. */
+export const TELL_UNSURE =
+  'those words were relayed here before and nothing says whether they were handed over; look before saying them again'
 
 export interface PlaceDeps {
   home: string
@@ -29,6 +55,12 @@ export interface PlaceDeps {
   own: () => Snapshot | null
   /** The acting half a verb runs on (`Away.serverActing`). */
   acting: () => WebActing
+  /**
+   * What the person's words a server relayed are handed over by
+   * (`Away.relayedAsking`): the away view's own talking half, its device the
+   * relayed one (`relayedId`), noted as having been relayed through `server`.
+   */
+  asking: (server: string, by: string) => WebAsking
   /** One line in the journal, said in the strip if it would not go in (`toldTo`). */
   log: (told: Told) => Promise<void>
   /** This window's lifetime, which each receipt is stamped with. */
@@ -77,6 +109,69 @@ export function placeOfferFor(deps: PlaceDeps): PlaceOffer {
       const { task, ...detail } = answer.did
       void deps.log({ type: 'web_did', ...(task === '' ? {} : { task }), detail: words(detail) })
       return { outcome: answer.outcome, again: answer.again, refused: answer.refused }
+    },
+    tell: async (server, text, key, by) => {
+      const device = relayedId(server, by)
+      const said = `said ${text.length} characters to Tade`
+      const line = (state: string, why: string) =>
+        void deps.log({
+          type: 'web_asked',
+          detail: { device, tool: 'ask', via: server, state, why: why.slice(0, 200) },
+        })
+      const no = (why: string) => {
+        line('refused', why)
+        return { outcome: null, again: false, refused: why.slice(0, 300) || 'not said' }
+      }
+      let kept: Receipts
+      try {
+        kept = await opened()
+      } catch (error) {
+        void deps.log({
+          type: 'warning',
+          detail: {
+            message: `words ${server} relayed could not be written down: ${String(error)}`,
+          },
+        })
+        return no('this machine could not write down that it was told something')
+      }
+      // Bound to the server, the device and the words, by digest: the same key
+      // with other words is refused, the same words again answered once.
+      const words = createHash('sha256').update(text).digest('hex')
+      const bound = `server ${server}\ntell\n${by}\n${words}`
+      const claim = await kept.claim({
+        key,
+        bound,
+        device,
+        verb: 'tell',
+        task: '',
+        now: deps.now(),
+      })
+      if (claim.kind === 'reused') return no('that key was used for other words')
+      if (claim.kind === 'unsure') return no(TELL_UNSURE)
+      if (claim.kind === 'again') return { outcome: claim.outcome, again: true, refused: null }
+      if (claim.kind === 'running') {
+        try {
+          return { outcome: await claim.outcome, again: true, refused: null }
+        } catch (error) {
+          // The first of these failed, and said so where it ran: this one answers as it did.
+          return no(`${TELL_UNSURE} (${String(error).slice(0, 120)})`)
+        }
+      }
+      const from: From = { how: 'remote', device }
+      const asking = deps.asking(server, by)
+      let outcome: { did: boolean; rev: string; said: string }
+      try {
+        outcome = await kept.while(key, () =>
+          asking.ask({ was: chatRev({ busy: false }), said: text, key }, from),
+        )
+      } catch (error) {
+        // Refused in the window's own words — no orchestrator, a harness that
+        // cannot answer a device — and the key stands, so nothing says them twice.
+        return no(error instanceof Error ? error.message : String(error))
+      }
+      await kept.came(key, bound, outcome, deps.now())
+      line(outcome.did ? 'done' : 'nothing to do', said)
+      return { outcome, again: false, refused: null }
     },
   }
 }

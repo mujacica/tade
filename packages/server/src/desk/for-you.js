@@ -98,14 +98,22 @@ export function placeFrom(search) {
     view === 'setup' && /^[a-z]{1,16}$/.test(query.get('s') ?? '') ? query.get('s') : null
   // The words a finished task's name is looked for by: the History's alone.
   const find = view === 'history' ? (query.get('q') ?? '').trim() : ''
+  // The laptop chosen on the rail, as the away view says one (`?m=`): a place's
+  // id, checked against the rail where it is drawn. This server is no `m`.
+  const m = query.get('m') ?? ''
+  const machine = MACHINE_ID.test(m) && m !== 'here' ? m : null
   return {
     view: view === 'project' && project === null ? 'projects' : view,
     only,
     project,
     step,
     find,
+    machine,
   }
 }
+
+/** A place's id on the rail, as `@tade/web`'s `PLACE_ID` spells one. */
+const MACHINE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 
 /** The address a place is at: the same place comes back from it (`placeFrom`). */
 export function searchOf(place) {
@@ -115,6 +123,7 @@ export function searchOf(place) {
   if (place.view === 'setup' && place.step) query.set('s', place.step)
   if (place.view === 'history' && place.find) query.set('q', place.find)
   if (place.only.length > 0) query.set('p', place.only.join(','))
+  if (place.machine) query.set('m', place.machine)
   const said = query.toString().replaceAll('%2C', ',')
   return said === '' ? '' : `?${said}`
 }

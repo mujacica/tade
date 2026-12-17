@@ -194,6 +194,8 @@ export class ServerBackend implements LinkBackend {
       glances: this.opts.glances !== undefined,
       peeks: this.opts.looks !== undefined,
       hub: this.opts.hub !== undefined,
+      // Words go down to a laptop on the person's rail wherever the rail is.
+      tells: this.opts.hub !== undefined,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
     }
   }
@@ -348,6 +350,11 @@ export class ServerBackend implements LinkBackend {
 
   act(asker: Asker, verb: string, body: unknown) {
     return this.opts.acts.act(asker, verb, body)
+  }
+
+  /** The person's words for a laptop on their rail, relayed down as theirs (`ServerActs.tellThere`). */
+  tell(asker: Asker, place: string, text: string, key: string) {
+    return this.opts.acts.tellThere(asker, place, text, key)
   }
 
   async terminal(

@@ -3,7 +3,7 @@ import type { Server as HttpServer, IncomingMessage, ServerResponse } from 'node
 import { createServer } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { type WebSocket, WebSocketServer } from 'ws'
-import { NO_GLANCES, NO_LOOKS, NO_PEEKS, NO_TURNS, SESSION_REFUSED } from './client.ts'
+import { NO_GLANCES, NO_LOOKS, NO_PEEKS, NO_TELLS, NO_TURNS, SESSION_REFUSED } from './client.ts'
 import {
   BYE_CODE,
   type Bye,
@@ -159,7 +159,7 @@ export interface NodeSession {
   ): Promise<TerminalSide | string>
 }
 
-export { NO_GLANCES, NO_LOOKS, NO_PEEKS, NO_TURNS }
+export { NO_GLANCES, NO_LOOKS, NO_PEEKS, NO_TELLS, NO_TURNS }
 
 /** What a backend says it lacks, by capability. */
 const caps = (backend: LinkBackend): Partial<Record<Capability, string>> => backend.capabilities.why
@@ -191,6 +191,11 @@ export interface BackendCapabilities {
    * of itself is held (`LinkBackend.placeReported`).
    */
   hub?: boolean
+  /**
+   * Whether, as a hub, it relays the person's words down to a place
+   * (`LinkBackend.tell`): only to one whose hello said `tells`.
+   */
+  tells?: boolean
   /** A sentence for each it lacks (R3). */
   why: Partial<Record<Capability, string>>
 }
@@ -319,6 +324,17 @@ export interface LinkBackend {
    * link. Only where `capabilities.hub`.
    */
   placeReported?(place: { device: string; name: string; user: string }, report: PlaceReport): void
+  /**
+   * The asker's own words for the orchestrator of a place on their rail,
+   * relayed down to it as theirs, once per key: that Tade's answer, or a
+   * refusal in words. Only where `capabilities.hub` and `capabilities.tells`.
+   */
+  tell?(
+    asker: Asker,
+    place: string,
+    text: string,
+    key: string,
+  ): Promise<{ outcome: Outcome | null; again: boolean; refused: string | null }>
   /** Something about a device the journal should say: linked, revoked, refused. */
   noted?(what: {
     type: 'linked' | 'revoked' | 'refused'
@@ -920,7 +936,12 @@ export class LinkServer {
         const device = session ? this.byId.get(session.device) : undefined
         if (!session || !device || device.revoked) return peer.bye('no_session')
         if (this.clock() >= session.until) return peer.bye('expired')
-        return peer.welcome(device, session.until, frame.caps.hub === true)
+        return peer.welcome(
+          device,
+          session.until,
+          frame.caps.hub === true,
+          frame.caps.tells === true,
+        )
       }
       if (frame.t === 'hello') return peer.bye('malformed')
       if (frame.t === 'renew') {
@@ -973,6 +994,8 @@ class Peer {
   private placeLeft: (() => void) | null = null
   /** Whether this socket's hello offered it as a place (`hub`). */
   private offersPlace = false
+  /** Whether this socket's hello said it takes words for its orchestrator (`tells`). */
+  private offersTells = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
   private readonly relaying = new Map<
     string,
@@ -1036,9 +1059,10 @@ class Peer {
     this.placeLeft = null
   }
 
-  welcome(device: Device, until: number, offersPlace = false): void {
+  welcome(device: Device, until: number, offersPlace = false, offersTells = false): void {
     this.device = device
     this.offersPlace = offersPlace
+    this.offersTells = offersTells
     const caps = this.backend.capabilities
     this.expireAt(until)
     this.out({
@@ -1061,6 +1085,7 @@ class Peer {
         renew: true,
         background: true,
         hub: this.isPlace,
+        tells: this.relaysTells,
       },
       why: {
         ...(this.isNode
@@ -1079,6 +1104,7 @@ class Peer {
                   ? 'this server holds no local Tade as a place on its rail'
                   : 'only a local Tade that offers itself is a place on this server’s rail',
             }),
+        ...(this.relaysTells ? {} : { tells: NO_TELLS }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
         ...caps.why,
@@ -1105,31 +1131,55 @@ class Peer {
     )
   }
 
+  /**
+   * Whether words go down this socket and come up it for a place
+   * (`tells`): a backend that relays them, and — for a local Tade — one
+   * that offered itself and said it takes them. A phone or a browser is
+   * told whether it may send one up.
+   */
+  private get relaysTells(): boolean {
+    const relays =
+      this.backend.capabilities.hub === true &&
+      this.backend.capabilities.tells === true &&
+      this.backend.tell !== undefined
+    if (!relays) return false
+    return this.device?.kind === 'local' ? this.isPlace && this.offersTells : true
+  }
+
   /** What the backend holds of this local Tade while its socket is open. */
   private placeSession(): PlaceSession {
+    const relay = (word: string, frame: (id: string) => ServerFrame, ms: number) =>
+      new Promise<Relayed>((resolve, reject) => {
+        if (this.ended || this.ws.readyState !== this.ws.OPEN)
+          return reject(new NotRelayed('that Tade is not linked right now'))
+        const id = `r${++this.relayed}`
+        const timer = setTimeout(() => {
+          this.relaying.delete(id)
+          reject(new Error(`that Tade did not answer ${word} within ${Math.round(ms / 1000)}s`))
+        }, ms)
+        this.relaying.set(id, {
+          resolve: (relayed) => {
+            clearTimeout(timer)
+            resolve(relayed)
+          },
+          reject: (error) => {
+            clearTimeout(timer)
+            reject(error)
+          },
+        })
+        this.out(frame(id))
+      })
     return {
       device: (this.device as Device).id,
       act: (verb, body, by, ms = RELAY_MS) =>
-        new Promise<Relayed>((resolve, reject) => {
-          if (this.ended || this.ws.readyState !== this.ws.OPEN)
-            return reject(new NotRelayed('that Tade is not linked right now'))
-          const id = `r${++this.relayed}`
-          const timer = setTimeout(() => {
-            this.relaying.delete(id)
-            reject(new Error(`that Tade did not answer ${verb} within ${Math.round(ms / 1000)}s`))
-          }, ms)
-          this.relaying.set(id, {
-            resolve: (relayed) => {
-              clearTimeout(timer)
-              resolve(relayed)
-            },
-            reject: (error) => {
-              clearTimeout(timer)
-              reject(error)
-            },
-          })
-          this.out({ t: 'act', id, verb, body, by })
-        }),
+        relay(verb, (id) => ({ t: 'act', id, verb, body, by }), ms),
+      // Only to a place that said it takes words: an older one would end its socket on the frame.
+      ...(this.relaysTells
+        ? {
+            tell: (text: string, key: string, by: string, ms = RELAY_MS) =>
+              relay('what was said', (id) => ({ t: 'tell', id, text, key, by }), ms),
+          }
+        : {}),
     }
   }
 
@@ -1395,8 +1445,21 @@ class Peer {
           )
         return
       }
+      case 'tell': {
+        if (!this.relaysTells || this.device?.kind === 'local' || !this.backend.tell)
+          return this.out({
+            t: 'told',
+            id: frame.id,
+            outcome: null,
+            again: false,
+            refused: caps(this.backend).tells ?? NO_TELLS,
+          })
+        const told = await this.backend.tell(this.asker, frame.place, frame.text, frame.key)
+        return this.out({ t: 'told', id: frame.id, ...told })
+      }
+      case 'told':
       case 'acted': {
-        // Only an answer to a verb relayed down this very socket: another id is nothing here.
+        // Only an answer to what was relayed down this very socket: another id is nothing here.
         const one = this.isPlace ? this.relaying.get(frame.id) : undefined
         if (!one) return
         this.relaying.delete(frame.id)

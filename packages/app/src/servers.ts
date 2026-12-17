@@ -305,6 +305,13 @@ export interface PlaceOffer {
    * refusal in its words. `by` is the server's id for the device that pressed it.
    */
   act(server: string, verb: string, body: unknown, by: string): Promise<PlaceAnswer>
+  /**
+   * The person's own words the server named relayed down from a device of
+   * theirs (`tell`), handed to this machine's orchestrator as theirs once per
+   * `key` — as the away view hands a paired phone's: its answer, or a refusal
+   * in its words. `by` is the server's id for that device.
+   */
+  tell(server: string, text: string, key: string, by: string): Promise<PlaceAnswer>
 }
 
 /** What a relayed verb came to, as the server is answered. */

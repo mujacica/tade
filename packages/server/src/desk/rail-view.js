@@ -6,21 +6,34 @@
 //
 // Choosing a laptop's tile hides this server's sidebar and views and shows
 // that laptop's screen: its projects and the agents it listed, what needs you
-// first, its newest conversation lines, and Start, Set aside and Stop where it
-// said they may be asked. A press goes over the page's own `tade/1` link with
-// `place` in its body; the server relays it down, and that laptop runs it.
-// Choosing this server's tile puts its own views back.
+// first, its newest conversation lines, and every press it said may be asked —
+// Allow (a command shown whole) and Deny, an option its agent put up, words for
+// its agent, Start, Set aside and Stop. A press goes over the page's own
+// `tade/1` link with `place` in its body; the server relays it down, and that
+// laptop runs it. Under its conversation is a box for words to its Tade, said
+// as you (`tell`). Choosing this server's tile puts its own views back. Which
+// one is chosen is in the address (`?m=`, `moved`), so a reload keeps it.
+//
+// What is typed and not sent is kept while the page is open (`drafts`), and
+// the screen is not drawn again under a box somebody is typing in.
 
 import {
   answerOf,
   bodyOf,
+  choicesOf,
+  choicesWhy,
   elsewhere,
   HERE,
   markOf,
   pressesOf,
   projectsOf,
+  STEER_MOST,
   standingOf,
+  steerable,
+  TELL_MOST,
   tilesOf,
+  waitsOn,
+  wordsRefusal,
 } from '/desk/rail.js'
 
 /** Put children in an element, leaving out what is not there (`replaceChildren` would write "null"). */
@@ -34,15 +47,36 @@ const EVERY_MS = 10_000
 
 /**
  * Mount the rail. `get` reads a desk route with the session, `act` sends one
- * verb over the page's link, `confirm` is the confirm sheet, `back` draws this
- * server's current view again. What it hands back takes the page's own Inbox
- * count (`here`) for this server's badge.
+ * verb over the page's link, `tell` the person's words for a laptop's Tade,
+ * `confirm` is the confirm sheet, `back` draws this server's current view
+ * again, `moved` is told the place chosen so the address says it, and
+ * `initial` is the one the address named. What it hands back takes the page's
+ * own Inbox count (`here`) for this server's badge, and chooses a place the
+ * address moved to (`choose`).
  */
-export function mountRail({ h, get, act, confirm, newKey, main, back, ago }) {
+export function mountRail({
+  h,
+  get,
+  act,
+  tell,
+  confirm,
+  newKey,
+  main,
+  back,
+  ago,
+  moved = () => {},
+  initial = null,
+}) {
   let places = []
   let chosen = HERE
   let hereCount = null
   let busy = false
+  /** The place the address named, chosen once the rail lists it. */
+  let wanted = initial
+  /** What is typed and not sent, by box: kept while the page is open. */
+  const drafts = new Map()
+  /** The key of each message while it is here: one key for as long as its words are (`outbox.js`'s rule). */
+  const keys = new Map()
 
   const tiles = h('div', { class: 'rail-tiles' })
   const rail = h('nav', { class: 'rail places', 'aria-label': 'Machines' }, tiles)
@@ -154,17 +188,66 @@ export function mountRail({ h, get, act, confirm, newKey, main, back, ago }) {
     if (next) choose(next)
   })
 
-  function choose(id) {
+  function choose(id, remember = true) {
     if (id === chosen && id !== HERE) return drawScreen()
     const was = chosen
     chosen = places.some((one) => one.id === id) ? id : HERE
     document.body.classList.toggle('elsewhere', chosen !== HERE)
+    if (remember && chosen !== was) moved(chosen)
     drawRail()
     if (chosen === HERE) {
       if (was !== HERE) back()
       return
     }
     drawScreen()
+  }
+
+  /** A box for words, which keeps what is typed in it by `name` until it is sent. */
+  function wordsBox(name, label, most) {
+    const box = h('textarea', { rows: '2', 'aria-label': label, placeholder: label })
+    box.value = drafts.get(name) ?? ''
+    box.maxLength = most
+    box.addEventListener('input', () => {
+      if (box.value === '') drafts.delete(name)
+      else drafts.set(name, box.value)
+      // Other words are another message, with a key of its own.
+      keys.delete(name)
+    })
+    return box
+  }
+
+  /**
+   * Send what is in a box once: its key kept while its words are here, so a
+   * press again after no answer is the same message, and the box cleared only
+   * where it was done (`answerOf`'s ok).
+   */
+  async function sendWords(name, box, button, said, most, send) {
+    const text = box.value
+    const why = wordsRefusal(text, most)
+    if (why !== null) {
+      said.textContent = why
+      return
+    }
+    if (!keys.has(name)) keys.set(name, newKey())
+    busy = true
+    button.disabled = true
+    said.textContent = 'Sending…'
+    try {
+      const answer = answerOf(await send(text, keys.get(name)))
+      said.textContent = answer.said
+      if (answer.ok) {
+        drafts.delete(name)
+        keys.delete(name)
+        box.value = ''
+      }
+    } catch (error) {
+      // Not known whether it went: the words and their key stay, so sending again is the same message.
+      said.textContent = error instanceof Error ? error.message : String(error)
+    } finally {
+      busy = false
+      button.disabled = false
+    }
+    setTimeout(() => void read(), 2_000)
   }
 
   function drawScreen() {
@@ -196,17 +279,15 @@ export function mountRail({ h, get, act, confirm, newKey, main, back, ago }) {
         h('ol', {}, ...project.agents.map((agent) => rowOf(place, agent, live))),
       ),
     )
-    const talk =
-      place.talk && place.talk.length > 0
-        ? h(
-            'section',
-            { class: 'place-talk' },
-            h('h2', {}, `Tade on ${place.name}`),
-            ...place.talk.map((line) =>
-              h('p', { class: `chat-line ${line.who === 'person' ? 'own' : 'tade'}` }, line.text),
-            ),
-          )
-        : null
+    const talk = h(
+      'section',
+      { class: 'place-talk' },
+      h('h2', {}, `Tade on ${place.name}`),
+      ...(place.talk ?? []).map((line) =>
+        h('p', { class: `chat-line ${line.who === 'person' ? 'own' : 'tade'}` }, line.text),
+      ),
+      composerOf(place, live),
+    )
     fill(
       screen,
       head,
@@ -216,6 +297,128 @@ export function mountRail({ h, get, act, confirm, newKey, main, back, ago }) {
       talk,
     )
     if (main.firstChild !== screen) main.replaceChildren(screen)
+  }
+
+  /** The box for words to that laptop's Tade, said as you; off while it is not linked. */
+  function composerOf(place, live) {
+    const name = `tell:${place.id}`
+    const said = h('p', { class: 'said dim', role: 'status' })
+    const box = wordsBox(name, `Say something to Tade on ${place.name}`, TELL_MOST)
+    const send = h('button', { type: 'submit', class: 'primary' }, 'Send')
+    if (!live) {
+      box.disabled = true
+      send.disabled = true
+      said.textContent = `${place.name} is not linked now: what you say waits until it is.`
+    }
+    const form = h('form', { class: 'place-say' }, box, send, said)
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+      void sendWords(name, box, send, said, TELL_MOST, (text, key) => tell(place.id, text, key))
+    })
+    // Enter sends, as the conversation's own box does; shift+Enter is a new line.
+    box.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
+      event.preventDefault()
+      form.requestSubmit()
+    })
+    return form
+  }
+
+  /** One press on an agent there: its body, the confirm where it asks one, and its answer said under it. */
+  async function pressOn(place, agent, press, button, said) {
+    const title = agent.title ?? agent.task
+    if (press.sure) {
+      const yes = await confirm({
+        title: `Stop ${title}?`,
+        note: `On ${place.name}`,
+        bullets: ['Its agent stops where it is. Its work and its branch stay.'],
+        yes: 'Stop it',
+      })
+      if (!yes) return
+    }
+    const body = bodyOf(press.verb, place, agent, newKey(), press)
+    if (body === null) {
+      said.textContent = `${place.name} has not said enough about this yet to act on it.`
+      return
+    }
+    busy = true
+    button.disabled = true
+    said.textContent = 'Asking…'
+    try {
+      const answer = answerOf(await act(press.verb, body))
+      said.textContent = answer.said
+    } catch (error) {
+      said.textContent = error instanceof Error ? error.message : String(error)
+    } finally {
+      busy = false
+      button.disabled = false
+    }
+    // What it reports next says where it stands now.
+    setTimeout(() => void read(), 2_000)
+  }
+
+  /** What an agent there waits on: the command it would run, or what it put up and its options. */
+  function waitingOf(place, agent, live, said) {
+    const parts = []
+    const waits = waitsOn(agent)
+    if (waits !== null) {
+      parts.push(h('p', { class: 'why' }, `Waits on your yes to run ${waits.tool}.`))
+      if (waits.command !== null) parts.push(h('pre', { class: 'mono cmd' }, waits.command))
+      if (!waits.whole)
+        parts.push(
+          h(
+            'p',
+            { class: 'dim' },
+            'Not all of it was sent here, so it is allowed only on that machine. Deny is here.',
+          ),
+        )
+    }
+    const asked = agent.asked ?? null
+    if (asked !== null) {
+      parts.push(h('p', { class: 'why' }, asked.says))
+      const choices = choicesOf(agent).map((choice) => {
+        const button = h(
+          'button',
+          { type: 'button', class: 'quiet', ...(choice.detail ? { title: choice.detail } : {}) },
+          choice.word,
+        )
+        if (!live) button.disabled = true
+        button.addEventListener('click', () => void pressOn(place, agent, choice, button, said))
+        return button
+      })
+      if (choices.length > 0) parts.push(h('div', { class: 'acts choices' }, ...choices))
+      const why = choicesWhy(agent)
+      if (why !== null)
+        parts.push(h('p', { class: 'dim' }, `Not answered by a press here: ${why}.`))
+    }
+    return parts
+  }
+
+  /** The box for words to an agent there (`steer`), where it said it takes them. */
+  function steerOf(place, agent, live) {
+    if (!steerable(agent)) return null
+    const name = `steer:${place.id}:${agent.task}`
+    const said = h('p', { class: 'said dim', role: 'status' })
+    const box = wordsBox(name, 'Tell its agent something', STEER_MOST)
+    const send = h('button', { type: 'submit', class: 'bare' }, 'Tell it')
+    if (!live) {
+      box.disabled = true
+      send.disabled = true
+    }
+    const form = h('form', { class: 'place-steer' }, box, send, said)
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+      void sendWords(name, box, send, said, STEER_MOST, (text, key) => {
+        const body = bodyOf('steer', place, agent, key, { said: text })
+        if (body === null)
+          return Promise.resolve({
+            outcome: null,
+            refused: `${place.name} has not said enough about this yet to act on it.`,
+          })
+        return act('steer', body)
+      })
+    })
+    return form
   }
 
   function rowOf(place, agent, live) {
@@ -231,37 +434,7 @@ export function mountRail({ h, get, act, confirm, newKey, main, back, ago }) {
         button.disabled = true
         button.title = `${place.name} is not linked now`
       }
-      button.addEventListener('click', async () => {
-        const title = agent.title ?? agent.task
-        if (press.sure) {
-          const yes = await confirm({
-            title: `Stop ${title}?`,
-            note: `On ${place.name}`,
-            bullets: ['Its agent stops where it is. Its work and its branch stay.'],
-            yes: 'Stop it',
-          })
-          if (!yes) return
-        }
-        const body = bodyOf(press.verb, place, agent, newKey())
-        if (body === null) {
-          said.textContent = `${place.name} has not said enough about this yet to act on it.`
-          return
-        }
-        busy = true
-        button.disabled = true
-        said.textContent = 'Asking…'
-        try {
-          const answer = answerOf(await act(press.verb, body))
-          said.textContent = answer.said
-        } catch (error) {
-          said.textContent = error instanceof Error ? error.message : String(error)
-        } finally {
-          busy = false
-          button.disabled = false
-        }
-        // What it reports next says where it stands now.
-        setTimeout(() => void read(), 2_000)
-      })
+      button.addEventListener('click', () => void pressOn(place, agent, press, button, said))
       return button
     })
     return h(
@@ -271,9 +444,17 @@ export function mountRail({ h, get, act, confirm, newKey, main, back, ago }) {
       h('span', { class: 'title' }, agent.title ?? agent.task),
       h('span', { class: 'age' }, ago(agent.movedAt)),
       h('span', { class: 'line' }, `${agent.queued ? 'queued' : mark.words} · ${agent.reason}`),
+      ...waitingOf(place, agent, live, said),
       presses.length > 0 ? h('div', { class: 'acts' }, ...presses) : null,
+      steerOf(place, agent, live),
       said,
     )
+  }
+
+  /** Whether somebody is typing in a box on the screen: it is not drawn again under them. */
+  const typing = () => {
+    const at = document.activeElement
+    return at instanceof HTMLTextAreaElement && screen.contains(at)
   }
 
   async function read() {
@@ -286,8 +467,15 @@ export function mountRail({ h, get, act, confirm, newKey, main, back, ago }) {
     rail.removeAttribute('title')
     places = got.places
     drawRail()
-    // A row being pressed keeps its words until its answer is said.
-    if (chosen !== HERE && !busy) drawScreen()
+    // The place the address named, once the rail lists it: chosen, not remembered again.
+    if (wanted !== null && places.some((one) => one.id === wanted)) {
+      const one = wanted
+      wanted = null
+      choose(one, false)
+      return
+    }
+    // A row being pressed keeps its words until its answer is said, and a box being typed in its place.
+    if (chosen !== HERE && !busy && !typing()) drawScreen()
   }
 
   // A view chosen from this server's sidebar, tabs or More is this server's.
@@ -297,6 +485,7 @@ export function mountRail({ h, get, act, confirm, newKey, main, back, ago }) {
       () => {
         if (chosen === HERE) return
         chosen = HERE
+        wanted = null
         document.body.classList.remove('elsewhere')
         drawRail()
       },
@@ -320,6 +509,17 @@ export function mountRail({ h, get, act, confirm, newKey, main, back, ago }) {
     here(n) {
       hereCount = n
       drawRail()
+    },
+    /** The place the address moved to (Back, Forward): chosen, and not written in it again. */
+    choose(id) {
+      const next = id ?? HERE
+      if (next !== HERE && !places.some((one) => one.id === next)) {
+        // Not on the rail yet: chosen when it is.
+        wanted = next
+        return
+      }
+      wanted = null
+      choose(next, false)
     },
     stop() {
       clearInterval(every)

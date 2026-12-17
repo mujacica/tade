@@ -92,6 +92,14 @@ function rigOf(world: PlaceWorld): PlaceRig {
           if (answer.kind === 'not') return { outcome: null, again: false, refused: answer.said }
           throw new Error(answer.said)
         },
+        tell: async (text, key): Promise<Relayed> => {
+          const sent = { text, key }
+          asked.push({ place: one.id, verb: 'tell', body: sent })
+          const answer = one.answers?.('tell', sent) ?? { kind: 'not', said: 'no answer set' }
+          if (answer.kind === 'did') return { outcome: answer.outcome, again: false, refused: null }
+          if (answer.kind === 'not') return { outcome: null, again: false, refused: answer.said }
+          throw new Error(answer.said)
+        },
       }
       const leave = hub.join({ user: USER, device: one.id, name: one.name }, session)
       leaves.set(one.id, leave)

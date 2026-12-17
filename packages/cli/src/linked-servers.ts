@@ -288,6 +288,10 @@ export function linkedServers(
         offered === null
           ? { outcome: null, again: false, refused: NOT_OFFERED }
           : await offered.act(server.name, verb, body, by),
+      tell: async (text, key, by) =>
+        offered === null
+          ? { outcome: null, again: false, refused: NOT_OFFERED }
+          : await offered.tell(server.name, text, key, by),
     }
     const client = clientOf(server, {
       onState: (state, why) => {

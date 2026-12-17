@@ -10,6 +10,8 @@ declare module '*/desk/for-you.js' {
     project: string | null
     step: string | null
     find: string
+    /** The laptop chosen on the rail (`?m=`); null for this server. */
+    machine?: string | null
   }
   export interface Proposal {
     id: string

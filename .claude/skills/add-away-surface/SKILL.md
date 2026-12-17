@@ -1300,6 +1300,16 @@ first.** What breaks quietly:
   own unrevoked `local` devices, each drawn from its last report kept in `places.json` past the
   link and a restart (stale, with `asOf`). The desk's rail is `GET /v1/places` and
   `desk/rail.js`/`rail-view.js`, drawn only where there is more than one place.
+  **Words go down too, as a third table and never a verb** (`tell` → `told`, both ways like
+  `act`, under the `tells` capability): typed on the desk under a laptop's conversation, the
+  server claims the key bound to the place and the words' digest (`ServerActs.tellThere`), the
+  hub relays them only to a laptop whose hello said `tells` (`PlaceSession.tell`), and the laptop
+  hands them over as its away view hands a paired phone's (`web-place.ts`, `Away.relayedAsking`:
+  the owner arm with `theirs`, the device `<server>/<id>`, held only while that server's link is
+  live), writing `web_asked` with `via` and never the words. Only to a server whose welcome says
+  `tells` does a report carry what each agent waits on (`approval`, `asked`; `withoutWaiting`
+  otherwise), so the desk answers it — Allow only a command shown whole, Deny, one press per
+  option, `steer` — and the chosen laptop is `?m=` in the desk's address (`for-you.js`).
 - **The server's API and MCP server are the same verbs over HTTPS** (`packages/server/src/api.ts`,
   design §6.1, §14.2): `POST /api/v1/tasks` is the `add` verb through `ServerActs.act`, its
   `Idempotency-Key` the act's own key (so its receipts make the work once, and the task it made is

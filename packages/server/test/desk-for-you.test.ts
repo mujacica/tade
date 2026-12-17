@@ -335,7 +335,18 @@ describe('the address', () => {
       { view: 'setup', only: [], project: null, step: 'models', find: '' },
       { view: 'history', only: ['pay'], project: null, step: null, find: 'refund ä&' },
     ])
-      expect(placeFrom(searchOf(place))).toEqual(place)
+      expect(placeFrom(searchOf({ ...place, machine: null }))).toEqual({ ...place, machine: null })
+  })
+
+  it('keeps the laptop chosen on the rail, as the away view’s `?m=` does', () => {
+    const at = { view: 'inbox', only: [], project: null, step: null, find: '', machine: 'a1b2.c3' }
+    expect(searchOf(at)).toBe('?m=a1b2.c3')
+    expect(placeFrom(searchOf(at))).toEqual(at)
+    expect(placeFrom('?v=agents&m=a1b2c3')).toMatchObject({ view: 'agents', machine: 'a1b2c3' })
+    // This server is no `m`, and a word that is no place's id is nothing.
+    expect(placeFrom('?m=here').machine).toBeNull()
+    expect(placeFrom('?m=../x').machine).toBeNull()
+    expect(placeFrom('').machine).toBeNull()
   })
 
   it('reads anything it does not know as the Inbox, and a project with no name as Projects', () => {

@@ -15,7 +15,10 @@ import type { ChatRow, ProjectRow, Snapshot, TaskRow } from './protocol.ts'
 // **This machine's words, and only the ones a tile needs**: no path, no lane's
 // bytes, no transcript — a title, a reason, a verb's why, and the newest of
 // the person's conversation with its orchestrator, the very lines its own page
-// would draw. Pure, like the projection it reads.
+// would draw. And what each agent waits on, so the person can answer it there:
+// the approval with its command **as `commandOut` already let it out to a
+// page** (the row's own, never the raw summary), and what it put up in its
+// lane with its options. Pure, like the projection it reads.
 //
 // The shape is `PlaceReport`'s, said again here because this package does not
 // import the protocol: the window hands one to the other, and the compiler
@@ -42,7 +45,40 @@ export interface HereAgent {
   parked: boolean
   can: string[]
   cannot: { verb: string; why: string }[]
+  /** What it waits on to be allowed: `@tade/protocol`'s `ReportApproval`. */
+  approval: HereApproval | null
+  /** What it put up in its lane: `@tade/protocol`'s `ReportAsked`. */
+  asked: HereAsked | null
 }
+
+/** What an agent here waits on to be allowed, as a report carries it. */
+export interface HereApproval {
+  id: string
+  tool: string
+  command: string | null
+  notShown: number
+}
+
+/** What an agent here put up in its own lane, as a report carries it. */
+export interface HereAsked {
+  id: string
+  kind: 'permission' | 'question' | 'plan'
+  says: string
+  questions: {
+    ask: string
+    header: string | null
+    many: boolean
+    options: { label: string; detail: string | null }[]
+  }[]
+  pressable: boolean
+  why: string | null
+}
+
+/** The most of a command a report shows: `@tade/protocol`'s `COMMAND_WORDS`. */
+const COMMAND_WORDS = 2_000
+
+/** The most questions and options: `@tade/protocol`'s `ASKS_MOST`. */
+const ASKS_MOST = { questions: 8, options: 9 }
 
 /** One project here, and the agents of it a report lists. */
 export interface HereProject {
@@ -98,6 +134,50 @@ export function listedHere(task: Pick<TaskRow, 'state' | 'mark' | 'parked'>): bo
   )
 }
 
+/**
+ * The approval a row says it waits on, as a page is sent it: the command is
+ * `commandOut`'s already, and what does not fit is counted in `notShown` — so
+ * a command cut here is never one the server's desk may allow.
+ */
+function approvalOf(approval: TaskRow['approval']): HereApproval | null {
+  if (approval === null || approval.id === '') return null
+  const command = approval.command
+  const text = command === null ? null : cut(command.text, COMMAND_WORDS)
+  return {
+    id: cut(approval.id, 200),
+    tool: cut(approval.tool, 80),
+    command: text,
+    notShown:
+      command === null ? 0 : command.notShown + Math.max(0, command.text.length - COMMAND_WORDS),
+  }
+}
+
+/** What a row says its agent put up in its lane, as a report carries it. */
+function askedOf(inLane: TaskRow['inLane']): HereAsked | null {
+  if (inLane === undefined || inLane.id === '') return null
+  const questions = inLane.questions.slice(0, ASKS_MOST.questions)
+  return {
+    id: cut(inLane.id, 200),
+    kind: inLane.kind,
+    says: cut(inLane.says, 600),
+    questions: questions.map((one) => ({
+      ask: cut(one.ask, 600),
+      header: one.header === null ? null : cut(one.header, 80),
+      many: one.many,
+      options: one.options.slice(0, ASKS_MOST.options).map((option) => ({
+        label: cut(option.label, 200),
+        detail: option.detail === null ? null : cut(option.detail, 300),
+      })),
+    })),
+    // What was cut could not be picked from here: said so rather than offered.
+    pressable:
+      inLane.pressable &&
+      inLane.questions.length <= ASKS_MOST.questions &&
+      inLane.questions.every((one) => one.options.length <= ASKS_MOST.options),
+    why: inLane.why === null ? null : cut(inLane.why, 300),
+  }
+}
+
 function agentOf(task: TaskRow): HereAgent {
   return {
     task: cut(task.id, 300),
@@ -110,6 +190,8 @@ function agentOf(task: TaskRow): HereAgent {
     parked: task.parked,
     can: verbs(task.can),
     cannot: refusals(task.cannot),
+    approval: approvalOf(task.approval),
+    asked: askedOf(task.inLane),
   }
 }
 

@@ -12,7 +12,7 @@ import {
   ToolCall,
 } from './node.ts'
 import { PeekAsk, PeekNow } from './peek.ts'
-import { PlaceReport } from './place.ts'
+import { PlaceReport, TELL_MOST } from './place.ts'
 import { ProjectName, ProjectStanding } from './standing.ts'
 
 // `tade/1`, defined once (design §8.4): the frames a server and every client —
@@ -191,6 +191,13 @@ export const CAPABILITIES = [
    * says it in its welcome holds those reports and relays its owner's acts.
    */
   'hub',
+  /**
+   * Words for a local Tade's orchestrator (`place.ts`'s `tell`): a place that
+   * says it in its hello takes them, and reads a report's waiting approval
+   * and question; a server that says it in its welcome relays them down and
+   * takes a device's `tell` for a place on its rail.
+   */
+  'tells',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 const Caps = z.partialRecord(z.enum(CAPABILITIES), z.boolean())
@@ -277,6 +284,18 @@ export const ClientFrame = z.discriminatedUnion('t', [
     verb: z.string().min(1).max(32),
     body: z.unknown(),
   }),
+  /**
+   * Words for the orchestrator of a place on this user's rail (`place.ts`),
+   * said as this person: relayed down to that local Tade, once per key, and
+   * answered `told` in its words. Only to a server whose welcome says `tells`.
+   */
+  z.strictObject({
+    t: z.literal('tell'),
+    id: Id,
+    place: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/),
+    text: z.string().min(1).max(TELL_MOST),
+    key: Key,
+  }),
   /** A lane's terminal: watch it, or `take` the keyboard. */
   z.strictObject({
     t: z.literal('open'),
@@ -356,6 +375,18 @@ export const ClientFrame = z.discriminatedUnion('t', [
    */
   z.strictObject({
     t: z.literal('acted'),
+    id: Id,
+    outcome: z.strictObject({ did: z.boolean(), rev: z.string(), said: z.string() }).nullable(),
+    again: z.boolean(),
+    refused: z.string().min(1).max(300).nullable(),
+  }),
+  /**
+   * What a local Tade did with words its server relayed down (`tell`): handed
+   * to its orchestrator, or why not in its words. Only from a device welcomed
+   * with `hub` whose hello said `tells`.
+   */
+  z.strictObject({
+    t: z.literal('told'),
     id: Id,
     outcome: z.strictObject({ did: z.boolean(), rev: z.string(), said: z.string() }).nullable(),
     again: z.boolean(),
@@ -458,6 +489,14 @@ export const ServerFrame = z.discriminatedUnion('t', [
     again: z.boolean(),
     refused: z.string().nullable(),
   }),
+  /** What came of a `tell`: what that place's Tade answered, or why it was not handed over. */
+  z.strictObject({
+    t: z.literal('told'),
+    id: Id,
+    outcome: Outcome.nullable(),
+    again: z.boolean(),
+    refused: z.string().nullable(),
+  }),
   /** A terminal is open on `channel`; its bytes follow as binary frames. */
   z.strictObject({
     t: z.literal('opened'),
@@ -531,6 +570,20 @@ export const ServerFrame = z.discriminatedUnion('t', [
     id: Id,
     verb: z.string().min(1).max(32),
     body: z.unknown(),
+    by: z.string().min(1).max(64),
+  }),
+  /**
+   * The person's own words for this local Tade's orchestrator, relayed down
+   * from a device of theirs that said them on the server's desk; `by` is the
+   * server's id for that device. Only to a place whose hello said `tells`. It
+   * hands them over as its own away view hands a paired phone's, once per
+   * `key`, and answers `told` of the same id.
+   */
+  z.strictObject({
+    t: z.literal('tell'),
+    id: Id,
+    text: z.string().min(1).max(TELL_MOST),
+    key: Key,
     by: z.string().min(1).max(64),
   }),
 ])

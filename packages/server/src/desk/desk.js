@@ -897,11 +897,20 @@ async function deskPage(start = 'tade', task = null, returned = null) {
     h,
     get: authed.get,
     act: (verb, body) => client.act(verb, body),
+    tell: (at, text, key) => client.tell(at, text, key),
     confirm: confirmAct,
     newKey,
     main,
     back: () => go(view, false),
     ago: (at) => agoOf(at),
+    // The laptop chosen is in the address (`?m=`), so a reload and a shared link keep it.
+    initial: place.machine,
+    moved: (id) => {
+      place = { ...place, machine: id === 'here' ? null : id }
+      const path = view === 'agents' ? location.pathname : '/'
+      const address = `${path}${searchOf(place)}`
+      if (address !== `${location.pathname}${location.search}`) history.pushState(null, '', address)
+    },
   })
 
   /** Move to a place the address can say: its view, its filter, its project. */
@@ -1151,7 +1160,8 @@ async function deskPage(start = 'tade', task = null, returned = null) {
 
   /** A view chosen from the sidebar, a tab or More, as it is first met: Setup on its first screen. */
   function chosen(next) {
-    place = { ...place, step: null }
+    // A view of this server's own: no laptop is chosen on the rail any more.
+    place = { ...place, step: null, machine: null }
     if (next === 'agents' && !open.startsWith('agent:')) picked = false
     if (next !== 'tade' && next !== 'agents') picked = false
     go(next)
@@ -1173,6 +1183,7 @@ async function deskPage(start = 'tade', task = null, returned = null) {
   window.addEventListener('popstate', () => {
     place = placeFrom(location.search)
     go(place.view, false)
+    rail?.choose(place.machine)
   })
 
   client.subscribe('conversations', null, {

@@ -13,7 +13,8 @@ import { linkedServers } from '../src/linked-servers.ts'
 // linked servers offer this machine as a place, the server draws its tile from
 // what it reports, and a press made at the server by one of the person's
 // devices is relayed down and run here — and once this machine has gone, its
-// tile is drawn from its last word and nothing more is relayed to it.
+// tile is drawn from its last word and nothing more is relayed to it. The
+// person's words go down the same way, to its orchestrator, as theirs.
 
 const stops: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -41,8 +42,27 @@ const REPORT: HereReport = {
           rev: 'r1',
           queued: false,
           parked: false,
-          can: ['park', 'stop'],
+          can: ['park', 'stop', 'answer', 'reply', 'steer'],
           cannot: [],
+          approval: { id: 'call_1', tool: 'bash', command: 'pnpm test', notShown: 0 },
+          asked: {
+            id: 'ask_1',
+            kind: 'question',
+            says: 'Which store?',
+            questions: [
+              {
+                ask: 'Which store?',
+                header: null,
+                many: false,
+                options: [
+                  { label: 'EU', detail: null },
+                  { label: 'US', detail: 'the default' },
+                ],
+              },
+            ],
+            pressable: true,
+            why: null,
+          },
         },
       ],
       agentsMore: 0,
@@ -82,7 +102,16 @@ describe('the server as hub', () => {
       linked: '2026-12-16T08:00:00.000Z',
     })
     const ran: { server: string; verb: string; body: unknown; by: string }[] = []
+    const heard: { server: string; text: string; key: string; by: string }[] = []
     const offer: PlaceOffer = {
+      tell: async (at, text, key, by) => {
+        heard.push({ server: at, text, key, by })
+        return {
+          outcome: { did: true, rev: 'c1', said: 'Tade is answering' },
+          again: false,
+          refused: null,
+        }
+      },
       report: () => REPORT,
       act: async (at, verb, body, by) => {
         ran.push({ server: at, verb, body, by })
@@ -118,7 +147,10 @@ describe('the server as hub', () => {
     expect(tile.projects[0]?.agents[0]).toMatchObject({
       task: 'shop/cart',
       rev: 'r1',
-      can: ['park', 'stop'],
+      can: ['park', 'stop', 'answer', 'reply', 'steer'],
+      // What it waits on, so the desk can answer it there.
+      approval: { id: 'call_1', command: 'pnpm test', notShown: 0 },
+      asked: { id: 'ask_1', pressable: true },
     })
     expect(tile.talk).toEqual([
       {
@@ -164,6 +196,25 @@ describe('the server as hub', () => {
     expect(await client.act('park', body)).toMatchObject({ outcome: { did: true }, again: true })
     expect(ran).toHaveLength(1)
 
+    // The phone says something to that laptop's Tade: relayed down as the person's, once.
+    expect(await client.tell(laptop.id, 'What is the cart waiting on?', 'hub-tell-one')).toEqual({
+      outcome: { did: true, rev: 'c1', said: 'Tade is answering' },
+      again: false,
+      refused: null,
+    })
+    expect(heard).toEqual([
+      { server: 'ipax', text: 'What is the cart waiting on?', key: 'hub-tell-one', by: phone.id },
+    ])
+    expect(
+      await client.tell(laptop.id, 'What is the cart waiting on?', 'hub-tell-one'),
+    ).toMatchObject({ again: true })
+    expect(heard).toHaveLength(1)
+    // The same key with other words is refused, never said.
+    expect((await client.tell(laptop.id, 'Something else', 'hub-tell-one')).refused).toMatch(
+      /other words/,
+    )
+    expect(heard).toHaveLength(1)
+
     // The laptop goes to sleep: drawn from its last word, and nothing relayed.
     await source.close()
     open = false
@@ -173,6 +224,9 @@ describe('the server as hub', () => {
     expect(asleep.outcome).toMatchObject({ did: false })
     expect(asleep.outcome?.said).toMatch(/not linked right now/)
     expect(ran).toHaveLength(1)
+    const unheard = await client.tell(laptop.id, 'Are you there?', 'hub-tell-two')
+    expect(unheard.outcome?.said).toMatch(/not linked right now/)
+    expect(heard).toHaveLength(1)
 
     // A place nobody linked is refused, never carried.
     expect(

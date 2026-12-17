@@ -64,6 +64,44 @@ export interface PlaceAgent {
   can: readonly string[]
   /** The ones it may not, each with why, as text. */
   cannot: readonly { verb: string; why: string }[]
+  /**
+   * What it waits on to be allowed there — the approval an `answer` names, and
+   * its command as that place let it out — or null for nothing. Absent where
+   * the place did not say.
+   */
+  approval?: PlaceApproval | null
+  /**
+   * What it put up in its own lane there — a `reply` names it and picks its
+   * options by their place — or null for nothing. Absent where the place did
+   * not say.
+   */
+  asked?: PlaceAsked | null
+}
+
+/** What an agent at another place waits on to be allowed, as that place said it. */
+export interface PlaceApproval {
+  id: string
+  tool: string
+  /** The command, as that place let it out; null where it showed none. */
+  command: string | null
+  /** How many of its characters were not sent: a command not shown whole is never allowed from here. */
+  notShown: number
+}
+
+/** What an agent at another place put up in its own lane, as that place said it. */
+export interface PlaceAsked {
+  id: string
+  kind: 'permission' | 'question' | 'plan'
+  says: string
+  questions: readonly {
+    ask: string
+    header: string | null
+    many: boolean
+    options: readonly { label: string; detail: string | null }[]
+  }[]
+  /** Whether picking its options answers it from away; `why` says why not. */
+  pressable: boolean
+  why: string | null
 }
 
 /** One project at another place, and the agents of it the place listed. */
@@ -141,7 +179,12 @@ export type PlaceActed =
 export interface PlaceSourceCapabilities {
   /** It can carry a verb to a place that is not `HERE`. */
   acts: boolean
-  why: Partial<Record<'acts', string>>
+  /**
+   * It can carry the person's own words to another place's orchestrator
+   * (`tell`), said there as theirs. Absent is no.
+   */
+  tells?: boolean
+  why: Partial<Record<'acts' | 'tells', string>>
 }
 
 /**
@@ -166,6 +209,13 @@ export interface PlaceSource {
    * anywhere — and otherwise answers rather than throwing.
    */
   act(place: string, verb: string, body: Record<string, unknown>, from: From): Promise<PlaceActed>
+  /**
+   * The person's own words for another place's orchestrator, carried there as
+   * theirs and handed over once per `key`: what it answered. Rejects as `act`
+   * does for `HERE` and a place it does not list. Only where
+   * `capabilities.tells`.
+   */
+  tell?(place: string, text: string, key: string, from: From): Promise<PlaceActed>
 }
 
 /** Thrown by `act` for a place that is not another one it lists. */

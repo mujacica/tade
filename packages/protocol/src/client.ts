@@ -20,7 +20,7 @@ import type {
 } from './node.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 // Types only, like every import here: `place.ts` is zod, and the desk's browser loads this file alone.
-import type { PlaceHandler, PlaceReport } from './place.ts'
+import type { PlaceHandler, PlaceReport, Relayed } from './place.ts'
 import type { ProjectStanding } from './standing.ts'
 
 /**
@@ -89,6 +89,9 @@ export const NO_GLANCES = 'this server does not say what waits on you or how its
 
 /** Why a project's checkout and notes are not asked where a server's welcome does not say `peeks`. */
 export const NO_PEEKS = 'this server does not say what a project’s checkout and notes hold'
+
+/** Why words are not taken for a place where a server's welcome does not say `tells`. */
+export const NO_TELLS = 'this server relays nothing said to another machine’s Tade'
 
 /** The constructor of a WebSocket, as the platform has it. */
 export type SocketMaker = new (url: string) => WebSocket
@@ -465,6 +468,23 @@ export class LinkClient {
   }
 
   /**
+   * The person's own words for the orchestrator of another place on their
+   * rail (`place.ts`'s `tell`), relayed down by the server and handed over
+   * there as theirs, once per `key`: that Tade's answer, or a refusal in its
+   * words. Rejects without asking a server whose welcome does not say `tells`.
+   */
+  async tell(place: string, text: string, key: string): Promise<Acted> {
+    const welcome = this.welcomed
+    if (welcome !== null && welcome.caps.tells !== true)
+      throw new Error(welcome.why.tells ?? NO_TELLS)
+    const answer = await this.request({ t: 'tell', id: this.id('w'), place, text, key })
+    if (answer.t === 'told')
+      return { outcome: answer.outcome, again: answer.again, refused: answer.refused }
+    if (answer.t === 'refused') return { outcome: null, again: false, refused: answer.why }
+    throw new Error(`the server answered words for another place with ${answer.t}`)
+  }
+
+  /**
    * Give the server a batch of this node's own journal: what it took, or where
    * it wants the next batch from. Only while linked, and never kept to send
    * later — a batch that went unanswered is given again from wherever the
@@ -756,6 +776,7 @@ export class LinkClient {
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),
           ...(this.opts.node ? { node: true } : {}),
           ...(this.opts.place ? { hub: true } : {}),
+          ...(this.opts.place?.tell ? { tells: true } : {}),
         },
         why: this.opts.why ?? {},
       })
@@ -944,6 +965,7 @@ export class LinkClient {
       case 'glanced':
       case 'peeked':
       case 'acted':
+      case 'told':
         this.answered(frame.id, frame)
         return
       case 'opened':
@@ -998,6 +1020,9 @@ export class LinkClient {
       case 'act':
         void this.relayed(frame)
         return
+      case 'tell':
+        void this.toldDown(frame)
+        return
     }
   }
 
@@ -1027,6 +1052,34 @@ export class LinkClient {
       })
     } catch (cause) {
       refused(words(cause))
+    }
+  }
+
+  /**
+   * The person's words its server relayed down for this local Tade's
+   * orchestrator: handed over by its own place, and answered in its words. A
+   * device that takes none hands nothing over.
+   */
+  private async toldDown(frame: Extract<ServerFrame, { t: 'tell' }>): Promise<void> {
+    const tell = this.opts.place?.tell
+    const answer = (told: Relayed) =>
+      this.raw({
+        t: 'told',
+        id: frame.id,
+        outcome: told.outcome,
+        again: told.again,
+        refused: told.refused === null ? null : told.refused.trim().slice(0, 300) || 'not said',
+      })
+    if (!tell)
+      return answer({
+        outcome: null,
+        again: false,
+        refused: 'this device takes no words from its server',
+      })
+    try {
+      answer(await tell(frame.text, frame.key, frame.by))
+    } catch (cause) {
+      answer({ outcome: null, again: false, refused: words(cause) })
     }
   }
 
@@ -1216,7 +1269,12 @@ export class LinkClient {
     // A local Tade a hub took as a place is told so, and reports itself again from the start.
     if (frame.caps.hub && this.opts.place?.linked) {
       const { linked } = this.opts.place
-      void Promise.resolve().then(() => linked({ report: (report) => this.reportPlace(report) }))
+      void Promise.resolve().then(() =>
+        linked({
+          report: (report) => this.reportPlace(report),
+          tells: frame.caps.tells === true,
+        }),
+      )
     }
     const waiters = this.waiters
     this.waiters = []

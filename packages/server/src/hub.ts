@@ -1,6 +1,12 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { NotRelayed, PlaceReport, type PlaceSession, RELAY_MS } from '@tade/protocol/place'
+import {
+  NotRelayed,
+  PlaceReport,
+  type PlaceSession,
+  RELAY_MS,
+  type Relayed,
+} from '@tade/protocol/place'
 import type { Device } from '@tade/protocol/serve'
 import type { From } from '@tade/web/acting'
 import {
@@ -38,6 +44,11 @@ import { VERBS } from '@tade/web/verbs'
 // the device sent it, less `place`; what comes back is the laptop's own
 // answer. One that went and was not answered — the link dropped, or
 // `RELAY_MS` passed — may have been done there, and is said to be not known.
+//
+// **The person's words go down the same way** (`tell`): typed on the desk on a
+// laptop's screen, carried as theirs to that laptop's orchestrator, which hands
+// them over as its own away view hands a paired phone's. Only to a laptop whose
+// hello said it takes words (`PlaceSession.tell`); an older one is said to.
 
 /** Where each local Tade's newest report is kept, past its link and the server's restarts. */
 export const placesPath = (home: string) => join(home, 'places.json')
@@ -239,6 +250,8 @@ function timeOf(iso: string | null): number | null {
 
 function agentOf(agent: PlaceReport['projects'][number]['agents'][number]): PlaceAgent {
   return {
+    ...(agent.approval === undefined ? {} : { approval: agent.approval }),
+    ...(agent.asked === undefined ? {} : { asked: agent.asked }),
     task: agent.task,
     title: agent.title,
     mark: agent.mark,
@@ -305,7 +318,7 @@ export function placeOfReport(one: {
  */
 export class HubPlaces implements PlaceSource {
   readonly name = 'hub'
-  readonly capabilities = { acts: true, why: {} }
+  readonly capabilities = { acts: true, tells: true, why: {} }
   private readonly hub: Hub
   private readonly user: string
   private readonly opts: HubSourceOptions
@@ -382,22 +395,44 @@ export class HubPlaces implements PlaceSource {
         kind: 'not',
         said: `${there.name} is not linked right now, so nothing was done there`,
       }
-    try {
-      const relayed = await session.act(
-        verb,
-        body,
-        from.how === 'remote' ? from.device : 'local',
-        RELAY_MS,
-      )
-      if (relayed.refused !== null) return { kind: 'not', said: relayed.refused }
-      if (relayed.outcome === null)
-        return { kind: 'not', said: `${there.name} answered without saying what came of it` }
-      return { kind: 'did', outcome: relayed.outcome }
-    } catch (cause) {
-      const said = cause instanceof Error ? cause.message : String(cause)
-      if (cause instanceof NotRelayed) return { kind: 'not', said }
-      return { kind: 'unsure', said }
-    }
+    return answered(there.name, () =>
+      session.act(verb, body, from.how === 'remote' ? from.device : 'local', RELAY_MS),
+    )
+  }
+
+  async tell(place: string, text: string, key: string, from: From): Promise<PlaceActed> {
+    const there = place === HERE ? undefined : this.places().find((one) => one.id === place)
+    if (there === undefined) throw new NoSuchPlace(place)
+    const session = this.hub.look().held.get(place)?.session ?? null
+    if (there.state !== 'live' || session === null)
+      return {
+        kind: 'not',
+        said: `${there.name} is not linked right now, so nothing was said there`,
+      }
+    const tell = session.tell
+    if (tell === undefined)
+      return {
+        kind: 'not',
+        said: `${there.name} runs an older Tade, which takes no words from here: update it`,
+      }
+    return answered(there.name, () =>
+      tell(text, key, from.how === 'remote' ? from.device : 'local', RELAY_MS),
+    )
+  }
+}
+
+/** What a laptop answered something relayed down, as a place's answer: done, refused, or not known. */
+async function answered(name: string, ask: () => Promise<Relayed>): Promise<PlaceActed> {
+  try {
+    const relayed = await ask()
+    if (relayed.refused !== null) return { kind: 'not', said: relayed.refused }
+    if (relayed.outcome === null)
+      return { kind: 'not', said: `${name} answered without saying what came of it` }
+    return { kind: 'did', outcome: relayed.outcome }
+  } catch (cause) {
+    const said = cause instanceof Error ? cause.message : String(cause)
+    if (cause instanceof NotRelayed) return { kind: 'not', said }
+    return { kind: 'unsure', said }
   }
 }
 

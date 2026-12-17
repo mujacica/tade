@@ -1193,6 +1193,85 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       await expect(session.act('park', body, 'phone-1')).rejects.toBeInstanceOf(NotRelayed)
     })
 
+    it('relays the person’s words down only to a place that takes them, and answers in its words', async () => {
+      const hello = async (held: Held, caps: { hub?: true; tells?: true }) => {
+        const raw = new Raw(server.url)
+        sockets.push(raw)
+        await raw.opened()
+        raw.send({
+          t: 'hello',
+          v: PROTOCOL,
+          session: await sessionOf(server, held),
+          caps: { streams: true, ...caps },
+          why: {},
+        })
+        return { raw, welcome: await raw.next('welcome') }
+      }
+      const { raw: there, welcome: place } = await hello(await linkDevice(server), {
+        hub: true,
+        tells: true,
+      })
+      const { raw: asking, welcome: phone } = await hello(await linkDevice(server, 'phone'), {})
+      const places = server.places
+      if (!places || place.caps.tells !== true) {
+        // A server that relays no words says so, to the place and to whoever would send some.
+        expect(place.why.tells).toBeTruthy()
+        expect(phone.caps.tells).not.toBe(true)
+        asking.send({ t: 'tell', id: 'w0', place: place.device, text: 'hello', key: key() })
+        const told = await asking.next('told', (frame) => frame.id === 'w0')
+        expect(told.outcome).toBeNull()
+        expect(told.refused).toBeTruthy()
+        return
+      }
+      expect(phone.caps.tells).toBe(true)
+      // A place whose hello did not say it takes words is handed none: an older one would end on the frame.
+      const { welcome: older } = await hello(await linkDevice(server), { hub: true })
+      expect(older.caps.tells).toBe(false)
+      expect(older.why.tells).toBeTruthy()
+      await until(() => places.held(older.device) != null, 'the older place held')
+      expect(places.held(older.device)?.tell).toBeUndefined()
+      await until(() => places.held(place.device)?.tell !== undefined, 'the place held')
+      // The person's words, carried down as they were said, as theirs, and its answer back.
+      const text = 'What is running there?'
+      const first = key()
+      asking.send({ t: 'tell', id: 'w1', place: place.device, text, key: first })
+      const down = await there.next('tell')
+      expect(down).toMatchObject({ text, key: first, by: phone.device })
+      there.send({
+        t: 'told',
+        id: down.id,
+        outcome: { did: true, rev: 'c1', said: 'Tade is answering' },
+        again: false,
+        refused: null,
+      })
+      const told = await asking.next('told', (frame) => frame.id === 'w1')
+      expect(told.refused).toBeNull()
+      expect(told.outcome).toMatchObject({ did: true, said: 'Tade is answering' })
+      // A refusal there is passed on in its words, and is not done.
+      asking.send({ t: 'tell', id: 'w2', place: place.device, text: 'And now?', key: key() })
+      const second = await there.next('tell', (frame) => frame.text === 'And now?')
+      // An answer to nothing it was asked is nothing, and the socket stays up.
+      there.send({ t: 'told', id: 'nobody', outcome: null, again: false, refused: 'odd' })
+      there.send({
+        t: 'told',
+        id: second.id,
+        outcome: null,
+        again: false,
+        refused: 'nobody answers here',
+      })
+      const refused = await asking.next('told', (frame) => frame.id === 'w2')
+      expect(refused.outcome?.did ?? false).toBe(false)
+      expect(refused.refused ?? refused.outcome?.said).toBe('nobody answers here')
+      // A place that is not on the person's rail is told nothing, and the asker is told why.
+      asking.send({ t: 'tell', id: 'w3', place: 'nowhere', text: 'hello', key: key() })
+      const nowhere = await asking.next('told', (frame) => frame.id === 'w3')
+      expect(nowhere.outcome?.did ?? false).toBe(false)
+      expect(nowhere.refused ?? nowhere.outcome?.said).toBeTruthy()
+      // A place sends no words up for another: what goes down is only ever relayed.
+      there.send({ t: 'tell', id: 'w4', place: place.device, text: 'hello', key: key() })
+      expect((await there.next('told', (frame) => frame.id === 'w4')).refused).toBeTruthy()
+    })
+
     it('ends every socket of a revoked device, and mints it no session again', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -1246,6 +1325,7 @@ export type ClientUnderTest = Pick<
   | 'glance'
   | 'peek'
   | 'act'
+  | 'tell'
   | 'open'
   | 'close'
   | 'status'
@@ -1274,13 +1354,13 @@ export function clientConformance(name: string, make: ClientMaker): void {
     /** Run once, the next time the client signs: between its challenge and its session. */
     let beforeSigning: (() => Promise<void>) | null = null
 
-    const linked = async (node?: NodeHandler, place?: PlaceHandler) => {
+    const linked = async (node?: NodeHandler, place?: PlaceHandler, kind?: DeviceKind) => {
       const keys = makeDeviceKey()
       const given = await askToLink({
         url: server.url,
         key: keys.publicKey,
         label: 'client',
-        kind: node ? 'node' : 'local',
+        kind: kind ?? (node ? 'node' : 'local'),
       })
       const claimed = server.link.claim(given.user_code)
       await claimed!.finish(true)
@@ -1778,6 +1858,67 @@ export function clientConformance(name: string, make: ClientMaker): void {
     it('a device that offers no place is never relayed an act', async () => {
       const { device } = await linked()
       expect(server.backend.places.has(device)).toBe(false)
+    })
+
+    it('as a place, hands the person’s words over and answers in its words', async () => {
+      let up: PlaceUplink | null = null
+      const heard: { text: string; key: string; by: string }[] = []
+      const { device } = await linked(undefined, {
+        linked: (given) => {
+          up = given
+        },
+        act: async () => ({ outcome: null, again: false, refused: 'no verbs here' }),
+        tell: async (text, key, by) => {
+          heard.push({ text, key, by })
+          if (text === 'quiet') return { outcome: null, again: false, refused: 'nobody answers' }
+          if (text === 'broken') throw new Error('it broke here')
+          return {
+            outcome: { did: true, rev: 'c1', said: 'Tade is answering' },
+            again: false,
+            refused: null,
+          }
+        },
+      })
+      await until(() => up !== null, 'told it is a place')
+      // Its server relays words, so it reads what an agent waits on in a report.
+      expect((up as unknown as PlaceUplink).tells).toBe(true)
+      const session = server.backend.places.get(device)
+      if (!session?.tell) throw new Error('the server holds no place that takes words')
+      expect(await session.tell('What is running?', 'k_12345678', 'phone-1')).toEqual({
+        outcome: { did: true, rev: 'c1', said: 'Tade is answering' },
+        again: false,
+        refused: null,
+      })
+      expect(heard).toEqual([{ text: 'What is running?', key: 'k_12345678', by: 'phone-1' }])
+      expect(await session.tell('quiet', 'k_22345678', 'phone-1')).toMatchObject({
+        outcome: null,
+        refused: 'nobody answers',
+      })
+      // What it threw is a refusal in its words, never a dropped link.
+      expect(await session.tell('broken', 'k_32345678', 'phone-1')).toMatchObject({
+        outcome: null,
+        refused: 'it broke here',
+      })
+      expect(client.status).toBe('open')
+      // Another device of the person's says words for that place, and hears its answer.
+      const there = client
+      await linked(undefined, undefined, 'phone')
+      expect(await client.tell(device, 'What is running?', 'k_42345678')).toEqual({
+        outcome: { did: true, rev: 'c1', said: 'Tade is answering' },
+        again: false,
+        refused: null,
+      })
+      expect(heard.at(-1)?.by).not.toBe('phone-1')
+      expect((await client.tell('nowhere', 'hello', 'k_52345678')).outcome).toBeNull()
+      await there.close()
+    })
+
+    it('a place that takes no words is handed none', async () => {
+      const { device } = await linked(undefined, {
+        act: async () => ({ outcome: null, again: false, refused: 'no verbs here' }),
+      })
+      await until(() => server.backend.places.has(device), 'the place held')
+      expect(server.backend.places.get(device)?.tell).toBeUndefined()
     })
 
     it('stops for good when its device is revoked, rather than trying again', async () => {

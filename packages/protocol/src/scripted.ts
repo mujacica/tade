@@ -48,6 +48,7 @@ export class ScriptedBackend implements LinkBackend {
     glances: true,
     peeks: true,
     hub: true,
+    tells: true,
     why: {},
   }
   /** Where each project stands past its tasks, as a test sets it: what `look` answers. */
@@ -60,6 +61,8 @@ export class ScriptedBackend implements LinkBackend {
   readonly nodes = new Map<string, NodeSession>()
   /** The local Tades linked in as places now, by device: what a test relays an act down. */
   readonly places = new Map<string, PlaceSession>()
+  /** Whose each place is, by device: only its own user's words reach it. */
+  private readonly placeUsers = new Map<string, string>()
   /** What each place reported of itself last, by device, past its link. */
   readonly placeReports = new Map<string, PlaceReport>()
   private epochId = randomBytes(6).toString('hex')
@@ -316,10 +319,35 @@ export class ScriptedBackend implements LinkBackend {
   }
 
   /** A local Tade that offered itself as a place, held while its socket is open. */
-  place(place: { device: string }, session: PlaceSession): () => void {
+  place(place: { device: string; user: string }, session: PlaceSession): () => void {
     this.places.set(place.device, session)
+    this.placeUsers.set(place.device, place.user)
     return () => {
       if (this.places.get(place.device) === session) this.places.delete(place.device)
+    }
+  }
+
+  /**
+   * The asker's words for one of their own places, relayed down as theirs:
+   * its answer, or why not. The plainest hub: no receipts of its own, since
+   * the place keeps its own by the key.
+   */
+  async tell(
+    asker: Asker,
+    place: string,
+    text: string,
+    key: string,
+  ): Promise<{ outcome: Outcome | null; again: boolean; refused: string | null }> {
+    const session = this.places.get(place)
+    if (!session || this.placeUsers.get(place) !== asker.user)
+      return { outcome: null, again: false, refused: 'there is no such place on your rail' }
+    if (!session.tell)
+      return { outcome: null, again: false, refused: 'that Tade takes no words from here' }
+    try {
+      return await session.tell(text, key, asker.device)
+    } catch (cause) {
+      const why = cause instanceof Error ? cause.message : String(cause)
+      return { outcome: null, again: false, refused: why.slice(0, 300) || 'not known' }
     }
   }
 

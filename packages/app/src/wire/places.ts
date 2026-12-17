@@ -134,7 +134,14 @@ export function placeOfMachine(machine: Machine): Place {
  */
 export class LinksPlaces implements PlaceSource {
   readonly name = 'links'
-  readonly capabilities = { acts: true, why: {} }
+  readonly capabilities = {
+    acts: true,
+    tells: false,
+    why: {
+      // A linked server's conversation is its own tab's, said over `tade/1`'s `say`.
+      tells: 'a linked Tade Server is talked to in its own conversation, never relayed',
+    },
+  }
   private readonly opts: PlaceSourceOptions
   private held: {
     machines: Machines

@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Snapshot, Told, WebActing } from '@tade/web'
+import type { Snapshot, Told, WebActing, WebAsking } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { placeOfferFor, relayedHome } from '../../src/wire/web-place.ts'
+import { placeOfferFor, relayedHome, relayedId } from '../../src/wire/web-place.ts'
 
 // This machine as a place on its linked servers' rails (`web-place.ts`): a
 // verb a server relayed down runs by this machine's own table and its own
@@ -33,6 +33,9 @@ describe('this machine as a place', () => {
       name: () => 'laptop',
       own: () => ({ fresh: { rev: 41 } }) as Snapshot,
       acting: () => acting(ran),
+      asking: () => {
+        throw new Error('nothing was said')
+      },
       log: async (line) => {
         told.push(line)
       },
@@ -63,6 +66,9 @@ describe('this machine as a place', () => {
       name: () => 'laptop',
       own: () => null,
       acting: () => acting([]),
+      asking: () => {
+        throw new Error('nothing was said')
+      },
       log: async (line) => {
         told.push(line)
       },
@@ -74,5 +80,71 @@ describe('this machine as a place', () => {
     expect(told[0]).toMatchObject({ type: 'web_did', detail: { state: 'refused', via: 'ipax' } })
     // Nothing is reported before this machine has a projection to read it off.
     expect(offer.report()).toBeNull()
+  })
+
+  it('hands the person’s words to its orchestrator as theirs, once per key, and never the words in the journal', async () => {
+    const home = tmp('tade-web-place-')
+    const told: Told[] = []
+    const asked: { said: string; from: unknown; through: string }[] = []
+    let refuse: string | null = null
+    const asking = (server: string, by: string): WebAsking => ({
+      unlocked: () => true,
+      ask: async (call, from) => {
+        if (refuse !== null) throw new Error(refuse)
+        asked.push({ said: call.said, from, through: `${server} ${by}` })
+        return { did: true, rev: 'c1', said: 'Tade is answering' }
+      },
+      stop: async () => ({ did: false, rev: 'c1', said: 'nothing to stop' }),
+    })
+    const offer = placeOfferFor({
+      home,
+      name: () => 'laptop',
+      own: () => null,
+      acting: () => acting([]),
+      asking,
+      log: async (line) => {
+        told.push(line)
+      },
+      epoch: 'e1',
+      now: () => 1_000,
+    })
+    const words = 'What is the cart waiting on? key sk-live-secret'
+    expect(await offer.tell('ipax', words, 'tellkey12345678', 'phone01')).toEqual({
+      outcome: { did: true, rev: 'c1', said: 'Tade is answering' },
+      again: false,
+      refused: null,
+    })
+    // As the device it came from, behind the server's name: never one paired here.
+    expect(asked).toEqual([
+      {
+        said: words,
+        from: { how: 'remote', device: relayedId('ipax', 'phone01') },
+        through: 'ipax phone01',
+      },
+    ])
+    // Once per key: the same words again are the first answer, other words refused.
+    expect(await offer.tell('ipax', words, 'tellkey12345678', 'phone01')).toMatchObject({
+      again: true,
+    })
+    expect((await offer.tell('ipax', 'other', 'tellkey12345678', 'phone01')).refused).toMatch(
+      /other words/,
+    )
+    expect(asked).toHaveLength(1)
+    // Written down with the server it came through, and never what was said.
+    expect(told[0]).toMatchObject({
+      type: 'web_asked',
+      detail: { device: 'ipax/phone01', via: 'ipax', state: 'done' },
+    })
+    expect(JSON.stringify(told)).not.toContain('cart')
+    // The window's refusal is said in its words, and the key stands: never said twice.
+    refuse = 'the orchestrator is not running'
+    expect((await offer.tell('ipax', 'hello', 'tellkey22345678', 'phone01')).refused).toBe(
+      'the orchestrator is not running',
+    )
+    refuse = null
+    expect((await offer.tell('ipax', 'hello', 'tellkey22345678', 'phone01')).refused).toMatch(
+      /nothing says whether/,
+    )
+    expect(asked).toHaveLength(1)
   })
 })

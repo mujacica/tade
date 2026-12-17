@@ -43,6 +43,62 @@ describe('this machine’s report', () => {
     expect(listedHere({ state: 'merged', mark: 'done', parked: false })).toBe(false)
   })
 
+  it('carries what each agent waits on, as its own page is sent it, and counts what it cut', () => {
+    const shot = snapshot()
+    const listed = shot.tasks.find((one) => listedHere(one))
+    if (!listed) throw new Error('no agent a tile lists')
+    const long = 'x'.repeat(2_500)
+    const rows = shot.tasks.map((one) =>
+      one.id !== listed.id
+        ? { ...one, approval: null, inLane: undefined }
+        : {
+            ...one,
+            approval: {
+              id: 'call_1',
+              tool: 'bash',
+              since: NOW.toString(),
+              command: { text: long, notShown: 3 },
+            },
+            inLane: {
+              id: 'ask_1',
+              kind: 'question' as const,
+              says: 'Which store?',
+              tool: null,
+              questions: [
+                {
+                  ask: 'Which store?',
+                  header: null,
+                  many: false,
+                  options: Array.from({ length: 12 }, (_, at) => ({
+                    label: `store ${at}`,
+                    detail: null,
+                  })),
+                },
+              ],
+              pressable: true,
+              why: null,
+              since: null,
+              waits: null,
+            },
+          },
+    )
+    const agents = hereReport({ ...shot, tasks: rows }, 'laptop').projects.flatMap(
+      (one) => one.agents,
+    )
+    const agent = agents.find((one) => one.task === listed.id)
+    // Cut to fit, and counted: a command not shown whole is never one the desk may allow.
+    expect(agent?.approval).toMatchObject({ id: 'call_1', tool: 'bash' })
+    expect(agent?.approval?.command).toHaveLength(2_000)
+    expect(agent?.approval?.notShown).toBe(503)
+    // A question with options cut off could not be answered right from there.
+    expect(agent?.asked?.questions[0]?.options).toHaveLength(9)
+    expect(agent?.asked?.pressable).toBe(false)
+    for (const other of agents.filter((one) => one.task !== listed.id)) {
+      expect(other.approval).toBeNull()
+      expect(other.asked).toBeNull()
+    }
+  })
+
   it('carries only what was said to Tade and its answers, newest last', () => {
     const report = hereReport(snapshot(), '')
     expect(report.name).toBe('this Tade')

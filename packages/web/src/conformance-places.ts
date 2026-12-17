@@ -39,7 +39,10 @@ export interface WorldPlace {
   said: string | null
   rev: number | null
   projects: PlaceProject[]
-  /** What it answers a verb with, where it is asked one. */
+  /**
+   * What it answers a verb with, where it is asked one — and the person's
+   * words, asked as the verb `tell` with `{ text, key }` for a body.
+   */
   answers?: (verb: string, body: Record<string, unknown>) => PlaceActed
 }
 
@@ -52,7 +55,7 @@ export interface PlaceWorld {
 /** A source over a world, and what the world was asked. */
 export interface PlaceRig {
   source: PlaceSource
-  /** Every verb a place was asked, in order, with the body it got. */
+  /** Every verb a place was asked, in order, with the body it got; words as `tell`, `{ text, key }`. */
   asked: { place: string; verb: string; body: Record<string, unknown> }[]
   /** The world moved: the next `places()` reads this one. */
   move(world: PlaceWorld): void
@@ -150,6 +153,10 @@ export function placeSourceConformance(name: string, make: (world: PlaceWorld) =
       const { source } = make(threePlaces())
       expect(source.name).toBe(name)
       if (!source.capabilities.acts) expect(source.capabilities.why.acts).toMatch(/\w+ \w+/)
+      if (source.capabilities.tells !== true) {
+        expect(source.capabilities.why.tells).toMatch(/\w+ \w+/)
+        expect(source.tell).toBeUndefined()
+      } else expect(source.tell).toBeTypeOf('function')
     })
 
     it('lists this place first and once, as itself', () => {
@@ -265,6 +272,28 @@ export function placeSourceConformance(name: string, make: (world: PlaceWorld) =
       const acted = await rig.source.act('ipax', 'stop', { task: 'shop/b' }, FROM)
       expect(acted.kind).toBe('not')
       if (acted.kind === 'not') expect(acted.said).toContain('that task moved on')
+    })
+
+    it('carries the person’s words to a live place as they were said, and never anywhere else', async () => {
+      const rig = make(threePlaces())
+      const { source } = rig
+      if (source.capabilities.tells !== true || !source.tell) return
+      const tell = (place: string, text: string) => source.tell?.(place, text, 'k_12345678', FROM)
+      await expect(tell(HERE, 'hello')).rejects.toBeInstanceOf(NoSuchPlace)
+      await expect(tell('nowhere', 'hello')).rejects.toBeInstanceOf(NoSuchPlace)
+      for (const place of ['lab', 'old']) {
+        const told = await tell(place, 'hello')
+        expect(told?.kind).toBe('not')
+        if (told?.kind === 'not') expect(told.said).toContain(place)
+      }
+      expect(rig.asked).toEqual([])
+      expect(await tell('ipax', 'What is running?')).toEqual({
+        kind: 'did',
+        outcome: { did: true, rev: 'r2', said: 'tell done there' },
+      })
+      expect(rig.asked).toEqual([
+        { place: 'ipax', verb: 'tell', body: { text: 'What is running?', key: 'k_12345678' } },
+      ])
     })
 
     it('says a place that may have done it is not known, never that it was not done', async () => {

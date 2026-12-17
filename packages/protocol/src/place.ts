@@ -24,6 +24,14 @@ import { GLANCE_MARKS } from './glance.ts'
 //
 // **Bounded to a frame** (`fitPlaceReport`), like a glance: what does not fit
 // is cut from the end and counted, never dropped in silence.
+//
+// **Words for its orchestrator go down too** (`tell`, answered `told`), only
+// to a place whose hello said `tells`, from a server whose welcome says it:
+// the person's own words, typed on the server's desk on that laptop's screen
+// and relayed as theirs — the same rule as the away view's composer, never an
+// agent's. The laptop hands them over as its own away view hands a paired
+// phone's (`WebAsking`), under its own receipts. It is a third table, not a
+// verb: words for a model are not a target and the state it expects.
 
 /** A revision a verb echoes as `was`: opaque, and only ever compared. */
 const Rev = z.string().min(1).max(64)
@@ -52,6 +60,56 @@ export const AGENTS_MOST = 200
 /** The most projects a report carries. */
 export const PROJECTS_MOST = 100
 
+/** The most of one command a report shows, as the laptop's `commandOut` cleaned it. */
+export const COMMAND_WORDS = 2_000
+
+/** The most questions and options one thing an agent put up carries: `@tade/core`'s `PICKS_MOST`. */
+export const ASKS_MOST = { questions: 8, options: 9 } as const
+
+/**
+ * What an agent there waits on to be allowed: the approval's own id, the
+ * tool's name and the command as the laptop let it out (`commandOut`), with
+ * how many of its characters were not sent. An `answer` names the id.
+ */
+export const ReportApproval = z.strictObject({
+  id: z.string().min(1).max(200),
+  tool: z.string().max(80),
+  command: z.string().max(COMMAND_WORDS).nullable(),
+  notShown: z.int().nonnegative(),
+})
+export type ReportApproval = z.infer<typeof ReportApproval>
+
+/**
+ * What an agent there put up in its own lane: its harness's yes/no or a
+ * question as a form, each option, and whether picking them answers it from
+ * away (`reply`, which names `id` and the picks by their place).
+ */
+export const ReportAsked = z.strictObject({
+  id: z.string().min(1).max(200),
+  kind: z.enum(['permission', 'question', 'plan']),
+  says: z.string().max(600),
+  questions: z
+    .array(
+      z.strictObject({
+        ask: z.string().max(600),
+        header: z.string().max(80).nullable(),
+        many: z.boolean(),
+        options: z
+          .array(
+            z.strictObject({
+              label: z.string().max(200),
+              detail: z.string().max(300).nullable(),
+            }),
+          )
+          .max(ASKS_MOST.options),
+      }),
+    )
+    .max(ASKS_MOST.questions),
+  pressable: z.boolean(),
+  why: z.string().max(300).nullable(),
+})
+export type ReportAsked = z.infer<typeof ReportAsked>
+
 /** One agent there, as the laptop's own rows say it. */
 export const ReportAgent = z.strictObject({
   /** Its task id there: what an act on it names. */
@@ -67,6 +125,13 @@ export const ReportAgent = z.strictObject({
   queued: z.boolean(),
   parked: z.boolean(),
   ...Verbs,
+  /**
+   * What it waits on to be allowed, and what it put up in its lane: null for
+   * nothing. Sent only to a server whose welcome says `tells` — an older one
+   * reads either as malformed — and absent from any other.
+   */
+  approval: ReportApproval.nullable().optional(),
+  asked: ReportAsked.nullable().optional(),
 })
 export type ReportAgent = z.infer<typeof ReportAgent>
 
@@ -146,11 +211,26 @@ export interface PlaceSession {
   readonly device: string
   /** `by` is the server's device that asked: who pressed it, for the laptop's own record. */
   act(verb: string, body: unknown, by: string, ms?: number): Promise<Relayed>
+  /**
+   * The person's own words, relayed down to that Tade's orchestrator as theirs,
+   * once per `key`: rejects as `act` does. Absent for a place whose hello did
+   * not say `tells`, which takes no words from its server.
+   */
+  tell?(text: string, key: string, by: string, ms?: number): Promise<Relayed>
 }
+
+/** The most of the words one `tell` carries: the away view's own `ASK_BOUND`. */
+export const TELL_MOST = 4_000
 
 /** What a local Tade says to its server unasked, while it is linked as a place. */
 export interface PlaceUplink {
   report(report: PlaceReport): void
+  /**
+   * Whether the server's welcome says `tells`: it relays words down and reads
+   * what an agent waits on in a report. Where not, a report goes without it
+   * (`withoutWaiting`).
+   */
+  readonly tells?: boolean
 }
 
 /** What a local Tade does as a place on its server's rail. */
@@ -166,6 +246,27 @@ export interface PlaceHandler {
    * that pressed it.
    */
   act(verb: string, body: unknown, by: string): Promise<Relayed>
+  /**
+   * The person's words for its orchestrator, which its server relayed: handed
+   * over as its own away view hands a paired phone's, once per `key`, and
+   * answered as an act is. With one, the hello says `tells`.
+   */
+  tell?(text: string, key: string, by: string): Promise<Relayed>
+}
+
+/**
+ * A report as a server whose welcome does not say `tells` reads one: every
+ * agent without what it waits on, which that server would read as malformed.
+ * Plain, so the desk's browser and the client may use it without zod.
+ */
+export function withoutWaiting(report: PlaceReport): PlaceReport {
+  return {
+    ...report,
+    projects: report.projects.map((project) => ({
+      ...project,
+      agents: project.agents.map(({ approval: _a, asked: _b, ...agent }) => agent),
+    })),
+  }
 }
 
 /**
