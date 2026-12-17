@@ -23,7 +23,7 @@ import { type QueueView, shownBy, WHOLE_QUEUE } from './queue-view.ts'
 import { endOf, type Reach, scrollable } from './scroll.ts'
 import { offsetAt, thumbOf } from './scrollbar.ts'
 import { terminalSplitShown, typingLane } from './split.ts'
-import { isTalkTab, talkingTo } from './talk-tab.ts'
+import { isOrchestratorTab, isTalkTab, orchestratorTabOf, talkingTo } from './talk-tab.ts'
 import { emptyTranscript, fromTurn, onATurn, type Transcript, tadeDid } from './transcript.ts'
 
 // What the app is showing, as data.
@@ -177,6 +177,23 @@ export interface AppState {
    * while no agent here is (`elsewhereOf`, `machines.ts`). Never written down.
    */
   elsewhere: Place | null
+  /**
+   * The machine this face stands on, by the name it was linked under, or null
+   * for this one: the top row draws its projects and the lower pane its
+   * orchestrator, and no other machine's. A face's own (`faces.ts`), so a
+   * phone and the Mac can stand on two machines. Moved only with the doors
+   * that move you between machines (`onMachine`): going to a project there
+   * (`goElsewhere`), and anything here coming in front of you.
+   */
+  machine: string | null
+  /**
+   * Standing on another machine, the moment of the newest line in this
+   * machine's conversation when this face went there: what Tade says here
+   * after it — a refusal, a notice — is said in the conversation in front
+   * too, which is that machine's (`ServerTalks`), or it would be said where
+   * nobody is looking. Null standing here.
+   */
+  standingSince: number | null
   /** Task id of the focused pane, or null when only the orchestrator is up. */
   focused: string | null
   /** The conversation with the orchestrator, step by step as it happens. */
@@ -438,6 +455,21 @@ export interface TerminalTab {
 /** The orchestrator's tab in the bottom panel, which cannot be closed. */
 export const ORCHESTRATOR_TAB = 'orchestrator'
 
+/**
+ * Standing on a machine (`AppState.machine`, null for this one): and the
+ * orchestrator in front below, where one is, that machine's — the lower pane
+ * draws no other. A terminal or a chat in front stays in front. Staying on the
+ * machine you are on changes nothing, so a server's orchestrator somebody
+ * asked for while standing here (`showTalk`) is not taken away by the next
+ * click on an agent here.
+ */
+export function onMachine(state: AppState, machine: string | null): AppState {
+  if (state.machine === machine) return state
+  const bottom = isOrchestratorTab(state.bottom) ? orchestratorTabOf(machine) : state.bottom
+  const standingSince = machine === null ? null : (state.transcript.entries.at(-1)?.at ?? 0)
+  return { ...state, machine, standingSince, bottom }
+}
+
 /** Sections that start folded: the ones you look at on purpose, not all the time. */
 export const FOLDED_AT_START = ['notes']
 
@@ -449,6 +481,8 @@ export function initialState(): AppState {
     projectOrder: [],
     project: null,
     elsewhere: null,
+    machine: null,
+    standingSince: null,
     focused: null,
     transcript: emptyTranscript(),
     transcriptScroll: 0,
@@ -586,7 +620,8 @@ export function withTasks(state: AppState, tasks: TaskSnapshot[]): AppState {
   // where you were is caught up with here, not at each place focus can move —
   // and an agent here put in front by any of them is leaving another machine.
   const elsewhere = focused === null ? state.elsewhere : null
-  const next = { ...state, panes, focused, project, answered, elsewhere }
+  const moved = { ...state, panes, focused, project, answered, elsewhere }
+  const next = focused === null ? moved : onMachine(moved, null)
   return { ...next, spots: whereYouWere(next) }
 }
 
@@ -670,20 +705,23 @@ export function selectProject(state: AppState, project: string): AppState {
   const arrived = stand.focused
     ? focusTask(left, stand.focused)
     : { ...left, focused: null, paneScroll: 0 }
-  return {
-    ...arrived,
-    project,
-    elsewhere: null,
-    bottom: stand.bottom ?? ORCHESTRATOR_TAB,
-    ...(stand.bottom ? {} : { keyboard: 'pane' as const }),
-    chose: true,
-    scroll: 0,
-    across: 0,
-    showingPlan: false,
-    plans: null,
-    planAcross: 0,
-    schedule: null,
-  }
+  return onMachine(
+    {
+      ...arrived,
+      project,
+      elsewhere: null,
+      bottom: stand.bottom ?? ORCHESTRATOR_TAB,
+      ...(stand.bottom ? {} : { keyboard: 'pane' as const }),
+      chose: true,
+      scroll: 0,
+      across: 0,
+      showingPlan: false,
+      plans: null,
+      planAcross: 0,
+      schedule: null,
+    },
+    null,
+  )
 }
 
 /**
@@ -1020,7 +1058,8 @@ function refocus(state: AppState, panes: AgentPane[]): string | null {
         state.showingPlan ||
         state.plans !== null ||
         state.schedule !== null ||
-        state.elsewhere !== null
+        state.elsewhere !== null ||
+        state.machine !== null
       return went ? null : (here[0]?.task ?? null)
     }
     return panes.some((pane) => pane.task === state.focused)
@@ -1035,34 +1074,40 @@ function refocus(state: AppState, panes: AgentPane[]): string | null {
 export function focusTask(state: AppState, task: string): AppState {
   const pane = state.panes.find((one) => one.task === task)
   return pane
-    ? {
-        ...state,
-        focused: task,
-        project: pane.project,
-        elsewhere: null,
-        chose: true,
-        paneScroll: 0,
-        // A different chain is a different picture: it is read from its front.
-        planAcross: 0,
-        showingPlan: false,
-        plans: null,
-        schedule: null,
-      }
+    ? onMachine(
+        {
+          ...state,
+          focused: task,
+          project: pane.project,
+          elsewhere: null,
+          chose: true,
+          paneScroll: 0,
+          // A different chain is a different picture: it is read from its front.
+          planAcross: 0,
+          showingPlan: false,
+          plans: null,
+          schedule: null,
+        },
+        null,
+      )
     : state
 }
 
 /** The plan in front of you, where an agent's screen was: which work comes first, and what waits on what. */
 export function showPlan(state: AppState): AppState {
-  return {
-    ...state,
-    focused: null,
-    elsewhere: null,
-    chose: true,
-    showingPlan: true,
-    plans: null,
-    schedule: null,
-    planAcross: 0,
-  }
+  return onMachine(
+    {
+      ...state,
+      focused: null,
+      elsewhere: null,
+      chose: true,
+      showingPlan: true,
+      plans: null,
+      schedule: null,
+      planAcross: 0,
+    },
+    null,
+  )
 }
 
 /**
@@ -1070,29 +1115,35 @@ export function showPlan(state: AppState): AppState {
  * or one plan's own graph. Read from its front, like any other picture.
  */
 export function showPlans(state: AppState, effort: string | null = null): AppState {
-  return {
-    ...state,
-    focused: null,
-    elsewhere: null,
-    chose: true,
-    showingPlan: false,
-    plans: { effort },
-    schedule: null,
-    planAcross: 0,
-  }
+  return onMachine(
+    {
+      ...state,
+      focused: null,
+      elsewhere: null,
+      chose: true,
+      showingPlan: false,
+      plans: { effort },
+      schedule: null,
+      planAcross: 0,
+    },
+    null,
+  )
 }
 
 /** A schedule in front of you, where an agent's screen was. */
 export function openSchedule(state: AppState, id: string): AppState {
-  return {
-    ...state,
-    focused: null,
-    elsewhere: null,
-    chose: true,
-    showingPlan: false,
-    plans: null,
-    schedule: id,
-  }
+  return onMachine(
+    {
+      ...state,
+      focused: null,
+      elsewhere: null,
+      chose: true,
+      showingPlan: false,
+      plans: null,
+      schedule: id,
+    },
+    null,
+  )
 }
 
 /**
@@ -1321,7 +1372,7 @@ export function withTerminals(state: AppState, terminals: readonly TerminalTab[]
   return {
     ...state,
     terminals: [...terminals],
-    ...(gone ? { bottom: ORCHESTRATOR_TAB, keyboard: 'pane' as const } : {}),
+    ...(gone ? { bottom: orchestratorTabOf(state.machine), keyboard: 'pane' as const } : {}),
   }
 }
 

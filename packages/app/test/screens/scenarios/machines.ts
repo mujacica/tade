@@ -223,10 +223,9 @@ export const MACHINE_SCREENS: Scenario[] = [
   {
     name: 'projects-on-two-machines',
     about:
-      'This Mac’s two projects first, then each remote under its own name: the VPS with tade, ' +
-      'where an agent wants you and two are working, and web, which is done — and the lab box, ' +
-      'where nothing has been asked of firmware yet. Each tab carries the marks its own machine ' +
-      'gave its agents, so two projects called tade are never two tabs nobody can tell apart.',
+      'Standing on this Mac: its two projects are the tabs, and every other machine is its name, ' +
+      'folded — `vps ⋯2 !` says two projects and the most urgent mark among them, and its menu is ' +
+      'its projects. The lower pane has this Mac’s orchestrator and no other machine’s.',
     state: onThisMac(),
     frame: wide({ machines: machines(vps(), lab) }),
   },
@@ -251,9 +250,9 @@ export const MACHINE_SCREENS: Scenario[] = [
   {
     name: 'machines-in-a-narrow-window',
     about:
-      'No room for every tab: each remote folds its projects into its name — `vps ⋯2 !` says two ' +
-      'projects and the most urgent mark among them — before any tab of this Mac’s goes in the `⋯`, ' +
-      'and the project you are standing in keeps its tab wherever it is.',
+      'Standing on the VPS in a narrow window: its tabs are the row, this Mac is its name with every ' +
+      'project here in its menu, and the lab box is its name — and short of room the VPS folds its ' +
+      'own tabs into its name too, keeping the one you are standing in.',
     state: goElsewhere(onThisMac(), { machine: 'vps', project: 'web' }),
     frame: frame({ width: 100, height: 28, machines: machines(vps(), lab) }),
   },
@@ -297,10 +296,13 @@ export const MACHINE_SCREENS: Scenario[] = [
   {
     name: 'another-machines-orchestrator',
     about:
-      'The laptop opened: beside this Mac’s orchestrator, a tab for the VPS’s. On it, what was ' +
-      'said to it last night and what the VPS told it since, and where a sentence typed here ' +
-      'goes: to the orchestrator on the VPS.',
-    state: { ...showTalk(onThisMac(), talkTab('vps')), sizes: { stripHeight: 16 } },
+      'Standing on the VPS, its orchestrator is the orchestrator: the one tab below, and the only ' +
+      'one. On it, what was said to it last night and what the VPS told it since, and where a ' +
+      'sentence typed here goes: to the orchestrator on the VPS.',
+    state: {
+      ...showTalk(goElsewhere(onThisMac(), { machine: 'vps', project: 'tade' }), talkTab('vps')),
+      sizes: { stripHeight: 16 },
+    },
     frame: wide({
       machines: machines(vps({ talk: TALK }), lab),
       talkTabs: talkTabsOf(machines(vps({ talk: TALK }), lab), [], NOW),

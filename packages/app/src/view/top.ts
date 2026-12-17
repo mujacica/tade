@@ -17,7 +17,7 @@ import {
 import { MARK, type Skin } from '../skin.ts'
 import { blank, box, type Drawn, type Pointer, Row, stack } from '../ui.ts'
 import { approvalRows, offersAllow } from './approval.ts'
-import { type MachineView, machineViews, standingsOf } from './machine-view.ts'
+import { chosenView, type MachineView, machineViews, standingsOf } from './machine-view.ts'
 import { MARKS, noneYet, type ProjectMark, type ProjectStanding, standingOf } from './standing.ts'
 import { clock, shortened } from './text.ts'
 
@@ -366,8 +366,6 @@ interface Strip {
   used: number
   /** Whether that is room the rung being tried actually has. */
   fits: boolean
-  /** Other machines' projects are folded into their names, for room (`remoteGroup`). */
-  folded: boolean
 }
 
 /**
@@ -449,9 +447,13 @@ export function renderTop(
   pointer: Pointer,
 ): Drawn {
   const now = frame.now ?? 0
-  // Every machine, this one first: its tabs carry no name, and the others'
-  // are grouped under theirs.
-  const [here, ...machines] = machineViews(state, frame) as [MachineView, ...MachineView[]]
+  // Every machine, this one first. The row draws the tabs of the one you
+  // stand on (`AppState.machine`) and no other's: every other machine is its
+  // name, folded, whose menu is its projects — this one's too, while you
+  // stand elsewhere. The figures at the right stay everybody's.
+  const views = machineViews(state, frame)
+  const [here, ...machines] = views as [MachineView, ...MachineView[]]
+  const chosen = chosenView(views, state.machine) ?? here
   const standings = standingsOf(here)
   const open = here.projects.map((project) => project.name)
   const ownTabs = new Map(here.projects.map((project) => [project.name, project]))
@@ -503,17 +505,20 @@ export function renderTop(
   // they always come first, so the only tabs a name is owed are another
   // machine's (`remoteGroup`). A `this Mac` here once ran into the first tab
   // and said nothing the order did not already say.
-  const groups = (r: Row, fits: Fits, folded: boolean): void => {
-    for (const machine of machines)
-      remoteGroup(r, machine, {
-        tabs: fits.tabs,
-        manage: fits.manage,
-        // Closed by somebody (`ThereView.closed`, its name's menu), or for room.
-        folded: folded || state.there[machine.name]?.closed === true,
-        away,
-        now,
-        hover: state.hover,
-      })
+  const group = (r: Row, machine: MachineView, fits: Fits, folded: boolean): void =>
+    remoteGroup(r, machine, {
+      tabs: fits.tabs,
+      manage: fits.manage,
+      // Closed by somebody (`ThereView.closed`, its name's menu), or for room.
+      folded: folded || state.there[machine.name]?.closed === true,
+      away,
+      now,
+      hover: state.hover,
+    })
+  // Every machine but the one you stand on, folded into its name.
+  const groups = (r: Row, fits: Fits): void => {
+    if (!chosen.here) hereChip(r, here, now)
+    for (const machine of machines) if (machine !== chosen) group(r, machine, fits, true)
   }
   // The one control that is a project you cannot see. A chip rather than a tab,
   // because it is not one of them and must never read as the project you are
@@ -568,15 +573,10 @@ export function renderTop(
     const cost = costs(fits)
     const spent = (tabs: readonly string[]): number =>
       tabs.reduce((sum, project) => sum + (cost.get(project) ?? 0), 0)
-    const every = chrome + spent(open) + probed((r) => groups(r, fits, false))
-    const all: Strip = { shown: open, hidden: [], used: every, fits: every <= room, folded: false }
-    if (all.fits || !fits.hide) return all
-    // Another machine's projects fold into its name before a tab here goes in
-    // the `⋯`: the name still says the machine is there and opens the list.
-    const others = probed((r) => groups(r, fits, true))
-    const local = chrome + spent(open) + others
-    if (local <= room || open.length <= 1)
-      return { shown: open, hidden: [], used: local, fits: local <= room, folded: true }
+    const others = probed((r) => groups(r, fits))
+    const every = chrome + spent(open) + others
+    const all: Strip = { shown: open, hidden: [], used: every, fits: every <= room }
+    if (all.fits || !fits.hide || open.length <= 1) return all
     const here = away === null ? state.project : null
     for (let how = open.length - 1; how >= 1; how--) {
       const shown = tabsShown(open, here, how)
@@ -591,8 +591,7 @@ export function renderTop(
         others
       // One tab and the `⋯`, in a terminal with room for neither, is where this
       // gives out — and what to do about that is the caller's.
-      if (used <= room || how === 1)
-        return { shown, hidden, used, fits: used <= room, folded: true }
+      if (used <= room || how === 1) return { shown, hidden, used, fits: used <= room }
     }
     return all
   }
@@ -640,6 +639,31 @@ export function renderTop(
 
   // Each rung tried once and kept, because the rung that fits is asked for its
   // strip again and the two answers have to be the one answer.
+  // Standing on another machine: its name and its tabs where this machine's
+  // go, folded into the name for room before anything at the right is given
+  // up past the rungs that fold a tab here, and no `+` — a server's projects
+  // are opened on the server.
+  if (!chosen.here) {
+    const left = (fits: Fits, folded: boolean) => (r: Row) => {
+      wordmark(r)
+      group(r, chosen, fits, folded)
+      groups(r, fits)
+    }
+    const fitsThere = (show: Fits, folded: boolean): boolean => {
+      const probe = new Row(width, skin)
+      right(show)(probe)
+      return probed(left(show, folded)) <= width - probe.used - 1
+    }
+    const shown =
+      LADDER.find((show) => fitsThere(show, false)) ??
+      LADDER.find((show) => show.hide && fitsThere(show, true))
+    const rung = shown ?? LAST
+    const row = new Row(width, skin, pointer)
+    left(rung, shown === undefined || !fitsThere(rung, false))(row)
+    row.right(right(rung))
+    return stack([row.build(), { text: skin.chrome('━'.repeat(width)), hits: [] }])
+  }
+
   const tried = new Map<Fits, Strip>()
   const stripOf = (show: Fits): Strip => {
     const already = tried.get(show)
@@ -667,9 +691,31 @@ export function renderTop(
   for (const project of strip.shown) tabOf(row, project, label.get(project) ?? project, fits.manage)
   if (strip.hidden.length > 0) moreOf(row, strip.hidden, moreLabel(strip.hidden, standings, now))
   plus(row)
-  groups(row, fits, strip.folded)
+  groups(row, fits)
   row.right(right(fits))
   return stack([row.build(), { text: skin.chrome('━'.repeat(width)), hits: [] }])
+}
+
+/**
+ * This machine, along the top of a row standing on another: its name, a chip
+ * whose menu is every project here, saying how many there are and the most
+ * urgent thing happening in any of them — so an agent here wanting you says so
+ * from the other machine's row, as a project put in the `⋯` does.
+ */
+function hereChip(r: Row, here: MachineView, now: number): void {
+  const mark = MARKS.find((one) =>
+    here.projects.some((project) => (project.standing?.counts[one] ?? 0) > 0),
+  )
+  const projects = here.projects.map((project) => project.name)
+  const name = [
+    here.name,
+    projects.length > 0 ? `⋯${projects.length}` : '',
+    mark === undefined ? '' : markGlyph(mark, now),
+  ]
+  r.space(2).chip(name.filter(Boolean).join(' '), {
+    kind: 'menu',
+    subject: { kind: 'projects', hidden: projects, on: here.name },
+  })
 }
 
 /**

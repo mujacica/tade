@@ -290,10 +290,98 @@ describe('the figures at the right', () => {
     expect(there(standing)).toContain('! 1 waiting')
     expect(there(standing)).toContain('⠋ 1 working')
     expect(there(standing)).toContain('in tade on vps')
-    // Added to the figures here, never in place of them.
+    // Added to the figures here, never in place of them — and with vps's
+    // tabs folded into its name, as every machine but the one you stand on
+    // is, there is room to say them in words.
     const both = there(world([working, wantsYou], ['checkout']))
-    expect(both).toContain('! 2  ⠋ 2')
+    expect(both).toContain('! 2 waiting')
+    expect(both).toContain('⠋ 2 working')
     expect(both).toContain('in 2 projects')
+  })
+})
+
+describe('one machine at a time along the top', () => {
+  const vps: Machine = {
+    name: 'vps',
+    link: 'live',
+    rev: 1,
+    said: null,
+    asOf: 0,
+    heard: true,
+    projects: ['web', 'api'].map((name) => ({
+      name,
+      title: null,
+      more: 0,
+      rev: 'p1',
+      can: [],
+      cannot: [],
+      agents: [],
+    })),
+    talk: null,
+    detail: NO_DETAIL,
+  }
+  const top = (state: AppState, width = 160) =>
+    stripTerminalSequences(
+      renderTop(
+        state,
+        frame({ machines: { here: 'this Mac', remotes: [vps] } }),
+        width,
+        COLOUR,
+        NO_POINTER,
+      ).rows[0] ?? '',
+    )
+
+  it('draws this machine’s tabs, and every other machine folded into its name', () => {
+    const row = top(world([wantsYou], ['checkout', 'infra']))
+    expect(row).toContain('checkout')
+    expect(row).toContain('infra')
+    expect(row).toContain('vps ⋯2')
+    expect(row).not.toContain(' web ')
+  })
+
+  it('draws the tabs of the machine it stands on, and this one as a name whose menu is its projects', () => {
+    const state = goElsewhere(world([wantsYou], ['checkout', 'infra']), {
+      machine: 'vps',
+      project: 'web',
+    })
+    expect(state.machine).toBe('vps')
+    const row = top(state)
+    expect(row).toContain(' web ')
+    expect(row).toContain(' api ')
+    // Its marks still say an agent here wants you, from the other machine's row.
+    expect(row).toContain('this Mac ⋯2 !')
+    expect(row).not.toContain(' infra ')
+    const drawn = renderTop(
+      state,
+      frame({ machines: { here: 'this Mac', remotes: [vps] } }),
+      160,
+      COLOUR,
+      NO_POINTER,
+    )
+    expect(drawn.hits.map((hit) => hit.target)).toContainEqual({
+      kind: 'menu',
+      subject: { kind: 'projects', hidden: ['checkout', 'infra'], on: 'this Mac' },
+    })
+    // No `+` there: a server's projects are opened on the server.
+    expect(drawn.hits.map((hit) => hit.target)).not.toContainEqual({
+      kind: 'action',
+      name: 'open-project',
+    })
+  })
+
+  it('folds the machine it stands on into its name before it runs out of room, keeping the tab it is in', () => {
+    const state = goElsewhere(world([], ['checkout']), { machine: 'vps', project: 'api' })
+    for (const width of [24, 40, 60, 80]) {
+      const row = top(state, width)
+      expect(visibleWidth(row)).toBe(width)
+    }
+    expect(top(state, 60)).toContain('api')
+  })
+
+  it('goes back to this machine with any project here, or an agent here put in front', () => {
+    const there = goElsewhere(world([wantsYou], ['checkout']), { machine: 'vps', project: 'web' })
+    expect(selectProject(there, 'checkout').machine).toBeNull()
+    expect(focusTask(there, 'checkout/stripe-v15').machine).toBeNull()
   })
 })
 

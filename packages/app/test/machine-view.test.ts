@@ -1,3 +1,4 @@
+import { stripTerminalSequences } from '@earendil-works/pi-tui'
 import { describe, expect, it } from 'vitest'
 import type { Frame } from '../src/frame.ts'
 import { type Machine, NO_DETAIL, type RemoteAgent } from '../src/machines.ts'
@@ -5,13 +6,17 @@ import {
   type AppState,
   initialState,
   ORCHESTRATOR_TAB,
+  onMachine,
   type TaskSnapshot,
   withProjectOrder,
   withProjects,
   withTasks,
 } from '../src/model.ts'
-import { talkTab, talkTabsOf } from '../src/talk-tab.ts'
-import { machineViews, standingsOf } from '../src/view/machine-view.ts'
+import { PLAIN } from '../src/skin.ts'
+import { showTalk, talkTab, talkTabsOf } from '../src/talk-tab.ts'
+import { NO_POINTER } from '../src/ui.ts'
+import { bottomTabs } from '../src/view/foot.ts'
+import { chosenView, machineViews, standingsOf } from '../src/view/machine-view.ts'
 import { projectStandings, remoteStanding } from '../src/view/standing.ts'
 
 // This machine is a machine too: one shape for every machine the window draws,
@@ -138,16 +143,21 @@ describe('every machine, as one shape', () => {
 describe('each machine’s orchestrator', () => {
   it('is this machine’s own tab, marked while it is on a turn or has something unread', () => {
     const quiet = machineViews(world([]), frame())[0]
-    expect(quiet?.talk).toEqual({ tab: ORCHESTRATOR_TAB, label: 'orchestrator' })
+    expect(quiet?.talk).toEqual({
+      tab: ORCHESTRATOR_TAB,
+      label: 'orchestrator',
+      named: 'this machine',
+    })
     expect(machineViews(world([]), frame({ unread: true }))[0]?.talk?.label).toBe('orchestrator •')
   })
 
-  it('is the tab the server’s subject folded for it, and none where it folded none', () => {
+  it('is the tab the server’s subject folded for it, or one made from what it said', () => {
     const machines = { here: 'this Mac', remotes: [vps({ name: 'vps' }), vps({ name: 'lab' })] }
     const talkTabs = talkTabsOf({ ...machines, remotes: machines.remotes.slice(0, 1) }, ['vps'], 0)
     const [, one, other] = machineViews(world([]), frame({ machines, talkTabs }))
-    expect(one?.talk).toEqual({ tab: talkTab('vps'), label: 'vps •' })
-    expect(other?.talk).toBeNull()
+    expect(one?.talk).toEqual({ tab: talkTab('vps'), label: 'orchestrator •', named: 'vps •' })
+    // Nothing folded for lab yet, so nothing unread is said of it.
+    expect(other?.talk).toEqual({ tab: talkTab('lab'), label: 'orchestrator', named: 'lab' })
   })
 
   it('reads nothing of a machine’s projects to draw its tab', () => {
@@ -166,5 +176,57 @@ describe('each machine’s orchestrator', () => {
     const projects = views[0]?.projects
     expect(views[0]?.projects).toBe(projects)
     expect(read).toBeGreaterThan(0)
+  })
+})
+
+describe('the orchestrator below, one machine at a time', () => {
+  const machines = { here: 'this Mac', remotes: [vps({ name: 'vps' }), vps({ name: 'lab' })] }
+  const talkTabs = talkTabsOf(machines, [], 0)
+  const tabs = (state: AppState): string =>
+    stripTerminalSequences(
+      bottomTabs(state, 120, PLAIN, NO_POINTER, machineViews(state, frame({ machines, talkTabs })))
+        .text,
+    )
+
+  it('is this machine’s, and no other machine’s, standing here', () => {
+    const row = tabs(world([]))
+    expect(row).toContain('orchestrator')
+    expect(row).not.toContain('vps')
+    expect(row).not.toContain('lab')
+  })
+
+  it('is that machine’s, called the orchestrator, standing on another', () => {
+    const state = onMachine(world([]), 'vps')
+    expect(state.bottom).toBe(talkTab('vps'))
+    const drawn = bottomTabs(
+      state,
+      120,
+      PLAIN,
+      NO_POINTER,
+      machineViews(state, frame({ machines, talkTabs })),
+    )
+    expect(stripTerminalSequences(drawn.text)).not.toContain('this Mac')
+    expect(stripTerminalSequences(drawn.text)).not.toContain('vps')
+    expect(drawn.hits.map((hit) => hit.target)).toContainEqual({
+      kind: 'bottom-tab',
+      tab: talkTab('vps'),
+    })
+    expect(drawn.hits.map((hit) => hit.target)).not.toContainEqual({
+      kind: 'bottom-tab',
+      tab: ORCHESTRATOR_TAB,
+    })
+  })
+
+  it('names another machine’s by that machine while it is the one in front', () => {
+    const row = tabs(showTalk(world([]), talkTab('lab')))
+    expect(row).toContain('orchestrator')
+    expect(row).toContain('lab')
+    expect(row).not.toContain('vps')
+  })
+
+  it('stands on this machine where the one it names is linked no longer', () => {
+    const views = machineViews(world([]), frame({ machines, talkTabs }))
+    expect(chosenView(views, 'gone')?.here).toBe(true)
+    expect(chosenView(views, 'lab')?.name).toBe('lab')
   })
 })

@@ -20,7 +20,7 @@ import type { Look, Skin } from '../skin.ts'
 import { type Drawn, fit, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
 import { blockAt, laneRegion, pointedIn, screenRows, scrolledBar, typingIn } from './lane.ts'
-import type { MachineView } from './machine-view.ts'
+import { chosenView, type MachineView } from './machine-view.ts'
 import { gutterBeside } from './rows.ts'
 import { dollars, shortened, shortModel, tokens } from './text.ts'
 
@@ -128,8 +128,8 @@ export function updatesChip(
 }
 
 /**
- * The bottom panel's row of tabs, drawn on its top edge: each machine's
- * orchestrator (`MachineView.talk`), each terminal of the project you are in,
+ * The bottom panel's row of tabs, drawn on its top edge: the orchestrator of
+ * the machine you stand on (`MachineView.talk`), each terminal of the project you are in,
  * `+` for another, and on the right find, fill the window and fold away. The
  * rule around them is the handle that resizes the panel.
  */
@@ -145,8 +145,14 @@ export function bottomTabs(
   const rule = lit ? skin.signal : skin.chrome
   const line = '━'
   const row = new Row(width, skin, pointer).text(`${line} `, rule)
-  // Each machine's orchestrator, this one's first and the others by their
-  // machine's name, in the order their tabs along the top are in. Each says it
+  // The orchestrator of the machine you stand on (`AppState.machine`), and
+  // only that one: called the orchestrator wherever it runs, because it is the
+  // one you are talking to there, and every machine's tabs below were a row
+  // three machines filled. Another machine's is drawn beside it only while it
+  // is the one in front — somebody asked it about a project there while
+  // standing here — and then by its machine's name, since it is not this
+  // place's: a conversation in front with no tab lit over it is one nobody
+  // could tell whose it was. It says it
   // is working the way a project's tab says its agents are: the same turning
   // mark (`markGlyph`, so the two can never be two vocabularies), inside the
   // block rather than beside it, because a glyph outside a painted tab
@@ -161,12 +167,19 @@ export function bottomTabs(
   // column from one mark to the other and the tabs beside it stay where they
   // are. What it is doing outranks what it did. A server's wears its link's
   // mark too, while it is down (`talk-tab.ts`).
+  const chosen = chosenView(machines, state.machine)?.talk ?? null
+  const front = machines.find(
+    ({ talk }) => talk !== null && talk !== chosen && talk.tab === state.bottom,
+  )?.talk
   let first = true
-  for (const { talk } of machines) {
-    if (talk === null) continue
+  for (const [talk, label] of [
+    [chosen, chosen?.label],
+    [front, front?.named],
+  ] as const) {
+    if (talk === null || talk === undefined || label === undefined) continue
     if (!first) row.space()
     first = false
-    row.tab(talk.label, { kind: 'bottom-tab', tab: talk.tab }, talk.tab === state.bottom)
+    row.tab(label, { kind: 'bottom-tab', tab: talk.tab }, talk.tab === state.bottom)
   }
   for (const terminal of terminalsOf(state)) {
     const on = terminal.id === state.bottom

@@ -5,8 +5,9 @@ import { type LaneId, printable, runtimeDir } from '@tade/core'
 import { ATTACHED, type AttachedInfo, attachedFrom, nextAttached } from '@tade/workbench/attached'
 import type { LaneRecord } from '@tade/workbench/registry'
 import type { MachineLink } from '../machines.ts'
-import { ORCHESTRATOR_TAB, showTerminal } from '../model.ts'
+import { showTerminal } from '../model.ts'
 import type { ServerTerminal } from '../servers.ts'
+import { orchestratorTabOf } from '../talk-tab.ts'
 import { flash, notify, type Wiring, why } from './context.ts'
 
 // A terminal here that is a lane on a linked Tade Server, and kept that way:
@@ -185,7 +186,7 @@ export class ServerTerminals {
     const now = this.wire.state
     if (
       before.bottom === one.id &&
-      now.bottom === ORCHESTRATOR_TAB &&
+      now.bottom === orchestratorTabOf(now.machine) &&
       now.presses === before.presses
     ) {
       this.wire.put({ ...now, bottom: one.id, keyboard: before.keyboard })

@@ -1,5 +1,5 @@
 import { type Machine, type Machines, machineMark, type RemoteTalk } from './machines.ts'
-import { type AppState, markGlyph, openLine } from './model.ts'
+import { type AppState, markGlyph, ORCHESTRATOR_TAB, openLine } from './model.ts'
 import { type Entry, emptyTranscript, type Transcript } from './transcript.ts'
 
 // A linked Tade Server's orchestrator, in this window's lower pane: a tab per
@@ -31,6 +31,19 @@ export function isTalkTab(tab: string): boolean {
   return tab.startsWith(TALK)
 }
 
+/**
+ * A machine's orchestrator's tab, this one's (`null`) among them: this
+ * machine's orchestrator is one of N, and only its id is older than the rest.
+ */
+export function orchestratorTabOf(machine: string | null): string {
+  return machine === null ? ORCHESTRATOR_TAB : talkTab(machine)
+}
+
+/** The tab is some machine's orchestrator, this one's or a server's — not a terminal or a chat. */
+export function isOrchestratorTab(tab: string): boolean {
+  return tab === ORCHESTRATOR_TAB || isTalkTab(tab)
+}
+
 /** The machine whose orchestrator's tab is in front, or null where it is this one's or a terminal. */
 export function talkingTo(state: Pick<AppState, 'bottom'>): string | null {
   return isTalkTab(state.bottom) ? state.bottom.slice(TALK.length) : null
@@ -59,8 +72,18 @@ export interface TalkShown {
 /** One machine's tab, as the row of tabs draws it. */
 export interface TalkTab {
   tab: string
-  /** Its name, with what it is doing: `vps ⠙` on a turn, `vps •` with something unread, `○ vps` down. */
+  /**
+   * What it is called on the machine you stand on, with what it is doing:
+   * `orchestrator ⠙` on a turn, `orchestrator •` with something unread,
+   * `○ orchestrator` down. The lower pane draws one machine's orchestrator,
+   * and there it is simply the orchestrator.
+   */
   label: string
+  /**
+   * The same, named by its machine — `vps ⠙`, `○ vps` — for where it is in
+   * front while you stand on another machine, and has to say whose it is.
+   */
+  named: string
 }
 
 /** Every machine's tab, in the config's order, wearing what each is doing. */
@@ -77,10 +100,8 @@ export function talkTabsOf(
         : unread.includes(machine.name)
           ? '•'
           : ''
-    return {
-      tab: talkTab(machine.name),
-      label: [link, machine.name, mark].filter((one) => one !== '').join(' '),
-    }
+    const said = (name: string) => [link, name, mark].filter((one) => one !== '').join(' ')
+    return { tab: talkTab(machine.name), label: said('orchestrator'), named: said(machine.name) }
   })
 }
 

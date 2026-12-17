@@ -28,6 +28,8 @@ import type { AppState } from './model.ts'
 export const FACE_OWN = [
   'project',
   'elsewhere',
+  'machine',
+  'standingSince',
   'focused',
   'transcriptScroll',
   'paneScroll',

@@ -1,20 +1,20 @@
- ▄▀   T A D E      checkout !⠋   ×  ≡   search ●      +      vps    tade !⠋◌    web ✓     lab    firmware       ! 2  in 2 projects      ctrl   +   space   talk 
+ ▄▀   T A D E       vps    tade ! ⠋2 ◌   ≡   web ✓   ≡    this Mac ⋯2 !    lab ⋯1    ! 2  in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2                  +    █│ checkout › refunds    agent    actions     +                   pi ▾     claude-opus-5 ▾     high ▾   ctx ██░░░░ 41%   ×   
-                                   █│───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   ! stripe-v15         880k tok   █│                                                                                                                           
-     wants you to approve npm i…   █│                                                                                                                           
+ ▾ AGENTS  3                  +    █│                                                                                                                           
                                    █│                                                                                                                           
- ▌ ⠋ refunds               $0.62   █│                                                                                                                           
- ▌   working                       ▕│                                                                                                                           
+   ! Webhooks ring the d…          █│                                          ████████   ▄████▄   ██████▄   ████████                                           
+     wants approval: gh api        █│                                             ██     ██▀  ▀██  ██   ▀██  ██                                                 
+                                   █│                                             ██     ████████  ██    ██  ██████                                             
+   ⠋ remote-link                   █│                                             ██     ██    ██  ██   ▄██  ██                                                 
+     working · running the suite   █│                                             ██     ██    ██  ██████▀   ████████                                           
                                    ▕│                                                                                                                           
- ▸ SMART QUEUE   nothing is queued ▕│  ● Upgrading stripe to v15. The webhook signature API changed,                                                            
- ▸ SCHEDULES    nothing on a clock ▕│    so src/webhooks.ts needs the new constructEvent signature.                                                             
- ▾ CHANGES  3              vs main ▕│                                                                                                                           
-  M package.json             +2 −1 ▕│  ▸ Read src/webhooks.ts                                                                                                   
-  A src/webhooks.test.ts       +48 ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                                           
-  M src/webhooks.ts         +12 −4 ▕│  ▸ bash npm i stripe@15                                                                                                   
-━   orchestrator     vps     lab     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+   ⠋ mirror-branches               ▕│                                                      said, and done.                                                      
+     working                       ▕│                                                                                                                           
+                                   ▕│                                          + New agent      Open project     in tade                                        
+ ▾ SMART QUEUE  1                  ▕│                                                                                                                           
+                                   ▕│                                                                                                                           
+   ◌ linear-door                   ▕│                                                                                                                           
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
                                                                                                                                                                ▕

@@ -6,12 +6,14 @@ import { goElsewhere, type Machine, NO_DETAIL, type RemoteAgent } from '../src/m
 import {
   focusTask,
   initialState,
+  ORCHESTRATOR_TAB,
   type TaskSnapshot,
   withProjects,
   withTasks,
 } from '../src/model.ts'
 import { hereTarget, seenThere } from '../src/side.ts'
 import { COLOUR } from '../src/skin.ts'
+import { talkTab } from '../src/talk-tab.ts'
 import { type Drawn, draw } from '../src/view.ts'
 import { agentScreen, frame, NOW } from './screens/scenarios/fixtures.ts'
 
@@ -137,6 +139,10 @@ function controls(drawn: Drawn, back: (target: Target) => Target = (target) => t
 function laneOf(task: string, terminal: string): (target: Target) => Target {
   return (target) => {
     const here = hereTarget(target, MACHINE)
+    // Standing there, the orchestrator below is that machine's, as this one's
+    // is here: the same tab, one machine's own.
+    if (here.kind === 'bottom-tab' && here.tab === talkTab(MACHINE))
+      return { ...here, tab: ORCHESTRATOR_TAB }
     return here.kind === 'lane' && here.task === task && here.lane === terminal
       ? { ...here, lane: `${task}/agent` }
       : here

@@ -1,7 +1,7 @@
 import type { AgentMark, QueueState } from '@tade/core'
 import { whereYouWere } from './layout.ts'
 import type { MachineDetail } from './machine-there.ts'
-import { type AppState, selectProject } from './model.ts'
+import { type AppState, onMachine, selectProject } from './model.ts'
 
 // The linked Tade Servers' projects, as the window draws them.
 //
@@ -202,19 +202,22 @@ export interface Place {
  * to the line you talk to Tade on, as in a project with no agents.
  */
 export function goElsewhere(state: AppState, place: Place): AppState {
-  return {
-    ...state,
-    spots: whereYouWere(state),
-    elsewhere: place,
-    focused: null,
-    chose: true,
-    paneScroll: 0,
-    scroll: 0,
-    across: 0,
-    showingPlan: false,
-    plans: null,
-    schedule: null,
-  }
+  return onMachine(
+    {
+      ...state,
+      spots: whereYouWere(state),
+      elsewhere: place,
+      focused: null,
+      chose: true,
+      paneScroll: 0,
+      scroll: 0,
+      across: 0,
+      showingPlan: false,
+      plans: null,
+      schedule: null,
+    },
+    place.machine,
+  )
 }
 
 /**
@@ -392,7 +395,7 @@ export function hideProjectThere(state: AppState, machine: string, project: stri
 /** Back in the project here you came from, standing where you were in it. */
 function backHere(state: AppState): AppState {
   return state.project === null
-    ? { ...state, elsewhere: null, chose: true }
+    ? onMachine({ ...state, elsewhere: null, chose: true }, null)
     : selectProject(state, state.project)
 }
 

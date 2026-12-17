@@ -1,7 +1,7 @@
 import type { Frame } from '../frame.ts'
 import { type Machine, type MachineLink, machineMark } from '../machines.ts'
 import { type AppState, markGlyph, ORCHESTRATOR_TAB, projects, shownProject } from '../model.ts'
-import { type TalkTab, talkTab } from '../talk-tab.ts'
+import { type TalkTab, talkTab, talkTabsOf } from '../talk-tab.ts'
 import { onATurn } from '../transcript.ts'
 import { type ProjectStanding, projectStandings, remoteStanding } from './standing.ts'
 
@@ -43,8 +43,11 @@ export interface MachineView {
   /** Its projects, in the order their tabs are drawn, each with what it says. */
   readonly projects: readonly ProjectView[]
   /**
-   * Its orchestrator's tab in the lower pane, wearing what it is doing — or
-   * null for a server whose tab its subject has not folded.
+   * Its orchestrator's tab in the lower pane, wearing what it is doing: the
+   * one its subject folded, or — before it has — one made from what the
+   * server said, with nothing unread. Every machine has an orchestrator, and
+   * standing on one whose tab nobody folded yet is no reason to draw none.
+   * Null only where neither can say.
    */
   talk: TalkTab | null
 }
@@ -79,16 +82,15 @@ export function hereView(state: AppState, frame: Frame): MachineView {
     : frame.unread === true
       ? UNREAD
       : null
+  const name = frame.machines?.here ?? 'this machine'
+  const said = (called: string) => (turn === null ? called : `${called} ${turn}`)
   const view = {
-    name: frame.machines?.here ?? 'this machine',
+    name,
     here: true,
     link: 'live' as const,
     mark: '',
     remote: null,
-    talk: {
-      tab: ORCHESTRATOR_TAB,
-      label: turn === null ? 'orchestrator' : `orchestrator ${turn}`,
-    },
+    talk: { tab: ORCHESTRATOR_TAB, label: said('orchestrator'), named: said(name) },
   }
   return withProjects(view, () => {
     const standings = projectStandings(state)
@@ -101,7 +103,7 @@ export function hereView(state: AppState, frame: Frame): MachineView {
 }
 
 /** A linked server, out of what it said and the tab its subject folded for it. */
-export function remoteView(machine: Machine, frame: Pick<Frame, 'talkTabs'>): MachineView {
+export function remoteView(machine: Machine, frame: Pick<Frame, 'talkTabs' | 'now'>): MachineView {
   const tab = talkTab(machine.name)
   const view = {
     name: machine.name,
@@ -109,7 +111,10 @@ export function remoteView(machine: Machine, frame: Pick<Frame, 'talkTabs'>): Ma
     link: machine.link,
     mark: machineMark(machine),
     remote: machine,
-    talk: frame.talkTabs?.find((one) => one.tab === tab) ?? null,
+    talk:
+      frame.talkTabs?.find((one) => one.tab === tab) ??
+      talkTabsOf({ here: '', remotes: [machine] }, [], frame.now ?? 0)[0] ??
+      null,
   }
   return withProjects(view, () =>
     machine.projects.map((project) => ({
@@ -174,4 +179,19 @@ function withProjects(
       return made
     },
   }
+}
+
+/**
+ * The machine a face stands on (`AppState.machine`), out of every machine:
+ * this one where it names none — or names one no longer linked, since a
+ * window standing on nothing draws nothing anybody can use.
+ */
+export function chosenView(
+  views: readonly MachineView[],
+  machine: string | null,
+): MachineView | undefined {
+  return (
+    (machine === null ? undefined : views.find((one) => !one.here && one.name === machine)) ??
+    views.find((one) => one.here)
+  )
 }

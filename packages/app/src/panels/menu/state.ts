@@ -41,9 +41,11 @@ export type MenuSubject =
   /**
    * The projects the row along the top had no room for. `hidden` is them, in
    * the order the tabs are arranged in: which ones those are is the drawing's
-   * to say, so the drawing says it (`tabsShown`, `view/top.ts`).
+   * to say, so the drawing says it (`tabsShown`, `view/top.ts`). `on` names
+   * this machine where the row is standing on another one, and they are every
+   * project here.
    */
-  | { kind: 'projects'; hidden: string[] }
+  | { kind: 'projects'; hidden: string[]; on?: string }
   /** Another machine's name along the top: its projects, each one a place to stand. */
   | { kind: 'machine'; machine: string }
   /** A project's tab on another machine, along the top: what that machine lets be done to it. */

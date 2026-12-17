@@ -3,7 +3,7 @@ import { printable } from '@tade/core'
 import { inTime } from '@tade/web'
 import type { Frame } from '../frame.ts'
 import type { Machine, Machines, RemoteTalk } from '../machines.ts'
-import { ORCHESTRATOR_TAB } from '../model.ts'
+import { type AppState, ORCHESTRATOR_TAB } from '../model.ts'
 import { type TalkShown, talkingTo, talkSays, talkTabsOf, talkTranscript } from '../talk-tab.ts'
 import type { Entry } from '../transcript.ts'
 import { type Wiring, why } from './context.ts'
@@ -133,12 +133,13 @@ export class ServerTalks {
     const name = machine.name
     const notes = this.notes.get(name) ?? NONE
     const sending = this.sending.has(name)
-    const of = [machine, notes, sending]
+    const said = saidHereSince(this.wire.state)
+    const of = [machine, notes, sending, said.length, said.at(-1)]
     const kept = this.shown
     if (kept?.of.every((one, at) => one === of[at])) return kept.talk
     const talk: TalkShown = {
       machine: name,
-      transcript: talkTranscript(machine.talk, notes),
+      transcript: talkTranscript(machine.talk, said.length === 0 ? notes : [...notes, ...said]),
       says: talkSays(machine, sending),
     }
     this.shown = { of, talk }
@@ -218,3 +219,25 @@ export class ServerTalks {
 }
 
 const NONE: readonly Entry[] = []
+
+/**
+ * What Tade said in this machine's conversation since this face went to stand
+ * on another (`AppState.standingSince`): its own lines and its problems, which
+ * are said in the conversation in front — that machine's — as well, or a
+ * refusal while standing there would be said where nobody is looking. Read
+ * from the newest back, so it costs the lines said since and no more.
+ */
+export function saidHereSince(
+  state: Pick<AppState, 'standingSince' | 'transcript' | 'bottom' | 'machine'>,
+): readonly Entry[] {
+  const since = state.standingSince
+  if (since === null || talkingTo(state) !== state.machine) return NONE
+  const entries = state.transcript.entries
+  const said: Entry[] = []
+  for (let at = entries.length - 1; at >= 0; at--) {
+    const entry = entries[at]
+    if (entry === undefined || entry.at <= since) break
+    if (entry.kind === 'tade' || entry.kind === 'problem') said.push(entry)
+  }
+  return said.length === 0 ? NONE : said.reverse()
+}

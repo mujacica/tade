@@ -9,6 +9,7 @@ import {
   projectNumber,
 } from './model.ts'
 import type { PanelOutcome } from './panels/outcome.ts'
+import { orchestratorTabOf } from './talk-tab.ts'
 
 // What a key the window claims does, as data: the half of a keystroke that is
 // the same wherever the window is drawn.
@@ -107,7 +108,9 @@ export function keyOutcome(action: KeyAction, state: AppState, now: number): Key
       return { does: { kind: 'search' }, draw: false }
     case 'orchestrator':
       // Back to the line, on whatever was left on it.
-      return { state: { ...openLine(state), bottom: ORCHESTRATOR_TAB }, draw: true }
+      // Back to the line, on whatever was left on it: the orchestrator of the
+      // machine you stand on, which is the only one the lower pane draws.
+      return { state: { ...openLine(state), bottom: orchestratorTabOf(state.machine) }, draw: true }
     case 'run':
       return { does: { kind: 'run', action: action.action }, draw: false }
     case 'agent-number':

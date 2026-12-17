@@ -206,9 +206,11 @@ export class Projects implements Subject {
       // carrying what its tab was saying, and choosing one goes there.
       projects: {
         title: (subject) =>
-          subject.hidden.length === 1
-            ? 'one more project'
-            : `${subject.hidden.length} more projects`,
+          subject.on !== undefined
+            ? `projects on ${subject.on}`
+            : subject.hidden.length === 1
+              ? 'one more project'
+              : `${subject.hidden.length} more projects`,
         items: (subject) => {
           const standings = projectStandings(this.wire.state)
           const now = this.wire.now()
