@@ -1035,8 +1035,17 @@ the other half and need a real browser:
 ```
 pnpm add -D -w playwright@1.64.1 axe-core@4.14.0 && pnpm exec playwright install chromium
 node packages/web/scripts/browser-desk.ts --shots /tmp/desk
-node packages/web/scripts/browser-desk-door.ts   # pairing, old addresses, no connection
+node packages/web/scripts/browser-desk-door.ts   # pairing, this Mac and a phone at .local, old addresses, no connection
 ```
+
+**A passkey on a certificate the browser does not trust, as real browsers did it (17 Dec).** Only
+the interstitial's Proceed reproduces it — Playwright's `ignoreHTTPSErrors` and a CDP virtual
+authenticator both hide it, and the headless shell draws no interstitial (`channel: 'chromium'`).
+Chromium then refuses in ~150 ms with "WebAuthn is not supported on sites with TLS certificate
+errors" (`UNTRUSTED`). WebKit names no cause: a bare `NotAllowedError`, "possibly because the user
+denied permission", in under 10 ms — so `refusedBy` reads a refusal faster than `AT_ONCE_MS` as the
+browser's own, never a cancel, and points at /ca only at a `.local` name. The door harness reaches
+`studio.local` through a CONNECT proxy (`homeNetwork`), so a socket's peer is loopback as a Mac's is.
 
 Eight of them, one per group of screens, over `desk-harness.ts`. Never in a shared checkout: from a
 clone. `TADE_AXE` names an axe-core that is elsewhere.

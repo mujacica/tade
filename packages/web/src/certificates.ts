@@ -198,7 +198,10 @@ function time(at: number): Buffer {
 
 function serial(): Buffer {
   const bytes = randomBytes(16)
-  bytes[0] = (bytes[0] ?? 0) & 0x7f
+  // Positive, and never a leading nought: DER's INTEGER is its shortest form,
+  // and OpenSSL refuses a padded one ("illegal padding"), which a first byte of
+  // 0x00 made of one certificate in 256.
+  bytes[0] = ((bytes[0] ?? 0) & 0x7f) | 0x40
   return int(bytes)
 }
 

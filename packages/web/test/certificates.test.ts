@@ -94,6 +94,17 @@ describe('a certificate authority for one name', () => {
     expect(refused.ok ? '' : refused.said).toMatch(/permitted subtree violation/)
   })
 
+  it('is always readable: its serial is never a padded INTEGER', () => {
+    // One serial in 256 began with a nought and OpenSSL refused the certificate
+    // ("illegal padding"), which failed a test now and then and a machine's door
+    // for good. 2,000 tries: the old one failed this nearly always.
+    for (let n = 0; n < 2_000; n++) {
+      const serial = new X509Certificate(makeAuthority(NAME, NOW).cert).serialNumber
+      expect(serial).toMatch(/^[4-7]/)
+      expect(serial).toHaveLength(32)
+    }
+  })
+
   it('gives the fingerprint a phone draws, over the DER', () => {
     const authority = makeAuthority(NAME, NOW)
     const fingerprint = fingerprintOf(derOf(authority.cert))

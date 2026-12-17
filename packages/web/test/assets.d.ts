@@ -407,8 +407,11 @@ declare module '*/assets/passkey.js' {
   export function creationIn(options: Record<string, unknown>): Record<string, unknown>
   export function requestIn(options: Record<string, unknown>): Record<string, unknown>
   export function answerOf(made: unknown, ceremony: string): Record<string, unknown>
-  export function refusedBy(error: unknown): string
+  export function refusedBy(error: unknown, at?: { ms?: number; host?: string }): string
   export const UNTRUSTED: string
+  export const AT_ONCE: string
+  export const AT_ONCE_LOCAL: string
+  export const AT_ONCE_MS: number
 }
 
 declare module '*/assets/next/pair.js' {

@@ -37,6 +37,27 @@ export const FRESH_MS = 4 * 60_000
 export const UNTRUSTED =
   'This browser refused before asking: it does not trust this address’s certificate, and a passkey needs one it trusts. Open /ca at this address over http (not https), install the certificate, then press again.'
 
+/**
+ * Faster than this, a refusal was the browser's own: no sheet can be drawn and
+ * dismissed by a person in under half a second. Measured on 17 Dec in real
+ * browsers: Chromium refused an untrusted certificate in ~150 ms, and WebKit
+ * refuses with a bare `NotAllowedError` ("…possibly because the user denied
+ * permission") in under 10 ms, its message the same whatever the cause.
+ */
+export const AT_ONCE_MS = 500
+
+/**
+ * What a refusal nobody could have made says at the home network's `.local`
+ * name, whose certificate is this machine's own: Safari names no cause, and an
+ * untrusted certificate is the likeliest one there.
+ */
+export const AT_ONCE_LOCAL =
+  'This browser refused at once, without asking you. At this address that is usually its certificate: open /ca at this address over http (not https), install the certificate, then press again.'
+
+/** The same, anywhere else: nothing about a certificate the page cannot see. */
+export const AT_ONCE =
+  'This browser refused at once, without asking you. Press again with this page in front; if it refuses again, this browser cannot make a passkey here.'
+
 /** How long a ceremony may take before this page stops waiting for it. */
 export const GIVE_UP_MS = 150_000
 
@@ -182,6 +203,7 @@ export function passkeys({
     busy = true
     said = ''
     let made = null
+    const began = now()
     const stop = typeof AbortController === 'function' ? new AbortController() : null
     const timer = setTimeout(() => stop?.abort(), GIVE_UP_MS)
     try {
@@ -192,7 +214,7 @@ export function passkeys({
           ? await credentials().create({ publicKey: creationIn(using.options), ...signal })
           : await credentials().get({ publicKey: requestIn(using.options), ...signal })
     } catch (error) {
-      said = refusedBy(error)
+      said = refusedBy(error, { ms: now() - began, host: globalThis.location?.hostname })
     } finally {
       clearTimeout(timer)
     }
@@ -241,8 +263,12 @@ export function passkeys({
  * What the browser's refusal of a ceremony means, in the page's words. Its
  * name is the whole of what it says: *not allowed* is a cancel, a timeout or
  * a page without focus, and the specification keeps them apart on purpose.
+ *
+ * `ms` is how long the browser took. A `NotAllowedError` faster than
+ * `AT_ONCE_MS` is no cancel — nobody was asked — and `host` says whether this
+ * is the `.local` name, where the likeliest cause is its certificate.
  */
-export function refusedBy(error) {
+export function refusedBy(error, { ms, host } = {}) {
   const name = typeof error?.name === 'string' ? error.name : ''
   const message = typeof error?.message === 'string' ? error.message : ''
   // **The browser refusing before anybody was asked** is not a cancel: a page
@@ -250,6 +276,8 @@ export function refusedBy(error) {
   // Chromium says so in the message ("… sites with TLS certificate errors").
   // Drawn as "No passkey was used", it was a button that did nothing.
   if (/certificate/i.test(message)) return UNTRUSTED
+  if (name === 'NotAllowedError' && typeof ms === 'number' && ms < AT_ONCE_MS)
+    return /\.local$/i.test(String(host ?? '')) ? AT_ONCE_LOCAL : AT_ONCE
   if (name === 'NotAllowedError') return 'No passkey was used.'
   if (name === 'AbortError') return 'The passkey took too long.'
   if (name === 'SecurityError') return 'This address cannot use a passkey.'

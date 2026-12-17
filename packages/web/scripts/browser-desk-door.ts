@@ -1,4 +1,6 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { type AddressInfo, connect, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { projector } from '../src/reading.ts'
 import { webServer } from '../src/server.ts'
@@ -25,8 +27,9 @@ import {
 } from './desk-harness.ts'
 
 // The way in, in a real browser at every size, dark and light: pairing, opening
-// with no machine answering, opening that gets stuck, the addresses the Desk had
-// before, and the copy a device keeps, with the network off.
+// with no machine answering, opening that gets stuck, this Mac and a phone at the
+// home network's `.local` name, the addresses the Desk had before, and the copy a
+// device keeps, with the network off.
 //
 // Run by hand like `browser-desk.ts`, with the same two variables and `--shots`.
 
@@ -95,6 +98,7 @@ async function run(): Promise<void> {
         }
       }
     await pairing(made, link)
+    await homeNetwork(made)
     await addresses(made, origin, state)
     await kept(made, origin, state, async () => {
       closed = true
@@ -107,9 +111,25 @@ async function run(): Promise<void> {
   }
 }
 
+/**
+ * A phone at the machine: asking to be let in as this machine is refused, as it
+ * is anywhere but here (`inHere`). This harness is served on loopback, where
+ * a browser goes straight to the Desk, so the answer is changed on its way in;
+ * `ownDoor` is held by real addresses at the `.local` name.
+ */
+async function asPhone(context: Context): Promise<void> {
+  await context.route('**/api/pair', async (route) => {
+    const body = route.request().postData() ?? ''
+    if (/"here":true/.test(body))
+      await route.fulfill({ status: 401, json: { error: 'no_session', said: 'not here' } })
+    else await route.fallback()
+  })
+}
+
 /** A device nobody let in: pairing, whatever it asked for, and with a code in hand. */
 async function unpaired(made: Engine, origin: string, size: (typeof SIZES)[number], dark: boolean) {
   const context = await contextOf(made, size, dark, {})
+  await asPhone(context)
   const page = await context.newPage()
   await page.goto(`${origin}/?v=docs`)
   await page.waitForURL(`${origin}/pair`, { timeout: 8_000 })
@@ -121,6 +141,7 @@ async function unpaired(made: Engine, origin: string, size: (typeof SIZES)[numbe
   await page.waitForSelector('.steps')
   await context.close()
   const coded = await contextOf(made, size, dark, {})
+  await asPhone(coded)
   const form = await coded.newPage()
   await form.goto(`${origin}/pair#t=${'a'.repeat(27)}`)
   await form.waitForSelector('#label')
@@ -293,6 +314,110 @@ async function pairing(made: Engine, link: () => string) {
       await look(page, size, true, 'pair-refused')
     }
     await context.close()
+  }
+}
+
+/** The home network's name, which every browser here reaches through `proxied`. */
+const LOCAL = 'studio.local'
+
+/**
+ * The home network's door at its `.local` name, its certificate taken as a
+ * person who installed /ca would have it, and the browser's requests to the
+ * name carried to this machine's listener by a CONNECT proxy, so the socket's
+ * peer is loopback as it is for a browser on the Mac. Whose door it is, is the
+ * machine's interfaces (`ownDoor`): this Mac's own has `127.0.0.1`; a machine
+ * whose only address is a phone's is the same browser standing in for a phone.
+ */
+async function homeNetwork(made: Engine): Promise<void> {
+  for (const mac of [true, false]) {
+    const home = await mkdtemp(join(SCRATCH, 'tade-away-local-'))
+    const tickets = new Tickets()
+    const read = projector(deskInput({}), NOW)
+    let askedAnybody = 0
+    const server = webServer({
+      home,
+      surface: {
+        ...OFF,
+        enabled: true,
+        port: 0,
+        network: { name: LOCAL, port: 0 },
+        passkeyMs: 12 * 3_600_000,
+      },
+      readingFor: () => read,
+      tickets,
+      tell: () => {},
+      confirm: async () => {
+        askedAnybody += 1
+        return { let: true }
+      },
+      networkAt: ['127.0.0.1'],
+      interfaces: () =>
+        mac
+          ? { lo0: [{ address: '127.0.0.1', internal: true }] }
+          : { en0: [{ address: '192.168.1.42', internal: false }] },
+    })
+    const proxy = createServer()
+    try {
+      await server.listen()
+      const port = Number(String(server.network).split(':')[1])
+      proxy.on('connect', (_req: unknown, socket: Socket, head: Buffer) => {
+        const up = connect(port, '127.0.0.1', () => {
+          socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
+          up.write(head)
+          up.pipe(socket)
+          socket.pipe(up)
+        })
+        up.on('error', () => socket.destroy())
+        socket.on('error', () => up.destroy())
+      })
+      await new Promise<void>((done) => proxy.listen(0, '127.0.0.1', done))
+      const via = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`
+      const origin = `https://${LOCAL}:${port}`
+      const context = await contextOf(
+        made,
+        SIZES[0],
+        false,
+        {},
+        {
+          proxy: { server: via },
+          ignoreHTTPSErrors: true,
+        },
+      )
+      const page = await context.newPage()
+      const who = mac ? 'this Mac' : 'a phone'
+      await page.goto(`${origin}/?v=docs`)
+      if (mac) {
+        // Straight to the Desk: no code, nobody asked, no passkey.
+        await page.waitForSelector('.row', { state: 'attached', timeout: 8_000 })
+        note('here', `${who} at ${LOCAL}`, addressOf(page) === '/', `opens ${addressOf(page)}`)
+        const login = await page.evaluate(`document.querySelector('.login-press') !== null`)
+        note('here', `${who}: no login`, login === false, 'no passkey asked')
+        note('here', `${who}: nobody asked`, askedAnybody === 0, `${askedAnybody} asked`)
+        await look(page, SIZES[0], false, 'local-desk')
+      } else {
+        await page.waitForURL(`${origin}/pair`, { timeout: 8_000 })
+        await page.waitForSelector('.steps', { timeout: 8_000 })
+        const words = await textOf(page)
+        note('here', `${who} at ${LOCAL}`, /Pair this device/.test(words), words.slice(0, 60))
+        // With a code, and the machine's yes: the login, not the Desk. A page
+        // of its own, because only the hash would change on this one.
+        const coded = await context.newPage()
+        await coded.goto(`${origin}/pair#t=${tickets.mint(`${origin}/pair`, Date.now()).value}`)
+        await coded.waitForSelector('#label', { timeout: 8_000 })
+        await coded.click('button.pair-press')
+        await coded.waitForSelector('.login-press:not([hidden])', { timeout: 8_000 })
+        const desk = await coded.evaluate(`document.querySelector('.row, .pane') === null`)
+        note('here', `${who}: logs in`, desk === true, 'the passkey login and nothing behind it')
+        note('here', `${who}: was asked`, askedAnybody === 1, `${askedAnybody} asked`)
+      }
+      await context.close()
+    } catch (problem) {
+      note('here', mac ? 'this Mac' : 'a phone', false, said(problem))
+    } finally {
+      proxy.close()
+      await server.close()
+      await rm(home, { recursive: true, force: true })
+    }
   }
 }
 

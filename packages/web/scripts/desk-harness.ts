@@ -81,6 +81,7 @@ export interface Route {
   request(): { postData(): string | null }
   fetch(): Promise<{ text(): Promise<string>; status(): number }>
   fulfill(opts: object): Promise<void>
+  fallback(): Promise<void>
   abort(): Promise<void>
 }
 export interface Engine {
@@ -125,8 +126,16 @@ export async function paired(made: Engine, origin: string, tickets: Tickets): Pr
 /** Every stylesheet, which `contextOf` rewrites for the foldable's insets. */
 export const STYLESHEETS = '**/assets/**/*.css'
 
-export async function contextOf(made: Engine, size: Size, dark: boolean, state: object) {
+export async function contextOf(
+  made: Engine,
+  size: Size,
+  dark: boolean,
+  state: object,
+  /** More of the browser's own options: a proxy, a certificate it is to take. */
+  more: object = {},
+) {
   const context = await made.newContext({
+    ...more,
     viewport: { width: size.width, height: size.height },
     deviceScaleFactor: 2,
     hasTouch: size.touch,

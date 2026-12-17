@@ -1,6 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import {
+  AT_ONCE,
+  AT_ONCE_LOCAL,
+  AT_ONCE_MS,
   answerOf,
   bytesOf,
   creationIn,
@@ -100,6 +103,24 @@ describe('a ceremony the browser refused', () => {
     expect(refusedBy(named('InvalidStateError'))).toBe('This device already has a passkey here.')
     expect(refusedBy(named('UnknownError'))).toBe('No passkey was used (UnknownError).')
     expect(refusedBy(null)).toBe('No passkey was used.')
+  })
+
+  it('is the browser’s own where it came faster than anybody could answer a sheet', () => {
+    // WebKit's words on 17 Dec, the same for a cancel and for a refusal nobody saw.
+    const webkit = Object.assign(
+      new Error(
+        'The request is not allowed by the user agent or the platform in the current context, possibly because the user denied permission.',
+      ),
+      { name: 'NotAllowedError' },
+    )
+    // At the home network's name, whose certificate is this machine's own: the way to trust it.
+    expect(refusedBy(webkit, { ms: 5, host: 'studio.local' })).toBe(AT_ONCE_LOCAL)
+    expect(AT_ONCE_LOCAL).toContain('/ca')
+    // Anywhere else nothing about a certificate the page cannot see.
+    expect(refusedBy(webkit, { ms: 5, host: 'tade.example.com' })).toBe(AT_ONCE)
+    expect(AT_ONCE).not.toMatch(/certificate/)
+    // A person who looked and cancelled took longer, and that is still a cancel.
+    expect(refusedBy(webkit, { ms: AT_ONCE_MS, host: 'studio.local' })).toBe('No passkey was used.')
   })
 })
 
@@ -284,10 +305,15 @@ describe('a press', () => {
   })
 
   it('says so when no passkey was used, or the machine refused it, and asks no further', async () => {
+    let looked = (_ms: number) => {}
     const cancelled = page({
-      create: () =>
-        Promise.reject(Object.assign(new Error('cancelled'), { name: 'NotAllowedError' })),
+      // A person's cancel takes the time it takes to look at the sheet.
+      create: () => {
+        looked(2_000)
+        return Promise.reject(Object.assign(new Error('cancelled'), { name: 'NotAllowedError' }))
+      },
     })
+    looked = cancelled.tick
     cancelled.ctl.bars(making, NOW)
     cancelled.ctl.ready()
     await settle()
@@ -303,6 +329,16 @@ describe('a press', () => {
     await refused.ctl.press()
     expect(refused.ctl.bars(making, NOW)[0]?.under).toMatch(/^That passkey was not accepted\./)
     expect(refused.freshened).toEqual([])
+
+    // Refused before any sheet was up: never drawn as somebody's cancel.
+    const atOnce = page({
+      create: () => Promise.reject(Object.assign(new Error('x'), { name: 'NotAllowedError' })),
+    })
+    atOnce.ctl.bars(making, NOW)
+    atOnce.ctl.ready()
+    await settle()
+    await atOnce.ctl.press()
+    expect(atOnce.ctl.bars(making, NOW)[0]?.under).toContain(AT_ONCE)
   })
 
   it('runs one ceremony at a time, however often it is pressed', async () => {
