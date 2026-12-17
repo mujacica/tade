@@ -579,6 +579,7 @@ describe('the sentences', () => {
     expect(ACTING_IS_NOT_YOU).toContain('only after the page has shown all of it')
     // A terminal is a shell like any other, so it is the one way past the list.
     expect(ACTING_IS_NOT_YOU).toContain('open a terminal on this machine, type in it and close it')
+    expect(ACTING_IS_NOT_YOU).toContain('type into an agent’s own screen')
     expect(ACTING_IS_NOT_YOU).toContain('what is typed there runs as you')
     expect(ACTING_IS_NOT_YOU).toContain('Apart from what is typed in a terminal, acting can never')
   })

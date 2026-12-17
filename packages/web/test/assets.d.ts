@@ -1594,11 +1594,12 @@ declare module '*/assets/next/shells.js' {
   export function linesPathOf(one: One, before: number): string
   export function shellAt(one: One): string
   export function shellOfAt(at: string | null): One | null
-  export function shellsIn<T extends { project: string; task: string }>(
+  export function shellsIn<T extends { project: string; task: string; agent?: boolean }>(
     shells: readonly T[],
     project: string,
     task: string,
   ): T[]
+  export function shellNamed(one: { name: string; agent?: boolean }): string
   export function heldLines(): {
     took(next: Frame): { anew: boolean; touched: Set<number> }
     forget(): void

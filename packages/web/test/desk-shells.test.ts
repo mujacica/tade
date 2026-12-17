@@ -13,6 +13,7 @@ import {
   pressed,
   refusalSaid,
   shellAt,
+  shellNamed,
   shellOfAt,
   shellsIn,
   sizeIn,
@@ -89,6 +90,17 @@ describe('where the terminals are', () => {
     ]
     expect(shellsIn(shells, 'a', '').map((one) => one.n)).toEqual([1])
     expect(shellsIn(shells, 'a', 'a/x').map((one) => one.n)).toEqual([2])
+  })
+
+  it('puts an agent’s own screen first among those beside it, and calls it Screen', () => {
+    const shells = [
+      { project: 'a', task: 'a/x', name: 'x shell', agent: false, n: 1 },
+      { project: 'a', task: 'a/x', name: 'x', agent: true, n: 2 },
+      { project: 'a', task: 'a/x', name: 'x shell-2', agent: false, n: 3 },
+    ]
+    const own = shellsIn(shells, 'a', 'a/x')
+    expect(own.map((one) => one.n)).toEqual([2, 1, 3])
+    expect(own.map(shellNamed)).toEqual(['Screen', 'x shell', 'x shell-2'])
   })
 
   it('fits the box, and stays inside what a terminal may be', () => {

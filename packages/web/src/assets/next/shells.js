@@ -34,9 +34,17 @@ export function shellOfAt(at) {
   return said === null ? null : { id: said[1], since: Number(said[2]) }
 }
 
-/** The ones of a place: a project's own, or those beside one task. */
+/**
+ * The ones of a place: a project's own, or those beside one task, that task's
+ * agent's own screen first. A project's own list has no agent's in it.
+ */
 export const shellsIn = (shells, project, task) =>
-  shells.filter((one) => one.project === project && one.task === task)
+  shells
+    .filter((one) => one.project === project && one.task === task)
+    .sort((a, b) => Number(b.agent === true) - Number(a.agent === true))
+
+/** What a tab calls one: an agent's own lane is its Screen. */
+export const shellNamed = (one) => (one.agent === true ? 'Screen' : one.name)
 
 /**
  * The lines a page holds, in one piece with no hole in it. Each frame is only

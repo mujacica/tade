@@ -72,8 +72,8 @@ export function paneOf(ctx) {
     does: () => menu.open(row, ownActs()),
   })
   // Where to look, as tabs, and apart from what is done to it (`actsIn`): its
-  // conversation, what it changed, and the project's shells, which are not the
-  // agent's own terminal, so they are not called that.
+  // conversation, what it changed, and its Screen: the agent's own terminal,
+  // read and typed into as a shell is, with the shells beside it as its tabs.
   const tabs = el('nav', { class: 'tree-nav mtabs', attrs: { 'aria-label': 'This agent' } })
   const talking = el('span', {
     class: 'tree-tab on',
@@ -81,7 +81,7 @@ export function paneOf(ctx) {
     attrs: { 'aria-current': 'page' },
   })
   const changes = el('a', { class: 'tree-tab to-changes', text: 'Changes' })
-  const terminal = el('a', { class: 'tree-tab to-shells', text: 'Shells' })
+  const terminal = el('a', { class: 'tree-tab to-shells', text: 'Screen' })
   into(tabs, talking, changes, terminal)
   into(tools, search, more)
   into(head, back, title, sub, acts, tools)
@@ -689,11 +689,11 @@ export function paneOf(ctx) {
         tabs.hidden = !agent
         changes.hidden = !agent
         if (agent) changes.setAttribute('href', changesOf(row))
-        // A shell where it works.
+        // Its own screen first, and the shells where it works beside it.
         terminal.hidden = !agent
         if (agent) {
           terminal.setAttribute('href', pathOf(shellPlace(row.project, row.id)))
-          terminal.setAttribute('aria-label', `Shells in ${row.project}`)
+          terminal.setAttribute('aria-label', `The screen of ${row.name ?? row.id}`)
         }
       } else tabs.hidden = true
       handLine.update(row?.key ?? null)

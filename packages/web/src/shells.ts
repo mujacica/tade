@@ -10,9 +10,15 @@ import { KEY } from './verbs.ts'
 // The terminals of this machine, on the Desk: a real shell in a project's
 // folder or beside an agent, opened, typed into, resized, scrolled back, closed.
 //
-// **Only real shells.** An agent's own lane, a chat and a terminal to another
-// machine are none of these (`web-shells.ts` says which lanes are): an agent is
-// read as words, and what another machine allows is asked of that machine.
+// **Real shells, and an agent's own screen.** A chat and a terminal to another
+// machine are neither (`shell-lane.ts` says which lanes are): what another
+// machine allows is asked of that machine. An agent's own lane is followed and
+// typed into as a shell is — its Screen tab, decided 16 Dec, because a proven
+// device is the terminal — and never closed from here: stopping one is `stop`.
+//
+// **The journal counts keys, never bytes**: a typing act's line says how many
+// keys it was (`keysTyped`) and whether it was a paste, and nothing of what they
+// were. Raw lane bytes are in no file, from a shell or an agent.
 //
 // **What a page is sent is the drawn screen, never the bytes**: the rows as the
 // driver draws them, with every key and credential taken out before they leave
@@ -71,6 +77,8 @@ export interface ShellRow {
   /** The task it is beside; empty for a project's own. */
   task: string
   name: string
+  /** It is that task's agent's own lane, its Screen: typed into, never closed from here. */
+  agent: boolean
 }
 
 /** Why there is nothing to show, for somebody reading. */
@@ -197,8 +205,11 @@ export async function carryShell(body: unknown, ctx: Shelling): Promise<Shelled>
   const { key, act } = parsed.data
   const tool = `shell ${act.do}`
   const on = act.do === 'open' ? act.task || act.project : act.id
-  const said = (outcome: Outcome | null, refusal: Refusal | null, why?: string) =>
-    answered(ctx, tool, on, outcome, refusal, why)
+  const counted = act.do === 'type' ? { keys: keysTyped(act.data), pasted: act.pasted } : {}
+  const said = (outcome: Outcome | null, refusal: Refusal | null, why?: string) => {
+    const out = answered(ctx, tool, on, outcome, refusal, why)
+    return { ...out, did: { ...out.did, ...counted } }
+  }
 
   const allowed = admitShell(ctx)
   if (!allowed.ok) return said(null, allowed.refusal)
@@ -253,6 +264,20 @@ export async function carryShell(body: unknown, ctx: Shelling): Promise<Shelled>
   }
   await ctx.receipts.came(key, bound, outcome, ctx.now)
   return said(outcome, null, outcome.did ? 'done' : 'nothing to do')
+}
+
+// A key a terminal is sent as more than one character: CSI (`ESC [`, its
+// numbers, one final byte), SS3 (`ESC O` and one), or Alt and one character.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the escape a key begins with
+const ONE_KEY = /\x1b\[[0-?]*[ -/]*[@-~]|\x1bO.|\x1b[^[O]|[\s\S]/gu
+
+/**
+ * How many keys some typing was: a character each, and an arrow, a function
+ * key or an Alt-letter one. A paste is counted the same way, by its characters.
+ * A count and nothing else, so the journal can say how much without saying what.
+ */
+export function keysTyped(data: string): number {
+  return data.match(ONE_KEY)?.length ?? 0
 }
 
 /** What came of it, or why not, and the line that says so: names and Tade's words alone. */

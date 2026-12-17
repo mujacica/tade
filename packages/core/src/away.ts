@@ -127,7 +127,7 @@ export const ACTING_IS_NOT_YOU =
   'change a draft template and publish it, turn an ' +
   'extension or a tool server you have on or off, update what Tade runs, change any setting, and pick up work that came from ' +
   'outside, which approves it. Publishing and turning one on happen only after the page has shown all of it. ' +
-  'It can open a terminal on this machine, type in it and close it: ' +
+  'It can open a terminal on this machine, type in it and close it, and type into an agent’s own screen: ' +
   'what is typed there runs as you, as it would here. An approval shows the command it is about, with this machine’s paths ' +
   'shortened — where the task works as ./, your home as ~, any other path cut to its last name ' +
   '— and every key Tade holds taken out. An agent starts on the words you put in a queue, by the ' +

@@ -87,6 +87,10 @@ export interface Did {
   about?: string
   /** Who pressed it and on which machine, for an act a machine's link carried: none now, read in older lines. */
   via?: string
+  /** How many keys a terminal was typed (`keysTyped`), never which: a typing act alone. */
+  keys?: number
+  /** Whether that typing was a paste. */
+  pasted?: boolean
   /** Tade's own word for what was asked, or `refused`. */
   state: string
   /** What came of it, in one word. */

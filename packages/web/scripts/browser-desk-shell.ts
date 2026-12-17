@@ -127,7 +127,7 @@ const terminals = new Map<string, Terminal>()
 function opened(project: string, task: string, name: string): Terminal {
   const n = terminals.size + 1
   const id = task === '' ? `${project}/terminals/${n}` : `${task}/shell-${n}`
-  const made = new Terminal({ id, since: n, project, task, name })
+  const made = new Terminal({ id, since: n, project, task, name, agent: false })
   terminals.set(id, made)
   return made
 }
@@ -327,7 +327,7 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   const page = await context.newPage()
   await go(page, origin, `?t=${TASK}`)
   await page.evaluate(
-    `[...document.querySelectorAll('.pane .mtabs a')].find((one) => one.textContent === 'Shells').click()`,
+    `[...document.querySelectorAll('.pane .mtabs a')].find((one) => one.textContent === 'Screen').click()`,
   )
   await page.waitForTimeout(900)
   note('from the agent', 'used', page.url().includes('v=terminals'), page.url())
