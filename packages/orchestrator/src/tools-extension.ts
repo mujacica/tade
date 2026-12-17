@@ -10,6 +10,7 @@ import { lessonTools } from './tools-lessons.ts'
 import { listedTools } from './tools-listed.ts'
 import { machineTools } from './tools-machine.ts'
 import { noteTools } from './tools-notes.ts'
+import { personaTools } from './tools-personas.ts'
 import { done, PLAN_AFTER, PLAN_CONTEXT, queueTools, stringList, TOUCHES } from './tools-queue.ts'
 import { intakeTools, templateTools } from './tools-templates.ts'
 
@@ -699,7 +700,7 @@ export function orchestratorTools(
 
   // Tade configuring itself, and the work it runs. Each in a file of its own
   // because what it may touch is a boundary, worth reading in one place.
-  const groups = [configTools, documentTools, inboxTools, lessonTools, templateTools]
+  const groups = [configTools, documentTools, inboxTools, lessonTools, personaTools, templateTools]
   const intake = opts.intake ?? process.env.TADE_INTAKE === '1'
   for (const group of intake ? [...groups, intakeTools] : groups) tools.push(...group(rpc))
   tools.push(...machineTools(rpc, runTade), ...noteTools(rpc, runTade))

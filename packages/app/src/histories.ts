@@ -85,6 +85,9 @@ export const QUEUE_READS = [
   'question_asked',
   'question_answered',
   'inbox_seen',
+  // A persona proposed and what was decided about it (`persona-proposals.ts`).
+  'persona_proposed',
+  'persona_decided',
   // Where a task went and where one came from, as moving work wrote them:
   // why a task taken here was placed here (`placedFrom`) is read off its take.
   'task_moved',

@@ -1,6 +1,7 @@
 import type { TadeEvent } from './events.ts'
 import type { InLaneKind } from './in-lane.ts'
 import type { AgentMark } from './mark.ts'
+import type { PersonaProposalStanding } from './persona-proposals.ts'
 import { type Document, waitingDocuments } from './produces.ts'
 import type { ProposalStanding } from './proposals.ts'
 
@@ -29,6 +30,9 @@ import type { ProposalStanding } from './proposals.ts'
 // off the lines the acts already write.
 //
 // Pure: no I/O, no clock reads (take `now`), no async.
+
+/** How a proposed persona's item is keyed: `persona:<name>`, and never a task's. */
+export const PERSONA_KEY = 'persona:'
 
 /** The groups, in the order they are answered. */
 export const WAITING_GROUPS = ['asks', 'decide', 'proposed', 'red', 'stuck', 'tade'] as const
@@ -365,6 +369,8 @@ export function waitingItems(input: {
   tasks: readonly WaitingTask[]
   documents?: readonly Document[]
   proposals?: readonly ProposalStanding[]
+  /** Personas the orchestrator proposed (`personaProposalsIn`): with Tade until it decides them. */
+  personas?: readonly PersonaProposalStanding[]
   requests?: readonly WaitingRequest[]
   asked?: readonly Asked[]
   seen?: ReadonlySet<string>
@@ -402,6 +408,24 @@ export function waitingItems(input: {
       task: proposal.task,
       since: proposal.at || null,
       says: proposal.title,
+      options: [],
+      recommended: null,
+    })
+  }
+  // A persona proposed from how past tasks ran: the orchestrator's to decide,
+  // like any proposal, and the person's only once it passes one on.
+  for (const persona of input.personas ?? []) {
+    if (persona.settled !== null) continue
+    const key = `${PERSONA_KEY}${persona.name}`
+    owners.set(key, 'orchestrator')
+    items.push({
+      key,
+      rev: String(persona.at),
+      kind: 'proposal',
+      project: '',
+      task: null,
+      since: persona.at || null,
+      says: `persona ${persona.title}${persona.why ? `: ${persona.why}` : ''}`,
       options: [],
       recommended: null,
     })
@@ -600,6 +624,17 @@ export function answeredFrom(events: readonly TadeEvent[], since = 0): Answered[
         // Its name and never its path, which is a place on this machine's disk.
         says: text(event.detail.path).split('/').at(-1) ?? '',
         answer: text(event.detail.decided),
+        ...answeredBy(event.detail.by),
+        at,
+      })
+    } else if (event.type === 'persona_decided') {
+      const because = text(event.detail.because)
+      out.push({
+        key: `${PERSONA_KEY}${text(event.detail.name)}`,
+        kind: 'proposal',
+        task: null,
+        says: `persona ${text(event.detail.name)}`,
+        answer: `${text(event.detail.decision) || 'decided'}${because ? `: ${because}` : ''}`,
         ...answeredBy(event.detail.by),
         at,
       })

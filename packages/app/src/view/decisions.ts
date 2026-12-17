@@ -1,5 +1,6 @@
 import {
   type Answered,
+  PERSONA_KEY,
   printable,
   WAITING_GROUP_WORDS,
   WAITING_GROUPS,
@@ -90,6 +91,7 @@ export function waitingAnswers(item: Waiting): string[] {
   if (item.kind === 'approval' || (item.kind === 'lane' && item.says.startsWith('allow ')))
     return ['Allow', 'Deny']
   if (item.kind === 'document') return ['Nothing follows']
+  if (item.kind === 'proposal' && item.key.startsWith(PERSONA_KEY)) return ['Use it', 'Leave']
   if (item.kind === 'proposal') return ['Start', 'Leave']
   return []
 }

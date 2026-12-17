@@ -52,7 +52,15 @@ export interface Telling {
 
 export type TellingInput = Pick<
   OrchestratorOptions,
-  'config' | 'activity' | 'now' | 'extensions' | 'journal' | 'queue' | 'efforts' | 'person'
+  | 'config'
+  | 'activity'
+  | 'now'
+  | 'extensions'
+  | 'journal'
+  | 'queue'
+  | 'efforts'
+  | 'person'
+  | 'personas'
 > & {
   home: string
   /** The tools it wrote for itself that load beside Tade's own. */
@@ -82,6 +90,9 @@ export function tellingOf(opts: TellingInput): Telling {
     ...(opts.efforts ? { efforts: opts.efforts } : {}),
     ...(opts.queue ? { queue: opts.queue } : {}),
   })
+  // A persona's record, where it says its briefs keep being rewritten: the
+  // evidence it may propose a better one from (`persona-proposals.ts`).
+  const personas = personasSaid(opts.personas ?? [])
   // Only the lessons that still apply: one about a project nobody has touched
   // in a month is noise in every prompt.
   const skills = config
@@ -109,7 +120,7 @@ export function tellingOf(opts: TellingInput): Telling {
   const notes = config ? NOTES_IN_CONVERSATION : ''
   return {
     instructions: [standing, notes, extra].filter(Boolean).join('\n\n'),
-    briefing,
+    briefing: personas ? [briefing, personas].filter(Boolean).join('\n\n') : briefing,
     told: {
       tools: fingerprint(toolsSaid(opts)),
       instructions: fingerprint([standing, extra].join('\n\n')),
@@ -147,4 +158,18 @@ function toolsSaid(opts: TellingInput): string {
     .map((name) => read(`${HERE}${name}`))
   const listed = opts.extensions?.extras.tools ? read(opts.extensions.extras.tools) : ''
   return JSON.stringify([own, listed, opts.written ?? []])
+}
+
+/**
+ * The personas worth another look, as the briefing says them: counts, and
+ * what it may do about them — propose a better one and decide it itself, or
+ * leave it. Nothing when there are none.
+ */
+export function personasSaid(lines: readonly string[]): string | null {
+  if (lines.length === 0) return null
+  return [
+    'Personas whose tasks keep having their briefs rewritten, over the last 30 days:',
+    ...lines.map((line) => `- ${line}`),
+    'Where a better brief would have saved those rewrites, propose it with tade_persona_propose and decide it yourself with tade_persona_decide; where the rewrites were the work changing rather than the brief being wrong, leave it. tade_personas has the whole record.',
+  ].join('\n')
 }

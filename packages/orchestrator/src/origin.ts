@@ -266,6 +266,10 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   tade_run_list: { kind: 'local', because: READS_WIDE },
   tade_queue: { kind: 'local', because: READS_WIDE },
   tade_templates: { kind: 'local', because: READS_WIDE },
+  tade_personas: { kind: 'local', because: READS_WIDE },
+  // A persona proposed or decided is a decision about what every later agent is told.
+  tade_persona_propose: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
+  tade_persona_decide: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
   tade_template_dry_run: { kind: 'local', because: READS_WIDE },
 
   // Its own clause, because it is the only one here that is not about what a
@@ -411,6 +415,9 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'template/list': never(READS_WIDE),
   'template/dry-run': never(READS_WIDE),
   'template/use': never(EXECUTES),
+  'persona/list': never(READS_WIDE),
+  'persona/propose': never(DECIDES_FOR_SOMEBODY),
+  'persona/decide': never(DECIDES_FOR_SOMEBODY),
   'intake/list': never(GRANTS),
   'intake/show': never(GRANTS),
   'config/settings': never(GRANTS),

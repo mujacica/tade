@@ -521,6 +521,79 @@
     }
   },
   {
+    "name": "tade_persona_decide",
+    "description": "Decide a proposed persona: use it — tasks made from then on are told it, and work already made keeps what it was told — or leave it, which keeps it aside so the same idea is not proposed again. Decide it yourself, the way you decide any proposal, with a sentence why that somebody can read later; it is written down as the trace of who decided it. Put it to the person with tade_ask only when you genuinely cannot tell.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "the proposed persona, as tade_personas lists it"
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "use",
+            "leave"
+          ],
+          "description": "use it, or leave it"
+        },
+        "because": {
+          "type": "string",
+          "description": "why, in a sentence of your own"
+        }
+      },
+      "required": [
+        "name",
+        "decision",
+        "because"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "tade_persona_propose",
+    "description": "Propose a better persona: what agents made from that origin are told, in your words, when a persona’s record says its briefs keep being retold or its tasks keep leaving the same thing behind. Give it the name of the one it would take the place of, or a new name. It may say only what an agent is told — how to go about the work — never what it may do: no accounts, approvals, tools, pushing or anything else that is the project’s or the person’s, and one that tries is refused. Say why from the record, in a sentence. It does nothing until it is decided: it waits with you in the Inbox, and you decide it with tade_persona_decide.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "lowercase with dashes: a persona in use to replace, or a new one"
+        },
+        "title": {
+          "type": "string",
+          "description": "what to call it in a list"
+        },
+        "prompt": {
+          "type": "string",
+          "description": "what its agents are told, as prose: how to go about this kind of work. Several short paragraphs at most"
+        },
+        "why": {
+          "type": "string",
+          "description": "one sentence from the record: what in how its tasks went this answers"
+        }
+      },
+      "required": [
+        "name",
+        "title",
+        "prompt",
+        "why"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "tade_personas",
+    "description": "The personas new tasks are told as — chosen by where a task came from: a leftover is follow-up, a document is researcher, what a schedule or watch found is implementer — and how each one’s tasks went over the last 30 days: how many, how many finished, how many had their prompt retold after they were made, how many left something behind. Counts, never a verdict. Also what is proposed and waiting on your decision. Read it before proposing one, and when Tade tells you a persona’s briefs keep being rewritten.",
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "tade_plan",
     "description": "Start several changes as one plan: agents that can work at the same time start now, and the rest wait in Tade's queue until what they wait on has finished, then start by themselves. A plan may span repositories — give an agent its own project and it works there, and a wait may name a task in another project, which waits for it to finish and then starts from its own repository's base. The plan's own project is the default for a plan that is all one repository, and an agent that names none is put there: so when the work spans two, give every agent its own project, including the ones in the plan's. A plan where one agent names another repository and another names none is refused. When the whole plan is one change, give it an effort: a short name, which every task it makes carries, so \"two of three repos done\" is one question later. Before calling it, read the code to see what each change will touch. In a project whose agents share one checkout, never let two agents that change the same files run at once: make one wait on the other. Small changes to the same place are one agent. Give every wait a reason, and choose how each agent counts as finished. What every agent should know goes once, in context, and each prompt says only what is its own: a placeholder left in two prompts that nobody said (PAGE_BRIEF, {{brief}}, TODO) is refused. Nothing is made if the plan cannot be kept: every name, wait, project, done rule and prompt is checked before anything is, a name against every task Tade has ever had, and the answer gives every reason at once, with a free name for each one used before. Should making stop after that, on a disk or git error, the answer names what was made, which stays queued, and what was not. To change when work already queued starts, use tade_queue_change after: never remove it and plan it again, which uses its name up for good and holds everything waiting on it.",
     "parameters": {

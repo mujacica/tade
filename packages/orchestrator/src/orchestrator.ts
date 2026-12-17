@@ -149,6 +149,12 @@ export interface OrchestratorOptions {
    */
   journal?: readonly TadeEvent[]
   /**
+   * The personas whose tasks' briefs keep being rewritten, a line each
+   * (`personasWorthAnother`), folded by the window from the whole journal:
+   * said in the briefing so it can propose a better one, and decide it.
+   */
+  personas?: readonly string[]
+  /**
    * What is queued and scheduled, in the queue's own words — the same answer
    * `tade_queue` gives. Only a window has a queue, so only a window has this.
    */

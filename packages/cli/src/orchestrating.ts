@@ -17,6 +17,9 @@ import {
   loadConfig,
   modelDetail,
   ORCHESTRATOR_SAID,
+  personaProposalsIn,
+  personaRecord,
+  personasWorthAnother,
   readFreshStarts,
   saidLinesOf,
   type ThinkingLevel,
@@ -389,6 +392,8 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       // And which of its own lessons still apply.
       activity: activityFrom(historyFrom(journal, Date.now()), Object.keys(config.projects)),
       journal,
+      // Which personas' briefs keep being rewritten, from the whole journal.
+      personas: await personasToSay(client),
       // What it was tracking: the queue's own words, so the briefing and
       // tade_queue can never say different things.
       queue: await held?.queue.describe().catch(() => ''),
@@ -663,5 +668,42 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       },
       { name: "the orchestrator's tools", close: () => tools.close() },
     ],
+  }
+}
+
+/**
+ * The personas whose tasks' briefs keep being rewritten, a line each, from the
+ * whole journal: a month of tasks is more than the opening journal holds. Not
+ * read is said where Tade's trouble goes, and the briefing goes without it.
+ */
+async function personasToSay(client: Workbench): Promise<string[]> {
+  try {
+    const events = await client.events({
+      types: [
+        'task_created',
+        'task_done',
+        'queue_changed',
+        'leftovers_reported',
+        'persona_proposed',
+        'persona_decided',
+      ],
+    })
+    return personasWorthAnother(
+      personaRecord(events, Date.now() - 30 * 86_400_000),
+      personaProposalsIn(events),
+    ).map((one) => one.said)
+  } catch (err) {
+    await client.log
+      .append({
+        type: 'warning',
+        task: null,
+        detail: {
+          message: `${ORCHESTRATOR_SAID}the personas' record could not be read, so the briefing says nothing of it: ${err instanceof Error ? err.message : String(err)}`,
+        },
+      })
+      .catch((written: unknown) => {
+        process.emitWarning(`tade: a warning could not be written: ${String(written)}`)
+      })
+    return []
   }
 }

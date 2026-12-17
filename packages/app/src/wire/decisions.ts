@@ -3,6 +3,8 @@ import {
   answeredFrom,
   askedIn,
   inboxSeenIn,
+  PERSONA_KEY,
+  personaProposalsIn,
   proposalsIn,
   seenMark,
   type TadeEvent,
@@ -11,6 +13,7 @@ import {
   waitingItems,
 } from '@tade/core'
 import { cleanText, documentRev, type InboxIn, type TaskIn, type WebActing } from '@tade/web'
+import { decidePersona } from '@tade/workbench/persona-proposals'
 import { handedSays, waitingTasksOf } from '../decisions.ts'
 import type { Frame } from '../frame.ts'
 import { focusTask } from '../model.ts'
@@ -100,6 +103,7 @@ export class Decisions implements Subject {
       tasks: waitingTasksOf(rows),
       documents: documentsHeld(events),
       proposals: proposalsIn(events),
+      personas: personaProposalsIn(events),
       asked: askedIn(events),
       seen: inboxSeenIn(events),
       now: this.wire.now(),
@@ -331,6 +335,18 @@ export class Decisions implements Subject {
         HERE,
       )
       return `${task}: ${done.said}`
+    }
+    // A persona the orchestrator proposed: used or left, from here, as a person's word.
+    if (item.key.startsWith(PERSONA_KEY)) {
+      return decidePersona(
+        { home: this.wire.opts.home, log: this.wire.opts.client.log },
+        {
+          name: item.key.slice(PERSONA_KEY.length),
+          decision: n === 0 ? 'use' : 'leave',
+          because: n === 0 ? 'used from the Inbox' : 'left from the Inbox',
+          by: 'you',
+        },
+      )
     }
     if (item.kind === 'proposal') {
       return this.deps.decideProposal({
