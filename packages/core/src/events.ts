@@ -1095,6 +1095,14 @@ export const EventType = z.enum([
    * `files`: counts). The journal's lines about them stay: they hold no words.
    */
   'retention_swept',
+  /**
+   * Tade Server: a request from outside answered by a person (`act`:
+   * `approve`, `start`, `refuse` or `retry`; `item`, `source:externalId`;
+   * `tasks` it changed), by `actor` — whoever pressed on the desk, or the
+   * owner over the server's socket. The held Tade's own lines say what became
+   * of the work; this says who decided. Never the reason they gave.
+   */
+  'intake_answered',
   // the workbench itself
   'tade_opened',
   'tade_closing',
@@ -1388,6 +1396,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   user_exported: 'notable',
   user_erased: 'notable',
   retention_swept: 'routine',
+  // Notable, as every person's act on a server is: an audit asks who answered a request.
+  intake_answered: 'notable',
   tade_opened: 'notable',
   tade_closing: 'notable',
   warning: 'notable',

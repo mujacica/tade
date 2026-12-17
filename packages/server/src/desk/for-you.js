@@ -72,6 +72,7 @@ export const VIEWS = [
   'intake',
   'grants',
   'nodes',
+  'records',
   'people',
 ]
 

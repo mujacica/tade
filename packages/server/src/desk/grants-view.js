@@ -23,6 +23,8 @@ import {
   pressedOf,
   projectLine,
   projectsTyped,
+  sinceSaid,
+  whenSaid,
   whoSaid,
 } from '/desk/grants.js'
 
@@ -330,6 +332,9 @@ export function grantsScreen({ h, icon, authed, confirm }) {
       head(
         project.project,
         h('span', { class: 'pill proj' }, project.restricted ? 'restricted' : 'open'),
+        project.changed
+          ? h('span', { class: 'sub', 'data-since': '' }, `changed ${whenSaid(project.changed)}`)
+          : null,
         h('span', { class: 'grow' }),
         project.restricted
           ? h(
@@ -468,6 +473,9 @@ export function grantsScreen({ h, icon, authed, confirm }) {
           'div',
           { class: 'kv setting' },
           h('div', { class: 'name' }, h('span', {}, 'Projects work begun here may go in')),
+          !fresh && channel.since
+            ? h('p', { class: 'now', 'data-since': '' }, `Set ${sinceSaid(channel.since)}`)
+            : null,
           h(
             'p',
             { class: 'reason' },

@@ -26,6 +26,7 @@ import { nodesScreen } from '/desk/nodes-view.js'
 import { answerOf, creationIn, refusedBy, requestIn, textOf } from '/desk/passkey.js'
 import { joinPage, peopleScreen, youScreen } from '/desk/people-view.js'
 import { mountRail } from '/desk/rail-view.js'
+import { recordsScreen } from '/desk/records-view.js'
 import { settingsScreen } from '/desk/settings-view.js'
 import { setupScreens } from '/desk/setup-view.js'
 import { shownCard } from '/desk/shown-view.js'
@@ -983,6 +984,10 @@ async function deskPage(start = 'tade', task = null, returned = null) {
     },
   })
 
+  // --- Records (`records-view.js`): the audit, Keeping, and Export & erase, for whoever manages the server ---
+
+  const records = recordsScreen({ h, authed, confirm: confirmAct })
+
   // --- People and You (`people-view.js`): who uses the server, for whoever may change it; and yourself ---
 
   const people = peopleScreen({ h, icon, authed, confirm: confirmAct })
@@ -999,7 +1004,7 @@ async function deskPage(start = 'tade', task = null, returned = null) {
   // Their rows are shown to a role that may see them; the server refuses anybody else whatever is shown.
   void authed.get('/v1/me').then((who) => {
     for (const at of document.querySelectorAll(
-      '[data-view="intake"], [data-more="intake"], [data-view="grants"], [data-more="grants"]',
+      '[data-view="intake"], [data-more="intake"], [data-view="grants"], [data-more="grants"], [data-view="records"], [data-more="records"]',
     ))
       at.hidden = who?.may?.manage !== true
     for (const at of document.querySelectorAll('[data-view="people"], [data-more="people"]'))
@@ -1120,9 +1125,11 @@ async function deskPage(start = 'tade', task = null, returned = null) {
                     ? grants.open()
                     : view === 'nodes'
                       ? nodes.open()
-                      : view === 'people'
-                        ? people.open()
-                        : you.open()),
+                      : view === 'records'
+                        ? records.open()
+                        : view === 'people'
+                          ? people.open()
+                          : you.open()),
     )
     if (view === 'tade' || view === 'agents') drawSplit()
   }

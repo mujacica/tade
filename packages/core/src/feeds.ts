@@ -215,6 +215,8 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   user_erased:
     'a person erased from a server, which only that server’s journal and people.yaml held',
   retention_swept: 'what a server let go of by its clock, which only that server held',
+  intake_answered:
+    'who answered a request from outside on a server, which only that server’s desk or socket was asked',
 }
 
 const TRAVELS: ReadonlySet<string> = new Set(FEED_TYPES)

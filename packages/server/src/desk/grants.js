@@ -44,12 +44,28 @@ export function pressedOf(person, project) {
   return project.restricted ? 'none' : null
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** The day a moment the server wrote fell on, as `2 Dec` (UTC, so every reader says the same day); the moment itself where it is none. */
+export function daySaid(at) {
+  const when = new Date(at)
+  if (Number.isNaN(when.getTime())) return String(at ?? '')
+  return `${when.getUTCDate()} ${MONTHS[when.getUTCMonth()]}`
+}
+
+/** A who-and-when (`GrantSince`) as `2 Dec · by you`. */
+export const whenSaid = (since) => `${daySaid(since.at)} · by ${since.yours ? 'you' : since.who}`
+
+/** When a grant came to be and who made it so: `since 2 Dec · by you`. */
+export const sinceSaid = (since) => `since ${whenSaid(since)}`
+
 /** The note beside a person on a project: how they reach it, in a few words. */
 export function personNote(person, project) {
   if (person.locked !== null) return person.locked
   const reaches = person.reaches === null ? 'nothing' : person.reaches
   if (!person.levels.includes('start') && person.granted !== null)
     return `a ${person.role} only reads`
+  if (person.granted !== null && person.since) return sinceSaid(person.since)
   if (person.granted !== null) return `named · ${reaches}`
   return project.restricted ? 'not named' : `by role · ${reaches}`
 }

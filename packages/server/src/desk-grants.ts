@@ -1,3 +1,4 @@
+import type { TadeEvent } from '@tade/core/events'
 import type { Answered } from './desk-intake.ts'
 import { levelIn, setChannel, setGrant, startRefusal } from './grants.ts'
 import type { Level, People, Role } from './home.ts'
@@ -25,6 +26,22 @@ import type { Team } from './team.ts'
 // read by the socket's own schema (`GovernAsk`), so the desk accepts nothing
 // the CLI would not.
 
+/**
+ * When a grant came to be as it is now, and who made it so: the newest
+ * `grant_changed` line about it, where that line set what people.yaml says
+ * now — a file changed by hand since is no line's, and says nothing.
+ */
+export interface GrantSince {
+  /** When (ISO). */
+  at: string
+  /** Who, by id. */
+  by: string
+  /** Who, by name where people.yaml says one; the id otherwise. */
+  who: string
+  /** Whether it was the signed-in person. */
+  yours: boolean
+}
+
 /** One person's reach into one project, as the Grants pane draws it. */
 export interface GrantPerson {
   id: string
@@ -38,6 +55,8 @@ export interface GrantPerson {
   locked: string | null
   /** What a press can set them to: a viewer is never offered start, which their role would narrow to read. */
   levels: Array<Level | 'none'>
+  /** When and by whom they were named at `granted`; null where they are not named, or no line says. */
+  since: GrantSince | null
 }
 
 /** One project's grants. */
@@ -50,12 +69,16 @@ export interface DeskGrantProject {
   people: GrantPerson[]
   /** The channels whose list names it, so work begun there may go in. */
   channels: string[]
+  /** The newest change to who may work in it, and by whom; null where no line says. */
+  changed: GrantSince | null
 }
 
 /** One channel's grant: the projects work begun there may go in. */
 export interface DeskGrantChannel {
   channel: string
   projects: string[]
+  /** When and by whom it was set to these projects; null where no line says. */
+  since: GrantSince | null
 }
 
 /** What `GET /v1/grants` answers. */
@@ -104,8 +127,46 @@ export const PERSONAL =
 const nameOf = (people: People, user: string): string =>
   people.users.find((one) => one.id === user)?.name ?? user
 
+/** The `grant_changed` lines Grants folds, and whose eyes they are read for. */
+export interface GrantHistory {
+  /** Every `grant_changed` line, in any order. */
+  lines: readonly Pick<TadeEvent, 'seq' | 'ts' | 'actor' | 'detail'>[]
+  /** The signed-in person. */
+  user: string
+}
+
+type GrantLine = GrantHistory['lines'][number]
+
+/** The newest line of `history` that `about` keeps; null where none. */
+function newestOf(
+  history: GrantHistory | undefined,
+  about: (detail: Record<string, unknown>) => boolean,
+): GrantLine | null {
+  let newest: GrantLine | null = null
+  for (const one of history?.lines ?? [])
+    if (about(one.detail) && (newest === null || one.seq > newest.seq)) newest = one
+  return newest
+}
+
+/** A line as a who-and-when, for the signed-in person; null for none. */
+function sinceOf(people: People, line: GrantLine | null, user: string): GrantSince | null {
+  if (line === null) return null
+  const by = line.actor ?? 'system'
+  return { at: line.ts, by, who: nameOf(people, by), yours: by === user }
+}
+
+/** Two lists of projects the same, in any order. */
+const sameProjects = (a: unknown, b: readonly string[]): boolean =>
+  Array.isArray(a) && a.length === b.length && b.every((one) => a.includes(one))
+
 /** One person's row on one project. */
-function personOn(people: People, mode: Mode, user: string, project: string): GrantPerson {
+function personOn(
+  people: People,
+  mode: Mode,
+  user: string,
+  project: string,
+  history?: GrantHistory,
+): GrantPerson {
   const person = people.users.find((one) => one.id === user)
   const role = person?.role ?? 'viewer'
   const granted = people.grants?.projects?.[project]?.[user] ?? null
@@ -124,11 +185,36 @@ function personOn(people: People, mode: Mode, user: string, project: string): Gr
     locked,
     levels:
       locked !== null ? [] : may(role, 'start') ? ['none', 'read', 'start'] : ['none', 'read'],
+    // The newest line about this grant, where it set what the file says now.
+    since: granted === null ? null : sinceAt(people, project, user, granted, history),
   }
 }
 
-/** Every project's grants and every channel's, as `people.yaml` says now. */
-export function grantsOf(people: People, mode: Mode, known: readonly string[]): DeskGrants {
+/** When `user` was named at `granted` on `project`, where the newest line about it says that level. */
+function sinceAt(
+  people: People,
+  project: string,
+  user: string,
+  granted: Level,
+  history?: GrantHistory,
+): GrantSince | null {
+  const line = newestOf(
+    history,
+    (d) => d.what === 'project' && d.project === project && d.user === user,
+  )
+  return line?.detail.to === granted ? sinceOf(people, line, history?.user ?? '') : null
+}
+
+/**
+ * Every project's grants and every channel's, as `people.yaml` says now, each
+ * with when and by whom it came to be where `history` says.
+ */
+export function grantsOf(
+  people: People,
+  mode: Mode,
+  known: readonly string[],
+  history?: GrantHistory,
+): DeskGrants {
   const projects = people.grants?.projects ?? {}
   const channels = people.grants?.channels ?? {}
   // The projects the owner's Tade has, and any a grant still names that it does not.
@@ -147,15 +233,34 @@ export function grantsOf(people: People, mode: Mode, known: readonly string[]): 
         said: restricted
           ? `Restricted: only the owner, admins and the people named here reach ${project}, each no further than their role`
           : `Everybody’s by their role: naming anybody here restricts ${project} to them`,
-        people: using.map((one) => personOn(people, mode, one.id, project)),
+        people: using.map((one) => personOn(people, mode, one.id, project, history)),
         channels: Object.entries(channels)
           .filter(([, list]) => list.includes(project))
           .map(([channel]) => channel)
           .sort(),
+        changed: sinceOf(
+          people,
+          newestOf(
+            history,
+            (d) => (d.what === 'project' || d.what === 'opened') && d.project === project,
+          ),
+          history?.user ?? '',
+        ),
       }
     }),
     channels: Object.entries(channels)
-      .map(([channel, list]) => ({ channel, projects: [...list] }))
+      .map(([channel, list]) => {
+        // The newest line about the channel, where it set the projects it has now.
+        const line = newestOf(history, (d) => d.what === 'channel' && d.channel === channel)
+        return {
+          channel,
+          projects: [...list],
+          since:
+            line !== null && sameProjects(line.detail.projects, list)
+              ? sinceOf(people, line, history?.user ?? '')
+              : null,
+        }
+      })
       .sort((a, b) => a.channel.localeCompare(b.channel)),
     people: using.map((one) => ({ id: one.id, name: one.name ?? null, role: one.role })),
   }
@@ -268,6 +373,8 @@ export interface GrantsRouteContext {
   projects(): readonly string[]
   /** The team's three writes, each refusing in its own words. */
   team: Pick<Team, 'grant' | 'openProject' | 'channel'> | null
+  /** Every `grant_changed` line, read by the desk for `GET /v1/grants`; none where not given. */
+  lines?: GrantHistory['lines']
 }
 
 const refused = (status: number, why: string): Answered => ({ status, body: { why } })
@@ -276,7 +383,13 @@ const refused = (status: number, why: string): Answered => ({ status, body: { wh
 export function grantsRead(ctx: GrantsRouteContext): Answered {
   if (!ctx.may('manage'))
     return refused(403, `a ${ctx.role ?? 'person'} does not see who may work where`)
-  return { status: 200, body: grantsOf(ctx.people, ctx.mode, ctx.projects()) }
+  return {
+    status: 200,
+    body: grantsOf(ctx.people, ctx.mode, ctx.projects(), {
+      lines: ctx.lines ?? [],
+      user: ctx.user,
+    }),
+  }
 }
 
 /** What Could … start here? asks, checked: a user, a project, and a channel or none. */

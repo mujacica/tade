@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import type { Server as NetServer } from 'node:net'
@@ -5,7 +6,7 @@ import { join } from 'node:path'
 import { passkeyHoursOf } from '@tade/core/away'
 import { loadConfig, parseConfig } from '@tade/core/config-file'
 import type { EventInput } from '@tade/core/event-input'
-import type { TadeEvent } from '@tade/core/events'
+import type { EventType, TadeEvent } from '@tade/core/events'
 import { HOOK_SOURCES, type HookSource } from '@tade/core/hooks'
 import { refusalOf } from '@tade/core/refused'
 import type { Forge } from '@tade/forges-core'
@@ -37,13 +38,13 @@ import { type HomeLock, lockHome } from '@tade/workbench/lock'
 import { readTaskFile } from '@tade/workbench/tasks'
 import { ServerActs, type Standing } from './acting.ts'
 import { Api, type HeldTasks } from './api.ts'
-import { AUDITED, type Audited, audited } from './audit.ts'
+import { AUDIT_KINDS, AUDITED, type Audited, type AuditKind, audited } from './audit.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
 import { Desk } from './desk.ts'
 import type { HeldInbox } from './desk-intake.ts'
 import { taskOnDesk } from './desk-tasks.ts'
 import { canonicalText, Environments } from './environments.ts'
-import { blankedFor, eraseFiles, exportFiles } from './erasure.ts'
+import { blankedFor, eraseFiles, exportFiles, readBundle } from './erasure.ts'
 import { Glances } from './glances.ts'
 import { governAsk } from './govern-asks.ts'
 import { actRefusal, steerRefusal } from './grants.ts'
@@ -594,6 +595,54 @@ export class Server {
     return audited(lines.filter((one) => !seen.has(one.seq) && seen.add(one.seq))).slice(0, limit)
   }
 
+  /**
+   * A page of the audit, newest first, for the desk's Records: the lines before
+   * `before`, of one kind (`AUDIT_KINDS`) where asked, by or about one person
+   * where asked. `older` is where the next page begins, null where none is
+   * left; a page of `refused` may hold fewer lines than asked and still have
+   * more behind it, because refusal is read off each line.
+   */
+  async auditPage(
+    ask: { before?: number; user?: string; kind?: AuditKind; limit?: number } = {},
+  ): Promise<{ lines: Audited[]; older: number | null }> {
+    const limit = Math.min(Math.max(1, ask.limit ?? 60), 1_000)
+    const types = ask.kind ? AUDIT_KINDS[ask.kind] : AUDITED
+    const page = (where: { for?: string; actor?: string }) =>
+      this.journal.range({
+        where: { types, ...where },
+        order: 'desc',
+        ...(ask.before !== undefined ? { before: ask.before } : {}),
+        limit,
+      })
+    const pages = ask.user
+      ? [await page({ for: ask.user }), await page({ actor: ask.user })]
+      : [await page({})]
+    const seen = new Set<number>()
+    const newest = pages
+      .flat()
+      .filter((one) => !seen.has(one.seq) && seen.add(one.seq))
+      .sort((a, b) => b.seq - a.seq)
+      .slice(0, limit)
+    const more = pages.some((one) => one.length === limit)
+    const lines = audited(newest).reverse()
+    return {
+      lines: ask.kind === 'refused' ? lines.filter((one) => one.refused) : lines,
+      older: more && newest.length > 0 ? newest.at(-1)!.seq : null,
+    }
+  }
+
+  /** Every line of these kinds, oldest first, a page of the index at a time. */
+  private async everyLine(types: readonly EventType[]): Promise<TadeEvent[]> {
+    const lines: TadeEvent[] = []
+    let after = 0
+    for (;;) {
+      const page = await this.journal.range({ where: { types }, order: 'asc', after, limit: 5_000 })
+      lines.push(...page)
+      if (page.length < 5_000) return lines
+      after = page.at(-1)!.seq
+    }
+  }
+
   /** The journal's chain walked again and held to what its segments say: what an audit trusts. */
   verifyChain(): ReturnType<Journal['files']['verifyChain']> {
     return this.journal.files.verifyChain()
@@ -631,6 +680,29 @@ export class Server {
     const done = await exportFiles(this.home, this.people, user, theirs, to)
     await this.append({ type: 'user_exported', actor: by, for: user, detail: done })
     return done
+  }
+
+  /**
+   * Everything of `user`'s, for the desk's Export (`desk-records.ts`): written
+   * out as `exportUser` writes it, into a folder of the server's own that is
+   * read back whole and removed, so nothing of it stays here.
+   */
+  async exportBundle(
+    by: string,
+    user: string,
+  ): Promise<{
+    user: string
+    lines: number
+    files: number
+    bundle: Record<string, { text: string } | { base64: string }>
+  }> {
+    const to = join(this.home, 'exports', randomBytes(8).toString('hex'))
+    try {
+      const done = await this.exportUser(by, user, to)
+      return { user, ...done, bundle: await readBundle(to) }
+    } finally {
+      await rm(to, { recursive: true, force: true })
+    }
   }
 
   /**
@@ -1232,8 +1304,31 @@ export class Server {
         running: (user) => this.settingsHeld.has(user),
         restarts: () => this.tadesAgain,
       },
-      // Intake (`desk-intake.ts`): the Tade holding it, whose acts the socket's go through too.
-      intake: { held: () => this.intake, owner: () => this.owner },
+      // Intake (`desk-intake.ts`): the Tade holding it, whose acts the socket's go through too,
+      // and each answer written down as whoever pressed it.
+      intake: {
+        held: () => this.intake,
+        owner: () => this.owner,
+        answered: (one) => this.intakeAnswered(one),
+      },
+      // Grants' who-and-when: every `grant_changed` line, folded into each row.
+      grantLines: () => this.everyLine(['grant_changed']),
+      // Records (`desk-records.ts`): the audit a page at a time, its chain, Keeping's last
+      // sweep, and export and erasure as whoever pressed.
+      records: {
+        page: (ask) => this.auditPage(ask),
+        verify: () => this.verifyChain(),
+        swept: async () => {
+          const [last] = await this.journal.range({
+            where: { types: ['retention_swept'] },
+            order: 'desc',
+            limit: 1,
+          })
+          return last ? { at: last.ts, detail: last.detail } : null
+        },
+        exportUser: (by, user) => this.exportBundle(by, user),
+        erase: (by, user) => this.erase(by, user),
+      },
       // Grants (`desk-grants.ts`): the projects the owner's Tade has, beside any a grant names.
       projects: () => Object.keys(this.projectsHeld()),
       // What somebody nobody linked asked, put to the owner here as well as in their DM.
@@ -1283,17 +1378,47 @@ export class Server {
     }
   }
 
-  /** One person's act on a request from outside, through the Tade that holds intake; a server with none says so. */
-  actOnIntake<Act extends 'approve' | 'refuse' | 'retry'>(
+  /**
+   * One person's act on a request from outside, through the Tade that holds
+   * intake, and `intake_answered` written as `by` once it is done — over the
+   * socket, the owner; a server with none says so.
+   */
+  async actOnIntake<Act extends 'approve' | 'refuse' | 'retry'>(
     act: Act,
     ask: Parameters<HeldIntake[Act]>[0],
+    by: string = this.owner,
   ): Promise<Record<string, unknown>> {
     const held = this.intake
     if (held === null)
-      return Promise.reject(
-        new Error('no Tade is holding this server’s intake yet: try again in a moment'),
-      )
-    return (held[act] as (one: typeof ask) => Promise<Record<string, unknown>>)(ask)
+      throw new Error('no Tade is holding this server’s intake yet: try again in a moment')
+    const done = await (held[act] as (one: typeof ask) => Promise<Record<string, unknown>>)(ask)
+    const started = act === 'approve' && (ask as { start?: boolean }).start === true
+    await this.intakeAnswered({
+      by,
+      act: started ? 'start' : act,
+      item: ask.item,
+      tasks: Array.isArray(done.tasks) ? done.tasks.map(String) : [],
+    })
+    return done
+  }
+
+  /**
+   * Who answered a request from outside, written down once the act is done:
+   * the held Tade's own lines say what became of the work, never who pressed
+   * (`intake_answered`). The reason a refusal gave is the person's words, and
+   * is not in it.
+   */
+  async intakeAnswered(one: {
+    by: string
+    act: 'approve' | 'start' | 'refuse' | 'retry'
+    item: string
+    tasks: readonly string[]
+  }): Promise<void> {
+    await this.append({
+      type: 'intake_answered',
+      actor: one.by,
+      detail: { act: one.act, item: one.item, tasks: [...one.tasks] },
+    })
   }
 
   /**

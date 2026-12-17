@@ -326,6 +326,20 @@ export interface IntakeRouteContext {
   groups(): Promise<SettingGroup[]>
   /** The owner's held Tade's one write, or null where it is not running. */
   write: ((path: string, value: string) => Promise<string>) | null
+  /**
+   * An answer written down as whoever pressed it (`intake_answered`), once the
+   * held Tade has done it: its own lines say what became of the work and not
+   * who decided. Null where nothing is written.
+   */
+  answered?: ((one: IntakeAnswered) => Promise<void>) | null
+}
+
+/** Who answered a request from outside, and how: what Records reads. */
+export interface IntakeAnswered {
+  by: string
+  act: InboxAct
+  item: string
+  tasks: readonly string[]
 }
 
 /** A route's answer: its status and body. */
@@ -383,17 +397,38 @@ export async function intakeAct(
   if (typeof asked === 'string') return refused(400, asked)
   const holder = ctx.holder
   if (holder === null) return refused(409, NOT_HOLDING)
+  let done: Record<string, unknown>
   try {
-    const done =
+    done =
       asked.act === 'approve' || asked.act === 'start'
         ? await holder.approve({ item: asked.item, start: asked.act === 'start' })
         : asked.act === 'refuse'
           ? await holder.refuse({ item: asked.item, why: asked.why })
           : await holder.retry({ item: asked.item })
-    return { status: 200, body: { act: asked.act, item: asked.item, ...done } }
   } catch (cause) {
     // The held Tade's own sentence (`whyNotAct`, the grant read again), never one written here.
     return refused(409, cause instanceof Error ? cause.message : String(cause))
+  }
+  // Done, so it is answered either way: a line the journal would not take is said beside it.
+  let unrecorded: string | null = null
+  try {
+    await ctx.answered?.({
+      by: ctx.user,
+      act: asked.act,
+      item: asked.item,
+      tasks: Array.isArray(done.tasks) ? done.tasks.map(String) : [],
+    })
+  } catch (cause) {
+    unrecorded = `it was done, but who pressed it is not in the records: ${cause instanceof Error ? cause.message : String(cause)}`
+  }
+  return {
+    status: 200,
+    body: {
+      act: asked.act,
+      item: asked.item,
+      ...done,
+      ...(unrecorded !== null ? { unrecorded } : {}),
+    },
   }
 }
 

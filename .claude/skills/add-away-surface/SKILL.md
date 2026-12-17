@@ -1184,6 +1184,14 @@ first.** What breaks quietly:
   and their own boxes, another's counted and never named; the month's money and Drain
   (`/v1/nodes/drain`, `DrainAsk`, the socket's schema) are a manager's, and a drain is written as
   whoever pressed (`Nodes.drain`'s `by`). A viewer is placed on no node and is refused the read.
+- **The server desk's Records** (`desk-records.ts`, `desk/records-view.js`): the audit is the one
+  journal read a page at a time, newest first (`Server.auditPage`, `AUDIT_KINDS`), never a second
+  record, and the chain is its own read (`/v1/records/chain`) so the audit never waits on a walk.
+  **Who pressed is written where the press arrives**: an intake act on the desk or the socket is an
+  `intake_answered` line as that person (the held Tade's doors still say `you`), and Grants folds
+  `grant_changed` into each row's since-and-by. Keeping is `transcripts.keep_days` through the
+  owner's Tade's one write; an export is handed back as one file and nothing of it stays; erasure is
+  the confirm sheet, and `erasable` decides whatever the page offered.
 - **The journal holds pointers, never a message's text** — `said` keeps the person's words as it
   always has; a reply is a line in the conversation's file (`conversations.ts`) and a `said_back`
   naming it; a thread line is `thread_message`. A stream joins the two at read time.

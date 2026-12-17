@@ -4,15 +4,18 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { TadeEvent } from '@tade/core/events'
 import { WAITING_GROUP_WORDS } from '@tade/core/waiting'
 import { LinkAsk } from '@tade/protocol/frames'
 import { bodyOf, type Device, type LinkServer, send } from '@tade/protocol/serve'
 import { Challenges } from '@tade/web/passkeys'
 import type { PlaceSource } from '@tade/web/places'
 import { ALGORITHMS, type Credential, userIdOf, verifyMade, verifyProved } from '@tade/web/webauthn'
+import type { Audited, AuditKind } from './audit.ts'
 import { couldRead, type GrantsRouteContext, grantsRead, grantsWrite } from './desk-grants.ts'
 import {
   type Answered,
+  type IntakeAnswered,
   type IntakeHolder,
   type IntakeRouteContext,
   intakeAct,
@@ -30,6 +33,15 @@ import {
   yourself,
 } from './desk-people.ts'
 import { deskPlaces } from './desk-places.ts'
+import {
+  chainRead,
+  eraseWrite,
+  exportWrite,
+  keepWrite,
+  type RecordsExport,
+  type RecordsRouteContext,
+  recordsRead,
+} from './desk-records.ts'
 import {
   type DoneLine,
   HISTORY_LINES,
@@ -120,6 +132,8 @@ const DESK_MODULES = new Set([
   'grants-view.js',
   'nodes.js',
   'nodes-view.js',
+  'records.js',
+  'records-view.js',
   'people.js',
   'people-view.js',
   'rail.js',
@@ -227,7 +241,31 @@ export interface DeskOptions {
    * `intake-*` go through too, and whose Tade that is. None, and the desk has no
    * Intake.
    */
-  intake?: { held(): IntakeHolder | null; owner(): string }
+  intake?: {
+    held(): IntakeHolder | null
+    owner(): string
+    /** An answer written down as whoever pressed it (`intake_answered`). */
+    answered?(one: IntakeAnswered): Promise<void>
+  }
+  /** Every `grant_changed` line, for Grants' who-and-when. None, and no row says when. */
+  grantLines?: () => Promise<readonly TadeEvent[]>
+  /**
+   * Records (`desk-records.ts`): the audit a page at a time, the chain walked
+   * again, the newest sweep, and export and erasure as whoever pressed. None,
+   * and Records reads nothing.
+   */
+  records?: {
+    page(ask: {
+      before?: number
+      user?: string
+      kind?: AuditKind
+      limit: number
+    }): Promise<{ lines: Audited[]; older: number | null }>
+    verify(): Promise<{ segments: number; wrong: { segment: number; why: string }[] }>
+    swept(): Promise<{ at: string; detail: Record<string, unknown> } | null>
+    exportUser(by: string, user: string): Promise<RecordsExport>
+    erase(by: string, user: string): Promise<Record<string, unknown>>
+  }
   /**
    * The projects the owner's Tade has now, for Grants (`desk-grants.ts`), beside
    * any a grant still names. None where not given: only those a grant names.
@@ -520,6 +558,8 @@ export class Desk {
       if (path === '/v1/history') return this.history(req, res, url)
       if (path === '/v1/nodes/lost') return this.lostNodes(req, res)
       if (path === '/v1/nodes') return this.nodesAsked(req, res, path)
+      if (path === '/v1/records' || path === '/v1/records/chain')
+        return this.recordsAsked(req, res, path, url)
       return path === '/v1/proposals' ? this.waiting(req, res) : this.page(path, res)
     }
     if (method !== 'POST') return false
@@ -680,6 +720,7 @@ export class Desk {
       return this.intakeAsked(req, res, path)
     if (path.startsWith('/v1/grants/')) return this.grantsAsked(req, res, path, url)
     if (path === '/v1/nodes/drain') return this.nodesAsked(req, res, path)
+    if (path.startsWith('/v1/records/')) return this.recordsAsked(req, res, path, url)
 
     if (path.startsWith('/v1/join/')) return this.join(req, res, path)
     if (path.startsWith('/v1/me/')) return this.meWrite(req, res, path)
@@ -875,6 +916,7 @@ export class Desk {
       holder: intake.held(),
       groups: async () => (await settingsHere(this.opts.home, held)).groups,
       write: held ? (at, value) => held.write(at, value, 'desk') : null,
+      answered: intake.answered ?? null,
     }
     const answered: Answered =
       path === '/v1/intake'
@@ -904,6 +946,10 @@ export class Desk {
       owner: people.users.find((one) => one.role === 'owner')?.id ?? OWNER,
       projects: () => this.opts.projects?.() ?? [],
       team: this.opts.team ?? null,
+      // Read only for the grants themselves, where each row says since when and by whom.
+      ...(path === '/v1/grants' && this.opts.grantLines
+        ? { lines: await this.opts.grantLines() }
+        : {}),
     }
     const answered: Answered =
       path === '/v1/grants'
@@ -941,6 +987,51 @@ export class Desk {
     }
     const answered: Answered =
       path === '/v1/nodes' ? await fleetRead(ctx) : await drainWrite(ctx, await bodyOf(req))
+    send(res, answered.status, answered.body)
+    return true
+  }
+
+  /**
+   * Records' routes (`desk-records.ts`): the audit and its chain, read by
+   * whoever manages the server; Keeping written through the owner's Tade's one
+   * write by whoever may change its settings; export by anybody of their own,
+   * and erasure by whoever manages people — each refused again by the server's
+   * own rule whatever the page offered.
+   */
+  private async recordsAsked(req: IncomingMessage, res: ServerResponse, path: string, url: URL) {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    const people = this.opts.people?.() ?? { users: [{ id: OWNER, role: 'owner' as const }] }
+    const owner = people.users.find((one) => one.role === 'owner')?.id ?? OWNER
+    const held = this.opts.settings?.(owner) ?? null
+    const records = this.opts.records ?? null
+    const ctx: RecordsRouteContext = {
+      user,
+      may: (act) => this.mayAct(user, act),
+      role: this.roleOf(user),
+      people,
+      mode: this.opts.team?.mode ?? 'personal',
+      audit: records === null ? null : (ask) => records.page(ask),
+      verify: records === null ? null : () => records.verify(),
+      swept: async () => (records === null ? null : await records.swept()),
+      groups: async () => (await settingsHere(this.opts.home, held)).groups,
+      write: held ? (at, value) => held.write(at, value, 'desk') : null,
+      exportUser: records === null ? null : (by, one) => records.exportUser(by, one),
+      erase: records === null ? null : (by, one) => records.erase(by, one),
+    }
+    const method = req.method ?? 'GET'
+    const answered: Answered =
+      method === 'GET'
+        ? path === '/v1/records'
+          ? await recordsRead(ctx, url.searchParams)
+          : await chainRead(ctx)
+        : path === '/v1/records/keep'
+          ? await keepWrite(ctx, await bodyOf(req))
+          : path === '/v1/records/export'
+            ? await exportWrite(ctx, await bodyOf(req))
+            : path === '/v1/records/erase'
+              ? await eraseWrite(ctx, await bodyOf(req))
+              : { status: 404, body: { why: 'no such route' } }
     send(res, answered.status, answered.body)
     return true
   }
