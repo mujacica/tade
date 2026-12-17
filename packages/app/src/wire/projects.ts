@@ -202,6 +202,17 @@ export class Projects implements Subject {
     }
   }
 
+  /**
+   * Open project by its key or from search while you stand on a server, alone
+   * or in one of its projects: that machine's, as the pane's is — the top row
+   * there draws no `+`, and neither ctrl+o nor search opens this machine's
+   * folders from a window drawing another's.
+   */
+  elsewhere(): Actions {
+    const there = this.actions()[OPEN_PROJECT_THERE]
+    return there === undefined ? {} : { 'open-project': there }
+  }
+
   submits(): Submits {
     return { 'open-project': (panel) => this.open(panel) }
   }

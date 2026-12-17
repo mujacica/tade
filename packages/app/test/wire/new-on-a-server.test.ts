@@ -91,6 +91,15 @@ describe('standing on a server alone', () => {
     )
   })
 
+  it('answers ctrl+o and search’s Open project the same way, never with this machine’s folders', async () => {
+    const win = window(alone, machines)
+    await win.router.run('open-project')
+    expect(win.state().panel).toBeNull()
+    expect(win.state().notice).toBe(
+      'a project on lab is opened on lab: ask its orchestrator, below',
+    )
+  })
+
   it('offers a new agent in that machine’s projects only, never here', async () => {
     const win = window(alone, machines)
     await win.router.run('new-agent-where')
@@ -127,6 +136,15 @@ describe('standing in an empty project on a server', () => {
     expect(actionsDrawn(there, machines)).toContain('open-project-there')
     const win = window(there, machines)
     await win.router.run('open-project-there')
+    expect(win.state().panel).toBeNull()
+    expect(win.state().notice).toBe(
+      'a project on vps is opened on vps: ask its orchestrator, below',
+    )
+  })
+
+  it('says the same for ctrl+o', async () => {
+    const win = window(there, machines)
+    await win.router.run('open-project')
     expect(win.state().panel).toBeNull()
     expect(win.state().notice).toBe(
       'a project on vps is opened on vps: ask its orchestrator, below',

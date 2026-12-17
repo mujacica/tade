@@ -572,10 +572,11 @@ export interface Subject {
   /** The actions it answers, by name. */
   actions?(): Actions
   /**
-   * Actions that, while you stand in a project on another machine, are that
-   * machine's: looked up before `actions` (`Router.lookUp`), so a control the
-   * side or the pane draws the same there as here does what it does here, to
-   * the project there — a new agent, a note, a shell, the finished ones closed.
+   * Actions that, while you stand on another machine — in one of its projects
+   * or on it alone (`machineAlone`) — are that machine's: looked up before
+   * `actions` (`Router.lookUp`), so a control the side or the pane draws the
+   * same there as here does what it does here, to that machine — a new agent,
+   * a note, a shell, the finished ones closed, Open project.
    */
   elsewhere?(): Actions
   /** The menus it answers, by the kind of thing each is about. */
