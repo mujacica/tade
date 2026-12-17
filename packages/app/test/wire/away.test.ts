@@ -135,8 +135,10 @@ async function wiring(
         if (over.unopened !== undefined) throw new Error(over.unopened)
         desk.opened.push(opener)
       },
+      // The home network's door is on by default, and it is a listener on every
+      // interface: off here, so the view is the loopback one this file is about.
       config: ConfigSchema.parse({
-        surfaces: { web: { port: await freePort(), ...(over.web ?? {}) } },
+        surfaces: { web: { port: await freePort(), network: false, ...(over.web ?? {}) } },
       }),
       client: {
         log: {
@@ -217,7 +219,9 @@ async function wiring(
   open.push(away)
   /** The config changed under it, as Settings hands one over (`Settings.use`), and followed. */
   const use = (web: Record<string, unknown>) => {
-    ;(wire.opts as { config: unknown }).config = ConfigSchema.parse({ surfaces: { web } })
+    ;(wire.opts as { config: unknown }).config = ConfigSchema.parse({
+      surfaces: { web: { network: false, ...web } },
+    })
     away.follow()
   }
   return { away, home, news, decided, logged, use, desk, at: () => state, drawn: () => draws }
