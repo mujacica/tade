@@ -669,6 +669,11 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
   they leave dark hairlines. An item's name is `shortened` with `…` before whatever is at its end,
   and its buttons are quiet glyphs (`Row.icon`: `×`, `≡`) that appear under the pointer and light in
   turn — `×` in red — never pushed off the edge by a long name.
+- **The account an agent runs as is on the rule under its header** (`view/main.ts`, `Routes.accountShown`),
+  at the right: `@personal · 62% of 5h left ▾`, `default` for a harness's own unnamed sign-in, and the
+  harness it borrows from for one that runs on another's (`signsInAs`: `claude-code @vrolta` on Pi
+  Durable). Pressed, it is the Account menu. On the rule rather than in the header because the header
+  gives its spare columns to the agent's name, and the account was the first thing off it.
 - **`×` on an agent closes it**: stopped and taken off the list (`closeAgent`). It asks first only
   when that would lose something — a worktree of its own with work not merged. Stopping without
   removing is in its menu. Closing every agent that has finished at once is the cleanup beside

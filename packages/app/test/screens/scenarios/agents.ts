@@ -1,6 +1,6 @@
 import { IDLE_REASON } from '@tade/core/pure'
 import { offer } from '@tade/harnesses-core/offer'
-import type { ActionsView, ListRowView } from '../../../src/frame.ts'
+import type { ActionsView, Frame, ListRowView } from '../../../src/frame.ts'
 import {
   type AppState,
   focusTask,
@@ -529,6 +529,8 @@ function openOn(
     thinking?: string | null
     /** What its harness lets a person ask of it; absent, everything is offered. */
     offers?: AgentOffers
+    /** The sign-in it runs as, where its harness has said (`Frame['account']`). */
+    account?: Frame['account']
   },
 ): Pick<Scenario, 'state' | 'frame'> {
   return {
@@ -553,6 +555,7 @@ function openOn(
         contextPercent: on.context,
       },
       ...(on.offers ? { offers: on.offers } : {}),
+      ...(on.account ? { account: on.account } : {}),
     }),
   }
 }
@@ -666,7 +669,7 @@ export const AGENT_SCREENS: Scenario[] = [
   {
     name: 'an-agent-on-claude-code',
     about:
-      'The same window with the idle agent clicked instead: its lane is Claude Code, which draws nothing like pi — a bordered conversation repainted in place, its tool results indented under what asked for them, resting on the prompt it is waiting at.',
+      'The same window with the idle agent clicked instead: its lane is Claude Code, which draws nothing like pi — a bordered conversation repainted in place, its tool results indented under what asked for them, resting on the prompt it is waiting at. Along the top, beside its model, the account it runs as and what is left of that plan’s fullest window — a menu that moves it to another.',
     ...openOn('checkout/notes-design', claudeOnNotes, {
       harness: 'claude-code',
       model: 'anthropic/claude-opus-5',
@@ -674,6 +677,7 @@ export const AGENT_SCREENS: Scenario[] = [
       provider: 'anthropic',
       credential: 'signed in',
       context: 63,
+      account: { label: '@personal', left: { percent: 62, window: '5h' }, movable: true },
     }),
   },
   {
@@ -687,6 +691,7 @@ export const AGENT_SCREENS: Scenario[] = [
       provider: 'openai',
       credential: 'signed in',
       context: 22,
+      account: { label: 'default', left: { percent: 88, window: '7d' }, movable: true },
     }),
   },
   {

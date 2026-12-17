@@ -1,0 +1,32 @@
+import { stripTerminalSequences } from '@earendil-works/pi-tui'
+import { describe, expect, it } from 'vitest'
+import { draw } from '../src/view.ts'
+import { SCENARIOS } from './screens/scenarios.ts'
+
+// The account an agent runs as is said on the rule under its header, at the
+// right, and pressing it opens the Account menu (`account:<task>`): which
+// subscription is paying is what somebody looks for here when a plan runs low.
+describe('the account on the rule under an agent’s header', () => {
+  const scenario = (name: string) => {
+    const one = SCENARIOS.find((s) => s.name === name)
+    if (!one) throw new Error(`no scenario ${name}`)
+    return draw(one.state, one.frame)
+  }
+
+  it('says the account and what is left of its plan, and is the Account menu', () => {
+    const drawn = scenario('an-agent-on-claude-code')
+    const rows = drawn.rows.map((row) => stripTerminalSequences(row))
+    const at = rows.findIndex((row) => row.includes('@personal · 62% of 5h left ▾'))
+    expect(at).toBeGreaterThan(0)
+    const hit = drawn.hits.find(
+      (one) =>
+        one.row === at && one.target.kind === 'action' && one.target.name.startsWith('account:'),
+    )
+    expect(hit?.target).toEqual({ kind: 'action', name: 'account:checkout/notes-design' })
+  })
+
+  it('is a plain rule where nothing has said which account it is on', () => {
+    const rows = scenario('an-agent-on-pi').rows.map((row) => stripTerminalSequences(row))
+    expect(rows.some((row) => row.includes('left ▾'))).toBe(false)
+  })
+})

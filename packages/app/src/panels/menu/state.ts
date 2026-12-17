@@ -1,4 +1,4 @@
-import { THINKING_LEVELS, windowUsed } from '@tade/core/pure'
+import { signsInAs, THINKING_LEVELS, windowUsed } from '@tade/core/pure'
 import type { WorkerCapabilities } from '@tade/harnesses-core'
 import { type Offer, offer } from '@tade/harnesses-core/offer'
 import { close, type PanelOutcome, stay } from '../outcome.ts'
@@ -651,17 +651,19 @@ export function menuItems(
 }
 
 /**
- * The accounts an agent could run as: its harness's, the one it is on marked,
- * and one not signed in to said so — choosing it would start an agent that
- * cannot think.
+ * The accounts an agent could run as: its harness's — or, for one that runs on
+ * another harness's sign-ins (`signsInAs`), that harness's: Pi Durable's are
+ * Claude Code's — the one it is on marked, and one not signed in to said so:
+ * choosing it would start an agent that cannot think.
  */
 export function accountMenuItems(
   accounts: readonly AccountShown[],
   harness: string,
   current: string,
 ): MenuItem[] {
+  const signIn = signsInAs(harness)
   return accounts
-    .filter((one) => one.harness === harness)
+    .filter((one) => one.harness === signIn)
     .map((one) => {
       const id = one.name ?? ''
       return {

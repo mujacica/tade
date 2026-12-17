@@ -92,6 +92,102 @@ describe('what an agent’s harness offers, learned as the tasks refresh', () =>
   })
 })
 
+// Which account an agent runs as, said on the rule under its header: learned
+// with its harness, named the way tade_limits names it, and for a harness on
+// another's sign-ins (Pi Durable on Claude Code's) the one it borrows.
+describe('the account an agent runs as, as its header says it', () => {
+  const sign = (harness: string, name: string | null, used: number, ownName?: string) => ({
+    harness,
+    name,
+    ...(ownName ? { ownName } : {}),
+    status: { signedIn: true, who: null, plan: null, problem: null },
+    limits: {
+      windows: [
+        { minutes: 300, used },
+        { minutes: 7 * 24 * 60, used: 20 },
+      ],
+    },
+  })
+  function on(harness: string, account: string | null, accounts: unknown[]) {
+    const home = tmp('tade-account-')
+    const task = 'app/refunds'
+    const file = taskFilePath(home, task)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, 'id: app/refunds\nproject: app\n')
+    const wire = {
+      opts: {
+        home,
+        config: ConfigSchema.parse({ projects: {} }),
+        client: {
+          agentHarness: async () => ({
+            harness,
+            account,
+            capabilities: { ...capabilities, accounts: true },
+          }),
+        },
+      },
+      live: { worktreeOf: () => '/wt/refunds' },
+      draw: () => {},
+    }
+    const routes = new Routes(wire as never, { accounts: () => accounts } as never)
+    return {
+      routes,
+      learn: () => routes.learnHarnesses([{ task, state: 'working' }] as TaskSnapshot[]),
+    }
+  }
+
+  it('says nothing until its harness has said which account it is on', () => {
+    const { routes } = on('claude-code', 'personal', [])
+    expect(routes.accountShown('app/refunds')).toBeNull()
+  })
+
+  it('names an added account, with what is left of its fullest window', async () => {
+    const { routes, learn } = on('claude-code', 'personal', [sign('claude-code', 'personal', 38)])
+    await learn()
+    expect(routes.accountShown('app/refunds')).toEqual({
+      label: '@personal',
+      left: { percent: 62, window: '5h' },
+      movable: true,
+    })
+  })
+
+  it('calls its harness’s own sign-in by the name it was given, else default', async () => {
+    const named = on('codex', null, [sign('codex', null, 10, 'work')])
+    await named.learn()
+    expect(named.routes.accountShown('app/refunds')?.label).toBe('@work')
+    const plain = on('codex', null, [sign('codex', null, 10)])
+    await plain.learn()
+    expect(plain.routes.accountShown('app/refunds')?.label).toBe('default')
+  })
+
+  it('says a durable agent is on the Claude Code account it borrows', async () => {
+    const { routes, learn } = on('durable', 'vrolta', [sign('claude-code', 'vrolta', 90)])
+    await learn()
+    expect(routes.accountShown('app/refunds')).toMatchObject({
+      label: 'claude-code @vrolta',
+      left: { percent: 10, window: '5h' },
+    })
+  })
+
+  it('says it again once it moves', async () => {
+    let account: string | null = 'personal'
+    const { routes } = on('claude-code', null, [])
+    const wire = (routes as unknown as { wire: { opts: { client: unknown } } }).wire
+    wire.opts.client = {
+      agentHarness: async () => ({ harness: 'claude-code', account, capabilities }),
+    }
+    const learn = () =>
+      routes.learnHarnesses([{ task: 'app/refunds', state: 'working' }] as TaskSnapshot[])
+    await learn()
+    expect(routes.accountShown('app/refunds')?.label).toBe('@personal')
+    account = 'vrolta'
+    // What `chooseAccount` does after the move, so the next beat asks again.
+    ;(routes as unknown as { learnedFrom: Map<string, unknown> }).learnedFrom.delete('app/refunds')
+    await learn()
+    expect(routes.accountShown('app/refunds')?.label).toBe('@vrolta')
+  })
+})
+
 /** A model a harness offers, as its catalog names it. */
 const offered = (id: string) => ({ id: `openai/${id}`, provider: 'openai', name: id })
 

@@ -1539,4 +1539,10 @@ describe('the Accounts page', () => {
     // Unnamed, it is said for what it is.
     expect(accountMenuItems(accounts, 'claude-code', '')[0]?.label).toBe('● its own sign-in')
   })
+
+  it('offers a durable agent the Claude Code accounts it runs on, having none of its own', () => {
+    const items = accountMenuItems(accounts, 'durable', 'work')
+    expect(items.map((item) => item.id)).toEqual(['', 'work'])
+    expect(items[1]?.label).toBe('● work')
+  })
 })

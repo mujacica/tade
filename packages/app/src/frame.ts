@@ -453,6 +453,21 @@ export interface Frame {
     provider: string | null
     credential?: string | null
   }
+  /**
+   * The sign-in the agent you are looking at runs as — its harness's own, or
+   * an account added beside it; for a harness on another's sign-ins (Pi
+   * Durable on Claude Code's) the one it borrows — and the fullest window of
+   * that plan, as tade_limits reads it. Absent or null where its harness keeps
+   * its own sign-ins out of Tade's reach, or nothing has been learned yet.
+   */
+  account?: {
+    /** As every surface names it: `@personal`, `own sign-in`, `claude-code @work` for a borrowed one. */
+    label: string
+    /** The fullest window: what is left of it, 0 to 100, and its length (`5h`, `7d`). */
+    left: { percent: number; window: string } | null
+    /** Whether its harness can move it to another account: the chip is then a menu. */
+    movable: boolean
+  } | null
   /** What it says it actually runs on, and how full its context is. */
   vitals?: { model: string | null; thinking?: string | null; contextPercent: number | null } | null
   /**

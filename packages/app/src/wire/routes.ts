@@ -4,7 +4,9 @@ import {
   modelChosen,
   orchestratorRoute,
   resolveRoute,
+  signsInAs,
   THINKING_LEVELS,
+  windowLabel,
 } from '@tade/core'
 import type { HarnessModels } from '@tade/harnesses-core'
 import { taskFilePath } from '@tade/workbench'
@@ -115,6 +117,8 @@ export class Routes implements Subject {
    * which offers everything, as the window always did.
    */
   private readonly offersByTask = new Map<string, AgentOffers>()
+  /** Which account each task's agent runs as, learned with its offers: null for its harness's own. */
+  private readonly accountByTask = new Map<string, string | null>()
   /** What each task's offers were learned from: see `learnHarness`. */
   private readonly learnedFrom = new Map<string, { from: string; config: Config }>()
   /**
@@ -162,6 +166,7 @@ export class Routes implements Subject {
       },
       vitals: this.wire.live?.vitals(state.focused) ?? null,
       offers: state.focused ? this.offersFor(state.focused) : null,
+      account: state.focused ? this.accountShown(state.focused) : null,
       mcp: this.toolServers(),
     }
   }
@@ -225,6 +230,7 @@ export class Routes implements Subject {
         return door ? door.fromTaskMenu(target, 'model') : this.openModels(target)
       },
       'thinking:': (task, from) => this.openThinking(task, from),
+      'account:': (task, from) => this.openAccount(task, from),
       'harness:': (task, from) => {
         this.wire.put({
           ...this.wire.state,
@@ -302,16 +308,21 @@ export class Routes implements Subject {
       : this.offersFor(task)?.levels
   }
 
-  /** Which account an agent runs as, asked of its harness first so the menu marks the one it is on. */
-  async openAccount(task: string): Promise<void> {
+  /**
+   * Which account an agent runs as, asked of its harness first so the menu
+   * marks the one it is on: under the header's account chip where that was
+   * pressed, and near the top right from the agent's own menu.
+   */
+  async openAccount(task: string, from?: Pressed): Promise<void> {
     const known = await this.wire.opts.client.agentHarness(task).catch(() => null)
     await this.deps.loadAccounts()
     this.wire.put({
       ...this.wire.state,
-      panel: menuPanel({ kind: 'account', task, current: known?.account ?? '' }, 'Account', {
-        row: 3,
-        col: Math.max(0, this.deps.size().columns - 40),
-      }),
+      panel: menuPanel(
+        { kind: 'account', task, current: known?.account ?? '' },
+        'Account',
+        atControl(from) ?? { row: 3, col: Math.max(0, this.deps.size().columns - 40) },
+      ),
     })
     this.wire.draw()
   }
@@ -443,6 +454,38 @@ export class Routes implements Subject {
     this.wire.draw()
   }
 
+  /**
+   * The sign-in a task's agent runs as, as its header says it: the account's
+   * name, or its harness's own sign-in by the name somebody gave it, and the
+   * fullest window of that plan. A harness on another's sign-ins names that
+   * harness too, so a durable agent says it is on Claude Code's `@work`.
+   * Nothing until its harness has said which account it is on.
+   */
+  accountShown(task: string): Frame['account'] {
+    if (isThere(task) || !this.accountByTask.has(task)) return null
+    const harness = this.harnessShown(task)
+    const signIn = signsInAs(harness)
+    const name = this.accountByTask.get(task) ?? null
+    const row = this.deps.accounts().find((one) => one.harness === signIn && one.name === name)
+    const called = name ?? row?.ownName ?? null
+    const own = called === null ? 'default' : `@${called}`
+    const fullest = (row?.limits?.windows ?? []).reduce<{ minutes: number; used: number } | null>(
+      (most, one) => (most === null || one.used > most.used ? one : most),
+      null,
+    )
+    return {
+      label: signIn === harness ? own : `${signIn} ${own}`,
+      left:
+        fullest === null
+          ? null
+          : {
+              percent: Math.max(0, Math.min(100, 100 - fullest.used)),
+              window: windowLabel(fullest.minutes),
+            },
+      movable: this.offersByTask.get(task)?.accounts ?? false,
+    }
+  }
+
   /** The harness a task's agent is shown as running in: its own, else its route's. */
   harnessShown(task: string): string {
     return (
@@ -483,7 +526,10 @@ export class Routes implements Subject {
     this.learnedFrom.set(task, { from, config })
     const was = this.offersByTask.get(task)
     const now = agentOffers(known.harness, known.capabilities)
-    if (was && JSON.stringify(was) === JSON.stringify(now)) return false
+    const account = known.account ?? null
+    const moved = this.accountByTask.get(task) !== account || !this.accountByTask.has(task)
+    this.accountByTask.set(task, account)
+    if (!moved && was && JSON.stringify(was) === JSON.stringify(now)) return false
     this.offersByTask.set(task, now)
     return true
   }
@@ -517,6 +563,8 @@ export class Routes implements Subject {
     } catch (err) {
       notify(this.wire, why(err))
     }
+    // Asked again on the next beat, so the header says the account it moved to.
+    this.learnedFrom.delete(task)
     await this.deps.loadAccounts()
     this.wire.draw()
   }

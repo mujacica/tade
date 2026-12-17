@@ -125,6 +125,10 @@ export function renderMain(
   const harness: Target = { kind: 'action', name: `harness:${pane.task}` }
   const switcher: Target = { kind: 'action', name: `model:${pane.task}` }
   const thinker: Target = { kind: 'action', name: `thinking:${pane.task}` }
+  const switchAccount: Target = { kind: 'action', name: `account:${pane.task}` }
+  // Which sign-in it runs as, and what is left of that plan's fullest window:
+  // `@personal 62% 5h`. A menu where its harness can move it; said where not.
+  const account = frame.account ?? null
   // How hard it thinks, as it said; before it has, what new agents are given.
   // The model and the level are the harness's own words for what it runs: text.
   const thinking = printable(vitals?.thinking ?? route?.thinking ?? '') || null
@@ -193,10 +197,29 @@ export function renderMain(
     header.right(controls(fits ?? { context: false, thinking: 'none', harness: false }))
   }
 
-  const rows: { text: string; hits: Hit[] }[] = [
-    header.build(),
-    { text: skin.chrome('─'.repeat(width)), hits: [] },
-  ]
+  // The rule under the header, and on it, at the right under the other
+  // controls, the sign-in the agent runs as: `@personal · 62% of 5h left ▾`.
+  // On the rule rather than in the header, because the header gives every
+  // spare column to the agent's name and the account would be the first thing
+  // off it — and which subscription is paying is what somebody comes here for
+  // when a plan runs low. Pressed, it is the Account menu, where its harness
+  // can move it; where not, it is said and nothing more.
+  const accountRule = (): { text: string; hits: Hit[] } => {
+    const rule = new Row(width, skin, pointer)
+    if (account === null) return rule.text('─'.repeat(width), skin.chrome).build()
+    const left =
+      account.left === null ? '' : ` · ${account.left.percent}% of ${account.left.window} left`
+    const said = ` ${printable(account.label)}${left}${account.movable ? ' ▾' : ''} `
+    const room = Math.max(0, width - 2)
+    const shown = shortened(said, room)
+    const target = account.movable ? switchAccount : undefined
+    const lit = target !== undefined && sameTarget(pointer.hover, target)
+    rule.text('─'.repeat(Math.max(0, width - 2 - widthOf(shown))), skin.chrome)
+    rule.text(shown, lit ? skin.link : skin.hint, target)
+    rule.text('─'.repeat(Math.max(0, width - rule.used)), skin.chrome)
+    return rule.build()
+  }
+  const rows: { text: string; hits: Hit[] }[] = [header.build(), accountRule()]
   const room = height - rows.length
   if (room <= 0) return stack(rows.slice(0, height))
 
