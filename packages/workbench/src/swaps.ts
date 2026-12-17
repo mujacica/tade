@@ -39,7 +39,7 @@ export interface Balancing {
   rule: SwapRule
   now: number
   standings: readonly PlanStanding[]
-  /** The sign-ins new agents run as, by the person's settings: before any swap. */
+  /** The sign-ins new agents and the orchestrator run as, by the person's settings: before any swap. */
   newAgents: readonly PlanChoice[]
   running: readonly RunningAgent[]
   /** The swaps in force and each moved agent's home, as of every line written so far. */

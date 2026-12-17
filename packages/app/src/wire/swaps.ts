@@ -18,9 +18,12 @@ export class AccountSwaps {
   private looking: Promise<void> | null = null
   /** Why the last pass failed, once said; null while it works. */
   private trouble: string | null = null
+  /** After each pass: the orchestrator moved where the swaps now say, between its turns (`followSwap`). */
+  private readonly passed: () => void
 
-  constructor(wire: Wiring) {
+  constructor(wire: Wiring, passed: () => void = () => {}) {
     this.wire = wire
+    this.passed = passed
   }
 
   /** The beat: a pass, where one is due, the setting is on and none is under way. Returns at once. */
@@ -33,6 +36,7 @@ export class AccountSwaps {
       .then(() => this.wire.opts.client.balanceAccounts(now))
       .then(() => {
         this.trouble = null
+        this.passed()
       })
       .catch((err: unknown) => this.troubled(err))
       .finally(() => {

@@ -480,8 +480,8 @@ export const ConfigSchema = z
         /**
          * Moving work off a plan about to run out, to another signed-in
          * account of the same harness with room (`swap.ts`): new agents at
-         * once, running ones as each finishes its turn, conversations
-         * carried. On by default — the person asked not to have to think
+         * once, running ones and the orchestrator as each finishes its turn,
+         * conversations carried. On by default — the person asked not to have to think
          * about it — and only ever among accounts they added and signed in.
          */
         swap: z

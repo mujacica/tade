@@ -216,6 +216,12 @@ export interface OrchestratorOptions {
    * runs as another (`orchestrator.account`).
    */
   after?: Orchestrator
+  /**
+   * The sign-in it runs as, where that is not `orchestrator.account`: where a
+   * plan that ran low sent that sign-in's work (`workers.swap`), null being
+   * its harness's own. Absent, the config's.
+   */
+  account?: string | null
 }
 
 export interface OrchestratorUsage {
@@ -269,8 +275,11 @@ export type OrchestratorEvent =
  * none of.
  */
 function adapterFor(
-  opts: Pick<OrchestratorOptions, 'config' | 'home' | 'runDir' | 'args' | 'env' | 'adapter'>,
-  account: string | null = opts.config ? orchestratorAccount(opts.config) : null,
+  opts: Pick<
+    OrchestratorOptions,
+    'config' | 'home' | 'runDir' | 'args' | 'env' | 'adapter' | 'account'
+  >,
+  account: string | null = runsAs(opts),
 ): WorkerAdapter | null {
   if (opts.adapter) return opts.adapter
   const route = opts.config ? orchestratorRoute(opts.config) : null
@@ -303,6 +312,12 @@ function adapterFor(
   )
 }
 
+/** The sign-in it runs as: the one it was handed (`account`), else the config's. */
+function runsAs(opts: Pick<OrchestratorOptions, 'config' | 'account'>): string | null {
+  if (opts.account !== undefined) return opts.account
+  return opts.config ? orchestratorAccount(opts.config) : null
+}
+
 /**
  * Its conversation brought to the sign-in it is about to run as, so a change
  * of account goes on rather than introducing it again: from the one it ran as
@@ -316,7 +331,7 @@ function adapterFor(
 export async function carryHere(
   opts: Pick<
     OrchestratorOptions,
-    'config' | 'home' | 'runDir' | 'args' | 'env' | 'adapter' | 'onWarning' | 'session'
+    'config' | 'home' | 'runDir' | 'args' | 'env' | 'adapter' | 'onWarning' | 'session' | 'account'
   >,
   to: WorkerAdapter,
   cwd: string,
@@ -335,7 +350,7 @@ export async function carryHere(
     const others = [
       null,
       ...Object.keys(config.accounts).filter((name) => config.accounts[name]?.harness === harness),
-    ].filter((name) => name !== orchestratorAccount(config))
+    ].filter((name) => name !== runsAs(opts))
     for (const name of others) {
       const there = adapterFor(opts, name)
       if (!there || there === to) continue
@@ -529,6 +544,8 @@ export class Orchestrator {
   private carried: string | null = null
   /** Which of its conversations it talks in (`session`). */
   private conversation: string = ORCHESTRATOR_TASK
+  /** The sign-in it was started as (`account`, else `orchestrator.account`). */
+  private runningAs: string | null = null
   /** Where its session is, for its harness to find the record. */
   private cwd = process.cwd()
   /** Every note as it is now (`recall`). */
@@ -628,6 +645,7 @@ export class Orchestrator {
     if (instructions) mine.instructions = instructions
 
     const orchestrator = new Orchestrator(adapter)
+    orchestrator.runningAs = runsAs(opts)
     orchestrator.briefing = briefing
     orchestrator.conversation = session
     orchestrator.cwd = cwd
@@ -1065,6 +1083,11 @@ export class Orchestrator {
    */
   get arm(): Arm {
     return this.leased ?? LOCAL
+  }
+
+  /** The sign-in it was started as, null being its harness's own: what a swap compares against. */
+  get signIn(): string | null {
+    return this.runningAs
   }
 
   /** Whether a turn is in flight, so a surface can say *still answering* rather than guessing. */

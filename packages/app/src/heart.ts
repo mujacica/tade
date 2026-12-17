@@ -564,7 +564,7 @@ export class Heart {
     this.intake = new Intake(this.wire)
     this.batches = new Batches(this.wire, () => this.told)
     this.stalls = new Stalls(this.wire, { comingBack: () => this.agents.comingBack() })
-    this.swaps = new AccountSwaps(this.wire)
+    this.swaps = new AccountSwaps(this.wire, () => this.orchestrator.followSwap())
     this.disk = new DiskWatch(this.wire, () => this.told)
     this.projects = new Projects(this.wire, {
       ...face.projects,

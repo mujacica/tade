@@ -123,6 +123,8 @@ export interface Thinker {
   busy?(): boolean
   /** Why this harness cannot answer a paired device, or null when it can. */
   unarmed?(): string | null
+  /** The sign-in it was started as, null for its harness's own: a swap moves it where this differs. */
+  signIn?(): string | null
   /**
    * Make its conversation shorter, keeping its session and its id: between
    * turns only, and only ever asked by the window (`Keeping`).

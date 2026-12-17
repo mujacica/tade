@@ -207,6 +207,49 @@ describe('workers.swap over a real workbench', () => {
     expect(ended.at(-1)?.detail.back).toBe(true)
   })
 
+  it('moves the orchestrator off a plan only it runs low on, and back after the reset', async () => {
+    const repo = mkrepo()
+    const home = tmp('tade-swap-thinker-')
+    writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
+    const make = HARNESS_ADAPTERS['claude-code']
+    if (!make) throw new Error('no claude-code in the registry')
+    const now = Date.now()
+    const heard: Record<string, { minutes: number; used: number; resetsAt: number } | null> = {
+      work: { minutes: 300, used: 95, resetsAt: now + HOUR },
+      personal: { minutes: 300, used: 12, resetsAt: now + 2 * HOUR },
+    }
+    client = await Workbench.open({
+      home,
+      harnessHome: tmp('tade-own-home-'),
+      harnesses: {
+        'claude-code': (opts) => {
+          const adapter = make(opts)
+          const reading = heard[opts.account?.name ?? '']
+          adapter.limits = () => (reading ? { at: now - 1_000, windows: [reading] } : null)
+          return adapter
+        },
+      },
+    })
+    await client.addAccount({ name: 'work', harness: 'claude-code' })
+    await client.addAccount({ name: 'personal', harness: 'claude-code' })
+    // New agents run as the own sign-in; the orchestrator alone runs as work.
+    client.config = {
+      ...client.config,
+      orchestrator: { ...client.config.orchestrator, harness: 'claude-code', account: 'work' },
+    }
+    expect(client.orchestratorSignIn()).toBe('work')
+
+    await client.balanceAccounts(now)
+    const swapped = (await client.log.read({ types: ['account_swapped'] })) as AccountLine[]
+    expect(swapped.map((one) => [one.detail.from, one.detail.to])).toEqual([['work', 'personal']])
+    expect(client.orchestratorSignIn()).toBe('personal')
+    // The setting still says what the person wrote.
+    expect(client.config.orchestrator.account).toBe('work')
+
+    await client.balanceAccounts(now + HOUR + 1_000)
+    expect(client.orchestratorSignIn()).toBe('work')
+  })
+
   it('does nothing while the setting is off', async () => {
     const repo = mkrepo()
     const home = tmp('tade-swap-off-')

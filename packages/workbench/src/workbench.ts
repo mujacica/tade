@@ -1302,6 +1302,17 @@ export class Workbench {
     )
   }
 
+  /**
+   * The sign-in the orchestrator runs as: `orchestrator.account` (null for its
+   * harness's own), laid over with a swap as a new agent's is — so a plan
+   * running low moves the orchestrator too, and the window starts it again
+   * there between turns.
+   */
+  orchestratorSignIn(): string | null {
+    const { harness } = this.config.orchestrator
+    return this.swappedFor(harness, orchestratorAccount(this.config) ?? undefined) ?? null
+  }
+
   /** Whether a sign-in is still one a harness runs as: its own, or an account it signs in as (`isAccountOf`). */
   private readonly signInExists = (harness: string, name: string | null): boolean =>
     name === null || isAccountOf(this.config, name, harness)
@@ -1373,6 +1384,12 @@ export class Workbench {
         account: this.accountUsing(harness, project) ?? null,
       })),
     )
+    // And the orchestrator's own sign-in, which runs low like any: a plan only
+    // it uses is a plan in use (`orchestratorSignIn` follows the swap).
+    const thinks = signsInAs(this.config.orchestrator.harness)
+    if (harnesses.includes(thinks)) {
+      newAgents.push({ harness: thinks, account: orchestratorAccount(this.config) })
+    }
     const running: RunningAgent[] = []
     for (const handle of this.workers.list()) {
       const lane = this.registry.get(`${handle.task}/agent` as LaneId)

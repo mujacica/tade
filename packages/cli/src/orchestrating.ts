@@ -363,6 +363,9 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       runDir: join(home, 'orchestrator'),
       cwd: process.cwd(),
       config,
+      // The sign-in it runs as: `orchestrator.account`, or where a plan that
+      // ran low sent that one's work (`workers.swap`).
+      account: client.orchestratorSignIn(),
       session: current.session,
       carried: current.start ? carriedMessage(current.start) : null,
       // So it knows what you have told it, not just what it can do: said in
@@ -496,6 +499,8 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
             arm: () => started.arm,
             busy: () => started.busy,
             unarmed: () => started.unarmed,
+            // Which sign-in it runs as, for a swap to move it between turns.
+            signIn: () => started.signIn,
             // Its conversation, kept short and told what it is told now: the
             // window decides when (`Keeping`), never mid-turn.
             compact: () => started.compact(),
