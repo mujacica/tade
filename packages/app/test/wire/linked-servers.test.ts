@@ -91,7 +91,10 @@ function source(
   peeked: PeekAskThere[]
 } {
   // What is held, less what was forgotten: a new array only when that changes, as the CLI's is.
-  let shown = held
+  // Nothing until it is opened, as the CLI's reads its copies only then: a
+  // server drawn before the window's first beat would be one whose turn
+  // escape cannot know about yet, which the real window never draws.
+  let shown: readonly ServerHeld[] = []
   return {
     opened: 0,
     closed: 0,
@@ -104,6 +107,7 @@ function source(
     // As the CLI's does once it has read its copy: what is held moved.
     open(changed) {
       this.opened++
+      shown = held
       changed()
     },
     held: () => shown,
