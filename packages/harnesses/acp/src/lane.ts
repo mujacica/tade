@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process'
-import { emitKeypressEvents } from 'node:readline'
 import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { AcpClient, type Drawn, type Said } from './client.ts'
-import { animating, drawn, emptyScreen, frame, paintFor, type Screen, signalled } from './draw.ts'
+import { drawn, emptyScreen, replayed, signalled } from './draw.ts'
 import { chooseAgent, readLaunch } from './launch.ts'
 import { Link } from './link.ts'
 import { recordedInSync } from './record.ts'
+import { LaneTerminal } from './terminal.ts'
 
 // What runs in an ACP agent's lane: Tade's own program, standing where the
 // agent's terminal would be, since an ACP agent has none.
@@ -31,52 +31,9 @@ const SOCKET = process.env[WORKER_ENV.socket]
 /** Decided at launch and never when Tade goes: see `TADE_APPROVALS`. */
 const GATED = process.env[WORKER_ENV.approvals] === 'policy'
 
-const out = process.stdout
-const tty = out.isTTY === true
-const paint = paintFor(tty && !process.env.NO_COLOR)
-let screen: Screen = emptyScreen()
-/** How many lines at the bottom are drawn again in place. */
-let liveRows = 0
+const term = new LaneTerminal(emptyScreen(process.cwd()))
 
-function draw(): void {
-  const width = Math.max(20, (out.columns || 80) - 1)
-  const rows = tty ? out.rows || 24 : Number.MAX_SAFE_INTEGER
-  const now = Date.now()
-  const next = frame(screen, width, rows, paint, now)
-  if (!tty) {
-    // Not a terminal: what is finished, as lines, and nothing drawn again.
-    for (const line of next.print) out.write(`${line}\n`)
-    screen = { ...screen, printed: next.printed }
-    return
-  }
-  let text = ''
-  if (liveRows > 1) text += `\x1b[${liveRows - 1}A`
-  text += '\r\x1b[J'
-  for (const line of next.print) text += `${line}\r\n`
-  text += next.live.join('\r\n')
-  out.write(text)
-  liveRows = next.live.length
-  screen = { ...screen, printed: next.printed }
-}
-
-let drawing: NodeJS.Timeout | null = null
-function redraw(): void {
-  draw()
-  if (animating(screen) && !drawing) {
-    drawing = setInterval(() => {
-      draw()
-      if (!animating(screen) && drawing) {
-        clearInterval(drawing)
-        drawing = null
-      }
-    }, 100)
-  }
-}
-
-const show = (event: Drawn) => {
-  screen = drawn(screen, event)
-  redraw()
-}
+const show = (event: Drawn) => term.set(drawn(term.screen, event, Date.now()))
 
 let launch: ReturnType<typeof readLaunch>
 try {
@@ -88,12 +45,8 @@ try {
 const { recorded, lines: history } = recordedInSync(launch.record)
 const chosen = chooseAgent(launch, recorded.agent)
 
-// What was said before, from the record, so a lane opened again is not blank.
-for (const line of history.slice(-200)) {
-  if (line.type === 'sent') screen = drawn(screen, { kind: 'you', text: line.text })
-  else if (line.type === 'reply')
-    screen = signalled(screen, { type: 'message', text: line.text }, 0)
-}
+// What was said before, from the record, so a lane opened again reads as it did.
+term.screen = replayed(term.screen, history.slice(-400))
 
 /** Decisions waiting on Tade, by request id. */
 const deciding = new Map<string, (decision: { allow: boolean; reason: string }) => void>()
@@ -129,8 +82,7 @@ const link = SOCKET
 
 function say(said: Said): void {
   link?.send({ ...said, run: RUN, at: Date.now() })
-  screen = signalled(screen, said, Date.now())
-  redraw()
+  term.set(signalled(term.screen, said, Date.now()))
 }
 
 function obey(command: WorkerCommand): void {
@@ -195,8 +147,7 @@ function signInHere(method: { args: string[]; env: Record<string, string> }): Pr
   const agent = chosen.agent
   if (!agent) return Promise.resolve(false)
   if (process.stdin.isTTY) process.stdin.setRawMode(false)
-  out.write('\r\n')
-  liveRows = 0
+  term.pause()
   return new Promise((resolve) => {
     const child = spawn(agent.command, method.args, {
       cwd: process.cwd(),
@@ -206,6 +157,7 @@ function signInHere(method: { args: string[]; env: Record<string, string> }): Pr
     child.once('error', () => resolve(false))
     child.once('exit', (code) => {
       if (process.stdin.isTTY) process.stdin.setRawMode(true)
+      term.resume()
       resolve(code === 0)
     })
   })
@@ -217,46 +169,21 @@ function end(code: number): void {
   ended = true
   client?.stop()
   link?.close()
-  if (drawing) clearInterval(drawing)
-  if (process.stdin.isTTY) process.stdin.setRawMode(false)
-  if (tty) out.write('\r\n')
+  term.close()
   process.exit(code)
 }
 
 for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT'] as const) process.on(signal, () => end(0))
 
-// The line you type on.
-if (process.stdin.isTTY) {
-  emitKeypressEvents(process.stdin)
-  process.stdin.setRawMode(true)
-  let pasting = false
-  process.stdin.on(
-    'keypress',
-    (
-      chunk: string | undefined,
-      key: { name?: string; ctrl?: boolean; meta?: boolean } | undefined,
-    ) => {
-      const name = key?.name
-      if (name === 'paste-start') pasting = true
-      else if (name === 'paste-end') pasting = false
-      else if ((name === 'return' || name === 'enter') && !pasting) {
-        const text = screen.draft
-        screen = { ...screen, draft: '' }
-        if (text.trim()) client?.send(text)
-      } else if ((name === 'return' || name === 'enter') && pasting) {
-        screen = { ...screen, draft: `${screen.draft}\n` }
-      } else if (name === 'escape') client?.cancel()
-      else if (key?.ctrl && name === 'c') screen = { ...screen, draft: '' }
-      else if (name === 'backspace')
-        screen = { ...screen, draft: [...screen.draft].slice(0, -1).join('') }
-      else if (chunk && !key?.ctrl && !key?.meta && chunk >= ' ') {
-        screen = { ...screen, draft: screen.draft + chunk }
-      }
-      redraw()
-    },
-  )
-  out.on('resize', () => redraw())
-}
+// The line you type on: what is typed goes to the agent, and is drawn as the client sends it.
+term.listen({
+  send: (text) => {
+    // Drawn at once as yours; the client's own `you`, when the turn starts, only confirms it.
+    show({ kind: 'typed', text })
+    client?.send(text)
+  },
+  stop: () => client?.cancel(),
+})
 
 if (!chosen.agent) {
   show({ kind: 'problem', text: chosen.why })

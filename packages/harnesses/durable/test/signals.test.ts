@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { summaryOf, textOf, type View, Watcher, writesOf } from '../src/signals.ts'
+import {
+  doingOf,
+  sessionOf,
+  summaryOf,
+  textOf,
+  type View,
+  Watcher,
+  writesOf,
+} from '../src/signals.ts'
 
 // What a durable agent is doing, folded out of the view Pi Durable commits: views written by
 // hand, shaped as `conversation.watch()` hands them over.
@@ -120,7 +128,8 @@ describe('the watcher', () => {
     expect(step.said.find((one) => one.type === 'context')).toEqual({
       type: 'context',
       tokens: 115,
-      percent: 58,
+      // 115 of 200 is 57.49999… in floating point, which rounds down.
+      percent: 57,
     })
     expect(step.recorded.some((line) => line.type === 'usage')).toBe(false)
   })
@@ -228,6 +237,73 @@ describe('the watcher', () => {
       ]),
     )
     expect(step.limits).toEqual({ at: 5, windows: [{ minutes: 300, used: 25, resetsAt: 9000 }] })
+  })
+})
+
+describe('what it is doing now', () => {
+  it('says a turn under way when it opens on one, so a lane come back mid-turn is not still', () => {
+    const watcher = new Watcher({ now: () => 1 })
+    const first = watcher.step(
+      idle([user('1', 'go')], { run: { taskId: 't', inputs: [], turns: 2 } }),
+    )
+    expect(types(first.said)).toEqual(['turn_started'])
+    expect(first.sent).toEqual([])
+    expect(watcher.working).toBe(true)
+  })
+
+  it('reads its thinking, a running call’s newest line, a retry and a compaction off pi.live', () => {
+    expect(doingOf({})).toBeNull()
+    expect(
+      doingOf({
+        run: { taskId: 't', inputs: [], turns: 0 },
+        generation: {
+          attempt: 2,
+          message: {
+            role: 'assistant',
+            content: [
+              { type: 'thinking', thinking: 'First the test.' },
+              { type: 'thinking', thinking: ' Then the fix.' },
+            ],
+          },
+          retry: { from: 1, at: 9_000, error: 'overloaded' },
+        },
+        tools: [{ callId: 'c1', name: 'bash', status: 'running', output: 'one\ntwo\n\n' }],
+        compactions: [{ taskId: 'k', trigger: 'threshold', blocking: true }],
+      }),
+    ).toEqual({
+      thought: 'First the test. Then the fix.',
+      retry: { at: 9_000, error: 'overloaded' },
+      compacting: true,
+      output: { c1: 'two' },
+    })
+  })
+
+  it('hands every view what it is doing, beside what it said', () => {
+    const watcher = new Watcher({ now: () => 1 })
+    watcher.step(idle([]))
+    const run = { run: { taskId: 't', inputs: [], turns: 0 } }
+    const step = watcher.step(
+      idle([], {
+        ...run,
+        generation: { attempt: 1, message: { content: [{ type: 'thinking', thinking: 'hm' }] } },
+      }),
+    )
+    expect(step.doing).toEqual({ thought: 'hm' })
+  })
+
+  it('adds up the session’s tokens across every model, as the store keeps them', () => {
+    expect(sessionOf({})).toBeNull()
+    expect(
+      sessionOf({
+        'pi.usage': {
+          models: {
+            'claude-code/claude-opus-5-5': { input: 10, cacheRead: 100, cacheWrite: 5, output: 7 },
+            'openai-codex/gpt-6-astra': { input: 3, output: 2 },
+          },
+          tools: {},
+        },
+      }),
+    ).toEqual({ input: 118, output: 9 })
   })
 })
 

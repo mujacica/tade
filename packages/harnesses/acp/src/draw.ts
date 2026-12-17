@@ -1,24 +1,113 @@
+import {
+  stripTerminalSequences,
+  truncateToWidth,
+  visibleWidth,
+  wrapTextWithAnsi,
+} from '@earendil-works/pi-tui/dist/utils.js'
+import { printable, printableLines } from '@tade/core/pure'
 import type { Drawn, Said } from './client.ts'
+import { markdownLines } from './markdown.ts'
+import type { RecordLine } from './record.ts'
 
-// What an ACP agent's lane shows: its conversation, drawn the way the
-// orchestrator's strip draws Tade's (`app/src/transcript-view.ts`) — what you
-// said after `❯`, its answers after `◆`, each tool it reaches for as a line of
-// its own that spins while it runs and turns `✓` or `✗` after, and anything
-// that went wrong after a red `✗`, in words. An ACP agent has no terminal of
-// its own to put in a lane, so this is what is there instead.
+// What the lane of an agent with no terminal of its own shows — an ACP agent, or a Pi Durable
+// one — drawn in the window's own marks and tones so it reads like the rest of Tade, and built
+// after the best harnesses' conversations (Claude Code, Codex CLI, OpenCode, Amp, Gemini CLI):
 //
-// Pure: events in, lines out, so it can be held to what it draws without a
-// terminal. `lane.ts` writes the lines; what is finished is printed once and
-// scrolls away like any terminal's, and only what is still moving at the
-// bottom — a reply arriving, a tool running, the line you type on — is drawn
-// again in place.
+// - **What was asked, set apart from what was answered.** Your words after `❯` on a raised band;
+//   words Tade sent (an opening, a steer, a queued message) on the same band under `◆ from Tade`,
+//   so they never read as yours; the agent's answers after `●`, as formatted markdown
+//   (`markdown.ts`, the window's renderer). Words typed here are drawn the moment Enter is
+//   pressed, marked `not read yet` until the agent has them, and never drawn twice.
+// - **Tool calls folded into one line a run.** `✓ Ran 3 commands, read 2 files · 1m 12s`, with
+//   what an edit changed (`+40 −12`); one call says itself (`✓ Ran pnpm test`). A failure is
+//   never folded away: each is listed under its run with the first of what it said. ctrl+e (or
+//   ctrl+o, where nothing above the lane takes it) lays every call out with its output and its
+//   diff — nothing is lost, only folded.
+// - **What it is doing now, and for how long**, on one line above the box you type in: thinking
+//   (with the last line of its thought), running a command (with its newest line of output),
+//   retrying, compacting — and how long the turn has been going. Each turn ends with a line
+//   saying how long it took and what it used.
+// - **A status line** under the box: model and effort, the account and plan it runs on (and a
+//   fallback, said), context used, the plan's windows, and the session's time and tokens.
+//
+// Pure: events in, lines out, so it is held to what it draws without a terminal. `lane.ts`
+// writes the lines: what is finished is printed once and scrolls away like any terminal's, and
+// only what still moves at the bottom is drawn again — and of that, only the rows that changed
+// (`Painter`), so a spinner turning rewrites one row rather than the screen.
+
+// ── What is on screen ─────────────────────────────────────────────────────────
+
+/** How a call reads: a command run, a file read, written or edited, a search, Tade, or a tool. */
+export type CallKind = 'run' | 'read' | 'edit' | 'write' | 'search' | 'fetch' | 'tade' | 'other'
+
+export interface Call {
+  id: string
+  tool: string
+  kind: CallKind
+  /** What it is about: the command, the path, the pattern. One line, made text. */
+  title: string
+  /** Lines of the command past its first, which the title does not show. */
+  more: number
+  state: 'running' | 'ok' | 'failed'
+  result: string
+  /** When it started and ended. */
+  at: number
+  ended: number | null
+  /** Lines an edit or a write adds and takes away, where its input says. */
+  added: number
+  removed: number
+  /** The lines an edit changes, for laying it out expanded. */
+  diff: { sign: '+' | '-'; text: string }[]
+}
 
 export type Entry =
-  | { kind: 'you'; text: string }
+  /** Words the agent was sent: yours (`you`), Tade's (`tade`), or not known whose (`null`). */
+  | { kind: 'you'; text: string; from: 'you' | 'tade' | null; pending: boolean }
   | { kind: 'said'; text: string; streaming: boolean }
-  | { kind: 'tool'; id: string; title: string; state: 'running' | 'ok' | 'failed'; result: string }
+  /** A run of tool calls with nothing said between them. */
+  | { kind: 'tools'; calls: Call[] }
+  /** How a turn ended: how long it took and what it used. */
+  | {
+      kind: 'turn'
+      ms: number
+      status: 'ok' | 'error' | 'aborted'
+      /** Why it ended in error, as the harness said: never a turn that failed in silence. */
+      reason?: string
+      input: number
+      output: number
+      calls: number
+    }
   | { kind: 'note'; text: string }
   | { kind: 'problem'; text: string }
+
+/** What the agent is doing right now, past what the entries say: read off the harness as it goes. */
+export interface Doing {
+  /** The newest of its thinking, while it thinks. */
+  thought?: string
+  /** A request that failed and is tried again at `at`. */
+  retry?: { at: number; error: string }
+  /** It is summarising its conversation to make room. */
+  compacting?: boolean
+  /** The newest line each running call printed, by call id. */
+  output?: Record<string, string>
+}
+
+/** What the line under the box says. Absent is not said, never drawn as nought. */
+export interface Status {
+  model?: string | null
+  thinking?: string | null
+  /** The account and plan, in words: `Claude max · a@b.c`. */
+  account?: string | null
+  /** Said when the model is not the one asked for. */
+  fallback?: string | null
+  context?: { tokens: number | null; percent: number | null }
+  /** The plan's windows, shortest first: how much of each is used, 0 to 100. */
+  plan?: readonly { minutes: number; used: number }[]
+  /** The session's tokens, as the harness counts them. */
+  session?: { input: number; output: number }
+  /** Time the agent spent working in this session, in turns that ended. */
+  worked?: number
+}
 
 export interface Screen {
   entries: Entry[]
@@ -30,66 +119,288 @@ export interface Screen {
   held: string | null
   /** What is being typed. */
   draft: string
+  /** Every call laid out, rather than folded a run to a line. */
+  expanded: boolean
+  /** When what the agent is doing now began: the turn, the last call ending, the last answer. */
+  since: number | null
+  doing: Doing | null
+  /** What the turn under way has used so far. */
+  turn: { input: number; output: number; calls: number }
+  status: Status
+  /** The folder it works in, so paths are said from there. */
+  cwd: string
 }
 
-export function emptyScreen(): Screen {
-  return { entries: [], printed: 0, thinking: null, held: null, draft: '' }
+export function emptyScreen(cwd = ''): Screen {
+  return {
+    entries: [],
+    printed: 0,
+    thinking: null,
+    held: null,
+    draft: '',
+    expanded: false,
+    since: null,
+    doing: null,
+    turn: { input: 0, output: 0, calls: 0 },
+    status: {},
+    cwd,
+  }
 }
 
-/** How a lane paints: the strip's tones, or nothing at all where colour is off. */
+// ── Paint ─────────────────────────────────────────────────────────────────────
+
+/** How a lane paints: the window's tones (`app/src/skin.ts`), or nothing where colour is off. */
 export interface Paint {
+  colour: boolean
+  /** Your words, and the mark before them. */
   you(text: string): string
+  /** Tade's own amber, bold: its mark. */
   signal(text: string): string
+  /** Amber: work in progress. */
   busy(text: string): string
   done(text: string): string
   bad(text: string): string
   hint(text: string): string
+  /** The agent's mark. */
+  agent(text: string): string
+  /** Rules and borders. */
+  rule(text: string): string
+  /** Waiting on you. */
+  waiting(text: string): string
+  /** A line laid on the raised band words sent to the agent sit on, filled to `width`. */
+  band(line: string, width: number): string
 }
 
 const sgr = (codes: string) => (text: string) => (text ? `\x1b[${codes}m${text}\x1b[0m` : text)
 const same = (text: string) => text
+/** The skin's `raised` grey: a ground a step up from the window. */
+const BAND = '\x1b[48;5;236m'
 
-/** The window's own tones (`app/src/skin.ts`): amber for Tade and what it does, and so on. */
 export function paintFor(colour: boolean): Paint {
-  if (!colour) return { you: same, signal: same, busy: same, done: same, bad: same, hint: same }
+  if (!colour) {
+    return {
+      colour: false,
+      you: same,
+      signal: same,
+      busy: same,
+      done: same,
+      bad: same,
+      hint: same,
+      agent: same,
+      rule: same,
+      waiting: same,
+      band: (line) => line,
+    }
+  }
   return {
+    colour: true,
     you: sgr('38;5;255;1'),
     signal: sgr('38;5;214;1'),
     busy: sgr('38;5;214'),
     done: sgr('38;5;114'),
     bad: sgr('38;5;203'),
     hint: sgr('38;5;246'),
+    agent: sgr('38;5;255'),
+    rule: sgr('38;5;240'),
+    waiting: sgr('38;5;176'),
+    band: (line, width) => {
+      const pad = Math.max(0, width - visibleWidth(line))
+      // Every reset inside it puts the band back, or it would end at the first coloured word.
+      return `${BAND}${line.replaceAll('\x1b[0m', `\x1b[0m${BAND}`)}${' '.repeat(pad)}\x1b[0m`
+    },
   }
 }
 
 const SPINNER = '⠋⠙⠸⢰⣠⣄⡆⠇'
-const SPIN_MS = 100
+/** One step a redraw: the lane redraws four times a second, as the window draws. */
+export const TICK_MS = 250
 
 export function spinner(now: number): string {
-  return SPINNER[Math.floor(now / SPIN_MS) % SPINNER.length] ?? '⠋'
+  return SPINNER[Math.floor(now / TICK_MS) % SPINNER.length] ?? '⠋'
 }
+
+// ── Words for figures ─────────────────────────────────────────────────────────
+
+/**
+ * A span of time as people say it: `45s`, `3m 12s`, `1h 4m`. Seconds under an hour, because a
+ * turn's minutes without them sit still while it works; not `@tade/core`'s `duration`, which
+ * rounds `3m 12s` to `3m` for the same reason the window wants it there.
+ */
+export function took(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000))
+  if (seconds < 60) return `${seconds}s`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m ${seconds % 60}s`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ${minutes % 60}m`
+  return `${Math.floor(hours / 24)}d ${hours % 24}h`
+}
+
+/** Tokens as people read them: `950`, `41k`, `1.2M`. */
+export function count(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
+  if (n >= 10_000) return `${Math.round(n / 1_000)}k`
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`
+  return `${n}`
+}
+
+// ── Events in ─────────────────────────────────────────────────────────────────
 
 function push(screen: Screen, entry: Entry): Screen {
   return { ...screen, entries: [...screen.entries, entry] }
 }
 
+function replaceAt(screen: Screen, at: number, entry: Entry): Screen {
+  const entries = [...screen.entries]
+  entries[at] = entry
+  return { ...screen, entries }
+}
+
 /** Whatever was arriving has arrived. */
 function settleSaying(screen: Screen): Screen {
-  const last = screen.entries.at(-1)
-  if (last?.kind !== 'said' || !last.streaming) return screen
-  return { ...screen, entries: [...screen.entries.slice(0, -1), { ...last, streaming: false }] }
+  const at = screen.entries.findLastIndex((entry) => entry.kind === 'said' && entry.streaming)
+  const was = screen.entries[at]
+  if (at < 0 || was?.kind !== 'said') return screen
+  return replaceAt(screen, at, { ...was, streaming: false })
+}
+
+/** Words the agent was sent. Yours, typed here, are already drawn: they are only confirmed. */
+function sent(screen: Screen, text: string, now: number): Screen {
+  const at = screen.entries.findIndex(
+    (entry, i) =>
+      i >= screen.printed && entry.kind === 'you' && entry.pending && entry.text === text,
+  )
+  const was = screen.entries[at]
+  if (at >= 0 && was?.kind === 'you') return replaceAt(screen, at, { ...was, pending: false })
+  return push(
+    { ...settleSaying(screen), held: null, since: now },
+    { kind: 'you', text, from: 'tade', pending: false },
+  )
 }
 
 /** What the lane itself has to say, or what was sent. */
-export function drawn(screen: Screen, event: Drawn): Screen {
-  const settled = settleSaying(screen)
+export function drawn(screen: Screen, event: Drawn, now = 0): Screen {
   switch (event.kind) {
     case 'you':
-      return push({ ...settled, held: null }, { kind: 'you', text: event.text })
+      return sent(screen, event.text, now)
+    case 'typed':
+      return push(settleSaying(screen), {
+        kind: 'you',
+        text: event.text,
+        from: 'you',
+        pending: true,
+      })
+    case 'thought':
+      return { ...screen, doing: { ...screen.doing, thought: event.text } }
     case 'note':
-      return push(settled, { kind: 'note', text: event.text })
+      return push(settleSaying(screen), { kind: 'note', text: event.text })
     case 'problem':
-      return push(settled, { kind: 'problem', text: event.text })
+      return push(settleSaying(screen), { kind: 'problem', text: event.text })
+  }
+}
+
+/** What the agent is doing now, from its harness: replaced whole, each time it is read. */
+export function doing(screen: Screen, now: Doing | null): Screen {
+  return { ...screen, doing: now }
+}
+
+/** The status line, with what is new said over what was. */
+export function withStatus(screen: Screen, status: Status): Screen {
+  return { ...screen, status: { ...screen.status, ...status } }
+}
+
+/** Every call laid out, or folded again: the whole of it is printed anew (`lane.ts`). */
+export function toggled(screen: Screen): Screen {
+  return { ...screen, expanded: !screen.expanded, printed: 0 }
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+const str = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() !== '' ? value : null
+
+/** How a call reads, by its tool's name — pi's own and ACP's kinds both. */
+export function kindOf(tool: string): CallKind {
+  const name = tool.toLowerCase()
+  if (name.startsWith('tade_') || name.startsWith('mcp__tade')) return 'tade'
+  if (['bash', 'execute', 'shell', 'powershell', 'exec'].includes(name)) return 'run'
+  if (name === 'read' || name === 'view') return 'read'
+  if (['edit', 'delete', 'move', 'multiedit', 'patch'].includes(name)) return 'edit'
+  if (name === 'write' || name === 'create') return 'write'
+  if (['search', 'grep', 'find', 'glob', 'ls'].includes(name)) return 'search'
+  if (name === 'fetch' || name === 'webfetch') return 'fetch'
+  return 'other'
+}
+
+/** A path as it is said from the folder the agent works in. */
+function relative(path: string, cwd: string): string {
+  if (cwd && path.startsWith(`${cwd}/`)) return path.slice(cwd.length + 1)
+  return path
+}
+
+const lines = (text: unknown) => (typeof text === 'string' && text ? text.split('\n').length : 0)
+
+/** A call, read off what it was asked. */
+export function callOf(id: string, tool: string, input: unknown, at: number, cwd: string): Call {
+  const raw = isObject(input) ? input : {}
+  // ACP's calls carry the agent's own input beside the words the policy reads.
+  const inner = isObject(raw.input) ? raw.input : raw
+  const kind = kindOf(tool)
+  const command = str(raw.command) ?? str(inner.command)
+  const path = str(raw.path) ?? str(inner.path) ?? str(inner.file_path)
+  let title = ''
+  let more = 0
+  if (command) {
+    const all = command.trim().split('\n')
+    title = all[0] ?? ''
+    more = all.length - 1
+  } else if (path) title = relative(path, cwd)
+  else if (kind === 'tade') {
+    const first = Object.values(inner).find((value) => typeof value === 'string') as
+      | string
+      | undefined
+    title = `${tool}${first ? ` · ${first.split('\n')[0]}` : ''}`
+  } else {
+    title =
+      str(raw.title) ??
+      str(inner.pattern) ??
+      str(inner.query) ??
+      str(inner.url) ??
+      (Object.keys(inner).length > 0 ? `${tool} ${JSON.stringify(inner)}` : tool)
+  }
+  let added = 0
+  let removed = 0
+  const diff: Call['diff'] = []
+  const edits = Array.isArray(inner.edits)
+    ? inner.edits
+    : str(inner.oldText) !== null || str(inner.old_string) !== null
+      ? [inner]
+      : []
+  for (const edit of edits) {
+    if (!isObject(edit)) continue
+    const before = edit.oldText ?? edit.old_string
+    const after = edit.newText ?? edit.new_string
+    removed += lines(before)
+    added += lines(after)
+    if (typeof before === 'string')
+      for (const line of before.split('\n')) diff.push({ sign: '-', text: line })
+    if (typeof after === 'string')
+      for (const line of after.split('\n')) diff.push({ sign: '+', text: line })
+  }
+  if (kind === 'write') added += lines(inner.content)
+  return {
+    id,
+    tool,
+    kind,
+    title: printable(title.replace(/\s+/g, ' ').trim()),
+    more,
+    state: 'running',
+    result: '',
+    at,
+    ended: null,
+    added,
+    removed,
+    diff,
   }
 }
 
@@ -97,76 +408,127 @@ export function drawn(screen: Screen, event: Drawn): Screen {
 export function signalled(screen: Screen, said: Said, now: number): Screen {
   const last = screen.entries.at(-1)
   switch (said.type) {
+    case 'started':
+      return withStatus(screen, {
+        ...(said.model ? { model: said.model } : {}),
+        ...(said.thinking ? { thinking: said.thinking } : {}),
+      })
     case 'turn_started':
-      return { ...screen, thinking: now }
+      if (screen.thinking !== null) return screen
+      return {
+        ...screen,
+        thinking: now,
+        since: now,
+        doing: null,
+        turn: { input: 0, output: 0, calls: 0 },
+      }
     case 'message_delta':
       if (last?.kind === 'said' && last.streaming && screen.entries.length > screen.printed) {
-        return {
-          ...screen,
-          entries: [...screen.entries.slice(0, -1), { ...last, text: last.text + said.text }],
-        }
+        return replaceAt({ ...screen, since: screen.since ?? now }, screen.entries.length - 1, {
+          ...last,
+          text: last.text + said.text,
+        })
       }
       return push(settleSaying(screen), { kind: 'said', text: said.text, streaming: true })
-    case 'message':
+    case 'message': {
       // The whole block, which is the truth about what the parts added up to.
-      if (last?.kind === 'said' && last.streaming && screen.entries.length > screen.printed) {
-        return {
-          ...screen,
-          entries: [
-            ...screen.entries.slice(0, -1),
-            { kind: 'said', text: said.text, streaming: false },
-          ],
-        }
-      }
+      const at = screen.entries.findLastIndex(
+        (entry, i) => i >= screen.printed && entry.kind === 'said' && entry.streaming,
+      )
+      if (at >= 0)
+        return replaceAt({ ...screen, since: now }, at, {
+          kind: 'said',
+          text: said.text,
+          streaming: false,
+        })
       if (last?.kind === 'said' && last.text === said.text) return screen
-      return push(settleSaying(screen), { kind: 'said', text: said.text, streaming: false })
+      return push(
+        { ...settleSaying(screen), since: now },
+        {
+          kind: 'said',
+          text: said.text,
+          streaming: false,
+        },
+      )
+    }
     case 'tool_call': {
-      const input = (said.input ?? {}) as { title?: unknown; command?: unknown }
-      const title =
-        typeof input.command === 'string'
-          ? input.command
-          : typeof input.title === 'string'
-            ? input.title
-            : said.tool
-      return push(settleSaying(screen), {
-        kind: 'tool',
-        id: said.callId,
-        title,
-        state: 'running',
-        result: '',
-      })
+      const call = callOf(said.callId, said.tool, said.input, now, screen.cwd)
+      const settled = settleSaying(screen)
+      const tail = settled.entries.at(-1)
+      const turn = { ...settled.turn, calls: settled.turn.calls + 1 }
+      if (tail?.kind === 'tools' && settled.entries.length > settled.printed) {
+        return replaceAt({ ...settled, turn }, settled.entries.length - 1, {
+          kind: 'tools',
+          calls: [...tail.calls, call],
+        })
+      }
+      return push({ ...settled, turn }, { kind: 'tools', calls: [call] })
     }
     case 'tool_result': {
       const at = screen.entries.findLastIndex(
-        (entry) => entry.kind === 'tool' && entry.id === said.callId,
+        (entry) => entry.kind === 'tools' && entry.calls.some((call) => call.id === said.callId),
       )
-      const was = screen.entries[at]
-      if (at < 0 || was?.kind !== 'tool') return screen
-      const done: Entry = {
+      const run = screen.entries[at]
+      if (at < 0 || run?.kind !== 'tools') return screen
+      const was = run.calls.find((call) => call.id === said.callId) as Call
+      const done: Call = {
         ...was,
         state: said.ok ? 'ok' : 'failed',
         result: said.summary ?? '',
+        ended: now,
       }
-      // Printed already, so it cannot be drawn again: how it went is a line of its own.
-      if (at < screen.printed) return push(screen, done)
-      const entries = [...screen.entries]
-      entries[at] = done
-      return { ...screen, entries }
+      const output = { ...screen.doing?.output }
+      delete output[said.callId]
+      const next = {
+        ...screen,
+        since: now,
+        doing: screen.doing ? { ...screen.doing, output } : null,
+      }
+      // Printed already, so it cannot be drawn again: how it went is a run of its own.
+      if (at < screen.printed) return push(next, { kind: 'tools', calls: [done] })
+      return replaceAt(next, at, {
+        kind: 'tools',
+        calls: run.calls.map((call) => (call.id === said.callId ? done : call)),
+      })
     }
+    case 'usage': {
+      const input = (said.input ?? 0) + (said.cacheRead ?? 0) + (said.cacheWrite ?? 0)
+      const output = said.output ?? 0
+      if (input + output === 0) return screen
+      const session = screen.status.session ?? { input: 0, output: 0 }
+      return {
+        ...screen,
+        turn: {
+          ...screen.turn,
+          input: screen.turn.input + input,
+          output: screen.turn.output + output,
+        },
+        status: {
+          ...screen.status,
+          session: { input: session.input + input, output: session.output + output },
+        },
+      }
+    }
+    case 'context':
+      return withStatus(screen, { context: { tokens: said.tokens, percent: said.percent } })
     case 'idle':
-      return { ...settleSaying(screen), thinking: null, held: null }
+      return ended(settleSaying(screen), 'ok', now)
     case 'turn_done':
-      return settleSaying(screen)
+      return ended(settleSaying(screen), said.status, now, said.reason)
     case 'failed':
-      return push(
-        { ...settleSaying(screen), thinking: null },
-        { kind: 'problem', text: said.error },
-      )
+      return push(ended(settleSaying(screen), 'error', now), {
+        kind: 'problem',
+        text: said.error,
+      })
     case 'exited':
-      return push(
-        { ...settleSaying(screen), thinking: null },
-        { kind: 'problem', text: `the agent exited${said.code === null ? '' : ` (${said.code})`}` },
-      )
+      return push(ended(settleSaying(screen), 'error', now), {
+        kind: 'problem',
+        text: `the agent exited${said.code === null ? '' : ` (${said.code})`}`,
+      })
+    case 'problem':
+      return push(settleSaying(screen), { kind: 'problem', text: said.text })
+    case 'compacted':
+      return push(settleSaying(screen), { kind: 'note', text: 'conversation compacted' })
     case 'permission_request':
       return { ...screen, held: said.summary }
     case 'permission_resolved':
@@ -176,85 +538,322 @@ export function signalled(screen: Screen, said: Said, now: number): Screen {
   }
 }
 
-/** Text wrapped to a width, the first line led by `lead` and the rest indented to match. */
+/** The turn is over: how long it took and what it used, said once on a line of its own. */
+function ended(
+  screen: Screen,
+  status: 'ok' | 'error' | 'aborted',
+  now: number,
+  reason?: string,
+): Screen {
+  if (screen.thinking === null) return { ...screen, held: null, doing: null }
+  const ms = Math.max(0, now - screen.thinking)
+  const { input, output, calls } = screen.turn
+  // A running call the turn left is not running any more.
+  const entries = screen.entries.map((entry, i) =>
+    i >= screen.printed && entry.kind === 'tools' && entry.calls.some((c) => c.state === 'running')
+      ? {
+          ...entry,
+          calls: entry.calls.map((c) =>
+            c.state === 'running' ? { ...c, state: 'failed' as const, ended: now } : c,
+          ),
+        }
+      : entry,
+  )
+  return push(
+    {
+      ...screen,
+      entries,
+      thinking: null,
+      held: null,
+      doing: null,
+      since: null,
+      turn: { input: 0, output: 0, calls: 0 },
+      status: { ...screen.status, worked: (screen.status.worked ?? 0) + ms },
+    },
+    { kind: 'turn', ms, status, ...(reason ? { reason } : {}), input, output, calls },
+  )
+}
+
+/**
+ * What was said before, from the record, so a lane opened again reads as it did: what was sent,
+ * the calls and their answers, the replies, and how each turn ended. Whose the words were the
+ * record does not say, so they are drawn as nobody's in particular rather than guessed.
+ */
+export function replayed(screen: Screen, lines: readonly RecordLine[]): Screen {
+  let next = screen
+  for (const line of lines) {
+    switch (line.type) {
+      case 'sent':
+        next = push(settleSaying(next), {
+          kind: 'you',
+          text: line.text,
+          from: null,
+          pending: false,
+        })
+        next = signalled(next, { type: 'turn_started' }, line.at)
+        break
+      case 'reply':
+        next = signalled(next, { type: 'message', text: line.text }, line.at)
+        break
+      case 'tool':
+        next = signalled(
+          next,
+          { type: 'tool_call', callId: line.id, tool: line.tool, input: line.input },
+          line.at,
+        )
+        break
+      case 'tool_result':
+        next = signalled(
+          next,
+          {
+            type: 'tool_result',
+            callId: line.id,
+            ok: line.ok,
+            summary: line.result.slice(0, 2000),
+          },
+          line.at,
+        )
+        break
+      case 'turn':
+        next = signalled(
+          next,
+          {
+            type: 'turn_done',
+            status:
+              line.stop === 'cancelled' ? 'aborted' : line.stop === 'end_turn' ? 'ok' : 'error',
+            ...(line.reason ? { reason: line.reason } : {}),
+          },
+          line.at,
+        )
+        break
+      default:
+        break
+    }
+  }
+  // A turn the record has no end for is not drawn as running: whether it is, the harness says.
+  return { ...next, thinking: null, since: null, doing: null }
+}
+
+// ── Lines out ─────────────────────────────────────────────────────────────────
+
+/** Text wrapped to a width by the cells it takes, the first line led by `lead` and the rest indented. */
 export function wrapped(text: string, width: number, lead: string, leadWidth: number): string[] {
   const room = Math.max(8, width - leadWidth)
   const indent = ' '.repeat(leadWidth)
   const out: string[] = []
-  for (const paragraph of text.split('\n')) {
-    for (const piece of wrapLine(paragraph, room)) {
-      out.push(`${out.length === 0 ? lead : indent}${piece}`)
-    }
+  for (const paragraph of printableLines(text).split('\n')) {
+    const pieces = paragraph === '' ? [''] : wrapTextWithAnsi(paragraph, room)
+    for (const piece of pieces) out.push(`${out.length === 0 ? lead : indent}${piece}`)
   }
   return out
 }
 
-/** One line cut at spaces where it can be and mid-word where it cannot, never dropping any of it. */
-function wrapLine(line: string, room: number): string[] {
-  const chars = [...line]
-  if (chars.length <= room) return [line]
-  const out: string[] = []
-  let rest = chars
-  while (rest.length > room) {
-    let cut = rest.lastIndexOf(' ', room)
-    if (cut <= 0) cut = room
-    out.push(rest.slice(0, cut).join('').trimEnd())
-    rest = [...rest.slice(cut).join('').trimStart()]
+/** One line cut to a width by its cells, with `…` where it was cut. */
+function cut(text: string, width: number): string {
+  if (width <= 0) return ''
+  if (visibleWidth(text) <= width) return text
+  return truncateToWidth(text, width, '…')
+}
+
+const VERBS: Record<CallKind, { did: string; doing: string; one: string; many: string }> = {
+  run: { did: 'Ran', doing: 'Running', one: 'command', many: 'commands' },
+  read: { did: 'Read', doing: 'Reading', one: 'file', many: 'files' },
+  edit: { did: 'Edited', doing: 'Editing', one: 'file', many: 'files' },
+  write: { did: 'Wrote', doing: 'Writing', one: 'file', many: 'files' },
+  search: { did: 'Searched', doing: 'Searching', one: 'time', many: 'times' },
+  fetch: { did: 'Fetched', doing: 'Fetching', one: 'page', many: 'pages' },
+  tade: { did: 'Called', doing: 'Calling', one: 'Tade tool', many: 'Tade tools' },
+  other: { did: 'Used', doing: 'Using', one: 'tool', many: 'tools' },
+}
+
+/** What a command has past its first line, which its title does not show. */
+function moreOf(call: Call): string {
+  return call.more > 0 ? ` (+${call.more} ${call.more === 1 ? 'line' : 'lines'})` : ''
+}
+
+/** What a run of calls did, in one phrase: `Ran 3 commands, read 2 files`. */
+export function runSummary(calls: readonly Call[]): string {
+  const first = calls[0]
+  if (calls.length === 1 && first) {
+    const verb = VERBS[first.kind]
+    const word = first.state === 'running' ? verb.doing : verb.did
+    if (first.kind === 'other' || first.kind === 'tade') return `${word} ${first.title}`
+    return `${word} ${first.title}${moreOf(first)}`
   }
-  out.push(rest.join(''))
+  const counts = new Map<CallKind, number>()
+  for (const call of calls) counts.set(call.kind, (counts.get(call.kind) ?? 0) + 1)
+  return [...counts]
+    .map(([kind, n], i) => {
+      const verb = VERBS[kind]
+      const did = i === 0 ? verb.did : verb.did.charAt(0).toLowerCase() + verb.did.slice(1)
+      return `${did} ${n} ${n === 1 ? verb.one : verb.many}`
+    })
+    .join(', ')
+}
+
+function changes(added: number, removed: number, paint: Paint): string {
+  const out: string[] = []
+  if (added > 0) out.push(paint.done(`+${added}`))
+  if (removed > 0) out.push(paint.bad(`−${removed}`))
+  return out.join(' ')
+}
+
+function markOf(state: Call['state'] | 'mixed', paint: Paint, now: number): string {
+  if (state === 'running') return paint.busy(spinner(now))
+  if (state === 'failed') return paint.bad('✗')
+  return paint.done('✓')
+}
+
+/** The first lines of what a call said that say anything, made text. */
+function said(result: string, most: number): { shown: string[]; left: number } {
+  const all = printableLines(result.replace(/\t/g, '  '))
+    .split('\n')
+    .map((line) => line.trimEnd())
+  while (all.length > 0 && all[0]?.trim() === '') all.shift()
+  while (all.length > 0 && all.at(-1)?.trim() === '') all.pop()
+  return { shown: all.slice(0, most), left: Math.max(0, all.length - most) }
+}
+
+function runLines(
+  all: readonly Call[],
+  width: number,
+  paint: Paint,
+  now: number,
+  expanded: boolean,
+): string[] {
+  if (expanded) return all.flatMap((call) => callLines(call, width, paint, now))
+  // What is still running is the live line's to say (`doingLines`): here, only what finished.
+  const calls = all.filter((call) => call.state !== 'running')
+  if (calls.length === 0) return []
+  const failed = calls.filter((call) => call.state === 'failed')
+  // Red only where nothing in it went through; otherwise how many failed, said in red beside it.
+  const mark = markOf(failed.length === calls.length ? 'failed' : 'ok', paint, now)
+  const added = calls.reduce((sum, call) => sum + call.added, 0)
+  const removed = calls.reduce((sum, call) => sum + call.removed, 0)
+  const start = Math.min(...calls.map((call) => call.at))
+  const end = Math.max(...calls.map((call) => call.ended ?? now))
+  const tail = [
+    failed.length > 0 && failed.length < calls.length ? paint.bad(`${failed.length} failed`) : '',
+    changes(added, removed, paint),
+    end - start >= 1000 ? paint.hint(took(end - start)) : '',
+  ].filter(Boolean)
+  const after = tail.length > 0 ? ` ${paint.hint('·')} ${tail.join(paint.hint(' · '))}` : ''
+  const room = width - 4 - visibleWidth(after)
+  const head = `  ${mark} ${paint.hint(cut(runSummary(calls), Math.max(10, room)))}${after}`
+  const out = [head]
+  // A failure is never folded away: what failed, and the first of what it said.
+  for (const call of failed) {
+    if (calls.length > 1) out.push(`    ${paint.bad('✗')} ${paint.bad(cut(call.title, width - 6))}`)
+    const { shown } = said(call.result, 2)
+    for (const line of shown) out.push(`      ${paint.bad(cut(line, width - 6))}`)
+  }
+  return out
+}
+
+/** One call laid out: what it was, how long it took, what it said and what it changed. */
+function callLines(call: Call, width: number, paint: Paint, now: number): string[] {
+  const mark = markOf(call.state, paint, now)
+  const time = call.ended !== null && call.ended - call.at >= 1000 ? took(call.ended - call.at) : ''
+  const lead = call.kind === 'run' ? '$ ' : `${VERBS[call.kind].did} `
+  const extra = [
+    changes(call.added, call.removed, paint),
+    call.more > 0 ? paint.hint(moreOf(call).trim()) : '',
+    time ? paint.hint(time) : '',
+  ].filter(Boolean)
+  const after = extra.length > 0 ? `  ${extra.join(paint.hint(' · '))}` : ''
+  const room = width - 4 - visibleWidth(after)
+  const title = cut(`${lead}${call.title}`, Math.max(10, room))
+  const out = [
+    `  ${mark} ${call.state === 'failed' ? paint.bad(title) : paint.hint(title)}${after}`,
+  ]
+  const tone = call.state === 'failed' ? paint.bad : paint.hint
+  if (call.diff.length > 0) {
+    const most = 16
+    for (const line of call.diff.slice(0, most)) {
+      const text = cut(`${line.sign} ${printable(line.text)}`, width - 6)
+      out.push(`    ${paint.rule('│')} ${line.sign === '+' ? paint.done(text) : paint.bad(text)}`)
+    }
+    if (call.diff.length > most)
+      out.push(`    ${paint.rule('│')} ${paint.hint(`… ${call.diff.length - most} more lines`)}`)
+  } else if (call.result) {
+    const { shown, left } = said(call.result, 8)
+    for (const line of shown) out.push(`    ${paint.rule('│')} ${tone(cut(line, width - 6))}`)
+    if (left > 0) out.push(`    ${paint.rule('│')} ${paint.hint(`… ${left} more lines`)}`)
+  }
   return out
 }
 
 /** The lines one entry is drawn as. */
-export function entryLines(entry: Entry, width: number, paint: Paint, now: number): string[] {
+export function entryLines(
+  entry: Entry,
+  width: number,
+  paint: Paint,
+  now: number,
+  expanded = false,
+): string[] {
   switch (entry.kind) {
-    case 'you':
-      return paintAfterLead(wrapped(entry.text, width, '❯ ', 2), paint.you('❯'), paint.you)
-    case 'said': {
-      const lines = wrapped(entry.text.replace(/\n+$/, ''), width, '◆ ', 2)
-      const out = paintAfterLead(lines, paint.signal('◆'), same)
-      if (entry.streaming && out.length > 0) out[out.length - 1] = `${out.at(-1)}${paint.busy('▍')}`
-      return out
-    }
-    case 'tool': {
-      const mark =
-        entry.state === 'running'
-          ? paint.busy(spinner(now))
-          : entry.state === 'ok'
-            ? paint.done('✓')
-            : paint.bad('✗')
-      const paintTitle = entry.state === 'failed' ? paint.bad : paint.hint
-      const head = wrapped(entry.title, width, '    ', 4).map(
-        (line, i) => `${i === 0 ? `  ${mark} ` : '    '}${paintTitle(line.slice(4))}`,
+    case 'you': {
+      const out: string[] = []
+      if (entry.from === 'tade')
+        out.push(paint.band(` ${paint.signal('◆')} ${paint.hint('from Tade')}`, width))
+      const body = wrapped(entry.text, width - 1, '❯ ', 2).map((line, i) =>
+        i === 0 ? ` ${paint.you('❯')} ${paint.you(line.slice(2))}` : ` ${paint.you(line)}`,
       )
-      if (entry.state === 'failed' && entry.result) {
-        return [...head, ...wrapped(entry.result, width, '    ', 4).map(paint.bad)]
+      if (entry.pending && body.length > 0) {
+        body[body.length - 1] = `${body.at(-1)}${paint.hint(' · not read yet')}`
       }
-      if (entry.state === 'ok' && entry.result) {
-        const first = entry.result.split('\n').find((line) => line.trim() !== '') ?? ''
-        if (first)
-          return [...head, ...wrapped(first.trim(), width, '    ', 4).slice(0, 1).map(paint.hint)]
+      return [...out, ...body.map((line) => paint.band(line, width))]
+    }
+    case 'said': {
+      const text = entry.text.replace(/\n+$/, '')
+      const lines = text.trim() === '' ? [''] : [...markdownLines(text, width - 2, paint.colour)]
+      if (entry.streaming) {
+        lines[lines.length - 1] = `${lines.at(-1) ?? ''}${paint.busy('▍')}`
       }
-      return head
+      return lines.map((line, i) =>
+        i === 0 ? `${paint.agent('●')} ${line}` : line ? `  ${line}` : '',
+      )
+    }
+    case 'tools':
+      return runLines(entry.calls, width, paint, now, expanded)
+    case 'turn': {
+      const parts = [
+        entry.status === 'aborted' ? `stopped after ${took(entry.ms)}` : took(entry.ms),
+        ...(entry.input + entry.output > 0
+          ? [`↑ ${count(entry.input)} ↓ ${count(entry.output)} tokens`]
+          : []),
+        ...(entry.calls > 0 ? [`${entry.calls} tool ${entry.calls === 1 ? 'call' : 'calls'}`] : []),
+      ]
+      const line = `  ${paint.rule('└')} ${paint.hint(parts.join(' · '))}`
+      if (entry.status !== 'error') return [line, '']
+      const why = wrapped(
+        `ended in error${entry.reason ? `: ${entry.reason}` : ''}`,
+        width,
+        '    ',
+        4,
+      )
+      return [line, ...why.map(paint.bad), '']
     }
     case 'note':
-      return paintAfterLead(wrapped(entry.text, width, '● ', 2), paint.busy('●'), paint.hint)
+      return wrapped(entry.text, width, '· ', 2).map((line, i) =>
+        i === 0 ? `${paint.hint('·')} ${paint.hint(line.slice(2))}` : paint.hint(line),
+      )
     case 'problem':
-      return paintAfterLead(wrapped(entry.text, width, '✗ ', 2), paint.bad('✗'), paint.bad)
+      return wrapped(entry.text, width, '✗ ', 2).map((line, i) =>
+        i === 0 ? `${paint.bad('✗')} ${paint.bad(line.slice(2))}` : paint.bad(line),
+      )
   }
 }
 
-/** Lines wrapped with a plain two-cell lead, the lead swapped for its painted mark and the rest painted. */
-function paintAfterLead(lines: string[], mark: string, body: (text: string) => string): string[] {
-  return lines.map((line, i) => `${i === 0 ? `${mark} ` : '  '}${body(line.slice(2))}`)
-}
-
 /** Whether an entry can still change, and so is drawn again rather than printed for good. */
-function moving(entry: Entry): boolean {
-  return (
-    (entry.kind === 'said' && entry.streaming) ||
-    (entry.kind === 'tool' && entry.state === 'running')
-  )
+function moving(entry: Entry, last: boolean, working: boolean): boolean {
+  if (entry.kind === 'said') return entry.streaming
+  if (entry.kind === 'you') return entry.pending
+  if (entry.kind === 'tools') {
+    // The last run of a turn under way may take another call.
+    return entry.calls.some((call) => call.state === 'running') || (last && working)
+  }
+  return false
 }
 
 export interface Frame {
@@ -262,16 +861,17 @@ export interface Frame {
   print: string[]
   /** How many entries that prints, counted from the first. */
   printed: number
-  /** The lines drawn again in place at the bottom. The last is the one you type on. */
+  /** The lines drawn again in place at the bottom. */
   live: string[]
+  /** Where the cursor goes: on the line you type on, after what is typed. */
+  cursor: { row: number; col: number }
 }
 
 /**
- * What to put on the terminal now. Everything up to the first thing still
- * moving is printed for good; the rest is drawn at the bottom, and if that
- * would be taller than `rows` allows, the oldest of it is printed for good
- * too — a tool that finishes after its line has scrolled away is said again,
- * on a line of its own.
+ * What to put on the terminal now. Everything up to the first thing still moving is printed for
+ * good; the rest is drawn at the bottom, and if that would be taller than `rows` allows, the
+ * oldest of it is printed for good too — a call that finishes after its line has scrolled away
+ * is said again, on a line of its own.
  */
 export function frame(
   screen: Screen,
@@ -280,46 +880,169 @@ export function frame(
   paint: Paint,
   now: number,
 ): Frame {
-  const room = Math.max(3, rows - 1)
-  let printed = screen.printed
-  while (printed < screen.entries.length && !moving(screen.entries[printed] as Entry)) printed++
   const footer = footerLines(screen, width, paint, now)
-  const liveOf = (from: number) =>
-    screen.entries.slice(from).flatMap((entry) => entryLines(entry, width, paint, now))
-  let live = liveOf(printed)
-  while (live.length + footer.length > room && printed < screen.entries.length) {
+  const room = Math.max(footer.lines.length + 1, rows - 1)
+  const working = screen.thinking !== null
+  const count = screen.entries.length
+  let printed = screen.printed
+  while (
+    printed < count &&
+    !moving(screen.entries[printed] as Entry, printed === count - 1, working)
+  )
     printed++
-    live = liveOf(printed)
+  const linesOf = (from: number, to: number) =>
+    screen.entries
+      .slice(from, to)
+      .flatMap((entry) => entryLines(entry, width, paint, now, screen.expanded))
+  let live = linesOf(printed, count)
+  while (live.length + footer.lines.length > room && printed < count) {
+    printed++
+    live = linesOf(printed, count)
   }
-  const print = screen.entries
-    .slice(screen.printed, printed)
-    .flatMap((entry) => entryLines(entry, width, paint, now))
-  return { print, printed, live: [...live, ...footer] }
+  const print = linesOf(screen.printed, printed)
+  return {
+    print,
+    printed,
+    live: [...live, ...footer.lines],
+    cursor: { row: live.length + footer.cursor, col: footer.col },
+  }
 }
 
-function footerLines(screen: Screen, width: number, paint: Paint, now: number): string[] {
-  const out: string[] = []
-  const last = screen.entries.at(-1)
-  const quiet =
-    !(last?.kind === 'said' && last.streaming) &&
-    !screen.entries
-      .slice(screen.printed)
-      .some((entry) => entry.kind === 'tool' && entry.state === 'running')
+/** The line about what it is doing now: what, for how long, and the turn's time on the right. */
+function doingLines(screen: Screen, width: number, paint: Paint, now: number): [string, string] {
   if (screen.held !== null) {
-    out.push(
-      ...wrapped(`waiting for Tade to allow: ${screen.held}`, width, `  ◇ `, 4).map(paint.hint),
-    )
-  } else if (screen.thinking !== null && quiet) {
-    const seconds = Math.max(0, Math.floor((now - screen.thinking) / 1000))
-    const words = ['thinking', ...(seconds >= 2 ? [`${seconds}s`] : []), 'esc stops it'].join(' · ')
-    out.push(`  ${paint.busy(spinner(now))} ${paint.hint(words)}`)
+    return [
+      `  ${paint.waiting('◇')} ${paint.waiting(cut(`waiting for Tade to allow: ${printable(screen.held)}`, width - 4))}`,
+      '',
+    ]
   }
-  // The line you type on: always last, and never wrapped — what does not fit scrolls.
+  const started = screen.thinking ?? now
+  const since = screen.since ?? started
+  const running = screen.entries
+    .slice(screen.printed)
+    .flatMap((entry) => (entry.kind === 'tools' ? entry.calls : []))
+    .filter((call) => call.state === 'running')
+  const last = screen.entries.at(-1)
+  let what: string
+  let detail = ''
+  const retry = screen.doing?.retry
+  if (retry) {
+    what = `Retrying in ${took(Math.max(0, retry.at - now))}`
+    detail = retry.error
+  } else if (screen.doing?.compacting) {
+    what = `Compacting the conversation · ${took(now - since)}`
+  } else if (running.length > 0) {
+    const call = running[0] as Call
+    const verb = VERBS[call.kind]
+    const others = running.length > 1 ? ` and ${running.length - 1} more` : ''
+    what = `${verb.doing} ${call.title}${others} · ${took(now - call.at)}`
+    detail = screen.doing?.output?.[call.id] ?? ''
+  } else if (last?.kind === 'said' && last.streaming) {
+    what = `Answering · ${took(now - since)}`
+  } else {
+    what = `Thinking · ${took(now - since)}`
+    detail = screen.doing?.thought ?? ''
+  }
+  const right = `turn ${took(now - started)} · esc stops`
+  const room = width - 4 - visibleWidth(right) - 2
+  const head = `  ${paint.busy(spinner(now))} ${paint.busy(cut(what, Math.max(10, room)))}`
+  const pad = Math.max(1, width - visibleWidth(head) - visibleWidth(right))
+  const line = `${head}${' '.repeat(pad)}${paint.hint(right)}`
+  const said = printable(
+    detail
+      .split('\n')
+      .filter((one) => one.trim())
+      .at(-1)
+      ?.trim() ?? '',
+  )
+  return [line, said ? `    ${paint.hint(cut(said, width - 4))}` : '']
+}
+
+/**
+ * The two lines under the box: who it runs as — model and effort, the account and plan, a
+ * fallback — and its figures — context, the plan's windows, the session's time and tokens. Two
+ * rather than one cut short, because at a lane's width one line lost the figures off its end.
+ */
+function statusLines(screen: Screen, width: number, paint: Paint, now: number): [string, string] {
+  const s = screen.status
+  const who: string[] = []
+  if (s.model) {
+    const name = s.model.replace(/^[^/]+\//, '').replace(/^claude-/, '')
+    who.push(paint.agent(`${name}${s.thinking ? ` · ${s.thinking}` : ''}`))
+  }
+  if (s.account) who.push(paint.hint(printable(s.account)))
+  if (s.fallback) who.push(paint.busy(printable(s.fallback)))
+  const figures: string[] = []
+  const toned = (words: string, used: number) =>
+    used >= 90 ? paint.bad(words) : used >= 70 ? paint.busy(words) : paint.hint(words)
+  if (s.context && (s.context.percent !== null || s.context.tokens !== null)) {
+    // The tokens it holds, and how much of its window that is: on a million-token model the
+    // percent alone read `0%` for a conversation of thousands.
+    const pct = s.context.percent
+    const held = s.context.tokens !== null ? `context ${count(s.context.tokens)}` : 'context'
+    figures.push(
+      pct !== null
+        ? toned(`${held} · ${pct < 1 && (s.context.tokens ?? 0) > 0 ? '<1' : pct}%`, pct)
+        : paint.hint(held),
+    )
+  }
+  for (const window of s.plan ?? []) {
+    const name =
+      window.minutes === 300
+        ? '5h'
+        : window.minutes === 10080
+          ? 'week'
+          : window.minutes > 0
+            ? `${Math.round(window.minutes / 60)}h`
+            : 'plan'
+    figures.push(toned(`${name} ${Math.round(window.used)}%`, window.used))
+  }
+  const worked = (s.worked ?? 0) + (screen.thinking !== null ? now - screen.thinking : 0)
+  if (worked > 0) figures.push(paint.hint(`worked ${took(worked)}`))
+  if (s.session && s.session.input + s.session.output > 0) {
+    figures.push(paint.hint(`↑ ${count(s.session.input)} ↓ ${count(s.session.output)} tokens`))
+  }
+  const sep = paint.hint(' · ')
+  const key = paint.hint(screen.expanded ? 'ctrl+e folds' : 'ctrl+e unfolds')
+  const line = (parts: string[], right: string) => {
+    const room = width - 2 - (right ? visibleWidth(right) + 2 : 0)
+    const left = `  ${cut(parts.join(sep), Math.max(10, room))}`
+    if (!right) return left
+    return `${left}${' '.repeat(Math.max(2, width - visibleWidth(left) - visibleWidth(right)))}${right}`
+  }
+  return [line(who, ''), line(figures, key)]
+}
+
+function footerLines(
+  screen: Screen,
+  width: number,
+  paint: Paint,
+  now: number,
+): { lines: string[]; cursor: number; col: number } {
+  const lines: string[] = []
+  // While a turn runs it is always two lines, said or blank, so nothing under it moves.
+  if (screen.thinking !== null || screen.held !== null)
+    lines.push(...doingLines(screen, width, paint, now))
+  lines.push(paint.rule('─'.repeat(width)))
+  // The line you type on, never wrapped: what does not fit scrolls.
   const room = Math.max(4, width - 3)
-  const draft = [...screen.draft.replace(/\n/g, '⏎')]
-  const shown =
-    draft.length > room ? `…${draft.slice(draft.length - room + 1).join('')}` : draft.join('')
-  out.push(`${paint.you('❯')} ${shown}`)
+  const draft = printable(screen.draft.replace(/\n/g, '⏎'))
+  const shown = visibleWidth(draft) > room ? `…${sliceEnd(draft, room - 1)}` : draft
+  const cursor = lines.length
+  lines.push(`${paint.you('❯')} ${shown}`)
+  lines.push(...statusLines(screen, width, paint, now))
+  return { lines, cursor, col: 2 + visibleWidth(shown) }
+}
+
+/** The end of a line that fits in `room` cells. */
+function sliceEnd(text: string, room: number): string {
+  const chars = [...text]
+  let out = ''
+  for (let i = chars.length - 1; i >= 0; i--) {
+    const next = `${chars[i]}${out}`
+    if (visibleWidth(next) > room) break
+    out = next
+  }
   return out
 }
 
@@ -329,6 +1052,131 @@ export function animating(screen: Screen): boolean {
     screen.thinking !== null ||
     screen.entries
       .slice(screen.printed)
-      .some((entry) => entry.kind === 'tool' && entry.state === 'running')
+      .some(
+        (entry) => entry.kind === 'tools' && entry.calls.some((call) => call.state === 'running'),
+      )
   )
+}
+
+// ── Onto the terminal ─────────────────────────────────────────────────────────
+
+/**
+ * What a frame writes, given what the last one left: only the rows that changed, inside one
+ * synchronized update (DEC 2026) so a terminal that knows it shows the frame whole, and nothing
+ * at all where nothing changed. Clearing the live rows and drawing them all again — ten times a
+ * second, while a turn ran — was what made the lane blink and its rows jump.
+ *
+ * The cursor is left on the line you type on; every move is counted from where it was left.
+ */
+export class Painter {
+  private shown: string[] = []
+  private row = 0
+  private col = 0
+
+  /** The terminal was cleared, or its width changed: nothing is known to be on it. */
+  reset(): void {
+    this.shown = []
+    this.row = 0
+    this.col = 0
+  }
+
+  paint(next: Pick<Frame, 'print' | 'live' | 'cursor'>): string {
+    const { print, live, cursor } = next
+    let out = ''
+    if (print.length > 0 || this.shown.length === 0) {
+      // Lines printed for good push everything up: the live rows are all drawn again under them.
+      out += `${move(-this.row)}\r`
+      for (const line of print) out += `\x1b[2K${line}\r\n`
+      out += live.map((line) => `\x1b[2K${line}`).join('\r\n')
+      if (this.shown.length > live.length) out += '\x1b[J'
+      this.row = live.length - 1
+      this.col = -1
+    } else {
+      // Each row that changed, and no other: a row the same as before is not touched.
+      const common = Math.min(live.length, this.shown.length)
+      for (let i = 0; i < common; i++) {
+        const was = this.shown[i] ?? ''
+        const now = live[i] ?? ''
+        if (now === was) continue
+        // From the first cell that changed, where what is before it is the same text in the same
+        // paint: a spinner turning is its own cell, not the whole row.
+        const from = sameUntil(was, now)
+        out += `${move(i - this.row)}\r${from.col > 0 ? `\x1b[${from.col}C` : ''}${from.rest}${from.whole ? '\x1b[K' : ''}`
+        this.row = i
+        this.col = -1
+      }
+      if (live.length > this.shown.length) {
+        // Rows added at the end: a move down stops at the terminal's last row, a new line scrolls.
+        out += `${move(this.shown.length - 1 - this.row)}`
+        for (const line of live.slice(this.shown.length)) out += `\r\n\x1b[2K${line}`
+        this.row = live.length - 1
+        this.col = -1
+      } else if (live.length < this.shown.length) {
+        out += `${move(live.length - 1 - this.row)}\r\x1b[2K${live.at(-1) ?? ''}\x1b[J`
+        this.row = live.length - 1
+        this.col = -1
+      }
+    }
+    this.shown = [...live]
+    if (out !== '' || cursor.row !== this.row || cursor.col !== this.col) {
+      out += `${move(cursor.row - this.row)}\r${cursor.col > 0 ? `\x1b[${cursor.col}C` : ''}`
+      this.row = cursor.row
+      this.col = cursor.col
+    }
+    return out ? `\x1b[?2026h${out}\x1b[?2026l` : ''
+  }
+}
+
+/**
+ * Where two drawings of a row first differ: the column, and the new row from there on, opened
+ * in the paint in force at that point. Compared a character at a time with escape sequences
+ * kept whole, so a change of colour is a change.
+ */
+export function sameUntil(was: string, now: string): { col: number; rest: string; whole: boolean } {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: escape sequences are what it steps over.
+  const unit = /\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|[\s\S]/gu
+  const a = was.match(unit) ?? []
+  const b = now.match(unit) ?? []
+  let i = 0
+  let col = 0
+  let open = ''
+  while (i < a.length && i < b.length && a[i] === b[i]) {
+    const one = b[i] as string
+    if (one.startsWith('\x1b')) open = one === '\x1b[0m' ? '' : `${open}${one}`
+    else col += visibleWidth(one)
+    i++
+  }
+  // And where they agree again at the end, in the same columns: that part is left as it is, so
+  // a clock ticking over writes its figures and not the row after them.
+  let end = 0
+  if (visibleWidth(was) === visibleWidth(now)) {
+    while (
+      end < a.length - i &&
+      end < b.length - i &&
+      a[a.length - 1 - end] === b[b.length - 1 - end]
+    )
+      end++
+    // Never inside a run of paint: the part left must be drawn in what it was drawn in, so the
+    // part written ends where the paint is reset, or where there is no paint at all.
+    const painted = b.some((one) => one.startsWith('\x1b['))
+    while (end > 0 && painted && !(b[b.length - end] as string).startsWith('\x1b')) end--
+  }
+  const middle = b.slice(i, b.length - end).join('')
+  return end > 0
+    ? { col, rest: `${open}${middle}\x1b[0m`, whole: false }
+    : { col, rest: `${open}${middle}`, whole: true }
+}
+
+function move(rows: number): string {
+  if (rows < 0) return `\x1b[${-rows}A`
+  if (rows > 0) return `\x1b[${rows}B`
+  return ''
+}
+
+/** The whole screen and its scrollback cleared, for a lane that prints everything anew. */
+export const CLEARED = '\x1b[2J\x1b[3J\x1b[H'
+
+/** Lines as plain text: what a test reads. */
+export function plainOf(lines: readonly string[]): string[] {
+  return lines.map((line) => stripTerminalSequences(line).trimEnd())
 }

@@ -1,6 +1,6 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
-import { emitKeypressEvents } from 'node:readline'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import type { Models } from '@earendil-works/pi-ai'
 import { createModels } from '@earendil-works/pi-ai/models'
@@ -15,20 +15,22 @@ import {
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createCodingTools } from '@earendil-works/pi-durable/tools'
+import { runProgram } from '@tade/core'
 import type { Drawn, Said } from '@tade/harnesses-acp/client'
 import {
-  animating,
+  doing,
   drawn,
   emptyScreen,
-  frame,
-  paintFor,
-  type Screen,
+  replayed,
   signalled,
+  withStatus,
 } from '@tade/harnesses-acp/draw'
 import { Link } from '@tade/harnesses-acp/link'
+import { LaneTerminal } from '@tade/harnesses-acp/terminal'
 import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
+import { claudeAccount, codexAccount, signInOf } from './account.ts'
 import { Decision, gateExtension } from './gate.ts'
 import { readLaunch } from './launch.ts'
 import {
@@ -42,7 +44,7 @@ import {
 } from './models.ts'
 import { promptExtension, promptParts } from './prompt.ts'
 import { append, type RecordLine, recordedInSync, SESSION_LINE } from './record.ts'
-import { SESSION, Watcher } from './signals.ts'
+import { SESSION, sessionOf, Watcher } from './signals.ts'
 import { CALL_MS, listed, type TadeDoor, tadeExtension, tadeSpecs } from './tools.ts'
 
 // What runs in a durable agent's lane: Tade's own program, holding a Pi Durable Harness on the
@@ -91,50 +93,9 @@ for (const name of [
   delete process.env[name]
 }
 
-const out = process.stdout
-const tty = out.isTTY === true
-const paint = paintFor(tty && !process.env.NO_COLOR)
-let screen: Screen = emptyScreen()
-/** How many lines at the bottom are drawn again in place. */
-let liveRows = 0
+const term = new LaneTerminal(emptyScreen(process.cwd()))
 
-function draw(): void {
-  const width = Math.max(20, (out.columns || 80) - 1)
-  const rows = tty ? out.rows || 24 : Number.MAX_SAFE_INTEGER
-  const next = frame(screen, width, rows, paint, Date.now())
-  if (!tty) {
-    for (const line of next.print) out.write(`${line}\n`)
-    screen = { ...screen, printed: next.printed }
-    return
-  }
-  let text = ''
-  if (liveRows > 1) text += `\x1b[${liveRows - 1}A`
-  text += '\r\x1b[J'
-  for (const line of next.print) text += `${line}\r\n`
-  text += next.live.join('\r\n')
-  out.write(text)
-  liveRows = next.live.length
-  screen = { ...screen, printed: next.printed }
-}
-
-let drawing: NodeJS.Timeout | null = null
-function redraw(): void {
-  draw()
-  if (animating(screen) && !drawing) {
-    drawing = setInterval(() => {
-      draw()
-      if (!animating(screen) && drawing) {
-        clearInterval(drawing)
-        drawing = null
-      }
-    }, 100)
-  }
-}
-
-const show = (event: Drawn) => {
-  screen = drawn(screen, event)
-  redraw()
-}
+const show = (event: Drawn) => term.set(drawn(term.screen, event, Date.now()))
 
 let launch: ReturnType<typeof readLaunch>
 try {
@@ -155,18 +116,16 @@ const record = (line: RecordLine) => {
   }
 }
 
-// What was said before, from the record, so a lane opened again is not blank.
+// What was said before, from the record, so a lane opened again reads as it did.
 const { recorded, lines: history } = recordedInSync(launch.record)
-for (const line of history.slice(-200)) {
-  if (line.type === 'sent') screen = drawn(screen, { kind: 'you', text: line.text })
-  else if (line.type === 'reply')
-    screen = signalled(screen, { type: 'message', text: line.text }, 0)
-}
+term.screen = replayed(term.screen, history.slice(-400))
 
 let harness: Harness | null = null
 let root: Conversation | null = null
 let modelName: string | null = null
 let thinkingName: string | null = null
+/** What the status line says of a model it moved off: the one asked for had no sign-in. */
+let fellBack: string | null = null
 const watcher = new Watcher({
   now: Date.now,
   windowOf: (provider, model) => models.getModel(provider, model)?.contextWindow ?? null,
@@ -197,11 +156,17 @@ const link = SOCKET
 
 function say(said: Said): void {
   link?.send({ ...said, run: RUN, at: Date.now() })
-  screen = signalled(screen, said, Date.now())
-  redraw()
+  term.set(signalled(term.screen, said, Date.now()))
 }
 
 function sayStarted(): void {
+  term.set(
+    withStatus(term.screen, {
+      model: modelName,
+      thinking: thinkingName,
+      fallback: fellBack,
+    }),
+  )
   link?.send({
     type: 'started',
     run: RUN,
@@ -319,7 +284,9 @@ async function configure(model: ModelRef, thinking: string | null): Promise<void
     )
     modelName = refName(model)
     if (thinking) thinkingName = thinking
+    fellBack = null
     sayStarted()
+    void sayAccount(model.provider)
     show({ kind: 'note', text: `now on ${modelName}` })
   } catch (err) {
     trouble(`could not move to ${refName(model)}`, err as Error)
@@ -342,11 +309,54 @@ function keepLimits(limits: unknown): void {
 
 function heard(call: WatchCall<unknown>): void {
   if (call.kind !== 'value') return
+  const view = call.value as { docs: Readonly<Record<string, unknown>> }
   const step = watcher.step(call.value as never)
   for (const line of step.recorded) record(line)
   for (const text of step.sent) show({ kind: 'you', text })
   for (const said of step.said) say(said)
-  if (step.limits) keepLimits(step.limits)
+  if (step.limits) {
+    keepLimits(step.limits)
+    term.screen = withStatus(term.screen, { plan: step.limits.windows })
+  }
+  // The whole session's tokens, as the store keeps them: past this lane's own start too.
+  const session = sessionOf(view.docs)
+  if (session) term.screen = withStatus(term.screen, { session })
+  term.set(doing(term.screen, step.doing))
+}
+
+/** Which account and plan the status line says, asked of the sign-in that model runs on. */
+async function sayAccount(provider: string): Promise<void> {
+  const which = signInOf(provider)
+  try {
+    const account = which === 'claude' ? await claudeSaid() : which === 'codex' ? codexSaid() : null
+    term.set(withStatus(term.screen, { account }))
+  } catch (err) {
+    term.set(withStatus(term.screen, { account: 'could not tell which account' }))
+    show({
+      kind: 'note',
+      text: `could not tell which account it runs on: ${(err as Error).message}`,
+    })
+  }
+}
+
+/** Claude Code's own answer, under this lane's `CLAUDE_CONFIG_DIR`: never the window's sign-in. */
+async function claudeSaid(): Promise<string> {
+  // Tade keeps an account in `<home>/accounts/<name>`: the folder's name is the account's.
+  const dir = process.env.CLAUDE_CONFIG_DIR
+  const ran = await runProgram(
+    process.env.PI_CLAUDE_CODE_COMMAND || 'claude',
+    ['auth', 'status', '--json'],
+    { timeoutMs: LOGIN_CHECK_MS },
+  )
+  // Signed out, it says so and exits 1: the answer is on standard output either way.
+  return claudeAccount(ran.stdout, dir ? basename(dir) : null)
+}
+
+/** pi's ChatGPT sign-in, out of `auth.json`: its plan and address, and nothing else of it. */
+function codexSaid(): string {
+  const path = launch.auth ?? join(homedir(), '.pi', 'agent', 'auth.json')
+  if (!existsSync(path)) return 'ChatGPT · not signed in'
+  return codexAccount(readFileSync(path, 'utf8'))
 }
 
 function reported(report: Report): void {
@@ -400,9 +410,7 @@ async function end(code: number): Promise<void> {
   if (ended) return
   ended = true
   link?.close()
-  if (drawing) clearInterval(drawing)
-  if (process.stdin.isTTY) process.stdin.setRawMode(false)
-  if (tty) out.write('\r\n')
+  term.close()
   // Closed rather than killed: a step half-done is stored as half-done, and the next lane on
   // this store carries on from it.
   await harness?.close(context).catch(() => {})
@@ -412,45 +420,21 @@ async function end(code: number): Promise<void> {
 
 for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT'] as const) process.on(signal, () => void end(0))
 
-// The line you type on.
-if (process.stdin.isTTY) {
-  emitKeypressEvents(process.stdin)
-  process.stdin.setRawMode(true)
-  let pasting = false
-  process.stdin.on(
-    'keypress',
-    (
-      chunk: string | undefined,
-      key: { name?: string; ctrl?: boolean; meta?: boolean } | undefined,
-    ) => {
-      const name = key?.name
-      if (name === 'paste-start') pasting = true
-      else if (name === 'paste-end') pasting = false
-      else if ((name === 'return' || name === 'enter') && !pasting) {
-        const text = screen.draft
-        screen = { ...screen, draft: '' }
-        // Typed here mid-turn, it joins the turn: what a person types is what they mean now. And
-        // Tade is told it was typed here (`capabilities.typed`): Tade's own words never come
-        // through this line, only over the socket (`obey`) or as the opening on the command line.
-        if (text.trim()) {
-          link?.send({ type: 'typed_in_lane', run: RUN, at: Date.now(), words: text })
-          void send(text, 'steer')
-        }
-      } else if ((name === 'return' || name === 'enter') && pasting) {
-        screen = { ...screen, draft: `${screen.draft}\n` }
-      } else if (name === 'escape') {
-        void root?.abort(context).catch((err: Error) => trouble('could not stop the turn', err))
-      } else if (key?.ctrl && name === 'c') screen = { ...screen, draft: '' }
-      else if (name === 'backspace')
-        screen = { ...screen, draft: [...screen.draft].slice(0, -1).join('') }
-      else if (chunk && !key?.ctrl && !key?.meta && chunk >= ' ') {
-        screen = { ...screen, draft: screen.draft + chunk }
-      }
-      redraw()
-    },
-  )
-  out.on('resize', () => redraw())
-}
+// The line you type on. Typed here mid-turn, it joins the turn: what a person types is what they
+// mean now. It is drawn at once, marked not read yet until the agent has it — drawn only when
+// Pi Durable committed it, it landed late and under whatever the agent printed meanwhile. And
+// Tade is told it was typed here (`capabilities.typed`): Tade's own words never come through this
+// line, only over the socket (`obey`) or as the opening on the command line.
+term.listen({
+  send(text) {
+    show({ kind: 'typed', text })
+    link?.send({ type: 'typed_in_lane', run: RUN, at: Date.now(), words: text })
+    void send(text, 'steer')
+  },
+  stop() {
+    void root?.abort(context).catch((err: Error) => trouble('could not stop the turn', err))
+  },
+})
 
 async function open(): Promise<void> {
   const cwd = process.cwd()
@@ -519,6 +503,7 @@ async function open(): Promise<void> {
     }))
     const fell: Fallback | null = fallbackFor(model, { models: available })
     if (fell) {
+      if (fell.to) fellBack = `fell back from ${refName(fell.from)}`
       show({ kind: 'problem', text: fallbackWords(fell) })
       link?.send({ type: 'problem', run: RUN, at: Date.now(), text: fallbackWords(fell) })
       if (fell.to) {
@@ -533,6 +518,7 @@ async function open(): Promise<void> {
     record({ ...SESSION_LINE, at: Date.now(), resumed: false })
   }
   show({ kind: 'note', text: `Pi Durable, on ${modelName ?? 'no model yet'}` })
+  if (model) void sayAccount(model.provider)
   const watch = await root.watch(context)
   heard({ kind: 'value', value: watch.value } as never)
   watch.start(async (call) => heard(call as never))

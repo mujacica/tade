@@ -37,6 +37,74 @@ export interface Step {
   sent: string[]
   /** The plan, where an answer carried a reading. */
   limits: PlanLimits | null
+  /** What it is doing now, for its lane to draw: read off `pi.live` every view. */
+  doing: Doing | null
+}
+
+/** What a durable agent is doing right now, past what its entries say. */
+export interface Doing {
+  /** The newest of what it is thinking, in the answer being written. */
+  thought?: string
+  /** A request that failed and is tried again at `at`. */
+  retry?: { at: number; error: string }
+  /** It is summarising its conversation to make room. */
+  compacting?: boolean
+  /** The newest line of output of each running call, by call id. */
+  output?: Record<string, string>
+}
+
+/**
+ * The conversation's tokens so far, in and out, as Pi Durable keeps them (`pi.usage`, one total per
+ * model) — so a lane opened again says the whole session, not what it heard since it started.
+ * Null where the document is not there.
+ */
+export function sessionOf(
+  docs: Readonly<Record<string, unknown>>,
+): { input: number; output: number } | null {
+  const usage = docs['pi.usage']
+  if (!isObject(usage) || !isObject(usage.models)) return null
+  let input = 0
+  let output = 0
+  for (const one of Object.values(usage.models)) {
+    if (!isObject(one)) continue
+    input += num(one.input) + num(one.cacheRead) + num(one.cacheWrite)
+    output += num(one.output)
+  }
+  return { input, output }
+}
+
+/** What `pi.live` says is going on now, or null when nothing is. */
+export function doingOf(live: Record<string, unknown>): Doing | null {
+  if (live.run === undefined) return null
+  const out: Doing = {}
+  const generation = isObject(live.generation) ? live.generation : null
+  const message = generation && isObject(generation.message) ? generation.message : null
+  const content = message && Array.isArray(message.content) ? message.content : []
+  const thought = content
+    .filter(
+      (part): part is { type: 'thinking'; thinking: string } =>
+        isObject(part) && part.type === 'thinking' && typeof part.thinking === 'string',
+    )
+    .map((part) => part.thinking)
+    .join('')
+  if (thought.trim()) out.thought = thought
+  const retry = generation && isObject(generation.retry) ? generation.retry : null
+  if (retry && typeof retry.at === 'number') {
+    out.retry = { at: retry.at, error: typeof retry.error === 'string' ? retry.error : '' }
+  }
+  if (Array.isArray(live.compactions) && live.compactions.length > 0) out.compacting = true
+  const output: Record<string, string> = {}
+  for (const slot of Array.isArray(live.tools) ? live.tools : []) {
+    if (!isObject(slot) || typeof slot.callId !== 'string' || typeof slot.output !== 'string')
+      continue
+    const last = slot.output
+      .split('\n')
+      .filter((line) => line.trim())
+      .at(-1)
+    if (last) output[slot.callId] = last
+  }
+  if (Object.keys(output).length > 0) out.output = output
+  return out
 }
 
 export interface WatcherOptions {
@@ -126,13 +194,16 @@ export class Watcher {
    * so a lane opened again on a conversation never says its history over.
    */
   step(view: View): Step {
-    const out: Step = { said: [], recorded: [], sent: [], limits: null }
     const at = this.opts.now()
     const live = isObject(view.docs['pi.live']) ? view.docs['pi.live'] : {}
+    const out: Step = { said: [], recorded: [], sent: [], limits: null, doing: doingOf(live) }
     if (!this.started) {
       this.started = true
       for (const entry of view.entries) this.seen.add(entry.id)
       this.running = live.run !== undefined
+      // A lane opened on a turn under way says so, to Tade and to its own screen: a lane that
+      // came back mid-turn drew nothing moving until the turn ended, which read as stuck.
+      if (this.running) out.said.push({ type: 'turn_started' })
       return out
     }
     const nowRunning = live.run !== undefined

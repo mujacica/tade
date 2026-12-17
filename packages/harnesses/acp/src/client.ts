@@ -36,9 +36,17 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 /** A signal as the client says it: the run and the moment are the lane's to add. */
 export type Said = DistributiveOmit<z.input<typeof WorkerSignal>, 'run' | 'at'>
 
-/** What the lane draws, beside the signals: what was sent, and the lane's own words. */
+/**
+ * What the lane draws, beside the signals: what was sent (`you`), what a person typed on the
+ * lane's own line before the agent has it (`typed`), the newest of what it is thinking
+ * (`thought`), and the lane's own words.
+ */
 export type Drawn =
-  { kind: 'you'; text: string } | { kind: 'note'; text: string } | { kind: 'problem'; text: string }
+  | { kind: 'you'; text: string }
+  | { kind: 'typed'; text: string }
+  | { kind: 'thought'; text: string }
+  | { kind: 'note'; text: string }
+  | { kind: 'problem'; text: string }
 
 export interface ClientOptions {
   command: string
@@ -528,6 +536,7 @@ export class AcpClient {
       case 'thought':
         if (this.saying) this.flush()
         this.thinking += update.text
+        this.opts.draw({ kind: 'thought', text: this.thinking })
         return
       case 'plan':
         this.flush()

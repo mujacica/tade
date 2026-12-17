@@ -434,6 +434,17 @@ every agent that speaks the Agent Client Protocol (pinned in `protocol.ts`: vers
   the conversation the way the orchestrator strip does (`draw.ts`, the same marks), with a line to
   type on. The agent is its child, so it lives and dies with the lane, and the window draws nothing
   new — under tmux it outlives the window like any agent.
+- **A lane Tade draws is one harness's look, shared** — ACP's and Pi Durable's alike: `draw.ts`
+  (what is on screen, pure), `markdown.ts` (an answer laid out by the window's own renderer, pi-tui's
+  `Markdown`, in the viewer's tones), `terminal.ts` (the keys and the redraw). What was asked sits on
+  a band, Tade's words under `◆ from Tade`; a run of calls folds to one line (`runSummary`) and a
+  failure never folds away; ctrl+e unfolds (ctrl+o is the window's); the live line says what it is
+  doing *now* and for how long, never the whole turn as "thinking". **Only the cells that changed
+  are written** (`Painter`, in DEC 2026), counted by `draw.test.ts` and held to an emulator there:
+  clearing and drawing the live rows ten times a second was what blinked. Words typed in the lane
+  are drawn at Enter, not when the harness commits them — drawn late, they landed under a heredoc
+  and scrolled away. **Load all of it statically**: a running lane must never pick up drawing code
+  edited after it started.
 - **Which agent is the model's provider.** `gemini/default`, `opencode/anthropic/claude-sonnet-5`:
   the harness routes (`provider: null`), the agent is part of the model chosen for it, and a
   conversation stays with the agent it started in — `setModel` to another agent is refused.

@@ -122,8 +122,10 @@ describe('an ACP agent in a lane', () => {
     })
     expect(await s.adapter.modelOf(s.spec.run)).toEqual({ provider: 'scripted', id: 'default' })
     // Drawn in the lane, the way the strip draws the orchestrator.
-    await until(s.signals, () => drawn.includes('◆ hello from the lane'))
+    await until(s.signals, () => drawn.includes('● hello from the lane'))
     expect(drawn).toContain('❯ say hello from the lane')
+    // Tade's opening, marked as Tade's rather than drawn as the person's own words.
+    expect(drawn).toContain('◆ from Tade')
     // What Tade tells every agent went ahead of it.
     const prompts = readFileSync(s.log, 'utf8')
       .split('\n')

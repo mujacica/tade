@@ -1,79 +1,188 @@
+import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 import {
+  callOf,
   drawn,
   emptyScreen,
   entryLines,
   frame,
+  Painter,
   paintFor,
+  plainOf,
+  replayed,
+  runSummary,
   type Screen,
   signalled,
+  TICK_MS,
+  toggled,
+  took,
+  withStatus,
   wrapped,
 } from '../src/draw.ts'
+import { markdownLines } from '../src/markdown.ts'
 
-// What an ACP agent's lane shows, held without a terminal: the strip's marks,
-// what is finished printed once, and only what still moves drawn again.
+// What the lane of an agent with no terminal of its own shows — an ACP agent or a Pi Durable one
+// — held without a terminal: who said what, a run of calls folded to a line with its failures
+// kept, what it is doing now and for how long, the figures under the box, and what a frame
+// writes to the terminal, counted.
 
 const plain = paintFor(false)
 
-function play(steps: ((screen: Screen) => Screen)[]): Screen {
-  return steps.reduce((screen, step) => step(screen), emptyScreen())
+function play(steps: ((screen: Screen) => Screen)[], cwd = '/w'): Screen {
+  return steps.reduce((screen, step) => step(screen), emptyScreen(cwd))
 }
 
-describe('an ACP lane', () => {
-  it('draws the conversation with the orchestrator strip’s marks', () => {
+const call =
+  (id: string, tool: string, input: unknown, at = 0) =>
+  (s: Screen) =>
+    signalled(s, { type: 'tool_call', callId: id, tool, input }, at)
+const result =
+  (id: string, ok: boolean, summary: string, at = 0) =>
+  (s: Screen) =>
+    signalled(s, { type: 'tool_result', callId: id, ok, summary }, at)
+
+/** Everything on screen, as text: what was printed for good, then what is drawn in place. */
+function shown(screen: Screen, now = 0, width = 70): string[] {
+  const { print, live } = frame(screen, width, 200, plain, now)
+  return plainOf([...print, ...live])
+}
+
+describe('a lane’s conversation', () => {
+  it('sets what was asked apart from what was answered, and says whose the words were', () => {
     const screen = play([
       (s) => drawn(s, { kind: 'you', text: 'fix the login test' }),
-      (s) => signalled(s, { type: 'turn_started' }, 0),
-      (s) => signalled(s, { type: 'message_delta', text: 'Looking' }, 0),
+      (s) => drawn(s, { kind: 'typed', text: 'and the signup one' }),
+      (s) => signalled(s, { type: 'message', text: 'Both, then.' }, 0),
+    ])
+    const lines = shown(screen)
+    expect(lines.slice(0, 4)).toEqual([
+      ' ◆ from Tade',
+      ' ❯ fix the login test',
+      ' ❯ and the signup one · not read yet',
+      '● Both, then.',
+    ])
+    // Painted on the raised band, edge to edge, so the eye finds them.
+    const colour = entryLines(screen.entries[0] as never, 40, paintFor(true), 0)
+    expect(colour.every((line) => line.startsWith('\x1b[48;5;236m'))).toBe(true)
+  })
+
+  it('draws what was typed at once, and once: the agent having it only takes the mark off', () => {
+    let screen = play([(s) => drawn(s, { kind: 'typed', text: 'still going?' })])
+    screen = drawn(screen, { kind: 'you', text: 'still going?' })
+    const lines = shown(screen)
+    expect(lines.filter((line) => line.includes('still going?'))).toEqual([' ❯ still going?'])
+  })
+
+  it('renders an answer’s markdown rather than printing its marks', () => {
+    const screen = play([
       (s) =>
         signalled(
           s,
-          { type: 'tool_call', callId: 'c1', tool: 'execute', input: { command: 'pnpm test' } },
+          {
+            type: 'message',
+            text: '**What happened:** `3d0d8169d` moved.\n\n- one\n- two\n\n```ts\nconst x = 1\n```',
+          },
           0,
         ),
-      (s) => signalled(s, { type: 'tool_result', callId: 'c1', ok: false, summary: '1 failed' }, 0),
-      (s) => signalled(s, { type: 'message', text: 'Found it.' }, 0),
-      (s) => drawn(s, { kind: 'problem', text: 'the agent refused to go on' }),
-      (s) => signalled(s, { type: 'idle' }, 0),
     ])
-    const { print, live } = frame(screen, 60, 40, plain, 0)
-    expect(print).toEqual([
-      '❯ fix the login test',
-      '◆ Looking',
-      '  ✗ pnpm test',
-      '    1 failed',
-      '◆ Found it.',
-      '✗ the agent refused to go on',
-    ])
-    expect(live).toEqual(['❯ '])
+    const lines = shown(screen)
+    expect(lines[0]).toBe('● What happened: 3d0d8169d moved.')
+    expect(lines).toContain('  - one')
+    expect(lines).toContain('    const x = 1')
+    expect(lines.join('\n')).not.toMatch(/\*\*|```/)
   })
 
-  it('draws again only what is still moving, and prints the rest once', () => {
-    let screen = play([
-      (s) => drawn(s, { kind: 'you', text: 'go' }),
-      (s) => signalled(s, { type: 'turn_started' }, 0),
-      (s) => signalled(s, { type: 'message_delta', text: 'Half' }, 0),
-    ])
-    let next = frame(screen, 60, 40, plain, 0)
-    expect(next.print).toEqual(['❯ go'])
-    expect(next.live).toEqual(['◆ Half▍', '❯ '])
-    screen = { ...screen, printed: next.printed }
-    screen = signalled(screen, { type: 'message_delta', text: ' done' }, 0)
-    next = frame(screen, 60, 40, plain, 0)
-    expect(next.print).toEqual([])
-    expect(next.live).toEqual(['◆ Half done▍', '❯ '])
+  it('wraps a list item under its own text, and never breaks a code span that fits', () => {
+    const lines = plainOf(
+      markdownLines(
+        '- an item long enough to wrap onto a second line\n\nrun `pnpm exec biome check` now',
+        30,
+        false,
+      ),
+    )
+    expect(lines[0]).toMatch(/^- an item/)
+    expect(lines[1]).toMatch(/^ {2}\S/)
+    expect(lines.some((line) => line.includes('pnpm exec biome check'))).toBe(true)
   })
 
-  it('says it is thinking, for how long and how to stop it, while nothing else moves', () => {
+  it('folds a run of calls to one line, and never folds a failure away', () => {
     const screen = play([
-      (s) => drawn(s, { kind: 'you', text: 'go' }),
-      (s) => signalled(s, { type: 'turn_started' }, 1_000),
-      (s) => ({ ...s, draft: 'and then' }),
+      (s) => signalled(s, { type: 'turn_started' }, 0),
+      call('a', 'read', { path: '/w/src/login.ts' }, 0),
+      result('a', true, 'export function login() {}', 100),
+      call('b', 'bash', { command: 'pnpm test' }, 1_000),
+      result('b', false, 'FAIL test/login.test.ts\n  expected 1 to be 2\n  at line 4', 8_000),
+      call(
+        'c',
+        'edit',
+        { path: '/w/src/login.ts', edits: [{ oldText: 'a\nb', newText: 'c' }] },
+        9_000,
+      ),
+      result('c', true, 'ok', 9_500),
+      (s) => signalled(s, { type: 'message', text: 'Fixed.' }, 10_000),
     ])
-    const { live } = frame(screen, 60, 40, plain, 5_500)
-    expect(live).toHaveLength(2)
-    expect(live[0]).toMatch(/^ {2}. thinking · 4s · esc stops it$/)
-    expect(live[1]).toBe('❯ and then')
+    const lines = shown(screen, 10_000)
+    expect(lines.slice(0, 4)).toEqual([
+      '  ✓ Read 1 file, ran 1 command, edited 1 file · 1 failed · +1 −2 · 9s',
+      '    ✗ pnpm test',
+      '      FAIL test/login.test.ts',
+      '        expected 1 to be 2',
+    ])
+    expect(lines[4]).toBe('● Fixed.')
+  })
+
+  it('lays every call out with what it said and changed, folded again with the same key', () => {
+    const folded = play([
+      call('a', 'read', { path: '/w/src/a.ts' }),
+      result('a', true, 'one\ntwo'),
+      call('b', 'edit', { path: '/w/src/a.ts', edits: [{ oldText: 'old', newText: 'new' }] }),
+      result('b', true, 'ok'),
+    ])
+    const open = toggled(folded)
+    expect(open.printed).toBe(0)
+    expect(shown(open).slice(0, 6)).toEqual([
+      '  ✓ Read src/a.ts',
+      '    │ one',
+      '    │ two',
+      '  ✓ Edited src/a.ts  +1 −1',
+      '    │ - old',
+      '    │ + new',
+    ])
+    expect(shown(toggled(open))[0]).toBe('  ✓ Read 1 file, edited 1 file · +1 −1')
+  })
+
+  it('says one call by what it was about, and a long command by its first line', () => {
+    const one = callOf('x', 'bash', { command: 'cat > a <<EOF\nline\nEOF' }, 0, '/w')
+    expect(runSummary([{ ...one, state: 'ok' }])).toBe('Ran cat > a <<EOF (+2 lines)')
+    expect(runSummary([callOf('y', 'tade_done', { summary: 'did it' }, 0, '/w')])).toBe(
+      'Calling tade_done · did it',
+    )
+  })
+})
+
+describe('what it is doing now', () => {
+  it('says what is running and for how long, never the whole turn as thinking', () => {
+    const screen = play([
+      (s) => signalled(s, { type: 'turn_started' }, 0),
+      call('a', 'bash', { command: 'pnpm test' }, 3_000_000),
+      (s) => ({ ...s, doing: { output: { a: ' ✓ 12 passed' } } }),
+    ])
+    const lines = shown(screen, 3_017_000, 90)
+    const at = lines.findIndex((line) => line.includes('Running pnpm test'))
+    expect(lines[at]).toMatch(/Running pnpm test · 17s +turn 50m 17s · esc stops$/)
+    expect(lines[at + 1]).toBe('    ✓ 12 passed')
+  })
+
+  it('says it is thinking, with its newest thought, since the last thing it did', () => {
+    const screen = play([
+      (s) => signalled(s, { type: 'turn_started' }, 0),
+      call('a', 'read', { path: '/w/a.ts' }, 1_000),
+      result('a', true, '', 2_000),
+      (s) => drawn(s, { kind: 'thought', text: 'First the test.\nThen the fix.' }),
+    ])
+    const lines = shown(screen, 47_000)
+    expect(lines.some((line) => /Thinking · 45s +turn 47s/.test(line))).toBe(true)
+    expect(lines).toContain('    Then the fix.')
   })
 
   it('says what it is waiting on Tade to allow, word for word', () => {
@@ -92,50 +201,195 @@ describe('an ACP lane', () => {
           0,
         ),
     ])
-    expect(frame(screen, 60, 40, plain, 0).live[0]).toBe(
-      '  ◇ waiting for Tade to allow: git push --force',
-    )
-    const after = signalled(
-      screen,
-      { type: 'permission_resolved', requestId: 'r', allowed: true },
-      0,
-    )
-    expect(after.held).toBeNull()
+    expect(shown(screen)).toContain('  ◇ waiting for Tade to allow: git push --force')
+    expect(
+      signalled(screen, { type: 'permission_resolved', requestId: 'r', allowed: true }, 0).held,
+    ).toBeNull()
   })
 
-  it('prints the oldest of what moves for good when there is no room, and says later how it went', () => {
-    let screen = play([
+  it('ends each turn with how long it took and what it used, and keeps the session’s figures', () => {
+    const screen = play([
+      (s) =>
+        withStatus(s, {
+          model: 'claude-code/claude-opus-5-5',
+          thinking: 'high',
+          account: 'Claude max · a@b.c',
+        }),
       (s) => signalled(s, { type: 'turn_started' }, 0),
-      ...[1, 2, 3, 4, 5].map(
-        (n) => (s: Screen) =>
-          signalled(
-            s,
-            { type: 'tool_call', callId: `c${n}`, tool: 'read', input: { title: `read ${n}` } },
-            0,
-          ),
-      ),
+      (s) => signalled(s, { type: 'usage', input: 900, cacheRead: 40_000, output: 1_200 }, 0),
+      (s) => signalled(s, { type: 'context', tokens: 41_000, percent: 21 }, 0),
+      (s) => signalled(s, { type: 'turn_done', status: 'ok' }, 192_000),
+      (s) => signalled(s, { type: 'idle' }, 192_000),
     ])
-    const next = frame(screen, 60, 5, plain, 0)
-    expect(next.live.length).toBeLessThanOrEqual(4)
-    expect(next.print.length).toBeGreaterThan(0)
-    screen = { ...screen, printed: next.printed }
-    screen = signalled(screen, { type: 'tool_result', callId: 'c1', ok: true, summary: '' }, 0)
-    // c1 was printed while running, so how it went is a line of its own.
-    expect(screen.entries.at(-1)).toMatchObject({ kind: 'tool', id: 'c1', state: 'ok' })
+    const lines = shown(screen, 200_000, 90)
+    expect(lines).toContain('  └ 3m 12s · ↑ 41k ↓ 1.2k tokens')
+    expect(lines.at(-2)).toBe('  opus-5-5 · high · Claude max · a@b.c')
+    expect(lines.at(-1)).toMatch(
+      /^ {2}context 41k · 21% · worked 3m 12s · ↑ 41k ↓ 1\.2k tokens +ctrl\+e unfolds$/,
+    )
   })
 
-  it('wraps a long line at a word, and never loses any of it', () => {
+  it('says durations the way people do', () => {
+    expect([45_000, 192_000, 3_017_000, 3_840_000].map(took)).toEqual([
+      '45s',
+      '3m 12s',
+      '50m 17s',
+      '1h 4m',
+    ])
+  })
+})
+
+describe('a turn that ended in error', () => {
+  it('says why, under how long it took, and never ends in silence', () => {
+    const screen = play([
+      (s) => signalled(s, { type: 'turn_started' }, 0),
+      (s) => signalled(s, { type: 'turn_done', status: 'error', reason: 'no_model: gone' }, 1_000),
+    ])
+    expect(shown(screen).slice(0, 2)).toEqual(['  └ 1s', '    ended in error: no_model: gone'])
+  })
+})
+
+describe('a lane opened again', () => {
+  it('reads as it did, from the record, and draws no turn as running', () => {
+    const screen = replayed(emptyScreen('/w'), [
+      { type: 'sent', at: 0, text: 'go' },
+      { type: 'tool', at: 1, id: 'a', tool: 'bash', title: 'ls', input: { command: 'ls' } },
+      { type: 'tool_result', at: 2, id: 'a', ok: true, result: 'a.ts' },
+      { type: 'reply', at: 3, text: 'Done.' },
+      { type: 'turn', at: 4_000, stop: 'end_turn' },
+    ])
+    expect(screen.thinking).toBeNull()
+    expect(shown(screen).slice(0, 4)).toEqual([
+      ' ❯ go',
+      '  ✓ Ran ls',
+      '● Done.',
+      '  └ 4s · 1 tool call',
+    ])
+  })
+})
+
+/** Frames as a lane draws them: each one's printed entries carried to the next. */
+function painted(screen: Screen, times: number[], width = 70): string[] {
+  const painter = new Painter()
+  let s = screen
+  return times.map((now) => {
+    const next = frame(s, width, 40, plain, now)
+    s = { ...s, printed: next.printed }
+    return painter.paint(next)
+  })
+}
+
+describe('what a frame writes', () => {
+  /** A turn with one call running, drawn at `now`. */
+  const working = play([
+    (s) => drawn(s, { kind: 'you', text: 'go' }),
+    (s) => signalled(s, { type: 'turn_started' }, 0),
+    call('a', 'bash', { command: 'pnpm test' }, 0),
+  ])
+
+  it('writes nothing for a frame that changed nothing', () => {
+    const [first, again] = painted(working, [0, 0])
+    expect(first?.length).toBeGreaterThan(0)
+    expect(again).toBe('')
+  })
+
+  it('rewrites the spinner’s cell and no more when only it turned, in one synchronized update', () => {
+    const tick = painted(working, [1_000 + TICK_MS, 1_000 + 2 * TICK_MS])[1] ?? ''
+    expect(tick.startsWith('\x1b[?2026h')).toBe(true)
+    expect(tick.endsWith('\x1b[?2026l')).toBe(true)
+    // The spinner's cell and nothing else: no row cleared, a single glyph between the moves.
+    expect(tick).not.toContain('\x1b[2K')
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: the moves are what is taken out.
+    expect(tick.replace(/\x1b\[[0-9;?]*[A-Za-z]|\r/g, '')).toMatch(/^[⠋⠙⠸⢰⣠⣄⡆⠇]$/u)
+    // Never cleared to the end of the screen: that is what blinked.
+    expect(tick).not.toContain('\x1b[J')
+  })
+
+  it('keeps the live area one height while a turn runs, so nothing under it jumps', () => {
+    const heights = [0, 2_000, 60_000].map(
+      (now) =>
+        frame(
+          { ...working, doing: now > 1_000 ? { output: { a: 'line' } } : null },
+          70,
+          40,
+          plain,
+          now,
+        ).live.length,
+    )
+    expect(new Set(heights).size).toBe(1)
+  })
+
+  it('writes a minute of a running call in a few kilobytes, a row per tick', () => {
+    const times = Array.from({ length: 60_000 / TICK_MS }, (_, i) => i * TICK_MS)
+    const bytes = painted(working, times, 100)
+      .slice(1)
+      .reduce((sum, one) => sum + one.length, 0)
+    // A tick is the spinner's row, and once a second the clocks: a whole repaint was ~1 KB a tick.
+    expect(bytes).toBeLessThan(60 * 4 * 200)
+  })
+
+  it('leaves on a terminal exactly the frame, however little of it each write changed', async () => {
+    const { Terminal } = createRequire(import.meta.url)(
+      '@xterm/headless',
+    ) as typeof import('@xterm/headless')
+    const term = new Terminal({ cols: 80, rows: 30, allowProposedApi: true })
+    const write = (text: string) => new Promise<void>((done) => term.write(text, done))
+    const painter = new Painter()
+    let screen = play([
+      (s) => drawn(s, { kind: 'you', text: 'go' }),
+      (s) => signalled(s, { type: 'turn_started' }, 0),
+      call('a', 'bash', { command: 'pnpm test' }, 0),
+    ])
+    const steps: ((s: Screen) => Screen)[] = [
+      (s) => ({ ...s, doing: { output: { a: '3 passed' } } }),
+      result('a', true, '12 passed', 5_000),
+      (s) => signalled(s, { type: 'message_delta', text: 'All ' }, 5_000),
+      (s) => signalled(s, { type: 'message_delta', text: 'green.' }, 5_000),
+      (s) => drawn(s, { kind: 'typed', text: 'thanks' }),
+      (s) => ({ ...s, draft: 'and th' }),
+    ]
+    let last = frame(screen, 79, 30, paintFor(true), 0)
+    for (const [i, step] of steps.entries()) {
+      for (const now of [i * 1_000, i * 1_000 + TICK_MS]) {
+        last = frame(screen, 79, 30, paintFor(true), now)
+        screen = { ...screen, printed: last.printed }
+        await write(painter.paint(last))
+      }
+      screen = step(screen)
+    }
+    last = frame(screen, 79, 30, paintFor(true), 9_000)
+    await write(painter.paint(last))
+    const buffer = term.buffer.active
+    // The whole conversation, as one frame drawn from nothing would put it.
+    const whole = frame({ ...screen, printed: 0 }, 79, 1_000, plain, 9_000)
+    const want = plainOf([...whole.print, ...whole.live])
+    const on = Array.from({ length: buffer.baseY + term.rows }, (_, i) =>
+      (buffer.getLine(i)?.translateToString(true) ?? '').trimEnd(),
+    )
+    while (on.length > 0 && on.at(-1) === '') on.pop()
+    while (want.length > 0 && want.at(-1) === '') want.pop()
+    expect(on).toEqual(want)
+    expect(buffer.cursorX).toBe(last.cursor.col)
+    term.dispose()
+  })
+
+  it('wraps by the cells a line takes, never losing any of it', () => {
     const text = 'the quick brown fox jumps over the lazy dog and keeps on running far away'
-    const lines = wrapped(text, 24, '◆ ', 2)
+    const lines = wrapped(text, 24, '● ', 2)
     expect(lines.every((line) => [...line].length <= 24)).toBe(true)
     expect(lines.map((line) => line.slice(2)).join(' ')).toBe(text)
-    expect(wrapped('x'.repeat(30), 12, '  ', 2).join('').replace(/ /g, '')).toBe('x'.repeat(30))
   })
 
   it('paints in the window’s tones, and not at all without colour', () => {
-    const colour = paintFor(true)
-    const [line] = entryLines({ kind: 'problem', text: 'gone' }, 40, colour, 0)
+    const [line] = entryLines({ kind: 'problem', text: 'gone' }, 40, paintFor(true), 0)
     expect(line).toContain('\x1b[38;5;203m')
     expect(entryLines({ kind: 'problem', text: 'gone' }, 40, plain, 0)).toEqual(['✗ gone'])
+  })
+
+  it('takes out what would drive the terminal, from words it did not write', () => {
+    const screen = play([
+      (s) => signalled(s, { type: 'message', text: 'hi \x1b]0;owned\x07 there' }, 0),
+    ])
+    expect(shown(screen)[0]).not.toContain('\x1b')
   })
 })
