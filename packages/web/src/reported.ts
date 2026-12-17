@@ -99,6 +99,7 @@ export interface HereReport {
   projects: HereProject[]
   projectsMore: number
   talk: { who: 'person' | 'tade'; text: string; cut: number; at: string }[]
+  talkMore: number
 }
 
 const cut = (text: string, most: number): string =>
@@ -233,10 +234,8 @@ export function inboxOf(tasks: readonly Pick<TaskRow, 'mark'>[]): number {
 /** What this machine says of itself, out of its own whole projection. */
 export function hereReport(snapshot: Snapshot, name: string): HereReport {
   const open = snapshot.projects.filter((project) => project.open)
-  const talk = snapshot.chat
-    .map(lineOf)
-    .filter((one) => one !== null)
-    .slice(-TALK_MOST)
+  const lines = snapshot.chat.map(lineOf).filter((one) => one !== null)
+  const talk = lines.slice(-TALK_MOST)
   return {
     name: cut(name.trim() === '' ? 'this Tade' : name, 80),
     rev: snapshot.fresh.rev,
@@ -244,5 +243,6 @@ export function hereReport(snapshot: Snapshot, name: string): HereReport {
     projects: open.map((project) => projectOf(project, snapshot.tasks)),
     projectsMore: 0,
     talk,
+    talkMore: lines.length - talk.length,
   }
 }

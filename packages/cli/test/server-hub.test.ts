@@ -72,6 +72,7 @@ const REPORT: HereReport = {
   talk: [
     { who: 'tade', text: 'the cart waits on your yes', cut: 0, at: '2026-12-16T09:12:00.000Z' },
   ],
+  talkMore: 0,
 }
 
 describe('the server as hub', () => {

@@ -408,6 +408,9 @@ describe('what local Tade keeps of a linked server', () => {
     expect(project.agents.length + project.agentsMore).toBe(AGENTS_MOST)
     expect(project.agentsMore).toBeGreaterThan(0)
     for (const line of got.talk) expect(line.text.length + line.cut).toBe(TALK_WORDS)
+    // Every line of talk that went is counted too.
+    expect(got.talk.length + got.talkMore).toBe(TALK_MOST)
+    expect(got.talkMore).toBeGreaterThan(0)
     // The link it went up on is the one it stays on.
     expect(client.status).toBe('open')
     await client.close()

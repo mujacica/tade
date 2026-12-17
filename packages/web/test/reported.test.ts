@@ -105,4 +105,19 @@ describe('this machine’s report', () => {
     expect(report.talk.length).toBeLessThanOrEqual(20)
     for (const line of report.talk) expect(['person', 'tade']).toContain(line.who)
   })
+
+  it('counts the older lines of talk it did not send', () => {
+    const shot = snapshot()
+    const asked = shot.chat.find((row) => row.kind === 'asked' && row.text !== null)
+    if (asked?.text == null) throw new Error('no line the person said')
+    const chat = Array.from({ length: 25 }, (_, i) => ({
+      ...asked,
+      text: { ...asked.text!, words: `line ${i}` },
+    }))
+    const report = hereReport({ ...shot, chat }, 'laptop')
+    expect(report.talk.map((one) => one.text)).toEqual(
+      Array.from({ length: 20 }, (_, i) => `line ${i + 5}`),
+    )
+    expect(report.talkMore).toBe(5)
+  })
 })

@@ -173,6 +173,8 @@ export const PlaceReport = z.strictObject({
   projectsMore: z.int().nonnegative(),
   /** The newest of the person's conversation with its orchestrator, oldest first. */
   talk: z.array(ReportLine).max(TALK_MOST),
+  /** How many lines older than the oldest in `talk` were not sent. */
+  talkMore: z.int().nonnegative(),
 })
 export type PlaceReport = z.infer<typeof PlaceReport>
 
@@ -287,9 +289,11 @@ export function fitPlaceReport(report: PlaceReport, most: number): PlaceReport {
     projects,
     projectsMore: report.projectsMore + Math.max(0, report.projects.length - PROJECTS_MOST),
     talk: report.talk.slice(-TALK_MOST).map((one) => cutLine(one, TALK_WORDS)),
+    talkMore: report.talkMore + Math.max(0, report.talk.length - TALK_MOST),
   }
   if (size(out) > most) out = { ...out, talk: out.talk.map((one) => cutLine(one, TALK_WORDS / 10)) }
-  while (size(out) > most && out.talk.length > 0) out = { ...out, talk: out.talk.slice(1) }
+  while (size(out) > most && out.talk.length > 0)
+    out = { ...out, talk: out.talk.slice(1), talkMore: out.talkMore + 1 }
   while (size(out) > most) {
     let fullest = -1
     out.projects.forEach((one, i) => {

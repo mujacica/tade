@@ -63,6 +63,7 @@ function reportOf(one: WorldPlace): PlaceReport {
     })),
     projectsMore: 0,
     talk: [],
+    talkMore: 0,
   }
 }
 
@@ -160,6 +161,7 @@ describe('the hub', () => {
       talk: [
         { who: 'tade', text: 'two agents are working', cut: 0, at: '2026-12-16T09:11:00.000Z' },
       ],
+      talkMore: 0,
     }
     hub.reported({ device: 'mine', name: 'macbook', user: USER }, report)
     leave()

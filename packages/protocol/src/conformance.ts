@@ -385,6 +385,7 @@ export function placeReportOf(name: string): PlaceReport {
     talk: [
       { who: 'person', text: 'how is the cart going?', cut: 0, at: '2026-12-16T09:10:00.000Z' },
     ],
+    talkMore: 0,
   }
 }
 
