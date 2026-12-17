@@ -477,7 +477,13 @@ ol.check .k { flex: 1; font-weight: 500; }
 ol.check .v { color: var(--dim); font-size: 13px; text-align: right; }
 /* A blueprint waiting for its Apply: what it changes against the one applied, line by line. */
 .card.blueprint { margin-top: var(--s3); padding: 0; }
-.card.blueprint pre.diff { padding: var(--s3); background: var(--code); border: 1px solid var(--line); border-radius: var(--r); white-space: pre-wrap; margin: var(--s2) 0; }
+.card.blueprint pre.diff, .pane-body pre.diff { padding: var(--s3); background: var(--code); border: 1px solid var(--line); border-radius: var(--r); white-space: pre-wrap; margin: var(--s2) 0; }
+/* Somebody's words, quoted in a pane: material, set off from what the page says. */
+blockquote.asked { margin: 0; }
+/* Agents: the finished, folded under the live. */
+details.finished { margin: 0; border-top: 1px solid var(--line); }
+details.finished > summary { padding: 10px 16px; font-size: 13px; }
+details.finished[open] > summary { margin-bottom: 0; }
 pre.diff .add { color: var(--st-done); }
 pre.diff .del { color: var(--st-fail); }
 pre.diff .same { color: var(--dim); }
@@ -685,7 +691,7 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
   <nav id="nav" class="nav" aria-label="Views" hidden>
     <button type="button" class="nav-row" data-view="inbox" aria-current="page"><svg class="i" aria-hidden="true"><use href="#i-inbox"/></svg>Inbox<span class="n need" data-count="inbox"></span></button>
     <button type="button" class="nav-row" data-view="tade"><svg class="i" aria-hidden="true"><use href="#i-tade"/></svg>Tade</button>
-    <button type="button" class="nav-row" data-view="agents"><svg class="i" aria-hidden="true"><use href="#i-agents"/></svg>Agents</button>
+    <button type="button" class="nav-row" data-view="agents"><svg class="i" aria-hidden="true"><use href="#i-agents"/></svg>Agents<span class="n" data-count="agents"></span></button>
     <button type="button" class="nav-row" data-view="projects"><svg class="i" aria-hidden="true"><use href="#i-proj"/></svg>Projects</button>
     <button type="button" class="nav-row" data-view="history"><svg class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
     <button type="button" class="nav-row" data-view="settings"><svg class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>

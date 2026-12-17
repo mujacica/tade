@@ -893,6 +893,12 @@ export class Setup {
     return out
   }
 
+  /** Whether a user may apply or dismiss a blueprint: the owner's or an admin's, as the POST below decides it. */
+  private mayApply(user: string): boolean {
+    const role = this.opts.roleOf ? this.opts.roleOf(user) : 'owner'
+    return role === 'owner' || role === 'admin'
+  }
+
   /** The wizard's routes. True where it answered. */
   async route(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     const path = url.pathname
@@ -930,8 +936,9 @@ export class Setup {
           { token: facts.notion ?? false, offered: facts.offered?.notion ?? null },
           facts.jira,
         ),
-        // Every blueprint waiting for the owner's Apply, as a card draws it.
-        blueprints: await this.proposalsNow(),
+        // Every blueprint waiting for an Apply, drawn in the Inbox: only to a
+        // role that may apply one (below), so nobody is shown a press that is theirs not to make.
+        blueprints: this.mayApply(user) ? await this.proposalsNow() : [],
       })
       return true
     }

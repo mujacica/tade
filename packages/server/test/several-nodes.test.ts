@@ -198,6 +198,76 @@ describe('a server with several nodes', () => {
     expect(String(warned?.detail?.message)).toMatch(/shop\/old's box was on a, which is lost/)
   })
 
+  it('says of a lost node which boxes moved where and which wait and why, as the Inbox reads it', async () => {
+    const w = world()
+    const a = w.fake('a')
+    const b = w.fake('b', { load: 7 })
+    a.link()
+    b.link()
+    await a.report()
+    await b.report()
+    await w.nodes.start(start('shop/fix'))
+    // One this server did not start in its life: nothing to start it again with.
+    a.boxes.set(boxFor('shop/old'), 'shop/old')
+    await a.report()
+    expect(w.nodes.lost()).toEqual([])
+    w.tick(MINUTE + 1_000)
+    await b.report()
+    expect(await w.nodes.sweepLost()).toEqual(['shop/fix'])
+
+    // Started again on b, but b has not reported it yet: moved, and where is not said until it is.
+    expect(w.nodes.lost()).toEqual([
+      {
+        name: 'a',
+        lostAt: new Date(Date.parse('2026-12-13T12:00:00Z') + MINUTE + 1_000).toISOString(),
+        provider: 'gvisor',
+        boxes: [
+          { task: 'shop/fix', state: 'moved', to: null, why: null },
+          {
+            task: 'shop/old',
+            state: 'waits',
+            to: null,
+            why: 'this server did not start it in this run, so it is not started again by itself',
+          },
+        ],
+      },
+    ])
+    await b.report()
+    expect(w.nodes.lost()[0]?.boxes[0]).toEqual({
+      task: 'shop/fix',
+      state: 'moved',
+      to: 'b',
+      why: null,
+    })
+
+    // A person starts the one that waited (the Inbox's Start it again): placed on b, never a,
+    // and moved from a, so a's box is stopped if it comes back.
+    expect((await w.nodes.start(start('shop/old'))).node).toBe('d_b')
+    const moved = w.lines.filter((line) => line.type === 'box_started').at(-1)
+    expect(moved?.detail).toMatchObject({ node: 'd_b', movedFrom: 'a' })
+    expect(w.nodes.lost()[0]?.boxes.map((box) => box.state)).toEqual(['moved', 'moved'])
+    await a.report()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(a.asked).toContainEqual({ verb: 'stop', body: { box: boxFor('shop/old') } })
+    expect(w.nodes.lost()).toEqual([])
+  })
+
+  it('says why a box that could not be started again elsewhere waits, in the start’s own words', async () => {
+    const w = world()
+    const a = w.fake('a')
+    a.link()
+    await a.report()
+    await w.nodes.start(start('shop/fix'))
+    await a.report()
+    w.tick(MINUTE + 1_000)
+    // No other node: nowhere to start it again.
+    expect(await w.nodes.sweepLost()).toEqual([])
+    const [box] = w.nodes.lost()[0]?.boxes ?? []
+    expect(box?.state).toBe('waits')
+    expect(box?.why).toBeTruthy()
+    expect(box?.why).not.toMatch(/did not start it in this run/)
+  })
+
   it('bursts to a hosted node only when the owner allows it and its month has money left', async () => {
     const w = world()
     const home = w.fake('home', { maxBoxes: 1 })

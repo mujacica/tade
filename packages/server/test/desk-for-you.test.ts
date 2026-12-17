@@ -1,8 +1,14 @@
+import { WAITING_GROUP_WORDS, WAITING_GROUPS } from '@tade/core/waiting'
 import type { Glance, GlanceQueued, GlanceTask } from '@tade/protocol/glance'
 import { describe, expect, it } from 'vitest'
 import {
+  agentsOf,
+  FOR_YOU,
   forYouOf,
   historyPath,
+  type LostNode,
+  lostLine,
+  lostWaiting,
   placeFrom,
   projectScreenOf,
   projectsOf,
@@ -10,6 +16,7 @@ import {
   searchOf,
   shownWhole,
   toldOf,
+  wordOf,
 } from '../src/desk/for-you.js'
 
 // The server desk's Inbox and a project's screen, sorted out of a glance:
@@ -126,6 +133,134 @@ describe('the Inbox', () => {
     expect(shownWhole(approval('  '))).toBe(false)
     expect(shownWhole(approval(null))).toBe(false)
     expect(shownWhole(null)).toBe(false)
+  })
+})
+
+describe('the Inbox’s words', () => {
+  it('heads a group every surface has in core’s words, and spells none of them again', () => {
+    for (const group of FOR_YOU.filter((one) => one.core !== undefined)) {
+      expect(WAITING_GROUPS).toContain(group.core)
+      // One source: a group with core's words has none of its own to drift from them.
+      expect(group.word).toBeUndefined()
+    }
+    const asks = FOR_YOU.find((one) => one.key === 'asks')
+    expect(asks && wordOf(asks, WAITING_GROUP_WORDS)).toBe('Needs you')
+    expect(FOR_YOU.map((one) => wordOf(one, WAITING_GROUP_WORDS))).not.toContain('Asks you')
+  })
+})
+
+describe('what only a server has, in the Inbox', () => {
+  const box = (task: string, state: 'moved' | 'moving' | 'waits', to: string | null = null) => ({
+    task,
+    state,
+    to,
+    why: state === 'waits' ? 'no node can take it: b is draining' : null,
+  })
+  const node = (name: string, boxes: LostNode['boxes']): LostNode => ({
+    name,
+    lostAt: '2026-12-17T09:51:00.000Z',
+    provider: 'gvisor',
+    boxes,
+  })
+  const studio = node('studio', [
+    box('pay/a', 'moved', 'hetz-1'),
+    box('web/b', 'moved', 'hetz-1'),
+    box('web/c', 'waits'),
+  ])
+  const moved = node('quiet', [box('pay/d', 'moved', 'hetz-1')])
+  const blueprints = [
+    {
+      project: 'web',
+      applied: null,
+      was: 'none',
+      open: [{ id: 'p-abc123', text: 'test: make\n', by: 'mia', why: 'it passed' }],
+    },
+  ]
+
+  it('puts a blueprint in its project’s filter and a lost node in none, each counted', () => {
+    const all = forYouOf(glance, [], [], [], { blueprints, lost: [studio, moved] })
+    const groups = Object.fromEntries(
+      all.sections.map((one) => [one.key, one.rows.map((row) => row.key)]),
+    )
+    expect(groups.blueprints).toEqual(['blueprint:web:p-abc123'])
+    // A lost node whose boxes all moved waits on nobody: Boxes & nodes', not the Inbox's.
+    expect(groups.nodes).toEqual(['node:studio'])
+    expect(all.count).toBe(8)
+    expect(all.sections.map((one) => one.key)).toEqual([
+      'asks',
+      'blueprints',
+      'nodes',
+      'stuck',
+      'held',
+    ])
+
+    const pay = forYouOf(glance, [], ['pay'], [], { blueprints, lost: [studio] })
+    expect(pay.sections.map((one) => one.key)).toEqual(['asks', 'nodes', 'held'])
+    expect(pay.outside).toBe(4)
+  })
+
+  it('says of a lost node what moved where and what could not, in the server’s words', () => {
+    expect(lostWaiting([studio, moved])).toEqual([studio])
+    expect(lostWaiting(null)).toEqual([])
+    expect(lostLine(studio)).toBe(
+      '2 started again on hetz-1 · 1 could not: no node can take it: b is draining',
+    )
+    expect(lostLine(node('x', [box('a/b', 'moved'), box('a/c', 'moving')]))).toBe(
+      '1 started again · 1 being started again',
+    )
+    expect(lostLine(node('y', []))).toBe('It held no boxes.')
+  })
+})
+
+describe('Agents', () => {
+  const named = (task: string, seq: number, type: string | null = 'task_created') => ({
+    task,
+    seq,
+    ts: '2026-12-17T09:00:00.000Z',
+    type,
+    text: null,
+  })
+
+  it('lists what the glance says runs, folds the finished away, and counts the unfinished', () => {
+    const split = agentsOf(
+      [
+        named('pay/runs', 9),
+        named('pay/shipped', 8, 'task_done'),
+        named('web/gone', 7),
+        named('pay/asks', 6),
+      ],
+      glance,
+    )
+    expect(split.live.map((one) => [one.task, one.mark])).toEqual([
+      ['pay/runs', 'working'],
+      ['pay/asks', 'needs-you'],
+      // Running, though the stream never named them: the glance is what says what runs.
+      ['web/broke', 'failed'],
+      ['web/quiet', 'working'],
+      ['pay/aside', 'parked'],
+      ['web/kept', 'parked'],
+    ])
+    expect(split.finished.map((one) => one.task)).toEqual(['pay/shipped', 'web/gone'])
+    expect(split.count).toBe(6)
+  })
+
+  it('keeps with the live, as cannot tell, one the glance may have cut, and counts what it cut', () => {
+    const cut = { ...glance, tasks: glance.tasks.slice(0, 2), tasksMore: 4 }
+    const split = agentsOf([named('web/elsewhere', 3), named('pay/done', 2, 'task_done')], cut)
+    expect(split.live[0]).toMatchObject({ task: 'web/elsewhere', mark: null, unsure: true })
+    expect(split.finished.map((one) => one.task)).toEqual(['pay/done'])
+    expect(split.count).toBe(6)
+  })
+
+  it('splits nothing and counts nothing before a glance was read', () => {
+    const split = agentsOf([named('pay/runs', 2), named('pay/shipped', 1, 'task_done')], null)
+    expect(split.live.map((one) => one.task)).toEqual(['pay/runs', 'pay/shipped'])
+    expect(split).toMatchObject({ finished: [], count: null })
+  })
+
+  it('counts a done mark as not running', () => {
+    const done = { ...glance, tasks: [task('pay/over', { mark: 'done' })] }
+    expect(agentsOf([named('pay/over', 1)], done)).toMatchObject({ live: [], count: 0 })
   })
 })
 

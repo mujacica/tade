@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { WAITING_GROUP_WORDS } from '@tade/core/waiting'
 import { LinkAsk } from '@tade/protocol/frames'
 import { bodyOf, type Device, type LinkServer, send } from '@tade/protocol/serve'
 import { Challenges } from '@tade/web/passkeys'
@@ -37,6 +38,7 @@ import {
 } from './desk-tasks.ts'
 import { IDENTITY, type People, type Role, USER_ID, userDir, usersDir } from './home.ts'
 import { keysPath, readNodeKeys } from './node-keys.ts'
+import type { LostNode } from './nodes.ts'
 import { OwnerLinks } from './owner-link.ts'
 import { retired } from './retired.ts'
 import {
@@ -268,6 +270,8 @@ export interface DeskOptions {
    * the history (`/v1/history`, `desk-tasks.ts`) is folded from. None where not given.
    */
   finished?: (limit: number) => Promise<readonly DoneLine[]>
+  /** The nodes lost now and where each one's boxes went (`Nodes.lost`): the Inbox's *Node lost*. None, and none is lost. */
+  lost?: () => readonly LostNode[]
   /** Told of what happened, for the journal. */
   noted?: (what: {
     type: 'web_paired' | 'web_denied' | 'web_proved'
@@ -499,6 +503,7 @@ export class Desk {
       if (path === '/v1/grants' || path === '/v1/grants/could')
         return this.grantsAsked(req, res, path, url)
       if (path === '/v1/history') return this.history(req, res, url)
+      if (path === '/v1/nodes/lost') return this.lostNodes(req, res)
       return path === '/v1/proposals' ? this.waiting(req, res) : this.page(path, res)
     }
     if (method !== 'POST') return false
@@ -760,6 +765,12 @@ export class Desk {
         res,
         await readFile(join(dirname(require.resolve('@tade/web')), 'assets', 'glyphs.js'), 'utf8'),
       )
+      return true
+    }
+    if (path === '/desk/waiting.js') {
+      // Every surface's words for what waits (`@tade/core`'s), so the desk's
+      // Inbox heads its groups as the window's DECISIONS and the away view do.
+      script(res, waitingWordsModule())
       return true
     }
     if (path === '/desk/client.js') {
@@ -1163,6 +1174,21 @@ export class Desk {
     return true
   }
 
+  /**
+   * The nodes lost now, for whoever may manage the server: which boxes each
+   * held, which were started again elsewhere and which wait, and why
+   * (`Nodes.lost`). Starting one again is the `start` verb of the task's own
+   * Tade, which places it anywhere but the lost node.
+   */
+  private lostNodes(req: IncomingMessage, res: ServerResponse): true {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    if (!this.mayAct(user, 'manage'))
+      return deny(res, 403, 'the server’s nodes are for whoever manages it')
+    send(res, 200, { nodes: this.opts.lost?.() ?? [] })
+    return true
+  }
+
   /** The devices a signed-in desk may list: its user's. */
   async devices(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
     const user = this.signedIn(req)
@@ -1177,6 +1203,11 @@ export class Desk {
     )
     return true
   }
+}
+
+/** `/desk/waiting.js`: core's group words, as a module the desk's browser imports. */
+export function waitingWordsModule(): string {
+  return `export const WAITING_GROUP_WORDS = Object.freeze(${JSON.stringify(WAITING_GROUP_WORDS)})\n`
 }
 
 function deny(res: ServerResponse, status: number, why: string): true {

@@ -18,7 +18,7 @@
 // the desk opened on that task's agent.
 
 import { LinkClient, LOGIN_LAPSED, newKey } from '/desk/client.js'
-import { nameOf, placeFrom } from '/desk/for-you.js'
+import { agentsOf, MARK_LOOK, MARK_WORDS, nameOf, placeFrom } from '/desk/for-you.js'
 import { agoOf, forYouScreens, searchOf } from '/desk/for-you-view.js'
 import { grantsScreen } from '/desk/grants-view.js'
 import { intakeScreen } from '/desk/intake-view.js'
@@ -647,6 +647,27 @@ async function deskPage(start = 'tade', task = null, returned = null) {
 
   // --- Tade: your conversation with the server's Tade, and the threads it holds; Agents: each agent's ---
 
+  /**
+   * The glance Agents tells live work from finished by: the Inbox's own
+   * (`client.glance()`), the last one read — handed over when the Inbox reads
+   * one, and read here when a task moves with no Inbox open. One that could
+   * not be read leaves the last that could, and says why.
+   */
+  let agentsGlance = null
+  let agentsGlanceSaid = null
+  let agentsSettle = null
+  /** Whether the finished agents' fold is open: kept across drawing. */
+  let finishedOpen = false
+  async function readAgents() {
+    try {
+      agentsGlance = await client.glance()
+      agentsGlanceSaid = null
+    } catch (error) {
+      agentsGlanceSaid = error.message
+    }
+    drawList()
+  }
+
   const tadeList = h('section', { class: 'list' })
   const agentList = h('section', { class: 'list' })
   const tadeView = h('div', { class: 'split' })
@@ -720,15 +741,88 @@ async function deskPage(start = 'tade', task = null, returned = null) {
         text: last.message?.text ?? null,
       })
     }
-    const rows = [...agents.entries()].sort(([, a], [, b]) => (b.seq ?? 0) - (a.seq ?? 0))
+    const named = [...agents.entries()]
+      .sort(([, a], [, b]) => (b.seq ?? 0) - (a.seq ?? 0))
+      .map(([task, last]) => ({ task, ...last }))
+    // Live and finished, told apart by the glance the Inbox reads: finished behind a fold.
+    const split = agentsOf(named, agentsGlance)
+    for (const at of document.querySelectorAll('[data-count="agents"]'))
+      at.textContent = split.count ? String(split.count) : ''
+    const agentRow = (one, finished) => {
+      const [glyph, tone] = finished
+        ? [one.type === 'task_done' ? '✓' : '–', one.type === 'task_done' ? 'done' : 'idle']
+        : one.mark
+          ? (MARK_LOOK[one.mark] ?? ['·', 'idle'])
+          : ['⠿', 'work']
+      return talkRow({
+        conversation: `agent:${one.task}`,
+        glyph,
+        tone,
+        name: one.title ?? nameOf(one.task),
+        age: agoOf(one.ts),
+        line:
+          one.text ??
+          (one.type
+            ? one.type.replace(/_/g, ' ')
+            : finished
+              ? 'no longer running'
+              : 'nothing said yet'),
+        meta: [
+          one.mark && !finished
+            ? h('span', { class: `pill ${tone}` }, MARK_WORDS[one.mark] ?? one.mark)
+            : null,
+          one.unsure ? h('span', { class: 'pill quiet' }, 'cannot tell if running') : null,
+          h(
+            'button',
+            {
+              class: 'pill proj',
+              type: 'button',
+              onclick: () => goTo({ ...place, view: 'project', project: one.task.split('/')[0] }),
+            },
+            one.task.split('/')[0],
+          ),
+        ].filter(Boolean),
+      })
+    }
+    const finishedFold =
+      split.finished.length === 0
+        ? null
+        : h(
+            'details',
+            {
+              class: 'finished',
+              'data-group': 'finished',
+              open: finishedOpen || split.finished.some((one) => `agent:${one.task}` === open),
+              ontoggle: (event) => {
+                finishedOpen = event.target.open
+              },
+            },
+            h('summary', {}, `Finished · ${split.finished.length}`),
+            ...split.finished.map((one) => agentRow(one, true)),
+          )
     agentList.replaceChildren(
       h(
         'div',
         { class: 'list-head' },
         h('h1', {}, 'Agents'),
-        rows.length > 0 ? h('span', { class: 'sub' }, `${rows.length}`) : null,
+        split.count !== null
+          ? h(
+              'span',
+              { class: 'sub' },
+              split.count === 0 ? 'none running' : `${split.count} running`,
+            )
+          : named.length > 0
+            ? h('span', { class: 'sub' }, `${named.length}`)
+            : null,
       ),
-      ...(rows.length === 0
+      agentsGlanceSaid
+        ? h(
+            'p',
+            { class: 'said is-error', role: 'alert' },
+            `What runs could not be read now: ${agentsGlanceSaid}`,
+          )
+        : null,
+      ...(named.length === 0 && split.live.length === 0
         ? [
             h(
               'div',
@@ -742,27 +836,14 @@ async function deskPage(start = 'tade', task = null, returned = null) {
               h('button', { class: 'quiet', onclick: () => go('tade') }, 'Ask Tade for something'),
             ),
           ]
-        : rows.map(([one, last]) =>
-            talkRow({
-              conversation: `agent:${one}`,
-              glyph: last.type === 'task_done' ? '✓' : '⠿',
-              tone: last.type === 'task_done' ? 'done' : 'work',
-              name: nameOf(one),
-              age: agoOf(last.ts),
-              line: last.text ?? (last.type ? last.type.replace(/_/g, ' ') : 'nothing said yet'),
-              meta: [
-                h(
-                  'button',
-                  {
-                    class: 'pill proj',
-                    type: 'button',
-                    onclick: () => goTo({ ...place, view: 'project', project: one.split('/')[0] }),
-                  },
-                  one.split('/')[0],
-                ),
-              ],
-            }),
-          )),
+        : [
+            split.live.length === 0
+              ? h('p', { class: 'nothing' }, 'Nothing is running now.')
+              : null,
+            // Before a glance is read nothing is split, and a finished one says so by its own line.
+            ...split.live.map((one) => agentRow(one, one.type === 'task_done')),
+            finishedFold,
+          ]),
     )
   }
 
@@ -800,6 +881,11 @@ async function deskPage(start = 'tade', task = null, returned = null) {
       for (const at of document.querySelectorAll('[data-count="inbox"]'))
         at.textContent = n > 0 ? String(n) : ''
       rail?.here(n)
+    },
+    glanced: (glance) => {
+      agentsGlance = glance
+      agentsGlanceSaid = null
+      drawList()
     },
   })
 
@@ -1053,13 +1139,18 @@ async function deskPage(start = 'tade', task = null, returned = null) {
     item: (item) => {
       tasks.set(item.task, item)
       if (view === 'agents') drawList()
-      screens.moved()
+      // The Inbox reads a glance when it is open, and hands it over; otherwise Agents asks once they settle.
+      if (!screens.moved()) {
+        clearTimeout(agentsSettle)
+        agentsSettle = setTimeout(() => void readAgents(), 400)
+      }
     },
     caught: () => drawList(),
     resync: () => tasks.clear(),
   })
   go(start)
   choose(open)
+  void readAgents()
 }
 
 /**

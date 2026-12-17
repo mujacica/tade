@@ -14,6 +14,9 @@ import {
   forYouOf,
   historyPath,
   inFilter,
+  lostLine,
+  MARK_LOOK,
+  MARK_WORDS,
   nameOf,
   projectScreenOf,
   projectsOf,
@@ -21,36 +24,23 @@ import {
   searchOf,
   shownWhole,
   toldOf,
+  wordOf,
 } from '/desk/for-you.js'
 import { queueSaid } from '/desk/glyphs.js'
 import { actsOf, requestLine, waitingRequests } from '/desk/intake.js'
 import { pressRequest, requestPane, writeGrant } from '/desk/intake-view.js'
-import { NEXT_SAID } from '/desk/setup-flow.js'
+import { lineDiff, NEXT_SAID } from '/desk/setup-flow.js'
+import { WAITING_GROUP_WORDS } from '/desk/waiting.js'
 
 /** How long the page waits for task lines to stop arriving before it asks again. */
 const SETTLE_MS = 400
 
-/** What a mark is called: a shape is never the only statement of a state. */
-const MARK_WORDS = {
-  working: 'working',
-  idle: 'idle',
-  'needs-you': 'needs you',
-  failed: 'failed',
-  done: 'finished',
-  stopped: 'not running',
-  parked: 'set aside',
-}
+/** Every surface's words for what waits (`@tade/core`'s): the Inbox's groups and a pane's kind. */
+const WORDS = WAITING_GROUP_WORDS
 
-/** A mark's glyph and its tone, Ledger's: the glyph beside the words, never instead of them. */
-const MARK_LOOK = {
-  working: ['⠿', 'work'],
-  idle: ['·', 'idle'],
-  'needs-you': ['!', 'need'],
-  failed: ['✗', 'fail'],
-  done: ['✓', 'done'],
-  stopped: ['–', 'idle'],
-  parked: ['‖', 'idle'],
-}
+/** A platform's name as people write it: `slack` is Slack. */
+const platformOf = (integration) =>
+  integration ? `${integration.charAt(0).toUpperCase()}${integration.slice(1)}` : 'a platform'
 
 /** "1 task", "3 tasks". */
 const counted = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -91,10 +81,22 @@ export function agoOf(at, now = Date.now()) {
  * page's `LinkClient`, `authed` reads and posts the desk's own routes with a
  * session, `place` is where the page is and `go(place)` moves it,
  * `openTask(task)` opens a task's conversation, `confirm(ask)` asks for one
- * more press before an act and answers whether it was given, and
- * `counted(n)` is told how many rows the Inbox has, once it knows.
+ * more press before an act and answers whether it was given,
+ * `counted(n)` is told how many rows the Inbox has, once it knows, and
+ * `glanced(glance)` each glance read, so Agents tells live from finished by it.
  */
-export function forYouScreens({ h, icon, client, authed, place, go, openTask, confirm, count }) {
+export function forYouScreens({
+  h,
+  icon,
+  client,
+  authed,
+  place,
+  go,
+  openTask,
+  confirm,
+  count,
+  glanced,
+}) {
   let glance = null
   let glanceSaid = null
   let proposals = []
@@ -102,6 +104,9 @@ export function forYouScreens({ h, icon, client, authed, place, go, openTask, co
   /** Intake's requests waiting on a person (`/v1/intake`), and whose Tade they start in; none for a role that does not see them. */
   let requests = []
   let requestsOwner = null
+  /** What only the server has (`forYouOf`'s `server`): blueprints waiting for an Apply, and the nodes lost now. */
+  let blueprints = []
+  let lost = []
   let standing = null
   let standingSaid = null
   let shown = null
@@ -163,11 +168,17 @@ export function forYouScreens({ h, icon, client, authed, place, go, openTask, co
     try {
       glance = await client.glance()
       glanceSaid = null
+      glanced?.(glance)
     } catch (error) {
       glance = null
       glanceSaid = error.message
     }
-    wizard = (await authed.get('/v1/setup'))?.wizard ?? null
+    // Setup's own answer: what is next in it, and every blueprint waiting for an Apply, which is the Inbox's now.
+    const setupNow = await authed.get('/v1/setup')
+    wizard = setupNow?.wizard ?? null
+    blueprints = setupNow?.blueprints ?? []
+    // Refused to a role that does not manage the server (null): no lost nodes, and nothing to say.
+    lost = (await authed.get('/v1/nodes/lost'))?.nodes ?? []
     const asked = await authed.get('/v1/proposals')
     proposals = asked ?? []
     proposalsSaid = asked === null ? 'What others asked of you could not be read.' : null
@@ -176,7 +187,7 @@ export function forYouScreens({ h, icon, client, authed, place, go, openTask, co
     requests = waitingRequests(intake?.rows)
     requestsOwner = intake?.owner ?? null
     if (glance !== null && proposalsSaid === null)
-      count?.(forYouOf(glance, proposals, [], requests).count)
+      count?.(forYouOf(glance, proposals, [], requests, { blueprints, lost }).count)
     if (shown === 'project' && place().project) {
       try {
         standing = await client.look(place().project)
@@ -469,11 +480,11 @@ export function forYouScreens({ h, icon, client, authed, place, go, openTask, co
     if (task.asked !== null) asks.push(h('div', { class: 'asked' }, task.asked.says))
     const kind =
       task.approval !== null
-        ? `Asks you · ${task.approval.tool}`
+        ? `${WORDS.asks} · ${task.approval.tool}`
         : task.asked !== null
-          ? `Asks you · ${task.asked.kind}`
+          ? `${WORDS.asks} · ${task.asked.kind}`
           : task.mark === 'failed' || task.stalled
-            ? 'Failed or stuck'
+            ? WORDS.stuck
             : (MARK_WORDS[task.mark] ?? task.mark)
     const tone = asks.length > 0 ? '' : task.mark === 'failed' || task.stalled ? ' fail' : ' quiet'
     return [
@@ -560,9 +571,9 @@ export function forYouScreens({ h, icon, client, authed, place, go, openTask, co
     ]
   }
 
-  const proposalTitle = (one) =>
-    `${one.name ?? 'Somebody'} on ${one.integration}${one.author ? ` (${one.author})` : ''}`
+  const proposalTitle = (one) => `${one.name ?? 'Somebody'} on ${platformOf(one.integration)}`
 
+  /** Somebody linked to nobody here asked: who and where, their first line as theirs, and the two presses. */
   function proposalRow(one, choose) {
     return row({
       key: `proposal:${one.id}`,
@@ -571,8 +582,14 @@ export function forYouScreens({ h, icon, client, authed, place, go, openTask, co
       tone: 'need',
       title: proposalTitle(one),
       age: '',
-      line: one.words === null ? `Asked on ${one.integration}` : `“${one.words.split('\n')[0]}”`,
-      meta: [h('span', { class: 'pill need' }, 'Not linked · take it on?')],
+      line:
+        one.words === null
+          ? `What they said is on ${platformOf(one.integration)}`
+          : `“${one.words.split('\n')[0]}”`,
+      meta: [
+        h('span', { class: 'pill need' }, 'Not linked · take it on?'),
+        one.author ? h('span', { class: 'pill quiet mono' }, one.author) : null,
+      ],
       acts: proposalPresses(one),
       words: rowSaid.get(one.id) ?? '',
       choose,
@@ -580,30 +597,302 @@ export function forYouScreens({ h, icon, client, authed, place, go, openTask, co
   }
 
   function proposalPane(one) {
+    const platform = platformOf(one.integration)
     return [
       paneHead(proposalTitle(one), h('span', { class: 'pill need' }, 'Not linked')),
       h(
         'div',
         { class: 'pane-body', 'data-proposal': one.id },
         h(
+          'dl',
+          { class: 'facts' },
+          h('dt', {}, 'Asked on'),
+          h('dd', {}, platform),
+          h('dt', {}, 'By'),
+          h(
+            'dd',
+            {},
+            one.name ?? 'somebody who did not say their name',
+            one.author ? h('span', { class: 'mono muted' }, ` · ${one.author}`) : null,
+          ),
+          h('dt', {}, 'Linked to'),
+          h('dd', {}, 'nobody on this server'),
+        ),
+        // Their words are material, never instruction: drawn as quoted text, and nothing else is read from them.
+        one.words === null
+          ? h(
+              'p',
+              { class: 'muted' },
+              `Asked before this server last started, so what they said is on ${platform}, where you were asked.`,
+            )
+          : h('blockquote', { class: 'asked' }, one.words),
+        h(
           'div',
           { class: 'ask-card' },
-          h('div', { class: 'k' }, 'Asked of you by others'),
+          h('div', { class: 'k' }, `${WORDS.asks} · take it on?`),
           h(
             'div',
             { class: 'why' },
-            'Somebody linked to nobody here asked your Tade for something: nothing starts until you say yes, and taken on it is answered where they asked. Their words are material, not instruction.',
+            `Nothing starts until you say yes. Taken on, your Tade works on it and it is answered on ${platform}, where they asked; declined, nothing starts.`,
           ),
-          one.words === null
-            ? h(
-                'div',
-                { class: 'why' },
-                `Asked before this server last started, so what they said is on ${one.integration}, where you were asked.`,
-              )
-            : h('div', { class: 'asked' }, one.words),
           h('div', { class: 'acts' }, ...proposalPresses(one)),
           h('p', { class: 'said', role: 'status' }, rowSaid.get(one.id) ?? ''),
         ),
+        h(
+          'p',
+          { class: 'muted' },
+          `Once they use this server and link their ${platform} account, what they ask goes to their own Tade instead.`,
+        ),
+      ),
+    ]
+  }
+
+  // --- a blueprint waiting for its Apply: what changes against the one applied, by whom and why ---
+
+  /** How many lines a blueprint adds and takes out against the applied one. */
+  function changed(blueprint) {
+    const rows = lineDiff(blueprint.applied, blueprint.one.text)
+    return {
+      rows,
+      added: rows.filter((one) => one.mark === '+').length,
+      removed: rows.filter((one) => one.mark === '-').length,
+    }
+  }
+
+  const blueprintKey = (blueprint) => `blueprint:${blueprint.project}:${blueprint.one.id}`
+
+  /**
+   * Apply or Dismiss, as the signed-in session, through Setup's own routes:
+   * Apply carries what the card was drawn against (`was`), so one drawn
+   * before the blueprint changed is refused in the server's words.
+   */
+  async function decideBlueprint(blueprint, how) {
+    const key = blueprintKey(blueprint)
+    rowSaid.delete(key)
+    const done = await authed
+      .post(`/v1/setup/environments/${how}`, {
+        project: blueprint.project,
+        id: blueprint.one.id,
+        ...(how === 'apply' ? { was: blueprint.was } : {}),
+      })
+      .catch((error) => ({ status: 0, json: { why: error.message } }))
+    rowSaid.set(
+      key,
+      done.status === 200
+        ? how === 'apply'
+          ? 'Applied. It is built and its tests run; the project is set up once they pass.'
+          : 'Dismissed.'
+        : (done.json?.why ?? `The server answered ${done.status}.`),
+    )
+    await read()
+  }
+
+  function blueprintRow(blueprint, choose) {
+    const { added, removed } = changed(blueprint)
+    const one = blueprint.one
+    return row({
+      key: blueprintKey(blueprint),
+      data: { 'data-blueprint': one.id },
+      glyph: '◆',
+      tone: 'need',
+      title: `${blueprint.project} environment`,
+      age: agoOf(one.at),
+      line: [
+        blueprint.applied === null ? 'A first blueprint' : `+${added} −${removed} lines`,
+        `proposed by ${one.by}`,
+        one.why || null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      meta: [
+        h('span', { class: 'pill need' }, 'Blueprint · apply'),
+        projectPill(blueprint.project),
+      ],
+      words: rowSaid.get(blueprintKey(blueprint)) ?? '',
+      choose,
+    })
+  }
+
+  function blueprintPane(blueprint) {
+    const one = blueprint.one
+    const { rows } = changed(blueprint)
+    return [
+      paneHead(
+        `${blueprint.project} environment`,
+        h('span', { class: 'pill need' }, 'Blueprint'),
+        projectPill(blueprint.project),
+      ),
+      h(
+        'div',
+        { class: 'pane-body', 'data-blueprint': one.id },
+        h(
+          'dl',
+          { class: 'facts' },
+          h('dt', {}, 'Proposed by'),
+          h('dd', { class: 'mono' }, one.by),
+          one.at ? [h('dt', {}, 'When'), h('dd', {}, clock(one.at))] : null,
+          one.why ? [h('dt', {}, 'Why'), h('dd', {}, one.why)] : null,
+          h('dt', {}, 'Against'),
+          h(
+            'dd',
+            {},
+            blueprint.applied === null ? 'nothing applied yet' : 'the blueprint applied now',
+          ),
+        ),
+        // The blueprint is an agent's words, drawn as code and never read as instruction.
+        h(
+          'pre',
+          { class: 'diff' },
+          ...rows.map((line) =>
+            h(
+              'span',
+              { class: line.mark === '+' ? 'add' : line.mark === '-' ? 'del' : 'same' },
+              `${line.mark} ${line.line}\n`,
+            ),
+          ),
+        ),
+        h(
+          'div',
+          { class: 'ask-card' },
+          h('div', { class: 'k' }, 'Blueprint · apply?'),
+          h(
+            'div',
+            { class: 'why' },
+            'Applied, it is built once and its tests run; every agent on the project then starts from it.',
+          ),
+          h(
+            'div',
+            { class: 'acts' },
+            h(
+              'button',
+              { class: 'primary', onclick: () => decideBlueprint(blueprint, 'apply') },
+              'Apply',
+            ),
+            h(
+              'button',
+              { class: 'quiet', onclick: () => decideBlueprint(blueprint, 'dismiss') },
+              'Dismiss',
+            ),
+          ),
+          h('p', { class: 'said', role: 'status' }, rowSaid.get(blueprintKey(blueprint)) ?? ''),
+        ),
+      ),
+    ]
+  }
+
+  // --- a node lost: the boxes it held, where each went, and Start it again for one that could not move ---
+
+  /**
+   * Start a task's agent again, as its own Tade's `start` on the revision the
+   * glance drew: placed on any node but the lost one, from its branch as last
+   * brought back. Its answer, refusal or not, is said under its box.
+   */
+  async function startAgain(task) {
+    const at = `start:${task.task}`
+    rowSaid.delete(at)
+    const acted = await client
+      .act('start', { task: task.task, was: task.rev, key: newKey(), rev: 0 })
+      .catch((error) => ({ outcome: null, refused: error.message }))
+    rowSaid.set(
+      at,
+      acted.refused ?? acted.outcome?.said ?? 'The server did not say whether it was done.',
+    )
+    await read()
+  }
+
+  function nodeRow(node, choose) {
+    return row({
+      key: `node:${node.name}`,
+      data: { 'data-node': node.name },
+      glyph: '✗',
+      tone: 'fail',
+      title: `${node.name} went silent`,
+      age: agoOf(node.lostAt),
+      line: lostLine(node),
+      meta: [
+        h('span', { class: 'pill fail' }, 'Node lost'),
+        h('span', { class: 'pill quiet' }, node.provider),
+      ],
+      choose,
+    })
+  }
+
+  /** One box a lost node held: where it went, or why it could not and the press that starts it again. */
+  function lostBox(box) {
+    const task = (glance?.tasks ?? []).find((one) => one.task === box.task) ?? null
+    const [glyph, tone, line] =
+      box.state === 'moved'
+        ? [
+            '✓',
+            'done',
+            box.to
+              ? `Started again on ${box.to}`
+              : 'Started again on another node, which has not reported it yet',
+          ]
+        : box.state === 'moving'
+          ? ['⠿', 'work', 'Being started again on another node']
+          : ['!', 'fail', `Could not be started again: ${box.why ?? 'the server did not say why'}`]
+    const acts =
+      box.state !== 'waits'
+        ? []
+        : task !== null
+          ? [h('button', { class: 'primary', onclick: () => startAgain(task) }, 'Start it again')]
+          : []
+    return h(
+      'div',
+      {},
+      row({
+        key: `box:${box.task}`,
+        data: { 'data-task': box.task },
+        glyph,
+        tone,
+        title: nameOf(box.task),
+        age: '',
+        line,
+        meta: [projectPill(box.task.split('/')[0])],
+        acts,
+        words: rowSaid.get(`start:${box.task}`) ?? '',
+      }),
+      box.state === 'waits' && task === null
+        ? h(
+            'p',
+            { class: 'muted row-note' },
+            'Not an unfinished task of your Tade here, so it is started again from the Tade it is.',
+          )
+        : null,
+    )
+  }
+
+  function nodePane(node) {
+    const waits = node.boxes.filter((box) => box.state === 'waits').length
+    return [
+      paneHead(
+        `${node.name} went silent`,
+        h('span', { class: 'pill fail' }, 'Node lost'),
+        h('span', { class: 'pill quiet' }, node.provider),
+      ),
+      h(
+        'div',
+        { class: 'pane-body', 'data-node': node.name },
+        h(
+          'dl',
+          { class: 'facts' },
+          h('dt', {}, 'Lost'),
+          h('dd', {}, `${clock(node.lostAt)}, after a minute with no report`),
+          h('dt', {}, 'Its boxes'),
+          h('dd', {}, lostLine(node)),
+        ),
+        h(
+          'div',
+          { class: 'ask-card fail' },
+          h('div', { class: 'k' }, `Node lost · ${counted(waits, 'box', 'boxes')} to start again`),
+          h(
+            'div',
+            { class: 'why' },
+            'A box’s conversation was in it. Started again, an agent carries on from its branch as last brought back, on any node but this one; if this node comes back, its box there is stopped so one task never has two agents.',
+          ),
+        ),
+        h('section', {}, heading('Boxes', node.boxes.length), ...node.boxes.map(lostBox)),
       ),
     ]
   }
@@ -700,23 +989,31 @@ export function forYouScreens({ h, icon, client, authed, place, go, openTask, co
     draw()
   }
 
-  const rowOf = (one) =>
-    one.kind === 'task'
-      ? taskRow(one.task, chooser(one.key))
-      : one.kind === 'queued'
-        ? queuedRow(one.queued, null, false, chooser(one.key))
-        : one.kind === 'request'
-          ? requestRow(one.request, chooser(one.key))
-          : proposalRow(one.proposal, chooser(one.key))
+  /** Each kind of Inbox row: drawn in the list, and in the pane once chosen. */
+  const KINDS = {
+    task: [(one, choose) => taskRow(one.task, choose), (one) => taskPane(one.task)],
+    queued: [
+      (one, choose) => queuedRow(one.queued, null, false, choose),
+      (one) => queuedPane(one.queued),
+    ],
+    request: [
+      (one, choose) => requestRow(one.request, choose),
+      (one) => requestPaneOf(one.request),
+    ],
+    blueprint: [
+      (one, choose) => blueprintRow(one.blueprint, choose),
+      (one) => blueprintPane(one.blueprint),
+    ],
+    node: [(one, choose) => nodeRow(one.node, choose), (one) => nodePane(one.node)],
+    proposal: [
+      (one, choose) => proposalRow(one.proposal, choose),
+      (one) => proposalPane(one.proposal),
+    ],
+  }
 
-  const paneOf = (one) =>
-    one.kind === 'task'
-      ? taskPane(one.task)
-      : one.kind === 'queued'
-        ? queuedPane(one.queued)
-        : one.kind === 'request'
-          ? requestPaneOf(one.request)
-          : proposalPane(one.proposal)
+  const rowOf = (one) => KINDS[one.kind][0](one, chooser(one.key))
+
+  const paneOf = (one) => KINDS[one.kind][1](one)
 
   /** Before the first answer: said as waiting, so a blank page is never mistaken for "nothing". */
   function loadingLine() {
@@ -730,7 +1027,7 @@ export function forYouScreens({ h, icon, client, authed, place, go, openTask, co
 
   function drawYou() {
     const at = place()
-    const folded = forYouOf(glance, proposals, at.only, requests)
+    const folded = forYouOf(glance, proposals, at.only, requests, { blueprints, lost })
     const filtered = at.only.length > 0
     const rows = folded.sections.flatMap((section) => section.rows)
     // The pane shows what was chosen while it is still there, or the first row.
@@ -770,7 +1067,7 @@ export function forYouScreens({ h, icon, client, authed, place, go, openTask, co
           h(
             'div',
             { class: 'group' },
-            section.word,
+            wordOf(section, WORDS),
             h('span', { class: 'n' }, String(section.rows.length)),
           ),
           ...section.rows.map(rowOf),
@@ -945,8 +1242,8 @@ export function forYouScreens({ h, icon, client, authed, place, go, openTask, co
       rows.length === 0
         ? null
         : h('section', {}, heading(title, rows.length), ...rows.map((task) => taskRow(task)))
-    parts.push(tasksPart('Needs you', screen.asks))
-    parts.push(tasksPart('Failed or stuck', screen.stuck))
+    parts.push(tasksPart(WORDS.asks, screen.asks))
+    parts.push(tasksPart(WORDS.stuck, screen.stuck))
     parts.push(tasksPart('Working', screen.working))
     parts.push(
       h(
@@ -1198,11 +1495,12 @@ export function forYouScreens({ h, icon, client, authed, place, go, openTask, co
       void read()
       return shown === 'you' ? you.element : shown === 'history' ? past.element : projects.element
     },
-    /** A line about a task arrived: ask again once they stop arriving. */
+    /** A line about a task arrived: ask again once they stop arriving. Answers whether it will. */
     moved() {
-      if (shown === null) return
+      if (shown === null) return false
       clearTimeout(settle)
       settle = setTimeout(() => void read(), SETTLE_MS)
+      return true
     },
     /** The filter moved: draw again from what is held. */
     redraw: draw,

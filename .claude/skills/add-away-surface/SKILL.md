@@ -1135,9 +1135,18 @@ first.** What breaks quietly:
   `protocol/src/glance.ts`): the away view's own projection of the server's Tade (`Away.own`), mapped
   by `cli/src/server-glance.ts` — unfinished tasks most-wanted first, each with its `taskRev`, a
   command as `commandOut` cleaned it, the queue's own state — held per user (`server/src/glances.ts`)
-  and cut to a frame by `fitGlance`, which counts what it cut. The server desk's For you, Projects
+  and cut to a frame by `fitGlance`, which counts what it cut. The server desk's Inbox, Projects
   and a project's screen draw it (`desk/for-you.js`, pure; `for-you-view.js`), asking again on a
   `tasks` line; the port's order is in the `the-server-desk-has-the-desk-s-look-but` document.
+  **Agents tells live from finished by the same glance** (`agentsOf`): a task in it is live, one the
+  stream said `task_done` of is finished and folded away, and one in neither stays live as *cannot
+  tell* where the glance was cut — the sidebar's count is the glance's unfinished, never the stream's.
+  **A group every surface has is headed in core's words** (`WAITING_GROUP_WORDS`, served as
+  `/desk/waiting.js`; `FOR_YOU`'s `core`), never spelled again in the desk. The Inbox also holds what
+  only a server has: blueprints waiting for an Apply (`/v1/setup`'s `blueprints`, only to owner and
+  admin), lost nodes with a box that could not move (`/v1/nodes/lost`, `Nodes.lost`; Start it again
+  is the task's own `start`, and a person's start of a task a lost node holds is `movedFrom` it, so
+  `putRight` stops the old box), and asks from somebody linked to nobody.
 - **What a project's checkout and notes hold is asked too** (`peek` → `peeked`,
   `protocol/src/peek.ts`): CHANGES, FILES, GIT and NOTES for the agent in front there, or the project's
   own checkout, read by the server's Tade with its own side's rule (`hereOf`, `cli/src/server-peek.ts`)
@@ -1236,7 +1245,7 @@ first.** What breaks quietly:
   `blueprint-store.ts`, the server's `Environments`, `server/src/environments.ts`). An agent or the
   orchestrator only *proposes* (`environment_propose`, `cli/src/server-environment.ts`; a
   repository's own `tade.env.yaml` becomes a proposal by `repository`, never applied); Apply and
-  Dismiss are the desk Setup's, owner and passkey for exactly that act, and `was` (`blueprintRev`)
+  Dismiss are a row of the desk's Inbox (Setup's routes, shown and allowed to owner and admin only), and `was` (`blueprintRev`)
   must still hold. The journal says who and which (`blueprint_*`), **never the text**. Building is
   the node's `prepare` — after Apply, when a `keys` file changes the hash, weekly — and the ready
   environment is a **fold over `environment_built`** (`builtOf`), never a table; the last

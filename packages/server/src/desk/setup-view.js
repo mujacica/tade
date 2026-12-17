@@ -23,7 +23,6 @@ import {
   checklistSaid,
   ENVIRONMENT_WORD,
   explain,
-  lineDiff,
   STEPS,
   screenAfter,
   screenOf,
@@ -1429,7 +1428,6 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
             ),
           ),
       ...projectRows(),
-      ...blueprintCards(),
     )
   }
 
@@ -1467,7 +1465,10 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
             ),
             one.state === 'none' || one.state === 'failed'
               ? button('Work it out', () => workOut(one.project), 'link')
-              : null,
+              : // A proposal waits for its Apply in the Inbox, with what it changes.
+                one.state === 'proposed'
+                ? button('Apply it in the Inbox', () => leave('inbox'), 'link')
+                : null,
             answerOf(`environment-${one.project}`),
           ),
         ),
@@ -1478,55 +1479,7 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
   async function workOut(project) {
     await run(`environment-${project}`, 'Putting an agent on it…', async () => {
       const got = await write('environments', '/v1/setup/environments/setup', { project })
-      return { ok: `${got.task} is on it.`, more: 'Its proposal comes here to apply.' }
-    })
-  }
-
-  /** A card per blueprint waiting for the owner: what changes against the applied one, by whom and why, Apply and Dismiss. */
-  function blueprintCards() {
-    return (data.blueprints ?? []).flatMap((project) =>
-      project.open.map((one) => {
-        const key = `blueprint-${project.project}-${one.id}`
-        return h(
-          'div',
-          { class: 'card blueprint', 'data-proposal': one.id },
-          h('h3', {}, `${project.project} environment`),
-          h('p', { class: 'muted' }, `${one.by}${one.why ? ` · ${one.why}` : ''}`),
-          h(
-            'pre',
-            { class: 'diff' },
-            ...lineDiff(project.applied, one.text).map((row) =>
-              h(
-                'span',
-                { class: row.mark === '+' ? 'add' : row.mark === '-' ? 'del' : 'same' },
-                `${row.mark} ${row.line}\n`,
-              ),
-            ),
-          ),
-          acts(
-            button('Apply', () => decide(key, 'apply', project, one)),
-            button('Dismiss', () => decide(key, 'dismiss', project, one), 'quiet'),
-          ),
-          answerOf(key),
-        )
-      }),
-    )
-  }
-
-  async function decide(key, how, project, one) {
-    const busy = how === 'apply' ? 'Applying it…' : 'Dismissing it…'
-    await run(key, busy, async () => {
-      await write('environments', `/v1/setup/environments/${how}`, {
-        project: project.project,
-        id: one.id,
-        ...(how === 'apply' ? { was: project.was } : {}),
-      })
-      return how === 'apply'
-        ? {
-            ok: 'Applied.',
-            more: 'It is built and its tests run; the project is set up once they pass.',
-          }
-        : { ok: 'Dismissed.' }
+      return { ok: `${got.task} is on it.`, more: 'Its proposal comes to your Inbox to apply.' }
     })
   }
 

@@ -167,6 +167,26 @@ export interface AgentStart {
  */
 export type AnswerTool = (call: ToolCall, signal?: AbortSignal) => Promise<string>
 
+/**
+ * A node lost now, as the desk's Inbox draws it (`Nodes.lost`): the boxes it
+ * held when it went silent, and where each went — started again on another
+ * node (`moved`, `to` that node's name once a report says it holds it), being
+ * started again now (`moving`), or waiting for somebody (`waits`, with the
+ * words the warning wrote of why).
+ */
+export interface LostNode {
+  name: string
+  /** When it was taken as lost (ISO). */
+  lostAt: string
+  provider: string
+  boxes: {
+    task: string
+    state: 'moved' | 'moving' | 'waits'
+    to: string | null
+    why: string | null
+  }[]
+}
+
 /** What the server was last told of a lane's agent, and by which node. */
 interface Told {
   device: string
@@ -243,6 +263,8 @@ export class Nodes implements Lanes {
   private boundaryNow: () => Boundary = () => 'none'
   /** Tasks started again elsewhere because their node was lost, by task: the lost node's device. */
   private readonly movedFrom = new Map<string, string>()
+  /** Tasks whose lost node's box could not be started again elsewhere, by task: that node's device, and why. */
+  private readonly notMoved = new Map<string, { device: string; why: string }>()
 
   constructor(opts: NodesOptions) {
     this.opts = opts
@@ -252,6 +274,9 @@ export class Nodes implements Lanes {
     this.machine = opts.machine === undefined ? machineOf() : opts.machine
     this.fleet = new Fleet({ append: opts.append, clock: this.clock })
     this.fleet.onBack((member) => {
+      // Back, it holds its boxes again: none of them waits on anybody now.
+      for (const [task, not] of this.notMoved)
+        if (not.device === member.device) this.notMoved.delete(task)
       void this.putRight(member).catch((cause: unknown) =>
         this.append({
           type: 'warning',
@@ -722,6 +747,52 @@ export class Nodes implements Lanes {
   }
 
   /**
+   * The nodes lost now, each with the boxes it held when it went silent and
+   * where each went (`LostNode`): what the desk's Inbox draws as *Node lost*
+   * (`/v1/nodes/lost`). A box is `moved` where this server started its task
+   * again elsewhere, `waits` where it could not and said why (`recover`), and
+   * `moving` until one of the two is known.
+   */
+  lost(): LostNode[] {
+    const members = this.fleet.all()
+    return members
+      .filter((member) => member.lostAt !== null)
+      .map((member) => ({
+        name: member.name,
+        lostAt: new Date(member.lostAt ?? member.heard).toISOString(),
+        provider: member.report.provider.name,
+        boxes: member.report.boxes.map(({ task }) => {
+          if (this.movedFrom.get(task) === member.device) {
+            // Named once a node's report says it holds the box: until then, started but not yet heard of.
+            const there = members.find(
+              (other) =>
+                other.lostAt === null &&
+                other.device !== member.device &&
+                other.report.boxes.some((box) => box.task === task),
+            )
+            return { task, state: 'moved' as const, to: there?.name ?? null, why: null }
+          }
+          const not = this.notMoved.get(task)
+          return not?.device === member.device
+            ? { task, state: 'waits' as const, to: null, why: not.why }
+            : { task, state: 'moving' as const, to: null, why: null }
+        }),
+      }))
+  }
+
+  /** The device of a lost node whose last report held `task`'s box; null where none does. */
+  private lostHolding(task: string): string | null {
+    return (
+      this.fleet
+        .all()
+        .find(
+          (member) =>
+            member.lostAt !== null && member.report.boxes.some((box) => box.task === task),
+        )?.device ?? null
+    )
+  }
+
+  /**
    * A task whose node was lost, started again on another (design §11): from
    * its branch as it was last brought back — after every turn its agent ended
    * — with what it was first told and a word on what happened, because its
@@ -736,6 +807,10 @@ export class Nodes implements Lanes {
     const told = this.lanesTold.get(lane)
     if (told?.device === lost.device) this.told(lost.device, lane, null)
     if (!kept) {
+      this.notMoved.set(task, {
+        device: lost.device,
+        why: 'this server did not start it in this run, so it is not started again by itself',
+      })
       await this.append({
         type: 'warning',
         task,
@@ -759,9 +834,11 @@ export class Nodes implements Lanes {
     }
     try {
       await this.start(again, lost.device)
+      this.notMoved.delete(task)
       return true
     } catch (cause) {
       this.movedFrom.delete(task)
+      this.notMoved.set(task, { device: lost.device, why: (cause as Error).message })
       await this.append({
         type: 'warning',
         task,
@@ -935,10 +1012,19 @@ export class Nodes implements Lanes {
     // After the first, the second finds its agent working and takes it up.
     // How the first ended is its own caller's, who was told: here it is only waited for.
     const before = this.startsOf.get(agent.task) ?? Promise.resolve()
-    const mine = before.catch(() => {}).then(() => this.starting(agent, span, movedFrom))
+    // Started again by a person while a lost node still holds its box (the
+    // Inbox's Start it again): moved from that node as `recover` moves one, so
+    // if it comes back its box there is stopped and one task has one agent.
+    const from = movedFrom ?? this.lostHolding(agent.task) ?? undefined
+    const mine = before.catch(() => {}).then(() => this.starting(agent, span, from))
     this.startsOf.set(agent.task, mine)
     try {
-      return await mine
+      const started = await mine
+      if (from !== undefined && from !== movedFrom) {
+        this.movedFrom.set(agent.task, from)
+        this.notMoved.delete(agent.task)
+      }
+      return started
     } catch (cause) {
       // A node's refusal is said where the start goes on, in its words, and
       // the node reports its own trouble: reported here too, it was TADE-17.

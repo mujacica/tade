@@ -9,8 +9,9 @@ import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { Environments } from '../src/environments.ts'
 import { Setup, type SetupOptions } from '../src/setup.ts'
 
-// What the desk's Setup draws of the projects' environments and the presses
-// under it (`setup-view.js`): each project's state, a card per proposal drawn
+// What the desk draws of the projects' environments and the presses under
+// it: each project's state in Setup (`setup-view.js`), and in the Inbox
+// (`for-you-view.js`) a row per proposal drawn
 // against the applied blueprint written the same way, Apply and Dismiss with
 // the owner's passkey and the `was` the card was drawn against, and the press
 // that puts an agent to work on a project with none. A real `Environments`
@@ -149,6 +150,22 @@ describe('the desk’s Setup, for each project’s environment', () => {
     expect(done).toEqual({ status: 200, json: { dismissed: one.id } })
     expect(events.some((event) => event.type === 'blueprint_dismissed')).toBe(true)
     expect((await read()).blueprints).toEqual([])
+  })
+
+  it('shows a waiting blueprint only to a role that may apply it, and refuses anybody else’s Apply', async () => {
+    const roles: Record<string, 'owner' | 'admin' | 'member'> = { u_owner: 'member' }
+    const { environments, post, read } = await desk({ roleOf: (user) => roles[user] ?? null })
+    const one = await environments.propose('shop', 'test: make test\n', { by: 'mia', why: '' })
+    // The Inbox draws `blueprints` as rows with Apply: a member has none to see.
+    expect((await read()).blueprints).toEqual([])
+    const refused = await post('/v1/setup/environments/apply', {
+      project: 'shop',
+      id: one.id,
+      was: '',
+    })
+    expect(refused.status).toBe(403)
+    roles.u_owner = 'admin'
+    expect((await read()).blueprints.map((project) => project.open[0]?.id)).toEqual([one.id])
   })
 
   it('puts an agent to work on a project with the owner’s press, and only on one of the server’s projects', async () => {
