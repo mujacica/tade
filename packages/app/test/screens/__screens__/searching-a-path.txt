@@ -1,12 +1,11 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS ╭─ Search ──────────────────────────────────────────────────────────────────────────────── ctrl+k ─╮▾     ×   
-          │ ⌕ ~/.tade/projects/checkout/tasks/stripe-v15/research.md▏                                        │──────────
- ▌ ! strip│     @ agents     # in files     > actions                                file:42 goes to a line  │          
- ▌   wants│                                                                                                  │          
-          │ THIS PATH  1                                                                                    ▕│          
-   ⠋ refun│▌ □ research.md  …/projects/checkout/tasks/stripe-v15                                            ▕│          
-     worki│                                                                                                 ▕│          
+ ▌ ! strip│ ⌕ ~/.tade/projects/checkout/tasks/stripe-v15/research.md▏                                        │──────────
+ ▌   wants│     @ agents     # in files     > actions                                file:42 goes to a line  │          
+          │                                                                                                  │          
+   ⠋ refun│ THIS PATH  1                                                                                    ▕│          
+     worki│▌ □ research.md  …/projects/checkout/tasks/stripe-v15                                            ▕│          
           │                                                                                                 ▕│          
  ▸ SMART Q│                                                                                                 ▕│          
  ▸ SCHEDUL│                                                                                                 ▕│          
@@ -21,6 +20,7 @@
        web│                                                                                                 ▕│          
    ▸ test/│                                                                                                 ▕│          
      packa│                                                                                                 ▕│          
+     READM│                                                                                                 ▕│          
 ━   orches│                                                                                                 ▕│     ↓   ━
           │                                                                                                 ▕│          
           │                                                                                                 ▕│         ▕

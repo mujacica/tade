@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮×   
-    │  search extensions          │ Jev  built-in                                                           ready  │────
- ▌ !│                             │ 10 tools · 4 watches · 5 settings                                              │    
- ▌  │ ● Checks                   ▕│                                                                                │    
-    │                            ▕│ Asks a judge bounded questions about diffs, logs, requests, plans and queues: █│    
-   ⠋│ ● Dependencies             ▕│ probabilities to act on, never verdicts and never prose.                      █│    
+ ▌ !│  search extensions          │ Jev  built-in                                                           ready  │────
+ ▌  │                             │ 10 tools · 4 watches · 5 settings                                              │    
+    │ ● Checks                   ▕│                                                                                │    
+   ⠋│                            ▕│ Asks a judge bounded questions about diffs, logs, requests, plans and queues: █│    
+    │ ● Dependencies             ▕│ probabilities to act on, never verdicts and never prose.                      █│    
     │                            ▕│                                                                               █│    
-    │▌● Jev                      ▕│   Settings…     What Jev flagged     Review the latest commits     Turn off   █│    
+ ▸ S│▌● Jev                      ▕│   Settings…     What Jev flagged     Review the latest commits     Turn off   █│    
  ▸ S│▌                           ▕│                                                                               █│    
- ▸ S│ ◐ Sentry                 ! ▕│ HOW IT IS USED                                                                █│    
- ▾ C│                            ▕│ · Reads branches that go quiet against the review pack, once its watch is     █│    
-  M │ ✗ standup                ! ▕│   on.                                                                         ▕│    
-  A │                            ▕│ · Hands what it flagged to the agent that wrote it, which answers with        ▕│    
-  M │ ● GitHub                   ▕│   jev_account.                                                                ▕│    
-    │                            ▕│ · Sweeps what nobody answered to the orchestrator, which writes the verdict   ▕│    
- ▾ F│ ○ release-notes            ▕│   (jev_verdict).                                                              ▕│    
-   ▾│                            ▕│ · Says which questions earn their place, and why each open finding is still   ▕│    
+ ▾ C│ ◐ Sentry                 ! ▕│ HOW IT IS USED                                                                █│    
+  M │                            ▕│ · Reads branches that go quiet against the review pack, once its watch is     █│    
+  A │ ✗ standup                ! ▕│   on.                                                                         ▕│    
+  M │                            ▕│ · Hands what it flagged to the agent that wrote it, which answers with        ▕│    
+    │ ● GitHub                   ▕│   jev_account.                                                                ▕│    
+ ▾ F│                            ▕│ · Sweeps what nobody answered to the orchestrator, which writes the verdict   ▕│    
+   ▾│ ○ release-notes            ▕│   (jev_verdict).                                                              ▕│    
+    │                            ▕│ · Says which questions earn their place, and why each open finding is still   ▕│    
     │ · Written by Tade        1 ▕│   open.                                                                       ▕│    
-    │                            ▕│ · Proposes a check, parked for you, once a question is confirmed real twice   ▕│    
-   ▸│ · MCP servers            4 ▕│   in a project.                                                               ▕│    
+   ▸│                            ▕│ · Proposes a check, parked for you, once a question is confirmed real twice   ▕│    
+    │ · MCP servers            4 ▕│   in a project.                                                               ▕│    
     │                            ▕│ · Judges anything in front of you (jev_ask): a diff, a log, something         ▕│    
 ━   │ · Harnesses' own         2 ▕│   pasted.                                                                     ▕│   ━
     │                            ▕│ · Reads things back before somebody guesses: a request, a plan, a queue       ▕│    

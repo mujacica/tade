@@ -97,8 +97,11 @@ export function waitingAnswers(item: Waiting): string[] {
 }
 
 /**
- * The row at the top of the side, in both lists: which one it is drawing, and
- * the other — while anything waits on the person, or DECISIONS is open.
+ * The two tabs at the top of the side, in both lists: which one it is
+ * drawing, and the other — while anything waits on the person, or DECISIONS
+ * is open. Two rows: the labels, and a strip under them, the brand's amber
+ * under the one you are on and the window's quiet rule under the rest, so
+ * they read as tabs rather than as two headings side by side.
  */
 export function sideToggle(
   state: AppState,
@@ -107,7 +110,7 @@ export function sideToggle(
   skin: Skin,
   pointer: Pointer,
   agents: number,
-): { text: string; hits: Hit[] } | null {
+): { text: string; hits: Hit[] }[] | null {
   const counts = waitingCounts(frame.waiting ?? [])
   if (counts.total === 0 && state.side !== 'decisions') return null
   const toAgents: Target = { kind: 'action', name: DECISIONS_ACTIONS.agents }
@@ -116,14 +119,33 @@ export function sideToggle(
   const look = (chosen: boolean, target: Target) =>
     chosen ? skin.label : sameHover(pointer, target) ? skin.link : skin.hint
   const row = new Row(width, skin, pointer).space()
-  row.text(`AGENTS ${agents}`, look(!on, toAgents), toAgents).space(3)
+  const agentsFrom = row.used
+  row.text(`AGENTS ${agents}`, look(!on, toAgents), toAgents)
+  const agentsTo = row.used
+  row.space(3)
+  const decisionsFrom = row.used
   row.text('DECISIONS', look(on, toDecisions), toDecisions)
   // The two figures every badge draws: what waits on you, and what of it you
   // have not looked at — the second is what must never go quiet.
   if (counts.total > 0) row.space().text(String(counts.total), skin.waiting, toDecisions)
   if (counts.unseen > 0 && widthOf(`●${counts.unseen}`) + row.used + 1 <= width)
     row.space().text(`●${counts.unseen}`, skin.signal, toDecisions)
-  return row.build()
+  const decisionsTo = row.used
+  // The strip: each tab's own columns, pressable like its label, and a thin
+  // rule everywhere else so the pair sits on one line.
+  const strip = new Row(width, skin, pointer)
+  const under = (from: number, to: number, chosen: boolean, target: Target) =>
+    strip.text(
+      chosen ? '━'.repeat(to - from) : '─'.repeat(to - from),
+      chosen ? skin.signal : skin.chrome,
+      target,
+    )
+  strip.text('─'.repeat(agentsFrom), skin.chrome)
+  under(agentsFrom, agentsTo, !on, toAgents)
+  strip.text('─'.repeat(decisionsFrom - agentsTo), skin.chrome)
+  under(decisionsFrom, decisionsTo, on, toDecisions)
+  strip.text('─'.repeat(Math.max(0, width - decisionsTo)), skin.chrome)
+  return [row.build(), strip.build()]
 }
 
 const sameHover = (pointer: Pointer, target: Target): boolean => pointingIn(pointer.hover, [target])

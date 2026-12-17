@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ✕ ⠋3 ● ○ ‖   ×  ≡     +        ! 1     ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  9   H  X     +    █│ checkout › refunds    agent    actions     +                 glm-5 ▾     high ▾     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
-   ⠋ Agent spend i…  $5.73   █│                                                                                         
+   ⠋ Agent spend i…  $5.73   █│─────────────────────────────────────────────────────────────────────────────────────────
      working                 █│                                                                                         
-                             █│┃ a refund must reach the card exactly once, retries or not                              
-   ● Update notes …          █│┃                                                                                        
-     idle · waiting for y…   █│                                                                                         
-                             █│  A retry sent the refund again because the write came before                            
-   ! stripe-v15      $1.26   █│  the ledger said yes. The write waits for the ledger’s                                  
-     wants you to approve…   ▕│  acknowledgement now, and a test sends the same refund twice.                           
+                             █│                                                                                         
+   ● Update notes …          █│┃ a refund must reach the card exactly once, retries or not                              
+     idle · waiting for y…   █│┃                                                                                        
+                             █│                                                                                         
+   ! stripe-v15      $1.26   █│  A retry sent the refund again because the write came before                            
+     wants you to approve…   █│  the ledger said yes. The write waits for the ledger’s                                  
+                             ▕│  acknowledgement now, and a test sends the same refund twice.                           
+ ▌ ✓ refunds         ×  ≡    ▕│                                                                                         
+ ▌   finished · Refunds c…   ▕│  → Read src/refunds.ts                                                                  
+                             ▕│  ← Edit src/refunds.ts  +18 −6                                                          
+   ⠋ Receipts prin…          ▕│  ← Edit test/refunds.test.ts  +27                                                       
+     working                 ▕│  $ pnpm vitest run test/refunds.test.ts                                                 
+                             ▕│    11 passed                                                                            
+   ⠋ Retry failed …          ▕│                                                                                         
+     working                 ▕│  ▣ Build · glm-5 · 41s                                                                  
                              ▕│                                                                                         
- ▌ ✓ refunds         ×  ≡    ▕│  → Read src/refunds.ts                                                                  
- ▌   finished · Refunds c…   ▕│  ← Edit src/refunds.ts  +18 −6                                                          
-                             ▕│  ← Edit test/refunds.test.ts  +27                                                       
-   ⠋ Receipts prin…          ▕│  $ pnpm vitest run test/refunds.test.ts                                                 
-     working                 ▕│    11 passed                                                                            
-                             ▕│                                                                                         
-   ⠋ Retry failed …          ▕│  ▣ Build · glm-5 · 41s                                                                  
-     working                 ▕│                                                                                         
-                             ▕│┃                                                                                        
-   ✕ reload                  ▕│┃  Build  glm-5  OpenCode Go                                                             
+   ✕ reload                  ▕│┃                                                                                        
+     agent exited with co…   ▕│┃  Build  glm-5  OpenCode Go                                                             
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

@@ -4,7 +4,7 @@ import { RAIL } from '../layout.ts'
 import { linkLine } from '../machines.ts'
 import { type AppState, markGlyph } from '../model.ts'
 import { MACHINE_TONES, type Skin } from '../skin.ts'
-import { blank, type Drawn, type Pointer, Row, stack } from '../ui.ts'
+import { type Drawn, type Pointer, Row, stack } from '../ui.ts'
 import { chosenView, type MachineView, machineViews } from './machine-view.ts'
 import { paged } from './rows.ts'
 import { noneYet, type ProjectMark } from './standing.ts'
@@ -141,7 +141,7 @@ function lineOf(view: MachineView, clock: (at: number) => string): string {
  * The rail, `width` columns by `height` rows: nothing at all where `width` is
  * none, which is every window with no server linked.
  *
- * More machines than the rows hold at two rows each, and it scrolls as every
+ * More machines than the rows hold, at two rows each, and it scrolls as every
  * other list does (`paged`, the `rail` area): the wheel anywhere on it, a bar
  * in the column the gap before the edge was — never a machine cut off the
  * bottom with no way to it.
@@ -160,9 +160,9 @@ export function renderRail(
   const views = machineViews(state, frame)
   const chosen = chosenView(views, state.machine)
   const badges = badgesOf(views)
-  // Three rows a machine, the third a gap, where the window has them; two
-  // where it does not, so every machine keeps its box before any loses it.
-  const pitch = views.length * 3 <= height ? 3 : 2
+  // Two rows a machine, box and the glyph under it, and no blank row between
+  // machines: the row under a box is already the room before the next, and is
+  // empty more often than not, so a third blank one read as a hole in the rail.
   const named = width >= RAIL.named
   const counted = width >= RAIL.counted
   // Laid at the width it is given: the whole rail, or a column narrower with
@@ -226,7 +226,6 @@ export function renderRail(
       if (named) under.text(shortened(lineOf(view, clock), Math.max(1, room)), skin.hint, target)
 
       rows.push(top.build(), under.build())
-      if (pitch === 3) rows.push(blank(wide))
     })
     return rows
   }

@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ✕ ⠋3 ● ○ ‖   ×  ≡     +        ! 1     ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  9   H  X     +    █│ Retry failed webhooks with backoff    agent    actions     +     gemini-3-pro ▾     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
-   ⠋ Agent spend i…  $5.73   █│                                                                                         
+   ⠋ Agent spend i…  $5.73   █│─────────────────────────────────────────────────────────────────────────────────────────
      working                 █│                                                                                         
                              █│                                                                                         
    ● Update notes …          █│                                                                                         
-     idle · waiting for y…   █│❯ retry a webhook that failed, with backoff, at most five times                          
-                             █│◆ Failed deliveries are dropped after the first try. I will                              
-   ! stripe-v15      $1.26   █│  queue them with a delay that doubles, and stop at five.                                
-     wants you to approve…   ▕│  ✓ Read src/webhooks/deliver.ts                                                         
-                             ▕│    214 lines                                                                            
-   ✓ refunds                 ▕│  ✓ Edit src/webhooks/deliver.ts                                                         
-     finished · Refunds c…   ▕│  ✓ Edit src/webhooks/queue.ts                                                           
-                             ▕│  ✓ Run pnpm vitest run test/webhooks                                                    
-   ⠋ Receipts prin…          ▕│    14 passed                                                                            
-     working                 ▕│◆ Retries are queued, back off from 30 seconds and stop at                               
-                             ▕│  five, and the fifth failure is written down rather than                                
- ▌ ⠋ Retry failed …  ×  ≡    ▕│  dropped.                                                                               
- ▌   working                 ▕│  ⠹ Edit test/webhooks/deliver.test.ts                                                   
-                             ▕│  ⠹ thinking · 6s · esc stops it                                                         
-   ✕ reload                  ▕│❯                                                                                        
+     idle · waiting for y…   █│                                                                                         
+                             █│❯ retry a webhook that failed, with backoff, at most five times                          
+   ! stripe-v15      $1.26   █│◆ Failed deliveries are dropped after the first try. I will                              
+     wants you to approve…   █│  queue them with a delay that doubles, and stop at five.                                
+                             ▕│  ✓ Read src/webhooks/deliver.ts                                                         
+   ✓ refunds                 ▕│    214 lines                                                                            
+     finished · Refunds c…   ▕│  ✓ Edit src/webhooks/deliver.ts                                                         
+                             ▕│  ✓ Edit src/webhooks/queue.ts                                                           
+   ⠋ Receipts prin…          ▕│  ✓ Run pnpm vitest run test/webhooks                                                    
+     working                 ▕│    14 passed                                                                            
+                             ▕│◆ Retries are queued, back off from 30 seconds and stop at                               
+ ▌ ⠋ Retry failed …  ×  ≡    ▕│  five, and the fifth failure is written down rather than                                
+ ▌   working                 ▕│  dropped.                                                                               
+                             ▕│  ⠹ Edit test/webhooks/deliver.test.ts                                                   
+   ✕ reload                  ▕│  ⠹ thinking · 6s · esc stops it                                                         
+     agent exited with co…   ▕│❯                                                                                        
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

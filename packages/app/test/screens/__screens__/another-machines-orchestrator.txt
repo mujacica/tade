@@ -1,19 +1,19 @@
  ▄▀   T A D E       vps    tade ! ⠋2 ◌   ≡   web ✓   ≡         ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   M  │ ▾ AGENTS  3                  +    █│                                                                                                                     
-  !  │                                   █│                                                                                                                     
-     │   ! Webhooks ring the d…          █│                                       ████████   ▄████▄   ██████▄   ████████                                        
-▌ V  │     wants approval: gh api        █│                                          ██     ██▀  ▀██  ██   ▀██  ██                                              
-▌ !  │                                   █│                                          ██     ████████  ██    ██  ██████                                          
-     │   ⠋ remote-link                   █│                                          ██     ██    ██  ██   ▄██  ██                                              
-  L  │     working · running the suite   █│                                          ██     ██    ██  ██████▀   ████████                                        
+  !  │   ! Webhooks ring the d…          █│                                                                                                                     
+▌ V  │     wants approval: gh api        █│                                       ████████   ▄████▄   ██████▄   ████████                                        
+▌ !  │                                   █│                                          ██     ██▀  ▀██  ██   ▀██  ██                                              
+  L  │   ⠋ remote-link                   █│                                          ██     ████████  ██    ██  ██████                                          
+     │     working · running the suite   █│                                          ██     ██    ██  ██   ▄██  ██                                              
+     │                                   █│                                          ██     ██    ██  ██████▀   ████████                                        
+     │   ⠋ mirror-branches               █│                                                                                                                     
+     │     working                       ▕│                                                   said, and done.                                                   
      │                                   ▕│                                                                                                                     
-     │   ⠋ mirror-branches               ▕│                                                   said, and done.                                                   
-     │     working                       ▕│                                                                                                                     
-     │                                   ▕│                                       + New agent      Open project     in tade                                     
-     │ ▾ SMART QUEUE  1                  ▕│                                                                                                                     
-     │                                   ▕│                                                                                                                     
+     │ ▾ SMART QUEUE  1                  ▕│                                       + New agent      Open project     in tade                                     
      │   ◌ linear-door                   ▕│                                                                                                                     
+     │     ❯ waits its turn              ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
      │━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
      │                                                                                                                                                          
      ┃                                                                                                                                                         ▕

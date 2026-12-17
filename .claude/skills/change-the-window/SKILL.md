@@ -1169,7 +1169,8 @@ one in the lower pane. It is the only other machine the window draws; no Tade li
 
 ## DECISIONS: what waits on you
 
-The side's first row is `AGENTS n   DECISIONS total ●unseen` (`view/decisions.ts`), drawn only
+The side's first rows are the tabs `AGENTS n   DECISIONS total ●unseen` and a strip under them — the
+brand's amber `━` under the one you are on, the quiet rule `─` under the other (`view/decisions.ts`), drawn only
 while something waits on the person or DECISIONS is open, so a window with nothing waiting draws
 what it always did. `state.side`, `state.decision` and `state.ticked` are a face's own.
 

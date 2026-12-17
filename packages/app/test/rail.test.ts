@@ -138,7 +138,8 @@ describe('each machine’s box', () => {
   it('is the letter in brackets with no colour, so the colour is never the only way to tell', () => {
     const rows = railOf(world(), linked(server('vps')), RAIL.boxes)
     expect(rows[0]).toBe('▌[M] ')
-    expect(rows[3]).toBe(' [V] ')
+    // No blank row between machines: the second box is right under the first's glyph.
+    expect(rows[2]).toBe(' [V] ')
     expect(COLOUR.machine('V', MACHINE_TONES[1] ?? 0)).toContain('48;5;168')
     // A machine that is down is grey, whatever its tone.
     expect(COLOUR.machine('V', null)).not.toContain('48;5;168')
@@ -153,8 +154,8 @@ describe('each machine’s box', () => {
 
   it('says under it the most urgent thing there, and its link where that is not up', () => {
     const rows = railOf(world(), linked(server('vps'), server('lab', { link: 'down' })), RAIL.boxes)
-    expect(rows[4]).toBe('  !  ')
-    expect(rows[7]).toBe('  ○  ')
+    expect(rows[3]).toBe('  !  ')
+    expect(rows[5]).toBe('  ○  ')
   })
 })
 
@@ -182,17 +183,17 @@ describe('each machine’s orchestrator', () => {
 describe('the rail opened', () => {
   it('names each machine from `named` and counts its marks on that row from `counted`', () => {
     const named = railOf(world(), linked(server('vps')), 16)
-    expect(named[3]).toBe(' [V] vps'.padEnd(16))
-    expect(named[4]).toBe('  !  1 project'.padEnd(16))
+    expect(named[2]).toBe(' [V] vps'.padEnd(16))
+    expect(named[3]).toBe('  !  1 project'.padEnd(16))
     const counted = railOf(world(), linked(server('vps')), RAIL.most)
-    expect(counted[3]?.trimEnd()).toMatch(/^ \[V\] vps +!1 [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]1$/)
+    expect(counted[2]?.trimEnd()).toMatch(/^ \[V\] vps +!1 [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]1$/)
     // The edge keeps a column clear.
-    expect(counted[3]?.endsWith(' ')).toBe(true)
+    expect(counted[2]?.endsWith(' ')).toBe(true)
   })
 
   it('says a down machine’s copy is as old as it is', () => {
     const rows = railOf(world(), linked(server('vps', { link: 'down', asOf: 5 })), RAIL.most)
-    expect(rows[4]).toContain('down · as of 13:52')
+    expect(rows[3]).toContain('down · as of 13:52')
   })
 })
 

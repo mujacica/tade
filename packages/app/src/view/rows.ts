@@ -107,13 +107,15 @@ export interface ListItem {
 
 /**
  * Items down the side as tabs, a row of room between them: a tab never
- * touches the one next to it, and lighting one moves nothing.
+ * touches the one next to it, and lighting one moves nothing. None above the
+ * first: the heading is already the room before it, and a blank row there
+ * read as a gap under every heading.
  */
 export function tabList(
   items: readonly ListItem[],
   width: number,
 ): { text: string; hits: Hit[] }[] {
-  const out = [blank(width)]
+  const out: { text: string; hits: Hit[] }[] = []
   for (const item of items) out.push(...item.rows, item.under ?? blank(width))
   return out
 }

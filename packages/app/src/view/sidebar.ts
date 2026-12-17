@@ -275,7 +275,7 @@ export function renderSidebar(
   // DECISIONS is open: what waits is one press away from wherever the side is,
   // and a side with nothing waiting is the side it always was.
   const toggle = sideToggle(state, frame, width, skin, pointer, all)
-  if (toggle !== null) out.push(toggle)
+  if (toggle !== null) out.push(...toggle)
   let previousOpen = false
   let previousBanded = false
   sections.forEach((section, i) => {

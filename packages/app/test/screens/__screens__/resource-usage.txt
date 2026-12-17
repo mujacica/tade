@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AG╭─ Resources ────────────────────────────────────────────────────────────────────────────────────────── esc ─╮ ×   
-     │ Tade is using 91% CPU and 783 MB of memory, across 7 processes.                                           █│─────
- ▌ ! │                                                                                                           █│     
- ▌   │ This machine: CPU 23% of 10 cores, load 3.18 · memory 22.6 GB of 32.0 GB · disk 412 GB free of 994 GB.    █│     
+ ▌ ! │ Tade is using 91% CPU and 783 MB of memory, across 7 processes.                                           █│─────
+ ▌   │                                                                                                           █│     
+     │ This machine: CPU 23% of 10 cores, load 3.18 · memory 22.6 GB of 32.0 GB · disk 412 GB free of 994 GB.    █│     
+   ⠋ │                                                                                                           █│     
+     │ By project                                                                                                █│     
      │                                                                                                           █│     
-   ⠋ │ By project                                                                                                █│     
-     │                                                                                                           █│     
+ ▸ SM│                                 CPU              memory                                                   █│     
+ ▸ SC│   checkout                      ████████░░   77%  █████░░░░░  369 MB                                      █│     
+ ▾ CH│   Tade itself                   ██░░░░░░░░   15%  █████░░░░░  414 MB                                      █│     
+  M p│                                                                                                           █│     
+  A …│ By kind                                                                                                   █│     
+  M s│                                                                                                           █│     
      │                                 CPU              memory                                                   █│     
- ▸ SM│   checkout                      ████████░░   77%  █████░░░░░  369 MB                                      █│     
- ▸ SC│   Tade itself                   ██░░░░░░░░   15%  █████░░░░░  414 MB                                      █│     
- ▾ CH│                                                                                                           █│     
-  M p│ By kind                                                                                                   █│     
-  A …│                                                                                                           █│     
-  M s│                                 CPU              memory                                                   █│     
-     │   agents                        ████████░░   76%  █████░░░░░  361 MB                                      █│     
- ▾ FI│   the orchestrator              █░░░░░░░░░   12%  ████░░░░░░  293 MB                                      ▕│     
-   ▾ │   the window                    ░░░░░░░░░░  2.5%  █░░░░░░░░░  117 MB                                      ▕│     
+ ▾ FI│   agents                        ████████░░   76%  █████░░░░░  361 MB                                      █│     
+   ▾ │   the orchestrator              █░░░░░░░░░   12%  ████░░░░░░  293 MB                                      ▕│     
+     │   the window                    ░░░░░░░░░░  2.5%  █░░░░░░░░░  117 MB                                      ▕│     
      │   terminals                     ░░░░░░░░░░  0.5%  ░░░░░░░░░░    8 MB                                      ▕│     
-     │   helpers (git, ps, …)          ░░░░░░░░░░  0.1%  ░░░░░░░░░░    4 MB                                      ▕│     
-   ▸ │                                                                                                           ▕│     
+   ▸ │   helpers (git, ps, …)          ░░░░░░░░░░  0.1%  ░░░░░░░░░░    4 MB                                      ▕│     
+     │                                                                                                           ▕│     
      │ By agent and terminal                                                                                     ▕│     
 ━   o│                                                                                                           ▕│↓   ━
      │                                 CPU              memory                                                   ▕│     

@@ -1,17 +1,17 @@
  ▄▀   T A D E      checkout    search    infra      +        ctrl   +   space   
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ ╭─ Settings ───────────────────────────────── ~/.tade/config.yaml · esc ─╮   
-   │  search settin…   │ Telemetry                                          │───
+ ▌ │  search settin…   │ Telemetry                                          │───
  ▌ │                   │                                                    │t s
- ▌ │  Voice           ▕│ Send to                  $TADE_TELEMETRY_DSN…   ↻ █│   
+   │  Voice           ▕│ Send to                  $TADE_TELEMETRY_DSN…   ↻ █│   
    │                  ▕│                                                   █│   
    │  Window          ▕│▌Reporter                                        ↻ █│   
    │                  ▕│▌    ◉ sentry                                      █│   
-   │  Away view       █│▌    ○ none                                        ▕│╮  
+ ▸ │  Away view       █│▌    ○ none                                        ▕│╮  
  ▸ │                  █│▌  sentry sends through Sentry’s own SDK, imported ▕││  
- ▸ │  Intake          █│▌  only when there is a DSN; none sends nothing    ▕││  
- ▾ │                  █│▌                                                  ▕│╯  
-  M│  Projects    ● 1 █│ Crashes and warnings    ────████ on             ↻ ▕│   
+ ▾ │  Intake          █│▌  only when there is a DSN; none sends nothing    ▕││  
+  M│                  █│▌                                                  ▕│╯  
+  A│  Projects    ● 1 █│ Crashes and warnings    ────████ on             ↻ ▕│   
 ━  │                  █│                                                   ▕│  ━
    │  Journal         █│ What happened around …  ────████ on             ↻ ▕│   
    │                  ▕│                                                   ▕│  ▕

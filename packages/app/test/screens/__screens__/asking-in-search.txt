@@ -1,13 +1,12 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS ╭─ Search ──────────────────────────────────────────────────────────────────────────────── ctrl+k ─╮▾     ×   
-          │ ⌕ stop whoever is doing the stripe upgrade▏                                                      │──────────
- ▌ ! strip│     @ agents     # in files     > actions                                file:42 goes to a line  │          
- ▌   wants│                                                                                                  │          
-          │ MIGHT MEAN  2                                                                                   ▕│          
-   ⠋ refun│▌ ■ Stop stripe-v15                                                                              ▕│          
-     worki│  ● stripe-v15  in checkout                                                       waiting on you ▕│          
-          │                                                                                                 ▕│          
+ ▌ ! strip│ ⌕ stop whoever is doing the stripe upgrade▏                                                      │──────────
+ ▌   wants│     @ agents     # in files     > actions                                file:42 goes to a line  │          
+          │                                                                                                  │          
+   ⠋ refun│ MIGHT MEAN  2                                                                                   ▕│          
+     worki│▌ ■ Stop stripe-v15                                                                              ▕│          
+          │  ● stripe-v15  in checkout                                                       waiting on you ▕│          
  ▸ SMART Q│                                                                                                 ▕│          
  ▸ SCHEDUL│                                                                                                 ▕│          
  ▾ CHANGES│                                                                                                 ▕│          
@@ -21,6 +20,7 @@
        web│                                                                                                 ▕│          
    ▸ test/│                                                                                                 ▕│          
      packa│                                                                                                 ▕│          
+     READM│                                                                                                 ▕│          
 ━   orches│                                                                                                 ▕│     ↓   ━
           │                                                                                                 ▕│          
           │                                                                                                 ▕│         ▕

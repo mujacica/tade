@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ✕ ⠋3 ● ○ ‖   ×  ≡     +        ! 1     ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  9   H  X     +    █│ Agent spend invisible…    agent    actions     +     claude-opus-5 ▾     high ▾     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
- ▌ ⠋ Agent spend i…  ×  ≡    █│                                                                                         
+ ▌ ⠋ Agent spend i…  ×  ≡    █│─────────────────────────────────────────────────────────────────────────────────────────
  ▌   working                 █│                                                                                         
                              █│                                                                                         
-   ● Update notes …          █│  ● The spend manager filters usage by project, so an agent                              
-     idle · waiting for y…   █│    started outside one is counted and never shown.                                      
-                             █│                                                                                         
-   ! stripe-v15      $1.26   █│  ▸ Read src/spend.ts                                                                    
-     wants you to approve…   ▕│  ▸ Grep byProject  3 files                                                              
-                             ▕│  ▸ Read src/agents.ts                                                                   
-   ✓ refunds                 ▕│                                                                                         
-     finished · Refunds c…   ▕│  ● Two readers, one filter. `byTask` already carries the                                
-                             ▕│    project, so the filter can go and the rollup stays.                                  
-   ⠋ Receipts prin…          ▕│                                                                                         
-     working                 ▕│  ▸ Edit src/spend.ts  +9 −14                                                            
-                             ▕│  ▸ Edit test/spend.test.ts  +31                                                         
-   ⠋ Retry failed …          ▕│  ▸ bash pnpm vitest run test/spend.test.ts                                              
-     working                 ▕│    12 passed                                                                            
-                             ▕│                                                                                         
-   ✕ reload                  ▕│  ● Waiting on the rest of the suite.                                                    
+   ● Update notes …          █│                                                                                         
+     idle · waiting for y…   █│  ● The spend manager filters usage by project, so an agent                              
+                             █│    started outside one is counted and never shown.                                      
+   ! stripe-v15      $1.26   █│                                                                                         
+     wants you to approve…   █│  ▸ Read src/spend.ts                                                                    
+                             ▕│  ▸ Grep byProject  3 files                                                              
+   ✓ refunds                 ▕│  ▸ Read src/agents.ts                                                                   
+     finished · Refunds c…   ▕│                                                                                         
+                             ▕│  ● Two readers, one filter. `byTask` already carries the                                
+   ⠋ Receipts prin…          ▕│    project, so the filter can go and the rollup stays.                                  
+     working                 ▕│                                                                                         
+                             ▕│  ▸ Edit src/spend.ts  +9 −14                                                            
+   ⠋ Retry failed …          ▕│  ▸ Edit test/spend.test.ts  +31                                                         
+     working                 ▕│  ▸ bash pnpm vitest run test/spend.test.ts                                              
+                             ▕│    12 passed                                                                            
+   ✕ reload                  ▕│                                                                                         
+     agent exited with co…   ▕│  ● Waiting on the rest of the suite.                                                    
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ✕ ⠋3 ● ○ ‖   ×  ≡     +        ! 1     ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  9   H  X     +    █│ checkout › stripe-v15    agent    actions     +      gpt-5.3-codex ▾     high ▾     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
-   ⠋ Agent spend i…  $5.73   █│                                                                                         
-     working                 █│› upgrade stripe to v15                                                                  
-                             █│                                                                                         
-   ● Update notes …          █│• Thought for 4s                                                                         
-     idle · waiting for y…   █│  └ The webhook signature API changed in v15: constructEvent                             
-                             █│    takes the raw body and a header, not the parsed event.                               
- ▌ ! stripe-v15      ×  ≡    █│                                                                                         
- ▌   wants you to approve…   ▕│• Read src/webhooks.ts                                                                   
-                             ▕│  └ 212 lines                                                                            
-   ✓ refunds                 ▕│                                                                                         
-     finished · Refunds c…   ▕│• Edited src/webhooks.ts                                                                 
-                             ▕│  └ +12 −4                                                                               
-   ⠋ Receipts prin…          ▕│                                                                                         
-     working                 ▕│• Running npm i stripe@15                                                                
-                             ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
-   ⠋ Retry failed …          ▕│  │ bash  npm i stripe@15                                        │                       
-     working                 ▕│  │   Allow once     Deny                                        │                       
-                             ▕│  ╰──────────────────────────────────────────────────────────────╯                       
-   ✕ reload                  ▕│                                                                                         
+   ⠋ Agent spend i…  $5.73   █│─────────────────────────────────────────────────────────────────────────────────────────
+     working                 █│                                                                                         
+                             █│› upgrade stripe to v15                                                                  
+   ● Update notes …          █│                                                                                         
+     idle · waiting for y…   █│• Thought for 4s                                                                         
+                             █│  └ The webhook signature API changed in v15: constructEvent                             
+ ▌ ! stripe-v15      ×  ≡    █│    takes the raw body and a header, not the parsed event.                               
+ ▌   wants you to approve…   █│                                                                                         
+                             ▕│• Read src/webhooks.ts                                                                   
+   ✓ refunds                 ▕│  └ 212 lines                                                                            
+     finished · Refunds c…   ▕│                                                                                         
+                             ▕│• Edited src/webhooks.ts                                                                 
+   ⠋ Receipts prin…          ▕│  └ +12 −4                                                                               
+     working                 ▕│                                                                                         
+                             ▕│• Running npm i stripe@15                                                                
+   ⠋ Retry failed …          ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
+     working                 ▕│  │ bash  npm i stripe@15                                        │                       
+                             ▕│  │   Allow once     Deny                                        │                       
+   ✕ reload                  ▕│  ╰──────────────────────────────────────────────────────────────╯                       
+     agent exited with co…   ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

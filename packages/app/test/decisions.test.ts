@@ -133,6 +133,25 @@ describe('the side', () => {
     expect(side).toContain('AGENTS')
   })
 
+  it('marks the tab you are on with a strip under it, and the other with the quiet rule', () => {
+    const strip = (side: 'agents' | 'decisions') => {
+      const state = { ...initialState(), side }
+      const rows = renderSidebar(state, frameOf([asked]), 34, 10, COLOUR, NO_POINTER).rows
+      return { labels: plain(rows[0] ?? ''), under: plain(rows[1] ?? ''), painted: rows[1] ?? '' }
+    }
+    const agents = strip('agents')
+    const at = agents.labels.indexOf('AGENTS')
+    const decisionsAt = agents.labels.indexOf('DECISIONS')
+    // The heavy strip under AGENTS, exactly as wide as its label and count.
+    expect(agents.under.slice(at, at + 'AGENTS 0'.length)).toBe('━'.repeat(8))
+    expect(agents.under.slice(decisionsAt, decisionsAt + 9)).toBe('─'.repeat(9))
+    // In the brand's amber, the same as the rail's bar.
+    expect(agents.painted).toContain(COLOUR.signal('━━━━━━━━'))
+    const decisions = strip('decisions')
+    expect(decisions.under.slice(at, at + 8)).toBe('─'.repeat(8))
+    expect(decisions.under.slice(decisionsAt, decisionsAt + 9)).toBe('━'.repeat(9))
+  })
+
   it('lists each group with its items in DECISIONS, and what was answered folded under', () => {
     const state = { ...initialState(), side: 'decisions' as const, decision: 'asked:q1' }
     const answered = [

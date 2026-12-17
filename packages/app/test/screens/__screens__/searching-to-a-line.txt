@@ -1,18 +1,17 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS ╭─ Search ──────────────────────────────────────────────────────────────────────────────── ctrl+k ─╮▾     ×   
-          │ ⌕ hooks.ts:42▏                                                                                   │──────────
- ▌ ! strip│     @ agents     # in files     > actions                                file:42 goes to a line  │          
- ▌   wants│                                                                                                  │          
-          │ FILES  4                                                                                        ▕│          
-   ⠋ refun│▌ □ src/webhooks.ts  checkout                                                            line 42 ▕│          
-     worki│  □ src/webhooks.ts  checkout › stripe-v15                                               line 42 ▕│          
-          │  □ src/webhooks.test.ts  checkout                                                       line 42 ▕│          
- ▸ SMART Q│  □ src/webhooks.test.ts  checkout › stripe-v15                                          line 42 ▕│          
- ▸ SCHEDUL│ IN FILES  2                                                                                     ▕│          
- ▾ CHANGES│  ≡ src/webhooks.ts:9  checkout › stripe-v15  const event = await stripe.webhooks.constructEventA▕│          
-  M packag│  ≡ README.md:7  checkout  - `pnpm test` runs everything, webhooks included                      ▕│          
-  A …/webh│                                                                                                 ▕│          
+ ▌ ! strip│ ⌕ hooks.ts:42▏                                                                                   │──────────
+ ▌   wants│     @ agents     # in files     > actions                                file:42 goes to a line  │          
+          │                                                                                                  │          
+   ⠋ refun│ FILES  4                                                                                        ▕│          
+     worki│▌ □ src/webhooks.ts  checkout                                                            line 42 ▕│          
+          │  □ src/webhooks.ts  checkout › stripe-v15                                               line 42 ▕│          
+ ▸ SMART Q│  □ src/webhooks.test.ts  checkout                                                       line 42 ▕│          
+ ▸ SCHEDUL│  □ src/webhooks.test.ts  checkout › stripe-v15                                          line 42 ▕│          
+ ▾ CHANGES│ IN FILES  2                                                                                     ▕│          
+  M packag│  ≡ src/webhooks.ts:9  checkout › stripe-v15  const event = await stripe.webhooks.constructEventA▕│          
+  A …/webh│  ≡ README.md:7  checkout  - `pnpm test` runs everything, webhooks included                      ▕│          
   M src/we│                                                                                                 ▕│          
           │                                                                                                 ▕│          
  ▾ FILES  │                                                                                                 ▕│          
@@ -21,6 +20,7 @@
        web│                                                                                                 ▕│          
    ▸ test/│                                                                                                 ▕│          
      packa│                                                                                                 ▕│          
+     READM│                                                                                                 ▕│          
 ━   orches│                                                                                                 ▕│     ↓   ━
           │                                                                                                 ▕│          
           │                                                                                                 ▕│         ▕

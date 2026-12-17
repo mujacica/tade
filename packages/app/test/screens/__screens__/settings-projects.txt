@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  search settings            │ Projects                                                                       │────
- ▌ !│                             │ for   checkout    search    infra                                              │    
- ▌  │  Agents             bypass █│                                                                                │    
-    │                            █│ Where the repository is   ~/src/search                           ↻ on restart █│    
-   ⠋│  Models                    █│                                                                               █│    
+ ▌ !│  search settings            │ Projects                                                                       │────
+ ▌  │                             │ for   checkout    search    infra                                              │    
+    │  Agents             bypass █│                                                                                │    
+   ⠋│                            █│ Where the repository is   ~/src/search                           ↻ on restart █│    
+    │  Models                    █│                                                                               █│    
     │                            █│ Shown as                  search                                              █│    
-    │  Orchestrator              █│                                                                               █│    
+ ▸ S│  Orchestrator              █│                                                                               █│    
  ▸ S│                            █│ Brief                     none                                   ↻ on restart █│    
- ▸ S│  Queue                     █│                                                                               █│    
- ▾ C│                            █│ Where agents work                                                             █│    
-  M │  Checks                    █│     ◉ as all projects do (checkout)                                           █│    
-  A │                            █│     ○ checkout                                                                █│    
-  M │  Voice                     █│     ○ worktree                                                                █│    
-    │                            █│                                                                               █│    
- ▾ F│  Window                    █│▌What is pushed            never                                ▾              █│    
-   ▾│                            █│▌                         never: nothing of search reaches its remote; branch: █│    
+ ▾ C│  Queue                     █│                                                                               █│    
+  M │                            █│ Where agents work                                                             █│    
+  A │  Checks                    █│     ◉ as all projects do (checkout)                                           █│    
+  M │                            █│     ○ checkout                                                                █│    
+    │  Voice                     █│     ○ worktree                                                                █│    
+ ▾ F│                            █│                                                                               █│    
+   ▾│  Window                    █│▌What is pushed            never                                ▾              █│    
+    │                            █│▌                         never: nothing of search reaches its remote; branch: █│    
     │  Away view                 █│▌                         agents push the branch they are on; branch-and-revi… ▕│    
-    │                            █│▌                                                                              ▕│    
-   ▸│  Intake                    █│ Worktree setup            what the project says                               ▕│    
+   ▸│                            █│▌                                                                              ▕│    
+    │  Intake                    █│ Worktree setup            what the project says                               ▕│    
     │                            █│                                                                               ▕│    
 ━   │▌ Projects              ● 1 █│ Setup deadline             ‹   10   ›    minutes                              ▕│   ━
     │▌                           ▕│                                                                               ▕│    

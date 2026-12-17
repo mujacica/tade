@@ -1,16 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { colourWith, highlight } from '../src/highlight.ts'
-import {
-  COLOUR,
-  contrast,
-  inkOn,
-  type Look,
-  PLAIN,
-  progressSequence,
-  progressShapes,
-  QUIET,
-  type Rgb,
-} from '../src/skin.ts'
+import { COLOUR, contrast, inkOn, type Look, PLAIN, QUIET, type Rgb } from '../src/skin.ts'
 import { requireHighlighter } from '../src/wire/highlighter.ts'
 
 // Code is coloured with the machine's highlight.js, as the heart registers it.
@@ -166,42 +156,5 @@ describe("what is said on the terminal's own ground", () => {
     // one place a quiet grey could go on being the old one.
     expect(Number(COLOUR.hint('x').match(INK)?.[1])).toBe(QUIET)
     expect(highlight('// why', 'ts').join('')).toContain(`${ESC}[38;5;${QUIET};3m`)
-  })
-})
-
-// OSC 9;4 is asked only of a terminal declared to draw it: `OSC 9` alone is a
-// desktop notification elsewhere, so a guess is a notice every two seconds.
-describe("the bar on the terminal's tab", () => {
-  it('is declared for the terminals that draw it, at the versions that do', () => {
-    expect(progressShapes({ TERM_PROGRAM: 'ghostty', TERM_PROGRAM_VERSION: '1.4.0' })).toBe(true)
-    expect(progressShapes({ TERM_PROGRAM: 'ghostty', TERM_PROGRAM_VERSION: '1.2.0' })).toBe(true)
-    expect(progressShapes({ TERM_PROGRAM: 'ghostty', TERM_PROGRAM_VERSION: '1.1.3' })).toBe(false)
-    expect(progressShapes({ TERM_PROGRAM: 'ghostty' })).toBe(false)
-    expect(progressShapes({ TERM_PROGRAM: 'iTerm.app', TERM_PROGRAM_VERSION: '3.6.1' })).toBe(true)
-    expect(progressShapes({ TERM_PROGRAM: 'iTerm.app', TERM_PROGRAM_VERSION: '3.10.0' })).toBe(true)
-    expect(progressShapes({ TERM_PROGRAM: 'iTerm.app', TERM_PROGRAM_VERSION: '3.5.14' })).toBe(
-      false,
-    )
-    expect(progressShapes({ WT_SESSION: '5c1e…' })).toBe(true)
-    expect(progressShapes({ ConEmuANSI: 'ON' })).toBe(true)
-  })
-
-  it('is never guessed', () => {
-    expect(progressShapes({})).toBe(false)
-    expect(progressShapes({ TERM_PROGRAM: 'Apple_Terminal', TERM_PROGRAM_VERSION: '455' })).toBe(
-      false,
-    )
-    expect(progressShapes({ TERM_PROGRAM: 'WezTerm', TERM_PROGRAM_VERSION: '20240203' })).toBe(
-      false,
-    )
-    expect(progressShapes({ TERM: 'xterm-kitty', KITTY_WINDOW_ID: '1' })).toBe(false)
-    expect(progressShapes({ ConEmuANSI: 'OFF' })).toBe(false)
-  })
-
-  it('is one sequence per state, a paused or failed bar drawn full', () => {
-    expect(progressSequence('working')).toBe('\x1b]9;4;3\x07')
-    expect(progressSequence('waiting')).toBe('\x1b]9;4;4;100\x07')
-    expect(progressSequence('failed')).toBe('\x1b]9;4;2;100\x07')
-    expect(progressSequence('clear')).toBe('\x1b]9;4;0\x07')
   })
 })

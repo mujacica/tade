@@ -1,38 +1,38 @@
  ▄▀   T A D E       ○ vps    tade ! ⠋2 ◌   ≡   web ✓   ≡       ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   M  │ ▾ AGENTS  3                  +    ▕│                                                                                                                     
-  !  │                                   ▕│                                                                                                                     
-     │   ! Webhooks ring the d…          ▕│                                                                                                                     
+  !  │   ! Webhooks ring the d…          ▕│                                                                                                                     
 ▌ V  │     wants approval: gh api        ▕│                                                                                                                     
 ▌ ○  │                                   ▕│                                                                                                                     
-     │   ⠋ remote-link                   ▕│                                                                                                                     
-  L  │     working · running the suite   ▕│                                                                                                                     
+  L  │   ⠋ remote-link                   ▕│                                                                                                                     
+     │     working · running the suite   ▕│                                                                                                                     
      │                                   ▕│                                                                                                                     
      │   ⠋ mirror-branches               ▕│                                                                                                                     
      │     working                       ▕│                                                                                                                     
      │                                   ▕│                                                                                                                     
      │ ▾ SMART QUEUE  1                  ▕│                                                                                                                     
-     │                                   ▕│                                                                                                                     
      │   ◌ linear-door                   ▕│                                                                                                                     
      │     ❯ waits its turn              ▕│                                                                                                                     
-     │                                   ▕│                                       ████████   ▄████▄   ██████▄   ████████                                        
-     │ ▾ SCHEDULES  2                    ▕│                                          ██     ██▀  ▀██  ██   ▀██  ██                                              
+     │                                   ▕│                                                                                                                     
+     │ ▾ SCHEDULES  2                    ▕│                                                                                                                     
+     │   ◎ New Sentry errors     14:20   ▕│                                       ████████   ▄████▄   ██████▄   ████████                                        
+     │     every hour            tells   ▕│                                          ██     ██▀  ▀██  ██   ▀██  ██                                              
      │                                   ▕│                                          ██     ████████  ██    ██  ██████                                          
-     │   ◎ New Sentry errors     14:20   ▕│                                          ██     ██    ██  ██   ▄██  ██                                              
-     │     every hour            tells   ▕│                                          ██     ██    ██  ██████▀   ████████                                        
+     │   ‖ Nightly dependency … paused   ▕│                                          ██     ██    ██  ██   ▄██  ██                                              
+     │     every day at 03:00   agents   ▕│                                          ██     ██    ██  ██████▀   ████████                                        
      │                                   ▕│                                                                                                                     
-     │   ‖ Nightly dependency … paused   ▕│                                                   said, and done.                                                   
-     │     every day at 03:00   agents   ▕│                                                                                                                     
-     │                                   ▕│                                       + New agent      Open project     in tade                                     
-     │ ▾ CHANGES                         ▕│                                                                                                                     
+     │ ▾ CHANGES                         ▕│                                                   said, and done.                                                   
      │   no checkout here                ▕│                                                                                                                     
-     │                                   ▕│                                                                                                                     
+     │                                   ▕│                                       + New agent      Open project     in tade                                     
      │ ▾ FILES                           ▕│                                                                                                                     
      │   …                               ▕│                                                                                                                     
-     ┃                                   ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
      │ ▸ NOTES                      +    ▕│                                                                                                                     
      │ ▾ GIT                             ▕│                                                                                                                     
-     │   —                               ▕│                                                                                                                     
+     ┃   —                               ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
+     │                                   ▕│                                                                                                                     
      │                                   ▕│                                                                                                                     
      │                                   ▕│                                                                                                                     
      │                                   ▕│                                                                                                                     

@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ✕ ⠋3 ● ○ ‖   ×  ≡     +        ! 1     ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  9   H  X     +    █│ Update notes panel to…    agent    actions     +     claude-opus-5 ▾     high ▾     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
-   ⠋ Agent spend i…  $5.73   █│╭──────────────────────────────────────────────────────────────╮                         
-     working                 █││ ✻ Notes panel                                                │                         
-                             █│╰──────────────────────────────────────────────────────────────╯                         
- ▌ ● Update notes …  ×  ≡    █│                                                                                         
- ▌   idle · waiting for y…   █│> the notes panel should read like the agent rows do now                                 
-                             █│                                                                                         
-   ! stripe-v15      $1.26   █│● The rows went to two lines each in 4f2a1c9 — a name, and what                          
-     wants you to approve…   ▕│  it is doing. The notes panel is still one line and a date.                             
-                             ▕│  ⎿ Read src/view/notes.ts (168 lines)                                                   
-   ✓ refunds                 ▕│  ⎿ Read src/view/sidebar.ts (402 lines)                                                 
-     finished · Refunds c…   ▕│                                                                                         
-                             ▕│● Giving a note the same two lines: its headline, then who said                          
-   ⠋ Receipts prin…          ▕│  it and when.                                                                           
-     working                 ▕│  ⎿ Edit src/view/notes.ts  +24 −11                                                      
+   ⠋ Agent spend i…  $5.73   █│─────────────────────────────────────────────────────────────────────────────────────────
+     working                 █│╭──────────────────────────────────────────────────────────────╮                         
+                             █││ ✻ Notes panel                                                │                         
+ ▌ ● Update notes …  ×  ≡    █│╰──────────────────────────────────────────────────────────────╯                         
+ ▌   idle · waiting for y…   █│                                                                                         
+                             █│> the notes panel should read like the agent rows do now                                 
+   ! stripe-v15      $1.26   █│                                                                                         
+     wants you to approve…   █│● The rows went to two lines each in 4f2a1c9 — a name, and what                          
+                             ▕│  it is doing. The notes panel is still one line and a date.                             
+   ✓ refunds                 ▕│  ⎿ Read src/view/notes.ts (168 lines)                                                   
+     finished · Refunds c…   ▕│  ⎿ Read src/view/sidebar.ts (402 lines)                                                 
                              ▕│                                                                                         
-   ⠋ Retry failed …          ▕│╭──────────────────────────────────────────────────────────────╮                         
-     working                 ▕││ >                                                            │                         
-                             ▕│╰──────────────────────────────────────────────────────────────╯                         
-   ✕ reload                  ▕│  ? for shortcuts                                                                        
+   ⠋ Receipts prin…          ▕│● Giving a note the same two lines: its headline, then who said                          
+     working                 ▕│  it and when.                                                                           
+                             ▕│  ⎿ Edit src/view/notes.ts  +24 −11                                                      
+   ⠋ Retry failed …          ▕│                                                                                         
+     working                 ▕│╭──────────────────────────────────────────────────────────────╮                         
+                             ▕││ >                                                            │                         
+   ✕ reload                  ▕│╰──────────────────────────────────────────────────────────────╯                         
+     agent exited with co…   ▕│  ? for shortcuts                                                                        
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

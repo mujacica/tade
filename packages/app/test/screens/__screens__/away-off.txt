@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2            +    █│ stripe-v15    agent    shell    actions     +        claude-opus-5 ▾     high ▾     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15   880k tok   █│                                                                                         
+ ▌ ! stripe-v15   880k tok   █│─────────────────────────────────────────────────────────────────────────────────────────
  ▌   wants you to approve…   █│                                                                                         
                              █│                                                                                         
    ⠋ refunds         $0.62   █│                                                                                         
-     working           ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
-                       │                                                                        │                       
- ▸ SMART QUEUE         │ ○ Off — nothing is listening                    Settings › Away view   │                       
- ▸ SCHEDULES           │                                                                        │                       
- ▾ CHANGES  3        vs│ DEVICES                                                                │                       
-  M package.json       │ No device has been paired.                                             │                       
-  A …/webhooks.test.ts │                                                                        │                       
-  M src/webhooks.ts   +│ an agent on this machine could pair itself     Disconnect everything   │                       
-                       ╰────────────────────────────────────────────────────────────────────────╯                       
- ▾ FILES                     ▕│  ▸ bash npm i stripe@15                                                                 
-   ▾ src/                    ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
-       webhooks.test.ts      ▕│  │ bash  npm i stripe@15                                        │                       
-       webhooks.ts           ▕│  │   Allow once     Deny                                        │                       
-   ▸ test/                   ▕│  ╰──────────────────────────────────────────────────────────────╯                       
-     package.json            ▕│                                                                                         
+     working                 █│                                                                                         
+                       ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
+ ▸ SMART QUEUE         │                                                                        │                       
+ ▸ SCHEDULES           │ ○ Off — nothing is listening                    Settings › Away view   │                       
+ ▾ CHANGES  3        vs│                                                                        │                       
+  M package.json       │ DEVICES                                                                │                       
+  A …/webhooks.test.ts │ No device has been paired.                                             │                       
+  M src/webhooks.ts   +│                                                                        │                       
+                       │ an agent on this machine could pair itself     Disconnect everything   │                       
+ ▾ FILES               ╰────────────────────────────────────────────────────────────────────────╯                       
+   ▾ src/                    ▕│  ▸ bash npm i stripe@15                                                                 
+       webhooks.test.ts      ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
+       webhooks.ts           ▕│  │ bash  npm i stripe@15                                        │                       
+   ▸ test/                   ▕│  │   Allow once     Deny                                        │                       
+     package.json            ▕│  ╰──────────────────────────────────────────────────────────────╯                       
+     README.md               ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

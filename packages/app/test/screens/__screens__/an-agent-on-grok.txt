@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ✕ ⠋3 ● ○ ‖   ×  ≡     +        ! 1     ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  9   H  X     +    █│ Receipts print the tax rat…    agent    actions     +     grok-4.7 ▾     high ▾     ×   
-                             █│─────────────────────────────────────────────────────────────────────────────────────────
-   ⠋ Agent spend i…  $5.73   █│                                                                                         
+   ⠋ Agent spend i…  $5.73   █│─────────────────────────────────────────────────────────────────────────────────────────
      working                 █│                                                                                         
                              █│                                                                                         
    ● Update notes …          █│                                                                                         
-     idle · waiting for y…   █│> receipts should print the tax line each order was charged                              
-                             █│                                                                                         
-   ! stripe-v15      $1.26   █│  ⏺ read_file src/receipts.ts                                                            
-     wants you to approve…   ▕│  ⏺ search "taxRate"  4 matches                                                          
-                             ▕│  ⏺ read_file src/tax/rates.ts                                                           
-   ✓ refunds                 ▕│                                                                                         
-     finished · Refunds c…   ▕│  Receipts work the tax out again from the total, so a rate                              
-                             ▕│  that changed since prints the wrong line. Reading it off the                           
- ▌ ⠋ Receipts prin…  ×  ≡    ▕│  order instead, which kept what it was charged.                                         
- ▌   working                 ▕│                                                                                         
-                             ▕│  ⏺ edit_file src/receipts.ts  +17 −9                                                    
-   ⠋ Retry failed …          ▕│  ⏺ run pnpm vitest run test/receipts.test.ts                                            
-     working                 ▕│    9 passed                                                                             
+     idle · waiting for y…   █│                                                                                         
+                             █│> receipts should print the tax line each order was charged                              
+   ! stripe-v15      $1.26   █│                                                                                         
+     wants you to approve…   █│  ⏺ read_file src/receipts.ts                                                            
+                             ▕│  ⏺ search "taxRate"  4 matches                                                          
+   ✓ refunds                 ▕│  ⏺ read_file src/tax/rates.ts                                                           
+     finished · Refunds c…   ▕│                                                                                         
+                             ▕│  Receipts work the tax out again from the total, so a rate                              
+ ▌ ⠋ Receipts prin…  ×  ≡    ▕│  that changed since prints the wrong line. Reading it off the                           
+ ▌   working                 ▕│  order instead, which kept what it was charged.                                         
                              ▕│                                                                                         
-   ✕ reload                  ▕│  ⠹ Thinking…  esc to interrupt                                                          
+   ⠋ Retry failed …          ▕│  ⏺ edit_file src/receipts.ts  +17 −9                                                    
+     working                 ▕│  ⏺ run pnpm vitest run test/receipts.test.ts                                            
+                             ▕│    9 passed                                                                             
+   ✕ reload                  ▕│                                                                                         
+     agent exited with co…   ▕│  ⠹ Thinking…  esc to interrupt                                                          
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

@@ -24,7 +24,6 @@
 // a form has, this one the roles a window has.
 
 import { fading, flattened } from './fade.ts'
-import type { TabProgress } from './title.ts'
 
 /** How a list item is lit: the one you are on, or the one under the pointer. */
 export type Band = 'selected' | 'hovered'
@@ -1103,41 +1102,4 @@ export function pointerSequence(
   shape: 'pointer' | 'default' | 'text' | 'ew-resize' | 'ns-resize',
 ): string {
   return `\x1b]22;${shape}\x1b\\`
-}
-
-/**
- * Whether the terminal draws a progress bar on its tab (`OSC 9;4`, ConEmu's
- * sequence, which Windows Terminal documented).
- *
- * Declared, never guessed, and narrower than `pointerShapes`: `OSC 9` on its
- * own is a desktop notification in iTerm2 before 3.6, in Ghostty before 1.2
- * and in WezTerm, so a terminal that does not draw the bar pops a notice
- * reading `4;3` every time the bar is kept alive. WezTerm is left out until a
- * release of it is known to draw the bar rather than notify.
- */
-export function progressShapes(env: NodeJS.ProcessEnv = process.env): boolean {
-  if (env.WT_SESSION) return true
-  if (env.ConEmuANSI === 'ON') return true
-  if (env.TERM_PROGRAM === 'ghostty') return atLeast(env.TERM_PROGRAM_VERSION, [1, 2])
-  if (env.TERM_PROGRAM === 'iTerm.app') return atLeast(env.TERM_PROGRAM_VERSION, [3, 6])
-  return false
-}
-
-/** Whether a dotted version is at least `[major, minor]`; one that cannot be read is not. */
-function atLeast(version: string | undefined, [major, minor]: [number, number]): boolean {
-  const read = /^(\d+)\.(\d+)/.exec(version ?? '')
-  if (!read) return false
-  const [has, hasMinor] = [Number(read[1]), Number(read[2])]
-  return has > major || (has === major && hasMinor >= minor)
-}
-
-/**
- * The tab's progress bar for what the title says (`tabProgress`): pulsing
- * while anything works, paused while something waits on you, red while an
- * agent has failed, and gone at rest. A paused or failed bar is drawn full,
- * because without a figure some terminals keep the last one and others none.
- */
-export function progressSequence(progress: TabProgress): string {
-  const state = { clear: '0', working: '3', waiting: '4;100', failed: '2;100' }[progress]
-  return `\x1b]9;4;${state}\x07`
 }
