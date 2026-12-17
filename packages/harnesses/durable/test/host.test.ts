@@ -272,6 +272,34 @@ describe('the agent host', () => {
     expect(log()).not.toContain('not handed on')
   })
 
+  it('passes what it was handed to the host holding the lock, rather than dropping it', async () => {
+    const dir = tmp('tade-host-')
+    const cwd = tmp('tade-host-cwd-')
+    const launch = launchIn(dir, 'a')
+    // A host stood up first — a lane started it while the one that threw was handing over.
+    startHost(dir)
+    await until(async () => (await dial(hostPaths(dir).socket)) !== null)
+    const holder = lockPid(dir)
+    // The host the one that threw started, its agents on stdin, finds the lock already held.
+    const next = spawn(process.execPath, [HOST_PATH, dir, '--handed=1'], {
+      stdio: ['pipe', 'ignore', 'ignore'],
+      detached: true,
+    })
+    next.unref()
+    if (next.pid) hosts.push(next.pid)
+    const open = { type: 'open', launch, cwd, env: { PATH: process.env.PATH ?? '' }, opening: '' }
+    next.stdin?.end(`${JSON.stringify(open)}\n`)
+    const gone = new Promise<number | null>((resolve) => next.once('exit', resolve))
+    // It ends without binding, and the host holding the lock opens the agent, untold by any lane.
+    expect(await gone).toBe(0)
+    const log = () => readFileSync(hostPaths(dir).log, 'utf8')
+    await until(() => log().includes(`opening ${launch}`))
+    await until(() => existsSync(join(dir, 'a.sqlite')))
+    expect(lockPid(dir)).toBe(holder)
+    expect(log()).not.toContain('could not pass on')
+    expect(log()).not.toContain('handed 1 agent(s) by a host that threw')
+  })
+
   it('ends on SIGTERM and lets go of its lock and socket', async () => {
     const dir = tmp('tade-host-')
     startHost(dir)
