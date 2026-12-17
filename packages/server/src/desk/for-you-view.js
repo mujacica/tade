@@ -23,6 +23,8 @@ import {
   toldOf,
 } from '/desk/for-you.js'
 import { queueSaid } from '/desk/glyphs.js'
+import { actsOf, requestLine, waitingRequests } from '/desk/intake.js'
+import { pressRequest, requestPane, writeGrant } from '/desk/intake-view.js'
 import { NEXT_SAID } from '/desk/setup-flow.js'
 
 /** How long the page waits for task lines to stop arriving before it asks again. */
@@ -97,6 +99,9 @@ export function forYouScreens({ h, icon, client, authed, place, go, openTask, co
   let glanceSaid = null
   let proposals = []
   let proposalsSaid = null
+  /** Intake's requests waiting on a person (`/v1/intake`), and whose Tade they start in; none for a role that does not see them. */
+  let requests = []
+  let requestsOwner = null
   let standing = null
   let standingSaid = null
   let shown = null
@@ -166,7 +171,12 @@ export function forYouScreens({ h, icon, client, authed, place, go, openTask, co
     const asked = await authed.get('/v1/proposals')
     proposals = asked ?? []
     proposalsSaid = asked === null ? 'What others asked of you could not be read.' : null
-    if (glance !== null && proposalsSaid === null) count?.(forYouOf(glance, proposals, []).count)
+    // Refused to a role that does not manage the server (null): no requests, and nothing to say.
+    const intake = await authed.get('/v1/intake')
+    requests = waitingRequests(intake?.rows)
+    requestsOwner = intake?.owner ?? null
+    if (glance !== null && proposalsSaid === null)
+      count?.(forYouOf(glance, proposals, [], requests).count)
     if (shown === 'project' && place().project) {
       try {
         standing = await client.look(place().project)
@@ -598,6 +608,91 @@ export function forYouScreens({ h, icon, client, authed, place, go, openTask, co
     ]
   }
 
+  /** A press on a request from outside: what it came to is said under its row and in its pane. */
+  /** The press, and what it came to — the server's answer or why not — kept by its row: `{ ok, said }`. */
+  async function pressOn(request, act, why = null) {
+    let done
+    try {
+      done = { ok: true, said: await pressRequest(authed, request, act, why) }
+    } catch (error) {
+      done = { ok: false, said: error.message }
+    }
+    rowSaid.set(request.item, done.said)
+    await read()
+    return done
+  }
+
+  /** The same press for the pane, whose card says a refusal as a refusal. */
+  async function pressThrowing(request, act, why = null) {
+    const done = await pressOn(request, act, why)
+    if (!done.ok) throw new Error(done.said)
+    return done.said
+  }
+
+  function requestRow(one, choose) {
+    const start = actsOf(one).find((act) => act.act === 'start' && act.off === null)
+    return row({
+      key: `request:${one.item}`,
+      data: { 'data-request': one.item },
+      glyph: one.state === 'failure' ? '✗' : '!',
+      tone: one.state === 'failure' ? 'fail' : 'need',
+      title: one.externalId,
+      age: one.title,
+      line: requestLine(one),
+      meta: [
+        h(
+          'span',
+          { class: `pill ${one.state === 'failure' ? 'fail' : 'need'}` },
+          one.state === 'proposed'
+            ? 'Request · approve'
+            : `Request · ${one.state === 'held' ? 'held' : 'given up'}`,
+        ),
+        projectPill(one.project),
+      ],
+      acts: start
+        ? [
+            h(
+              'button',
+              {
+                class: 'primary',
+                'data-act': 'start',
+                // What it came to is said under the row (`rowSaid`), refusal or not.
+                onclick: () => pressOn(one, 'start'),
+              },
+              'Approve and start',
+            ),
+          ]
+        : [],
+      words: rowSaid.get(one.item) ?? '',
+      choose,
+    })
+  }
+
+  function requestPaneOf(one) {
+    return requestPane({
+      h,
+      icon,
+      row: one,
+      owner: requestsOwner,
+      confirm,
+      words: rowSaid.get(one.item) ?? '',
+      back: () => {
+        picked = false
+        draw()
+      },
+      press: (act, why) => pressThrowing(one, act, why),
+      fix: async () => {
+        if (one.fix?.setting) {
+          const said = await writeGrant(authed, one.fix.setting.path, one.fix.setting.value)
+          rowSaid.set(one.item, said)
+          await read()
+          return said
+        }
+        return pressThrowing(one, one.fix?.act ?? 'retry')
+      },
+    })
+  }
+
   /** Choose a row for the pane: drawn there at once, and on a phone the pane is what shows. */
   const chooser = (key) => () => {
     chosen = key
@@ -610,14 +705,18 @@ export function forYouScreens({ h, icon, client, authed, place, go, openTask, co
       ? taskRow(one.task, chooser(one.key))
       : one.kind === 'queued'
         ? queuedRow(one.queued, null, false, chooser(one.key))
-        : proposalRow(one.proposal, chooser(one.key))
+        : one.kind === 'request'
+          ? requestRow(one.request, chooser(one.key))
+          : proposalRow(one.proposal, chooser(one.key))
 
   const paneOf = (one) =>
     one.kind === 'task'
       ? taskPane(one.task)
       : one.kind === 'queued'
         ? queuedPane(one.queued)
-        : proposalPane(one.proposal)
+        : one.kind === 'request'
+          ? requestPaneOf(one.request)
+          : proposalPane(one.proposal)
 
   /** Before the first answer: said as waiting, so a blank page is never mistaken for "nothing". */
   function loadingLine() {
@@ -631,7 +730,7 @@ export function forYouScreens({ h, icon, client, authed, place, go, openTask, co
 
   function drawYou() {
     const at = place()
-    const folded = forYouOf(glance, proposals, at.only)
+    const folded = forYouOf(glance, proposals, at.only, requests)
     const filtered = at.only.length > 0
     const rows = folded.sections.flatMap((section) => section.rows)
     // The pane shows what was chosen while it is still there, or the first row.

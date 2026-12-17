@@ -570,6 +570,18 @@ pre.diff .same { color: var(--dim); }
   ol.check .v { flex-basis: 100%; order: 4; text-align: left; padding-left: calc(20px + var(--s3)); }
   .card.center { margin-top: 6vh; }
 }
+/* Intake (`intake-view.js`): what the server checks before a request's work
+   starts, each a sentence it wrote beside what decided it; a refusal's card
+   says the server's sentence larger. */
+.checks { display: grid; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
+.checks > div { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 8px; padding: 9px 12px; border-top: 1px solid var(--line); font-size: 14px; align-items: start; }
+.checks > div:first-child { border-top: 0; }
+.checks .m { font-weight: 700; text-align: center; }
+.checks .src { font-size: 12px; color: var(--faint); font-family: var(--mono); overflow-wrap: anywhere; }
+.ask-card .say { font-size: 15px; font-weight: 600; }
+.ask-card .refusing:not([hidden]) { display: grid; gap: 8px; justify-items: start; }
+.ask-card .refusing textarea { width: 100%; }
+@media (max-width: 720px) { .checks > div { grid-template-columns: 20px minmax(0, 1fr); } .checks .src { grid-column: 2; } }
 /* The machine rail (`rail-view.js`, the Away spike's R2): this server, then each
    of your own linked laptops. Only where there is more than one place
    (`has-rail`), so a server nobody's laptop is linked to is drawn as it always was.
@@ -632,6 +644,7 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></symbol>
+  <symbol id="i-intake" viewBox="0 0 24 24"><path d="M12 3v11M7 9l5 5 5-5"/><path d="M4 15v5h16v-5"/></symbol>
 </svg>
 <aside class="side">
   <div class="side-head">
@@ -647,6 +660,7 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
     <button type="button" class="nav-row" data-view="settings"><svg class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     <div class="nav-h">Server</div>
     <button type="button" class="nav-row" data-view="setup"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup</button>
+    <button type="button" class="nav-row" data-view="intake" hidden><svg class="i" aria-hidden="true"><use href="#i-intake"/></svg>Intake<span class="n need" data-count="intake"></span></button>
     <button type="button" class="nav-row" data-view="devices"><svg class="i" aria-hidden="true"><use href="#i-laptop"/></svg>Devices</button>
     <a class="nav-row" href="/you"><svg class="i" aria-hidden="true"><use href="#i-pass"/></svg>You</a>
   </nav>
@@ -671,6 +685,7 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
     <div class="sheet-h">Server</div>
     <div class="more-grid">
       <button type="submit" value="setup" data-more="setup"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup</button>
+      <button type="submit" value="intake" data-more="intake" hidden><svg class="i" aria-hidden="true"><use href="#i-intake"/></svg>Intake</button>
       <button type="submit" value="devices" data-more="devices"><svg class="i" aria-hidden="true"><use href="#i-laptop"/></svg>Devices</button>
       <a href="/you"><svg class="i" aria-hidden="true"><use href="#i-pass"/></svg>You</a>
     </div>

@@ -40,6 +40,7 @@ import { Api, type HeldTasks } from './api.ts'
 import { AUDITED, type Audited, audited } from './audit.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
 import { Desk } from './desk.ts'
+import type { HeldInbox } from './desk-intake.ts'
 import { taskOnDesk } from './desk-tasks.ts'
 import { canonicalText, Environments } from './environments.ts'
 import { blankedFor, eraseFiles, exportFiles } from './erasure.ts'
@@ -108,6 +109,8 @@ export const OFFERED_FOR_MS = 60 * 60_000
  * answering with Tade's own sentence (`said`) and the tasks it changed.
  */
 export interface HeldIntake {
+  /** Every request by where it stands (`inboxFrom`), and each source's grant as the config says now: the desk's Intake. */
+  read(): Promise<HeldInbox>
   approve(ask: { item: string; start: boolean }): Promise<Record<string, unknown>>
   /** `why` is the person's own reason, for the journal; never said back to the source. */
   refuse(ask: { item: string; why: string | null }): Promise<Record<string, unknown>>
@@ -941,6 +944,7 @@ export class Server {
       known: () => this.link?.devicesOf(user) ?? [],
     })
   }
+
   /**
    * Serve `tade/1` and the desk: devices, sessions, streams, says, acts and
    * terminals over the journal (`link.ts`), the desk's passkey routes beside
@@ -1221,6 +1225,8 @@ export class Server {
       people: () => this.users,
       // The server's own settings, where its user's Tade runs: the window's rows and one write.
       settings: (user) => this.settingsHeld.get(user) ?? null,
+      // Intake (`desk-intake.ts`): the Tade holding it, whose acts the socket's go through too.
+      intake: { held: () => this.intake, owner: () => this.owner },
       // What somebody nobody linked asked, put to the owner here as well as in their DM.
       proposals: {
         waiting: (user) => this.surfaces.waiting(user),
@@ -1261,7 +1267,7 @@ export class Server {
   }
 
   /** One person's act on a request from outside, through the Tade that holds intake; a server with none says so. */
-  actOnIntake<Act extends keyof HeldIntake>(
+  actOnIntake<Act extends 'approve' | 'refuse' | 'retry'>(
     act: Act,
     ask: Parameters<HeldIntake[Act]>[0],
   ): Promise<Record<string, unknown>> {

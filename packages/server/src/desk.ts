@@ -9,6 +9,14 @@ import { bodyOf, type Device, type LinkServer, send } from '@tade/protocol/serve
 import { Challenges } from '@tade/web/passkeys'
 import type { PlaceSource } from '@tade/web/places'
 import { ALGORITHMS, type Credential, userIdOf, verifyMade, verifyProved } from '@tade/web/webauthn'
+import {
+  type Answered,
+  type IntakeHolder,
+  type IntakeRouteContext,
+  intakeAct,
+  intakeRead,
+  intakeSourceWrite,
+} from './desk-intake.ts'
 import { deskPlaces } from './desk-places.ts'
 import {
   type DoneLine,
@@ -91,6 +99,8 @@ const require = createRequire(import.meta.url)
 const DESK_MODULES = new Set([
   'for-you.js',
   'for-you-view.js',
+  'intake.js',
+  'intake-view.js',
   'people-view.js',
   'rail.js',
   'rail-view.js',
@@ -192,6 +202,12 @@ export interface DeskOptions {
    * linked local Tades. Only this server's tile where none is given.
    */
   places?: (user: string) => PlaceSource | null
+  /**
+   * Intake (`desk-intake.ts`): the Tade holding it now, whose acts the socket's
+   * `intake-*` go through too, and whose Tade that is. None, and the desk has no
+   * Intake.
+   */
+  intake?: { held(): IntakeHolder | null; owner(): string }
   proposals?: {
     waiting(user: string): Waiting[]
     answer(user: string, id: string, yes: boolean): Promise<string | null>
@@ -450,6 +466,7 @@ export class Desk {
       if (path === '/v1/me') return this.me(req, res)
       if (path === '/v1/places') return this.placesRead(req, res)
       if (path === '/v1/people') return this.peopleRead(req, res)
+      if (path === '/v1/intake') return this.intakeAsked(req, res, path)
       if (path === '/v1/history') return this.history(req, res, url)
       return path === '/v1/proposals' ? this.waiting(req, res) : this.page(path, res)
     }
@@ -607,6 +624,8 @@ export class Desk {
     }
 
     if (path === '/v1/settings') return this.settingsWrite(req, res)
+    if (path === '/v1/intake/act' || path === '/v1/intake/sources')
+      return this.intakeAsked(req, res, path)
 
     if (path.startsWith('/v1/join/')) return this.join(req, res, path)
     if (path.startsWith('/v1/me/')) return this.meWrite(req, res, path)
@@ -638,6 +657,7 @@ export class Desk {
     send(res, 200, deskPlaces(this.opts.places?.(user) ?? null))
     return true
   }
+
   /** The user a desk request's bearer session is, or null. */
   private signedIn(req: IncomingMessage): string | null {
     const header = req.headers.authorization ?? ''
@@ -768,6 +788,41 @@ export class Desk {
     } catch (cause) {
       deny(res, 422, cause instanceof Error ? cause.message : String(cause))
     }
+    return true
+  }
+
+  /**
+   * Intake's routes (`desk-intake.ts`): read by whoever may manage the server,
+   * acted on through the Tade holding it, and a source's grant changed through
+   * the owner's Tade's one write by whoever may change the server's settings.
+   */
+  private async intakeAsked(req: IncomingMessage, res: ServerResponse, path: string) {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    const intake = this.opts.intake
+    if (!intake) return deny(res, 404, 'this server takes in nothing from outside')
+    const owner = intake.owner()
+    const people = this.opts.people?.() ?? { users: [] }
+    const held = this.opts.settings?.(owner) ?? null
+    const ctx: IntakeRouteContext = {
+      user,
+      may: (act) => this.mayAct(user, act),
+      role: this.roleOf(user),
+      people,
+      mode: this.opts.team?.mode ?? 'personal',
+      owner,
+      owned: { id: owner, name: people.users.find((one) => one.id === owner)?.name ?? null },
+      holder: intake.held(),
+      groups: async () => (await settingsHere(this.opts.home, held)).groups,
+      write: held ? (at, value) => held.write(at, value, 'desk') : null,
+    }
+    const answered: Answered =
+      path === '/v1/intake'
+        ? await intakeRead(ctx)
+        : path === '/v1/intake/act'
+          ? await intakeAct(ctx, await bodyOf(req))
+          : await intakeSourceWrite(ctx, await bodyOf(req))
+    send(res, answered.status, answered.body)
     return true
   }
 

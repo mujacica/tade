@@ -1,7 +1,23 @@
-import { type Config, type InboxRow, intakeItem, loadConfig, watchedFrom } from '@tade/core'
+import {
+  type Config,
+  INTAKE_SOURCES,
+  type InboxRow,
+  type IntakeGrantRead,
+  type IntakeSource,
+  intakeItem,
+  loadConfig,
+  watchedFrom,
+} from '@tade/core'
 import type { ExtensionHost } from '@tade/extensions-core'
 import type { HeldIntake } from '@tade/server'
-import { approveIntake, refuseIntake, retryIntake, type Workbench } from '@tade/workbench'
+import {
+  approveIntake,
+  inboxFrom,
+  intakeGrant,
+  refuseIntake,
+  retryIntake,
+  type Workbench,
+} from '@tade/workbench'
 
 // What a person at the server's machine does about a request from outside —
 // approve it, refuse it, try it again — asked over the server's own socket
@@ -21,6 +37,16 @@ export function heldIntake(held: {
 }): HeldIntake {
   const { client } = held
   return {
+    // The desk's Intake: the rows as the CLI and the window fold them, and each
+    // source's grant as the file says it now — what an act would be checked against.
+    read: async () => {
+      const now = await loadConfig(held.configPath)
+      const config = now.ok ? now.config : held.config
+      const grants: Partial<Record<IntakeSource, IntakeGrantRead>> = {}
+      for (const source of INTAKE_SOURCES) grants[source] = intakeGrant(config, source)
+      const rows = await inboxFrom({ home: client.home, events: await client.log.read({}) })
+      return { rows, grants }
+    },
     // The grant is read from the file as it is now, and the source is asked
     // again by the queue as it starts.
     approve: async (ask) => {

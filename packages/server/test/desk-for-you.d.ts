@@ -21,11 +21,12 @@ declare module '*/desk/for-you.js' {
   export interface Row {
     key: string
     group: string
-    kind: 'task' | 'queued' | 'proposal'
+    kind: 'task' | 'queued' | 'proposal' | 'request'
     project: string | null
     task?: GlanceTask
     queued?: GlanceQueued
     proposal?: Proposal
+    request?: { item: string; project: string; work: { task: string }[] }
   }
   export function toldOf(
     standing: { queued: { task: string; told: string; cut: number }[] } | null,
@@ -48,6 +49,7 @@ declare module '*/desk/for-you.js' {
     glance: Glance | null,
     proposals: Proposal[],
     only: string[],
+    requests?: { item: string; project: string; work: { task: string }[] }[],
   ): {
     sections: { key: string; word: string; rows: Row[] }[]
     count: number

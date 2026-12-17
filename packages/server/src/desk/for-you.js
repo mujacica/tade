@@ -19,6 +19,7 @@
 /** The groups of the Inbox, in the order they are answered. */
 export const FOR_YOU = [
   { key: 'asks', word: 'Asks you' },
+  { key: 'requests', word: 'Requests from outside' },
   { key: 'proposed', word: 'Asked of you by others' },
   { key: 'stuck', word: 'Failed or stuck' },
   { key: 'held', word: 'Held or set aside' },
@@ -35,6 +36,7 @@ export const VIEWS = [
   'devices',
   'settings',
   'setup',
+  'intake',
 ]
 
 /**
@@ -113,17 +115,35 @@ const heldQueued = (row) =>
  * The Inbox's sections inside the filter, each with its rows, and how many rows
  * are outside it. A proposal is about no project, so no filter leaves it out.
  * A task that is also queued is one row: its queue row, which says why it waits.
+ *
+ * A request from outside waiting on a person (`requests`, Intake's rows in
+ * `proposed`, `held` or `failure`) is one row too, in place of the parked
+ * tasks it made: what is waiting is the request, and approving it is the press.
  */
-export function forYouOf(glance, proposals, only) {
+export function forYouOf(glance, proposals, only, requests = []) {
   const rows = []
-  const queuedHeld = new Map((glance?.queue ?? []).filter(heldQueued).map((row) => [row.task, row]))
+  const ofRequests = new Set(requests.flatMap((one) => one.work.map((work) => work.task)))
+  const queuedHeld = new Map(
+    (glance?.queue ?? [])
+      .filter((row) => heldQueued(row) && !ofRequests.has(row.task))
+      .map((row) => [row.task, row]),
+  )
   for (const task of glance?.tasks ?? []) {
+    if (ofRequests.has(task.task)) continue
     const group = groupOfTask(task)
     if (group === null) continue
     const queued = group === 'held' ? (queuedHeld.get(task.task) ?? null) : null
     if (queued !== null) continue
     rows.push({ key: `task:${task.task}`, group, kind: 'task', project: task.project, task })
   }
+  for (const request of requests)
+    rows.push({
+      key: `request:${request.item}`,
+      group: 'requests',
+      kind: 'request',
+      project: request.project,
+      request,
+    })
   for (const queued of queuedHeld.values())
     rows.push({
       key: `queued:${queued.task}`,

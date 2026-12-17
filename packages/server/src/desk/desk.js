@@ -20,6 +20,7 @@
 import { LinkClient, LOGIN_LAPSED, newKey } from '/desk/client.js'
 import { nameOf, placeFrom } from '/desk/for-you.js'
 import { agoOf, forYouScreens, searchOf } from '/desk/for-you-view.js'
+import { intakeScreen } from '/desk/intake-view.js'
 import { answerOf, creationIn, refusedBy, requestIn, textOf } from '/desk/passkey.js'
 import { joinPage, peoplePage, youPage } from '/desk/people-view.js'
 import { mountRail } from '/desk/rail-view.js'
@@ -851,6 +852,25 @@ async function deskPage(start = 'tade', task = null, returned = null) {
   })
   if (returned !== null) setup.returned(returned)
 
+  // --- Intake (`intake-view.js`): requests from outside and each source's grant, for whoever manages the server ---
+
+  const intake = intakeScreen({
+    h,
+    icon,
+    authed,
+    confirm: confirmAct,
+    count: (n) => {
+      for (const at of document.querySelectorAll('[data-count="intake"]'))
+        at.textContent = n > 0 ? String(n) : ''
+    },
+  })
+  // Its row is shown to a role that may see it; the server refuses anybody else whatever is shown.
+  void authed.get('/v1/me').then((who) => {
+    for (const at of document.querySelectorAll('[data-view="intake"], [data-more="intake"]'))
+      at.hidden = who?.may?.manage !== true
+    if (who?.may?.manage === true) intake.peek()
+  })
+
   // --- Settings (`settings-view.js`): the server's own config, each change an act of the session ---
 
   const settings = settingsScreen({
@@ -1047,7 +1067,9 @@ async function deskPage(start = 'tade', task = null, returned = null) {
               ? setup.open()
               : view === 'settings'
                 ? settings.open()
-                : deviceView),
+                : view === 'intake'
+                  ? intake.open()
+                  : deviceView),
     )
     if (view === 'tade' || view === 'agents') drawSplit()
     if (view === 'devices') void drawDevices()

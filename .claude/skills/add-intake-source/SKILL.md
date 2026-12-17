@@ -37,7 +37,8 @@ the argument). `ExtensionWatch` is already the port with the conformance suite, 
 | `packages/extensions/intake/` | `github.ts` (a labelled issue), `github-commands.ts` (a `/tade` comment, answered as the App), `linear.ts` · `linear-issue.ts` · `linear-api.ts` (one team's labelled issues); `extension.ts` also declares the keys the server's Slack and Linear integrations read |
 | `packages/forges/core/src/tickets.ts` · `packages/status/src/forges.ts` | `Ticket`, `Labelling`, `TicketRemark`, `Forge.ticketRemarks` under `capabilities.tickets`; `forgeAt`: which forge serves a checkout and as whom |
 | `packages/workbench/src/intake.ts` · `intake-acts.ts` | `takeIntake`, `intakeStands`, `sayBackAbout`, `intakeGrant`; `inboxFrom`, `openIntakeRow`, `approveIntake`, `refuseIntake`, `retryIntake` |
-| `packages/cli/src/server-intake.ts` · `server/src/socket.ts` | `heldIntake`, `askAgain`: what the held Tade hands those three doors; `intake-approve`/`-refuse`/`-retry` |
+| `packages/cli/src/server-intake.ts` · `server/src/socket.ts` | `heldIntake`, `askAgain`: what the held Tade hands those three doors and its `read`; `intake-approve`/`-refuse`/`-retry` |
+| `packages/server/src/desk-intake.ts` · `desk/intake.js` · `intake-view.js` | the server desk's Intake and its Inbox rows: `intakeChecks`, `intakeFix`, the `/v1/intake` routes |
 | `packages/workbench/src/workbench.ts` | `watchFound` branches on `finding.intake` and writes down only what settled |
 | `packages/app/src/wire/intake.ts` · `intake-reply.ts` · `queue-holds.ts` | the held Tade's fold (`Intake`, over `Live.inboxLines`); `sayDue`, the one thing that posts; `intakeSays` at the start door |
 | `packages/app/src/away-factory.ts` · `wire/web-factory.ts` | the factory floor a device reads, built from inbox rows |
@@ -196,9 +197,12 @@ are never asked to post.
   names the absent tools).
 - **Provenance and material are two answers, never one** (`MATERIAL_LABEL`).
 - **A person's retry is not bounded by the three tries**, and goes through the one door with `again`.
-- **The acts are at the server's machine**: `tade server intake approve|refuse|retry` over its socket
-  to the held Tade (`Server.holdIntake`, `cli/src/server-intake.ts`). A retry is one look from the
-  start that moves no cursor; a person's refusal is the only one answered, as `declined`.
+- **The acts are at the server's machine and on its desk**: `tade server intake approve|refuse|retry`
+  over its socket, and `/v1/intake/act` for whoever may `manage` (`desk-intake.ts`), both to the
+  held Tade (`Server.holdIntake`, `cli/src/server-intake.ts`). A retry is one look from the start
+  that moves no cursor; a person's refusal is the only one answered, as `declined`. **A refusal's
+  fix on the desk is a grant for the next request, never a retry** (`intakeFix`): `whyNotAct` says
+  a refused revision is answered.
 
 ## A webhook is a doorbell, and the watch is still the door
 
