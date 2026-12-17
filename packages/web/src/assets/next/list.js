@@ -104,8 +104,11 @@ export function listOf(ctx) {
     // Filed under stuck, so it holds still rather than spinning (`inboxGroupOf`).
     markIn(mark, row.group === 'work' && row.task?.stalled === true ? 'stall' : row.group)
     textIn(first.firstChild, row.name)
-    // Under a project's own heading the project is said already.
-    textIn(first.lastChild, section.project ? '' : row.project)
+    // Under a project's own heading the project is said already. The persona
+    // it was told as is a quiet word beside it (`TaskFile.persona`).
+    const persona = row.task?.persona ?? ''
+    const where = section.project ? '' : row.project
+    textIn(first.lastChild, where && persona ? `${where} · ${persona}` : where || persona)
     textIn(time, agoSaid(row.at, drawn.now))
     textIn(said, row.what)
     const due = deadlineOf(row, drawn.now)

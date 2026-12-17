@@ -126,6 +126,8 @@ export const FEED_TYPES: readonly EventType[] = [
 
 /** Every kind of line that is never given to another machine, and why. */
 export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
+  plan_checked:
+    'what a judge read in a plan, kept as evidence here: its record is this machine’s plans, and nothing elsewhere folds it',
   message_unsent: 'words for an agent of this machine, which its own window keeps or lost',
   output: 'a sample of a lane’s bytes, which compaction drops',
   input: 'a sample of what was typed, which compaction drops',

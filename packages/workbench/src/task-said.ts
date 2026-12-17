@@ -18,6 +18,8 @@ export interface TaskSaid {
   settles: boolean
   /** Its work is reading (`research`, `investigate`), which commits and pushes nothing. */
   reads: 'research' | 'investigate' | null
+  /** The persona it was made with (`TaskFile.persona`), read loosely: a broken one is none. */
+  persona: { name: string; title: string; prompt: string; why: string } | null
 }
 
 const NONE: TaskSaid = {
@@ -28,6 +30,19 @@ const NONE: TaskSaid = {
   merges: false,
   settles: false,
   reads: null,
+  persona: null,
+}
+
+/** A task file's persona, field by field: anything not all four strings is no persona. */
+function personaOf(raw: unknown): TaskSaid['persona'] {
+  if (!raw || typeof raw !== 'object') return null
+  const one = raw as Record<string, unknown>
+  const text = (key: string) => (typeof one[key] === 'string' ? (one[key] as string) : null)
+  const name = text('name')
+  const title = text('title')
+  const prompt = text('prompt')
+  const why = text('why')
+  return name && title && prompt !== null && why !== null ? { name, title, prompt, why } : null
 }
 
 /** What a task's file says: what was asked, and the name a person chose, if any. */
@@ -43,6 +58,7 @@ export async function taskSaid(home: string, task?: string): Promise<TaskSaid> {
       merges?: unknown
       done?: unknown
       kind?: unknown
+      persona?: unknown
     } | null
     return {
       intent: typeof file?.intent_spoken === 'string' ? file.intent_spoken : '',
@@ -52,6 +68,7 @@ export async function taskSaid(home: string, task?: string): Promise<TaskSaid> {
       merges: typeof file?.merges === 'string',
       settles: file?.done === 'settled',
       reads: file?.kind === 'research' || file?.kind === 'investigate' ? file.kind : null,
+      persona: personaOf(file?.persona),
     }
   } catch {
     // No task file: an agent opened on a worktree Tade did not make.

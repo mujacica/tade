@@ -90,6 +90,8 @@ export interface AgentPane {
    * is more than one — and what makes them readable at all.
    */
   effort?: string
+  /** The persona its agent is told as, by name: a quiet mark beside its row and its header. */
+  persona?: string
   /** The ports its lanes listen on that a dev server likely serves a page on (`devServerPorts`). */
   servers?: readonly number[]
   /** What it would collide with, as the last look forecast it (`conflictsOn`). */
@@ -537,6 +539,8 @@ export interface TaskSnapshot {
   touches?: readonly string[]
   /** The change it is one repository's share of, as its task file says. */
   effort?: string
+  /** The persona its agent is told as, by name (`TaskFile.persona`): drawn as a quiet mark. */
+  persona?: string
   servers?: readonly number[]
   conflicts?: readonly ConflictOn[]
   stalled?: boolean
@@ -566,6 +570,7 @@ export function withTasks(state: AppState, tasks: TaskSnapshot[]): AppState {
     ...(task.done ? { done: task.done } : {}),
     ...(task.by ? { by: task.by } : {}),
     ...(task.effort ? { effort: task.effort } : {}),
+    ...(task.persona ? { persona: task.persona } : {}),
     ...(task.queued ? { queued: task.queued } : {}),
     ...(task.servers ? { servers: task.servers } : {}),
     ...(task.conflicts ? { conflicts: task.conflicts } : {}),

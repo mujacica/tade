@@ -551,6 +551,8 @@ export const READS_TELLS: Readonly<Record<'research' | 'investigate', string>> =
 export interface AgentPromptInput {
   /** `project/name`. */
   task: string
+  /** The persona its task was made with (`TaskFile.persona`): how this kind of work is done. */
+  persona?: { title: string; prompt: string; why: string }
   /**
    * What kind of work it is, where it reads rather than changes (design §5.1):
    * `research` or `investigate`. It then commits nothing and pushes nothing,
@@ -757,6 +759,15 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
   ].filter((fact): fact is string => fact !== null)
 
   const sections = [IN_TADE, facts.map((fact) => `- ${fact}`).join('\n')]
+  // How this kind of work is done well, as a persona says it (`TaskFile.persona`):
+  // what it is told, never what it is allowed, and before the person's own
+  // rules, which are said last because they are theirs.
+  const persona = input.persona?.prompt.trim()
+  if (input.persona && persona) {
+    sections.push(
+      `You work as ${input.persona.title} here, because ${input.persona.why}:\n${persona}`,
+    )
+  }
   const instructions = input.instructions?.trim()
   if (instructions) {
     sections.push(`The person’s own rules for every agent, in their words:\n${instructions}`)

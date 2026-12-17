@@ -1,4 +1,5 @@
 import type { DeclaredReach, JudgeReplayScore } from '@tade/core'
+import type { Advice, AdviseRequest } from './advise.ts'
 import type { Hold, HoldRequest } from './hold.ts'
 import type { ExtensionWatch } from './watch.ts'
 
@@ -711,6 +712,13 @@ export interface TadeExtension {
   caution?(ctx: ExtensionContext, request: CautionRequest): Promise<CautionAnswer | null>
   /** What should happen before an act reaches anybody — a review opened, an agent started (`hold.ts`). Only ever a wait. */
   hold?(ctx: ExtensionContext, request: HoldRequest): Promise<Hold | null>
+  /**
+   * What it would say about an act that has already happened — a plan kept,
+   * queued work held — as lines beside the answer (`advise.ts`). Never a
+   * refusal, never a wait: it runs after the act, under a short deadline, and
+   * late is said rather than waited for.
+   */
+  advise?(ctx: ExtensionContext, request: AdviseRequest): Promise<Advice | null>
   /**
    * Which of the things in front of somebody they meant, when the letters they
    * typed matched none of them. Answered with ids from `choices` and nothing

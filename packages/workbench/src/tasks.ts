@@ -14,6 +14,7 @@ import {
   type TaskFile,
   TaskId,
   type TaskKind,
+  type TaskPersona,
   taskDir,
   taskDocumentsDir,
 } from '@tade/core'
@@ -104,6 +105,8 @@ export interface CreateTaskOptions {
   produces?: string
   /** What kind of work it is (`TASK_KINDS`, design §5.1): kept only when it is not `change`. */
   kind?: TaskKind
+  /** The persona its agent is told as, snapshotted once (`TaskFile.persona`, `personaByOrigin`). */
+  persona?: TaskPersona
   /** When it starts, for queued work: kept in the task file until it does. */
   start?: StartCondition
   /**
@@ -226,6 +229,7 @@ async function writeOwnFiles(
       done: opts.done,
       produces: opts.produces?.trim(),
       kind: opts.kind,
+      persona: opts.persona,
       start: opts.start,
       parked: opts.parked,
       effort: opts.effort,
@@ -306,6 +310,7 @@ async function writeTaskFile(
     | 'done'
     | 'produces'
     | 'kind'
+    | 'persona'
     | 'start'
     | 'effort'
     | 'merges'
@@ -337,6 +342,7 @@ async function writeTaskFile(
       ...(kept.done ? { done: kept.done } : {}),
       ...(kept.produces ? { produces: kept.produces } : {}),
       ...(kept.kind && kept.kind !== 'change' ? { kind: kept.kind } : {}),
+      ...(kept.persona ? { persona: kept.persona } : {}),
       ...(kept.start ? { start: kept.start } : {}),
       ...(kept.setup ? { setup: kept.setup } : {}),
     }),

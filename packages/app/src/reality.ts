@@ -98,6 +98,7 @@ export function snapshotsFrom(
         ...(task.done ? { done: task.done } : {}),
         ...(task.by ? { by: task.by } : {}),
         ...(task.effort ? { effort: task.effort } : {}),
+        ...(task.persona ? { persona: task.persona } : {}),
         ...(queued.has(task.id) ? { queued: queued.get(task.id) } : {}),
         // Kept after it starts: the plan it was part of is still drawn with it,
         // and what it changes is what a later plan is checked against.

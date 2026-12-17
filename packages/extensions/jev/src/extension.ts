@@ -46,8 +46,8 @@ import { circlingIn } from './circles.ts'
 import { findingsOf, shorten } from './loop.ts'
 import { mistakesWatch } from './mistakes.ts'
 import { JEV_TABS, jevPage, whoseFrom } from './page.ts'
+import { pairsOf, planLines, planRubric, readPlan, recordPlan } from './plans.ts'
 import {
-  agentQuestions,
   BAD_TURNS,
   BEYOND_THE_REQUEST,
   CIRCLING,
@@ -58,7 +58,6 @@ import {
   meantQuestion,
   numbered,
   optionKey,
-  pairQuestions,
   QUEUE_ASKS,
   QUEUE_WEIGHTS,
   REPEATS,
@@ -116,10 +115,6 @@ function asChanged(said: unknown): string[] {
 
 /** How much of one line a question is asked about. Past this it is a blob, not a line. */
 const LINE = 300
-
-/** How much of what an agent in a plan would be told is read, and how many paths beside it. */
-const PROMPT = 2_000
-const PATHS = 200
 
 /**
  * What was made of a command already, by task and command.
@@ -750,90 +745,43 @@ export const jevExtension: TadeExtension = {
         const found = input.project ? allowed(ctx, ctx.project(String(input.project))) : null
         const asking = Asking.from(ctx)
         const limits = thresholds(ctx)
-        // Cut to what a plan can be read from, for the same reason a diff is:
-        // the orchestrator writes these and nothing bounds what it writes, so
-        // twenty agents with a page each is an ask over its budget, refused as
-        // a whole rather than read as a plan.
-        const state = {
+        // The same reading Tade asks for by itself when a plan is kept
+        // (`plans.ts`): pairs past `MOST_PAIRS` are narrowed by counting and
+        // the rest named, rather than the whole plan refused.
+        const reading = await readPlan(asking, {
           project: found?.name ?? '',
-          agents: agents.map((one) => ({
-            name: one.name,
-            will: shorten(one.prompt, PROMPT),
-            touches: one.touches.slice(0, PATHS),
-          })),
-          // What the code has actually done since, where somebody handed it
-          // over: the questions are the same, asked against the tree.
-          changed: asChanged(input.changed).slice(0, PATHS),
-        }
-        // The same cut where the prompt goes into a question rather than into
-        // the state: `askProblem` counts the state and never the questions.
-        const says = (one: { name: string; prompt: string }) =>
-          shorten(one.prompt || one.name, PROMPT)
-        const pairs: { first: string; second: string; concerns: string[] }[] = []
-        const couldRunTogether = agents.flatMap((one, index) =>
-          agents
-            .slice(index + 1)
-            .flatMap((other) =>
-              one.after.includes(other.name) || other.after.includes(one.name)
-                ? []
-                : [[one, other] as const],
-            ),
-        )
-        if (couldRunTogether.length > 15) {
-          throw new Error(
-            `${couldRunTogether.length} pairs of agents could run at the same time, which is more plan than anybody can reason about: split it, and that is the useful answer here`,
-          )
-        }
-        for (const [one, other] of couldRunTogether) {
-          ctx.progress(`${one.name} beside ${other.name}`)
-          const judged = await asking.askAll(
-            state,
-            pairQuestions(says(one), says(other)),
-            ctx.signal,
-          )
-          const concerns = Object.entries(judged.answers)
-            .filter(([, answer]) => answer.kind === 'yes-no' && answer.probability >= limits.report)
-            .map(([id, answer]) => `${id} ${describe(answer)}`)
-          pairs.push({ first: one.name, second: other.name, concerns })
-        }
-        const perAgent: { name: string; concerns: string[] }[] = []
-        for (const one of agents) {
-          const judged = await asking.askAll(state, agentQuestions(says(one)), ctx.signal)
-          perAgent.push({
-            name: one.name,
-            concerns: Object.entries(judged.answers)
-              .filter(
-                ([, answer]) => answer.kind === 'yes-no' && answer.probability >= limits.report,
-              )
-              .map(([id, answer]) => `${id} ${describe(answer)}`),
-          })
-        }
-        const trouble = pairs.filter((pair) => pair.concerns.length > 0)
-        const risky = perAgent.filter((one) => one.concerns.length > 0)
+          agents,
+          changed: asChanged(input.changed),
+          report: limits.report,
+          act: limits.act,
+          ...(ctx.signal ? { signal: ctx.signal } : {}),
+          progress: ctx.progress,
+        })
+        const trouble = reading.pairs.filter((pair) => Object.keys(pair.concerns).length > 0)
         return {
           text: [
-            `Read ${agents.length} agent(s) and ${pairs.length} pair(s) that could run at the same time (${asking.said()}).`,
+            `Read ${agents.length} agent(s) and ${reading.pairs.length} pair(s) that could run at the same time (${asking.said()}).`,
             '',
-            trouble.length === 0
-              ? 'No pair stood out.'
-              : [
-                  '**Pairs:**',
-                  ...trouble.map(
-                    (pair) => `- ${pair.first} + ${pair.second}: ${pair.concerns.join(', ')}`,
-                  ),
-                ].join('\n'),
-            '',
-            risky.length === 0
-              ? 'Nothing stood out about any one of them.'
-              : [
-                  '**Each on its own:**',
-                  ...risky.map((one) => `- ${one.name}: ${one.concerns.join(', ')}`),
-                ].join('\n'),
+            ...planLines(reading),
             '',
             'Nothing here refuses a plan or adds a wait. If you add one, write why in your own words.',
           ].join('\n'),
           said: `${trouble.length} pair(s) worth looking at.`,
-          data: { pairs, agents: perAgent },
+          data: {
+            pairs: reading.pairs.map((pair) => ({
+              ...pair,
+              concerns: Object.entries(pair.concerns).map(
+                ([id, probability]) => `${id} ${describe({ kind: 'yes-no', probability })}`,
+              ),
+            })),
+            agents: reading.agents.map((one) => ({
+              name: one.name,
+              concerns: Object.entries(one.concerns).map(
+                ([id, probability]) => `${id} ${describe({ kind: 'yes-no', probability })}`,
+              ),
+            })),
+            unread: reading.unread,
+          },
         }
       },
     },
@@ -1045,6 +993,77 @@ export const jevExtension: TadeExtension = {
    * Never the reason anybody is given, either: what a person hears is the
    * `says` clause written beside the question in `questions.ts`.
    */
+  /**
+   * After a plan is kept, or queued work is held because the code moved under
+   * it: the plan read by itself (`plans.ts`), the lines handed back beside
+   * the plan's answer, and the reading written down. Advice and nothing else —
+   * the plan is already kept — and only where Jev can read at all and only in
+   * the projects it was said to read. A plan of one agent has no pair to read
+   * and its start is read when it starts, so it is left alone.
+   */
+  advise: async (ctx, request) => {
+    if (readyProblem(ctx)) return null
+    if (request.agents.length < 2 && request.act === 'plan') return null
+    const named = ctx.settings.projects
+    const list = Array.isArray(named) ? named.map(String).filter(Boolean) : null
+    if (list && !list.includes(request.project)) return null
+    const limits = thresholds(ctx)
+    const asking = Asking.from(ctx)
+    // Named by the slug inside the plan, as the orchestrator wrote them, and
+    // put back to tasks for the journal.
+    const nameOf = (task: string) => task.split('/').slice(1).join('/') || task
+    const byName = new Map(request.agents.map((one) => [nameOf(one.task), one.task]))
+    const reading = await readPlan(asking, {
+      project: request.project,
+      agents: request.agents.map((one) => ({
+        name: nameOf(one.task),
+        prompt: one.prompt,
+        touches: one.touches,
+        after: one.after.map(nameOf),
+        ...(one.asked ? { asked: one.asked } : {}),
+        ...(one.context ? { context: one.context } : {}),
+      })),
+      ...(request.changed ? { changed: request.changed } : {}),
+      report: limits.report,
+      act: limits.act,
+      // A held task's brief was read when it was planned; what moved is the code.
+      starts: request.act === 'plan',
+      signal: request.signal,
+    })
+    recordPlan(ctx.home, {
+      at: new Date(ctx.now()).toISOString(),
+      project: request.project,
+      act: request.act,
+      agents: request.agents.map((one) => ({
+        task: one.task,
+        prompt: shorten(one.prompt, 2_000),
+        touches: one.touches,
+        after: one.after,
+      })),
+      ...(request.changed ? { changed: request.changed } : {}),
+      reading,
+      rubric: planRubric(),
+      requests: asking.requests,
+      cost_usd: asking.usd,
+    })
+    const agents: Record<string, Record<string, number>> = {}
+    for (const one of [...reading.agents, ...reading.starts]) {
+      if (Object.keys(one.concerns).length === 0) continue
+      const task = byName.get(one.name) ?? one.name
+      agents[task] = { ...agents[task], ...one.concerns }
+    }
+    return {
+      lines: planLines(reading),
+      pairs: pairsOf(reading, (name) => byName.get(name) ?? name),
+      read: reading.pairs.map(
+        (pair) =>
+          [byName.get(pair.first) ?? pair.first, byName.get(pair.second) ?? pair.second] as const,
+      ),
+      agents,
+      ...(reading.unread > 0 ? { unread: `${reading.unread} pairs not read` } : {}),
+      version: reading.version,
+    }
+  },
   /**
    * Before a review opens (design §12.3): the change has been read, and what
    * Jev flagged about it has been fixed or accounted for. Only a wait, and

@@ -266,6 +266,8 @@ export interface TaskIn {
   shared: boolean
   /** Metadata: the effort's slug. Empty for none. */
   effort: string
+  /** Metadata: the persona its agent is told as, by name (`TaskFile.persona`). Absent for none. */
+  persona?: string
   /** Metadata. Null where the task file says nothing. */
   done: DoneRule | null
   /** Metadata: the document's name, and whether it has been written. */

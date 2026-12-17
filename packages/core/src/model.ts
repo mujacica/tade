@@ -209,6 +209,23 @@ export const TaskFile = z.object({
   /** What kind of work it is (`TASK_KINDS`); `change` unless said. */
   kind: z.enum(TASK_KINDS).optional(),
   /**
+   * The persona its agent is told as, written once when the task was made and
+   * never read again from the persona's file (`personaByOrigin`,
+   * `core/src/persona-origin.ts`): a task made in March says what it was told
+   * in March. What an agent is told and nothing else — a persona never says
+   * what it is allowed (`PERSONA_RULE`).
+   */
+  persona: z
+    .object({
+      name: z.string(),
+      title: z.string(),
+      /** What its agent is told, verbatim: the persona's body. */
+      prompt: z.string(),
+      /** Why this one, in Tade's words: the rule that chose it. */
+      why: z.string(),
+    })
+    .optional(),
+  /**
    * Whose it is on a server (design §6.3): the user whose orchestrator made it,
    * whose notes its agent is told and whose budget it spends. Absent is the
    * owner, so a task file from local Tade reads as it always did.
@@ -258,6 +275,8 @@ export const TaskFile = z.object({
     .optional(),
 })
 export type TaskFile = z.infer<typeof TaskFile>
+/** The persona a task's agent is told as, as its task file keeps it. */
+export type TaskPersona = NonNullable<TaskFile['persona']>
 
 /**
  * Who asked for a task, as the task file and the journal say it: `you`,
@@ -508,6 +527,8 @@ export const Task = z.object({
   workspace: z.enum(['checkout', 'worktree']).optional(),
   /** The change it is one repository's share of, as its task file says. */
   effort: z.string().optional(),
+  /** The persona its agent is told as, by name, as its task file says (`TaskFile.persona`). */
+  persona: z.string().optional(),
   /** The harness its agent runs in, where its task file names one rather than the route's. */
   harness: z.string().optional(),
   /** The directory its work is in: the project's checkout, or its worktree. */

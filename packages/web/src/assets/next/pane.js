@@ -676,7 +676,9 @@ export function paneOf(ctx) {
       }
       if (row !== null) {
         textIn(title, row.name)
-        textIn(sub, row.project)
+        // The persona it was told as, a quiet word beside its project: never a
+        // banner, and nothing to dismiss (`TaskFile.persona`).
+        textIn(sub, personaBeside(row.project, row.task?.persona))
         textIn(who, row.project)
         placeIn(agent)
         factsIn()
@@ -803,6 +805,11 @@ function checksSaid(checks) {
 }
 
 /** The facts under the state: only what is known. */
+/** A project, and the persona an agent was told as where it has one: `tade · researcher`. */
+export function personaBeside(project, persona) {
+  return persona ? `${project} · ${persona}` : project
+}
+
 export function factsOf(row, now) {
   const list = []
   const add = (key, said, more = {}) => {
@@ -840,6 +847,7 @@ export function factsOf(row, now) {
   const task = row.task
   if (task === null) return list
   add('Model', [task.harness, task.model].filter((one) => one !== null && one !== '').join(', '))
+  add('Told as', task.persona ?? '')
   add('Branch', task.branch)
   const checks = checksSaid(task.checks)
   add('Checks', checks)

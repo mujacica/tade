@@ -10,6 +10,7 @@ import {
   runProgram,
   secretPath,
 } from '@tade/core'
+import { ADVISE_TIMEOUT_MS, type Advice, type AdviseRequest } from './advise.ts'
 import { askFindings, askJudgeReplays, askReadings } from './findings.ts'
 import { type FolderFile, firstComment, folderFiles, folderMark, yourFolders } from './folders.ts'
 import type { Hold, HoldRequest } from './hold.ts'
@@ -1273,6 +1274,43 @@ export class ExtensionHost {
       }),
     )
     return { hold: holds[0] ?? null, problems }
+  }
+
+  /**
+   * What the extensions say about an act that has already happened
+   * (`advise.ts`): every one's lines, in the order they were loaded, and what
+   * could not be asked. It can never refuse or hold anything — the act is
+   * done — and one that fails or runs late is said in `problems`, never
+   * passed over as "nothing stood out".
+   */
+  async advise(
+    request: AdviseRequest,
+    timeoutMs = ADVISE_TIMEOUT_MS,
+  ): Promise<{ advice: (Advice & { by: string })[]; problems: string[] }> {
+    const ready = this.ready().filter((entry) => entry.extension.advise)
+    const said: ((Advice & { by: string }) | null)[] = ready.map(() => null)
+    const problems: string[] = []
+    await Promise.all(
+      ready.map(async (entry, index) => {
+        const read = entry.extension.advise
+        if (!read) return
+        const controller = stopAt(request.signal)
+        try {
+          const advice = await inTime(
+            Promise.resolve().then(() =>
+              read(entry.ctx, { ...request, signal: controller.signal }),
+            ),
+            timeoutMs,
+            `it did not answer within ${timeoutMs}ms`,
+            controller,
+          )
+          if (advice) said[index] = { ...advice, by: entry.extension.name }
+        } catch (err) {
+          problems.push(`${entry.extension.title}: ${why(err)}`)
+        }
+      }),
+    )
+    return { advice: said.filter((one) => one !== null), problems }
   }
 
   /**

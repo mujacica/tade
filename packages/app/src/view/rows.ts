@@ -384,7 +384,14 @@ export function taskRow(
   // Its work would collide with another's (`conflictsOn`): a mark both of them wear.
   const clash = (task.conflicts?.length ?? 0) > 0 ? CLASH : ''
   const room = Math.max(1, inner.width - inner.used - right - 1 - widthOf(clash))
-  inner.text(shortened(shownName(task), room), task.focused ? skin.you : (t) => t, target)
+  const name = shownName(task)
+  // The persona it was told as, a quiet word after its name: only where the
+  // name fits whole beside it, because which agent this is comes first. Plain
+  // letters, so the row keeps the width fast path (`widthOf`).
+  const as = task.persona ? ` ${printable(task.persona)}` : ''
+  const shownAs = as && widthOf(name) + widthOf(as) <= room ? as : ''
+  inner.text(shortened(name, room - widthOf(shownAs)), task.focused ? skin.you : (t) => t, target)
+  if (shownAs) inner.text(shownAs, skin.hint, target)
   if (clash) inner.text(clash, skin.waiting, target)
   inner.right((r) => {
     if (cost) r.text(cost, skin.hint, target).space()

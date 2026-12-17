@@ -1135,6 +1135,57 @@ describe('a second reading of a command', () => {
   })
 })
 
+describe('advice after an act', () => {
+  const adviser = (name: string, advise: TadeExtension['advise']) =>
+    ({
+      name,
+      title: name,
+      description: `Advises on a plan, as ${name}.`,
+      ...(advise ? { advise } : {}),
+    }) satisfies TadeExtension
+  const plan = {
+    act: 'plan' as const,
+    project: 'checkout',
+    agents: [
+      { task: 'checkout/a', prompt: 'one', touches: [], after: [] },
+      { task: 'checkout/b', prompt: 'two', touches: [], after: [] },
+    ],
+    signal: new AbortController().signal,
+  }
+  const loadOf = (builtin: TadeExtension[]) =>
+    ExtensionHost.load({ builtin, config: { extensions: {}, projects }, home: '/home' })
+
+  it('collects every extension that said something, in the order they loaded, and whose it is', async () => {
+    const loaded = await loadOf([
+      adviser('first', async () => ({ lines: ['a + b: same_files'] })),
+      adviser('quiet', async () => null),
+      adviser('second', async (_ctx, request) => ({ lines: [`read ${request.agents.length}`] })),
+    ])
+    expect(await loaded.advise(plan)).toEqual({
+      advice: [
+        { lines: ['a + b: same_files'], by: 'first' },
+        { lines: ['read 2'], by: 'second' },
+      ],
+      problems: [],
+    })
+  })
+
+  it('never waits past its deadline, and says what did not answer rather than nothing', async () => {
+    const loaded = await loadOf([
+      adviser('late', () => new Promise(() => {})),
+      adviser('broken', async () => {
+        throw new Error('no key')
+      }),
+      adviser('quick', async () => ({ lines: ['fine'] })),
+    ])
+    const said = await loaded.advise(plan, 20)
+    expect(said.advice).toEqual([{ lines: ['fine'], by: 'quick' }])
+    expect(said.problems).toEqual(
+      expect.arrayContaining(['late: it did not answer within 20ms', 'broken: no key']),
+    )
+  })
+})
+
 describe('a hold before an act', () => {
   const holder = (name: string, hold: TadeExtension['hold'], extra: Partial<TadeExtension> = {}) =>
     ({

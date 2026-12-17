@@ -394,6 +394,7 @@ export function taskIn(task: Task, extra: TaskExtra, pending: number): TaskIn {
     // rather than counting somebody else's work as this agent's.
     shared: workspace === 'checkout',
     effort: task.effort ?? '',
+    ...(task.persona ? { persona: task.persona } : {}),
     done: task.done ?? null,
     produces: task.produces === undefined ? null : { name: task.produces, written: extra.produced },
     harness: extra.ran.harness,

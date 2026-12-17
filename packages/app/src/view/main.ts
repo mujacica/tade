@@ -170,7 +170,13 @@ export function renderMain(
   // which agent you are looking at is the one thing this line has to say.
   const full = `${shownProject(state, pane.project)} › ${shownName(pane)}`
   const title = widthOf(full) <= forTitle ? full : shownName(pane)
-  header.text(shortened(title, forTitle), skin.you).space(2)
+  // The persona it was told as (`TaskFile.persona`): a quiet word after its
+  // name, never a banner, and the first thing to go when the name needs room.
+  const as = pane.persona ? ` · ${printable(pane.persona)}` : ''
+  const shownAs = as && widthOf(title) + widthOf(as) <= forTitle ? as : ''
+  header.text(shortened(title, forTitle), skin.you)
+  if (shownAs) header.text(shownAs, skin.hint)
+  header.space(2)
   tabs(header)
   if (hasControls) {
     // Where the header is short of room, shed in this order: the context

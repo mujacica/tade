@@ -633,13 +633,121 @@ describe('advising, never deciding', () => {
     expect(answer.text).toMatch(/port \+ tmux: same_behaviour 0\.90/)
     expect(answer.text).toMatch(/Nothing here refuses a plan/)
 
+    // Past fifteen pairs it narrows by counting — the pairs whose touches
+    // overlap — and names the rest, where it used to refuse the whole plan.
     const many = Array.from({ length: 7 }, (_, index) => ({
       name: `agent-${index}`,
       prompt: `do thing ${index}`,
+      touches: index < 2 ? ['src/shared.ts'] : [`src/own-${index}.ts`],
     }))
-    await expect(loaded.call('jev_plan_check', { agents: many }, asked)).rejects.toThrow(
-      /more plan than anybody can reason about/,
+    const narrowed = await loaded.call('jev_plan_check', { agents: many }, asked)
+    expect(narrowed.text).toMatch(/1 pair\(s\) that could run at the same time/)
+    expect(narrowed.text).toMatch(/20 of 21 pairs that could run together were not read/)
+  })
+
+  it('reads a kept plan by itself, as advice, and writes the reading down', async () => {
+    const home = tmp('tade-jev-')
+    const loaded = await host({
+      home,
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe({ same_files: 0.92 }),
+    })
+    const said = await loaded.advise({
+      act: 'plan',
+      project: 'shop',
+      agents: [
+        {
+          task: 'shop/refunds',
+          prompt: 'add refunds to the charge flow',
+          touches: ['src/charge.ts'],
+          after: [],
+        },
+        {
+          task: 'shop/receipts',
+          prompt: 'email a receipt after a charge',
+          touches: ['src/charge.ts'],
+          after: [],
+        },
+      ],
+      signal: new AbortController().signal,
+    })
+    expect(said.problems).toEqual([])
+    const advice = said.advice[0]
+    expect(advice?.by).toBe('jev')
+    expect(advice?.lines.join('\n')).toMatch(/refunds \+ receipts: same_files 0\.92/)
+    expect(advice?.lines.join('\n')).toMatch(/advice only: nothing was refused, held or reordered/)
+    // By task, so the journal line can be folded against what happened next.
+    expect(advice?.pairs).toEqual([
+      { first: 'shop/refunds', second: 'shop/receipts', concerns: { same_files: 0.92 } },
+    ])
+    expect(advice?.read).toEqual([['shop/refunds', 'shop/receipts']])
+    const record = readFileSync(join(home, 'jev', 'plans.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+    expect(record).toHaveLength(1)
+    expect(JSON.parse(record[0] ?? '{}')).toMatchObject({ project: 'shop', act: 'plan' })
+  })
+
+  it('asks the start questions of each planned brief, at the bar a start is held at', async () => {
+    const loaded = await host({
+      home: tmp('tade-jev-'),
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe({ unnamed_work: 0.9 }),
+    })
+    const said = await loaded.advise({
+      act: 'plan',
+      project: 'shop',
+      agents: [
+        { task: 'shop/one', prompt: 'Fix it.', touches: [], after: [] },
+        { task: 'shop/two', prompt: 'add a --json flag to tade spend', touches: [], after: [] },
+      ],
+      signal: new AbortController().signal,
+    })
+    const lines = said.advice[0]?.lines.join('\n') ?? ''
+    expect(lines).toMatch(
+      /one's brief: neither what its agent would be told nor its context file says what to work on/,
     )
+    expect(said.advice[0]?.agents?.['shop/one']).toMatchObject({ unnamed_work: 0.9 })
+  })
+
+  it('says one quiet line when nothing stood out, and leaves a plan of one alone', async () => {
+    const loaded = await host({
+      home: tmp('tade-jev-'),
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe({}),
+    })
+    const two = await loaded.advise({
+      act: 'plan',
+      project: 'shop',
+      agents: [
+        { task: 'shop/a', prompt: 'rename the docs page', touches: ['docs/a.md'], after: [] },
+        { task: 'shop/b', prompt: 'add a test for refunds', touches: ['test/r.ts'], after: [] },
+      ],
+      signal: new AbortController().signal,
+    })
+    expect(two.advice[0]?.lines).toEqual(['Jev read the plan: nothing stood out.'])
+    expect(two.advice[0]?.pairs).toEqual([])
+    const one = await loaded.advise({
+      act: 'plan',
+      project: 'shop',
+      agents: [{ task: 'shop/a', prompt: 'rename the docs page', touches: [], after: [] }],
+      signal: new AbortController().signal,
+    })
+    expect(one.advice).toEqual([])
+  })
+
+  it('advises nothing without a key, and never reaches the network to say so', async () => {
+    const loaded = await host({ home: tmp('tade-jev-'), fetch: offline })
+    const said = await loaded.advise({
+      act: 'plan',
+      project: 'shop',
+      agents: [
+        { task: 'shop/a', prompt: 'one', touches: [], after: [] },
+        { task: 'shop/b', prompt: 'two', touches: [], after: [] },
+      ],
+      signal: new AbortController().signal,
+    })
+    expect(said).toEqual({ advice: [], problems: [] })
   })
 
   it('suggests an order, counting what can be counted rather than asking it', async () => {

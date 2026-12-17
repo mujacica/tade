@@ -237,6 +237,17 @@ export const EventType = z.enum([
    */
   'conflict_forecast',
   /**
+   * A judge read a plan by itself after it was kept, or queued work again
+   * after the tree moved under it (`advise.ts`): the `project`, the `act`
+   * (`plan` or `held`), the `pairs` it flagged by task with each question's
+   * probability, the tasks it flagged on their own (`agents`), what it could
+   * not read (`unread`) and the `version` that answered. Advice, never a
+   * decision: nothing reads it to hold or order anything. It is written so
+   * whether a flag came true — a wait added between the two later, a
+   * conflict forecast, a hold — is a fold (`planCheckScore`), not a verdict.
+   */
+  'plan_checked',
+  /**
    * Work has stopped moving and somebody should know (`stalls.ts`): its
    * `kind` (`queue_stalled`, `slots_held_idle`, `waits_never_end`,
    * `work_unpushed`), `key`, `project`, `tasks` and the sentence that `says`
@@ -1114,6 +1125,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable and never blocking, as a hold is: nobody is stopped yet, and the
   // orchestrator is told in words.
   conflict_forecast: 'notable',
+  plan_checked: 'routine',
   // Notable, not blocking: nothing new is waiting on the person because of
   // the line, which only says what has been waiting already.
   stall_found: 'notable',

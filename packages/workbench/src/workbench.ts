@@ -81,6 +81,7 @@ import {
   type TadeEvent,
   type TaskId,
   type TaskKind,
+  type TaskPersona,
   THINKING_LEVELS,
   type ThinkingLevel,
   taskBudgetUsd,
@@ -171,6 +172,7 @@ import { ensureMachine, type MachineFile, mintEpoch } from './machine-file.ts'
 import { Memory, type Noted } from './memory.ts'
 import { type RetireRequest, retireNote, settleNotes } from './notes.ts'
 import { notStartable, type ParkedBy, park } from './parked.ts'
+import { personaFor } from './persona-for.ts'
 import { makePlan, type PlanMade } from './plans.ts'
 import {
   BOX_SETUP_LOG,
@@ -389,6 +391,8 @@ export interface CreateTaskRequest {
   produces?: string
   /** What kind of work it is (`TASK_KINDS`): an `operate` or `answer` task never gets an agent. */
   kind?: TaskKind
+  /** The persona its agent is told as, where a template's step named one; otherwise the rule picks (`personaByOrigin`). */
+  persona?: TaskPersona
   /** When it starts: after other tasks, not before a time. Made now, started by the queue. */
   start?: StartCondition
   /** Made parked, for queued work on its way to another machine (`CreateTaskOptions.parked`). */
@@ -1689,6 +1693,9 @@ export class Workbench {
       )
     }
     const done = req.done
+    // Told as a persona: the one a template's step named, or the one where it
+    // came from calls for (`personaByOrigin`), written once into the task file.
+    const persona = req.persona ?? (await personaFor(this.home, req))
     // Whatever an older Tade added to this project's ignore rules for a
     // folder that is not there any more.
     await takeBackOwnIgnore(this.log, req.project, root)
@@ -1707,6 +1714,7 @@ export class Workbench {
       ...(done ? { done } : {}),
       ...(req.produces ? { produces: req.produces } : {}),
       ...(req.kind ? { kind: req.kind } : {}),
+      ...(persona ? { persona } : {}),
       ...(req.start ? { start: req.start } : {}),
       ...(req.parked ? { parked: true } : {}),
       ...(req.effort ? { effort: req.effort } : {}),
@@ -1733,6 +1741,7 @@ export class Workbench {
         ...(done ? { done } : {}),
         ...(req.produces ? { produces: req.produces } : {}),
         ...(req.kind && req.kind !== 'change' ? { kind: req.kind } : {}),
+        ...(persona ? { persona: persona.name } : {}),
         ...(req.proposed ? { proposed: true, title: req.proposed.title } : {}),
         ...(req.start ? waitedDetail(req.start.after) : {}),
         ...(req.start?.at ? { at: req.start.at } : {}),
@@ -2814,6 +2823,7 @@ export class Workbench {
     return composeAgentPrompt({
       task,
       ...(said.reads ? { reads: said.reads } : {}),
+      ...(said.persona ? { persona: said.persona } : {}),
       project,
       worktree: inBox?.worktree ?? cwd,
       root: inBox ? null : configured ? expandHome(configured.root) : null,
