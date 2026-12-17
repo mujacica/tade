@@ -165,6 +165,18 @@ const nameOf = (task: string): string => task.slice(task.indexOf('/') + 1)
 export function askedIn(events: readonly TadeEvent[]): Asked[] {
   const all = new Map<string, Asked>()
   for (const event of events) {
+    if (event.type === 'person_answered') {
+      const one = laneAnswered(all.values(), event)
+      if (one) {
+        one.answered = {
+          answer: text(event.detail.words),
+          picked: null,
+          by: 'person',
+          at: timeOf(event.ts),
+        }
+      }
+      continue
+    }
     if (event.type !== 'question_asked' && event.type !== 'question_answered') continue
     const id = text(event.detail.id)
     if (!id) continue
@@ -217,6 +229,23 @@ export function askedIn(events: readonly TadeEvent[]): Asked[] {
     })
   }
   return [...all.values()]
+}
+
+/**
+ * The question an answer typed in an agent's own lane answers
+ * (`person_answered`): the newest one that agent put with `tade_ask` and
+ * nobody has answered. The person reads its last question and answers it
+ * there, so the newest is the one in front of them; an older one still open
+ * stays open, rather than being closed by words that were never about it.
+ */
+function laneAnswered<T extends Pick<Asked, 'task' | 'by' | 'answered'>>(
+  asked: Iterable<T>,
+  event: TadeEvent,
+): T | undefined {
+  if (!event.task || !text(event.detail.words)) return undefined
+  return [...asked]
+    .reverse()
+    .find((one) => one.task === event.task && one.by === 'agent' && one.answered === null)
 }
 
 /** `key@rev` of everything somebody has looked at (`inbox_seen`). */
@@ -493,24 +522,54 @@ export function answeredBy(by: unknown): { by: AnsweredBy; device: string | null
  */
 export function answeredFrom(events: readonly TadeEvent[], since = 0): Answered[] {
   const out: Answered[] = []
-  const asked = new Map<string, string>()
+  // The questions themselves, so an answer typed in a lane is matched to the
+  // one it answers by the one rule (`laneAnswered`).
+  const open = new Map<string, Pick<Asked, 'id' | 'question' | 'task' | 'by' | 'answered'>>()
   for (const event of events) {
-    if (event.type === 'question_asked') {
-      const id = text(event.detail.id)
-      if (id && !asked.has(id)) asked.set(id, text(event.detail.question))
+    const id = text(event.detail.id)
+    if (event.type === 'question_asked' && id && !open.has(id)) {
+      open.set(id, {
+        id,
+        question: text(event.detail.question),
+        task: event.task ?? null,
+        by: event.detail.by === 'agent' ? 'agent' : 'orchestrator',
+        answered: null,
+      })
+    }
+    const settled = event.type === 'question_answered' ? open.get(id) : undefined
+    if (settled && !settled.answered) {
+      settled.answered = { answer: text(event.detail.answer), picked: null, by: '', at: 0 }
+    }
+    if (event.type === 'question_asked') continue
+    const at = timeOf(event.ts)
+    if (event.type === 'person_answered') {
+      // The person answered its agent in its own lane: the question it answers
+      // is in the trace as theirs (`laneAnswered`).
+      const one = laneAnswered(open.values(), event)
+      if (!one) continue
+      one.answered = { answer: text(event.detail.words), picked: null, by: 'person', at }
+      if (at < since) continue
+      out.push({
+        key: `asked:${one.id}`,
+        kind: 'asked',
+        task: one.task,
+        says: one.question,
+        answer: text(event.detail.words),
+        by: 'person',
+        device: null,
+        at,
+      })
       continue
     }
-    const at = timeOf(event.ts)
     if (at < since) continue
     const task = event.task ?? null
     if (event.type === 'question_answered') {
-      const id = text(event.detail.id)
       if (!id) continue
       out.push({
         key: `asked:${id}`,
         kind: 'asked',
         task,
-        says: asked.get(id) ?? '',
+        says: open.get(id)?.question ?? '',
         answer: text(event.detail.answer),
         ...answeredBy(event.detail.by),
         at,

@@ -226,6 +226,7 @@ describe('an ACP agent in a lane', () => {
       'tade_document_ready',
       'tade_leftovers',
       'tade_person_answered',
+      'tade_ask',
       'tade_done',
     ])
     // Tade's own tools: asked of Tade, answered by it.

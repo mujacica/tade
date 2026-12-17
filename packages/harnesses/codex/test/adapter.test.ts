@@ -790,6 +790,7 @@ describe('CodexAdapter', () => {
         'tade_document_ready',
         'tade_leftovers',
         'tade_person_answered',
+        'tade_ask',
         'tade_done',
       ])
 

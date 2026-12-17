@@ -14,8 +14,8 @@ import type { Workbench } from '@tade/workbench'
 
 type Handler = (params: Record<string, unknown>) => Promise<string>
 
-/** The lines a question is folded from: asked, answered. */
-const LINES = ['question_asked', 'question_answered'] as const
+/** The lines a question is folded from: asked, answered, and answered in its agent's lane. */
+const LINES = ['question_asked', 'question_answered', 'person_answered'] as const
 
 /** Ages in the fewest words: `4 min`, `2 h`, `3 d`. */
 function age(at: number, now: number): string {

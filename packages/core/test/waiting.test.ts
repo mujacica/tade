@@ -347,3 +347,42 @@ describe('the trace of what was answered', () => {
     expect(answeredBy(undefined).by).toBe('unknown')
   })
 })
+
+describe('an answer typed in an agent’s own lane', () => {
+  const agentAsks = (id: string, minute: number, task = 'tade/spike') =>
+    event(
+      'question_asked',
+      task,
+      { id, question: `question ${id}`, to: 'orchestrator', by: 'agent' },
+      minute,
+    )
+  const typed = (minute: number, task = 'tade/spike') =>
+    event('person_answered', task, { words: 'go with A', how: 'lane' }, minute)
+
+  it('answers that agent’s newest open question, as the person’s, and the trace says so', () => {
+    const lines = [agentAsks('q1', 1), agentAsks('q2', 2), typed(3)]
+    const [first, second] = askedIn(lines)
+    expect(second?.answered).toMatchObject({ answer: 'go with A', by: 'person' })
+    expect(first?.answered).toBeNull()
+    expect(answeredFrom(lines)[0]).toMatchObject({
+      key: 'asked:q2',
+      kind: 'asked',
+      says: 'question q2',
+      answer: 'go with A',
+      by: 'person',
+    })
+    expect(fold(lines).map((one) => one.key)).toEqual(['asked:q1'])
+  })
+
+  it('answers nothing of another task’s, nor a question already answered', () => {
+    const answered = event(
+      'question_answered',
+      'tade/spike',
+      { id: 'q1', answer: 'B', by: 'orchestrator' },
+      2,
+    )
+    const lines = [agentAsks('q1', 1), answered, typed(3), typed(4, 'tade/other')]
+    expect(askedIn(lines)[0]?.answered).toMatchObject({ answer: 'B', by: 'orchestrator' })
+    expect(answeredFrom(lines).map((one) => one.answer)).toEqual(['B'])
+  })
+})

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import {
+  ASK_TOOL,
   DONE_CALL_MS,
   LEFTOVER_ITEMS,
   LEFTOVERS_TOOL,
@@ -87,7 +88,13 @@ function listed(path: string | undefined): ToolSpec[] {
   }
 }
 
-const tools = [...listed(process.env.TADE_EXTENSION_TOOLS), DOCUMENT_READY, LEFTOVERS_TOOL, DONE]
+const tools = [
+  ...listed(process.env.TADE_EXTENSION_TOOLS),
+  DOCUMENT_READY,
+  LEFTOVERS_TOOL,
+  ASK_TOOL,
+  DONE,
+]
 
 /** A call Claude Code is waiting on: what Tade is running for it now, and its word every minute. */
 interface Open {

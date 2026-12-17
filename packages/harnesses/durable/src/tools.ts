@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs'
 import type { Context } from '@earendil-works/chord/context'
 import { defineExtension, defineTool, type ToolRegistration } from '@earendil-works/pi-durable'
-import { LEFTOVER_ITEMS, LEFTOVERS_TOOL, TOOL_CALL_MS } from '@tade/harnesses-core/agent-tools'
+import {
+  ASK_TOOL,
+  LEFTOVER_ITEMS,
+  LEFTOVERS_TOOL,
+  TOOL_CALL_MS,
+} from '@tade/harnesses-core/agent-tools'
 
 // Tade's own tools, as tools of a durable agent.
 //
@@ -98,7 +103,12 @@ export function listed(path: string | undefined): ToolSpec[] {
 
 /** Every tool Tade gives a durable agent: what extensions lent it, and Tade's own. */
 export function tadeSpecs(lent: readonly ToolSpec[]): ToolSpec[] {
-  const own = [DOCUMENT_READY, LEFTOVERS_TOOL as unknown as ToolSpec, DONE]
+  const own = [
+    DOCUMENT_READY,
+    LEFTOVERS_TOOL as unknown as ToolSpec,
+    ASK_TOOL as unknown as ToolSpec,
+    DONE,
+  ]
   const names = new Set(own.map((one) => one.name))
   return [...lent.filter((one) => !names.has(one.name)), ...own]
 }

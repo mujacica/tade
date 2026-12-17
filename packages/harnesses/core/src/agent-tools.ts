@@ -57,6 +57,36 @@ export const LEFTOVER_ITEMS = {
   },
 } as const
 
+/**
+ * How an agent asks something it cannot go on without: an Inbox item, put to
+ * the orchestrator first, which answers what it can and passes the rest to the
+ * person (`@tade/core`'s `waiting.ts`). A question in a last message is one
+ * nobody is told about; this one waits until somebody answers it.
+ */
+export const ASK_TOOL = {
+  name: 'tade_ask',
+  description:
+    'Ask something you cannot go on without — which option, whether an approach is right, what the person wants — as an item that waits until somebody answers it, instead of a question at the end of your reply that is easy to miss. Give the options and the one you would choose. The orchestrator answers it if the answer is its to give, or puts it to the person; either way the answer comes to you as a message, so stop and wait for it. For a decision about the document your task produces, use tade_document_ready.',
+  parameters: {
+    type: 'object',
+    properties: {
+      question: { type: 'string', description: 'The question, in one or two sentences.' },
+      options: {
+        type: 'array',
+        items: { type: 'string' },
+        description:
+          'The answers to choose from, a few words each. Leave out for an open question.',
+      },
+      recommended: {
+        type: 'integer',
+        description: 'Which option you would choose, counting from 0.',
+      },
+    },
+    required: ['question'],
+    additionalProperties: false,
+  },
+} as const
+
 /** The tool an agent reports with before it finishes. */
 export const LEFTOVERS_TOOL = {
   name: 'tade_leftovers',

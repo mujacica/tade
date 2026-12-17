@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
+import { ASK_TOOL } from './ask-tool.ts'
 import { LEFTOVER_ITEMS, LEFTOVERS_TOOL } from './leftovers.ts'
 import { addSpent, nothingSpent, type Spent, spentBy } from './usage.ts'
 
@@ -367,8 +368,8 @@ export default function tadeExtension(pi: PiApi): void {
     })
 
   // Tade's extension tools: listed at launch, run in Tade, answered here — and
-  // its own `tade_document_ready` and `tade_leftovers`, which run there the same way.
-  for (const spec of [...readTools(TOOLS), DOCUMENT_READY, LEFTOVERS]) {
+  // its own `tade_document_ready`, `tade_leftovers` and `tade_ask`, which run there the same way.
+  for (const spec of [...readTools(TOOLS), DOCUMENT_READY, LEFTOVERS, ASK_TOOL as ToolSpec]) {
     pi.registerTool?.({
       name: spec.name,
       label: spec.label,

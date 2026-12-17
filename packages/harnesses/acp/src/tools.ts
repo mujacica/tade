@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { WORKER_ENV } from '@tade/harnesses-core'
 import {
+  ASK_TOOL,
   LEFTOVER_ITEMS,
   LEFTOVERS_TOOL,
   PERSON_ANSWERED_TOOL,
@@ -91,6 +92,7 @@ const tools = [
   DOCUMENT_READY,
   LEFTOVERS_TOOL,
   PERSON_ANSWERED_TOOL,
+  ASK_TOOL,
   DONE,
 ]
 

@@ -1,7 +1,12 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { WorkerSignal } from '@tade/harnesses-core'
-import { LEFTOVER_ITEMS, LEFTOVERS_TOOL, TOOL_CALL_MS } from '@tade/harnesses-core/agent-tools'
+import {
+  ASK_TOOL,
+  LEFTOVER_ITEMS,
+  LEFTOVERS_TOOL,
+  TOOL_CALL_MS,
+} from '@tade/harnesses-core/agent-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   type FakeModel,
@@ -10,6 +15,7 @@ import {
 } from '../../../../test/fixtures/fake-model.ts'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { PiAdapter } from '../src/adapter.ts'
+import * as asking from '../src/ask-tool.ts'
 import * as leftovers from '../src/leftovers.ts'
 import { EXTENSION_CALL_MS, readTools } from '../src/tade.ts'
 
@@ -267,6 +273,9 @@ describe('extension tools in an agent', () => {
     const { label, ...tool } = leftovers.LEFTOVERS_TOOL
     expect(label).toBe('Leftovers')
     expect(tool).toEqual(LEFTOVERS_TOOL)
+    const { label: asks, ...ask } = asking.ASK_TOOL
+    expect(asks).toBe('Ask')
+    expect(ask).toEqual(ASK_TOOL)
   })
 
   it('waits for an answer as long as every other harness’s tool server does', () => {

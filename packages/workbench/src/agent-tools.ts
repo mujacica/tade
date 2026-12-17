@@ -1,4 +1,5 @@
 import type { EventInput } from '@tade/core'
+import { ASK, askedByAgent } from './asked.ts'
 import type { BoxedAgents } from './boxed.ts'
 import { LEFTOVERS, reportLeftovers } from './leftovers.ts'
 import { answeredByAgent, PERSON_ANSWERED } from './person-answered.ts'
@@ -71,6 +72,8 @@ export async function answerAgentTool(
   if (call.tool === RECORD_FROM_BOX) return recordFromBox(deps.held?.agents ?? {}, call)
   // Where its harness cannot tell Tade the person typed to it (`person-answered.ts`).
   if (call.tool === PERSON_ANSWERED) return answeredByAgent(deps.log, call)
+  // A question it cannot go on without, put to the orchestrator first (`asked.ts`).
+  if (call.tool === ASK) return askedByAgent(deps.log, call)
   if (call.tool === LEFTOVERS) {
     if (!deps.tasks) throw new Error('Tade cannot make work here, so it cannot take a report')
     return reportLeftovers(deps.tasks(), call)

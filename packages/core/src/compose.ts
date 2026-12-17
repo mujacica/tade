@@ -756,6 +756,11 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
         : null,
     // Only where its harness cannot tell Tade so: an answer typed into its own
     // terminal never reaches the orchestrator, which asks the person again.
+    // A question in a last message is one nobody is told about: the tool puts
+    // it in the Inbox, the orchestrator's first (`tade_ask`, `waiting.ts`).
+    input.canSayDone
+      ? 'When you cannot go on without an answer — which option, whether an approach is right, what the person wants — ask with tade_ask, with the options and the one you would choose, rather than at the end of your reply, where it is easy to miss. The orchestrator answers it or puts it to the person, and the answer comes to you as a message: stop and wait for it.'
+      : null,
     input.canSayDone && !input.heardTyped
       ? 'The person may answer you directly in your terminal instead of through Tade: when they do — an answer, an approval, new instructions — call tade_person_answered with their words exactly, so the orchestrator stops treating your question as open. Never for a message Tade passed on to you.'
       : null,
