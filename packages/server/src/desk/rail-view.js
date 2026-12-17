@@ -16,22 +16,39 @@
 //
 // What is typed and not sent is kept while the page is open (`drafts`), and
 // the screen is not drawn again under a box somebody is typing in.
+//
+// Open on an agent's row opens it there: its screen and conversation as that
+// laptop's own away view answered a look (`view`), cleaned there and drawn
+// here as text — never as markup — and asked again while it is open, its turns
+// only when they moved. Its presses and its box stay above it. Several
+// questions, or one that takes several picks, are picked in a sheet and sent
+// together as one `reply`. What a report did not carry is said, counted.
 
 import {
+  agentsMoreOf,
   answerOf,
   bodyOf,
   choicesOf,
   choicesWhy,
   elsewhere,
   HERE,
+  heldLook,
+  leftOutOf,
   markOf,
+  pickedWith,
+  picksReady,
   pressesOf,
   projectsOf,
   STEER_MOST,
+  screenOf,
+  seenOf,
+  sheetOf,
   standingOf,
   steerable,
   TELL_MOST,
+  talkMoreOf,
   tilesOf,
+  turnsOf,
   waitsOn,
   wordsRefusal,
 } from '/desk/rail.js'
@@ -44,6 +61,9 @@ const fill = (element, ...children) =>
 
 /** How often the rail is read again: a laptop reports as it moves, at most every few seconds. */
 const EVERY_MS = 10_000
+
+/** How often an agent opened there is looked at again, while it is open. */
+const LOOK_MS = 3_000
 
 /**
  * Mount the rail. `get` reads a desk route with the session, `act` sends one
@@ -59,6 +79,7 @@ export function mountRail({
   get,
   act,
   tell,
+  view,
   confirm,
   newKey,
   main,
@@ -77,6 +98,12 @@ export function mountRail({
   const drafts = new Map()
   /** The key of each message while it is here: one key for as long as its words are (`outbox.js`'s rule). */
   const keys = new Map()
+  /** The agent opened on the chosen laptop, by its task there; null for its list. */
+  let opened = null
+  /** The newest look at the opened agent, its turns kept where the next sent none; and why there is none. */
+  let look = null
+  let lookSaid = null
+  let looking = null
 
   const tiles = h('div', { class: 'rail-tiles' })
   const rail = h('nav', { class: 'rail places', 'aria-label': 'Machines' }, tiles)
@@ -190,6 +217,7 @@ export function mountRail({
 
   function choose(id, remember = true) {
     if (id === chosen && id !== HERE) return drawScreen()
+    shut()
     const was = chosen
     chosen = places.some((one) => one.id === id) ? id : HERE
     document.body.classList.toggle('elsewhere', chosen !== HERE)
@@ -250,9 +278,51 @@ export function mountRail({
     setTimeout(() => void read(), 2_000)
   }
 
+  /** Open an agent on the chosen laptop: looked at now, and again every `LOOK_MS` while it is open. */
+  function openAgent(task) {
+    shut()
+    opened = task
+    drawScreen()
+    void lookAgain()
+    looking = setInterval(() => void lookAgain(), LOOK_MS)
+  }
+
+  /** Back to the laptop's list: nothing is looked at any more. */
+  function shut() {
+    if (looking !== null) clearInterval(looking)
+    looking = null
+    opened = null
+    look = null
+    lookSaid = null
+  }
+
+  /** Look at the opened agent again, sending the turns' revision already held. */
+  async function lookAgain() {
+    const task = opened
+    const at = chosen
+    if (task === null || at === HERE || document.hidden) return
+    let answer = null
+    let why = null
+    try {
+      const got = await view(at, task, seenOf(look))
+      if (got.agent) answer = got.agent
+      else why = got.refused ?? 'Nothing was said of it.'
+    } catch (error) {
+      why = error instanceof Error ? error.message : String(error)
+    }
+    // Moved on while it was asked: what came is about something no longer open.
+    if (opened !== task || chosen !== at) return
+    if (answer !== null) {
+      look = heldLook(look, answer)
+      lookSaid = null
+    } else lookSaid = why
+    if (!busy && !typing()) drawScreen()
+  }
+
   function drawScreen() {
     const place = places.find((one) => one.id === chosen)
     if (!place || chosen === HERE) return
+    if (opened !== null) return drawAgent(place)
     const live = place.state === 'live'
     const head = h(
       'header',
@@ -277,12 +347,21 @@ export function mountRail({
         { class: 'place-project' },
         h('h2', {}, project.name),
         h('ol', {}, ...project.agents.map((agent) => rowOf(place, agent, live))),
+        agentsMoreOf(project) ? h('p', { class: 'more dim' }, agentsMoreOf(project)) : null,
       ),
     )
+    // Its projects past what one report holds, counted: the list is never all of it unsaid.
+    const left = leftOutOf(place)
+    if (left.length > 0)
+      rows.push(
+        h('p', { class: 'more dim' }, `${left.join(', ')} not sent: the rest is on that machine`),
+      )
+    const older = talkMoreOf(place)
     const talk = h(
       'section',
       { class: 'place-talk' },
       h('h2', {}, `Tade on ${place.name}`),
+      older ? h('p', { class: 'more dim' }, older) : null,
       ...(place.talk ?? []).map((line) =>
         h('p', { class: `chat-line ${line.who === 'person' ? 'own' : 'tade'}` }, line.text),
       ),
@@ -296,6 +375,78 @@ export function mountRail({
         : [h('p', { class: 'empty dim' }, 'Nothing is working or waiting there.')]),
       talk,
     )
+    if (main.firstChild !== screen) main.replaceChildren(screen)
+  }
+
+  /**
+   * One agent opened on the chosen laptop: its row (what it waits on, its
+   * presses, its box) as on the list, then its screen and its conversation as
+   * that laptop's look answered — text, never markup — and what was left out.
+   */
+  function drawAgent(place) {
+    const live = place.state === 'live'
+    const agent = place.projects.flatMap((one) => one.agents).find((one) => one.task === opened)
+    const backTo = h('button', { type: 'button', class: 'bare' }, `← ${place.name}`)
+    backTo.addEventListener('click', () => {
+      shut()
+      drawScreen()
+    })
+    const title = agent?.title ?? look?.task ?? opened
+    const head = h(
+      'header',
+      { class: 'place-head' },
+      backTo,
+      h('h1', {}, title),
+      h('p', { class: 'quiet dim' }, `On ${place.name}. ${standingOf(place)}`),
+    )
+    const parts = []
+    if (agent) parts.push(h('ol', { class: 'place-project' }, rowOf(place, agent, live, false)))
+    if (lookSaid !== null) parts.push(h('p', { class: 'said dim', role: 'status' }, lookSaid))
+    if (look === null && lookSaid === null)
+      parts.push(h('p', { class: 'dim' }, live ? 'Looking…' : `${place.name} is not linked now.`))
+    if (look !== null) {
+      const screenNow = screenOf(look)
+      parts.push(
+        h(
+          'section',
+          { class: 'place-look' },
+          h('h2', {}, 'Screen'),
+          screenNow.lines !== null
+            ? h(
+                'pre',
+                { class: 'mono look-screen', tabindex: '0', 'aria-label': `${title}'s screen` },
+                screenNow.lines.join('\n'),
+              )
+            : null,
+          ...screenNow.notes.map((note) => h('p', { class: 'dim' }, note)),
+        ),
+      )
+      const talkNow = turnsOf(look)
+      parts.push(
+        h(
+          'section',
+          { class: 'place-look' },
+          h('h2', {}, 'Conversation'),
+          ...talkNow.notes.map((note) => h('p', { class: 'more dim' }, note)),
+          h(
+            'ol',
+            { class: 'look-turns' },
+            ...talkNow.turns.map((turn) =>
+              h(
+                'li',
+                { class: `look-turn ${turn.kind}` },
+                h('b', {}, turn.how ? `${turn.head} · ${turn.how}` : turn.head),
+                turn.text !== null ? h('p', { class: 'look-text' }, turn.text) : null,
+                turn.more
+                  ? h('p', { class: 'dim' }, 'It goes on: the whole is on that machine.')
+                  : null,
+              ),
+            ),
+          ),
+        ),
+      )
+    }
+    fill(screen, head, ...parts)
     if (main.firstChild !== screen) main.replaceChildren(screen)
   }
 
@@ -387,6 +538,14 @@ export function mountRail({
         return button
       })
       if (choices.length > 0) parts.push(h('div', { class: 'acts choices' }, ...choices))
+      // Several questions, or one taking several picks: picked in a sheet, sent together.
+      const many = sheetOf(agent)
+      if (many !== null) {
+        const button = h('button', { type: 'button', class: 'quiet' }, 'Answer…')
+        if (!live) button.disabled = true
+        button.addEventListener('click', () => pickSheet(place, agent, many))
+        parts.push(h('div', { class: 'acts choices' }, button))
+      }
       const why = choicesWhy(agent)
       if (why !== null)
         parts.push(h('p', { class: 'dim' }, `Not answered by a press here: ${why}.`))
@@ -421,7 +580,100 @@ export function mountRail({
     return form
   }
 
-  function rowOf(place, agent, live) {
+  /**
+   * The sheet for what an agent put up that takes several picks: each
+   * question with its options as toggles (one of one, or any of many), and
+   * Send once every question has one — one `reply`, its picks by their place.
+   * It is the page's, not the screen's, so a redraw under it changes nothing.
+   */
+  function pickSheet(place, agent, asked) {
+    let picks = asked.questions.map(() => [])
+    const said = h('p', { class: 'said dim', role: 'status' })
+    const send = h('button', { type: 'button', class: 'primary' }, 'Send')
+    const cancel = h('button', { type: 'button', class: 'bare' }, 'Cancel')
+    const presses = []
+    const draw = () => {
+      for (const [at, row] of presses.entries())
+        for (const [n, press] of row.entries()) {
+          const on = (picks[at] ?? []).includes(n)
+          press.setAttribute('aria-pressed', on ? 'true' : 'false')
+          press.classList.toggle('on', on)
+        }
+      send.disabled = !picksReady(asked, picks)
+    }
+    const questions = asked.questions.map((question, at) => {
+      const row = question.options.map((option, n) => {
+        const press = h(
+          'button',
+          { type: 'button', class: 'quiet', ...(option.detail ? { title: option.detail } : {}) },
+          option.label,
+        )
+        press.addEventListener('click', () => {
+          picks = pickedWith(picks, asked, at, n)
+          draw()
+        })
+        return press
+      })
+      presses.push(row)
+      return h(
+        'fieldset',
+        { class: 'pick-q' },
+        h('legend', {}, question.header ? `${question.header}: ${question.ask}` : question.ask),
+        question.many ? h('p', { class: 'dim' }, 'Pick any that apply.') : null,
+        h('div', { class: 'acts choices', role: 'group' }, ...row),
+      )
+    })
+    const sheet = h(
+      'dialog',
+      { class: 'sheet pick-sheet', 'aria-label': `Answer ${agent.title ?? agent.task}` },
+      h(
+        'form',
+        { method: 'dialog' },
+        h('span', { class: 'grab', 'aria-hidden': 'true' }),
+        h('h3', {}, agent.title ?? agent.task),
+        h('p', { class: 'why' }, asked.says),
+        ...questions,
+        h('div', { class: 'presses' }, send, cancel),
+        said,
+      ),
+    )
+    const close = () => {
+      sheet.close()
+      sheet.remove()
+    }
+    cancel.addEventListener('click', close)
+    sheet.addEventListener('click', (event) => {
+      if (event.target === sheet) close()
+    })
+    sheet.addEventListener('cancel', () => sheet.remove())
+    send.addEventListener('click', async () => {
+      if (!picksReady(asked, picks)) return
+      const body = bodyOf('reply', place, agent, newKey(), { picks })
+      if (body === null) {
+        said.textContent = `${place.name} has not said enough about this yet to act on it.`
+        return
+      }
+      busy = true
+      send.disabled = true
+      said.textContent = 'Sending…'
+      try {
+        const answer = answerOf(await act('reply', body))
+        said.textContent = answer.said
+        if (answer.ok) close()
+      } catch (error) {
+        said.textContent = error instanceof Error ? error.message : String(error)
+      } finally {
+        busy = false
+        send.disabled = !picksReady(asked, picks)
+      }
+      setTimeout(() => void read(), 2_000)
+    })
+    draw()
+    document.body.append(sheet)
+    sheet.showModal()
+  }
+
+  function rowOf(place, agent, live, opens = true) {
     const mark = markOf(agent.queued ? 'idle' : agent.mark)
     const said = h('p', { class: 'said dim', role: 'status' })
     const presses = pressesOf(agent).map((press) => {
@@ -437,6 +689,16 @@ export function mountRail({
       button.addEventListener('click', () => void pressOn(place, agent, press, button, said))
       return button
     })
+    // Open it there: its screen and conversation, as that laptop shows them. A read, so asleep it says why.
+    if (opens) {
+      const open = h(
+        'button',
+        { type: 'button', class: 'bare', 'aria-label': `Open ${agent.title ?? agent.task}` },
+        'Open',
+      )
+      open.addEventListener('click', () => openAgent(agent.task))
+      presses.unshift(open)
+    }
     return h(
       'li',
       { class: 'row flat' },
@@ -484,6 +746,7 @@ export function mountRail({
       'click',
       () => {
         if (chosen === HERE) return
+        shut()
         chosen = HERE
         wanted = null
         document.body.classList.remove('elsewhere')
@@ -523,6 +786,7 @@ export function mountRail({
     },
     stop() {
       clearInterval(every)
+      shut()
     },
   }
 }

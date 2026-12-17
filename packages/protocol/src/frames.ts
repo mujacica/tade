@@ -12,7 +12,7 @@ import {
   ToolCall,
 } from './node.ts'
 import { PeekAsk, PeekNow } from './peek.ts'
-import { PlaceReport, TELL_MOST } from './place.ts'
+import { PlaceReport, PlaceView, TELL_MOST } from './place.ts'
 import { ProjectName, ProjectStanding } from './standing.ts'
 
 // `tade/1`, defined once (design §8.4): the frames a server and every client —
@@ -198,6 +198,13 @@ export const CAPABILITIES = [
    * takes a device's `tell` for a place on its rail.
    */
   'tells',
+  /**
+   * A look at one agent of a local Tade (`place.ts`'s `view`): a place that
+   * says it in its hello answers one with its own screen and conversation of
+   * that agent, cleaned there; a server that says it in its welcome relays a
+   * device's `view` of a place on its rail down to it.
+   */
+  'views',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
@@ -311,6 +318,19 @@ export const ClientFrame = z.discriminatedUnion('t', [
     text: z.string().min(1).max(TELL_MOST),
     key: Key,
   }),
+  /**
+   * A look at one agent of a place on this user's rail (`place.ts`): relayed
+   * down to that local Tade and answered `viewed` with its own screen and
+   * conversation of it. `seen` is the conversation's `rev` this device holds.
+   * Only to a server whose welcome says `views`.
+   */
+  z.strictObject({
+    t: z.literal('view'),
+    id: Id,
+    place: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/),
+    task: z.string().min(1).max(300),
+    seen: z.string().min(1).max(200).nullable(),
+  }),
   /** A lane's terminal: watch it, or `take` the keyboard. */
   z.strictObject({
     t: z.literal('open'),
@@ -405,6 +425,18 @@ export const ClientFrame = z.discriminatedUnion('t', [
     id: Id,
     outcome: z.strictObject({ did: z.boolean(), rev: z.string(), said: z.string() }).nullable(),
     again: z.boolean(),
+    refused: z.string().min(1).max(300).nullable(),
+  }),
+  /**
+   * A local Tade's answer to a look its server relayed down (`view`): its own
+   * screen and conversation of that agent, cleaned there and fitted to a
+   * frame, or why not in its words. Only from a device welcomed with `hub`
+   * whose hello said `views`.
+   */
+  z.strictObject({
+    t: z.literal('viewed'),
+    id: Id,
+    agent: PlaceView.nullable(),
     refused: z.string().min(1).max(300).nullable(),
   }),
 ])
@@ -512,6 +544,13 @@ export const ServerFrame = z.discriminatedUnion('t', [
     again: z.boolean(),
     refused: z.string().nullable(),
   }),
+  /** What a `view` came to: that place's own answer about the agent, or why there is none. */
+  z.strictObject({
+    t: z.literal('viewed'),
+    id: Id,
+    agent: PlaceView.nullable(),
+    refused: z.string().max(300).nullable(),
+  }),
   /** A terminal is open on `channel`; its bytes follow as binary frames. */
   z.strictObject({
     t: z.literal('opened'),
@@ -599,6 +638,19 @@ export const ServerFrame = z.discriminatedUnion('t', [
     id: Id,
     text: z.string().min(1).max(TELL_MOST),
     key: Key,
+    by: z.string().min(1).max(64),
+  }),
+  /**
+   * A look at one of this local Tade's agents, relayed down for a device of
+   * the person's that asked on the server's desk; `by` is the server's id for
+   * that device. Only to a place whose hello said `views`. It answers `viewed`
+   * of the same id with its own away view's answer about that agent.
+   */
+  z.strictObject({
+    t: z.literal('view'),
+    id: Id,
+    task: z.string().min(1).max(300),
+    seen: z.string().min(1).max(200).nullable(),
     by: z.string().min(1).max(64),
   }),
 ])

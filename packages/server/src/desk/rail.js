@@ -7,6 +7,10 @@
 // only for a command shown whole, Deny, an option it put up — words are said
 // to an agent (`steer`) or to that laptop's Tade (`tell`, as the person), and
 // the laptop chosen is in the address (`?m=`), as the away view's is.
+// Several questions, or one that takes several picks, are picked in a sheet and
+// sent as one `reply` (Away's `lane-reply.js`). An agent there is opened by a
+// look (`view`): its screen and conversation as that laptop cleaned them, drawn
+// as text. What a report did not carry is counted, never drawn as all of it.
 //
 // What is here is pure — the words, the order, the bodies — so it is tested
 // without a page (`desk-rail.test.ts`); `rail-view.js` draws it.
@@ -69,6 +73,7 @@ export function tilesOf(places, chosen, here, now = Date.now()) {
           ? `last heard ${heardAt(place.asOf, now)}`
           : 'not linked'
     const waits = inbox === null || inbox === undefined ? 'not counted' : `${inbox} waiting`
+    const left = leftOutOf(place)
     return {
       id: place.id,
       name: place.name,
@@ -76,7 +81,7 @@ export function tilesOf(places, chosen, here, now = Date.now()) {
       state: place.state,
       on: place.id === chosen,
       badge: badgeOf(inbox),
-      label: `${place.name}, ${stands}, ${waits}`,
+      label: `${place.name}, ${stands}, ${waits}${left.length > 0 ? `, ${left.join(', ')} not sent` : ''}`,
     }
   })
 }
@@ -114,7 +119,11 @@ export function standingOf(place, now = Date.now()) {
 /** The order rows are drawn in: what needs you first. */
 const ORDER = ['needs-you', 'failed', 'working', 'idle', 'parked', 'stopped', 'done']
 
-/** A place's projects with their agents, each project's needs-you first, and projects with nothing left out. */
+/**
+ * A place's projects with their agents, each project's needs-you first, and
+ * projects with nothing listed left out — but never one whose agents the
+ * report did not carry (`more`, its `agentsMore`), which is not nothing.
+ */
 export function projectsOf(place) {
   const rank = (agent) => {
     if (agent.queued) return ORDER.length
@@ -122,11 +131,43 @@ export function projectsOf(place) {
     return at < 0 ? ORDER.length + 1 : at
   }
   return place.projects
-    .filter((project) => project.agents.length > 0)
+    .filter((project) => project.agents.length > 0 || (project.agentsMore ?? 0) > 0)
     .map((project) => ({
       name: project.title ?? project.name,
       agents: [...project.agents].sort((a, b) => rank(a) - rank(b)),
+      more: project.agentsMore ?? 0,
     }))
+}
+
+/** `+N more <one or many>`, or null for none. */
+const moreOf = (n, one, many) => (n > 0 ? `+${n} more ${n === 1 ? one : many}` : null)
+
+/**
+ * What a laptop's report did not carry, as counts in words — its projects and
+ * agents past what one report holds — so its tile never reads as all of it.
+ * Empty where it sent everything.
+ */
+export function leftOutOf(place) {
+  let agents = 0
+  for (const project of place.projects ?? []) agents += project.agentsMore ?? 0
+  return [
+    moreOf(place.projectsMore ?? 0, 'project', 'projects'),
+    moreOf(agents, 'agent', 'agents'),
+  ].filter((one) => one !== null)
+}
+
+/** The line over a laptop's conversation where older lines were not sent; null where none were left out. */
+export function talkMoreOf(place) {
+  const n = place.talkMore ?? 0
+  return n > 0
+    ? `+${n} earlier ${n === 1 ? 'line' : 'lines'} not sent: the whole is on that machine`
+    : null
+}
+
+/** The line under a project whose agents were not all sent; null where all were. */
+export const agentsMoreOf = (project) => {
+  const said = moreOf(project.more ?? 0, 'agent', 'agents')
+  return said === null ? null : `${said} not sent: the rest is on that machine`
 }
 
 /** The presses an agent there offers, where it said they may be asked now. */
@@ -189,19 +230,52 @@ export function waitsOn(agent) {
 }
 
 /**
- * The options an agent put up that one press answers: one question, one
- * pick, and the laptop said it may be answered from away (`reply`, the
- * option by its place). Empty where none is.
+ * Whether one press of an option answers all of what is up: a yes/no, or one
+ * question with one choice — Away's `answeredByOne` (`lane-reply.js`).
+ */
+export const answeredByOne = (asked) =>
+  asked.kind === 'permission' || (asked.questions.length === 1 && !asked.questions[0].many)
+
+/** The picks with option `n` of question `at` pressed: one of one, or on and off of many (Away's `pickedWith`). */
+export function pickedWith(picks, asked, at, n) {
+  return asked.questions.map((question, q) => {
+    const on = picks[q] ?? []
+    if (q !== at) return on
+    if (!question.many) return on.includes(n) ? [] : [n]
+    return on.includes(n) ? on.filter((one) => one !== n) : [...on, n].sort((a, b) => a - b)
+  })
+}
+
+/** Whether every question has something picked, so the answer can be sent (Away's `picksReady`). */
+export const picksReady = (asked, picks) =>
+  asked.questions.length > 0 && asked.questions.every((_, at) => (picks[at] ?? []).length > 0)
+
+/**
+ * The options an agent put up that one press answers: a yes/no, or one
+ * question with one pick, and the laptop said it may be answered from away
+ * (`reply`, the option by its place). Empty where none is — several are
+ * picked in the sheet (`sheetOf`).
  */
 export function choicesOf(agent) {
   const asked = agent.asked ?? null
-  if (asked === null || !agent.can.includes('reply') || choicesWhy(agent) !== null) return []
+  if (asked === null || choicesWhy(agent) !== null || !answeredByOne(asked)) return []
   return asked.questions[0].options.map((option, at) => ({
     verb: 'reply',
     word: option.label,
     detail: option.detail,
-    picks: [[at]],
+    picks: asked.questions.map((_, q) => (q === 0 ? [at] : [])),
   }))
+}
+
+/**
+ * What an agent put up that is answered by picking in a sheet: several
+ * questions, or one that takes several picks — each picked, then sent together
+ * as one `reply`. Null where one press answers it, or it is not answered here.
+ */
+export function sheetOf(agent) {
+  const asked = agent.asked ?? null
+  if (asked === null || choicesWhy(agent) !== null || answeredByOne(asked)) return null
+  return asked
 }
 
 /** Why what an agent put up is not answered by a press here, in words; null where it is or nothing is up. */
@@ -211,9 +285,8 @@ export function choicesWhy(agent) {
   if (!agent.can.includes('reply'))
     return agent.cannot.find((one) => one.verb === 'reply')?.why ?? 'it is answered on that machine'
   if (!asked.pressable) return asked.why ?? 'it is answered on that machine'
-  const [only, ...more] = asked.questions
-  if (only === undefined || more.length > 0 || only.many || only.options.length === 0)
-    return 'it asks more than one press can answer: tell it in words, or answer it on that machine'
+  if (asked.questions.length === 0 || asked.questions.some((one) => one.options.length === 0))
+    return 'it asks for words, not a pick: tell it in words, or answer it on that machine'
   return null
 }
 
@@ -270,4 +343,91 @@ export function answerOf(acted) {
     ok: acted.outcome.did,
     said: acted.outcome.said || (acted.outcome.did ? 'Done.' : 'Nothing to do.'),
   }
+}
+
+/** Why a look carries no screen, in the words the page says (`VIEW_SCREEN_WHY`). */
+const SCREEN_WHY = {
+  'no agent': 'No agent is running on it there.',
+  'not read yet': 'Its screen is being read there: a moment.',
+  'could not read': 'Its screen could not be read there.',
+  'not here': 'That task is not there any more.',
+}
+
+/** Why a look carries no conversation (`VIEW_TALK_WHY`). */
+const TALK_WHY = {
+  'not read yet': 'Its conversation is being read there: a moment.',
+  'could not read': 'Its conversation could not be read there.',
+}
+
+/** How a call went, in a word; null where the record does not say. */
+const OUTCOME = { ok: 'worked', failed: 'failed', none: 'no answer yet', unknown: 'not known' }
+
+/** `N thing(s)`. */
+const count = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`
+
+/**
+ * A look as it is held: the newest answer, with the turns already held kept
+ * where it sent none because they had not moved (`seen`).
+ */
+export function heldLook(held, answer) {
+  if (!answer) return held ?? null
+  const talk = answer.conversation
+  const before = held?.conversation ?? null
+  if (talk && talk.turns === null && before && before.rev === talk.rev && before.turns)
+    return { ...answer, conversation: { ...talk, turns: before.turns, more: before.more } }
+  return answer
+}
+
+/** What a look is asked with: the conversation's revision whose turns are held, or null for all of them. */
+export const seenOf = (held) => (held?.conversation?.turns ? held.conversation.rev : null)
+
+/**
+ * A look's screen as the page draws it: its rows as text, or why there are
+ * none, and what was left out in words — never as if it were the whole.
+ */
+export function screenOf(look) {
+  if (!look.here) return { lines: null, notes: [SCREEN_WHY['not here']] }
+  if (look.screen === null)
+    return { lines: null, notes: [SCREEN_WHY[look.why] ?? 'Its screen was not sent here.'] }
+  const { above, cut, taken } = look.screen
+  return {
+    lines: look.screen.lines,
+    notes: [
+      above > 0 ? `${count(above, 'row', 'rows')} above these not shown.` : null,
+      cut > 0 ? `${count(cut, 'row', 'rows')} cut at the width.` : null,
+      taken > 0 ? `${count(taken, 'thing', 'things')} like a key or a path taken out there.` : null,
+    ].filter((one) => one !== null),
+  }
+}
+
+/**
+ * A look's conversation as the page draws it: each turn — what it was told,
+ * what it said, a tool it called with one line of what it was handed — and
+ * what was left out, in words.
+ */
+export function turnsOf(look) {
+  if (!look.here) return { turns: [], notes: [] }
+  const talk = look.conversation
+  if (talk === null)
+    return { turns: [], notes: [TALK_WHY[look.unread] ?? 'Its conversation was not sent here.'] }
+  const turns = (talk.turns ?? []).map((turn) => ({
+    id: turn.id,
+    kind: turn.kind,
+    head: turn.kind === 'sent' ? 'Told' : turn.kind === 'reply' ? 'Said' : (turn.tool ?? 'A tool'),
+    text: turn.kind === 'tool' ? (turn.brief ?? turn.text) : turn.text,
+    how: turn.kind === 'tool' && turn.outcome !== null ? (OUTCOME[turn.outcome] ?? null) : null,
+    more: turn.more,
+  }))
+  const notes = [
+    talk.more > 0
+      ? `${count(talk.more, 'earlier turn', 'earlier turns')} not sent: the whole is on that machine.`
+      : talk.earlier
+        ? 'Earlier turns are on that machine.'
+        : null,
+    talk.taken > 0
+      ? `${count(talk.taken, 'thing', 'things')} like a key or a path taken out there.`
+      : null,
+    talk.turns !== null && turns.length === 0 ? 'Nothing said yet.' : null,
+  ].filter((one) => one !== null)
+  return { turns, notes }
 }

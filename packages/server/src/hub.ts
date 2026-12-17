@@ -6,6 +6,7 @@ import {
   type PlaceSession,
   RELAY_MS,
   type Relayed,
+  VIEW_MS,
 } from '@tade/protocol/place'
 import type { Device } from '@tade/protocol/serve'
 import type { From } from '@tade/web/acting'
@@ -19,6 +20,7 @@ import {
   type PlaceProject,
   type PlaceSource,
   type PlaceState,
+  type PlaceViewed,
 } from '@tade/web/places'
 import { VERBS } from '@tade/web/verbs'
 
@@ -49,6 +51,11 @@ import { VERBS } from '@tade/web/verbs'
 // laptop's screen, carried as theirs to that laptop's orchestrator, which hands
 // them over as its own away view hands a paired phone's. Only to a laptop whose
 // hello said it takes words (`PlaceSession.tell`); an older one is said to.
+//
+// **A look at one of its agents goes down too** (`view`): a read, so nothing
+// is claimed or kept — the laptop answers with its own away view's answer
+// about that agent, cleaned there, and the server passes it on as it came.
+// Only the person's own laptops are on their rail, so only they may look.
 
 /** Where each local Tade's newest report is kept, past its link and the server's restarts. */
 export const placesPath = (home: string) => join(home, 'places.json')
@@ -281,6 +288,7 @@ export function placeOfReport(one: {
     can: project.can,
     cannot: project.cannot,
     agents: project.agents.map(agentOf),
+    agentsMore: project.agentsMore,
   }))
   const verbs = new Set<string>()
   for (const project of projects) {
@@ -309,6 +317,9 @@ export function placeOfReport(one: {
       text: line.text,
       at: timeOf(line.at),
     })),
+    // What the report did not carry, counted, so its tile never reads as all of it.
+    talkMore: report?.talkMore ?? 0,
+    projectsMore: report?.projectsMore ?? 0,
   }
 }
 
@@ -318,7 +329,7 @@ export function placeOfReport(one: {
  */
 export class HubPlaces implements PlaceSource {
   readonly name = 'hub'
-  readonly capabilities = { acts: true, tells: true, why: {} }
+  readonly capabilities = { acts: true, tells: true, views: true, why: {} }
   private readonly hub: Hub
   private readonly user: string
   private readonly opts: HubSourceOptions
@@ -418,6 +429,31 @@ export class HubPlaces implements PlaceSource {
     return answered(there.name, () =>
       tell(text, key, from.how === 'remote' ? from.device : 'local', RELAY_MS),
     )
+  }
+
+  async view(place: string, task: string, seen: string | null, from: From): Promise<PlaceViewed> {
+    const there = place === HERE ? undefined : this.places().find((one) => one.id === place)
+    if (there === undefined) throw new NoSuchPlace(place)
+    const session = this.hub.look().held.get(place)?.session ?? null
+    if (there.state !== 'live' || session === null)
+      return {
+        kind: 'not',
+        said: `${there.name} is not linked right now, so its agents cannot be looked at`,
+      }
+    const view = session.view
+    if (view === undefined)
+      return {
+        kind: 'not',
+        said: `${there.name} runs an older Tade, which shows no agent here: update it`,
+      }
+    try {
+      const viewed = await view(task, seen, from.how === 'remote' ? from.device : 'local', VIEW_MS)
+      if (viewed.agent === null)
+        return { kind: 'not', said: viewed.refused ?? `${there.name} said nothing of it` }
+      return { kind: 'seen', view: viewed.agent }
+    } catch (cause) {
+      return { kind: 'not', said: cause instanceof Error ? cause.message : String(cause) }
+    }
   }
 }
 

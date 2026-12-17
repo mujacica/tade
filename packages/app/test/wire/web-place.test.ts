@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Snapshot, Told, WebActing, WebAsking } from '@tade/web'
+import type { AgentOut, Snapshot, Told, WebActing, WebAsking } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { placeOfferFor, relayedHome, relayedId } from '../../src/wire/web-place.ts'
@@ -24,6 +24,94 @@ function acting(ran: string[]): WebActing {
 }
 
 describe('this machine as a place', () => {
+  it('answers a look a server relayed with its own away view’s answer, as the relayed device', async () => {
+    const told: Told[] = []
+    const looked: string[] = []
+    const answer: AgentOut = {
+      v: 1,
+      task: 'shop/a',
+      here: true,
+      activity: [{ id: '7', at: '2026-12-16T09:12:00.000Z', kind: 'turn', said: 'a turn ended' }],
+      earlier: null,
+      screen: {
+        lines: ['$ pnpm test', 'ok'],
+        at: '2026-12-16T09:12:00.000Z',
+        above: 0,
+        cut: 0,
+        taken: 1,
+      },
+      why: null,
+      conversation: {
+        rev: 'c9',
+        turns: [
+          {
+            id: '1',
+            at: null,
+            kind: 'tool',
+            text: null,
+            tool: 'bash',
+            outcome: 'ok',
+            call: { brief: 'pnpm test', input: null, answered: 'none', id: null, answer: null },
+          },
+          {
+            id: '2',
+            at: null,
+            kind: 'reply',
+            text: { words: 'x'.repeat(5_000), more: false },
+            tool: null,
+            outcome: null,
+            call: null,
+          },
+        ],
+        before: '1',
+        taken: 0,
+      },
+      unread: null,
+    }
+    let broken = false
+    const offer = placeOfferFor({
+      home: tmp('tade-web-place-'),
+      name: () => 'laptop',
+      own: () => null,
+      acting: () => acting([]),
+      asking: () => {
+        throw new Error('nothing was said')
+      },
+      agent: (server, by, task, seen) => {
+        if (broken) throw new Error('the lanes went away')
+        looked.push(`${server} ${by} ${task} ${seen}`)
+        return answer
+      },
+      log: async (line) => {
+        told.push(line)
+      },
+      epoch: 'e1',
+      now: () => 1_000,
+    })
+    const seen = await offer.view('ipax', 'shop/a', 'c8', 'phone01')
+    expect(looked).toEqual(['ipax phone01 shop/a c8'])
+    expect(seen.refused).toBeNull()
+    expect(seen.agent).toMatchObject({
+      task: 'shop/a',
+      here: true,
+      screen: { lines: ['$ pnpm test', 'ok'], taken: 1 },
+      conversation: { rev: 'c9', more: 0, earlier: true, taken: 0 },
+    })
+    // A call's one line crosses; a reply past the wire's cap is cut and says so.
+    expect(seen.agent?.conversation?.turns?.[0]).toMatchObject({ tool: 'bash', brief: 'pnpm test' })
+    expect(seen.agent?.conversation?.turns?.[1]?.text).toHaveLength(4_000)
+    expect(seen.agent?.conversation?.turns?.[1]?.more).toBe(true)
+    // What it has been doing stays on its page here: a look carries its screen and words.
+    expect(JSON.stringify(seen.agent)).not.toContain('a turn ended')
+    // A read: nothing is written down.
+    expect(told).toEqual([])
+    // What could not be read is said here, and the desk is told in words.
+    broken = true
+    const failed = await offer.view('ipax', 'shop/a', null, 'phone01')
+    expect(failed).toEqual({ agent: null, refused: expect.stringMatching(/could not read/) })
+    expect(told[0]).toMatchObject({ type: 'warning' })
+  })
+
   it('runs a relayed verb once per key, writes it down with the server, and keeps its receipt apart', async () => {
     const home = tmp('tade-web-place-')
     const ran: string[] = []
@@ -38,6 +126,9 @@ describe('this machine as a place', () => {
       },
       log: async (line) => {
         told.push(line)
+      },
+      agent: () => {
+        throw new Error('nothing was looked at')
       },
       epoch: 'e1',
       now: () => 1_000,
@@ -72,6 +163,9 @@ describe('this machine as a place', () => {
       log: async (line) => {
         told.push(line)
       },
+      agent: () => {
+        throw new Error('nothing was looked at')
+      },
       epoch: 'e1',
       now: () => 1_000,
     })
@@ -104,6 +198,9 @@ describe('this machine as a place', () => {
       asking,
       log: async (line) => {
         told.push(line)
+      },
+      agent: () => {
+        throw new Error('nothing was looked at')
       },
       epoch: 'e1',
       now: () => 1_000,

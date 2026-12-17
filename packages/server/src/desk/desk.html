@@ -663,6 +663,23 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
 .place-say textarea, .place-steer textarea { flex: 1 1 220px; min-height: 44px; max-height: 30vh; padding: var(--s2) var(--s3); resize: vertical; }
 .place-say button, .place-steer button { min-height: 44px; }
 .place-say .said, .place-steer .said { flex-basis: 100%; margin: 0; }
+.place-project .more, .place-talk .more, .place-screen > .more, .place-look .more { margin: var(--s2) 0 0; font-size: 13px; }
+.place-project .row > .acts button[aria-label^="Open"] { font-weight: 600; }
+.place-look { margin-top: var(--s4); }
+.place-look h2 { margin: 0 0 var(--s2); font-size: 15px; }
+.place-look p { margin: 0 0 var(--s2); }
+.look-screen { margin: 0 0 var(--s2); padding: var(--s3); background: var(--code); border: 1px solid var(--line); border-radius: var(--r); font-family: var(--mono); font-size: 12.5px; line-height: 1.35; white-space: pre; overflow: auto; max-height: 60vh; }
+.look-turns { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.look-turn { padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r); }
+.look-turn.sent { background: var(--sel); }
+.look-turn b { font-size: 12px; color: var(--dim); }
+.look-turn .look-text { margin: var(--s1) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.look-turn.tool .look-text { font-family: var(--mono); font-size: 12.5px; }
+.pick-sheet fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.pick-sheet legend { font-weight: 600; padding: 0; margin-bottom: var(--s2); }
+.pick-sheet .choices { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.pick-sheet .choices button { min-height: 44px; }
+.pick-sheet .choices button[aria-pressed="true"] { background: var(--sel); color: var(--ink); border-color: var(--ink); font-weight: 600; }
 @media (min-width: 721px) {
   body.has-rail { padding-left: calc(64px + var(--sal)); }
   body.has-rail .places { display: flex; position: fixed; inset: 0 auto 0 0; width: calc(64px + var(--sal)); padding: calc(var(--s4) + var(--sat)) 0 var(--s4) var(--sal); background: var(--side); border-right: 1px solid var(--line); overflow: auto; z-index: 5; }

@@ -1,5 +1,6 @@
 import type { AgentMark } from '@tade/core'
 import type { From, Outcome } from './acting.ts'
+import type { HereView } from './viewed.ts'
 
 // The places a person talks to a Tade at, as the machine rail lists them
 // (`spike-away-ui` §3.3): this machine, and each linked Tade Server.
@@ -113,6 +114,8 @@ export interface PlaceProject {
   can: readonly string[]
   cannot: readonly { verb: string; why: string }[]
   agents: readonly PlaceAgent[]
+  /** How many of its agents the place did not send: never drawn as none. Absent where it did not say. */
+  agentsMore?: number
 }
 
 /** One tile on the rail. */
@@ -151,6 +154,10 @@ export interface Place {
    * which is never drawn as a conversation with nothing in it.
    */
   talk?: readonly PlaceLine[]
+  /** How many lines older than the first of `talk` the place did not send. Absent where it did not say. */
+  talkMore?: number
+  /** How many of its projects the place did not send. Absent where it did not say. */
+  projectsMore?: number
 }
 
 /** One line of the person's conversation with another place's orchestrator: theirs, or its. */
@@ -184,8 +191,20 @@ export interface PlaceSourceCapabilities {
    * (`tell`), said there as theirs. Absent is no.
    */
   tells?: boolean
-  why: Partial<Record<'acts' | 'tells', string>>
+  /**
+   * It can carry a look at one agent of another place there (`view`), and
+   * bring back that place's own answer about it. Absent is no.
+   */
+  views?: boolean
+  why: Partial<Record<'acts' | 'tells' | 'views', string>>
 }
+
+/**
+ * What a look at one agent of another place came to: that place's own answer
+ * about it — its screen and conversation, cleaned there — or why there is
+ * none, in words. A read: nothing was done, whichever it is.
+ */
+export type PlaceViewed = { kind: 'seen'; view: HereView } | { kind: 'not'; said: string }
 
 /**
  * Where the rail's places come from. Implementations are registered by name
@@ -216,6 +235,14 @@ export interface PlaceSource {
    * `capabilities.tells`.
    */
   tell?(place: string, text: string, key: string, from: From): Promise<PlaceActed>
+  /**
+   * A look at one agent of another place, carried there for the person and
+   * answered by that place out of what it holds: rejects as `act` does for
+   * `HERE` and a place it does not list, and otherwise answers rather than
+   * throwing. `seen` is the conversation's revision already held. Only where
+   * `capabilities.views`.
+   */
+  view?(place: string, task: string, seen: string | null, from: From): Promise<PlaceViewed>
 }
 
 /** Thrown by `act` for a place that is not another one it lists. */

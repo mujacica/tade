@@ -3,7 +3,7 @@ import { type ConversationId, type Item, type Outcome, type StreamOf, TURN_TYPE 
 import type { Glance } from './glance.ts'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from './node.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
-import type { PlaceReport, PlaceSession } from './place.ts'
+import type { PlaceReport, PlaceSession, Viewed } from './place.ts'
 import {
   type Asker,
   type DeviceLine,
@@ -49,6 +49,7 @@ export class ScriptedBackend implements LinkBackend {
     peeks: true,
     hub: true,
     tells: true,
+    views: true,
     why: {},
   }
   /** Where each project stands past its tasks, as a test sets it: what `look` answers. */
@@ -348,6 +349,23 @@ export class ScriptedBackend implements LinkBackend {
     } catch (cause) {
       const why = cause instanceof Error ? cause.message : String(cause)
       return { outcome: null, again: false, refused: why.slice(0, 300) || 'not known' }
+    }
+  }
+
+  /**
+   * A look at one agent of the asker's own place, relayed down: its answer,
+   * or why not. The plainest hub: nothing kept, since a look is a read.
+   */
+  async view(asker: Asker, place: string, task: string, seen: string | null): Promise<Viewed> {
+    const session = this.places.get(place)
+    if (!session || this.placeUsers.get(place) !== asker.user)
+      return { agent: null, refused: 'there is no such place on your rail' }
+    if (!session.view) return { agent: null, refused: 'that Tade shows no agent from here' }
+    try {
+      return await session.view(task, seen, asker.device)
+    } catch (cause) {
+      const why = cause instanceof Error ? cause.message : String(cause)
+      return { agent: null, refused: why.slice(0, 300) || 'not known' }
     }
   }
 

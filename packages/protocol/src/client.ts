@@ -20,7 +20,7 @@ import type {
 } from './node.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 // Types only, like every import here: `place.ts` is zod, and the desk's browser loads this file alone.
-import type { PlaceHandler, PlaceReport, Relayed } from './place.ts'
+import type { PlaceHandler, PlaceReport, Relayed, Viewed } from './place.ts'
 import type { ProjectStanding } from './standing.ts'
 
 /**
@@ -92,6 +92,9 @@ export const NO_PEEKS = 'this server does not say what a project’s checkout an
 
 /** Why words are not taken for a place where a server's welcome does not say `tells`. */
 export const NO_TELLS = 'this server relays nothing said to another machine’s Tade'
+
+/** Why an agent of another place is not looked at where a server's welcome does not say `views`. */
+export const NO_VIEWS = 'this server relays no look at another machine’s agents'
 
 /** The constructor of a WebSocket, as the platform has it. */
 export type SocketMaker = new (url: string) => WebSocket
@@ -473,6 +476,24 @@ export class LinkClient {
    * there as theirs, once per `key`: that Tade's answer, or a refusal in its
    * words. Rejects without asking a server whose welcome does not say `tells`.
    */
+  /**
+   * A look at one agent of another place on the person's rail (`place.ts`'s
+   * `view`), relayed down by the server and answered by that Tade with its own
+   * screen and conversation of it, cleaned there: its answer, or why there is
+   * none in words. `seen` is the conversation's `rev` already held, so its
+   * turns come only when they moved. Rejects without asking a server whose
+   * welcome does not say `views`.
+   */
+  async view(place: string, task: string, seen: string | null = null): Promise<Viewed> {
+    const welcome = this.welcomed
+    if (welcome !== null && welcome.caps.views !== true)
+      throw new Error(welcome.why.views ?? NO_VIEWS)
+    const answer = await this.request({ t: 'view', id: this.id('v'), place, task, seen })
+    if (answer.t === 'viewed') return { agent: answer.agent, refused: answer.refused }
+    if (answer.t === 'refused') return { agent: null, refused: answer.why }
+    throw new Error(`the server answered a look at another place with ${answer.t}`)
+  }
+
   async tell(place: string, text: string, key: string): Promise<Acted> {
     const welcome = this.welcomed
     if (welcome !== null && welcome.caps.tells !== true)
@@ -777,6 +798,7 @@ export class LinkClient {
           ...(this.opts.node ? { node: true } : {}),
           ...(this.opts.place ? { hub: true } : {}),
           ...(this.opts.place?.tell ? { tells: true } : {}),
+          ...(this.opts.place?.view ? { views: true } : {}),
         },
         why: this.opts.why ?? {},
       })
@@ -966,6 +988,7 @@ export class LinkClient {
       case 'peeked':
       case 'acted':
       case 'told':
+      case 'viewed':
         this.answered(frame.id, frame)
         return
       case 'opened':
@@ -1023,6 +1046,9 @@ export class LinkClient {
       case 'tell':
         void this.toldDown(frame)
         return
+      case 'view':
+        void this.viewedDown(frame)
+        return
     }
   }
 
@@ -1052,6 +1078,28 @@ export class LinkClient {
       })
     } catch (cause) {
       refused(words(cause))
+    }
+  }
+
+  /**
+   * A look at one of this local Tade's agents its server relayed down for the
+   * person: answered by its own place with what its away view would answer,
+   * cleaned there. A device that shows none answers with why.
+   */
+  private async viewedDown(frame: Extract<ServerFrame, { t: 'view' }>): Promise<void> {
+    const view = this.opts.place?.view
+    const answer = (viewed: Viewed) =>
+      this.raw({
+        t: 'viewed',
+        id: frame.id,
+        agent: viewed.agent,
+        refused: viewed.refused === null ? null : viewed.refused.trim().slice(0, 300) || 'not said',
+      })
+    if (!view) return answer({ agent: null, refused: 'this device shows its server no agent' })
+    try {
+      answer(await view(frame.task, frame.seen, frame.by))
+    } catch (cause) {
+      answer({ agent: null, refused: words(cause) })
     }
   }
 

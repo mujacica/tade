@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
 import type { Item, Outcome as WireOutcome } from '@tade/protocol/frames'
+import type { Viewed } from '@tade/protocol/place'
 import {
   AtMachine,
   boundTo,
@@ -320,6 +321,44 @@ export class ServerActs {
     }
     await this.receipts.came(key, bound, outcome, this.clock())
     return { outcome, again: false, refused: null }
+  }
+
+  /**
+   * A look at one agent of one of this user's own linked local Tades
+   * (`hub.ts`'s `view`): a read, so no key is claimed and nothing is kept —
+   * the place must be on **their own** rail, which lists nobody else's
+   * laptop, and what comes back is that Tade's own answer, cleaned there,
+   * or why there is none in its words.
+   */
+  async viewThere(
+    asker: { user: string; device: string },
+    place: string,
+    task: string,
+    seen: string | null,
+  ): Promise<Viewed> {
+    const places = this.places?.(asker.user) ?? null
+    const listed =
+      places !== null &&
+      PLACE_ID.test(place) &&
+      places.places().some((one) => one.id === place && one.id !== HERE)
+    if (places === null || !listed)
+      return { agent: null, refused: 'there is no such place on your rail' }
+    const view = places.view?.bind(places)
+    if (places.capabilities.views !== true || view === undefined)
+      return {
+        agent: null,
+        refused: places.capabilities.why.views ?? 'no agent of another machine is shown here',
+      }
+    try {
+      const viewed = await view(place, task, seen, { how: 'remote', device: asker.device })
+      return viewed.kind === 'seen'
+        ? { agent: viewed.view, refused: null }
+        : { agent: null, refused: viewed.said.slice(0, 300) || 'not said' }
+    } catch (error) {
+      if (error instanceof NoSuchPlace)
+        return { agent: null, refused: 'there is no such place on your rail' }
+      throw error
+    }
   }
 
   private refuses: (user: string, task: string | null) => string | null = () => null

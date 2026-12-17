@@ -14,6 +14,7 @@ import type { ToolAnswer } from '@tade/harnesses-core'
 import {
   AGENT,
   type AgentIn,
+  type AgentOut,
   type AnswerIn,
   activityOf,
   agentOf,
@@ -303,10 +304,23 @@ export class Away implements Subject {
       own: () => this.own(),
       acting: () => this.serverActing(),
       asking: (server, by) => this.relayedAsking(server, by),
+      agent: (server, by, task, seen) => this.relayedLook(server, by, task, seen),
       log: this.log,
       epoch: this.offEpoch,
       now: () => this.wire.now(),
     })
+  }
+
+  /**
+   * One agent, as a linked server's desk is shown it for the person (`view`):
+   * the very answer a page of this machine's own gets (`agentOf`), and —
+   * **asking is looking** — its lane watched under the relayed device, as a
+   * paired phone's ask watches it, so a crafted name watches nothing.
+   */
+  private relayedLook(server: string, by: string, task: string, seen: string | null): AgentOut {
+    const answer = agentOf(this.collections().tasks, task, this.agentIn(task), AGENT, seen)
+    if (answer.here) this.lanes.watch(relayedId(server, by), task, this.wire.now())
+    return answer
   }
 
   /**

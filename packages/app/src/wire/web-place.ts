@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  type AgentOut,
   chatRev,
   type From,
   type Snapshot,
@@ -12,6 +13,7 @@ import {
 import { Receipts } from '@tade/web/receipts'
 import { carryRelayed } from '@tade/web/relayed'
 import { hereReport } from '@tade/web/reported'
+import { hereView } from '@tade/web/viewed'
 import type { PlaceOffer } from '../servers.ts'
 
 // This machine as a place on its linked Tade Servers' rails (the Away spike's
@@ -32,6 +34,13 @@ import type { PlaceOffer } from '../servers.ts'
 // hands a paired phone's (`Away.relayedAsking`, the owner arm with `theirs`),
 // under the same receipts — the key bound to the server, the device and the
 // words — and written down as `web_asked` with `via`, never the words.
+//
+// **A look a server relayed down (`view`) is a page of this machine's own
+// asking about one agent**: answered with the same `AgentOut` its away view
+// would answer a paired phone, so the screen was cleaned by `cleanScreen` and
+// the conversation by `cleanText` here before any of it leaves, and — asking
+// is looking — the lane watched under the relayed device while it is asked.
+// A read: nothing is claimed, kept or journalled.
 
 /** Where the relayed acts' receipts are kept, under this machine's home. */
 export const relayedHome = (home: string) => join(home, 'relayed')
@@ -61,6 +70,12 @@ export interface PlaceDeps {
    * relayed one (`relayedId`), noted as having been relayed through `server`.
    */
   asking: (server: string, by: string) => WebAsking
+  /**
+   * One agent, as this machine's own away view answers a page about it
+   * (`agentOf`), its lane watched for the relayed device (`relayedId`) as a
+   * paired phone's ask is. `seen` is the conversation's revision held there.
+   */
+  agent: (server: string, by: string, task: string, seen: string | null) => AgentOut
   /** One line in the journal, said in the strip if it would not go in (`toldTo`). */
   log: (told: Told) => Promise<void>
   /** This window's lifetime, which each receipt is stamped with. */
@@ -109,6 +124,18 @@ export function placeOfferFor(deps: PlaceDeps): PlaceOffer {
       const { task, ...detail } = answer.did
       void deps.log({ type: 'web_did', ...(task === '' ? {} : { task }), detail: words(detail) })
       return { outcome: answer.outcome, again: answer.again, refused: answer.refused }
+    },
+    view: async (server, task, seen, by) => {
+      try {
+        return { agent: hereView(deps.agent(server, by, task, seen)), refused: null }
+      } catch (error) {
+        // Said here, where somebody can look; the desk is told it could not be read.
+        void deps.log({
+          type: 'warning',
+          detail: { message: `a look ${server} relayed could not be answered: ${String(error)}` },
+        })
+        return { agent: null, refused: 'this machine could not read that agent just now' }
+      }
     },
     tell: async (server, text, key, by) => {
       const device = relayedId(server, by)

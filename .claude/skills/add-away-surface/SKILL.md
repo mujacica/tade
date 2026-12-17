@@ -1310,6 +1310,14 @@ first.** What breaks quietly:
   `tells` does a report carry what each agent waits on (`approval`, `asked`; `withoutWaiting`
   otherwise), so the desk answers it — Allow only a command shown whole, Deny, one press per
   option, `steer` — and the chosen laptop is `?m=` in the desk's address (`for-you.js`).
+  **A look at one of its agents goes down too, as a read** (`view` → `viewed`, both ways, under
+  `views`): no verb and no receipt — `ServerActs.viewThere` asks only that the place is on the
+  asker's own rail, the hub relays it only to a laptop whose hello said `views`, and the laptop
+  answers with its own away view's `AgentOut` (`relayedLook` in `wire/web.ts`, the lane watched
+  under the relayed device), mapped by `@tade/web`'s `hereView` and cut to a frame by
+  `fitPlaceView`. The desk opens it from a row (`rail-view.js`'s `drawAgent`), as text. Several
+  questions or picks are answered in the desk's sheet (`sheetOf`, Away's `pickedWith`), and
+  `/v1/places` (`deskPlaces`) carries what each agent waits on and every `…More` count.
 - **The server's API and MCP server are the same verbs over HTTPS** (`packages/server/src/api.ts`,
   design §6.1, §14.2): `POST /api/v1/tasks` is the `add` verb through `ServerActs.act`, its
   `Idempotency-Key` the act's own key (so its receipts make the work once, and the task it made is

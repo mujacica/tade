@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { LinkClient, type LinkState } from './client.ts'
 import type { Cursor, Item } from './frames.ts'
 import { type DeviceKey, signWith } from './keys.ts'
-import { fitPlaceReport, type PlaceHandler, withoutWaiting } from './place.ts'
+import { fitPlaceReport, fitPlaceView, type PlaceHandler, withoutWaiting } from './place.ts'
 
 // What local Tade keeps of a server it is linked to (design §8.4, §8.5), under
 // `<TADE_HOME>/servers/<name>/` (`serverDir`):
@@ -109,11 +109,22 @@ const PLACE_REPORT_MOST = 64 * 1024 - 512
  * types only because the desk's browser loads it alone: `place.ts` is zod.
  */
 function fittedPlace(place: PlaceHandler): PlaceHandler {
-  if (!place.linked) return place
-  const { tell } = place
+  if (!place.linked && !place.view) return place
+  const { tell, view } = place
   return {
     act: (verb, body, by) => place.act(verb, body, by),
     ...(tell ? { tell: (text: string, key: string, by: string) => tell(text, key, by) } : {}),
+    // A look answered here is cut to a frame, oldest turns and top rows first, and counted.
+    ...(view
+      ? {
+          view: async (task: string, seen: string | null, by: string) => {
+            const viewed = await view(task, seen, by)
+            return viewed.agent === null
+              ? viewed
+              : { ...viewed, agent: fitPlaceView(viewed.agent, PLACE_REPORT_MOST) }
+          },
+        }
+      : {}),
     linked: (up) =>
       place.linked?.({
         // What an agent waits on goes only to a server that reads it (`tells`).

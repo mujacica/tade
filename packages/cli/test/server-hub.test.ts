@@ -3,8 +3,10 @@ import type { PlaceOffer } from '@tade/app/servers'
 import { LinkClient } from '@tade/protocol/client'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { keepLinked } from '@tade/protocol/linked'
+import { PlaceView, VIEW_TURNS, VIEW_WORDS } from '@tade/protocol/place'
 import { Server } from '@tade/server'
 import type { HereReport } from '@tade/web/reported'
+import * as viewed from '@tade/web/viewed'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { linkedServers } from '../src/linked-servers.ts'
@@ -76,6 +78,11 @@ const REPORT: HereReport = {
 }
 
 describe('the server as hub', () => {
+  it('cuts a look here by the protocol’s own caps', () => {
+    expect(viewed.VIEW_TURNS).toBe(VIEW_TURNS)
+    expect(viewed.VIEW_WORDS).toBe(VIEW_WORDS)
+  })
+
   it('draws a linked laptop from its report, relays a press down to it, and keeps its last word', async () => {
     const server = await Server.open({
       home: tmp('tade-hub-real-'),
@@ -102,6 +109,7 @@ describe('the server as hub', () => {
       key,
       linked: '2026-12-16T08:00:00.000Z',
     })
+    const looked: { server: string; task: string; seen: string | null; by: string }[] = []
     const ran: { server: string; verb: string; body: unknown; by: string }[] = []
     const heard: { server: string; text: string; key: string; by: string }[] = []
     const offer: PlaceOffer = {
@@ -110,6 +118,47 @@ describe('the server as hub', () => {
         return {
           outcome: { did: true, rev: 'c1', said: 'Tade is answering' },
           again: false,
+          refused: null,
+        }
+      },
+      view: async (at, task, seen, by) => {
+        looked.push({ server: at, task, seen, by })
+        if (task !== 'shop/cart') return { agent: null, refused: 'no such agent here' }
+        return {
+          agent: {
+            task,
+            here: true,
+            screen: {
+              lines: ['$ pnpm test', '<b>not markup</b>'],
+              at: '2026-12-16T09:12:00.000Z',
+              above: 2,
+              cut: 0,
+              taken: 1,
+            },
+            why: null,
+            conversation: {
+              rev: 'c3',
+              turns:
+                seen === 'c3'
+                  ? null
+                  : [
+                      {
+                        id: '1',
+                        at: '2026-12-16T09:11:00.000Z',
+                        kind: 'reply',
+                        text: 'The cart is fixed.',
+                        tool: null,
+                        brief: null,
+                        outcome: null,
+                        more: false,
+                      },
+                    ],
+              more: 0,
+              earlier: false,
+              taken: 0,
+            },
+            unread: null,
+          },
           refused: null,
         }
       },
@@ -216,6 +265,22 @@ describe('the server as hub', () => {
     )
     expect(heard).toHaveLength(1)
 
+    // The phone opens that laptop's agent: its own screen and conversation, relayed up whole.
+    const seen = await client.view(laptop.id, 'shop/cart')
+    expect(seen.refused).toBeNull()
+    expect(() => PlaceView.parse(seen.agent)).not.toThrow()
+    expect(seen.agent?.screen?.lines).toEqual(['$ pnpm test', '<b>not markup</b>'])
+    expect(seen.agent?.conversation?.turns?.[0]?.text).toBe('The cart is fixed.')
+    expect(looked).toEqual([{ server: 'ipax', task: 'shop/cart', seen: null, by: phone.id }])
+    // Asked again with what it holds, the turns are not sent again.
+    expect((await client.view(laptop.id, 'shop/cart', 'c3')).agent?.conversation?.turns).toBeNull()
+    // What the laptop would not show is said in its words; a place nobody linked is refused.
+    expect(await client.view(laptop.id, 'shop/nothing')).toEqual({
+      agent: null,
+      refused: 'no such agent here',
+    })
+    expect((await client.view('nowhere', 'shop/cart')).refused).toMatch(/no such place/)
+
     // The laptop goes to sleep: drawn from its last word, and nothing relayed.
     await source.close()
     open = false
@@ -228,6 +293,10 @@ describe('the server as hub', () => {
     const unheard = await client.tell(laptop.id, 'Are you there?', 'hub-tell-two')
     expect(unheard.outcome?.said).toMatch(/not linked right now/)
     expect(heard).toHaveLength(1)
+    const unseen = await client.view(laptop.id, 'shop/cart')
+    expect(unseen.agent).toBeNull()
+    expect(unseen.refused).toMatch(/not linked right now/)
+    expect(looked).toHaveLength(3)
 
     // A place nobody linked is refused, never carried.
     expect(

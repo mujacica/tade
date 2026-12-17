@@ -3,7 +3,15 @@ import type { Server as HttpServer, IncomingMessage, ServerResponse } from 'node
 import { createServer } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { type WebSocket, WebSocketServer } from 'ws'
-import { NO_GLANCES, NO_LOOKS, NO_PEEKS, NO_TELLS, NO_TURNS, SESSION_REFUSED } from './client.ts'
+import {
+  NO_GLANCES,
+  NO_LOOKS,
+  NO_PEEKS,
+  NO_TELLS,
+  NO_TURNS,
+  NO_VIEWS,
+  SESSION_REFUSED,
+} from './client.ts'
 import {
   BYE_CODE,
   type Bye,
@@ -50,7 +58,15 @@ import {
 } from './node.ts'
 import { fitCalled } from './packed.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
-import { NotRelayed, type PlaceReport, type PlaceSession, RELAY_MS, type Relayed } from './place.ts'
+import {
+  NotRelayed,
+  type PlaceReport,
+  type PlaceSession,
+  RELAY_MS,
+  type Relayed,
+  VIEW_MS,
+  type Viewed,
+} from './place.ts'
 import type { ProjectStanding } from './standing.ts'
 
 // The server end of `tade/1`: the HTTP before a session, the one WebSocket per
@@ -159,7 +175,7 @@ export interface NodeSession {
   ): Promise<TerminalSide | string>
 }
 
-export { NO_GLANCES, NO_LOOKS, NO_PEEKS, NO_TELLS, NO_TURNS }
+export { NO_GLANCES, NO_LOOKS, NO_PEEKS, NO_TELLS, NO_TURNS, NO_VIEWS }
 
 /** What a backend says it lacks, by capability. */
 const caps = (backend: LinkBackend): Partial<Record<Capability, string>> => backend.capabilities.why
@@ -196,6 +212,11 @@ export interface BackendCapabilities {
    * (`LinkBackend.tell`): only to one whose hello said `tells`.
    */
   tells?: boolean
+  /**
+   * Whether, as a hub, it relays a look at one agent down to a place
+   * (`LinkBackend.view`): only to one whose hello said `views`.
+   */
+  views?: boolean
   /** A sentence for each it lacks (R3). */
   why: Partial<Record<Capability, string>>
 }
@@ -335,6 +356,13 @@ export interface LinkBackend {
     text: string,
     key: string,
   ): Promise<{ outcome: Outcome | null; again: boolean; refused: string | null }>
+  /**
+   * A look at one agent of a place on the asker's own rail, relayed down to
+   * it: that Tade's own answer about the agent, cleaned there, or why there is
+   * none in words. A read: nothing is claimed or kept. Only where
+   * `capabilities.hub` and `capabilities.views`.
+   */
+  view?(asker: Asker, place: string, task: string, seen: string | null): Promise<Viewed>
   /** Something about a device the journal should say: linked, revoked, refused. */
   noted?(what: {
     type: 'linked' | 'revoked' | 'refused'
@@ -936,12 +964,11 @@ export class LinkServer {
         const device = session ? this.byId.get(session.device) : undefined
         if (!session || !device || device.revoked) return peer.bye('no_session')
         if (this.clock() >= session.until) return peer.bye('expired')
-        return peer.welcome(
-          device,
-          session.until,
-          frame.caps.hub === true,
-          frame.caps.tells === true,
-        )
+        return peer.welcome(device, session.until, {
+          place: frame.caps.hub === true,
+          tells: frame.caps.tells === true,
+          views: frame.caps.views === true,
+        })
       }
       if (frame.t === 'hello') return peer.bye('malformed')
       if (frame.t === 'renew') {
@@ -996,12 +1023,19 @@ class Peer {
   private offersPlace = false
   /** Whether this socket's hello said it takes words for its orchestrator (`tells`). */
   private offersTells = false
+  /** Whether this socket's hello said it answers a look at one of its agents (`views`). */
+  private offersViews = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
   private readonly relaying = new Map<
     string,
     { resolve: (relayed: Relayed) => void; reject: (error: Error) => void }
   >()
   private relayed = 0
+  /** Looks relayed down to this socket's local Tade and not yet answered, by the frame's id. */
+  private readonly viewing = new Map<
+    string,
+    { resolve: (viewed: Viewed) => void; reject: (error: Error) => void }
+  >()
   private expiry: ReturnType<typeof setTimeout> | null = null
   private ended = false
   /** Trace lines this socket was too far behind to be sent. */
@@ -1055,14 +1089,26 @@ class Peer {
     for (const one of this.relaying.values())
       one.reject(new Error('the link to that Tade dropped before it answered'))
     this.relaying.clear()
+    for (const one of this.viewing.values())
+      one.reject(new Error('the link to that Tade dropped before it answered'))
+    this.viewing.clear()
     this.placeLeft?.()
     this.placeLeft = null
   }
 
-  welcome(device: Device, until: number, offersPlace = false, offersTells = false): void {
+  welcome(
+    device: Device,
+    until: number,
+    offers: { place: boolean; tells: boolean; views: boolean } = {
+      place: false,
+      tells: false,
+      views: false,
+    },
+  ): void {
     this.device = device
-    this.offersPlace = offersPlace
-    this.offersTells = offersTells
+    this.offersPlace = offers.place
+    this.offersTells = offers.tells
+    this.offersViews = offers.views
     const caps = this.backend.capabilities
     this.expireAt(until)
     this.out({
@@ -1086,6 +1132,7 @@ class Peer {
         background: true,
         hub: this.isPlace,
         tells: this.relaysTells,
+        views: this.relaysViews,
       },
       why: {
         ...(this.isNode
@@ -1105,6 +1152,7 @@ class Peer {
                   : 'only a local Tade that offers itself is a place on this server’s rail',
             }),
         ...(this.relaysTells ? {} : { tells: NO_TELLS }),
+        ...(this.relaysViews ? {} : { views: NO_VIEWS }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
         ...caps.why,
@@ -1146,6 +1194,45 @@ class Peer {
     return this.device?.kind === 'local' ? this.isPlace && this.offersTells : true
   }
 
+  /**
+   * Whether a look at one agent goes down this socket and comes up it for a
+   * place (`views`): a backend that relays one, and — for a local Tade — one
+   * that offered itself and said it answers them. A phone or a browser is
+   * told whether it may ask one.
+   */
+  private get relaysViews(): boolean {
+    const relays =
+      this.backend.capabilities.hub === true &&
+      this.backend.capabilities.views === true &&
+      this.backend.view !== undefined
+    if (!relays) return false
+    return this.device?.kind === 'local' ? this.isPlace && this.offersViews : true
+  }
+
+  /** A look relayed down this socket, answered by its own id, never waited on past `ms`. */
+  private viewDown(task: string, seen: string | null, by: string, ms: number): Promise<Viewed> {
+    return new Promise<Viewed>((resolve, reject) => {
+      if (this.ended || this.ws.readyState !== this.ws.OPEN)
+        return reject(new NotRelayed('that Tade is not linked right now'))
+      const id = `v${++this.relayed}`
+      const timer = setTimeout(() => {
+        this.viewing.delete(id)
+        reject(new Error(`that Tade did not answer a look within ${Math.round(ms / 1000)}s`))
+      }, ms)
+      this.viewing.set(id, {
+        resolve: (viewed) => {
+          clearTimeout(timer)
+          resolve(viewed)
+        },
+        reject: (error) => {
+          clearTimeout(timer)
+          reject(error)
+        },
+      })
+      this.out({ t: 'view', id, task, seen, by })
+    })
+  }
+
   /** What the backend holds of this local Tade while its socket is open. */
   private placeSession(): PlaceSession {
     const relay = (word: string, frame: (id: string) => ServerFrame, ms: number) =>
@@ -1178,6 +1265,13 @@ class Peer {
         ? {
             tell: (text: string, key: string, by: string, ms = RELAY_MS) =>
               relay('what was said', (id) => ({ t: 'tell', id, text, key, by }), ms),
+          }
+        : {}),
+      // Only to a place that said it answers a look: an older one would end its socket on the frame.
+      ...(this.relaysViews
+        ? {
+            view: (task: string, seen: string | null, by: string, ms = VIEW_MS) =>
+              this.viewDown(task, seen, by, ms),
           }
         : {}),
     }
@@ -1456,6 +1550,30 @@ class Peer {
           })
         const told = await this.backend.tell(this.asker, frame.place, frame.text, frame.key)
         return this.out({ t: 'told', id: frame.id, ...told })
+      }
+      case 'view': {
+        if (!this.relaysViews || this.device?.kind === 'local' || !this.backend.view)
+          return this.out({
+            t: 'viewed',
+            id: frame.id,
+            agent: null,
+            refused: caps(this.backend).views ?? NO_VIEWS,
+          })
+        const viewed = await this.backend.view(this.asker, frame.place, frame.task, frame.seen)
+        return this.out({
+          t: 'viewed',
+          id: frame.id,
+          agent: viewed.agent,
+          refused: viewed.refused === null ? null : viewed.refused.slice(0, 300),
+        })
+      }
+      case 'viewed': {
+        // Only an answer to a look relayed down this very socket: another id is nothing here.
+        const one = this.isPlace ? this.viewing.get(frame.id) : undefined
+        if (!one) return
+        this.viewing.delete(frame.id)
+        one.resolve({ agent: frame.agent, refused: frame.refused })
+        return
       }
       case 'told':
       case 'acted': {

@@ -32,6 +32,14 @@ import { GLANCE_MARKS } from './glance.ts'
 // agent's. The laptop hands them over as its own away view hands a paired
 // phone's (`WebAsking`), under its own receipts. It is a third table, not a
 // verb: words for a model are not a target and the state it expects.
+//
+// **A look at one agent there goes down too** (`view`, answered `viewed`),
+// only to a place whose hello said `views`, from a server whose welcome says
+// it: a read, so no verb and no receipt — the laptop answers with its own
+// away view's answer about that agent (its screen and its conversation,
+// cleaned there by `cleanScreen` and `cleanText` before anything leaves it),
+// fitted to a frame (`fitPlaceView`). Only the laptop's own person may ask,
+// and its words are material: drawn as text, never as markup.
 
 /** A revision a verb echoes as `was`: opaque, and only ever compared. */
 const Rev = z.string().min(1).max(64)
@@ -219,10 +227,172 @@ export interface PlaceSession {
    * not say `tells`, which takes no words from its server.
    */
   tell?(text: string, key: string, by: string, ms?: number): Promise<Relayed>
+  /**
+   * A look at one agent there (`view`): that laptop's own answer about it,
+   * its screen and conversation cleaned there. `seen` is the conversation's
+   * `rev` the asker holds. Rejects as `act` does. Absent for a place whose
+   * hello did not say `views`, which is never asked for one.
+   */
+  view?(task: string, seen: string | null, by: string, ms?: number): Promise<Viewed>
 }
 
 /** The most of the words one `tell` carries: the away view's own `ASK_BOUND`. */
 export const TELL_MOST = 4_000
+
+/** The most rows of an agent's screen one look carries: the away view's own `SCREEN.lines`. */
+export const VIEW_LINES = 40
+
+/** The most of one screen row a look carries: the away view's own `SCREEN.width`. */
+export const VIEW_WIDTH = 240
+
+/** The most turns of an agent's conversation one look carries, newest last. */
+export const VIEW_TURNS = 40
+
+/** The most of one turn's words a look carries. */
+export const VIEW_WORDS = 4_000
+
+/** How long a server waits on a laptop's answer to a look: a read, so never long. */
+export const VIEW_MS = 10_000
+
+/** Why a look carries no screen, in a word: the away view's own `SCREEN_WHY`. */
+export const VIEW_SCREEN_WHY = ['no agent', 'not read yet', 'could not read', 'not here'] as const
+
+/** Why a look carries no conversation: the away view's own `CONVERSATION_WHY`. */
+export const VIEW_TALK_WHY = ['not read yet', 'could not read'] as const
+
+/**
+ * One turn of an agent's conversation there, as that laptop let it out:
+ * what it was sent, what it replied, or a tool it called with one line of
+ * what it was handed. Its words cleaned there, and whether they go on.
+ */
+export const ViewTurn = z.strictObject({
+  id: z.string().max(200),
+  at: When.nullable(),
+  kind: z.enum(['sent', 'reply', 'tool']),
+  text: z.string().max(VIEW_WORDS).nullable(),
+  tool: z.string().max(80).nullable(),
+  brief: z.string().max(300).nullable(),
+  outcome: z.enum(['ok', 'failed', 'none', 'unknown']).nullable(),
+  /** Whether its words go on past these: cut there, or to fit here. */
+  more: z.boolean(),
+})
+export type ViewTurn = z.infer<typeof ViewTurn>
+
+/**
+ * One agent there, looked at: the newest rows of its screen and the newest
+ * turns of its conversation, each as its own away view would answer a page
+ * of its own (`AgentOut`) — cleaned there — and counted where cut.
+ */
+export const PlaceView = z.strictObject({
+  /** Its task id there, as it was asked for. */
+  task: z.string().min(1).max(300),
+  /** Whether that task is there at all. False is everything below empty. */
+  here: z.boolean(),
+  screen: z
+    .strictObject({
+      lines: z.array(z.string().max(VIEW_WIDTH)).max(VIEW_LINES),
+      /** When that laptop read it. */
+      at: When,
+      /** Rows above these that are not here. */
+      above: z.int().nonnegative(),
+      /** Rows cut at the width. */
+      cut: z.int().nonnegative(),
+      /** How many things were taken out there. A count, never what. */
+      taken: z.int().nonnegative(),
+    })
+    .nullable(),
+  /** Why there is no screen. Null where there is one. */
+  why: z.enum(VIEW_SCREEN_WHY).nullable(),
+  conversation: z
+    .strictObject({
+      /** What a look sends again as `seen`, to be sent the turns only when they moved. */
+      rev: z.string().max(200),
+      /** Oldest first; null where the asker said it holds this `rev`. */
+      turns: z.array(ViewTurn).max(VIEW_TURNS).nullable(),
+      /** How many turns before the first here were not sent: older than its newest, or cut to fit. */
+      more: z.int().nonnegative(),
+      /** Whether its record holds turns before those that laptop had at hand. */
+      earlier: z.boolean(),
+      /** How many things were taken out there. A count, never what. */
+      taken: z.int().nonnegative(),
+    })
+    .nullable(),
+  /** Why there is no conversation. Null where there is one. */
+  unread: z.enum(VIEW_TALK_WHY).nullable(),
+})
+export type PlaceView = z.infer<typeof PlaceView>
+
+/** What a look at an agent there came to: that laptop's answer, or why there is none, in words. */
+export interface Viewed {
+  agent: PlaceView | null
+  refused: string | null
+}
+
+/**
+ * A look cut to fit `most` bytes as JSON, and to the schema's caps: each
+ * turn's words to the cap and then to a tenth, then the oldest turns, then
+ * the top rows of the screen — each counted, never more than it says.
+ */
+export function fitPlaceView(view: PlaceView, most: number): PlaceView {
+  const size = (one: PlaceView) => new TextEncoder().encode(JSON.stringify(one)).length
+  const cutTurn = (turn: ViewTurn, words: number): ViewTurn => {
+    if (turn.text === null || turn.text.length <= words) return turn
+    return { ...turn, text: turn.text.slice(0, words), more: true }
+  }
+  const screen =
+    view.screen === null
+      ? null
+      : (() => {
+          const rows = view.screen.lines
+          const kept = rows.slice(-VIEW_LINES)
+          let cut = view.screen.cut
+          const lines = kept.map((line) => {
+            if (line.length <= VIEW_WIDTH) return line
+            cut++
+            return line.slice(0, VIEW_WIDTH)
+          })
+          return {
+            ...view.screen,
+            lines,
+            above: view.screen.above + rows.length - kept.length,
+            cut,
+          }
+        })()
+  const talk = view.conversation
+  let out: PlaceView = {
+    ...view,
+    screen,
+    conversation:
+      talk === null || talk.turns === null
+        ? talk
+        : {
+            ...talk,
+            turns: talk.turns.slice(-VIEW_TURNS).map((one) => cutTurn(one, VIEW_WORDS)),
+            more: talk.more + Math.max(0, talk.turns.length - VIEW_TURNS),
+          },
+  }
+  const turns = () => out.conversation?.turns ?? null
+  const withTurns = (next: ViewTurn[], dropped: number): PlaceView => ({
+    ...out,
+    conversation:
+      out.conversation === null
+        ? null
+        : { ...out.conversation, turns: next, more: out.conversation.more + dropped },
+  })
+  if (size(out) > most && turns() !== null)
+    out = withTurns(
+      (turns() ?? []).map((one) => cutTurn(one, VIEW_WORDS / 10)),
+      0,
+    )
+  while (size(out) > most && (turns()?.length ?? 0) > 0)
+    out = withTurns((turns() ?? []).slice(1), 1)
+  while (size(out) > most && out.screen !== null && out.screen.lines.length > 0)
+    out = {
+      ...out,
+      screen: { ...out.screen, lines: out.screen.lines.slice(1), above: out.screen.above + 1 },
+    }
+  return out
+}
 
 /** What a local Tade says to its server unasked, while it is linked as a place. */
 export interface PlaceUplink {
@@ -254,6 +424,12 @@ export interface PlaceHandler {
    * answered as an act is. With one, the hello says `tells`.
    */
   tell?(text: string, key: string, by: string): Promise<Relayed>
+  /**
+   * A look at one of its agents its server relayed for the person (`view`):
+   * its own away view's answer about that agent, cleaned here. A read: no
+   * receipt and nothing done. With one, the hello says `views`.
+   */
+  view?(task: string, seen: string | null, by: string): Promise<Viewed>
 }
 
 /**

@@ -101,6 +101,13 @@ function rigOf(world: PlaceWorld): PlaceRig {
           if (answer.kind === 'not') return { outcome: null, again: false, refused: answer.said }
           throw new Error(answer.said)
         },
+        view: async (task, seen) => {
+          asked.push({ place: one.id, verb: 'view', body: { task, seen } })
+          const answer = one.looks?.(task, seen) ?? { kind: 'not', said: 'no answer set' }
+          return answer.kind === 'seen'
+            ? { agent: answer.view, refused: null }
+            : { agent: null, refused: answer.said }
+        },
       }
       const leave = hub.join({ user: USER, device: one.id, name: one.name }, session)
       leaves.set(one.id, leave)
@@ -199,4 +206,53 @@ describe('the hub', () => {
     await again.settled()
     expect(JSON.parse(readFileSync(placesPath(home), 'utf8'))).toEqual({})
   })
+
+  it('says what a laptop’s report left out, so its tile never reads as all of it', () => {
+    const hub = new Hub({ home: tmp('tade-hub-') })
+    const world = threePlacesOne()
+    const report = { ...reportOf(world), projectsMore: 4, talkMore: 30 }
+    report.projects = report.projects.map((project) => ({ ...project, agentsMore: 7 }))
+    hub.join(
+      { user: USER, device: 'mine', name: 'macbook' },
+      { device: 'mine', act: async () => ({ outcome: null, again: false, refused: 'no' }) },
+    )
+    hub.reported({ device: 'mine', name: 'macbook', user: USER }, report)
+    const tile = hub
+      .placesFor(USER, {
+        here: () => ({ name: 'ipax', inbox: 0 }),
+        known: () => [deviceOf('mine')],
+      })
+      .places()[1]
+    expect(tile).toMatchObject({ projectsMore: 4, talkMore: 30 })
+    expect(tile?.projects[0]?.agentsMore).toBe(7)
+  })
+
+  it('says a laptop that shows no agent runs an older Tade, and asks it nothing', async () => {
+    const hub = new Hub({ home: tmp('tade-hub-') })
+    hub.join(
+      { user: USER, device: 'mine', name: 'macbook' },
+      { device: 'mine', act: async () => ({ outcome: null, again: false, refused: 'no' }) },
+    )
+    const source = hub.placesFor(USER, {
+      here: () => ({ name: 'ipax', inbox: 0 }),
+      known: () => [deviceOf('mine')],
+    })
+    const seen = await source.view?.('mine', 'shop/a', null, { how: 'remote', device: 'phone' })
+    expect(seen).toMatchObject({ kind: 'not' })
+    if (seen?.kind === 'not') expect(seen.said).toMatch(/older Tade/)
+  })
 })
+
+/** One laptop with one project, as a world has it. */
+function threePlacesOne(): WorldPlace {
+  return {
+    id: 'mine',
+    name: 'macbook',
+    state: 'live',
+    heard: true,
+    asOf: 1_000,
+    said: null,
+    rev: 3,
+    projects: [{ name: 'shop', title: 'Shop', rev: 'p1', can: [], cannot: [], agents: [] }],
+  }
+}

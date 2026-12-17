@@ -10,7 +10,9 @@ import {
   type PlaceProject,
   type PlaceSource,
   type PlaceState,
+  type PlaceViewed,
 } from './places.ts'
+import type { HereView } from './viewed.ts'
 
 // The shared suite every `PlaceSource` must pass, written before either source
 // (R1's `links`, R2's `hub`). It holds the contract the rail and the act path
@@ -44,6 +46,8 @@ export interface WorldPlace {
    * words, asked as the verb `tell` with `{ text, key }` for a body.
    */
   answers?: (verb: string, body: Record<string, unknown>) => PlaceActed
+  /** What it answers a look at one of its agents with, where it is asked one. */
+  looks?: (task: string, seen: string | null) => PlaceViewed
 }
 
 /** What a test's world holds: this place, and the others in the order the person set. */
@@ -82,6 +86,41 @@ export function agentThere(
   }
 }
 
+/** One agent there, looked at: a screen and a turn, as that place cleaned them. */
+export function viewThere(task: string): HereView {
+  return {
+    task,
+    here: true,
+    screen: {
+      lines: ['$ pnpm test', 'ok'],
+      at: '2026-12-16T09:12:00.000Z',
+      above: 3,
+      cut: 0,
+      taken: 0,
+    },
+    why: null,
+    conversation: {
+      rev: `c-${task}`,
+      turns: [
+        {
+          id: '1',
+          at: null,
+          kind: 'reply',
+          text: 'The tests pass.',
+          tool: null,
+          brief: null,
+          outcome: null,
+          more: false,
+        },
+      ],
+      more: 0,
+      earlier: false,
+      taken: 0,
+    },
+    unread: null,
+  }
+}
+
 /** A world with a live server, a stale one and a down one. */
 export function threePlaces(): PlaceWorld {
   return {
@@ -113,6 +152,7 @@ export function threePlaces(): PlaceWorld {
           kind: 'did',
           outcome: { did: true, rev: 'r2', said: `${verb} done there` },
         }),
+        looks: (task) => ({ kind: 'seen', view: viewThere(task) }),
       },
       {
         id: 'lab',
@@ -157,6 +197,10 @@ export function placeSourceConformance(name: string, make: (world: PlaceWorld) =
         expect(source.capabilities.why.tells).toMatch(/\w+ \w+/)
         expect(source.tell).toBeUndefined()
       } else expect(source.tell).toBeTypeOf('function')
+      if (source.capabilities.views !== true) {
+        expect(source.capabilities.why.views).toMatch(/\w+ \w+/)
+        expect(source.view).toBeUndefined()
+      } else expect(source.view).toBeTypeOf('function')
     })
 
     it('lists this place first and once, as itself', () => {
@@ -294,6 +338,32 @@ export function placeSourceConformance(name: string, make: (world: PlaceWorld) =
       expect(rig.asked).toEqual([
         { place: 'ipax', verb: 'tell', body: { text: 'What is running?', key: 'k_12345678' } },
       ])
+    })
+
+    it('carries a look at one agent to a live place, brings back its answer, and never goes anywhere else', async () => {
+      const rig = make(threePlaces())
+      const { source } = rig
+      if (source.capabilities.views !== true || !source.view) return
+      const view = (place: string, task: string) => source.view?.(place, task, null, FROM)
+      await expect(view(HERE, 'shop/a')).rejects.toBeInstanceOf(NoSuchPlace)
+      await expect(view('nowhere', 'shop/a')).rejects.toBeInstanceOf(NoSuchPlace)
+      for (const place of ['lab', 'old']) {
+        const seen = await view(place, 'site/x')
+        expect(seen?.kind).toBe('not')
+        if (seen?.kind === 'not') expect(seen.said).toContain(place)
+      }
+      expect(rig.asked).toEqual([])
+      expect(await view('ipax', 'shop/a')).toEqual({ kind: 'seen', view: viewThere('shop/a') })
+      expect(rig.asked).toEqual([
+        { place: 'ipax', verb: 'view', body: { task: 'shop/a', seen: null } },
+      ])
+      // What it would not show is passed on in its own words, and nothing is drawn of it.
+      const world = threePlaces()
+      const ipax = world.others[0]
+      if (ipax) ipax.looks = () => ({ kind: 'not', said: 'no such agent here' })
+      const refusing = make(world)
+      const refused = await refusing.source.view?.('ipax', 'shop/z', 'c-1', FROM)
+      expect(refused).toEqual({ kind: 'not', said: 'no such agent here' })
     })
 
     it('says a place that may have done it is not known, never that it was not done', async () => {

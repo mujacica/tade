@@ -898,6 +898,8 @@ async function deskPage(start = 'tade', task = null, returned = null) {
     get: authed.get,
     act: (verb, body) => client.act(verb, body),
     tell: (at, text, key) => client.tell(at, text, key),
+    // A look at an agent there: its screen and conversation, relayed up as that laptop cleaned them.
+    view: (at, task, seen) => client.view(at, task, seen),
     confirm: confirmAct,
     newKey,
     main,

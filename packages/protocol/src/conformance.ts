@@ -31,6 +31,7 @@ import {
   type PlaceReport,
   type PlaceSession,
   type PlaceUplink,
+  type PlaceView,
 } from './place.ts'
 import { SCRIPTED_LANE, ScriptedServer } from './scripted.ts'
 import type { NodeSession } from './serve.ts'
@@ -386,6 +387,41 @@ export function placeReportOf(name: string): PlaceReport {
       { who: 'person', text: 'how is the cart going?', cut: 0, at: '2026-12-16T09:10:00.000Z' },
     ],
     talkMore: 0,
+  }
+}
+
+/** One agent of a place, looked at, as that place would answer: a screen and a turn. */
+export function placeViewOf(task: string): PlaceView {
+  return {
+    task,
+    here: true,
+    screen: {
+      lines: ['$ pnpm test', 'ok'],
+      at: '2026-12-16T09:12:00.000Z',
+      above: 0,
+      cut: 0,
+      taken: 0,
+    },
+    why: null,
+    conversation: {
+      rev: 'c2',
+      turns: [
+        {
+          id: '1',
+          at: '2026-12-16T09:11:00.000Z',
+          kind: 'reply',
+          text: 'The tests pass.',
+          tool: null,
+          brief: null,
+          outcome: null,
+          more: false,
+        },
+      ],
+      more: 0,
+      earlier: false,
+      taken: 0,
+    },
+    unread: null,
   }
 }
 
@@ -1273,6 +1309,70 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect((await there.next('told', (frame) => frame.id === 'w4')).refused).toBeTruthy()
     })
 
+    it('relays a look at one agent down only to a place that answers one, and brings its answer back', async () => {
+      const hello = async (held: Held, caps: { hub?: true; views?: true }) => {
+        const raw = new Raw(server.url)
+        sockets.push(raw)
+        await raw.opened()
+        raw.send({
+          t: 'hello',
+          v: PROTOCOL,
+          session: await sessionOf(server, held),
+          caps: { streams: true, ...caps },
+          why: {},
+        })
+        return { raw, welcome: await raw.next('welcome') }
+      }
+      const { raw: there, welcome: place } = await hello(await linkDevice(server), {
+        hub: true,
+        views: true,
+      })
+      const { raw: asking, welcome: phone } = await hello(await linkDevice(server, 'phone'), {})
+      const places = server.places
+      if (!places || place.caps.views !== true) {
+        // A server that relays no look says so, to the place and to whoever would ask one.
+        expect(place.why.views).toBeTruthy()
+        expect(phone.caps.views).not.toBe(true)
+        asking.send({ t: 'view', id: 'v0', place: place.device, task: 'shop/a', seen: null })
+        const viewed = await asking.next('viewed', (frame) => frame.id === 'v0')
+        expect(viewed.agent).toBeNull()
+        expect(viewed.refused).toBeTruthy()
+        return
+      }
+      expect(phone.caps.views).toBe(true)
+      // A place whose hello did not say it answers a look is asked none: an older one would end on the frame.
+      const { welcome: older } = await hello(await linkDevice(server), { hub: true })
+      expect(older.caps.views).toBe(false)
+      expect(older.why.views).toBeTruthy()
+      await until(() => places.held(older.device) != null, 'the older place held')
+      expect(places.held(older.device)?.view).toBeUndefined()
+      await until(() => places.held(place.device)?.view !== undefined, 'the place held')
+      // The look, carried down for the person's device, and that Tade's own answer back whole.
+      asking.send({ t: 'view', id: 'v1', place: place.device, task: 'shop/a', seen: 'c1' })
+      const down = await there.next('view')
+      expect(down).toMatchObject({ task: 'shop/a', seen: 'c1', by: phone.device })
+      const agent = placeViewOf('shop/a')
+      there.send({ t: 'viewed', id: down.id, agent, refused: null })
+      const viewed = await asking.next('viewed', (frame) => frame.id === 'v1')
+      expect(viewed).toMatchObject({ agent, refused: null })
+      // What it would not show is passed on in its words, and nothing is drawn of it.
+      asking.send({ t: 'view', id: 'v2', place: place.device, task: 'shop/z', seen: null })
+      const second = await there.next('view', (frame) => frame.task === 'shop/z')
+      // An answer to nothing it was asked is nothing, and the socket stays up.
+      there.send({ t: 'viewed', id: 'nobody', agent: null, refused: 'odd' })
+      there.send({ t: 'viewed', id: second.id, agent: null, refused: 'no such agent here' })
+      const refused = await asking.next('viewed', (frame) => frame.id === 'v2')
+      expect(refused).toMatchObject({ agent: null, refused: 'no such agent here' })
+      // A place that is not on the person's rail is asked nothing, and the asker is told why.
+      asking.send({ t: 'view', id: 'v3', place: 'nowhere', task: 'shop/a', seen: null })
+      const nowhere = await asking.next('viewed', (frame) => frame.id === 'v3')
+      expect(nowhere.agent).toBeNull()
+      expect(nowhere.refused).toBeTruthy()
+      // A place asks no look up for another: a look only ever goes down to it.
+      there.send({ t: 'view', id: 'v4', place: place.device, task: 'shop/a', seen: null })
+      expect((await there.next('viewed', (frame) => frame.id === 'v4')).refused).toBeTruthy()
+    })
+
     it('ends every socket of a revoked device, and mints it no session again', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -1327,6 +1427,7 @@ export type ClientUnderTest = Pick<
   | 'peek'
   | 'act'
   | 'tell'
+  | 'view'
   | 'open'
   | 'close'
   | 'status'
@@ -1912,6 +2013,56 @@ export function clientConformance(name: string, make: ClientMaker): void {
       expect(heard.at(-1)?.by).not.toBe('phone-1')
       expect((await client.tell('nowhere', 'hello', 'k_52345678')).outcome).toBeNull()
       await there.close()
+    })
+
+    it('as a place, answers a look at one of its agents with its own answer', async () => {
+      const looked: { task: string; seen: string | null; by: string }[] = []
+      const { device } = await linked(undefined, {
+        linked: () => {},
+        act: async () => ({ outcome: null, again: false, refused: 'no verbs here' }),
+        view: async (task, seen, by) => {
+          looked.push({ task, seen, by })
+          if (task === 'shop/z') return { agent: null, refused: 'no such agent here' }
+          if (task === 'shop/broken') throw new Error('it broke here')
+          return { agent: placeViewOf(task), refused: null }
+        },
+      })
+      await until(() => server.backend.places.get(device)?.view !== undefined, 'the place held')
+      const session = server.backend.places.get(device)
+      if (!session?.view) throw new Error('the server holds no place that answers a look')
+      expect(await session.view('shop/a', 'c1', 'phone-1')).toEqual({
+        agent: placeViewOf('shop/a'),
+        refused: null,
+      })
+      expect(looked).toEqual([{ task: 'shop/a', seen: 'c1', by: 'phone-1' }])
+      expect(await session.view('shop/z', null, 'phone-1')).toEqual({
+        agent: null,
+        refused: 'no such agent here',
+      })
+      // What it threw is a refusal in its words, never a dropped link.
+      expect(await session.view('shop/broken', null, 'phone-1')).toEqual({
+        agent: null,
+        refused: 'it broke here',
+      })
+      expect(client.status).toBe('open')
+      // Another device of the person's opens that agent, and is shown it.
+      const there = client
+      await linked(undefined, undefined, 'phone')
+      expect(await client.view(device, 'shop/a')).toEqual({
+        agent: placeViewOf('shop/a'),
+        refused: null,
+      })
+      expect(looked.at(-1)?.by).not.toBe('phone-1')
+      expect((await client.view('nowhere', 'shop/a')).agent).toBeNull()
+      await there.close()
+    })
+
+    it('a place that shows no agent is asked for none', async () => {
+      const { device } = await linked(undefined, {
+        act: async () => ({ outcome: null, again: false, refused: 'no verbs here' }),
+      })
+      await until(() => server.backend.places.has(device), 'the place held')
+      expect(server.backend.places.get(device)?.view).toBeUndefined()
     })
 
     it('a place that takes no words is handed none', async () => {

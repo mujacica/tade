@@ -1,6 +1,7 @@
 import type { AgentMark, QueueState, TadeEvent } from '@tade/core'
 import { printable, printableLines, refusalOf, refusedReason } from '@tade/core/pure'
 import type { HereReport } from '@tade/web/reported'
+import type { HereView } from '@tade/web/viewed'
 import type { FileEntry } from './files.ts'
 import type { Change, NoteShown } from './frame.ts'
 import type { ScheduleThere } from './machine-there.ts'
@@ -312,6 +313,20 @@ export interface PlaceOffer {
    * in its words. `by` is the server's id for that device.
    */
   tell(server: string, text: string, key: string, by: string): Promise<PlaceAnswer>
+  /**
+   * A look at one of this machine's agents the server named relayed down for
+   * a device of the person's (`view`): this machine's own away view's answer
+   * about it (`@tade/web`'s `hereView`), its screen and conversation cleaned
+   * here, or why there is none in words. A read: nothing is done or kept.
+   * `seen` is the conversation's revision that device holds.
+   */
+  view(server: string, task: string, seen: string | null, by: string): Promise<PlaceLook>
+}
+
+/** What a look at one of this machine's agents came to, as the server is answered. */
+export interface PlaceLook {
+  agent: HereView | null
+  refused: string | null
 }
 
 /** What a relayed verb came to, as the server is answered. */

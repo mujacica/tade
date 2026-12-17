@@ -59,8 +59,41 @@ declare module '*/desk/rail.js' {
       can: string[]
       cannot: { verb: string; why: string }[]
       agents: RailAgent[]
+      agentsMore?: number
     }[]
+    projectsMore?: number
     talk: { who: 'person' | 'tade'; text: string; at: string | null }[] | null
+    talkMore?: number
+  }
+  export interface RailTurn {
+    id: string
+    at: string | null
+    kind: 'sent' | 'reply' | 'tool'
+    text: string | null
+    tool: string | null
+    brief: string | null
+    outcome: 'ok' | 'failed' | 'none' | 'unknown' | null
+    more: boolean
+  }
+  export interface RailLook {
+    task: string
+    here: boolean
+    screen: {
+      lines: string[]
+      at: string
+      above: number
+      cut: number
+      taken: number
+    } | null
+    why: 'no agent' | 'not read yet' | 'could not read' | 'not here' | null
+    conversation: {
+      rev: string
+      turns: RailTurn[] | null
+      more: number
+      earlier: boolean
+      taken: number
+    } | null
+    unread: 'not read yet' | 'could not read' | null
   }
   export function markOf(mark: string): { words: string; glyph: string; tone: string }
   export function monogram(name: string): string
@@ -82,7 +115,30 @@ declare module '*/desk/rail.js' {
   export function elsewhere(places: RailPlace[], chosen: string, here: number | null): number
   export function heardAt(asOf: string | null, now?: number): string
   export function standingOf(place: RailPlace, now?: number): string
-  export function projectsOf(place: RailPlace): { name: string; agents: RailAgent[] }[]
+  export function projectsOf(
+    place: RailPlace,
+  ): { name: string; agents: RailAgent[]; more: number }[]
+  export function leftOutOf(place: RailPlace): string[]
+  export function talkMoreOf(place: RailPlace): string | null
+  export function agentsMoreOf(project: { more: number }): string | null
+  export function answeredByOne(asked: RailAsked): boolean
+  export function pickedWith(picks: number[][], asked: RailAsked, at: number, n: number): number[][]
+  export function picksReady(asked: RailAsked, picks: number[][]): boolean
+  export function sheetOf(agent: RailAgent): RailAsked | null
+  export function heldLook(held: RailLook | null, answer: RailLook | null): RailLook | null
+  export function seenOf(held: RailLook | null): string | null
+  export function screenOf(look: RailLook): { lines: string[] | null; notes: string[] }
+  export function turnsOf(look: RailLook): {
+    turns: {
+      id: string
+      kind: 'sent' | 'reply' | 'tool'
+      head: string
+      text: string | null
+      how: string | null
+      more: boolean
+    }[]
+    notes: string[]
+  }
   export function pressesOf(agent: RailAgent): RailPress[]
   export function shownWhole(approval: RailApproval | null | undefined): boolean
   export function waitsOn(
