@@ -262,8 +262,9 @@ export function ownSignInSaid(title: string, called: string | null): string {
 /**
  * What a harness's own sign-in is called (`workers.default_names`): a label,
  * so it is a row beside the account rows, offered where there is another
- * sign-in to tell it from or a name is already given. It is `asked`, not
- * `never` like `accounts` (`reach.ts`): naming one signs nothing in.
+ * sign-in to tell it from or a name is already given. It is `asked` with no
+ * sentence of its own, unlike `accounts` (`ASKED` in `reach.ts`): naming one
+ * signs nothing in.
  */
 function nameRow(harness: { id: string; title: string }, called: string | null): Setting {
   return {

@@ -236,8 +236,8 @@ Tade counted.
   else there is — ordered by what is known and never by a guess, since "cannot tell" is not "has
   room". Which of the existing accounts new agents run as, the machine's or a project's, is `asked`
   (`settingReach`, the person's decision of 2026-10-17): `tade_setting_change` on that harness's
-  account row, with their words, and never an agent already working. Adding, removing or signing in
-  one stays `never`. **No rule moves work to a less full plan but the one the person asked for**
+  account row, with their words, and never an agent already working. Adding or removing one takes
+  their words naming it too (`ASKED`, since 2026-12-17), and signing in is the harness's own. **No rule moves work to a less full plan but the one the person asked for**
   (`planTooTight` holds, never switches): `workers.swap` (`core/src/swap.ts`, decided 2026-12-16,
   on by default) is their standing answer — at `at`% of a window, new agents of that sign-in run
   as another signed-in one of the harness on a plan with room (known room first, then one that

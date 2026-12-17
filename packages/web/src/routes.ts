@@ -568,7 +568,8 @@ export const MACHINE: readonly Route[] = [
  *
  * A table of its own because none of them is anything a device asks: the page
  * and its presses are this machine's alone (`here`) and ask no session, since
- * turning a source on is `never`-tier — a press there carrying a ticket only
+ * turning a source on is a person's (`surfaces.intake`, on their own words
+ * only, in `reach.ts`) — a press there carrying a ticket only
  * somebody running as the person was handed (`connect-tickets.ts`), because
  * loopback is every account on this machine —
  * **but a paired device**, every one of which is the person's own, is asked

@@ -508,10 +508,9 @@ export function passkeyHoursOf(written: number): number {
  * `bind` is how a laptop in a cafe serves its control room to the cafe,
  * conflating `acting` with either is how reading from the sofa turns into
  * acting from anywhere, and `orchestrator` is a different kind of thing again —
- * bounded verbs against free text. All of them are `never` in `reach.ts` by
- * subtree: each changes who can reach Tade, or what they can do. `install` and
- * `offline` below are the two that do neither, and `reach.ts` names them
- * `asked`.
+ * bounded verbs against free text. All of them take the person's own words
+ * naming them (`surfaces.web` in `reach.ts`'s `ASKED`), with the sentence that
+ * says each changes who can reach Tade, or what they can do.
  */
 export const WebSurface = z
   .strictObject({

@@ -8,7 +8,8 @@ description: Add or change what the away view serves — or Tade Server's `tade/
 The away view is `packages/web` plus the window's own end of it: a contract, a pure projection, a
 `node:http` server behind pairing, a session and a guard, and a listener the window owns and dies
 with. **It is off by default and listens on this machine alone**, and turning either of those round
-is a person's act with its own setting in `reach.ts`'s `never` subtree. **Every capability under the
+is a person's act with its own setting, which only their own words reach (`surfaces.web` in
+`reach.ts`'s `ASKED`). **Every capability under the
 switch is on by default** (the person asked for turning it on to be one click). **Every paired device
 is the person's own** (decided 26 Nov, §10 T1 of `away-view-on-iphone-duo`): it reads everything and
 does everything the person can, so there are no grants, no scopes a device holds and no per-project
@@ -64,7 +65,7 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
 | what a task has been doing, out of the journal | `packages/app/src/away-activity.ts` — pure, an allow-list over types and fields |
 | **the Desk, the page at `/`** (`/next` and `/draw` are where it and the old full view were, and lead to it) | `src/assets/next/`: `place.js` (the address), `folds.js`, `work.js` and `words.js` (what is drawn, pure: `test/desk-*.test.ts`), `acts.js` and `work-acts.js` (what may be pressed: a row's, then a queue's and a project's), `list.js`/`pane.js`/`over.js`/`frame.js` (the nodes), `screens.js` (the Projects, a project, the documents and the rest, which take the pane whole — there is no Queue screen: a project's overview draws its queue with `queue-part.js`, and `?v=queue` leads there — a word in `VIEWS` and `PANE_VIEWS`; a new one is read when it is first opened, with all its files asked for together — `later.js`, held by `installable.test.ts`), `boot.js` (the keys, the stream); **the Inbox** is `inbox.js` (what waits on the person and in what order, pure: rows never move under a finger, `seenIn`) and `inbox-press.js` (its one press a row), with `standing.js` in the pane's place on a wide screen when nothing is open — never a working agent; filtering is the Inbox's filter alone; Settings' first page is `settings-groups.js` and `settings-home.js` (a group or screen nobody placed lands in More, never lost); `test/desk-inbox.test.ts`; its route's `page`, `ofTheDesk` in `installable.ts` (it is never precached), and `scripts/browser-desk.ts` (every size, dark and light: look at its pictures) |
 | **the Desk's plain screens** — settings, usage, accounts, devices, notes, extensions, templates, updates, chats, projects, evaluations, requests, a new agent, queued work, schedules, branches, words in files: one drawing of all of them | `src/plain.ts` (what one is, and `plainOut`, which takes keys out of every word), `GET /api/plain/:page` (a person's device alone), one `packages/app/src/wire/web-plain-*.ts` a screen, read together in `web-plain.ts`; `assets/next/plain-screen.js` draws them and `plain-own.js` the two other doors answer (accounts, devices). A new one is a word in `PLAIN_PAGES`, its words in `plain.js` and a reader; `scripts/browser-desk-plain.ts` looks at it |
-| **a press on this machine** rather than a task or project (`on: 'machine'`, `machine: 'here'`) | `src/verbs-machine.ts`, `acting.ts`, the window's doors in `packages/app/src/wire/web-plain-acts.ts`. **All a person's alone**, and every setting has its press (`set`): a device past the door is the person at the keyboard; the orchestrator's `never` reach is about a model, and a press is not one |
+| **a press on this machine** rather than a task or project (`on: 'machine'`, `machine: 'here'`) | `src/verbs-machine.ts`, `acting.ts`, the window's doors in `packages/app/src/wire/web-plain-acts.ts`. **All a person's alone**, and every setting has its press (`set`): a device past the door is the person at the keyboard; the orchestrator's reach is about a model, and a press is not one |
 | **turning a tool on, or publishing a template** — the two presses that start something, asked for on 3 Dec | `ENABLE` and `PUBLISH` in `src/verbs-machine.ts`: a body names one thing and carries nothing of it. All of it is shown first on a page of its own (`?v=extensions&at=on/<kind>/<name>`, `?v=templates&at=publish/<name>`), built by `packages/app/src/wire/web-plain-whole.ts`; `was` is a digest of every word shown (`wholeOf` in `src/plain.ts`), made again from the files at the press. **Where the cleaning would change one character, or which tools it brings is not known, there is no digest and the answer is `at_machine`.** A server's tools are known only from an answer by the same command or address (`declarationMark`, `wholeServers`); one of yours only while its folder is what was loaded (`ExtensionHost.whole`); a template is the very bytes `previewPublish` gives and `publishTemplate` is told to `expect`. Nothing is waited for between that check and the write. Turning off is `TOOL`, which has no body that means on |
 | **no passkey for one press** (two doors, decided 16 Dec) | no verb asks one: the door asked it at the login (`proven`). A Tade Server is the same: a browser's session is its passkey login, `passkey_hours` long (`Desk.loginUntil`, `LinkServerOptions.loginUntil`), and `tade/1` has no `prove` frame |
 | the automatic review's findings on the Desk, to read | `packages/app/src/wire/web-findings.ts`, `findings` in `src/trees.ts`, `assets/next/tree-findings.js` |
@@ -171,8 +172,8 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
   on; off this machine's door it is asked a trusted origin and the passkey, as acting is, and
   revoking it is read at every request. None of them writes a key or answers with one.
 - **Connecting a source is its own table** (`CONNECTS`), and **GitHub's is the only one**
-  (`CONNECT_SOURCES`): it makes the App the forge reads as. Turning a source on is `never`-tier, so
-  the page and its presses answer on this machine's own door (`here`) **and ask no session, but a
+  (`CONNECT_SOURCES`): it makes the App the forge reads as. Turning a source on is a person's (`surfaces.intake`,
+  on their own words only), so the page and its presses answer on this machine's own door (`here`) **and ask no session, but a
   press asks a ticket** (`src/connect-tickets.ts`): every cross-site layer that can apply is asked
   of a press (exact `Origin`, JSON, `Sec-Fetch-Site`), so no page in a browser here can make one for
   somebody — but loopback is every account on this machine and a program that is not a browser
@@ -188,7 +189,7 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
   names their one script and stylesheet by digest and lets a form go to GitHub alone (`PAGE_CSP`),
   each press held to its source's hosts (`CONNECT_FLOWS.goes`). `CONNECT_IS_HERE` says on the page
   where a link with a ticket comes from. **A paired phone may** open the page and press: it already
-  turns a `never`-tier setting on from Settings and types a key into it. **Off this machine's door
+  turns that setting on from Settings and types a key into it. **Off this machine's door
   the page and presses are not sessionless**: the guard asks them the whole path an act of that
   phone's is — its cookie bound to the host, its token (which only the page it was drawn carries,
   in `TOKEN_META`, and its one script sends), an exact `Origin`, JSON, `Sec-Fetch-Site`, a trusted
@@ -352,8 +353,9 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
   remembered. Add a layer in `allowed`, not in a handler.
 - **No forwarded header is ever read** (`NEVER_TRUSTED`), *and a proxy may be in front of this* —
   `tailscale serve` is the recommended way to give a phone HTTPS. A deliberate proxy is trusted by
-  being **named in `surfaces.web.trusted_hosts`** (`schemesFor`, `trusted`), which is a person's act
-  in the `never` subtree; a header is anybody-on-the-network's. Read one and
+  being **named in `surfaces.web.trusted_hosts`** (`schemesFor`, `trusted`), a setting only
+  the person's own words reach (`surfaces.web` in `reach.ts`'s `ASKED`); a header is
+  anybody-on-the-network's. Read one and
   `X-Forwarded-Host` walks past the `Host` allow-list (the rebinding defence), `X-Forwarded-Proto`
   makes a plaintext session look trusted enough to act, and `X-Forwarded-For` makes the rate limit and
   the journalled address whatever the attacker typed. The address is the socket's and the host is
@@ -435,7 +437,8 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
   reason the words might not be the person's, so never add one that would hold their own phone
   (`origin.test.ts` asserts every `local` line is open to it, `tool-host-away.test.ts` over the
   socket). What it still cannot reach is what the keyboard cannot either, held in the window for
-  every arm: a `never` setting, and an act needing a `said` line an agent's output never is.
+  every arm: a setting no words reach (`NEVER`, a key's value), and an act needing a `said` line an
+  agent's output never is.
   Revoking it is read at every call. The narrowed `remote` arm (`narrowedArm`) is no device's: it is
   what a turn is narrowed to when its device is no longer paired, and it reaches nothing but a read
   its own projection refuses.
@@ -770,8 +773,8 @@ check, so none of them is a gap to close.
 
 ## The config, and the controls over it
 
-`surfaces.web` is read in exactly one place — `surfaceOf` — and it is a `never` subtree in
-`reach.ts`: each key either widens who can reach the control room (`enabled`, `bind`,
+`surfaces.web` is read in exactly one place — `surfaceOf` — and it is in `reach.ts`'s `ASKED`,
+on the person's own words naming it: each key either widens who can reach the control room (`enabled`, `bind`,
 `trusted_hosts`, and `public`, which is the internet), decides where the pairing code sends a phone (`port`), lets a device change
 something (`acting`), lets one talk to the model that holds the tools (`orchestrator`) — and an
 agent here can pair itself, so those two widen what an agent may do — or goes through a stranger's push service (`push`, `push_details`,
@@ -827,7 +830,7 @@ device asking at the door let in (`MACHINE`'s `away` `allow`, on Devices), and a
 screen run in a lane Shells shows (`laneForUpdates`), and a review approved as you at the head
 that was read and a conversation on one resolved (`approve`, `resolve`, on a review, through
 `review_approve`/`review_resolve` and the forge's own: a person's press, never Tade's verdict). Notes, keep-awake, intake approval and every
-`never` setting already had theirs (`note`, `set`, `park`).
+setting already had theirs (`note`, `set`, `park`).
 
 Linking a Tade Server from a page is `MACHINE`'s `away` `link` (Devices › Link a Tade Server): the
 window hands the address to `ServerSource.link` (`cli/src/linked-servers.ts`), which asks the
@@ -836,7 +839,7 @@ with the person's passkey, and keeps waiting on its own; once approved the key i
 server opened like any other. The approval is the server's door, never this page's.
 
 **Never the page's, whoever is proven**, because none of them limits the person:
-- **the orchestrator's `never` reach** (`core/src/reach.ts`) limits what a *model* can be talked
+- **the orchestrator's reach** (`core/src/reach.ts`) limits what a *model* can be talked
   into, from any door, the terminal included. A press is the person's own act and goes through
   `writeSetting` like the window's Settings page, which is not behind the reach;
 - **a watch never force-pushes** (`review/src/branch.ts`): that is what Tade does unasked;

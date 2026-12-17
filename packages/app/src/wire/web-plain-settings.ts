@@ -24,8 +24,8 @@ import {
 // **Every setting has its press** (decided 16 Dec): a device that got this far
 // is this machine's own door or logged in with its passkey, and either is the
 // person at the keyboard, whose Settings page writes every one. The
-// orchestrator's `never` reach (`settingReach`) is about what a model can be
-// talked into, and a press is not a model.
+// orchestrator's reach (`settingReach`) is about what a model can be talked
+// into, and a press is not a model.
 
 /** What a setting stands at, in a word that moves when it does and tells nothing. */
 export function settingRev(group: Pick<SettingGroup, 'id'>, one: Setting): string {

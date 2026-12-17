@@ -539,13 +539,13 @@ const BOUNDED =
  * and the sentence a person reads in Settings is the same string the refusal
  * quotes.
  *
- * They are **unreachable to the orchestrator and to anything off this
- * machine**: each says `never` beside it, and one that said nothing would be
- * `never` anyway — every key under `extensions` is in `settingReach`'s `never`
- * subtree unless its extension declares it `asked`; the person changes one from
- * Settings, at the keyboard or on a device of theirs past the away view's door.
- * A grant is the plainest `never`
- * there is: it is what an agent may post, fix and push on its own.
+ * They are **the orchestrator's only on the person's own words naming one**:
+ * each says `asked` beside it with the sentence they are told, and one that
+ * said nothing would be `asked` anyway — every key under `extensions` is in
+ * `settingReach`'s `ASKED` (opened on 2026-12-17); the person changes one from
+ * Settings too, at the keyboard or on a device of theirs past the away view's
+ * door. A grant is the plainest case for that sentence there is: it is what an
+ * agent may post, fix and push on its own.
  */
 export const reviewerSettings: readonly ExtensionSetting[] = [
   ...REVIEW_ACTS.map((act) => ({

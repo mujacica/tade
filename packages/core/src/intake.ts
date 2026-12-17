@@ -385,8 +385,8 @@ export const IntakeGrant = z
  * **A sibling of `surfaces.web` and not a key inside it**, because
  * neither turns the other on: the away view is who can *read* Tade from
  * off this machine, and intake is whose words can *make work* on it.
- * Both are `never` subtrees in `reach.ts`, each for its own clause, and
- * each with the few keys that are neither named beside it.
+ * Both take the person's own words naming them (`ASKED` in `reach.ts`),
+ * each with its own clause.
  *
  * **Off, and every default is the decision.** `enabled` is the surface;
  * `accept` is one source; `from: []` means nobody; `mode: propose`

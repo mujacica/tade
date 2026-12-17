@@ -36,9 +36,10 @@ is still the executor.
    is an error, and the authority keys — `account`, `approvals`, `extensions`, `mcp`, `workspace`,
    `root`, `network`, `push`, a credential, which tools it may call — are refused **by name** with
    the reason, because "unrecognized key: account" teaches nobody why and somebody would add it.
-   Every one of them is in `settingReach`'s `never` subtree already. **A field leaving `never` there
-   does not make it a persona's**: a persona is stamped out by a template nobody re-reads, so a field
-   here is authority arriving without anybody deciding it that time.
+   Every one of them takes the person's own words in `settingReach` (most moved from `never` to
+   `ASKED` on 2026-12-17). **A field opened to their words there does not make it a persona's**: a
+   persona is stamped out by a template nobody re-reads, so a field here is authority arriving
+   without anybody deciding it that time.
 2. **A prompt is literal.** Nothing is substituted into one — not an input, not a path, not a ticket
    body, and nothing ever reaches a shell, because there is no substitution function to reach one
    with. Everything derived goes in the task's **context file**, under `OUTSIDE_IS_MATERIAL`

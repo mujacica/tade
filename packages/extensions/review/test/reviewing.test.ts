@@ -369,7 +369,7 @@ describe('how far anything but a person reaches into a grant', () => {
 
   it('is the person’s from a paired device past the door, as at the keyboard', () => {
     // Two doors (decided 16 Dec): a logged-in device is the person, whose
-    // Settings page writes every setting; the `never` reach above is the
+    // Settings page writes every setting; the reach above is the
     // orchestrator's, about what a model can be talked into.
     expect(ACTING_IS_NOT_YOU).toContain('change any setting')
   })

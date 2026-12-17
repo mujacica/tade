@@ -684,7 +684,8 @@ const ACCOUNT_ROW = /^(?:workers|projects\.[^.]+)\.accounts\.([^.]+)$/
  * credential and moves no agent — the sign-in is where the harness always
  * kept it, and the name only says which one it is wherever accounts are shown
  * or chosen. So it sits beside `workers.accounts` rather than under the
- * `accounts` subtree, which stays `never` for adding, removing and signing in.
+ * `accounts` subtree, which takes their words naming it, with its own sentence
+ * (`ASKED`), to add or remove one; signing in is the harness's own.
  * It is still the person's to set: the orchestrator writes it only on a line
  * of theirs naming the harness and the act together — "name the claude code
  * sign-in sentry" — never on `name` or the harness alone (`wordsTogether`).

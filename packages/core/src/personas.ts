@@ -22,9 +22,9 @@ import { producesProblem } from './produces.ts'
 // authority — an account, approvals, extensions, MCP servers, a workspace, a
 // root, a network, a credential, which tools it may call — are refused *by
 // name*, with the reason, because "unknown key: account" teaches nobody why
-// and somebody would add it. Every one of them is already in `reach.ts`'s
-// `never` subtree, and the reason is the same one: these are what an injected
-// sentence wants, so the answer has to be that there is no path.
+// and somebody would add it. Every one of them is a setting only the person's
+// own words reach (`reach.ts`), and the reason is the same one: these are what
+// an injected sentence wants, so a persona — words nobody said — has no path.
 //
 // What a persona is not:
 //

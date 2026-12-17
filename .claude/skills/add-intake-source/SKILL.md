@@ -151,8 +151,9 @@ anything that only worked for GitHub is something the shared path got wrong.
   through at a time and says why (`planTooTight`). It never moves the work to another sign-in.
 - **Acknowledgement is not acceptance, and acceptance is not execution**: `noticed`, `accepted`,
   `started` — three facts, three words.
-- **Every key under `surfaces.intake` is `never`-tier but `template` and `document`**, by one dotted
-  prefix in `reach.ts`, so a key added next month is refused the day it is added. The desk shows
+- **Every key under `surfaces.intake` takes the person's own words naming it**, with intake's own
+  sentence, by one dotted prefix in `reach.ts`'s `ASKED`, so a key added next month carries it the
+  day it is added. The desk shows
   them and changes none (`heldAtMachine`): grants are written in the held home's config, at the
   machine.
 - **Settings shows one source at a time** (`SettingGroup.scoped`); a new source gets its tab from
@@ -251,7 +252,7 @@ account switching · a remote kill switch for running agents.
 ## Prompt injection is not solved, and nothing here may claim it is
 
 What bounds the damage is around the heading, not the heading: the agent works in one task's
-workspace, `approvals` is `never`-tier, `settingReach` means no text changes a setting, and
-`jev_review` reads the diff afterwards. Intake makes `SERVER_RUNS_AS_YOU` and `KEYS_AND_AGENTS`
+workspace, `approvals` takes the person's own words naming it, `settingReach` means no text an
+agent read changes a setting, and `jev_review` reads the diff afterwards. Intake makes `SERVER_RUNS_AS_YOU` and `KEYS_AND_AGENTS`
 load-bearing, because the person whose words reach the agent is no longer the person whose keys are
 in the file — which is why `propose` is the default forever.

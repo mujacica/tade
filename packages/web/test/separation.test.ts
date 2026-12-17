@@ -742,8 +742,8 @@ describe('where a notification goes is a setting and never the environment', () 
     // **The second reason the socket is Tade's.** `https-proxy-agent`, which
     // `web-push`'s sender uses, honours `HTTPS_PROXY` — so on a machine with
     // one set, *where Tade sends something* would be decided by a variable
-    // rather than by a setting, and that is a `never` in `reach.ts`'s own
-    // words. Asked of the whole package rather than of the sender, because the
+    // rather than by a setting — and where Tade sends something is a setting
+    // only the person's own words reach (`ASKED` in `reach.ts`). Asked of the whole package rather than of the sender, because the
     // property worth having is that nothing in the away view's data boundary
     // has an environment to be steered by.
     for (const file of FILES) {
