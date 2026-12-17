@@ -198,6 +198,15 @@ export function orchestratorTools(
     'for an agent that writes something up rather than changing code — a plan, an audit, an analysis: the name of the file it writes. Tade keeps it in the project’s documents folder in its home, never in the repository and never committed, and it outlives the task. Tade tells you when the task finishes, with the full path, so you read it and decide what follows. A file that belongs to the project itself — a README, a changelog — is an ordinary change and not this.',
   )
 
+  // Work made from a document names it, so the document reads as acted on
+  // rather than waiting for weeks after its follow-ups landed.
+  const follows = {
+    type: 'array',
+    items: { type: 'string' },
+    description:
+      'the tasks whose documents this work acts on, like app/audit-scopes, when it waits on none of them: what marks each document acted on. Name every one you queue work from; a wait on a task in after already does. Refused for a task that produced no document.',
+  }
+
   tool(
     'tade_task_create',
     "Create a task: a branch, a worktree, and the human's intent recorded verbatim. Pass the intent exactly as they said it, never paraphrased. Give it the context and links you gathered, so the agent that works on it starts knowing what you know.",
@@ -210,6 +219,7 @@ export function orchestratorTools(
         links,
         done,
         produces,
+        follows,
         kind: {
           type: 'string',
           // Self-contained, so `TASK_KINDS` and `TASK_KIND_MEANS` (`@tade/core`)
@@ -230,6 +240,7 @@ export function orchestratorTools(
         ...(Array.isArray(p.links) ? { links: p.links } : {}),
         ...(p.done ? { done: String(p.done) } : {}),
         ...(p.produces ? { produces: String(p.produces) } : {}),
+        ...(Array.isArray(p.follows) ? { follows: p.follows.map(String) } : {}),
         ...(p.kind ? { kind: String(p.kind) } : {}),
       }),
   )
@@ -277,6 +288,7 @@ export function orchestratorTools(
               prompt: string('what to tell the agent first'),
               done,
               produces,
+              follows,
               after: PLAN_AFTER,
               touches: stringList(TOUCHES),
               at: string(

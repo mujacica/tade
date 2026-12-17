@@ -5,10 +5,9 @@
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { markdownIn } from '../markdown.js'
-import { standing } from './acts.js'
 import { decidedSaid, docPath, readerOf, startsOf, wroteSaid } from './docs.js'
 import { nameOf } from './folds.js'
-import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
+import { handedFrom } from './hand.js'
 import { handLineOf } from './hand-line.js'
 import { button, foldable, sureButton, topHeading } from './make.js'
 import { HOME, pathOf } from './place.js'
@@ -252,12 +251,9 @@ export function docsPaneOf(ctx) {
       update()
       const starts = startsOf(view.rows, is).join(', ')
       const typed = { doc: is, decision, said, starts }
-      // An agent that is not running hears an answer only by being opened again,
-      // which is Tade's to carry out.
-      const got =
-        decision === 'answer' && !hearsNow(is)
-          ? viaWords(of, typed, '. Its agent is not running, so open it again with this')
-          : await pressOn(ctx, host, 'decide', typed, key)
+      // An answer goes to Tade, which tells its agent — opening it again where
+      // it is not running — or queues what follows, and writes it down once.
+      const got = await pressOn(ctx, host, 'decide', typed, key)
       if (got.handed !== undefined) handedFrom(of.key, got.handed)
       sending = false
       lost = got.lost === true ? { of: of.key, decision, said, key } : null
@@ -292,19 +288,6 @@ export function docsPaneOf(ctx) {
       update()
     }
 
-    /** Whether its agent takes words now, from here or through Tade. */
-    function hearsNow(is) {
-      const task = view.rows.find((one) => one.kind === 'task' && one.id === is.task)
-      return task !== undefined && standing(task, 'steer', ctx.session()).kind === 'yes'
-    }
-
-    /** A decision handed to Tade in words, with what more it needs to know. */
-    function viaWords(of, typed, more) {
-      const want = `${wantSaid('decide', typed)}${more}`
-      const got = handTo(handSaid({ project: of.project, want }))
-      return { ok: got.ok, said: got.said, handed: got.key }
-    }
-
     /** Its project: what a decision about it is sent to. */
     function hostOf() {
       return hostsOf(ctx.store(), HOME).find((one) => one.project === row.project) ?? null
@@ -333,23 +316,16 @@ export function docsPaneOf(ctx) {
       asked.hidden = text === ''
       words.say(text)
       const file = is.state === 'written'
-      const task = view.rows.find((one) => one.kind === 'task' && one.id === is.task)
-      const hears = task !== undefined && standing(task, 'steer', ctx.session()).kind === 'yes'
       const open = may && decided === null
       const agree = may && file && decided?.approved !== true
-      const reply = open && file && (hears || handing())
+      // An answer goes to Tade, which tells its agent or queues what follows.
+      const reply = open && file
       const lines = [decidedSaid(is, view.now)]
       if (can.kind !== 'yes' && can.why !== '') lines.push(`It cannot be decided now: ${can.why}`)
       if (starts.length > 0 && decided?.approved !== true)
         lines.push(`Waiting for your approval: ${starts.join(', ')}`)
       const others = is.followed.filter((id) => !starts.includes(nameOf(id)))
       if (others.length > 0) lines.push(`Made from it: ${others.map(nameOf).join(', ')}`)
-      if (open && file && !hears)
-        lines.push(
-          handing()
-            ? 'Its agent is not running, so an answer goes to Tade, which opens it again with it'
-            : 'Its agent is not running, so it cannot be answered',
-        )
       const said = lines.filter((one) => one !== '').map((one) => `${one.replace(/\.$/, '')}.`)
       textIn(note, said.join(' '))
       note.hidden = said.length === 0

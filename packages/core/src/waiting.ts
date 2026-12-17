@@ -165,6 +165,14 @@ const projectOf = (task: string): string => {
 }
 const nameOf = (task: string): string => task.slice(task.indexOf('/') + 1)
 
+/** Why a document cannot be read, in a few words, or empty while it can. */
+function goneSays(doc: Document): string {
+  if (doc.state !== 'gone') return ''
+  if (doc.lost === 'project') return "gone: its project's folder was removed — close it"
+  if (doc.lost === 'file') return 'gone: its file was deleted outside Tade — close it'
+  return 'went with its task'
+}
+
 /** Every `tade_ask` question in the journal, in the order asked, and what came of each. */
 export function askedIn(events: readonly TadeEvent[]): Asked[] {
   const all = new Map<string, Asked>()
@@ -390,10 +398,14 @@ export function waitingItems(input: {
       project: projectOf(doc.task),
       task: doc.task,
       since: timeOf(doc.at) || null,
-      says: doc.asked.trim() || (doc.state === 'gone' ? 'went with its task' : 'read and decide'),
+      says: doc.answered
+        ? `you answered: ${doc.answered.words}`
+        : doc.asked.trim() || goneSays(doc) || 'read and decide',
       options: [],
       recommended: null,
     })
+    // Answered in the Inbox: the orchestrator's to act on and record, not the person's again.
+    if (doc.answered) owners.set(`doc:${doc.task}:${doc.path}`, 'orchestrator')
   }
   for (const standing of input.proposals ?? []) {
     if (standing.settled !== null) continue
@@ -627,6 +639,17 @@ export function answeredFrom(events: readonly TadeEvent[], since = 0): Answered[
         ...answeredBy(event.detail.by),
         at,
       })
+    } else if (event.type === 'document_answered') {
+      // Answered in the Inbox and handed to Tade: the person's words, in the trace.
+      out.push({
+        key: `doc:${task ?? ''}:${text(event.detail.path)}`,
+        kind: 'document',
+        task,
+        says: text(event.detail.path).split('/').at(-1) ?? '',
+        answer: text(event.detail.words),
+        ...answeredBy(event.detail.by),
+        at,
+      })
     } else if (event.type === 'persona_decided') {
       const because = text(event.detail.because)
       out.push({
@@ -662,5 +685,6 @@ export const WAITING_EVENTS = [
   'permission_granted',
   'permission_denied',
   'document_triaged',
+  'document_answered',
   'proposal_decided',
 ] as const

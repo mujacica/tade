@@ -11,9 +11,11 @@ import {
   documentsToCompact,
   type EventFilter,
   type EventInput,
+  foreign,
   LINES_LOOKED_BACK,
   producesPath,
   producesProblem,
+  projectDir,
   type TadeEvent,
   taskDir,
   taskDocumentsDir,
@@ -86,6 +88,12 @@ export interface TriageRequest {
    * writing it down is not the person themselves.
    */
   said?: string
+  /**
+   * Where the person decided it, where that was a press rather than a word to
+   * the orchestrator: `inbox`. The orchestrator is told it at once, to carry
+   * out and never to record again (`eventTell`).
+   */
+  via?: 'inbox'
 }
 
 /**
@@ -141,6 +149,7 @@ async function triageAlone(deps: DocumentDeps, req: TriageRequest): Promise<Docu
       decided,
       ...(approved ? { approved: true } : {}),
       ...(said ? { said } : {}),
+      ...(req.via ? { via: req.via } : {}),
     },
   })
   return { ...found, triaged }
@@ -190,6 +199,34 @@ export async function theirLine(
 export function waitedDetail(after: readonly Wait[]): { after: string[]; approval?: string[] } {
   const approval = after.filter((dep) => dep.approved).map((dep) => dep.task)
   return { after: after.map((dep) => dep.task), ...(approval.length > 0 ? { approval } : {}) }
+}
+
+/**
+ * Why new work cannot say it follows these tasks' documents (`follows`), or
+ * null when it can.
+ *
+ * `follows` is what marks a document acted on when the work made from it
+ * waits on nothing — which is most of it: the document's task finished days
+ * ago. So it is held to what makes it evidence rather than a claim: **each
+ * task named produced a document**, and **no agent may say it about its own
+ * task's** — a document marking itself acted on is exactly the shape a
+ * sentence inside it would ask for (`by` is `agent:<task>` for an agent's own
+ * work).
+ */
+export function followsProblem(
+  documents: readonly Document[],
+  follows: readonly string[],
+  by: string | undefined,
+): string | null {
+  for (const task of follows) {
+    if (by === `agent:${task}`) {
+      return `${task}'s agent cannot say work follows its own document: that is the person's, or the orchestrator's, to say`
+    }
+    if (!documents.some((one) => one.task === task)) {
+      return `${task} produced no document, so nothing can follow one: tade_documents says which there are`
+    }
+  }
+  return null
 }
 
 /** What reading, moving and deleting documents needs: the journal, and the home they are in. */
@@ -260,6 +297,7 @@ export async function settleDocuments(deps: DocumentHome, keepDays: number): Pro
       done.moved += 1
     }
     done.deleted = await cleanupDocuments(deps, { keepDays, apply: true, by: 'cleanup' })
+    await lookForGoneDocuments(deps)
   } catch (cause) {
     await deps.log
       .append({
@@ -269,6 +307,43 @@ export async function settleDocuments(deps: DocumentHome, keepDays: number): Pro
       .catch(() => {})
   }
   return done
+}
+
+/**
+ * Look for the file of every document the journal says is there, and write
+ * down each one whose file is not (`document_gone`): deleted outside Tade, or
+ * its project's whole folder in Tade's home removed. What it found.
+ *
+ * **Why a look at all.** The waiting list is a fold over the journal, and a
+ * file that went behind Tade's back left no line in it: twenty-five documents
+ * of three projects whose folders had been removed stayed "waiting" for weeks,
+ * with nothing anybody could read. Written down, the fold says each is gone,
+ * one decision closes it, and the list lets it go once it is old
+ * (`waitingDocuments`) — it is a fact about the file, never a decision.
+ *
+ * Only this machine's own: a line another machine sent names a path on its
+ * disk, which is not missing here for not being here, and neither is a path
+ * outside this home.
+ */
+export async function lookForGoneDocuments(deps: DocumentHome): Promise<Document[]> {
+  const events = await deps.log.read({ types: [...DOCUMENT_EVENTS] })
+  const elsewhere = new Set(
+    events.filter((one) => foreign(one) && one.task).map((one) => String(one.task)),
+  )
+  const gone: Document[] = []
+  for (const one of documentsIn(events)) {
+    if (one.state !== 'written' || elsewhere.has(one.task)) continue
+    if (!within(deps.home, one.path) || (await isFile(one.path))) continue
+    const project = one.task.split('/')[0] ?? ''
+    const what = project && existsSync(projectDir(deps.home, project)) ? 'file' : 'project'
+    await deps.log.append({
+      type: 'document_gone',
+      task: one.task,
+      detail: { path: one.path, what },
+    })
+    gone.push({ ...one, state: 'gone', lost: what })
+  }
+  return gone
 }
 
 export interface DeleteRequest {
@@ -302,7 +377,7 @@ export async function deleteDocument(deps: DocumentHome, req: DeleteRequest): Pr
   }
   if (found.state === 'deleted' || found.state === 'gone') {
     throw new Error(
-      `${req.task}'s ${path} is already gone: ${found.deleted?.why ?? 'removed with its task'}`,
+      `${req.task}'s ${path} is already gone: ${found.deleted?.why ?? (found.lost ? 'its file is not there — close it with a decision instead' : 'removed with its task')}`,
     )
   }
   const folder = [taskDocumentsDir(deps.home, req.task), taskDir(deps.home, req.task)].find((dir) =>

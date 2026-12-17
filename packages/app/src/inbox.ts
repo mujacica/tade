@@ -219,7 +219,7 @@ export function eventNews(
   // A person decided about a document at the machine, so the orchestrator
   // stops being told it is unread — and hears what they decided, in their
   // words, because the next thing they say may well assume it.
-  if (event.type === 'document_triaged') {
+  if (event.type === 'document_triaged' && event.detail.via !== 'inbox') {
     const decided = typeof event.detail.decided === 'string' ? event.detail.decided.trim() : ''
     const by = event.detail.by === 'person' ? 'The person' : 'Somebody'
     return `${by} read the document ${event.task} produced and decided: ${decided || 'nothing said'}. It is no longer waiting on anybody.`
@@ -344,6 +344,8 @@ export function eventTell(
     const what = asked ? ` (${withoutCredentials(asked, known())})` : ''
     return `${event.task} is waiting on a yes/no in its lane${what}, which Tade did not answer by rule. Tell the person: it stops until they answer it there.`
   }
+  const inbox = inboxAnswerTold(event, journal)
+  if (inbox) return inbox
   const path = typeof event.detail.produces === 'string' ? event.detail.produces.trim() : ''
   if (!path || event.detail.missing === true) return null
   if (event.type === 'task_done') {
@@ -366,6 +368,47 @@ export function eventTell(
       ? ' It is carrying on while you read it.'
       : ' It has stopped until the person answers: when they do, give it their answer with tade_steer.'
   return `${head}, and is not finished.${question}${waits} ${READ_IT_AND_ASK}`
+}
+
+/**
+ * A document's decision answered in the Inbox — the window's DECISIONS or the
+ * away view — told the orchestrator now, as something to act on. Null for any
+ * other line.
+ *
+ * **Recorded once, by whoever acted.** Words (`document_answered`) are not a
+ * decision yet: it steers the agent that asked, or queues what follows naming
+ * the document (`follows`), or decides nothing follows — and records that with
+ * `tade_document_triage`, the one record. A press that was the whole decision
+ * (`document_triaged` with `via: 'inbox'`) is recorded already, by the person:
+ * it is told to carry it out and never to record it again. Their words are
+ * theirs, quoted; the document is read from its file, as material.
+ */
+export function inboxAnswerTold(
+  event: TadeEvent,
+  journal: readonly TadeEvent[] = [],
+): string | null {
+  const inbox =
+    event.type === 'document_answered' ||
+    (event.type === 'document_triaged' && event.detail.via === 'inbox')
+  if (!event.task || !inbox) return null
+  const path = typeof event.detail.path === 'string' ? event.detail.path.trim() : ''
+  if (!path) return null
+  const one = documentsIn(journal).find((doc) => doc.task === event.task && doc.path === path)
+  const waits = one ? !one.finished : false
+  const agent = waits
+    ? `${event.task}'s agent handed it over and is waiting: tell it with tade_steer, or with tade_run_start if it is no longer running`
+    : `if what follows is ${event.task}'s own agent carrying on, start it again with tade_run_start and tell it`
+  if (event.type === 'document_answered') {
+    const words = typeof event.detail.words === 'string' ? event.detail.words.trim() : ''
+    if (!words) return null
+    return `The person answered the document ${event.task} produced, ${path}, from the Inbox: "${words}". Act on it now: ${agent}; or queue the follow-up with tade_task_create or tade_plan, naming ${event.task} in follows; or, where nothing follows, say so. Then record what was decided with tade_document_triage, once — nobody else has recorded it.`
+  }
+  const decided = typeof event.detail.decided === 'string' ? event.detail.decided.trim() : ''
+  if (event.detail.approved === true) {
+    return `The person approved the document ${event.task} produced, ${path}, from the Inbox${decided && decided !== 'Approved' ? `: "${decided}"` : ''}. It is recorded already — do not record it again. Work queued to wait for that approval starts by itself; where the approval means more to do, ${agent}, or queue it naming ${event.task} in follows.`
+  }
+  const tell = waits ? ` Tell ${event.task}'s agent, which is waiting on it, with tade_steer.` : ''
+  return `The person closed the document ${event.task} produced, ${path}, from the Inbox: nothing follows${decided && decided !== 'Closed: nothing to do' ? ` ("${decided}")` : ''}. It is recorded already — do not record it again, and queue nothing from it.${tell}`
 }
 
 /**
@@ -440,7 +483,7 @@ function unheardWhy(event: TadeEvent): string {
 
 /** What the orchestrator does with a document it was just handed: the rule, at the moment. */
 const READ_IT_AND_ASK =
-  'Read the file now, then tell the person in a few sentences where things stand and put what is next to them — the options, and which you would choose. Queue nothing and start nothing until they answer, and record what they decide with tade_document_triage.'
+  'Read the file now, then tell the person in a few sentences where things stand and put what is next to them — the options, and which you would choose. Queue nothing and start nothing until they answer; then carry it out — work queued from it names its task in follows — and record what they decide with tade_document_triage.'
 
 /** The heading the person's own words go under, which the orchestrator is told to look for. */
 export { THEIR_WORDS }

@@ -53,6 +53,8 @@ export const FEED_TYPES: readonly EventType[] = [
   'person_answered',
   'document_moved',
   'document_deleted',
+  'document_gone',
+  'document_answered',
   'context_added',
   'note_retired',
   'queue_started',

@@ -3,6 +3,7 @@ import {
   cleanupDocuments,
   deleteDocument,
   documentsOf,
+  lookForGoneDocuments,
   triageDocument,
   type Workbench,
 } from '@tade/workbench'
@@ -23,10 +24,13 @@ type Handler = (params: Record<string, unknown>) => Promise<string>
 
 export function documentMethods(tade: Workbench): Record<string, Handler> {
   return {
-    'documents/list': async (p) =>
-      p.all === true
+    'documents/list': async (p) => {
+      // A file gone behind Tade's back is said as gone, never as waiting.
+      await lookForGoneDocuments(tade)
+      return p.all === true
         ? everyDocumentSays(await documentsOf(tade))
-        : documentsWaitingSays(await documentsOf(tade), Date.now()),
+        : documentsWaitingSays(await documentsOf(tade), Date.now())
+    },
     'documents/triage': async (p) =>
       triagedSays(
         await triageDocument(tade, {

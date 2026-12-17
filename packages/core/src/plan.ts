@@ -65,6 +65,12 @@ export interface PlannedAgent {
    * one produces as well as for it to finish: plan, you approve, build.
    */
   after: { agent: string; why: string; approved?: boolean }[]
+  /**
+   * Tasks whose documents this agent's work acts on, without waiting on them:
+   * what marks each document acted on (`documentsIn`). A wait (`after`) on a
+   * task already does; this is for one whose task finished long ago.
+   */
+  follows?: string[]
   touches: string[]
   at?: string
   model?: string

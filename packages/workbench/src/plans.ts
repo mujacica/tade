@@ -3,6 +3,8 @@ import {
   agentStarted,
   type Config,
   checkPlan,
+  DOCUMENT_EVENTS,
+  documentsIn,
   type EventFilter,
   joined,
   type Plan,
@@ -13,6 +15,7 @@ import {
   type TadeEvent,
   workspaceFor,
 } from '@tade/core'
+import { followsProblem } from './documents.ts'
 import { packagesOf } from './packages.ts'
 import { sameConversation, type TaskWorktree } from './tasks.ts'
 import type { CreateTaskRequest } from './workbench.ts'
@@ -126,8 +129,11 @@ export async function makePlan(
   // each was made, a plan made its first task and then threw on its second,
   // and the next attempt was refused over the task that one had left behind.
   const taken = namesTaken(deps.keyOf, plan, used, tasks, unstarted)
-  if (!check.ok || taken) {
-    const problems = [...(check.ok ? [] : check.problems), ...(taken ? [taken] : [])]
+  // What an agent says it follows has to be a document somebody can act on:
+  // asked of the whole plan here, so it is refused before anything is made.
+  const follows = await followsProblems(deps, plan, by)
+  if (!check.ok || taken || follows.length > 0) {
+    const problems = [...(check.ok ? [] : check.problems), ...(taken ? [taken] : []), ...follows]
     throw new Error(`the plan was not made: ${problems.join('; ')}`)
   }
   // Every model named for the work settled first: a plan that starts half its
@@ -168,6 +174,7 @@ export async function makePlan(
           ...(plan.effort ? { effort: plan.effort } : {}),
           ...(agent.done ? { done: agent.done } : {}),
           ...(agent.produces ? { produces: agent.produces } : {}),
+          ...(agent.follows?.length ? { follows: agent.follows } : {}),
           // Written beside the task file for its agent to read first, exactly
           // as a task made one at a time gets it. A template's plan puts what
           // it filled in here, never into the prompt below; the orchestrator's
@@ -189,6 +196,20 @@ export async function makePlan(
     }
   }
   return { made, warnings: check.warnings }
+}
+
+/**
+ * What the plan's agents say they follow and cannot (`followsProblem`), each
+ * a sentence: the same rule `createTask` holds every task to, asked of the
+ * whole plan before anything is made.
+ */
+async function followsProblems(deps: PlanDeps, plan: Plan, by: string): Promise<string[]> {
+  if (!plan.agents.some((agent) => (agent.follows ?? []).length > 0)) return []
+  const documents = documentsIn(await deps.events({ types: [...DOCUMENT_EVENTS] }))
+  return plan.agents.flatMap((agent) => {
+    const problem = followsProblem(documents, agent.follows ?? [], by)
+    return problem ? [`${agent.name}: ${problem}`] : []
+  })
 }
 
 /**

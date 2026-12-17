@@ -220,6 +220,25 @@ export const EventType = z.enum([
    */
   'document_deleted',
   /**
+   * A document nobody had decided about was looked for and its file was not
+   * there: `path`, and `what` went — `file`, deleted outside Tade, or
+   * `project`, its project's whole folder in Tade's home removed. Written by
+   * the look (`lookForGoneDocuments`), never by a person, so it is not a
+   * decision: the document is said to be gone (`documentsIn`), may be closed
+   * with one decision, and stops being listed once it is old
+   * (`waitingDocuments`) rather than waiting on somebody for ever.
+   */
+  'document_gone',
+  /**
+   * The person answered a document's decision in the Inbox, in their own
+   * words, and it was handed to the orchestrator to act on: `path`, `words`,
+   * `by`. **Not a decision**: the orchestrator steers the agent that asked,
+   * queues what follows or says nothing does, and records the decision once
+   * with `tade_document_triage`. Until it has, the document is with Tade
+   * rather than waiting on the person (`waitingItems`).
+   */
+  'document_answered',
+  /**
    * Somebody added to what a task's agent is told.
    *
    * The line carries **how much** was added and who added it, and never a word
@@ -1157,6 +1176,10 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable for the same reason: nothing else will ever say where it went.
   document_moved: 'notable',
   document_deleted: 'notable',
+  // Notable: nothing else will ever say the file went, and nobody is waited on.
+  document_gone: 'notable',
+  // Notable: the orchestrator is told it at once (`eventTell`); nobody else waits.
+  document_answered: 'notable',
   // Notable: what an agent is told changes what it does, so somebody coming
   // back wants to see that it was changed and by whom. Never `blocking` —
   // nothing is waiting on it.

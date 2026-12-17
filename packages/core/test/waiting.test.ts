@@ -154,6 +154,41 @@ describe('documents and proposals', () => {
     })
   })
 
+  it('hands one answered in the Inbox to Tade, uncounted, until whoever acts records it', () => {
+    const ready = event('document_ready', 'tade/plan', { produces: 'p/plan.md', asked: 'A?' }, 3)
+    const answered = event(
+      'document_answered',
+      'tade/plan',
+      { path: 'p/plan.md', words: 'B, and small', by: 'person' },
+      4,
+    )
+    const withTade = fold([ready, answered])
+    expect(withTade[0]).toMatchObject({
+      owner: 'orchestrator',
+      group: 'tade',
+      says: 'you answered: B, and small',
+    })
+    expect(waitingCounts(withTade).total).toBe(0)
+    expect(answeredFrom([ready, answered])[0]).toMatchObject({
+      kind: 'document',
+      answer: 'B, and small',
+      by: 'person',
+    })
+    const recorded = event(
+      'document_triaged',
+      'tade/plan',
+      { path: 'p/plan.md', by: 'orchestrator', decided: 'queued tade/b' },
+      5,
+    )
+    expect(fold([ready, answered, recorded])).toEqual([])
+  })
+
+  it('says a gone one is gone, so it is closed rather than read', () => {
+    const done = event('task_done', 'tade/plan', { produces: 'p/plan.md' }, 3)
+    const gone = event('document_gone', 'tade/plan', { path: 'p/plan.md', what: 'project' }, 4)
+    expect(fold([done, gone])[0]?.says).toBe("gone: its project's folder was removed — close it")
+  })
+
   it('leaves a proposal with Tade, uncounted, until the orchestrator passes it on', () => {
     const made = leftover(1)
     const withTade = fold([made])

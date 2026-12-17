@@ -256,6 +256,7 @@ export class ToolHost {
           ...(Array.isArray(p.links) ? { links: linksOf(p.links) } : {}),
           ...(p.done ? { done: doneRuleOf(p.done) } : {}),
           ...(p.produces ? { produces: String(p.produces) } : {}),
+          ...(Array.isArray(p.follows) ? { follows: p.follows.map(String) } : {}),
           ...((TASK_KINDS as readonly unknown[]).includes(p.kind)
             ? { kind: p.kind as TaskKind }
             : {}),
@@ -812,6 +813,9 @@ function planOf(p: Record<string, unknown>): Plan {
           const approved = one.approved === true ? { approved: true } : {}
           return { agent: text(one.agent), why: text(one.why), ...approved }
         }),
+        ...(Array.isArray(agent.follows)
+          ? { follows: agent.follows.map(text).filter(Boolean) }
+          : {}),
         touches: (Array.isArray(agent.touches) ? agent.touches : []).map(text).filter(Boolean),
         ...(agent.at ? { at: text(agent.at) } : {}),
         ...(agent.model ? { model: text(agent.model) } : {}),

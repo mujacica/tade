@@ -160,7 +160,14 @@ import { guardBudget } from './budget.ts'
 import { carryPiece, mcpForBox } from './carried.ts'
 import { boxSetup, checksGate, checksTold, sharesCheckout } from './checks.ts'
 import { type KeptWrite, keptIn, recordKept } from './config-kept.ts'
-import { documentsFolder, removedDocument, settleDocuments, waitedDetail } from './documents.ts'
+import {
+  documentsFolder,
+  documentsOf,
+  followsProblem,
+  removedDocument,
+  settleDocuments,
+  waitedDetail,
+} from './documents.ts'
 import { finishedAlready } from './done-once.ts'
 import { chooseDriver, troubleSaid } from './driver-choice.ts'
 import { EventLog, type EventStore } from './events.ts'
@@ -402,6 +409,13 @@ export interface CreateTaskRequest {
   proposed?: { title: string }
   /** The press from another device that made it, by its own key: what a press sent again finds it by. */
   asked?: string
+  /**
+   * The tasks whose documents this work acts on, where it waits on none of
+   * them: written on its `task_created` line, which is what marks each
+   * document acted on (`documentsIn`). Refused for a task with no document,
+   * and for the document's own agent (`followsProblem`).
+   */
+  follows?: readonly string[]
 }
 
 /**
@@ -1742,6 +1756,11 @@ export class Workbench {
         `a task in ${req.project} cannot finish when settled: its agents open no review here (push is ${pushFor(this.config, req.project, 'worktree').mode}). Use said, idle or manual`,
       )
     }
+    const follows = [...new Set((req.follows ?? []).map((one) => one.trim()).filter(Boolean))]
+    if (follows.length > 0) {
+      const problem = followsProblem(await documentsOf(this), follows, req.by)
+      if (problem) throw new Error(problem)
+    }
     const done = req.done
     // Told as a persona: the one a template's step named, or the one where it
     // came from calls for (`personaByOrigin`), written once into the task file.
@@ -1801,6 +1820,7 @@ export class Workbench {
         ...(persona ? { persona: persona.name } : {}),
         ...(req.proposed ? { proposed: true, title: req.proposed.title } : {}),
         ...(req.start ? waitedDetail(req.start.after) : {}),
+        ...(follows.length > 0 ? { follows } : {}),
         ...(req.start?.at ? { at: req.start.at } : {}),
         ...preparedDetail(task.prepared),
       },

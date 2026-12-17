@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { type PlannedAgent, taskDir } from '@tade/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
+import { documentsOf } from '../src/documents.ts'
 import { makePlan } from '../src/plans.ts'
 import { taskContextPath } from '../src/tasks.ts'
 import { Workbench } from '../src/workbench.ts'
@@ -74,6 +75,45 @@ describe('making a plan', () => {
       'everything says it touches all of packages/ui/src, a whole package: anything uncommitted in it holds its start, and every agent in it collides with it. Name the files it will change instead',
     )
     expect(made.warnings.slice(1).join('\n')).not.toContain('precise says')
+  })
+
+  it('marks the document work follows as acted on, and refuses one there is not, before making anything', async () => {
+    // A research task, long finished and removed: work from it waits on nothing.
+    await client.log.append({
+      type: 'task_done',
+      task: 'app/audit',
+      detail: { by: 'agent', produces: join(home, 'projects/app/documents/audit/A.md') },
+    })
+    await expect(
+      client.planTasks({
+        project: 'app',
+        said: 'fix what it found',
+        agents: [
+          agent('fix-one', { follows: ['app/audit'] }),
+          agent('fix-two', { follows: ['app/none'] }),
+        ],
+      }),
+    ).rejects.toThrow('fix-two: app/none produced no document')
+    expect(existsSync(taskDir(home, 'app/fix-one'))).toBe(false)
+    await client.planTasks({
+      project: 'app',
+      said: 'fix what it found',
+      agents: [agent('fix-one', { follows: ['app/audit'] })],
+    })
+    const [created] = await client.events({ types: ['task_created'], task: 'app/fix-one' })
+    expect(created?.detail.follows).toEqual(['app/audit'])
+    const [doc] = await documentsOf(client)
+    expect(doc?.followed).toEqual(['app/fix-one'])
+    // A document's own agent may not say it is acted on.
+    await expect(
+      client.createTask({
+        project: 'app',
+        slug: 'self-mark',
+        intent: 'x',
+        follows: ['app/audit'],
+        by: 'agent:app/audit',
+      }),
+    ).rejects.toThrow('cannot say work follows its own document')
   })
 
   it('makes nothing, and names no effort, when a later agent’s name was used before', async () => {

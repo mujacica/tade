@@ -379,7 +379,7 @@ describe('a document handed over, told to the orchestrator at once', () => {
   it('says where it is, what its agent asked, that it waits, and what to do now', () => {
     const told = eventTell(ready({ asked: 'A or B?', waits: true }), [])
     expect(told).toBe(
-      'app/plan handed over the document it produces, /h/documents/plan/plan.md (2048 bytes), and is not finished. Its agent asks: A or B? It has stopped until the person answers: when they do, give it their answer with tade_steer. Read the file now, then tell the person in a few sentences where things stand and put what is next to them — the options, and which you would choose. Queue nothing and start nothing until they answer, and record what they decide with tade_document_triage.',
+      'app/plan handed over the document it produces, /h/documents/plan/plan.md (2048 bytes), and is not finished. Its agent asks: A or B? It has stopped until the person answers: when they do, give it their answer with tade_steer. Read the file now, then tell the person in a few sentences where things stand and put what is next to them — the options, and which you would choose. Queue nothing and start nothing until they answer; then carry it out — work queued from it names its task in follows — and record what they decide with tade_document_triage.',
     )
     expect(eventTell(ready({ waits: false }), [])).toContain('It is carrying on while you read it.')
   })
@@ -395,12 +395,60 @@ describe('a document handed over, told to the orchestrator at once', () => {
 
   it('is told when a task finishes with a document written, and only then', () => {
     expect(eventTell(done({ bytes: 2048 }), [])).toBe(
-      'app/plan finished (its agent said so): Planned it. It produced /h/documents/plan/plan.md (2048 bytes), and nothing has been done about it yet. Read the file now, then tell the person in a few sentences where things stand and put what is next to them — the options, and which you would choose. Queue nothing and start nothing until they answer, and record what they decide with tade_document_triage.',
+      'app/plan finished (its agent said so): Planned it. It produced /h/documents/plan/plan.md (2048 bytes), and nothing has been done about it yet. Read the file now, then tell the person in a few sentences where things stand and put what is next to them — the options, and which you would choose. Queue nothing and start nothing until they answer; then carry it out — work queued from it names its task in follows — and record what they decide with tade_document_triage.',
     )
     // Nothing written, nothing named, or not about a document: news, as ever.
     expect(eventTell(done({ missing: true }), [])).toBeNull()
     expect(eventTell(done({ produces: undefined }), [])).toBeNull()
     expect(eventTell(event({ type: 'turn_done', detail: { produces: '/h/x.md' } }), [])).toBeNull()
+  })
+
+  it('tells it an answer from the Inbox to act on: steer, queue or nothing, then record it once', () => {
+    const asked = { ...ready({ asked: 'A or B?', waits: true }), seq: 1 }
+    const answer = event({
+      seq: 2,
+      type: 'document_answered',
+      task: 'app/plan',
+      detail: { path: '/h/documents/plan/plan.md', words: 'B, and small', by: 'person' },
+    })
+    const told = eventTell(answer, [asked, answer]) ?? ''
+    expect(told).toContain('from the Inbox: "B, and small"')
+    // The agent that asked waits: it is the one to tell.
+    expect(told).toContain(
+      "app/plan's agent handed it over and is waiting: tell it with tade_steer",
+    )
+    expect(told).toContain('naming app/plan in follows')
+    expect(told).toContain('record what was decided with tade_document_triage, once')
+    // News would say it a second time: it is told, and that is all.
+    expect(eventNews(answer)).toBeNull()
+  })
+
+  it('tells it a press from the Inbox that is the decision, to carry out and never record again', () => {
+    const asked = { ...ready({ asked: 'A or B?', waits: true }), seq: 1 }
+    const pressed = (detail: Record<string, unknown>) =>
+      event({
+        seq: 2,
+        type: 'document_triaged',
+        task: 'app/plan',
+        detail: { path: '/h/documents/plan/plan.md', by: 'person', via: 'inbox', ...detail },
+      })
+    const approved = pressed({ decided: 'Approved', approved: true })
+    const yes = eventTell(approved, [asked, approved]) ?? ''
+    expect(yes).toContain('approved the document app/plan produced')
+    expect(yes).toContain('It is recorded already — do not record it again')
+    const closed = pressed({ decided: 'Closed: nothing to do' })
+    const no = eventTell(closed, [asked, closed]) ?? ''
+    expect(no).toContain('nothing follows')
+    expect(no).toContain('queue nothing from it')
+    expect(no).toContain("Tell app/plan's agent, which is waiting on it, with tade_steer.")
+    expect(eventNews(closed)).toBeNull()
+    // Recorded by the orchestrator itself: news, never told back to it as work.
+    const own = event({
+      type: 'document_triaged',
+      task: 'app/plan',
+      detail: { path: '/h/documents/plan/plan.md', by: 'orchestrator', decided: 'queued B' },
+    })
+    expect(eventTell(own, [asked, own])).toBeNull()
   })
 
   it('says a finish on what was already decided, rather than asking the person again', () => {
