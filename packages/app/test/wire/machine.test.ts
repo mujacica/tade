@@ -321,6 +321,39 @@ describe('doing something to an account', () => {
     )
   })
 
+  it('takes Removing… off the page when the removal answers, and says why it failed', async () => {
+    const world = wiring({ project: 'shop' })
+    const panel = {
+      kind: 'settings',
+      removing: 'account:remove:claude-code:work',
+      saved: 'Removing work…',
+      error: null,
+    }
+    world.wire.put({ ...world.at(), panel } as unknown as AppState)
+    Object.assign(world.wire.opts.client, {
+      removeAccount: async () => {
+        throw new Error('builder runs as work: stop it first')
+      },
+    })
+    await machine(world).accountAction('account:remove:claude-code:work')
+    expect(world.at().panel).toMatchObject({
+      removing: null,
+      saved: null,
+      error: 'builder runs as work: stop it first',
+    })
+  })
+
+  it('says a removal that failed after its page was closed where the window says what went wrong', async () => {
+    const world = wiring({ project: 'shop' })
+    Object.assign(world.wire.opts.client, {
+      removeAccount: async () => {
+        throw new Error('builder runs as work: stop it first')
+      },
+    })
+    await machine(world).accountAction('account:remove:claude-code:work')
+    expect(world.at().notice).toBe('work: builder runs as work: stop it first')
+  })
+
   it('never removes an account nobody named', async () => {
     const world = wiring({ project: 'shop' })
     await machine(world).accountAction('account:remove:claude-code:')

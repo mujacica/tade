@@ -101,6 +101,75 @@ describe('the window, and its settings', () => {
     )
   })
 
+  // "I click remove, it says click again to remove, I click again and it goes
+  // back to remove and doesn't get removed." It was being removed: signing out
+  // and deleting a folder of gigabytes takes seconds, and the page went back
+  // to Remove meanwhile with the row still there — so it was pressed again,
+  // and the account was removed twice at once. Clicked on the drawn frame.
+  const removeAccountWindow = async () => {
+    await client.addAccount({ name: 'work', harness: 'claude-code' })
+    const config = ConfigSchema.parse({
+      projects: { app: { root: repo.root } },
+      accounts: { work: { harness: 'claude-code' } },
+    })
+    client.config = config
+    terminal.resize(120, 60)
+    await start({ config })
+    await until('the first frame', () => terminal.written.includes('Settings'))
+    const button = find('Settings ')
+    click(button.col + 1, button.row)
+    await until('the settings', () => terminal.written.includes('Accounts'))
+    const accounts = find('Accounts')
+    click(accounts.col + 1, accounts.row)
+    await until('the account to remove', () => shown(terminal).includes('Remove'))
+    const remove = find('Remove')
+    terminal.written = ''
+    click(remove.col + 1, remove.row)
+    await until('it asked again', () => shown(terminal).includes('Press again to remove'))
+    return find('Press again to remove')
+  }
+
+  it('removes an account on the second click, saying so while it takes its time', async () => {
+    const removing = client.removeAccount.bind(client)
+    const removed: string[] = []
+    let finish = () => {}
+    const held = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    client.removeAccount = async (name: string) => {
+      removed.push(name)
+      await held
+      await removing(name)
+    }
+    const again = await removeAccountWindow()
+    terminal.written = ''
+    click(again.col + 1, again.row)
+    await until('it said it is removing', () => shown(terminal).includes('Removing work'))
+    expect(shown(terminal)).toContain('Removing…')
+    expect(shown(terminal)).not.toContain('Press again to remove')
+    // Pressed again while it works: nothing, rather than asking again.
+    const busy = find('Removing…')
+    terminal.written = ''
+    click(busy.col + 1, busy.row)
+    click(busy.col + 1, busy.row)
+    finish()
+    await until('it said so', () => shown(terminal).includes('work is gone'))
+    expect(client.config.accounts.work).toBeUndefined()
+    expect(removed).toEqual(['work'])
+  })
+
+  it('says why on the page when removing an account fails, and offers it again', async () => {
+    client.removeAccount = async () => {
+      throw new Error('builder runs as work: stop it first')
+    }
+    const again = await removeAccountWindow()
+    terminal.written = ''
+    click(again.col + 1, again.row)
+    await until('it said why', () => shown(terminal).includes('builder runs as work'))
+    expect(shown(terminal)).not.toContain('Removing…')
+    expect(shown(terminal)).toContain('Remove')
+  })
+
   // Signing Claude Code in again from Accounts left the window dark when the
   // sign-in closed, and Enter on the dark window pressed the row the keyboard
   // was on — pi's sign-in, first on the page — which opened pi's /login.
