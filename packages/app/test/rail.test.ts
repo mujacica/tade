@@ -1,20 +1,32 @@
 import { stripTerminalSequences } from '@earendil-works/pi-tui'
 import { describe, expect, it } from 'vitest'
 import type { Frame } from '../src/frame.ts'
+import { scrollAt } from '../src/hits.ts'
 import { keyOutcome } from '../src/keymap.ts'
 import { afterLeader } from '../src/keys.ts'
 import { RAIL, railToggled, railWidthOf, resolveLayout } from '../src/layout.ts'
-import { type Machine, NO_DETAIL, type RemoteAgent, standOn } from '../src/machines.ts'
+import {
+  type Machine,
+  machineAlone,
+  NO_DETAIL,
+  type RemoteAgent,
+  standOn,
+} from '../src/machines.ts'
 import {
   type AppState,
+  focusTask,
   initialState,
   keyAction,
+  ORCHESTRATOR_TAB,
   resizeTo,
+  scrollBy,
   type TaskSnapshot,
   withProjects,
   withTasks,
 } from '../src/model.ts'
+import { reachOf } from '../src/scroll.ts'
 import { COLOUR, MACHINE_TONES, PLAIN } from '../src/skin.ts'
+import { attachedSays, ownTalkInFront, talkTab } from '../src/talk-tab.ts'
 import { NO_POINTER } from '../src/ui.ts'
 import { badgesOf, renderRail } from '../src/view/rail.ts'
 import { draw } from '../src/view.ts'
@@ -233,8 +245,122 @@ describe('standing on a machine from its box', () => {
     expect(there.elsewhere?.project).toBe('tade')
     expect(standOn(there, 'vps', machines)).toBe(there)
     expect(standOn(there, null, machines).machine).toBeNull()
-    // A server with no project to stand in is no place to put you.
+  })
+
+  it('stands on a server with no project to stand in on the machine itself, and nowhere unlinked', () => {
     const empty = linked(server('lab', { projects: [] })).machines
-    expect(standOn(world(), 'lab', empty).machine).toBeNull()
+    const there = standOn(world(), 'lab', empty)
+    expect(there.machine).toBe('lab')
+    expect(there.elsewhere).toBeNull()
+    expect(there.focused).toBeNull()
+    // Its orchestrator is the one below, and what you type goes to it.
+    expect(there.bottom).toBe(talkTab('lab'))
+    expect(machineAlone(there)).toBe('lab')
+    expect(machineAlone(world())).toBeNull()
+    expect(machineAlone(standOn(world(), 'vps', linked(server('vps')).machines))).toBeNull()
+    // A machine that is not linked here is nowhere to stand.
+    const nowhere = world()
+    expect(standOn(nowhere, 'gone', empty)).toBe(nowhere)
+  })
+
+  it('draws that machine’s side and pane with nothing of this machine’s in them', () => {
+    const here = world([
+      { task: 'checkout/refunds', state: 'working', lane: 'checkout/refunds/agent' },
+    ])
+    const { machines } = linked(server('lab', { projects: [] }))
+    const rows = draw(standOn(here, 'lab', machines), frame({ machines })).rows.map((row) =>
+      stripTerminalSequences(row),
+    )
+    expect(rows.some((row) => row.includes('refunds'))).toBe(false)
+    // Its box is the one marked as where you stand, and this machine's is not.
+    const box = (letter: string) =>
+      rows.find((row, i) => i >= 2 && [` ${letter} `, `[${letter}]`].includes(row.slice(1, 4)))
+    expect(box('L')?.startsWith('▌')).toBe(true)
+    expect(box('M')?.startsWith('▌')).toBe(false)
+  })
+
+  it('comes back here to the agent you were on, whose spot standing there never overwrote', () => {
+    const here = withTasks(world(), [
+      { task: 'checkout/refunds', state: 'working', lane: 'checkout/refunds/agent' },
+      { task: 'checkout/stripe', state: 'working', lane: 'checkout/stripe/agent' },
+    ])
+    const on = focusTask(here, 'checkout/stripe')
+    const { machines } = linked(server('lab', { projects: [] }), server('vps'))
+    // On a machine alone, then into a project on another, then back here.
+    const lab = standOn(on, 'lab', machines)
+    const vps = standOn(lab, 'vps', machines)
+    expect(vps.spots.checkout?.focused).toBe('checkout/stripe')
+    expect(standOn(vps, null, machines).focused).toBe('checkout/stripe')
+  })
+})
+
+describe('what goes to which orchestrator, standing on a server', () => {
+  const there = () => standOn(world(), 'vps', linked(server('vps')).machines)
+
+  it('talks to the orchestrator of the machine you stand on: its tab comes in front', () => {
+    // A terminal in front: what is said is still for that machine's orchestrator.
+    const spoken = keyOutcome({ kind: 'talk-start' }, { ...there(), bottom: 'checkout/shell' }, 0)
+    expect(spoken?.state?.bottom).toBe(talkTab('vps'))
+    expect(spoken?.does).toEqual({ kind: 'talk', down: true })
+    // Here, this machine's, as it always was.
+    const terminal = { ...world(), bottom: 'checkout/shell' }
+    expect(keyOutcome({ kind: 'talk-start' }, terminal, 0)?.state?.bottom).toBe(ORCHESTRATOR_TAB)
+  })
+
+  it('keeps the brief and a device’s words in this machine’s conversation, behind the one in front', () => {
+    const standing = there()
+    expect(ownTalkInFront(standing)).toBe(standing)
+    expect(ownTalkInFront({ ...standing, bottom: 'checkout/shell' }).bottom).toBe('checkout/shell')
+    // Here, they bring this machine's orchestrator in front of a terminal.
+    const terminal = { ...world(), bottom: 'checkout/shell' }
+    expect(ownTalkInFront(terminal).bottom).toBe(ORCHESTRATOR_TAB)
+  })
+
+  it('says at the paste that a picture stays here, since only words cross to a server', () => {
+    expect(attachedSays('vps', 1, 0)).toBe(
+      "only words go to vps: the picture stays attached here, for this machine's orchestrator",
+    )
+    expect(attachedSays('vps', 2, 0)).toContain('the pictures stay')
+    expect(attachedSays(null, 1, 0)).toBe('say or type what to do with it')
+    expect(attachedSays(null, 2, 0)).toBe('say or type what to do with them')
+    // What could not be read is said first, wherever you stand.
+    expect(attachedSays('vps', 2, 1)).toBe(
+      '1 could not be read as a picture: over 20 MB, or not an image',
+    )
+  })
+})
+
+describe('the wheel on the rail', () => {
+  const many = linked(...['a1', 'b2', 'c3', 'd4', 'e5', 'f6', 'g7'].map((name) => server(name)))
+  // Eight machines at two rows each is sixteen: a rail of ten rows has a bar.
+  const drawn = (state: AppState) =>
+    renderRail(state, frame(many), RAIL.boxes, 10, PLAIN, NO_POINTER)
+
+  it('scrolls a rail with more machines than rows, a bar in the gap’s column', () => {
+    const rail = drawn(world())
+    expect(rail.rows).toHaveLength(10)
+    const reach = reachOf(rail.hits, 'rail')
+    expect(reach).toMatchObject({ total: 16, shown: 10 })
+    // Every row answers the wheel, wherever on it the pointer is.
+    for (let row = 0; row < 10; row++) expect(scrollAt(rail.hits, 1, row)).toBe('rail')
+    const moved = scrollBy(world(), 'rail', 3, reach)
+    expect(moved.railScroll).toBe(3)
+    const rows = drawn(moved).rows.map((row) => stripTerminalSequences(row))
+    // Down past this machine's box and the first server's: their letters are gone from the top.
+    expect(rows.some((row) => row.includes('[M]'))).toBe(false)
+    // Clamped to the last machine at the foot.
+    expect(scrollBy(world(), 'rail', 99, reach).railScroll).toBe(6)
+  })
+
+  it('swallows nothing where every machine fits', () => {
+    const rail = renderRail(
+      world(),
+      frame(linked(server('vps'))),
+      RAIL.boxes,
+      20,
+      PLAIN,
+      NO_POINTER,
+    )
+    expect(scrollBy(world(), 'rail', 3, reachOf(rail.hits, 'rail')).railScroll).toBe(0)
   })
 })

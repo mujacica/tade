@@ -5,6 +5,7 @@ import { schedulesOf } from './machine-there.ts'
 import {
   elsewhereOf,
   type Machine,
+  machineAlone,
   type Place,
   type ProjectChecks,
   placeIn,
@@ -83,9 +84,12 @@ export const NO_LANE_THERE = 'there'
 export function seenThere(
   state: AppState,
   frame: Frame,
-): { state: AppState; frame: Frame; place: Place } | null {
+): { state: AppState; frame: Frame; machine: string; place: Place | null } | null {
   const place = elsewhereOf(state)
-  if (place === null) return null
+  if (place === null) {
+    const alone = machineAlone(state)
+    return alone === null ? null : seenOnMachine(state, frame, alone)
+  }
   const found = placeIn(frame.machines, place)
   // Drawn from what the server said — its agents, its queued work, its
   // schedules — through the same views, every other section as not looked at.
@@ -191,7 +195,51 @@ export function seenThere(
     vitals: agent?.vitals ?? null,
     offers: agent?.offers ?? null,
   }
-  return { state: seen, frame: seenFrame, place }
+  return { state: seen, frame: seenFrame, machine: place.machine, place }
+}
+
+/**
+ * The side and the pane while you stand on another machine in none of its
+ * projects (`goToMachine`): that machine's, with nothing chosen on it — no
+ * project, no agent, none of this machine's rows. What only a project there
+ * could say — its checkout, its notes, its schedules — is not looked at,
+ * never this machine's, and a machine not yet heard from is still being
+ * looked for rather than empty.
+ */
+function seenOnMachine(
+  state: AppState,
+  frame: Frame,
+  machine: string,
+): { state: AppState; frame: Frame; machine: string; place: null } {
+  const found = frame.machines?.remotes.find((one) => one.name === machine)
+  const seen: AppState = {
+    ...state,
+    panes: [],
+    project: null,
+    elsewhere: null,
+    focused: null,
+    schedule: null,
+    hover: hereOf(state.hover, machine),
+    pressed: hereOf(state.pressed, machine),
+  }
+  const seenFrame: Frame = {
+    ...frame,
+    looking: found === undefined || !found.heard,
+    spend: frame.spend ? { ...frame.spend, byTask: {} } : undefined,
+    changes: null,
+    base: null,
+    files: null,
+    fileMarks: {},
+    where: null,
+    notes: [],
+    retiredNotes: [],
+    schedules: [],
+    lists: [],
+    actions: null,
+    vitals: null,
+    offers: null,
+  }
+  return { state: seen, frame: seenFrame, machine, place: null }
 }
 
 /**

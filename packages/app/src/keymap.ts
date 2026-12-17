@@ -5,7 +5,6 @@ import {
   focusNumber,
   type KeyAction,
   notice,
-  ORCHESTRATOR_TAB,
   openLine,
   projectNumber,
 } from './model.ts'
@@ -96,15 +95,18 @@ export function keyOutcome(action: KeyAction, state: AppState, now: number): Key
       return { state: focusBy(state, 1), draw: true }
     case 'focus-previous':
       return { state: focusBy(state, -1), draw: true }
-    case 'talk-start':
-      // What you say goes to the orchestrator, so its tab comes to the front.
+    case 'talk-start': {
+      // What you say is what you would have typed, so it goes to the
+      // orchestrator of the machine you stand on (`orchestratorTabOf`), and
+      // its tab comes to the front — never this machine's while you are on
+      // a server, whose is the only one the lower pane draws.
+      const tab = orchestratorTabOf(state.machine)
       return {
-        ...(state.bottom !== ORCHESTRATOR_TAB && {
-          state: { ...state, bottom: ORCHESTRATOR_TAB },
-        }),
+        ...(state.bottom !== tab && { state: { ...state, bottom: tab } }),
         does: { kind: 'talk', down: true },
         draw: false,
       }
+    }
     case 'talk-stop':
       return { does: { kind: 'talk', down: false }, draw: false }
     case 'approve':

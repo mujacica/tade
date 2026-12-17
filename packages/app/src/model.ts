@@ -228,6 +228,11 @@ export interface AppState {
   paneScroll: number
   /** How far down the ACTIONS tab is scrolled, in rows: a page, counted from the top. */
   actionsScroll: number
+  /**
+   * How far down the machine rail is scrolled, in rows from its top: only
+   * ever more than none where it has more machines than the window has rows.
+   */
+  railScroll: number
   /** How far back the terminal in front is scrolled, in lines; 0 follows its newest. */
   terminalScroll: number
   /**
@@ -488,6 +493,7 @@ export function initialState(): AppState {
     transcriptScroll: 0,
     paneScroll: 0,
     actionsScroll: 0,
+    railScroll: 0,
     terminalScroll: 0,
     attached: [],
     listening: false,
@@ -1484,6 +1490,9 @@ export function offsetOf(
 ): number {
   const back = (lines: number) => Math.max(0, total - shown - lines)
   switch (area) {
+    // Counted from the top, as the side is: the first machine is this one.
+    case 'rail':
+      return Math.max(0, Math.min(state.railScroll, total - shown))
     case 'sidebar':
       return Math.max(0, Math.min(state.scroll, total - shown))
     // A page rather than a screen: it counts down from the top, as the
@@ -1684,6 +1693,8 @@ export function atOffset(
   }
   const back = Math.max(0, reach.total - reach.shown - offset)
   switch (area) {
+    case 'rail':
+      return { ...state, railScroll: offset }
     case 'sidebar':
       return { ...state, scroll: offset }
     case 'actions':

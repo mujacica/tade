@@ -35,6 +35,7 @@ export const FACE_OWN = [
   'transcriptScroll',
   'paneScroll',
   'actionsScroll',
+  'railScroll',
   'terminalScroll',
   'historySearch',
   'chose',

@@ -491,11 +491,13 @@ nothing else. **Add a kind here by making it a tab, not by making a second pane.
   never the last start, which for chats the window reopens at once is a race). What it ran in the
   background did not come back, and the window says so; a harness that could not be read is named
   in the panel rather than drawn as an empty list.
-- **A linked server's orchestrator is a fourth kind, and has no lane either** (`talk-tab.ts`): a
-  tab per server beside this machine's own (`talk:<machine>`, which no lane id can be), drawing your
-  conversation there in the strip where this one's goes, with the same line. A click is `showTalk`,
-  and `talkingTo` is the one reading of which is in front. Below "Linked Tade Servers" is what it
-  sends and how.
+- **A linked server's orchestrator is a fourth kind, and has no lane either** (`talk-tab.ts`):
+  `talk:<machine>`, which no lane id can be, drawing your conversation there in the strip where this
+  one's goes, with the same line. **The lower pane draws one orchestrator, the one of the machine you
+  stand on** (`orchestratorTabOf(state.machine)`), called *orchestrator*; another machine's is drawn
+  beside it, by that machine's name, only while it is the one in front. A click is `showTalk`, and
+  `talkingTo` is the one reading of which is in front. Below "Linked Tade Servers" is what it sends,
+  how, and what goes to which.
 
 ## Lanes that draw their own screen
 
@@ -1070,8 +1072,9 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
 ## Linked Tade Servers
 
 A Tade Server this machine is linked to (`tade server link`, design §8.4) is drawn as a machine of
-its own: a tab per project under its name, its agents down the side, its orchestrator's tab in the
-strip. It is the only other machine the window draws; no Tade links another Tade.
+its own: a box down the rail, and **the window stands on one machine at a time** (`state.machine`, a
+face's own) — that machine's projects along the top, its agents down the side, its orchestrator the
+one in the lower pane. It is the only other machine the window draws; no Tade links another Tade.
 
 - **This machine is a machine too** (`view/machine-view.ts`). The top row and the strip read every
   machine as one `MachineView` — its projects with what each tab says, its link's mark, its
@@ -1096,14 +1099,20 @@ strip. It is the only other machine the window draws; no Tade links another Tade
   machine's own standings and its orchestrator's turn, so one you are not on never goes quiet. A
   click stands on it (`standOn`, the servers' `stand:`), a right-click is its menu, the edge drags
   (`sizes.railWidth`) and the leader then `0` folds or opens it (`afterLeader`), a digit after the
-  leader being a machine by its place.
-- **The top row is the tabs of the machine you stand on**, and a server's carry its name's chip,
-  whose menu is its projects, then a tab per project carrying the marks the server's lines said
-  (`remoteStanding`); every other machine is only its box. Short of room a server folds its tabs into
-  its chip. The figures at the right stay everybody's.
+  leader being a machine by its place. More machines than rows and it scrolls like every list
+  (`paged`, the `rail` area, `railScroll`): the wheel anywhere on it, its bar in the gap's column.
+- **The top row is the tabs of the machine you stand on**, never a group per machine: a server's
+  name's chip, whose menu is its projects, then a tab per project carrying the marks the server's
+  lines said (`remoteStanding`); every other machine is only its box. Short of room a server folds
+  its tabs into its chip. The figures at the right stay everybody's.
 - **Standing in one is `state.elsewhere`, never `state.project`**, which stays the local project
   every subject acts on. It is in front only while no agent here is (`elsewhereOf`); `goElsewhere`
-  keeps where you were, and a beat with an agent here in front lets go of it.
+  keeps where you were, and a beat with an agent here in front lets go of it. **Standing on a server
+  in none of its projects is `state.machine` alone** (`goToMachine`, read by `machineAlone`): the door
+  its box opens where it has no project shown here, so choosing a machine is never refused. Its tabs
+  with none lit, its orchestrator below, and the side and pane its own with nothing chosen
+  (`seenOnMachine`) — never this machine's rows. Neither way of standing there overwrites the spot
+  you left here (`whereYouWere`).
 - **There is no remote layout: the side and the pane there are `renderSidebar` and `renderMain`**,
   drawn out of a state and a frame in which that project is the one here (`seenThere`, `side.ts`, out
   of `fromProjection`). The drawing is handed the server's ids as they are there (they are its text
@@ -1148,6 +1157,12 @@ strip. It is the only other machine the window draws; no Tade links another Tade
   here, however that goes**: a refusal or a server that is down is a line on that tab, and no `said`
   line is written. Escape there means its turn (`talkBusy`), stopped over `tade/1` by the line that
   began it, so a press on one turn never stops the next. Unread is per server.
+- **What you type goes to the machine you stand on; what this machine says stays here.** Voice
+  (`talk-start`) and a pasted picture (`Images.attach`) are typing, so they bring the orchestrator of
+  the machine you stand on in front — and only words cross, so a picture says at the paste that it
+  stays for this machine's orchestrator (`attachedSays`). The brief and a paired device's words are
+  this machine's conversation: on a server they stay there, its box saying unread, and only here do
+  they bring it in front (`ownTalkInFront`).
 - **Down is drawn from what it last said**: the chip wears `○` (`machineMark`), the rows stay with
   their ages as of `asOf` (`ageThere`), and the heading says `as of 14:02` — never an empty list,
   which reads as "nothing is running there".

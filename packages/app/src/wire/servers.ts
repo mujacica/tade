@@ -359,17 +359,12 @@ export class Servers implements Subject {
 
   /**
    * Stand on a machine (`standOn`): in the project there you are in, or its
-   * first. One with no project shown here says so rather than putting you
-   * nowhere.
+   * first shown here, or — with none to stand in — on the machine itself,
+   * where its orchestrator is the one below.
    */
   private stand(machine: string | null): void {
     const there = this.deps.there?.()
     const machines = there === undefined ? this.machines() : withoutHidden(this.machines(), there)
-    const remote = machines.remotes.find((one) => one.name === machine)
-    if (remote !== undefined && remote.projects.length === 0) {
-      this.deps.flash?.(`${remote.name} has no project to stand in here`)
-      return
-    }
     this.deps.view?.((state) => standOn(state, machine, machines))
   }
 

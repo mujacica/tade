@@ -38,12 +38,12 @@ import {
   type AppState,
   focusTask,
   notice,
-  ORCHESTRATOR_TAB,
   setQuestion,
   shownName,
   type TaskSnapshot,
   withTranscript,
 } from '../model.ts'
+import { ownTalkInFront } from '../talk-tab.ts'
 import {
   deviceSaid,
   deviceTurn,
@@ -652,7 +652,7 @@ export class Orchestrator implements Subject {
   ): void {
     this.wire.put(
       withTranscript(
-        { ...this.wire.state, bottom: ORCHESTRATOR_TAB },
+        ownTalkInFront(this.wire.state),
         deviceSaid(this.wire.state.transcript, text, this.wire.now(), device, sent),
       ),
     )
@@ -776,7 +776,7 @@ export class Orchestrator implements Subject {
     for (const item of found.items) {
       if (item.ask) transcript = suggest(transcript, item.said, item.ask, at)
     }
-    this.wire.put(withTranscript({ ...this.wire.state, bottom: ORCHESTRATOR_TAB }, transcript))
+    this.wire.put(withTranscript(ownTalkInFront(this.wire.state), transcript))
     if (found.problems.length > 0) notify(this.wire, found.problems.join(' · '))
     this.wire.draw()
     return composed.spoken

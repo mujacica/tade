@@ -6,6 +6,7 @@ import { type AppState, markGlyph } from '../model.ts'
 import { MACHINE_TONES, type Skin } from '../skin.ts'
 import { blank, type Drawn, type Pointer, Row, stack } from '../ui.ts'
 import { chosenView, type MachineView, machineViews } from './machine-view.ts'
+import { paged } from './rows.ts'
 import { noneYet, type ProjectMark } from './standing.ts'
 import { clockOf, shortened } from './text.ts'
 
@@ -139,6 +140,11 @@ function lineOf(view: MachineView, clock: (at: number) => string): string {
 /**
  * The rail, `width` columns by `height` rows: nothing at all where `width` is
  * none, which is every window with no server linked.
+ *
+ * More machines than the rows hold at two rows each, and it scrolls as every
+ * other list does (`paged`, the `rail` area): the wheel anywhere on it, a bar
+ * in the column the gap before the edge was — never a machine cut off the
+ * bottom with no way to it.
  */
 export function renderRail(
   state: AppState,
@@ -159,60 +165,70 @@ export function renderRail(
   const pitch = views.length * 3 <= height ? 3 : 2
   const named = width >= RAIL.named
   const counted = width >= RAIL.counted
-  // The words start right after the gap, and stop a column short of the edge.
-  const room = Math.max(0, width - 6)
-  const rows: { text: string; hits: Hit[] }[] = []
-  views.forEach((view, i) => {
-    const badge = badges[i] ?? { letter: '?', tone: MACHINE_TONES[0] ?? 0 }
-    const target: Target = { kind: 'machine', machine: view.here ? null : view.name }
-    const on = view === chosen
-    const lit = sameTarget(pointer.hover, target)
-    // The bar of the machine you stand on; a quiet one under the pointer.
-    const bar = (r: Row) =>
-      on ? r.text('▌', skin.signal, target) : r.text(lit ? '▌' : ' ', skin.hint, target)
-    const tally = tallyOf(view)
-    const up = view.here || view.link === 'live' || view.link === 'linking'
+  // Laid at the width it is given: the whole rail, or a column narrower with
+  // the bar beside it where it does not fit in its rows.
+  const lay = (wide: number): { text: string; hits: Hit[] }[] => {
+    // The words start right after the gap, and stop a column short of the edge.
+    const room = Math.max(0, wide - 6)
+    const rows: { text: string; hits: Hit[] }[] = []
+    views.forEach((view, i) => {
+      const badge = badges[i] ?? { letter: '?', tone: MACHINE_TONES[0] ?? 0 }
+      const target: Target = { kind: 'machine', machine: view.here ? null : view.name }
+      const on = view === chosen
+      const lit = sameTarget(pointer.hover, target)
+      // The bar of the machine you stand on; a quiet one under the pointer.
+      const bar = (r: Row) =>
+        on ? r.text('▌', skin.signal, target) : r.text(lit ? '▌' : ' ', skin.hint, target)
+      const tally = tallyOf(view)
+      const up = view.here || view.link === 'live' || view.link === 'linking'
 
-    const top = new Row(width, skin, pointer)
-    bar(top)
-    top.text(` ${badge.letter} `, () => skin.machine(badge.letter, up ? badge.tone : null), target)
-    top.space()
-    if (named) {
-      const marks = counted ? SAID.filter((mark) => tally.counts[mark] > 0) : []
-      const done = counted && marks.length === 0 && tally.settled
-      const said = marks.map((mark) => `${markGlyph(mark, now)}${tally.counts[mark]}`)
-      // Its orchestrator beside what its agents add up to: on a turn, or with
-      // something unread, even where an agent outranks it under the box.
-      const talk = counted && up ? (view.talk?.mark ?? '') : ''
-      const wide = [...said, ...(talk === '' ? [] : [talk])].join(' ').length + (done ? 1 : 0)
-      const name = shortened(view.name, Math.max(1, room - (wide > 0 ? wide + 1 : 0)))
-      top.text(name, on ? skin.you : lit ? skin.link : skin.tab, target)
-      if (wide > 0)
-        top.right((r) => {
-          marks.forEach((mark, at) => {
-            if (at > 0) r.space()
-            r.text(said[at] ?? '', toneOf(mark, skin))
+      const top = new Row(wide, skin, pointer)
+      bar(top)
+      top.text(
+        ` ${badge.letter} `,
+        () => skin.machine(badge.letter, up ? badge.tone : null),
+        target,
+      )
+      top.space()
+      if (named) {
+        const marks = counted ? SAID.filter((mark) => tally.counts[mark] > 0) : []
+        const done = counted && marks.length === 0 && tally.settled
+        const said = marks.map((mark) => `${markGlyph(mark, now)}${tally.counts[mark]}`)
+        // Its orchestrator beside what its agents add up to: on a turn, or with
+        // something unread, even where an agent outranks it under the box.
+        const talk = counted && up ? (view.talk?.mark ?? '') : ''
+        const wideMarks =
+          [...said, ...(talk === '' ? [] : [talk])].join(' ').length + (done ? 1 : 0)
+        const name = shortened(view.name, Math.max(1, room - (wideMarks > 0 ? wideMarks + 1 : 0)))
+        top.text(name, on ? skin.you : lit ? skin.link : skin.tab, target)
+        if (wideMarks > 0)
+          top.right((r) => {
+            marks.forEach((mark, at) => {
+              if (at > 0) r.space()
+              r.text(said[at] ?? '', toneOf(mark, skin))
+            })
+            if (talk !== '') r.space(marks.length > 0 ? 1 : 0).text(talk, skin.busy)
+            if (done) r.space(talk === '' ? 0 : 1).text(markGlyph('done', now), skin.done)
+            r.space()
           })
-          if (talk !== '') r.space(marks.length > 0 ? 1 : 0).text(talk, skin.busy)
-          if (done) r.space(talk === '' ? 0 : 1).text(markGlyph('done', now), skin.done)
-          r.space()
-        })
-    }
+      }
 
-    // Pressed where it says something — the glyph, the line — and nowhere it
-    // draws nothing, which would be a control nobody can see.
-    const glyph = glyphOf(view, tally, now, skin)
-    const under = new Row(width, skin, pointer)
-    if (on || lit) bar(under)
-    else under.space()
-    under.space()
-    if (glyph === null) under.space()
-    else under.text(glyph.glyph, glyph.paint, target)
-    under.space(2)
-    if (named) under.text(shortened(lineOf(view, clock), Math.max(1, room)), skin.hint, target)
+      // Pressed where it says something — the glyph, the line — and nowhere it
+      // draws nothing, which would be a control nobody can see.
+      const glyph = glyphOf(view, tally, now, skin)
+      const under = new Row(wide, skin, pointer)
+      if (on || lit) bar(under)
+      else under.space()
+      under.space()
+      if (glyph === null) under.space()
+      else under.text(glyph.glyph, glyph.paint, target)
+      under.space(2)
+      if (named) under.text(shortened(lineOf(view, clock), Math.max(1, room)), skin.hint, target)
 
-    rows.push(top.build(), under.build())
-    if (pitch === 3) rows.push(blank(width))
-  })
-  return stack(rows)
+      rows.push(top.build(), under.build())
+      if (pitch === 3) rows.push(blank(wide))
+    })
+    return rows
+  }
+  return stack(paged(lay, height, width, 'rail', state, skin))
 }

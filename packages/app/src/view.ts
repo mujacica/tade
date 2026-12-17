@@ -91,8 +91,7 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
   const seenPointer: Pointer = elsewhere
     ? { hover: seen.state.hover, pressed: seen.state.pressed, busy: state.busy }
     : pointer
-  const carry = (drawn: Drawn): Drawn =>
-    elsewhere ? carriedTo(drawn, elsewhere.place.machine) : drawn
+  const carry = (drawn: Drawn): Drawn => (elsewhere ? carriedTo(drawn, elsewhere.machine) : drawn)
 
   const rows: string[] = []
   const hits: Hit[] = []

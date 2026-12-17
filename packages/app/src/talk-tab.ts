@@ -2,9 +2,9 @@ import { type Machine, type Machines, machineMark, type RemoteTalk } from './mac
 import { type AppState, markGlyph, ORCHESTRATOR_TAB, openLine } from './model.ts'
 import { type Entry, emptyTranscript, type Transcript } from './transcript.ts'
 
-// A linked Tade Server's orchestrator, in this window's lower pane: a tab per
-// server beside this one's own, its conversation as the server carries it, and
-// the line you type on sending there.
+// A linked Tade Server's orchestrator, in this window's lower pane: the one tab
+// while you stand on that server (`orchestratorTabOf`), its conversation as
+// the server carries it, and the line you type on sending there.
 //
 // **A tab, not a second pane** (`change-the-window`'s lower pane): the
 // orchestrator, the terminals, the chats and each server's orchestrator share
@@ -47,6 +47,37 @@ export function isOrchestratorTab(tab: string): boolean {
 /** The machine whose orchestrator's tab is in front, or null where it is this one's or a terminal. */
 export function talkingTo(state: Pick<AppState, 'bottom'>): string | null {
   return isTalkTab(state.bottom) ? state.bottom.slice(TALK.length) : null
+}
+
+/**
+ * This machine's orchestrator in front, for what is said in its conversation
+ * that nobody typed at this keyboard — the brief, a paired device's words —
+ * where you stand here. Standing on a server, the lower pane is that server's
+ * orchestrator and what you type goes there: these lines stay in this
+ * machine's conversation, and its box down the rail says something is unread
+ * in it (`hereView`), rather than pulling a conversation you are not talking
+ * to in front of the one you are.
+ */
+export function ownTalkInFront(state: AppState): AppState {
+  if (state.machine !== null || state.bottom === ORCHESTRATOR_TAB) return state
+  return { ...state, bottom: ORCHESTRATOR_TAB }
+}
+
+/**
+ * What a picture pasted on the line says, attached for the orchestrator of the
+ * machine you stand on (`machine`, null here): only words cross to a server
+ * (`ServerTalks.say`), so on one it says now, at the paste, that the picture
+ * stays for this machine's orchestrator — not after the words went without it.
+ */
+export function attachedSays(machine: string | null, pasted: number, unreadable: number): string {
+  if (unreadable > 0) {
+    return `${unreadable} could not be read as a picture: over 20 MB, or not an image`
+  }
+  if (machine !== null) {
+    const stays = pasted === 1 ? 'the picture stays' : 'the pictures stay'
+    return `only words go to ${machine}: ${stays} attached here, for this machine's orchestrator`
+  }
+  return pasted === 1 ? 'say or type what to do with it' : 'say or type what to do with them'
 }
 
 /** A machine's orchestrator's tab in front, with the line open to type on, as this one's is. */

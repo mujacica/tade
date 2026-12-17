@@ -133,6 +133,8 @@ export type Said = { here?: true; there?: never } | { here?: never; there?: stri
  * `card` is the command an approval in the agent's pane is for.
  */
 export type ScrollArea =
+  /** The machine rail, where it has more machines than rows (`view/rail.ts`). */
+  | 'rail'
   | 'sidebar'
   | 'panel'
   /** The list down the side of a panel that has one, which scrolls by itself. */

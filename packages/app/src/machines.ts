@@ -221,6 +221,44 @@ export function goElsewhere(state: AppState, place: Place): AppState {
 }
 
 /**
+ * Stand on another machine itself, in none of its projects: its tabs along the
+ * top with none lit, its orchestrator the one below, and nothing of this
+ * machine's down the side or in the pane — the side and the pane are that
+ * machine's with nothing chosen on it (`seenThere`). The door a box down the
+ * rail opens where the machine has no project to stand in (`standOn`), so
+ * choosing a machine is never refused for want of one. Where you were here is
+ * kept, as `goElsewhere` keeps it.
+ */
+export function goToMachine(state: AppState, machine: string): AppState {
+  return onMachine(
+    {
+      ...state,
+      spots: whereYouWere(state),
+      elsewhere: null,
+      focused: null,
+      chose: true,
+      paneScroll: 0,
+      scroll: 0,
+      across: 0,
+      showingPlan: false,
+      plans: null,
+      schedule: null,
+    },
+    machine,
+  )
+}
+
+/**
+ * Standing on another machine and in none of its projects (`goToMachine`):
+ * that machine's name, or null where you are here or in a project there.
+ */
+export function machineAlone(state: AppState): string | null {
+  return state.machine !== null && state.focused === null && state.elsewhere === null
+    ? state.machine
+    : null
+}
+
+/**
  * The project on another machine in front of you, or null where it is this
  * machine's. An agent here in front is always in front — one that asked for
  * you and was raised, say — so standing elsewhere is never a second focus.
@@ -389,9 +427,11 @@ export function hideProjectThere(state: AppState, machine: string, project: stri
 /**
  * Stand on a machine, as its box down the rail is pressed: this one (`null`),
  * back in the project here you came from; a server, in the project there you
- * are already in, or else its first. The same state where you already stand
- * on it, and where a server has no project to stand in — which is its menu's
- * to say, not a place to put you.
+ * are already in, or else its first, or — where it has none to stand in, down
+ * or new or with every one hidden here — on the machine itself
+ * (`goToMachine`), where its orchestrator is still somebody to talk to. The
+ * same state where you already stand on it, and for a machine that is not
+ * linked here at all.
  */
 export function standOn(
   state: AppState,
@@ -401,8 +441,11 @@ export function standOn(
   if (machine === null) return state.machine === null ? state : backHere(state)
   if (state.machine === machine) return state
   const there = machines?.remotes.find((one) => one.name === machine)
-  const project = there?.projects[0]
-  return project === undefined ? state : goElsewhere(state, { machine, project: project.name })
+  if (there === undefined) return state
+  const project = there.projects[0]
+  return project === undefined
+    ? goToMachine(state, machine)
+    : goElsewhere(state, { machine, project: project.name })
 }
 
 /** Back in the project here you came from, standing where you were in it. */

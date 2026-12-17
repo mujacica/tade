@@ -213,8 +213,9 @@ export interface Spot {
  * the write on the way out of the window, since closing Tade in a project is
  * leaving it too.
  *
- * Standing in a project on another machine (`elsewhere`) is not standing in
- * this one: the spot here was kept as you left it, and nothing in front now is
+ * Standing in a project on another machine (`elsewhere`), or on that machine
+ * in none of its projects (`machine`, `goToMachine`), is not standing in this
+ * one: the spot here was kept as you left it, and nothing in front now is
  * where you were in it.
  */
 export function whereYouWere(state: {
@@ -223,8 +224,10 @@ export function whereYouWere(state: {
   bottom: string
   spots: Readonly<Record<string, Spot>>
   elsewhere?: object | null
+  machine?: string | null
 }): Record<string, Spot> {
-  if (!state.project || (state.elsewhere && state.focused === null)) return { ...state.spots }
+  const away = Boolean(state.elsewhere) || Boolean(state.machine)
+  if (!state.project || (away && state.focused === null)) return { ...state.spots }
   return {
     ...state.spots,
     [state.project]: { focused: state.focused, bottom: state.bottom },
