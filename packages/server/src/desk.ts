@@ -9,6 +9,7 @@ import { bodyOf, type Device, type LinkServer, send } from '@tade/protocol/serve
 import { Challenges } from '@tade/web/passkeys'
 import type { PlaceSource } from '@tade/web/places'
 import { ALGORITHMS, type Credential, userIdOf, verifyMade, verifyProved } from '@tade/web/webauthn'
+import { couldRead, type GrantsRouteContext, grantsRead, grantsWrite } from './desk-grants.ts'
 import {
   type Answered,
   type IntakeHolder,
@@ -101,6 +102,8 @@ const DESK_MODULES = new Set([
   'for-you-view.js',
   'intake.js',
   'intake-view.js',
+  'grants.js',
+  'grants-view.js',
   'people-view.js',
   'rail.js',
   'rail-view.js',
@@ -208,6 +211,11 @@ export interface DeskOptions {
    * Intake.
    */
   intake?: { held(): IntakeHolder | null; owner(): string }
+  /**
+   * The projects the owner's Tade has now, for Grants (`desk-grants.ts`), beside
+   * any a grant still names. None where not given: only those a grant names.
+   */
+  projects?: () => readonly string[]
   proposals?: {
     waiting(user: string): Waiting[]
     answer(user: string, id: string, yes: boolean): Promise<string | null>
@@ -233,6 +241,9 @@ export interface DeskOptions {
     | 'linkCode'
     | 'offers'
     | 'confirm'
+    | 'grant'
+    | 'openProject'
+    | 'channel'
   >
   /** Everybody `people.yaml` keeps, invitations too, for the people page. */
   people?: () => People
@@ -467,6 +478,8 @@ export class Desk {
       if (path === '/v1/places') return this.placesRead(req, res)
       if (path === '/v1/people') return this.peopleRead(req, res)
       if (path === '/v1/intake') return this.intakeAsked(req, res, path)
+      if (path === '/v1/grants' || path === '/v1/grants/could')
+        return this.grantsAsked(req, res, path, url)
       if (path === '/v1/history') return this.history(req, res, url)
       return path === '/v1/proposals' ? this.waiting(req, res) : this.page(path, res)
     }
@@ -626,6 +639,7 @@ export class Desk {
     if (path === '/v1/settings') return this.settingsWrite(req, res)
     if (path === '/v1/intake/act' || path === '/v1/intake/sources')
       return this.intakeAsked(req, res, path)
+    if (path.startsWith('/v1/grants/')) return this.grantsAsked(req, res, path, url)
 
     if (path.startsWith('/v1/join/')) return this.join(req, res, path)
     if (path.startsWith('/v1/me/')) return this.meWrite(req, res, path)
@@ -822,6 +836,37 @@ export class Desk {
         : path === '/v1/intake/act'
           ? await intakeAct(ctx, await bodyOf(req))
           : await intakeSourceWrite(ctx, await bodyOf(req))
+    send(res, answered.status, answered.body)
+    return true
+  }
+
+  /**
+   * Grants' routes (`desk-grants.ts`): who may work where, and Could … start
+   * here?, read by whoever may manage the server; a change is theirs, through
+   * the team, which refuses in its own words what their role may not do.
+   */
+  private async grantsAsked(req: IncomingMessage, res: ServerResponse, path: string, url: URL) {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    const people = this.opts.people?.() ?? { users: [] }
+    const ctx: GrantsRouteContext = {
+      user,
+      may: (act) => this.mayAct(user, act),
+      role: this.roleOf(user),
+      people,
+      mode: this.opts.team?.mode ?? 'personal',
+      owner: people.users.find((one) => one.role === 'owner')?.id ?? OWNER,
+      projects: () => this.opts.projects?.() ?? [],
+      team: this.opts.team ?? null,
+    }
+    const answered: Answered =
+      path === '/v1/grants'
+        ? grantsRead(ctx)
+        : path === '/v1/grants/could'
+          ? couldRead(ctx, url.searchParams)
+          : req.method === 'POST'
+            ? await grantsWrite(ctx, path.slice('/v1/grants/'.length), await bodyOf(req))
+            : { status: 404, body: { why: 'no such route' } }
     send(res, answered.status, answered.body)
     return true
   }

@@ -1227,6 +1227,8 @@ export class Server {
       settings: (user) => this.settingsHeld.get(user) ?? null,
       // Intake (`desk-intake.ts`): the Tade holding it, whose acts the socket's go through too.
       intake: { held: () => this.intake, owner: () => this.owner },
+      // Grants (`desk-grants.ts`): the projects the owner's Tade has, beside any a grant names.
+      projects: () => Object.keys(this.projectsHeld()),
       // What somebody nobody linked asked, put to the owner here as well as in their DM.
       proposals: {
         waiting: (user) => this.surfaces.waiting(user),

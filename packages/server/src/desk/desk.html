@@ -582,6 +582,20 @@ pre.diff .same { color: var(--dim); }
 .ask-card .refusing:not([hidden]) { display: grid; gap: 8px; justify-items: start; }
 .ask-card .refusing textarea { width: 100%; }
 @media (max-width: 720px) { .checks > div { grid-template-columns: 20px minmax(0, 1fr); } .checks .src { grid-column: 2; } }
+/* Grants (`grants-view.js`): a person a row — who, their segment or the lock
+   their role is, and how they reach the project — and Could … start here?'s
+   question on one line above the server's sentence. */
+.who-list { display: grid; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
+.who-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 12em); gap: 8px 14px; align-items: center; padding: 9px 12px; border-top: 1px solid var(--line); font-size: 14px; }
+.who-row:first-child { border-top: 0; }
+.who-row .who { font-weight: 600; display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.who-row .who .sub { font-weight: 400; font-size: 12.5px; color: var(--faint); }
+.who-row .lock, .who-row .note { color: var(--dim); font-size: 13px; }
+.seg button:disabled { color: var(--faint); }
+.seg button.x-out { text-decoration: line-through; }
+.could-ask { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.could-ask input { flex: 1; min-width: 12em; }
+@media (max-width: 720px) { .who-row { grid-template-columns: minmax(0, 1fr) auto; } .who-row .note { grid-column: 1 / -1; } }
 /* The machine rail (`rail-view.js`, the Away spike's R2): this server, then each
    of your own linked laptops. Only where there is more than one place
    (`has-rail`), so a server nobody's laptop is linked to is drawn as it always was.
@@ -604,7 +618,9 @@ pre.diff .same { color: var(--dim); }
 .m-row .rail-tile { width: 44px; height: 44px; }
 .m-words { display: grid; min-width: 0; }
 .m-words .sub { color: var(--dim); font-size: 13px; }
-body.elsewhere > .side, body.elsewhere > .tabbar { display: none !important; }
+/* Outranks every other rule that sets the sidebar's or tab bar's display (a
+   bare class at most), so it needs no importance flag. */
+body.elsewhere > .side, body.elsewhere > .tabbar { display: none; }
 body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .place-screen { padding: calc(var(--s5) + var(--sat)) var(--s5) calc(var(--s5) + var(--sab)); max-width: 880px; }
 .place-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-bottom: var(--s3); }
@@ -644,6 +660,7 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/></symbol>
   <symbol id="i-intake" viewBox="0 0 24 24"><path d="M12 3v11M7 9l5 5 5-5"/><path d="M4 15v5h16v-5"/></symbol>
 </svg>
 <aside class="side">
@@ -661,6 +678,7 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
     <div class="nav-h">Server</div>
     <button type="button" class="nav-row" data-view="setup"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup</button>
     <button type="button" class="nav-row" data-view="intake" hidden><svg class="i" aria-hidden="true"><use href="#i-intake"/></svg>Intake<span class="n need" data-count="intake"></span></button>
+    <button type="button" class="nav-row" data-view="grants" hidden><svg class="i" aria-hidden="true"><use href="#i-key"/></svg>Grants</button>
     <button type="button" class="nav-row" data-view="devices"><svg class="i" aria-hidden="true"><use href="#i-laptop"/></svg>Devices</button>
     <a class="nav-row" href="/you"><svg class="i" aria-hidden="true"><use href="#i-pass"/></svg>You</a>
   </nav>
@@ -686,6 +704,7 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
     <div class="more-grid">
       <button type="submit" value="setup" data-more="setup"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup</button>
       <button type="submit" value="intake" data-more="intake" hidden><svg class="i" aria-hidden="true"><use href="#i-intake"/></svg>Intake</button>
+      <button type="submit" value="grants" data-more="grants" hidden><svg class="i" aria-hidden="true"><use href="#i-key"/></svg>Grants</button>
       <button type="submit" value="devices" data-more="devices"><svg class="i" aria-hidden="true"><use href="#i-laptop"/></svg>Devices</button>
       <a href="/you"><svg class="i" aria-hidden="true"><use href="#i-pass"/></svg>You</a>
     </div>

@@ -20,6 +20,7 @@
 import { LinkClient, LOGIN_LAPSED, newKey } from '/desk/client.js'
 import { nameOf, placeFrom } from '/desk/for-you.js'
 import { agoOf, forYouScreens, searchOf } from '/desk/for-you-view.js'
+import { grantsScreen } from '/desk/grants-view.js'
 import { intakeScreen } from '/desk/intake-view.js'
 import { answerOf, creationIn, refusedBy, requestIn, textOf } from '/desk/passkey.js'
 import { joinPage, peoplePage, youPage } from '/desk/people-view.js'
@@ -596,6 +597,15 @@ async function deskPage(start = 'tade', task = null, returned = null) {
         : null
       return got?.ok ? got.json() : null
     },
+    /** A read whose refusal is said: its status, and the server's answer. */
+    read: async (path) => {
+      const token = await sessionOf(me)
+      if (!token) return { status: 401, json: { why: 'not signed in' } }
+      const got = await fetch(path, { headers: { authorization: `Bearer ${token}` } })
+      // A body that says it is JSON and is not throws, and the screen says so.
+      const json = got.headers.get('content-type')?.includes('json') ? await got.json() : null
+      return { status: got.status, json }
+    },
     post: async (path, body) => post(path, body, await sessionOf(me)),
     /** A file fetched with the session, as a `blob:` address this page can play; null where it was not. */
     blob: async (path) => {
@@ -864,9 +874,15 @@ async function deskPage(start = 'tade', task = null, returned = null) {
         at.textContent = n > 0 ? String(n) : ''
     },
   })
-  // Its row is shown to a role that may see it; the server refuses anybody else whatever is shown.
+  // --- Grants (`grants-view.js`): who may work where, and Could … start here?, for whoever manages the server ---
+
+  const grants = grantsScreen({ h, icon, authed, confirm: confirmAct })
+
+  // Their rows are shown to a role that may see them; the server refuses anybody else whatever is shown.
   void authed.get('/v1/me').then((who) => {
-    for (const at of document.querySelectorAll('[data-view="intake"], [data-more="intake"]'))
+    for (const at of document.querySelectorAll(
+      '[data-view="intake"], [data-more="intake"], [data-view="grants"], [data-more="grants"]',
+    ))
       at.hidden = who?.may?.manage !== true
     if (who?.may?.manage === true) intake.peek()
   })
@@ -1069,7 +1085,9 @@ async function deskPage(start = 'tade', task = null, returned = null) {
                 ? settings.open()
                 : view === 'intake'
                   ? intake.open()
-                  : deviceView),
+                  : view === 'grants'
+                    ? grants.open()
+                    : deviceView),
     )
     if (view === 'tade' || view === 'agents') drawSplit()
     if (view === 'devices') void drawDevices()
