@@ -1096,7 +1096,10 @@ one in the lower pane. It is the only other machine the window draws; no Tade li
   (`Servers`) is the subject, so `app.ts` never heard of any of it.
 - **The rail is the Inbox, then every machine** (`view/rail.ts`), drawn while a server is linked or
   anything waits on you — `railShown`, decided once, so the drawing and the lanes' sizes
-  (`Window.layout`, its `waiting` dep) agree; everything below the top row starts `railWidth + 1` in.
+  (`Window.layout`, its `waiting` dep) agree. **It runs beside the sidebar and the pane only**, which
+  start `railWidth + 1` in; the bottom panel and the buttons are the whole width (`Layout.stripWidth`),
+  and the orchestrator's editor wraps at that width (`Keyboard.lineWidth`) — wrapped wider than it is
+  drawn, its last characters were off the right edge (`typed-line-width.test.ts`).
   **A tile never moves and is three rows** (`TILE`): column 0 its edge, a gap, a box `TILE.box` wide
   with the letter (or the Inbox's count) in the middle row (`skin.tile`, `[M]` plain), `TILE.after`
   of room before the divider. **The edge is the most severe of what is there** (`edgeOf`: waiting,

@@ -65,16 +65,18 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     waitingCounts(frame.waiting ?? []).total,
     state.side === 'decisions',
   )
-  const { railWidth, sidebarWidth, stripHeight, mainWidth, bodyHeight } = resolveLayout(
+  const { railWidth, stripWidth, sidebarWidth, stripHeight, mainWidth, bodyHeight } = resolveLayout(
     { ...frame.layout, ...state.sizes, bottom: state.bottomMode, grow, rail },
     frame,
   )
-  // Everything below the top row starts past the rail and its edge.
+  // The sidebar and the pane start past the rail and its edge.
   const railCols = railWidth > 0 ? railWidth + 1 : 0
   // The clamped width, not the asked-for one: a terminal too narrow to hold a
   // readable sidebar and a pane still gets whole rows, just wider than itself.
-  const inner = sidebarWidth + mainWidth + 1
-  const width = railCols + inner
+  // The bottom panel and the buttons are the whole of it: the rail stops above
+  // them, so the line you type on is as wide as the editor wrapped it
+  // (`Layout.stripWidth`).
+  const width = stripWidth
   // Each region with what it is drawn with besides the state and the frame,
   // which is what it is kept against as well as what it reads of those two.
   // Not the pointer: that is the state's, and kept against by where the region
@@ -127,26 +129,23 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     ),
   )
   composeBody(right)
-
-  add(
-    region('strip', [inner, stripHeight], (s, f) =>
-      renderStrip(s, f, inner, stripHeight, skin, pointer),
-    ),
-    railCols,
-  )
-  add(
-    region('foot', [inner], (s, f) => renderFoot(s, f, inner, skin, pointer)),
-    railCols,
-  )
   composeRail()
 
+  add(
+    region('strip', [width, stripHeight], (s, f) =>
+      renderStrip(s, f, width, stripHeight, skin, pointer),
+    ),
+  )
+  add(region('foot', [width], (s, f) => renderFoot(s, f, width, skin, pointer)))
+
   /**
-   * The rail down the left of everything below the top row, and its edge: a
+   * The rail down the left of the sidebar and the pane, and its edge: a
    * handle like the sidebar's, with a grip halfway down to say so. Asked for
-   * in every frame, drawn into none where `railShown` says no.
+   * in every frame, drawn into none where `railShown` says no. It stops where
+   * the bottom panel starts, which is the whole window's width.
    */
   function composeRail(): void {
-    const height = rows.length - below
+    const height = bodyHeight
     const drawn = region('rail', [railWidth, height], (s, f) =>
       renderRail(s, f, railWidth, height, skin, pointer),
     )

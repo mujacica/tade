@@ -125,25 +125,22 @@ export function benchFrames(
       const skin = frame.skin ?? PLAIN
       const pointer = { hover: state.hover, pressed: state.pressed }
       const rail = (frame.machines?.remotes.length ?? 0) > 0
-      const { railWidth, sidebarWidth, stripHeight, mainWidth, bodyHeight } = resolveLayout(
-        {
-          ...frame.layout,
-          ...state.sizes,
-          bottom: state.bottomMode,
-          grow: conversing(state),
-          rail,
-        },
-        frame,
-      )
+      const { railWidth, stripWidth, sidebarWidth, stripHeight, mainWidth, bodyHeight } =
+        resolveLayout(
+          {
+            ...frame.layout,
+            ...state.sizes,
+            bottom: state.bottomMode,
+            grow: conversing(state),
+            rail,
+          },
+          frame,
+        )
       // The clamped width `draw` composes across, not the one asked for: the
-      // strip and the foot are as wide as what is beside the rail.
-      const width = sidebarWidth + mainWidth + 1
-      const below = bodyHeight + stripHeight + 2
+      // strip and the foot are the whole of it, and the rail is beside the body alone.
+      const width = stripWidth
       const each: Record<Region, number> = {
-        top: drewIn(
-          () => renderTop(state, frame, width + (railWidth > 0 ? railWidth + 1 : 0), skin, pointer),
-          drew,
-        ),
+        top: drewIn(() => renderTop(state, frame, width, skin, pointer), drew),
         sidebar: drewIn(
           () => renderSidebar(state, frame, sidebarWidth, bodyHeight, skin, pointer),
           drew,
@@ -151,7 +148,7 @@ export function benchFrames(
         main: drewIn(() => renderMain(state, frame, mainWidth, bodyHeight, skin, pointer), drew),
         strip: drewIn(() => renderStrip(state, frame, width, stripHeight, skin, pointer), drew),
         foot: drewIn(() => renderFoot(state, frame, width, skin, pointer), drew),
-        rail: drewIn(() => renderRail(state, frame, railWidth, below, skin, pointer), drew),
+        rail: drewIn(() => renderRail(state, frame, railWidth, bodyHeight, skin, pointer), drew),
       }
       const whole = drewIn(() => draw(state, frame), drew)
       timings.sample('draw', whole)

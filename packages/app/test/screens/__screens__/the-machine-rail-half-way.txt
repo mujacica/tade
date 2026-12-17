@@ -16,19 +16,19 @@
          lab        │                                  █│                                + New agent      Open project     in tade                              
     L    1 project  │ ▸ SCHEDULES   nothing on a clock █│                                                                                                       
                     │ ▾ CHANGES                        █│                                                                                                       
-                    ┃   no checkout here               █│                                                                                                       
+                    │   no checkout here               █│                                                                                                       
                     │                                  █│                                                                                                       
                     │ ▾ FILES                          ▕│                                                                                                       
                     │   …                              ▕│                                                                                                       
                     │                                  ▕│                                                                                                       
-                    │━   ○ orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
-                    │                                                                                                                                           
-                    │                                                                                                                                          ▕
-                    │                                                                                                                                          ▕
-                    │                                                                                                                                          ▕
-                    │                                                                                                                                          ▕
-                    │ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                     ▕
-                    │───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                    │ Ask Tade anything                                                                                     type, or hold    ctrl   +   space   
-                    │───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                    │   Extensions     Settings     Mute     Keep awake     away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 
+━   ○ orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                                                                
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                                                          type, or hold    ctrl   +   space   
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Extensions     Settings     Mute     Keep awake                          away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 

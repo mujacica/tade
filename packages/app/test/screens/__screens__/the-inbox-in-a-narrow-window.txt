@@ -13,13 +13,13 @@
 ▌   V    │   ¶ rankings-audit 1h   ▕│                                                               
 ▌        │     search              ▕│   2   Wait for the doorbell                                   
          │                         ▕│                                                               
-         │ ▾ PROPOSALS AND REQUESTS▕│    Open agent    Later                                        
+         ┃ ▾ PROPOSALS AND REQUESTS▕│    Open agent    Later                                        
     L    │   ◇ ledger-retry   3h   ▕│                                                               
          │     checkout            ▕│   or hand it to Tade — say what you want in your own words    
          │                         ▕│                                                               
          │ ▾ RED CHECKS  1         ▕│───────────────────────────────────────────────────────────────
          │   ✗ refunds       25m   ▕│  UP NEXT  3                                                   
-         ┃     checkout            ▕│                                                               
+         │     checkout            ▕│                                                               
          │                         ▕│  ¶ rankings-audit                                          1h 
          │                         ▕│    search                                                     
          │                         ▕│    The ranking cache never expires: fix it in place, or reb…  
@@ -27,14 +27,14 @@
          │                         ▕│  ◇ ledger-retry                                            3h 
          │                         ▕│    checkout                                                   
          │                         ▕│    Leftover: a refund retried after a timeout can post twic…  
-         │━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
-         │                                                                                          
-         │                                                                                         ▕
-         │                                                                                         ▕
-         │                                                                                         ▕
-         │                                                                                         ▕
-         │ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                    ▕
-         │──────────────────────────────────────────────────────────────────────────────────────────
-         │ Ask Tade anything                                    type, or hold    ctrl   +   space   
-         │──────────────────────────────────────────────────────────────────────────────────────────
-         │   Extensions     Settings     Mute     Keep awake                  2h 5m │ $1.40 today ▾ 
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                    
+                                                                                                   ▕
+                                                                                                   ▕
+                                                                                                   ▕
+                                                                                                   ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                              ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                              type, or hold    ctrl   +   space   
+────────────────────────────────────────────────────────────────────────────────────────────────────
+   Extensions     Settings     Mute     Keep awake          claude-opus-5 ▾ │ 2h 5m │ $1.40 today ▾ 

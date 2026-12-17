@@ -30,6 +30,7 @@ import {
 } from '../input.ts'
 import { keyOutcome } from '../keymap.ts'
 import { afterLeader, appKey, forLane, normalKey, pasteKey } from '../keys.ts'
+import { resolveLayout } from '../layout.ts'
 import {
   type AppState,
   activeTerminal,
@@ -791,7 +792,17 @@ export class Keyboard implements Subject {
    * into the editor first, so there is only ever one line.
    */
   facts(width: number): Partial<Frame> {
-    return this.input(width)
+    return this.input(this.lineWidth(width))
+  }
+
+  /**
+   * The columns the line is drawn in, out of the same layout the drawing
+   * divides the window by (`Layout.stripWidth`): wrapped at any other width,
+   * the editor carries on a row the box has already cut, and the last few
+   * characters typed are off the right edge.
+   */
+  private lineWidth(terminal: number): number {
+    return resolveLayout(this.wire.layout(), { width: terminal, height: 0 }).stripWidth
   }
 
   input(width: number): Pick<Frame, 'input'> {

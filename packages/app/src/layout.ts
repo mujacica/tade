@@ -39,9 +39,18 @@ export interface LayoutPrefs {
 export interface Layout {
   /**
    * Columns for the machine rail, its edge not counted, or 0 where none is
-   * drawn. Everything below the top row starts `railWidth + 1` columns in.
+   * drawn. It runs down beside the sidebar and the pane only, which start
+   * `railWidth + 1` columns in; the bottom panel and the buttons are below
+   * it, the whole width (`stripWidth`).
    */
   railWidth: number
+  /**
+   * Columns for the bottom panel and the buttons: the whole window, the rail
+   * never beside them. What the orchestrator's line wraps at and a terminal
+   * there is made, because it is what they are drawn in — a line wrapped
+   * wider than it is drawn has its last characters cut off the right.
+   */
+  stripWidth: number
   /** Columns for the projects list. */
   sidebarWidth: number
   stripHeight: number
@@ -141,7 +150,7 @@ export function resolveLayout(
   prefs: LayoutPrefs,
   frame: { width: number; height: number },
 ): Layout {
-  // The rail and its edge come off the left of everything below the top row,
+  // The rail and its edge come off the left of the sidebar and the pane,
   // and only ever the boxes' width where the window is too narrow for more.
   const wantedRail = prefs.rail === true ? railWidthOf(prefs.railWidth) : 0
   const railWidth =
@@ -182,6 +191,7 @@ export function resolveLayout(
   const sidebarWidth = clamp(wanted, MINIMUM.sidebar, Math.max(MINIMUM.sidebar, widest))
   return {
     railWidth,
+    stripWidth: left + width,
     sidebarWidth,
     stripHeight: Math.max(stripHeight, room),
     mainWidth: width - sidebarWidth - 1,

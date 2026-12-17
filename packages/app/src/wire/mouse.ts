@@ -825,7 +825,7 @@ export class Mouse {
   /** A split's divider dragged to a cell: the first half takes up to there. */
   private dragSplit(which: 'split' | 'terminal-split', at: { x: number; y: number }): AppState {
     const layout = this.laidOut()
-    // Everything below the top row starts past the rail and its edge.
+    // The pane starts past the rail and its edge.
     const railCols = layout.railWidth > 0 ? layout.railWidth + 1 : 0
     if (which === 'split') {
       const task = this.wire.state.focused
@@ -843,11 +843,12 @@ export class Mouse {
     }
     const split = this.wire.state.terminalSplit
     if (!split) return this.wire.state
-    const width = layout.sidebarWidth + layout.mainWidth + 1
+    // The bottom panel is the whole width: the rail stops above it.
+    const width = layout.stripWidth
     const top = 3 + layout.bodyHeight + 2
     const ratio =
       split.direction === 'beside'
-        ? (at.x - railCols) / Math.max(1, width - 1)
+        ? at.x / Math.max(1, width - 1)
         : (at.y - top) / Math.max(1, layout.stripHeight - 2 - 1)
     return { ...this.wire.state, terminalSplit: { ...split, ratio: splitRatio(ratio) } }
   }

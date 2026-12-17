@@ -318,16 +318,20 @@ describe('the rail opened', () => {
 })
 
 describe('the window with a server linked', () => {
-  it('draws the rail down the left of everything below the top row, its edge a handle', () => {
+  it('draws the rail down the left of the side and the pane, its edge a handle, and never beside the bottom panel', () => {
     const drawn = draw(world(), frame(linked(server('vps'))))
     const rows = drawn.rows.map((row) => stripTerminalSequences(row))
     expect(rows.every((row) => row.length === rows[0]?.length)).toBe(true)
+    // The bottom panel's row of tabs starts at the window's left edge: the rail stops above it.
+    const strip = rows.findIndex((row, i) => i >= 2 && row.startsWith('━'))
+    expect(strip).toBeGreaterThan(2)
     // The divider, but where the open tile runs on through it.
-    for (const row of rows.slice(2)) expect(row[RAIL.boxes]).toMatch(/[│┃ ]/)
+    for (const row of rows.slice(2, strip)) expect(row[RAIL.boxes]).toMatch(/[│┃ ]/)
     const edges = drawn.hits.filter(
       (hit) => hit.target.kind === 'divider' && hit.target.edge === 'rail',
     )
-    expect(edges.length).toBe(rows.length - 2)
+    expect(edges.length).toBe(strip - 2)
+    expect(edges.every((hit) => hit.row < strip)).toBe(true)
     expect(drawn.hits.some((hit) => hit.target.kind === 'machine' && hit.row === 2 + 6)).toBe(true)
   })
 

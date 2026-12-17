@@ -15,13 +15,13 @@
          │                           █│  FROM       sentry · turned on by you                                           
          │   ◷ release-notes 18:00   █│                                                                                 
          │     ❯ waits for its ti…   █│  FOUND                                                                          
-         │     “Draft the release…   █│  Mon 14 Sep 09:00  could not start · CHECKOUT-3F: Error: card_declined is not…  
+         ┃     “Draft the release…   █│  Mon 14 Sep 09:00  could not start · CHECKOUT-3F: Error: card_declined is not…  
          │                           █│                    Sentry answered 502: Bad Gateway                             
          │ ▾ SCHEDULES  4            █│  Mon 14 Sep 09:00  fix-checkout-3e · CHECKOUT-3E: TypeError: Cannot read prop…  
          │   ↻ morning brief 08:45   █│  Sun 13 Sep 16:00  fix-checkout-3a · CHECKOUT-3A: RangeError: Invalid currenc…  
          │     every weekda… tells   █│                                                                                 
          │     “Say what the agen…   █│  LOOKS                                                                          
-         ┃                           █│  Mon 14 Sep 09:00  left to vps: vps looks with it on the same repository (che…  
+         │                           █│  Mon 14 Sep 09:00  left to vps: vps looks with it on the same repository (che…  
          │   ↻ deps weekly   09:00   █│  Mon 14 Sep 09:00  found 3, 3 new, 1 waits for the next look                    
          │     every Monda… agents   █│  Mon 14 Sep 08:00  found 1, nothing new                                         
          │     “Update dependenci…   █│                                                                                 
@@ -31,14 +31,14 @@
          │ ▌   09:00 · on vps        ▕│                                                                                 
          │                           ▕│                                                                                 
          │   ‖ perf nightly paused   ▕│                                                                                 
-         │━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
-         │                                                                                                              
-         │                                                                                                             ▕
-         │                                                                                                             ▕
-         │                                                                                                             ▕
-         │                                                                                                             ▕
-         │ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                        ▕
-         │──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-         │ Ask Tade anything                                                        type, or hold    ctrl   +   space   
-         │──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-         │   Extensions     Settings     Mute     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 today ▾ 
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                        
+                                                                                                                       ▕
+                                                                                                                       ▕
+                                                                                                                       ▕
+                                                                                                                       ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                  ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Extensions     Settings     Mute     Keep awake          claude-opus-5 ▾ │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 
