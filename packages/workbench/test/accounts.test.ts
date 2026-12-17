@@ -608,6 +608,61 @@ describe('a plan nothing is talking to, as the workbench remembers it', () => {
   })
 })
 
+describe('a plan a borrowing harness hears, as the workbench reads it', () => {
+  it('is on the sign-in it runs on as soon as it is heard, newest first, with no restart', async () => {
+    const repo = mkrepo()
+    const home = tmp('tade-accounts-borrowed-')
+    writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
+    const claude = HARNESS_ADAPTERS['claude-code']
+    const durable = HARNESS_ADAPTERS.durable
+    if (!claude || !durable) throw new Error('no claude-code or durable in the registry')
+    type Heard = { at: number; windows: { minutes: number; used: number; resetsAt: number }[] }
+    // What each own sign-in's adapter holds: nothing, until a test says it heard.
+    let ownHeard: Heard | null = null
+    let durableHeard: Heard | null = null
+    const client = await Workbench.open({
+      home,
+      harnessHome: tmp('tade-own-home-'),
+      harnesses: {
+        'claude-code': (opts) => {
+          const adapter = claude(opts)
+          if (!opts.account) adapter.limits = () => ownHeard
+          return adapter
+        },
+        durable: (opts) => {
+          const adapter = durable(opts)
+          if (!opts.account) adapter.limits = () => durableHeard
+          return adapter
+        },
+      },
+    })
+    const now = Date.now()
+    const own = () =>
+      client.planUsage().find((one) => one.harness === 'claude-code' && !one.account)?.said
+    try {
+      expect(own()).toBeNull()
+      // A durable agent's answer on Claude Code's own sign-in: on that sign-in's bar now.
+      durableHeard = { at: now, windows: [{ minutes: 300, used: 17, resetsAt: now + 60_000 }] }
+      expect(own()).toEqual({
+        at: now,
+        windows: [{ label: '5h', used: 17, resetsAt: now + 60_000 }],
+      })
+      // Never a row of its own: it has no sign-ins to list.
+      expect(client.planUsage().some((one) => one.harness === 'durable')).toBe(false)
+      // Claude Code's own reading, newer, is the answer; an older one is not.
+      ownHeard = { at: now - 1_000, windows: [{ minutes: 300, used: 9, resetsAt: now + 60_000 }] }
+      expect(own()?.at).toBe(now)
+      ownHeard = { at: now + 1_000, windows: [{ minutes: 300, used: 20, resetsAt: now + 60_000 }] }
+      expect(own()).toEqual({
+        at: now + 1_000,
+        windows: [{ label: '5h', used: 20, resetsAt: now + 60_000 }],
+      })
+    } finally {
+      await client.close()
+    }
+  })
+})
+
 describe('whose subscription a sign-in is', () => {
   const status = (who: string | null, signedIn = true, method: string | null = 'claude.ai') => ({
     signedIn,

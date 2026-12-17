@@ -153,12 +153,25 @@ export function planSources(
      * its plan only while working (`while-working`) has nothing at all.
      */
     remembered?: (harness: string, name: string | null) => PlanSaid | null
+    /**
+     * The adapters already made for a harness that runs on this sign-in
+     * without being its own (`borrowersOf`) — Pi Durable on a Claude Code
+     * account — whose live reading is this sign-in's plan too. Only ones
+     * already made: making one here would start a harness on the window's beat.
+     */
+    borrowing?: (harness: string, name: string | null) => readonly WorkerAdapter[]
   },
 ): PlanSource[] {
   return signIns(config).map(({ harness, name }) => {
     const adapter = opts.adapterFor(harness, name)
     const can = adapter.capabilities.spend.limits
-    const said = can === 'none' ? null : newestSaid(adapter, opts.remembered?.(harness, name))
+    const said =
+      can === 'none'
+        ? null
+        : newestSaid(
+            [adapter, ...(opts.borrowing?.(harness, name) ?? [])],
+            opts.remembered?.(harness, name),
+          )
     const ownName = name === null ? ownSignInName(config, harness) : null
     const identity = opts.identity?.(harness, name) ?? null
     return {
@@ -176,15 +189,35 @@ export function planSources(
 }
 
 /**
- * What a sign-in last said about its plan: its harness's own reading, unless
- * the journal remembers a newer one. A tie is the harness's — the same reading,
- * and one it still holds is not one that had to be remembered.
+ * The harnesses that run on this harness's sign-ins rather than their own
+ * (`signsInAs`): Pi Durable on Claude Code's.
+ */
+export function borrowersOf(harness: string): string[] {
+  return Object.keys(HARNESS_ADAPTERS).filter(
+    (one) => one !== harness && signsInAs(one) === harness,
+  )
+}
+
+/**
+ * What a sign-in last said about its plan: the newest reading any adapter
+ * running on it holds — its harness's own first, so a tie is that one's —
+ * unless the journal remembers a newer one. A tie with the journal is the
+ * harness's: the same reading, and one it still holds is not one that had to
+ * be remembered.
+ *
+ * A borrowing harness's reading is read live, as its own is: the journal's
+ * `plan_said` is read back only as the window opens (`rememberPlans`), so a
+ * durable agent's plan was otherwise on the bar only after a restart.
  */
 function newestSaid(
-  adapter: WorkerAdapter,
+  adapters: readonly WorkerAdapter[],
   remembered: PlanSaid | null | undefined,
 ): PlanSaid | null {
-  const held = adapter.limits()
+  let held: PlanLimits | null = null
+  for (const adapter of adapters) {
+    const one = adapter.limits()
+    if (one && (!held || one.at > held.at)) held = one
+  }
   if (remembered && (!held || remembered.at > held.at)) return remembered
   return held ? { at: held.at, windows: planWindows(held) } : null
 }
