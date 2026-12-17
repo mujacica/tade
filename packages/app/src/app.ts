@@ -624,7 +624,7 @@ export class App {
 
   /** What extensions may ask of this window, once it exists to be asked. */
   useExtensionWorkbench(workbench: ExtensionWorkbench): void {
-    this.opts.extensionWorkbench = workbench
+    this.heart.useExtensionWorkbench(workbench)
   }
 
   /** Put a terminal in front, once the window knows about it. For whoever opened it elsewhere. */

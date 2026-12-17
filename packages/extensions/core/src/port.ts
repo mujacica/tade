@@ -369,6 +369,8 @@ export interface ExtensionWorkbench {
    * What Tade is running: every lane, with the task it belongs to and its
    * process. `lost` is one that was running when Tade last closed and that the
    * window opens again where it left off — not there yet, and not gone either.
+   * Only one it will open is marked (`Agents.forExtensions`): a lost lane the
+   * window leaves shut is gone, however long the registry keeps it.
    */
   lanes(): readonly {
     id: string

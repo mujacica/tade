@@ -10,6 +10,7 @@ import {
   WORKTREE_MISSING,
   waitingDocuments,
 } from '@tade/core'
+import type { ExtensionWorkbench } from '@tade/extensions-core'
 import { slugify } from '@tade/voice-core'
 import { type LaneRecord, lostChats, reopenChat, type Workbench } from '@tade/workbench'
 import { acknowledge } from '../flash.ts'
@@ -848,6 +849,30 @@ export class Agents implements Subject {
     const opening = [...this.opening, ...this.boxesToOpen()]
     if (this.lostSentFor) return opening
     return [...opening, ...this.lostToOpen(this.wire.opts.client.lanes())]
+  }
+
+  /**
+   * What extensions see of this window, with `lost` left only on the agents it
+   * is about to open again (`comingBack`). A lane keeps its mark until it is
+   * opened, closed or relaunched, so one this window will not open — its task
+   * file or worktree gone, owed a close, a reopen that failed — read as coming
+   * back for as long as the registry kept it, and jev's verdicts sweep waited
+   * on `task_done` for a finding about it instead of telling its agent gone.
+   */
+  forExtensions(window: ExtensionWorkbench): ExtensionWorkbench {
+    return {
+      ...window,
+      lanes: () => {
+        const lanes = window.lanes()
+        if (!lanes.some((lane) => lane.lost)) return lanes
+        const back = new Set(this.comingBack())
+        return lanes.map((lane) => {
+          if (!lane.lost || back.has(lane.task)) return lane
+          const { lost: _notComing, ...rest } = lane
+          return rest
+        })
+      },
+    }
   }
 
   /**

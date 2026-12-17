@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { type Arming, loadConfig, printable, type TadeEvent, titlesOf } from '@tade/core'
 import { machineWatch } from '@tade/extension-resources'
+import type { ExtensionWorkbench } from '@tade/extensions-core'
 import {
   type FaceCapabilities,
   type FaceOwn,
@@ -578,6 +579,8 @@ export class Heart {
       changeQueue: (task, change) => this.queue.change(task, change),
       closesWhenDone: (task) => this.closing.owes(task),
     })
+    // `tade serve` hands its extensions' window in at the start, the window later.
+    if (opts.extensionWorkbench) this.useExtensionWorkbench(opts.extensionWorkbench)
     this.taskRequests = new TaskRequests(this.wire)
     this.accounts = new AccountsHere(this.wire, {
       use: () => this.settings.use(this.wire.opts.client.config),
@@ -1083,6 +1086,11 @@ export class Heart {
   /** The orchestrator could not be started, said where somebody would have waited for it. */
   thinkerFailed(reason: string): void {
     this.orchestrator.failed(reason)
+  }
+
+  /** What extensions may ask of this window: a lane `lost` only if it is coming back (`Agents.forExtensions`). */
+  useExtensionWorkbench(workbench: ExtensionWorkbench): void {
+    this.opts.extensionWorkbench = this.agents.forExtensions(workbench)
   }
 
   /** What stopping closes, each named, for whoever says on the way out what did not close. */

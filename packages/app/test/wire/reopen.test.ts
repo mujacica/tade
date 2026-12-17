@@ -212,4 +212,29 @@ describe('opening an agent again by itself', () => {
     // It did not come back, so it is not holding the room any more.
     expect(agents.comingBack()).toEqual([])
   })
+
+  it('tells extensions a lane is lost only while the window is opening it again', async () => {
+    // The lane keeps its `lost` mark in the registry until it is opened,
+    // closed or relaunched; one the window leaves shut is gone to an
+    // extension, or jev's sweep waits on `task_done` for a finding about it.
+    const lostLane = { id: `${TASK}/agent`, task: TASK, kind: 'agent', pid: null, alive: false }
+    const window = { pid: 1, lanes: () => [{ ...lostLane, lost: true }] }
+    const lostOf = (agents: Agents) =>
+      agents.forExtensions(window as never).lanes()[0]?.lost === true
+
+    const coming = windowWith({ lost: true, limit: 1 })
+    expect(lostOf(coming.agents)).toBe(true)
+    coming.failing()
+    coming.agents.reopenLost()
+    expect(lostOf(coming.agents)).toBe(true)
+    await settled()
+    await settled()
+    // The reopen failed: nothing is bringing it back.
+    expect(lostOf(coming.agents)).toBe(false)
+
+    // Owed a close because it finished: never opened again at all.
+    const closing = windowWith({ lost: true, closing: true })
+    expect(lostOf(closing.agents)).toBe(false)
+    expect(closing.agents.forExtensions(window as never).lanes()).toEqual([lostLane])
+  })
 })
