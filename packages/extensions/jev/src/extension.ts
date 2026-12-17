@@ -505,7 +505,7 @@ export const jevExtension: TadeExtension = {
     {
       name: 'jev_review',
       description:
-        "Read a change against the review pack and say what it flags: injection, secrets, permissions, swallowed errors, missing tests, whether it did what was asked, and this repository's own rules. Give it a task to read that task's whole diff against what it branched from, or in a checkout tasks share its own commits by trailer — the unit a review is worth having about — or a ref like main..HEAD for exactly that. It gives a probability per question and no explanation, so read the diff before acting on one. Finding nothing is an answer.",
+        "Read a change against the review pack and say what it flags: injection, secrets, permissions, swallowed errors, and this repository's own rules. Give it a task to read that task's whole diff against what it branched from, or in a checkout tasks share its own commits by trailer — the unit a review is worth having about — or a ref like main..HEAD for exactly that. It gives a probability per question and no explanation, so read the diff before acting on one. Finding nothing is an answer.",
       parameters: object(
         {
           project,
@@ -1288,7 +1288,7 @@ export const jevExtension: TadeExtension = {
   agents: (_ctx, _project, agent) =>
     [
       'Jev answers bounded questions about text with a probability and no explanation.',
-      'jev_review reads your own diff against the review pack before you say you are finished — injection, secrets, permissions, swallowed errors, missing tests, whether you did what was asked.',
+      'jev_review reads your own diff against the review pack before you say you are finished — injection, secrets, permissions, swallowed errors, and this repository’s own rules.',
       ...(agent.boxed
         ? [
             'In your box, call it naming no ref: it reads what you have committed on your task’s branch, brought out of your box first, and a range or anything uncommitted in your box’s checkout is not read.',

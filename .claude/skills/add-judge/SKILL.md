@@ -70,6 +70,12 @@ Everything below is one rule read at different distances: **a judge answers, it 
    that fired (`reviews.jsonl`): a threshold changed later should be a question to re-ask, not an
    experiment to re-run.
 
+**Taking a question out** is the same file: drop it from the pack and `RUBRIC` moves by itself,
+so what it already raised stays filed under the rubric that asked it. Put its id and words in
+`RETIRED`, so `titleOf` still says them about a finding already written, and delete no record.
+`did_what_was_asked` and `test_missing` went that way (0 of 13 and 1 of 9 confirmed), and the task's
+words went out of the state with them — nothing else read them.
+
 ## Rules
 
 - **Count first, and in code.** A judge cannot count, cannot do arithmetic and cannot compare
@@ -162,8 +168,7 @@ with `unread` and `cut` on it and not a list of files.
 
 A finding nobody can be asked about is a finding nobody answers, which is what an empty calibration
 table is made of. Everybody on one branch read as one change asks the pack about seven agents' work
-against seven intents joined together — `did_what_was_asked` fired on two changes in three that
-way, and no agent could account for the answer because none of it was only theirs.
+at once, and no agent can account for the answer because none of it was only theirs.
 
 - **The unit is per agent** (`unitsIn`), and a change is the sum of that agent's own commits
   (`changesFor`) rather than a diff across them, which would take in whatever anybody else
@@ -293,8 +298,8 @@ a lint rule or a test — never a lesson (`core/src/mistakes.ts`, the reasons be
 - **The precision table decides which questions qualify, and nothing else does.** `madeTwice` reads
   `calibrationOf` over one project's findings: confirmed by a verdict somebody wrote, per finding,
   `TWICE` of them. Never an account, never a probability, never two projects added together.
-- **Only what a machine could catch** (`CHECKABLE` in `questions.ts`): not `did_what_was_asked`,
-  the question no linter can ask, and not severity, which is a level rather than a mistake.
+- **Only what a machine could catch** (`CHECKABLE` in `questions.ts`): not severity, which is a
+  level rather than a mistake.
 - **It proposes and never applies.** `jev.mistakes` is standing because it reads a file and spends
   nothing, and what it makes is work **parked** and put to the orchestrator (`WatchAgent.parked`),
   even where its schedule says `decides: itself`: it is told with what may already be on the same

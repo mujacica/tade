@@ -73,8 +73,6 @@ export interface Unit {
   project: string
   /** The tasks whose work is in it. */
   tasks: string[]
-  /** The words the work was asked for in, verbatim. */
-  intent: string
   /** Where git runs for it. */
   root: string
   branch: string
@@ -311,9 +309,8 @@ export async function taskFile(path: string): Promise<TaskSaid | null> {
     const parsed = parseYaml(await readFile(path, 'utf8')) as Record<string, unknown> | null
     if (!parsed || typeof parsed !== 'object') return null
     const id = typeof parsed.id === 'string' ? parsed.id : ''
-    const intent = typeof parsed.intent_spoken === 'string' ? parsed.intent_spoken : ''
     const base = typeof parsed.base === 'string' ? parsed.base : ''
-    return id ? { id, intent, base, shared: parsed.workspace === 'checkout' } : null
+    return id ? { id, base, shared: parsed.workspace === 'checkout' } : null
   } catch {
     return null
   }
@@ -322,7 +319,6 @@ export async function taskFile(path: string): Promise<TaskSaid | null> {
 /** What one task file says, as everything here needs it. */
 export interface TaskSaid {
   id: string
-  intent: string
   base: string
   /** `checkout` when the task shares the project's own checkout with others. */
   shared: boolean
@@ -554,9 +550,7 @@ function plural(n: number, word: string): string {
  * is knowable, because every commit Tade's agents write carries a
  * `Tade-Task:` trailer naming whose it is, and that trailer is read back
  * rather than guessed. Read as one branch instead, the change a question is
- * asked about is seven agents' work and the words it was asked for in are
- * seven intents joined together, which is a question nothing could answer
- * truthfully: `did_what_was_asked` fired on two changes out of three that way.
+ * asked about is seven agents' work, which no one agent can account for.
  * It also means one busy agent no longer holds up everybody's reading — a
  * branch that never settles is still one agent's work that has.
  *
@@ -627,10 +621,6 @@ export async function unitsIn(
         ? `${project.name}:${worktree.branch || worktree.head.slice(0, 8)}`
         : (tasks[0]?.id ?? ''),
       tasks: about.map((task) => task.id),
-      intent: about
-        .map((task) => task.intent)
-        .filter(Boolean)
-        .join('\n'),
       head: worktree.head,
       commits: [],
       at: Number(when.out.trim() || 0) * 1000,
@@ -671,7 +661,6 @@ async function perAgent(
     units.push({
       key: task.id,
       tasks: [task.id],
-      intent: task.intent,
       base: oldest,
       head: last.sha,
       commits: own.slice(-COMMIT_LIMIT).map((commit) => commit.sha),
@@ -803,7 +792,6 @@ export async function branchUnit(
     base,
     key: said.id,
     tasks: [said.id],
-    intent: said.intent,
     head,
     commits: [],
     at: Number(when.out.trim() || 0) * 1000,
@@ -879,7 +867,7 @@ export async function unitFor(
   // ones whose commits are in it, read out of the trailer as `perAgent` reads
   // them — never everybody working there. Recorded as everybody, one agent's
   // `HEAD~1..HEAD` put a finding about one commit in front of thirty-six
-  // agents as their own change, and asked about thirty-six intents joined.
+  // agents as their own change.
   const shared = tasks.length > 1 || tasks.some((one) => one.shared)
   const signed = shared ? (await commitsByTask(ctx, root, `${base}..${head}`)).byTask : null
   const about = signed ? tasks.filter((task) => signed.has(task.id)) : tasks
@@ -895,10 +883,6 @@ export async function unitFor(
         : `${project.name}:${where.ref ? `${base.slice(0, 8)}..${head.slice(0, 8)}` : branch || head.slice(0, 8)}`,
     project: project.name,
     tasks: about.map((task) => task.id),
-    intent: about
-      .map((task) => task.intent)
-      .filter(Boolean)
-      .join('\n'),
     root,
     branch,
     head,
@@ -1126,16 +1110,15 @@ async function sizesAt(
 }
 
 /**
- * What a judge is given about a change: structure, with the words the work was
- * asked for in beside the diff — never a blob of prose, and never bulk the
- * questions do not need.
+ * What a judge is given about a change: structure, never a blob of prose, and
+ * never bulk the questions do not need. The words the work was asked for in
+ * went with `did_what_was_asked`, the one question that read them.
  */
 export function stateOf(
-  unit: { intent: string; branch: string; tasks: readonly string[] },
+  unit: { branch: string; tasks: readonly string[] },
   changes: readonly FileChange[],
 ): Record<string, unknown> {
   return {
-    asked_for: unit.intent,
     branch: unit.branch,
     tasks: [...unit.tasks],
     files_changed: changes.map((change) => change.file),
@@ -1152,9 +1135,9 @@ export function stateOf(
  * first file of a batch is never measured — which is an ask built to be refused:
  * `PATCH_LIMIT` is a cap on one file and says nothing about what one *ask*
  * takes, and the two are only ever comfortably apart while the rest of the state
- * is small. The state is measured now, so on a change with a long intent and
- * forty file names the room left can fall below one file's patch, and then the
- * old rule sent a state over the limit and lost the whole reading.
+ * is small. The state is measured now, so on a change across forty files the
+ * room left can fall below one file's patch, and then the old rule sent a
+ * state over the limit and lost the whole reading.
  *
  * So such a file is cut to what is left and how much was left behind is
  * returned, because that is a reading of part of a file and the caller has to

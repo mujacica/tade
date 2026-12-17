@@ -81,21 +81,21 @@ const nobody: Whose = { going: () => false, told: () => false }
 describe('the page is about a window of time', () => {
   const reviews = [
     review(NOW - 2 * 3_600_000, 'shop/today', {
-      answers: { test_missing: 0.9 },
-      where: { test_missing: 'src/today.ts' },
-      raised: ['test_missing'],
+      answers: { error_swallowed: 0.9 },
+      where: { error_swallowed: 'src/today.ts' },
+      raised: ['error_swallowed'],
     }),
     review(NOW - 3 * DAY, 'shop/tuesday', {
-      answers: { test_missing: 0.7 },
-      where: { test_missing: 'src/tuesday.ts' },
-      raised: ['test_missing'],
+      answers: { error_swallowed: 0.7 },
+      where: { error_swallowed: 'src/tuesday.ts' },
+      raised: ['error_swallowed'],
     }),
   ]
 
   it('counts what is inside it and nothing before it', () => {
     const today = readOf(record(reviews), { tab: 'overview', since: NOW - DAY }, nobody)
     expect(today.reviews).toHaveLength(1)
-    expect(today.findings.map((one) => named(one.key))).toEqual(['shop/today:test_missing'])
+    expect(today.findings.map((one) => named(one.key))).toEqual(['shop/today:error_swallowed'])
 
     const week = readOf(record(reviews), { tab: 'overview', since: NOW - 7 * DAY }, nobody)
     expect(week.reviews).toHaveLength(2)
@@ -121,7 +121,7 @@ describe('the page is about a window of time', () => {
     const answered = [
       ...reviews,
       review(NOW - 60_000, 'shop/tuesday', {
-        verdict: { test_missing: verdict('confirmed', NOW) },
+        verdict: { error_swallowed: verdict('confirmed', NOW) },
       }),
     ]
     const week = readOf(record(answered), { tab: 'overview', since: NOW - 7 * DAY }, nobody)
@@ -144,7 +144,7 @@ describe('precision, counted honestly', () => {
   /** One unit per finding, so each is its own key. */
   function fired(
     outcomes: readonly ('confirmed' | 'false positive' | 'open')[],
-    question = 'test_missing',
+    question = 'error_swallowed',
     probability = 0.9,
   ): Review[] {
     return outcomes.map((was, at) =>
@@ -166,12 +166,12 @@ describe('precision, counted honestly', () => {
     // twenty-one looks at one branch read as twenty-one mistakes.
     const twice = [
       review(NOW - 2 * 3_600_000, 'shop/one', {
-        answers: { test_missing: 0.8 },
-        raised: ['test_missing'],
+        answers: { error_swallowed: 0.8 },
+        raised: ['error_swallowed'],
       }),
       review(NOW - 3_600_000, 'shop/one', {
-        answers: { test_missing: 0.9 },
-        raised: ['test_missing'],
+        answers: { error_swallowed: 0.9 },
+        raised: ['error_swallowed'],
       }),
     ]
     expect(read(twice).total.fired).toBe(1)
@@ -231,7 +231,7 @@ describe('precision, counted honestly', () => {
 
   it('splits by question and by band, and keeps the highest it ever fired at', () => {
     const reviews = [
-      ...fired(['confirmed', 'false positive'], 'test_missing', 0.88),
+      ...fired(['confirmed', 'false positive'], 'error_swallowed', 0.88),
       review(NOW - 10 * 60_000, 'shop/other', {
         answers: { did_what_was_asked: 0.62 },
         raised: ['did_what_was_asked'],
@@ -239,14 +239,14 @@ describe('precision, counted honestly', () => {
       }),
     ]
     const found = read(reviews)
-    const missing = found.byQuestion.find((row) => row.question === 'test_missing')
+    const missing = found.byQuestion.find((row) => row.question === 'error_swallowed')
     expect(missing?.tally).toMatchObject({ fired: 2, judged: 2, confirmed: 1 })
     expect(missing?.highest).toBeCloseTo(0.88)
     expect(found.byBand[8]?.tally.fired).toBe(2)
     expect(found.byBand[6]?.tally).toMatchObject({ fired: 1, wrong: 1 })
     // Loudest first, so a question that fired once is not at the top of a page
     // about which of them are worth keeping.
-    expect(found.byQuestion[0]?.question).toBe('test_missing')
+    expect(found.byQuestion[0]?.question).toBe('error_swallowed')
   })
 
   it('counts a day by when the finding was raised, and the cost with it', () => {
@@ -264,9 +264,9 @@ describe('precision, counted honestly', () => {
 
 describe('a finding says why it has not closed', () => {
   const one = (over: Partial<OpenFinding> = {}): OpenFinding => ({
-    key: 'shop/one:test_missing',
+    key: 'shop/one:error_swallowed',
     unit: 'shop/one',
-    question: 'test_missing',
+    question: 'error_swallowed',
     change: '0a1b2c3d',
     project: 'shop',
     tasks: ['shop/one'],
@@ -303,7 +303,7 @@ describe('a finding says why it has not closed', () => {
     // twelve intents joined together. No one agent can account for the answer,
     // and one of the twelve still typing used to keep it out of every bucket.
     const branch = one({
-      key: 'shop:main:test_missing',
+      key: 'shop:main:error_swallowed',
       unit: 'shop:main',
       tasks: ['shop/one', 'shop/two'],
     })
@@ -319,7 +319,7 @@ describe('a finding says why it has not closed', () => {
 
   it('says how many are stuck each way, and the reason where they share one', () => {
     const standings = standingsOf(
-      [one(), one({ key: 'shop/two:test_missing', unit: 'shop/two', tasks: ['shop/two'] })],
+      [one(), one({ key: 'shop/two:error_swallowed', unit: 'shop/two', tasks: ['shop/two'] })],
       nobody,
       NOW,
     )
@@ -332,7 +332,7 @@ describe('a finding says why it has not closed', () => {
 
   it('says how many, not a reason, where the open ones disagree about why', () => {
     const standings = standingsOf(
-      [one(), one({ key: 'shop/two:test_missing', unit: 'shop/two', tasks: ['shop/two'] })],
+      [one(), one({ key: 'shop/two:error_swallowed', unit: 'shop/two', tasks: ['shop/two'] })],
       { going: (task) => task === 'shop/two', told: () => false },
       NOW,
     )
@@ -403,8 +403,8 @@ describe('what the strip says about a look that failed', () => {
   it('counts today, not a week, so the figure it shows can go down', () => {
     const reviews = [
       review(NOW - 3 * DAY, 'shop/tuesday', {
-        answers: { test_missing: 0.9 },
-        raised: ['test_missing'],
+        answers: { error_swallowed: 0.9 },
+        raised: ['error_swallowed'],
       }),
     ]
     expect(statusLine(record(reviews)).text).toBe('0 read · 0 flagged')
@@ -414,7 +414,7 @@ describe('what the strip says about a look that failed', () => {
     const today = (unit: string, raised: string[], cost: number) =>
       review(NOW - 60_000, unit, { raised, cost_usd: cost })
     const priced = statusLine(
-      record([today('shop/a', ['test_missing', 'secret'], 0.25), today('shop/b', [], 0.22)]),
+      record([today('shop/a', ['error_swallowed', 'secret'], 0.25), today('shop/b', [], 0.22)]),
     )
     expect(priced.strip).toBe('2/2 $0.47')
     // The words stay where they are said out loud, and the strip is the same day.
@@ -428,9 +428,9 @@ describe('what the strip says about a look that failed', () => {
 
 describe('the sweep asks again rather than going quiet', () => {
   const one = (at: number, over: Partial<OpenFinding> = {}): OpenFinding => ({
-    key: `shop/one:test_missing`,
+    key: `shop/one:error_swallowed`,
     unit: 'shop/one',
-    question: 'test_missing',
+    question: 'error_swallowed',
     change: '0a1b2c3d',
     project: 'shop',
     tasks: ['shop/one'],
@@ -463,7 +463,7 @@ describe('the sweep asks again rather than going quiet', () => {
       gone: () => false,
     })
     expect(sweepFindings(fresh, NOW).map((found) => found.key)).toEqual([
-      'shop/one:test_missing#accounted',
+      'shop/one:error_swallowed#accounted',
     ])
   })
 
@@ -474,7 +474,7 @@ describe('the sweep asks again rather than going quiet', () => {
       gone: () => false,
     })
     expect(sweepFindings(old, NOW).map((found) => found.key)).toEqual([
-      'shop/one:test_missing#accounted@3d',
+      'shop/one:error_swallowed#accounted@3d',
     ])
   })
 
@@ -492,7 +492,7 @@ describe('the sweep asks again rather than going quiet', () => {
     expect(swept.unowned).toHaveLength(1)
     expect(swept.orphaned).toHaveLength(0)
     const found = sweepFindings(swept, NOW)
-    expect(found[0]?.key).toBe('shop/one:test_missing#unowned@1d')
+    expect(found[0]?.key).toBe('shop/one:error_swallowed#unowned@1d')
     expect(found[0]?.title).toContain("nobody's in particular")
     expect(found[0]?.title).toContain('2 task(s) share it')
   })
@@ -536,7 +536,7 @@ describe('the sweep asks again rather than going quiet', () => {
     })
     expect(finished.orphaned).toHaveLength(1)
     expect(sweepFindings(finished, NOW).map((found) => found.key)).toEqual([
-      'shop/one:test_missing#gone',
+      'shop/one:error_swallowed#gone',
     ])
   })
 
@@ -549,7 +549,7 @@ describe('the sweep asks again rather than going quiet', () => {
       owned: (finding) => finding.tasks.length === 1 && finding.tasks[0] === finding.unit,
     })
     expect(sweepFindings(swept, NOW).map((found) => found.key)).toEqual([
-      'shop/one:test_missing#unowned',
+      'shop/one:error_swallowed#unowned',
     ])
   })
 
@@ -561,8 +561,8 @@ describe('the sweep asks again rather than going quiet', () => {
     const line = (at: number, over: Partial<Review> = {}) =>
       review(at, 'shop:main', {
         tasks: ['shop/one', 'shop/two'],
-        raised: ['test_missing'],
-        answers: { test_missing: 0.8 },
+        raised: ['error_swallowed'],
+        answers: { error_swallowed: 0.8 },
         ...over,
       })
     const sweep = (reviews: Review[]) =>
@@ -573,17 +573,17 @@ describe('the sweep asks again rather than going quiet', () => {
     expect(findingsOf([line(NOW - 60_000, { told: true })])[0]?.told).toBe(true)
     expect(sweep([line(NOW - 60_000, { told: true })])).toEqual([])
     expect(sweep([line(NOW - 2 * DAY, { told: true })])).toEqual([
-      'shop:main:test_missing#unowned@1d',
+      'shop:main:error_swallowed#unowned@1d',
     ])
     // Read by jev_review rather than the watch, nobody was told it, and it is asked now.
-    expect(sweep([line(NOW - 60_000)])).toEqual(['shop:main:test_missing#unowned'])
+    expect(sweep([line(NOW - 60_000)])).toEqual(['shop:main:error_swallowed#unowned'])
   })
 
   it('asks for the verdict in the review’s own line only about a change nobody in particular wrote', () => {
     const reading = {
       version: 'jev-1.14.0',
-      answers: { test_missing: 0.8 },
-      where: { test_missing: 'src/a.ts' },
+      answers: { error_swallowed: 0.8 },
+      where: { error_swallowed: 'src/a.ts' },
       severity: null,
       files: 1,
       part: null,
@@ -592,7 +592,6 @@ describe('the sweep asks again rather than going quiet', () => {
       key,
       project: 'shop',
       tasks,
-      intent: '',
       root: '/nowhere',
       branch: 'main',
       head: 'b'.repeat(40),
@@ -609,7 +608,7 @@ describe('the sweep asks again rather than going quiet', () => {
   it('asks about every accounted finding at once, however many, however fresh', () => {
     const many = Array.from({ length: 50 }, (_, n) =>
       one(NOW - 60_000, {
-        key: `shop/t${n}:test_missing`,
+        key: `shop/t${n}:error_swallowed`,
         unit: `shop/t${n}`,
         account: account('fixed', NOW - 1_000),
       }),

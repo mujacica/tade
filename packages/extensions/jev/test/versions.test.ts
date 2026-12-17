@@ -208,9 +208,9 @@ describe('the record, by the version that answered', () => {
       part: null,
       requests: 1,
       cost_usd: 0.001,
-      answers: { test_missing: 0.9 },
-      where: { test_missing: 'src/a.ts' },
-      raised: ['test_missing'],
+      answers: { error_swallowed: 0.9 },
+      where: { error_swallowed: 'src/a.ts' },
+      raised: ['error_swallowed'],
       account: {},
       verdict: {},
       ...over,
@@ -234,8 +234,8 @@ describe('the record, by the version that answered', () => {
       ['jev-1.13.0', 1, 1, 1],
     ])
     expect(findingsOf(reviews).map((one) => [named(one.key), one.version])).toEqual([
-      ['shop/new:test_missing', 'jev-1.14.0'],
-      ['shop/old:test_missing', 'jev-1.13.0'],
+      ['shop/new:error_swallowed', 'jev-1.14.0'],
+      ['shop/old:error_swallowed', 'jev-1.13.0'],
     ])
   })
 
@@ -256,6 +256,8 @@ describe('the record, by the version that answered', () => {
       {},
       { caller: { kind: 'agent' as const, task: 'shop/new', project: 'shop', cwd: repo.root } },
     )
-    expect(agent.text).toMatch(/shop\/new:test_missing@[0-9a-f]{8}\*\* — 0\.90 from jev-1\.14\.0/)
+    expect(agent.text).toMatch(
+      /shop\/new:error_swallowed@[0-9a-f]{8}\*\* — 0\.90 from jev-1\.14\.0/,
+    )
   })
 })

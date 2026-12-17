@@ -26,9 +26,9 @@ function review(over: Partial<Review> = {}): Review {
     part: null,
     requests: 1,
     cost_usd: 0.001,
-    answers: { test_missing: 0.88, secrets: 0.1 },
-    where: { test_missing: 'src/refund.ts' },
-    raised: ['test_missing'],
+    answers: { error_swallowed: 0.88, secrets: 0.1 },
+    where: { error_swallowed: 'src/refund.ts' },
+    raised: ['error_swallowed'],
     account: {},
     verdict: {},
     ...over,
@@ -49,14 +49,14 @@ describe('Jev before a review opens', () => {
 
   it('holds while a finding worth acting on has no account, naming it', () => {
     const said = beforeReview([review()], 'shop/add-refunds', ACT)
-    expect(said).toContain('shop/add-refunds:test_missing')
+    expect(said).toContain('shop/add-refunds:error_swallowed')
     expect(said).toContain('jev_account')
   })
 
   it('lets it through once the agent has accounted for it, whatever it said', () => {
     const accounted = review({
       account: {
-        test_missing: {
+        error_swallowed: {
           did: 'not real',
           by: 'shop/add-refunds',
           said: 'the refund path is covered by refund.test.ts',
@@ -70,7 +70,7 @@ describe('Jev before a review opens', () => {
 
   it('never holds for what was only reported, below the line worth acting on', () => {
     expect(
-      beforeReview([review({ answers: { test_missing: 0.55 } })], 'shop/add-refunds', ACT),
+      beforeReview([review({ answers: { error_swallowed: 0.55 } })], 'shop/add-refunds', ACT),
     ).toBeNull()
   })
 })
@@ -91,7 +91,7 @@ describe('Jev asked before a review opens', () => {
     const held = await (await loaded(repo.home)).hold(asking('shop/add-refunds'))
     expect(held.problems).toEqual([])
     expect(held.hold?.by).toBe('jev')
-    expect(held.hold?.wait).toContain('shop/add-refunds:test_missing')
+    expect(held.hold?.wait).toContain('shop/add-refunds:error_swallowed')
   })
 
   it('holds nothing where Jev has no key, since nothing runs without one', async () => {

@@ -72,8 +72,8 @@ runs it here and records each run against its commit. A push with nothing green 
 
 ## Jev, a judge whose findings are answered
 
-A cheap judge reads each change once it stops moving — for injection, secrets, swallowed errors,
-missing tests and whether it did what was asked. The agent accounts for each finding; the verdict is
+A cheap judge reads each change once it stops moving — for injection, secrets, swallowed errors
+and the repository's own rules. The agent accounts for each finding; the verdict is
 yours or the orchestrator's, and a mistake made twice becomes a proposed hook line, lint rule or test.
 
 ![What Jev read today, where every finding stands and why, and whether the questions earn their place](https://raw.githubusercontent.com/mujacica/tade/main/images/jev.svg)

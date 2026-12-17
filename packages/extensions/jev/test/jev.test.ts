@@ -224,7 +224,7 @@ describe('reading a change', () => {
       home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({ shell_injection: 0.93, test_missing: 0.71, severity: 2 }),
+      fetch: typesafe({ shell_injection: 0.93, error_swallowed: 0.71, severity: 2 }),
     })
     const answer = await loaded.call(
       'jev_review',
@@ -243,7 +243,7 @@ describe('reading a change', () => {
       unit: 'shop/add-refunds',
       tasks: ['shop/add-refunds'],
       version: 'jev-1.14.0',
-      raised: ['shell_injection', 'test_missing'],
+      raised: ['shell_injection', 'error_swallowed'],
     })
     // Every answer, not only the ones that fired: a threshold changed later is
     // a question to re-ask, not an experiment to re-run.
@@ -531,7 +531,7 @@ describe('the record', () => {
       home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({ test_missing: 0.77 }),
+      fetch: typesafe({ error_swallowed: 0.77 }),
     })
     await loaded.call('jev_review', { project: 'shop', task: 'shop/add-refunds' }, asked)
     const before = await loaded.call('jev_findings', { project: 'shop' }, asked)
@@ -540,25 +540,25 @@ describe('the record', () => {
     // today.
     expect(before.text).toMatch(/## Read ever/)
     expect(before.text).toMatch(/1 change · 1 flagged/)
-    expect(before.text).toMatch(/test_missing\s+1\s+█+\s+none judged/)
+    expect(before.text).toMatch(/error_swallowed\s+1\s+█+\s+none judged/)
 
     await loaded.call(
       'jev_verdict',
       {
-        finding: 'shop/add-refunds:test_missing',
+        finding: 'shop/add-refunds:error_swallowed',
         was: 'confirmed',
         said: 'src/refund.ts adds a refund path with no test at all',
       },
       asked,
     )
     const after = await loaded.call('jev_findings', { project: 'shop' }, asked)
-    expect(after.text).toMatch(/test_missing\s+1\s+█+\s+1 of 1, too few to call/)
+    expect(after.text).toMatch(/error_swallowed\s+1\s+█+\s+1 of 1, too few to call/)
     expect(after.text).toMatch(/## By probability/)
     await expect(
       loaded.call(
         'jev_verdict',
         {
-          finding: 'shop/nothing:test_missing',
+          finding: 'shop/nothing:error_swallowed',
           was: 'confirmed',
           said: 'src/nothing.ts has no test',
         },
@@ -814,8 +814,8 @@ describe('the rubric', () => {
     expect(pack.filter((one) => one.kind === 'rate').map((one) => one.id)).toEqual(['severity'])
     for (const one of pack) expect(one.ask.trim().endsWith('?')).toBe(true)
 
-    expect(reviewQuestions(['test_missing']).map((one) => one.id)).toEqual([
-      'test_missing',
+    expect(reviewQuestions(['error_swallowed']).map((one) => one.id)).toEqual([
+      'error_swallowed',
       'severity',
     ])
     expect(() => reviewQuestions(['no_such_question'])).toThrow(/is a question in the review pack/)
@@ -839,7 +839,7 @@ describe('what the window shows', () => {
       home,
       projects: { shop: { root: repo.root } },
       env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({ test_missing: 0.77 }),
+      fetch: typesafe({ error_swallowed: 0.77 }),
     })
     expect(await loaded.statuses(tade)).toEqual([])
 
@@ -888,9 +888,9 @@ describe('what the window shows', () => {
         part: null,
         requests: 3,
         cost_usd: 0.0011,
-        answers: { test_missing: 0.7, shell_injection: 0.1 },
-        where: { test_missing: 'src/thing.ts' },
-        raised: ['test_missing'],
+        answers: { error_swallowed: 0.7, shell_injection: 0.1 },
+        where: { error_swallowed: 'src/thing.ts' },
+        raised: ['error_swallowed'],
         account: {},
         verdict: {},
       })),

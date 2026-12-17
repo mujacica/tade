@@ -78,12 +78,11 @@ function askedLength(question: Question): number {
  * counted.
  *
  * The 0.6 this replaces was a *ratio* standing in for everything in the state
- * that is not a patch — the words the work was asked for in, the branch, the
- * task names, the file names, the JSON around all of it — and a ratio is not a
- * measurement. Those things are all in hand at this point, so they are measured:
- * the state is built empty and its own length taken off the budget. It matters
- * because the part being guessed at is the part that varies most — an agent
- * whose intent is three paragraphs and a change across forty files puts
+ * that is not a patch — the branch, the task names, the file names, the JSON
+ * around all of it — and a ratio is not a measurement. Those things are all in
+ * hand at this point, so they are measured: the state is built empty and its
+ * own length taken off the budget. It matters because the part being guessed
+ * at is the part that varies most — a change across forty files puts
  * thousands of characters in the state before a single line of diff, and
  * `max_tokens_exceeded` takes the reading with it.
  *
@@ -92,7 +91,7 @@ function askedLength(question: Question): number {
  */
 export function roomFor(
   asking: Asking,
-  unit: Pick<Unit, 'intent' | 'branch' | 'tasks'>,
+  unit: Pick<Unit, 'branch' | 'tasks'>,
   change: Change,
   questions: readonly Question[],
 ): number {
@@ -123,7 +122,7 @@ export function roomFor(
  */
 export async function readChange(
   asking: Asking,
-  unit: Pick<Unit, 'intent' | 'branch' | 'tasks'>,
+  unit: Pick<Unit, 'branch' | 'tasks'>,
   change: Change,
   questions: readonly Question[],
   options: { signal?: AbortSignal; progress?: (text: string) => void } = {},

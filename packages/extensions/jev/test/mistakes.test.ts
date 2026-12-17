@@ -14,7 +14,7 @@ import { host, NOW, typesafe } from './harness.ts'
 const asked = { caller: { kind: 'orchestrator' } as const }
 
 /** Two tasks' work in one project, each read against the pack and flagged for the same question. */
-async function twoFlagged(answers: Record<string, number> = { test_missing: 0.88 }) {
+async function twoFlagged(answers: Record<string, number> = { error_swallowed: 0.88 }) {
   const repo = mkrepo()
   const refunds = repo.addTask('add-refunds', { project: 'shop', intent: 'add refunds' })
   repo.commit('refund', { 'src/refund.ts': 'export const refund = () => {}\n' }, refunds)
@@ -29,7 +29,7 @@ async function twoFlagged(answers: Record<string, number> = { test_missing: 0.88
   for (const task of ['shop/add-refunds', 'shop/add-payouts']) {
     await loaded.call('jev_review', { project: 'shop', task }, asked)
   }
-  const judge = (task: string, was: 'confirmed' | 'false positive', question = 'test_missing') =>
+  const judge = (task: string, was: 'confirmed' | 'false positive', question = 'error_swallowed') =>
     loaded.call(
       'jev_verdict',
       {
@@ -65,14 +65,14 @@ describe('a mistake made twice', () => {
     await judge('shop/add-refunds', 'confirmed')
     await judge('shop/add-payouts', 'confirmed')
     const looked = await look()
-    expect(looked.found.map((one) => one.key)).toEqual(['test_missing'])
+    expect(looked.found.map((one) => one.key)).toEqual(['error_swallowed'])
     expect(looked.found[0]?.title).toBe(
-      'test_missing was confirmed real about shop/add-payouts, shop/add-refunds: a check is proposed',
+      'error_swallowed was confirmed real about shop/add-payouts, shop/add-refunds: a check is proposed',
     )
     const agent = await looked.agent(looked.found[0]!)
     // Parked, and always put to the orchestrator: a judge only ever adds caution, and no rule starts a check.
     expect(agent.parked).toBe(true)
-    expect(agent.title).toBe('check for test_missing')
+    expect(agent.title).toBe('check for error_swallowed')
     expect(agent.prompt).toContain('shop/add-payouts and shop/add-refunds')
     expect(agent.prompt).toContain(CHECK_SHAPES)
     // What each verdict said goes to the context file as material, never the prompt.
@@ -91,13 +91,12 @@ describe('a mistake made twice', () => {
     expect((await look()).found).toEqual([])
   })
 
-  it('is never a question no linter can ask', async () => {
-    expect(CHECKABLE).not.toContain('did_what_was_asked')
+  it('is never a question no linter can ask', () => {
+    // Severity is a level, not a mistake; the questions taken out of the pack
+    // are asked by nothing, so nothing new can be confirmed about them.
     expect(CHECKABLE).not.toContain('severity')
-    const { judge, look } = await twoFlagged({ did_what_was_asked: 0.9 })
-    await judge('shop/add-refunds', 'confirmed', 'did_what_was_asked')
-    await judge('shop/add-payouts', 'confirmed', 'did_what_was_asked')
-    expect((await look()).found).toEqual([])
+    expect(CHECKABLE).not.toContain('did_what_was_asked')
+    expect(CHECKABLE).not.toContain('test_missing')
   })
 })
 

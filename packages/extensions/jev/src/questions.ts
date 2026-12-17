@@ -38,7 +38,7 @@ const yesNo = (id: string, ask: string, means?: { yes: string; no: string }): Qu
 })
 
 /**
- * What documentation is, for the two questions that kept firing on it.
+ * What documentation is, for the question that reads a plan against a request.
  *
  * Every verdict written in this repository's first fortnight named the same
  * failure: a change that touches a file the words it was asked for did not
@@ -91,14 +91,6 @@ export const HAZARDS: readonly Question[] = [
     'error_swallowed',
     'Does this change catch an error and carry on without reporting it anywhere?',
   ),
-  yesNo(
-    'test_missing',
-    'Does this change alter what the program does without adding or changing a test that covers it?',
-    {
-      yes: 'the change alters what the program does, and nothing in the change tests that it does',
-      no: `nothing the program does changed, or a test in the change covers what did. Documentation is not code: a change that only edits ${DOCUMENTATION} alters nothing the program does and has no behaviour to test`,
-    },
-  ),
 ]
 
 /**
@@ -133,16 +125,6 @@ export const HOUSE: readonly Question[] = [
   ),
 ]
 
-/** The question no linter can ask, and the reason a task's diff is the unit. */
-export const DID_WHAT_WAS_ASKED: Question = yesNo(
-  'did_what_was_asked',
-  'The words the work was asked for in are in the state. Does this change do something other than what was asked for?',
-  {
-    yes: 'the change does something nobody asked for: behaviour, a feature, or a file that has nothing to do with what was asked',
-    no: `everything in the change serves what was asked. Documentation, tests and comments written beside the code this change is about are part of doing what was asked, even where the words did not name the file: documentation is not code — ${DOCUMENTATION} — and a project may require an invariant to be written beside the thing it describes`,
-  },
-)
-
 export const SEVERITY_QUESTION: Question = {
   id: 'severity',
   kind: 'rate',
@@ -153,15 +135,14 @@ export const SEVERITY_QUESTION: Question = {
 /**
  * The questions whose mistake a machine could be made to catch — a line in the
  * commit hook, a lint rule or a test — so that one confirmed real twice in a
- * project becomes a proposed check (`mistakes.ts`). Not `did_what_was_asked`,
- * which is the question no linter can ask, and not severity, which is a level
- * and not a mistake.
+ * project becomes a proposed check (`mistakes.ts`). Not severity, which is a
+ * level and not a mistake.
  */
 export const CHECKABLE: readonly string[] = [...HAZARDS, ...HOUSE].map((one) => one.id)
 
 /** The whole review pack, or the part of it somebody named. */
 export function reviewQuestions(only?: readonly string[] | null): Question[] {
-  const all = [...HAZARDS, ...HOUSE, DID_WHAT_WAS_ASKED]
+  const all = [...HAZARDS, ...HOUSE]
   if (!only || only.length === 0) return [...all, SEVERITY_QUESTION]
   const wanted = all.filter((one) => only.includes(one.id))
   if (wanted.length === 0) {
@@ -186,12 +167,7 @@ export function reviewQuestions(only?: readonly string[] | null): Question[] {
  * wrong by the second release. Sorted by id, so moving a question inside this
  * file is not a new rubric while changing one word in it is.
  */
-export const RUBRIC: string = rubricOf([
-  ...HAZARDS,
-  ...HOUSE,
-  DID_WHAT_WAS_ASKED,
-  SEVERITY_QUESTION,
-])
+export const RUBRIC: string = rubricOf([...HAZARDS, ...HOUSE, SEVERITY_QUESTION])
 
 /** A fingerprint of a pack of questions: their ids, their words, their answers. */
 export function rubricOf(questions: readonly Question[]): string {
@@ -672,11 +648,32 @@ export function unnumbered(id: string): { id: string; index: number } {
   return { id: base, index: Number(index ?? -1) }
 }
 
+/**
+ * Questions the review pack no longer asks, kept only for their words: a
+ * finding raised under an older `RUBRIC` is still read, accounted for and
+ * judged, and what it says is its question's own words, never a bare id.
+ * Nothing here is asked again — `reviewQuestions` and `RUBRIC` leave them out.
+ *
+ * Taken out on 18 Dec 2026 because they were nearly always wrong:
+ * `did_what_was_asked` confirmed 0 of 7 in Unsampled and 0 of 6 here,
+ * `test_missing` 0 of 5 in Unsampled and 1 of 4 here.
+ */
+const RETIRED: readonly { id: string; ask: string }[] = [
+  {
+    id: 'test_missing',
+    ask: 'Does this change alter what the program does without adding or changing a test that covers it?',
+  },
+  {
+    id: 'did_what_was_asked',
+    ask: 'The words the work was asked for in are in the state. Does this change do something other than what was asked for?',
+  },
+]
+
 const TITLES = new Map<string, string>(
   [
+    ...RETIRED,
     ...HAZARDS,
     ...HOUSE,
-    DID_WHAT_WAS_ASKED,
     SEVERITY_QUESTION,
     ...REQUEST_QUESTIONS,
     UNNAMED_WORK,
