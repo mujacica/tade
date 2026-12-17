@@ -735,6 +735,7 @@ describe('a budget', () => {
       'budget.usd_per_day',
       'budget.tokens_per_day',
       'projects.app.budget.usd_per_day',
+      'projects.app.budget.tokens_per_day',
     ])
     expect(budgets.filter((one) => !one.live).map((one) => one.path)).toEqual([])
   })

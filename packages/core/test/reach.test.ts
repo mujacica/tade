@@ -2,6 +2,7 @@ import {
   ConfigSchema,
   namedBy,
   reloadNamedBy,
+  rowToAdd,
   settingFound,
   settingReach,
   settingsOf,
@@ -799,6 +800,42 @@ describe('whether the person themselves named it', () => {
     expect(named('set workers.routes.fast.harness to codex', two)).toEqual([
       'workers.routes.fast.harness',
     ])
+  })
+
+  it('names which route new agents and a project run on, and a price, only by what says which', () => {
+    const over = {
+      workers: { routes: { default: {}, fast: { harness: 'codex' } } },
+      prices: { 'my-model': { input: 1, output: 2 } },
+      projects: { app: { root: '/src/app' } },
+    }
+    const rows = settingsOf(ConfigSchema.parse(over)).flatMap((group) => group.settings)
+    const named = (line: string) =>
+      rows.filter((one) => namedBy(one, [line]) !== null).map((one) => one.path)
+    for (const path of ['workers.default', 'workers.roles.act', 'projects.app.worker'])
+      expect(settingReach(path).reach, path).toBe('asked')
+    expect(settingReach('prices.my-model.input').reach).toBe('asked')
+    // A route's own name, `default` and `route` each name more than one row.
+    expect(named('how is the fast route doing?')).toEqual([])
+    expect(named('make fast the default route')).toEqual(['workers.default'])
+    expect(named('put the app project route on fast')).toEqual(['projects.app.worker'])
+    expect(named('run the coding route on fast')).toEqual(['workers.roles.act'])
+    // A price by the model, the figure and the word together.
+    expect(named('switch my-model to a new model')).toEqual([])
+    const prices = (line: string) => named(line).filter((one) => one.startsWith('prices.'))
+    expect(prices('set the my-model input price to 3')).toEqual(['prices.my-model.input'])
+    expect(prices('what is the input price of everything')).toEqual([])
+  })
+
+  it('adds a route by the row it would have, and never by its provider', () => {
+    const config = ConfigSchema.parse({})
+    const row = rowToAdd(config, 'workers.routes.durable.harness')
+    expect(row?.title).toBe('durable route harness')
+    expect(row?.means).toContain('there is no durable route yet, and this adds it')
+    expect(rowToAdd(config, 'workers.routes.durable.provider')).toBeNull()
+    expect(rowToAdd(config, 'workers.routes.default.harness')).toBeNull()
+    expect(settingReach('workers.routes.durable.provider').reach).toBe('never')
+    expect(namedBy(row!, ['use pi durable for everything'])).toBeNull()
+    expect(namedBy(row!, ['add a durable route with the durable harness'])).not.toBeNull()
   })
 
   it('names an account row by its harness with the word, never by `accounts` or the harness alone', () => {

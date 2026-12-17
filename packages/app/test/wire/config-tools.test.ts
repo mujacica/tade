@@ -223,6 +223,86 @@ describe('the orchestrator, configuring Tade', () => {
     ])
   })
 
+  it('moves new agents to another harness, adds a route and points a project at it, on words naming each', async () => {
+    const config = await tools()
+    // The harness is a row it can read, which it could not find before.
+    expect(await config.settings('harness')).toContain('workers.routes.default.harness = pi')
+    // Talking about a harness is not asking for the default to move.
+    await theySaid('is pi durable able to access our subs?')
+    await expect(
+      config.change({ path: 'workers.routes.default.harness', value: 'durable', said: 'x' }),
+    ).rejects.toThrow(/Nothing they have said names Agent harness/)
+    await expect(
+      config.change({ path: 'workers.routes.durable.harness', value: 'durable', said: 'x' }),
+    ).rejects.toThrow(/Nothing they have said names durable route harness/)
+    const said = 'make the default harness durable for all new agents'
+    await theySaid(said)
+    expect(
+      await config.change({ path: 'workers.routes.default.harness', value: 'durable', said }),
+    ).toContain('Saved')
+    expect(client.config.workers.routes.default?.harness).toBe('durable')
+    // A harness that does not exist is refused by the schema, and nothing is written.
+    await expect(
+      config.change({ path: 'workers.routes.default.harness', value: 'nonsense', said }),
+    ).rejects.toThrow()
+    expect(client.config.workers.routes.default?.harness).toBe('durable')
+
+    // A route that is not there yet is added by its harness.
+    const adding = 'add a fast route with the fast route harness codex'
+    await theySaid(adding)
+    expect(
+      await config.change({ path: 'workers.routes.fast.harness', value: 'codex', said: adding }),
+    ).toContain('Saved')
+    expect(client.config.workers.routes.fast).toEqual({ harness: 'codex' })
+    // The default stays the default, and a provider is not written for either.
+    expect(client.config.workers.default).toBe('default')
+    expect(readFileSync(join(home, 'config.yaml'), 'utf8')).not.toContain('provider')
+
+    // A project's route, among the routes there are and on words naming it.
+    expect(await config.settings('route')).toContain('projects.app.worker')
+    await expect(
+      config.configureProject({ project: 'app', setting: 'worker', value: 'fast', said: 'x' }),
+    ).rejects.toThrow(/Nothing they have said names Project route/)
+    const pointing = 'put the app project route on fast'
+    await theySaid(pointing)
+    await config.configureProject({
+      project: 'app',
+      setting: 'worker',
+      value: 'fast',
+      said: pointing,
+    })
+    expect(client.config.projects.app?.worker).toBe('fast')
+    await expect(
+      config.configureProject({ project: 'app', setting: 'worker', value: 'gone', said: pointing }),
+    ).rejects.toThrow(/unknown route "gone"/)
+    // Where a route sends work is still nobody's but a person's.
+    await expect(
+      config.change({ path: 'workers.routes.fast.provider', value: 'openrouter', said: adding }),
+    ).rejects.toThrow(/is not mine to change/)
+    const mine = async () => (await changes()).filter((one) => one.by === 'orchestrator')
+    await until('every change written down', async () => (await mine()).length === 3)
+    expect((await mine()).map((one) => one.path)).toEqual([
+      'workers.routes.default.harness',
+      'workers.routes.fast.harness',
+      'projects.app.worker',
+    ])
+  })
+
+  it('writes the default route out before adding the first other one, so it stays the default', async () => {
+    // The harness's file names no route at all, so the default is only implied.
+    const config = await tools()
+    const said = 'add a durable route: the durable route harness is durable'
+    await theySaid(said)
+    const told = await config.change({
+      path: 'workers.routes.durable.harness',
+      value: 'durable',
+      said,
+    })
+    expect(told).toContain('The default route is written out first, on pi')
+    expect(Object.keys(client.config.workers.routes).sort()).toEqual(['default', 'durable'])
+    expect(client.config.workers.routes.default?.harness).toBe('pi')
+  })
+
   it('switches which existing account new agents run as on words naming it, and never makes one', async () => {
     await client.addAccount({ name: 'work', harness: 'claude-code' })
     const app = await start({

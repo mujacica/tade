@@ -317,6 +317,18 @@ const NEVER: readonly (readonly [string, string])[] = [
  * own words name it: turning it on or off changes when Tade moves a branch,
  * never what an agent may do or where anything is sent.
  *
+ * **Which route a project's agents run on (`worker`), and adding a route.**
+ * Asked on 2026-12-17, when "all new agents on Pi Durable" could not be
+ * done: a route is a harness, a model and a thinking level, each already
+ * `asked` here, so a route that is not written yet is added by setting one of
+ * those three on it, and a project names one by `worker` — among the routes
+ * there are, which the schema holds it to. `provider` stays out: a route the
+ * orchestrator adds has none, so a model on it is as the default route's is,
+ * and pointing a project at a route a person wrote a provider on moves its
+ * work only where that person already sent work, as an account switch moves
+ * it only among sign-ins they added. The residual risk, said: words of theirs
+ * naming the project's route can put its agents on such a route.
+ *
  * **Two of the away view's, and only the two that hand a device nothing.**
  * `install` puts the static page on a device already paired — the same bytes
  * for every device, no projection, no way to read one without a session — and
@@ -334,6 +346,7 @@ const ALLOWED_UNDER: readonly RegExp[] = [
   /^projects\.[a-z0-9-]+\.close_when_done$/,
   /^projects\.[a-z0-9-]+\.sync$/,
   /^projects\.[a-z0-9-]+\.accounts\.[a-z0-9-]+$/,
+  /^projects\.[a-z0-9-]+\.worker$/,
   /^workers\.routes\.[a-z0-9-]+\.(model|thinking|harness)$/,
   /^workers\.routes\.[a-z0-9-]+\.harnesses\.[a-z0-9-]+\.(model|thinking)$/,
   /^surfaces\.intake\.sources\.[a-z0-9-]+\.(template|document)$/,
@@ -726,6 +739,9 @@ export function wordsFor(
   const together =
     extension ||
     ROUTE_ROW.test(setting.path.toLowerCase()) ||
+    ROUTE_CHOICE_ROW.test(setting.path) ||
+    BY_TITLE.includes(setting.path) ||
+    PRICE_ROW.test(setting.path) ||
     ACCOUNT_ROW.test(setting.path) ||
     DEFAULT_NAME_ROW.test(setting.path)
   const segments = together ? [] : parts.slice(1).filter((part) => part.length >= 5)
@@ -771,6 +787,26 @@ const DEFAULT_ROUTE = 'default'
  * start on in another harness under it.
  */
 const ROUTE_ROW = /^workers\.routes\.([^.]+)\.(?:harnesses\.([^.]+)\.)?([^.]+)$/
+
+/**
+ * Which route new agents run on (`workers.default`) and each step does
+ * (`workers.roles.<role>`): `default`, `roles` and a role's name each name
+ * more than one row, so only the title, a keyword or the path does.
+ */
+const ROUTE_CHOICE_ROW = /^workers\.(?:default|roles\.[^.]+)$/
+
+/**
+ * Rows whose last segment is a word every model row has: the whisper model
+ * file is named by its title, and `model` alone names no row (`wordsFor`).
+ */
+const BY_TITLE: readonly string[] = ['surfaces.voice.stt.model']
+
+/**
+ * One figure of what a model costs (`prices.<model>.<figure>`): the model's
+ * name and `input` or `output` each name four or every model's, so a line
+ * names one by the model, the figure and `price` or `rate` together.
+ */
+const PRICE_ROW = /^prices\.([^.]+)\.([a-z_]+)$/
 
 /** Which account a harness's new agents run as: the machine's, or one project's. */
 const ACCOUNT_ROW = /^(?:workers|projects\.[^.]+)\.accounts\.([^.]+)$/
@@ -848,6 +884,12 @@ function wordsTogether(
       ['account', 'accounts'].map((word) => ({ all: [harness, word] })),
     )
   }
+  const price = PRICE_ROW.exec(path.trim().toLowerCase())
+  if (price) {
+    const [, model = '', figure = ''] = price
+    const said = figure.replace(/_/g, ' ')
+    return ['price', 'rate', 'cost'].map((word) => ({ all: [model, said, word] }))
+  }
   const naming = DEFAULT_NAME_ROW.exec(path.trim().toLowerCase())
   if (naming) {
     const said = [...new Set([naming[1] ?? '', (naming[1] ?? '').replace(/-/g, ' ')])]
@@ -859,7 +901,9 @@ function wordsTogether(
   if (harness === undefined) {
     const own = { all: [route, setting] }
     if (route !== DEFAULT_ROUTE || setting !== 'model') return [own]
-    return [own, { all: [route], unless: ROUTE_SETTINGS.filter((one) => one !== setting) }]
+    // "Make fast the default route" is about which route, not its model.
+    const unless = [...ROUTE_SETTINGS.filter((one) => one !== setting), 'route']
+    return [own, { all: [route], unless }]
   }
   return [...new Set([harness, harness.replace(/-/g, ' ')])].map((said) => ({
     all: route === DEFAULT_ROUTE ? [said, setting] : [route, said, setting],

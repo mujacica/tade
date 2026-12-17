@@ -216,6 +216,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           scope: name,
         },
         ...accountRows(config, name),
+        ...routeRow(config, name),
         {
           // `budget` rather than the project's name, which the page says once
           // at the top: a title is what a refusal tells somebody to say back,
@@ -261,6 +262,64 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           scope: name,
         },
         {
+          path: `projects.${name}.budget.tokens_per_day`,
+          title: 'Tokens a day',
+          means: `tokens a day across ${name}'s agents — the cap that holds on a plan, where nobody is billed; warned at 80%, refused past it`,
+          value:
+            project.budget?.tokens_per_day === undefined
+              ? ''
+              : String(project.budget.tokens_per_day),
+          fallback: 'no budget',
+          type: { kind: 'number' } as const,
+          live: true,
+          keywords: ['tokens', 'token budget', 'token cap'],
+          scope: name,
+        },
+        {
+          path: `projects.${name}.checks.full`,
+          title: 'Full run',
+          means: `who runs ${name}'s full checks: every agent, or the window once a batch on HEAD`,
+          value: project.checks?.full ?? '',
+          fallback: config.checks.full ?? 'batched where the project has test:related',
+          type: { kind: 'choice', options: ['', 'per-task', 'batched'] } as const,
+          live: true,
+          keywords: ['full run', 'batched', 'per-task'],
+          scope: name,
+        },
+        {
+          path: `projects.${name}.checks.ci`,
+          title: 'Show what CI says',
+          means: `put the review's own checks beside ${name}'s local run; nothing without a forge`,
+          value: project.checks?.ci === undefined ? '' : String(project.checks.ci),
+          fallback: String(config.checks.ci),
+          type: { kind: 'flag' } as const,
+          live: true,
+          keywords: ['ci', 'continuous integration'],
+          scope: name,
+        },
+        {
+          path: `projects.${name}.checks.only`,
+          title: 'Only these checks',
+          means: `run only these of ${name}'s check ids; everything it defines when empty`,
+          value: (project.checks?.only ?? []).join(' '),
+          fallback: config.checks.only.join(' ') || 'every check',
+          type: { kind: 'text', placeholder: 'types tests', list: true } as const,
+          live: true,
+          keywords: ['only checks', 'check ids'],
+          scope: name,
+        },
+        {
+          path: `projects.${name}.checks.keep`,
+          title: 'Runs kept',
+          means: `how many finished runs of ${name}'s checks a worktree keeps a record of`,
+          value: project.checks?.keep === undefined ? '' : String(project.checks.keep),
+          fallback: String(config.checks.keep),
+          type: { kind: 'number' } as const,
+          live: true,
+          keywords: ['runs kept', 'check history'],
+          scope: name,
+        },
+        {
           path: `projects.${name}.checks.parallel`,
           title: 'Checks at once',
           means: `how many of ${name}'s checks may run at once here`,
@@ -290,6 +349,30 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           }),
         ),
       ]),
+    },
+  ]
+}
+
+/**
+ * Which route this project's new agents run on (`worker`), over the step's
+ * and the machine's: a choice among the routes there are, drawn where there is
+ * a second one. `asked` (`ALLOWED_UNDER` says why).
+ */
+function routeRow(config: Config, name: string): Setting[] {
+  const routes = Object.keys(config.workers.routes).sort()
+  const worker = config.projects[name]?.worker
+  if (routes.length < 2 && worker === undefined) return []
+  return [
+    {
+      path: `projects.${name}.worker`,
+      title: 'Project route',
+      means: `which route ${name}'s new agents run on — its harness, model and thinking — over the machine's; an agent already working stays on its own`,
+      value: worker ?? '',
+      fallback: config.workers.default,
+      type: { kind: 'choice', options: ['', ...routes] },
+      live: true,
+      keywords: [`${name} route`, 'worker route'],
+      scope: name,
     },
   ]
 }

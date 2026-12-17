@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs'
 import {
   type DeclaredReaches,
   LINES_LOOKED_BACK,
@@ -7,6 +8,7 @@ import {
   pairsText,
   providerBeside,
   readPairs,
+  rowToAdd,
   type Setting,
   type SettingGroup,
   settingFound,
@@ -14,6 +16,7 @@ import {
   spokenAs,
 } from '@tade/core'
 import { isCredential } from '@tade/web'
+import { parse } from 'yaml'
 import { configPathOf, saidLately, tilde, type Wiring } from './context.ts'
 
 // The orchestrator's settings tools, answered from this window: `tade_settings`
@@ -157,10 +160,13 @@ export async function askedSetting(
   const entry = mapEntry(page.rows(), req.path.trim(), req.value)
   if (entry !== null) return askedSetting(wire, page, { ...req, ...entry })
   const path = req.path.trim()
-  const setting = page
-    .rows()
-    .flatMap((group) => group.settings)
-    .find((one) => one.path === path)
+  // A route not written yet is added by its harness, model or thinking: the
+  // row it would have, held to the same reach and words (`rowToAdd`).
+  const setting =
+    page
+      .rows()
+      .flatMap((group) => group.settings)
+      .find((one) => one.path === path) ?? rowToAdd(wire.opts.config, path)
   const { reach, because } = settingReach(path, reachesOf(wire))
   if (reach === 'never') {
     const where = !setting
@@ -194,7 +200,37 @@ export async function askedSetting(
     }
     await namedOrRefused(wire, setting, because, entriesChanged(setting, req.value))
   }
-  return page.write(path, req.value, 'orchestrator', req.said.trim())
+  const kept = await defaultRouteKept(wire, page, path, req.said.trim())
+  return `${kept}${await page.write(path, req.value, 'orchestrator', req.said.trim())}`
+}
+
+/**
+ * Before a route is added, the default route written out where the file only
+ * implies it. A config with no `workers.routes` has the default route by its
+ * fallback, and one route written there is the only route there is — which
+ * `resolveRoute` makes every project's whatever it is called. So adding
+ * `durable` would have moved every new agent onto it unasked. Written as its
+ * own change, through the same write and with its own line, and said.
+ */
+async function defaultRouteKept(
+  wire: Wiring,
+  page: SettingWriting,
+  path: string,
+  said: string,
+): Promise<string> {
+  const config = wire.opts.config
+  if (rowToAdd(config, path) === null) return ''
+  const main = config.workers.default
+  if (main === path.split('.')[2] || !Object.hasOwn(config.workers.routes, main)) return ''
+  // No file yet is no route written; one that does not read throws, as it should.
+  const file = configPathOf(wire.opts)
+  const written: unknown = existsSync(file) ? parse(readFileSync(file, 'utf8')) : null
+  const routes = (written as { workers?: { routes?: Record<string, unknown> } } | null)?.workers
+    ?.routes
+  if (routes && Object.hasOwn(routes, main)) return ''
+  const harness = config.workers.routes[main]?.harness ?? 'pi'
+  await page.write(`workers.routes.${main}.harness`, harness, 'orchestrator', said)
+  return `The ${main} route is written out first, on ${harness}, so it stays the default. `
 }
 
 /**

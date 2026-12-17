@@ -189,6 +189,20 @@ which clears it — is refused at both doors that write it, `tade_setting_change
 `tade_orchestrator_model` (`ownProviderMoved`). A pair that already disagrees in the file starts
 new agents on the model alone where the harness offers it, said once a window (`startingModel`).
 
+**Adding a route, and which route new agents run on, are `asked` too** (decided 2026-12-17, when
+"all new agents on Pi Durable" could not be done). A route not written yet is added by setting its
+`harness`, `model` or `thinking` — `tade_setting_change` finds the row it would have
+(`rowToAdd`, `settings-models.ts`), so it is the same write and the same reach; adding the first
+route beside an implied default writes the default out first (`defaultRouteKept`,
+`wire/setting-tools.ts`), or `resolveRoute` would make the only written route everybody's. Which
+route runs is a choice among the routes there are — `workers.default`, `workers.roles.<role>`,
+`projects.<name>.worker` (`ALLOWED_UNDER`) — and `provider` stays `never`. **Every key with a
+reader and an ordinary answer has a row**, so the orchestrator never meets "no setting called" for
+one: those still without one are `never` (`approvals.*`, `mcp`, `accounts.*`, a route's
+`provider`, `orchestrator.extensions`, `projects.<name>.prepare.files|link` and `test_command`,
+which run as you) or where something is sent or run from (`surfaces.voice.stt.base_url`,
+`api_key_env`, `binary`), left for a person to decide which side they are on.
+
 Two consequences when you add a key:
 
 - The other half of the `asked` decision is whether a person can *say* the setting's name. The check

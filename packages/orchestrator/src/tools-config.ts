@@ -84,7 +84,7 @@ export function configTools(
   tool(
     'tade_setting_change',
     [
-      'Change one setting, by the path tade_settings gives back.',
+      'Change one setting, by the path tade_settings gives back. A route that is not there yet is added by setting its harness, model or thinking — `workers.routes.<name>.harness` — and a project runs on it by its `worker`.',
       'Most settings need the person to have asked for that setting in their own words: pass their sentence as `said` and Tade checks it against what they actually said. If they have not said it, do not call this — say which setting it would be and ask them.',
       'Some settings are not mine to change at all, and the refusal says which: approvals, adding, removing or signing in an account (which existing one new agents run as is an ordinary setting), which provider a route sends work to (so a route’s model of another provider than the one it keeps) and which one your own conversation is sent to (so a model of yours of another provider than the one you are on), MCP servers, where telemetry is sent, where a project lives, whose requests intake turns into work and what it says back, and who can reach the away view and what a paired device may do. Never try to route around one — say that Settings (ctrl+,) and `tade config` are where a person changes it.',
       'An extension’s own settings (`extensions.<name>.<key>`) are listed by tade_settings with what each extension says of it. The ones that only say which of their own things it reads — which Sentry projects a project reads (`extensions.sentry.projects`), what the brief counts, which repositories the review list watches — change on their words like any other; turning an extension on or off, its keys and token variables, its organization, its address, and whatever it sends somewhere or lets an agent do by itself never do.',
@@ -209,7 +209,7 @@ export function configTools(
       {
         project: string('the project name, as configured'),
         setting: string(
-          'which of its settings: brief, title, workspace, push, worker, max_parallel, test_command, budget.usd_per_day, budget.tokens_per_day, checks.before, checks.on_red, checks.parallel, or checks.run_here.<check>',
+          'which of its settings: brief, title, workspace, push, worker, max_parallel, test_command, budget.usd_per_day, budget.tokens_per_day, checks.before, checks.on_red, checks.parallel, checks.full, checks.ci, checks.only, checks.keep, or checks.run_here.<check>',
         ),
         value: string('what to set it to; empty puts it back to its default'),
         said,

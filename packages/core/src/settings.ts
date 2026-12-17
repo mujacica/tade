@@ -24,6 +24,7 @@ import { findableBy, KEY_BINDINGS, settingFound, settingLabel, stepped } from '.
 import { windowGroup } from './settings-window.ts'
 import { KEEP_AWAKE_MEANS } from './sleep.ts'
 
+export { rowToAdd } from './settings-models.ts'
 export { findableBy, KEY_BINDINGS, settingFound, settingLabel, stepped }
 
 // The settings a person actually changes, and what each one means.
@@ -579,6 +580,25 @@ export function settingsOf(
           keywords: ['suite', 'suites', 'machine', 'tests', 'test runs', 'one at a time', 'queue'],
         },
         {
+          path: 'checks.only',
+          title: 'Only these checks',
+          means:
+            'run only these check ids in every project; everything a project defines when empty',
+          value: config.checks.only.join(' '),
+          fallback: 'every check',
+          type: { kind: 'text', placeholder: 'types tests', list: true },
+          live: true,
+        },
+        {
+          path: 'checks.keep',
+          title: 'Runs kept',
+          means: 'how many finished runs a worktree keeps a record of',
+          value: String(config.checks.keep),
+          fallback: '200',
+          type: { kind: 'number' },
+          live: true,
+        },
+        {
           path: 'checks.ci',
           title: 'Show what CI says',
           means: 'put the review\u2019s own checks beside the local run; nothing without a forge',
@@ -636,6 +656,24 @@ export function settingsOf(
               },
             },
           },
+          live: false,
+        },
+        {
+          path: 'surfaces.voice.stt.language',
+          title: 'Spoken language',
+          means: 'the language you talk in, as its two-letter code; the engine guesses when unset',
+          value: voice.stt.language ?? '',
+          fallback: 'the engine guesses',
+          type: { kind: 'text', placeholder: 'en' },
+          live: false,
+        },
+        {
+          path: 'surfaces.voice.stt.model',
+          title: 'Whisper model file',
+          means: 'the local model whisper-cpp listens with, as a path to its file',
+          value: voice.stt.model ?? '',
+          fallback: 'base.en',
+          type: { kind: 'text', placeholder: '~/models/ggml-base.en.bin' },
           live: false,
         },
         {
