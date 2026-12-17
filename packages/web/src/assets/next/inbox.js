@@ -14,6 +14,9 @@
 
 import { docIdOf, inFilter } from './place.js'
 
+/** Where proposed work is decided: the Proposed work screen, To decide. */
+export const PROPOSALS = { view: 'proposals', task: null, at: '' }
+
 /** How a proposed persona is keyed in the fold (`@tade/core`'s `PERSONA_KEY`). */
 export const PERSONA_KEY = 'persona:'
 
@@ -82,7 +85,10 @@ export function foldedRows(rows, inbox, keyOf) {
   const out = rows.map((row) => {
     if (row.kind === 'ask' || row.kind === 'review') return row
     const one = row.kind === 'doc' ? byDoc.get(row.id) : byTask.get(row.id)
-    return { ...row, folded: one?.group ?? null, waiting: one ?? null }
+    const folded = { ...row, folded: one?.group ?? null, waiting: one ?? null }
+    // Proposed work is decided on its own screen (`proposal`, with a reason),
+    // so its row leads there rather than to a task nobody has started.
+    return one?.kind === 'proposal' ? { ...folded, tree: PROPOSALS } : folded
   })
   // A persona the orchestrator proposed: a row of its own, with Tade until it is passed on.
   for (const one of inbox.waiting) {
@@ -328,6 +334,8 @@ export function rowPressOf(row, now = null) {
   if (row.kind === 'asked') return { kind: 'open', word: 'Answer' }
   if (group === 'tade') return { kind: 'open', word: 'Look' }
   if (group === 'decide') return { kind: 'decide', word: 'Decide' }
+  if (group === 'proposed' && row.waiting?.kind === 'proposal')
+    return { kind: 'open', word: 'Decide' }
   if (group === 'proposed') return { kind: 'open', word: row.kind === 'review' ? 'Review' : 'Look' }
   if (group === 'stuck') return { kind: 'open', word: 'Look' }
   if (group === 'red') return { kind: 'checks', word: 'Checks' }

@@ -253,6 +253,7 @@ describe('the real folder', () => {
       'next/plain-own.js',
       'next/plain-screen.js',
       'next/project-screen.js',
+      'next/question-sheet.js',
       'next/queue-graph.js',
       'next/queue-part.js',
       'next/settings-groups.js',
@@ -305,8 +306,12 @@ describe('the real folder', () => {
     // drawing of what waits on what (`work.js`, `work.css`, `queue-part.js`):
     // 2.1 KB, asked for by the person the same day. 123 KB until the Queue screen
     // went, its queue drawn by a project's overview, so `queue-part.js` is read
-    // with that screen (120.6 KB then).
-    expect(wire).toBeLessThan(121 * 1024)
+    // with that screen (120.6 KB then). 121 KB until the Ledger restyle (the Away
+    // spike's piece 8, 2026-12-17): answers on an Inbox row, the confirm drawer
+    // that replaced "press again", ⌘K's acts and the login screen (`inbox.js`,
+    // `inbox-press.js`, `make.js`, `boot.js`, `desk.css`): about 6 KB, asked for by
+    // the person, which put it at 124.96 KB — the question sheet read when opened.
+    expect(wire).toBeLessThan(126 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -314,7 +319,9 @@ describe('the real folder', () => {
     // 54 KB until 2026-12-17, when a file could be edited in the page and lines
     // of a change commented to its agent (`tree-edit.js`, and the comments in
     // `tree-line.js`): about 5.1 KB, asked for by the person (the spike's P11).
-    expect(after).toBeLessThan(57 * 1024)
+    // 57 KB until the Ledger restyle's question sheet (`question-sheet.js`, a
+    // `tade_ask` question whose answers do not fit its row) joined it, 56.5 KB then.
+    expect(after).toBeLessThan(58 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -365,7 +372,12 @@ describe('the real folder', () => {
     // 1.5 KB, which put the whole at 308.2 KB on 2026-12-07. 310 KB until a file
     // could be edited in the page and a change's lines commented to its agent
     // (`tree-edit.js`, `tree-line.js`): about 5.6 KB, asked for by the person
-    // (the spike's P11), which put the whole at 310.1 KB on 2026-12-17.
-    expect(wire).toBeLessThan(312 * 1024)
+    // (the spike's P11), which put the whole at 310.1 KB on 2026-12-17. 312 KB
+    // until the Ledger restyle the same day (the spike's piece 8, asked for by the
+    // person): the Inbox answered on its rows, a confirm for what cannot be undone,
+    // ⌘K over every act and the passkey login, about 6 KB, which put it at 316.8 KB.
+    // Reading a screen later moves no bytes out of this figure, only out of a
+    // first visit's, so this is raised rather than a screen moved.
+    expect(wire).toBeLessThan(318 * 1024)
   })
 })

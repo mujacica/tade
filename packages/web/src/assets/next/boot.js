@@ -71,7 +71,6 @@ import {
   treePlace,
 } from './place.js'
 import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
-import { questionSheetOf } from './question-sheet.js'
 import {
   chosenOf,
   HERE,
@@ -218,9 +217,30 @@ const docs = docsPaneOf(ctx)
 const screens = screensOf(ctx)
 const filter = filterOf(ctx)
 const find = findOf(ctx)
-/** A question put with `tade_ask` whose answers do not fit on its row, answered over the Inbox. */
-const questions = questionSheetOf((typed) => answerOn(ctx, 'question', null, typed))
-ctx.askQuestion = (_row, question, says) => questions.open(question, says)
+/**
+ * A question put with `tade_ask` whose answers do not fit on its row, answered
+ * in a sheet over the Inbox: read the first time one is opened (`later.js`'s
+ * reason), so a phone that never needs it never pays for it.
+ */
+let questions = null
+ctx.askQuestion = async (_row, question, says) => {
+  if (questions === null) {
+    let made = null
+    try {
+      made = (await import('./question-sheet.js')).questionSheetOf
+    } catch (err) {
+      // A machine that is away cannot hand over the sheet: said, with why, and asked again on a press.
+      const why = err instanceof Error ? err.message : String(err)
+      ctx.announce(`The question could not be opened, as the machine did not answer (${why}).`)
+      return
+    }
+    if (questions === null) {
+      questions = made((typed) => answerOn(ctx, 'question', null, typed))
+      document.body.append(questions.node)
+    }
+  }
+  questions.open(question, says)
+}
 const talk = talkScreen(ctx)
 /** Where things stand, in the pane's place on a wide screen with nothing open. */
 const standingPane = standingScreen()
@@ -1061,7 +1081,6 @@ function opens(devices) {
     frame.tabs.node,
     filter.node,
     find.node,
-    questions.node,
     placeScreen.node,
     sheet.node,
     frame.announce,

@@ -15,6 +15,7 @@ import {
   inboxOf,
   NEW_MS,
   needCount,
+  PROPOSALS,
   ROW_COMMAND,
   rowPressOf,
   seenIn,
@@ -351,6 +352,22 @@ describe('the Inbox, grouped by the machine’s fold', () => {
     // Several questions, or one that takes several, are answered in its pane.
     expect(rowPressOf(form([one(true, ['Left', 'Right'])]))?.kind).toBe('answer')
     expect(rowPressOf(form([one(false, ['a']), one(false, ['b'])]))?.kind).toBe('answer')
+  })
+
+  it('leads proposed work to the Proposed work screen, where it is decided with a reason', () => {
+    const rows = foldedRows([row({ key: 'app/p', group: 'off' })], inbox, keyOf)
+    const proposed = rows.find((one) => one.id === 'app/p')
+    expect(proposed?.tree).toEqual(PROPOSALS)
+    expect(pathOf({ ...HOME, ...proposed?.tree })).toBe(pathOf({ ...HOME, view: 'proposals' }))
+    const passed = foldedRows(
+      [row({ key: 'app/p', group: 'off' })],
+      {
+        waiting: [item({ key: 'proposal:app/p', kind: 'proposal', group: 'proposed' })],
+        answered: [],
+      },
+      keyOf,
+    )
+    expect(rowPressOf(passed[0]!)).toMatchObject({ kind: 'open', word: 'Decide' })
   })
 
   it('calls the group that waits on you Needs you, as the spike does', () => {
