@@ -11,7 +11,16 @@ import { PLAIN_VIEWS } from './plain.js'
 export const DESK = '/'
 
 /** The screens the Desk has so far. One that takes the pane whole is in `screens.js` too. */
-export const VIEWS = ['you', 'tade', 'projects', 'project', 'docs', 'terminals', 'machine']
+export const VIEWS = [
+  'you',
+  'tade',
+  'projects',
+  'project',
+  'docs',
+  'terminals',
+  'machine',
+  'timeline',
+]
 
 /** The screens of one tree's work: a project's checkout, or a task's own. */
 export const TREE_VIEWS = ['changes', 'commits', 'checks', 'reviews', 'files']
@@ -33,6 +42,9 @@ export const onTree = (place) => TREE_VIEWS.includes(place.view)
  * (`project`, `of`) with one open (`at`).
  */
 export const onShells = (place) => place.view === 'terminals'
+
+/** Whether a place is an agent's Timeline: its project, and the task as `of`. */
+export const onTimeline = (place) => place.view === 'timeline'
 
 /** Whether a place is one of the plain screens (`plain.js`), which have one thing open or none. */
 export const onPlain = (place) => PLAIN_VIEWS.includes(place.view)
@@ -59,15 +71,17 @@ export function placeOf(search) {
   const named = query.get('j')
   const tree = TREE_VIEWS.includes(asked)
   const shells = asked === 'terminals'
-  const takes = tree || shells || asked === 'project'
+  const timeline = asked === 'timeline'
+  const takes = tree || shells || timeline || asked === 'project'
   const project = takes && named !== null && named !== '' ? named : null
-  // A project's screen with no project is the list of them.
-  const view = takes && !shells && project === null ? 'projects' : asked
+  // A project's screen with no project is the list of them, and so is a Timeline of nobody.
+  const view =
+    (takes && !shells && project === null) || (timeline && !query.get('w')) ? 'projects' : asked
   const task = query.get('t')
   return {
     view: [VIEWS, TREE_VIEWS, PLAIN_VIEWS].some((all) => all.includes(view)) ? view : 'you',
     project,
-    of: tree || (shells && project !== null) ? (query.get('w') ?? '') : '',
+    of: tree || timeline || (shells && project !== null) ? (query.get('w') ?? '') : '',
     at: tree || shells || PLAIN_VIEWS.includes(asked) ? (query.get('at') ?? '') : '',
     task: task === null || task === '' ? null : task,
     projects: uniq(query.getAll('p').filter((one) => one !== '')),
@@ -106,10 +120,11 @@ export function pathOf(place) {
   if (place.view !== 'you') query.set('v', place.view)
   const tree = onTree(place)
   const shells = onShells(place)
-  if ((tree || shells || place.view === 'project') && place.project !== null) {
+  const timeline = onTimeline(place)
+  if ((tree || shells || timeline || place.view === 'project') && place.project !== null) {
     query.set('j', place.project)
   }
-  if (shells && place.project !== null && place.of !== '') query.set('w', place.of)
+  if ((shells || timeline) && place.project !== null && place.of !== '') query.set('w', place.of)
   if (tree) {
     for (const [name, held] of [
       ['w', place.of],
@@ -144,6 +159,9 @@ export const shellPlace = (project, of = '', at = '') => ({
   of,
   at,
 })
+
+/** An agent's Timeline: what happened to its task, oldest first. */
+export const timelinePlace = (project, of) => ({ ...HOME, view: 'timeline', project, of })
 
 /** This machine's overview. */
 export const MACHINE = Object.freeze({ ...HOME, view: 'machine' })

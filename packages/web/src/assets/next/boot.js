@@ -61,6 +61,7 @@ import {
   MACHINE,
   onPlain,
   onShells,
+  onTimeline,
   onTree,
   pathOf,
   placeAt,
@@ -157,6 +158,8 @@ const ctx = {
     else if (onPlain(place))
       go(place.view === 'settings' ? HOME : { ...HOME, view: 'settings' }, 'replace')
     else if (place.view === 'machine') go(HOME, 'replace')
+    // An agent's Timeline goes back to the agent.
+    else if (onTimeline(place)) go({ ...HOME, task: place.of }, 'replace')
     else go({ ...place, view: 'projects', project: null }, 'replace')
   },
   peek: (link) => {
@@ -292,6 +295,7 @@ function go(next, how) {
     next.task !== null ||
     next.view === 'project' ||
     next.view === 'machine' ||
+    onTimeline(next) ||
     onTree(next) ||
     onShells(next) ||
     onPlain(next)
@@ -395,6 +399,7 @@ function wireKeys() {
       const out =
         place.view === 'project' ||
         place.view === 'machine' ||
+        onTimeline(place) ||
         onTree(place) ||
         onShells(place) ||
         onPlain(place)

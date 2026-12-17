@@ -19,7 +19,7 @@ import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { handButtonOf, handLineOf } from './hand-line.js'
 import { laneReplyOf } from './lane-reply.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
-import { HOME, pathOf, shellPlace, treePlace } from './place.js'
+import { HOME, pathOf, shellPlace, timelinePlace, treePlace } from './place.js'
 import { boxesOf, boxName } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
@@ -88,7 +88,9 @@ export function paneOf(ctx) {
   const terminal = el('a', { class: 'tree-tab to-shells', text: 'Screen' })
   // How its checks stand at its head, and running them: its tree's own screen.
   const checks = el('a', { class: 'tree-tab to-checks', text: 'Checks' })
-  into(tabs, talking, terminal, changes, checks)
+  // What happened to its task, oldest first: a screen of its own (`timeline-screen.js`).
+  const timeline = el('a', { class: 'tree-tab to-timeline', text: 'Timeline' })
+  into(tabs, talking, terminal, changes, checks, timeline)
   into(tools, search, more)
   into(head, back, title, statePill, persona, sub, acts, tools)
 
@@ -703,6 +705,8 @@ export function paneOf(ctx) {
         checks.hidden = !agent
         if (agent) changes.setAttribute('href', changesOf(row))
         if (agent) checks.setAttribute('href', checksOf(row))
+        timeline.hidden = !agent
+        if (agent) timeline.setAttribute('href', pathOf(timelinePlace(row.project, row.id)))
         // Its own screen first, and the shells where it works beside it.
         terminal.hidden = !agent
         if (agent) {

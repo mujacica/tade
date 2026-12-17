@@ -1239,6 +1239,22 @@ describe('its menu', () => {
     expect(page.node.querySelector('.to-changes')?.hidden).toBe(true)
   })
 
+  it('goes to what happened to it, on its Timeline', async () => {
+    const { page } = await menu()
+    const link = () => page.node.querySelector('.to-timeline')
+    expect(link()?.getAttribute('href')).toBe(
+      '/?v=timeline&j=parcel-api&w=parcel-api/refill-limiter',
+    )
+    expect(link()?.hidden).toBe(false)
+    await page.open('camera-crash')
+    expect(link()?.getAttribute('href')).toBe(
+      '/?v=timeline&j=fieldnotes-ios&w=fieldnotes-ios/camera-crash',
+    )
+    // A request from outside has no life of its own to show.
+    await page.open('refill-limiter', { kind: 'asked' })
+    expect(link()?.hidden).toBe(true)
+  })
+
   it('goes to a terminal where it works', async () => {
     const { page } = await menu()
     const link = () => page.node.querySelectorAll('a').find((one) => one.textContent === 'Screen')
@@ -1262,7 +1278,13 @@ describe('its menu', () => {
     const upright = await menu()
     // Working: Stop, and never beside where to look.
     expect(onHead(upright.page.node)).toEqual(['Stop'])
-    expect(tabsOf(upright.page.node)).toEqual(['Conversation', 'Screen', 'Changes', 'Checks'])
+    expect(tabsOf(upright.page.node)).toEqual([
+      'Conversation',
+      'Screen',
+      'Changes',
+      'Checks',
+      'Timeline',
+    ])
     expect(items(upright.dialog).slice(0, 3)).toEqual(['Done', 'Set aside', 'Changes'])
     expect(items(upright.dialog)).not.toContain('Stop')
   })

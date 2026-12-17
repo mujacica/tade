@@ -261,6 +261,7 @@ describe('the real folder', () => {
       'next/shell-grid.js',
       'next/shell-screen.js',
       'next/shells.js',
+      'next/timeline-screen.js',
       'next/tree-checks.js',
       'next/tree-edit.js',
       'next/tree-files.js',
@@ -376,8 +377,11 @@ describe('the real folder', () => {
     // until the Ledger restyle the same day (the spike's piece 8, asked for by the
     // person): the Inbox answered on its rows, a confirm for what cannot be undone,
     // ⌘K over every act and the passkey login, about 6 KB, which put it at 316.8 KB.
+    // 318 KB until an agent's Timeline tab and its screen (`timeline-screen.js`,
+    // read when opened; the spike's agent head, asked for by the person): about
+    // 2.4 KB, which put the whole at 319.3 KB on 2026-12-17.
     // Reading a screen later moves no bytes out of this figure, only out of a
     // first visit's, so this is raised rather than a screen moved.
-    expect(wire).toBeLessThan(318 * 1024)
+    expect(wire).toBeLessThan(321 * 1024)
   })
 })

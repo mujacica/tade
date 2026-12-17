@@ -506,6 +506,23 @@ declare module '*/assets/next/place.js' {
   export function treePlace(place: Place, tree: Tree, view: string, at?: string): Place
   export function onShells(place: Place): boolean
   export function shellPlace(project: string, of?: string, at?: string): Place
+  export function onTimeline(place: Place): boolean
+  export function timelinePlace(project: string, of: string): Place
+}
+
+declare module '*/assets/next/timeline-screen.js' {
+  type AgentOut = import('../src/protocol.ts').AgentOut
+  export interface TimelineRow {
+    key: string
+    when: string
+    at: string
+    said: string
+    tone: '' | 'ok' | 'bad' | 'need'
+  }
+  export function timelineOf(
+    answer: AgentOut | null,
+    now: number,
+  ): { rows: TimelineRow[]; earlier: boolean; none: string }
 }
 
 declare module '*/assets/next/plain.js' {

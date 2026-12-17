@@ -3,9 +3,11 @@ import {
   filterSaid,
   HOME,
   inFilter,
+  onTimeline,
   pathOf,
   placeAt,
   placeOf,
+  timelinePlace,
   toggled,
 } from '../src/assets/next/place.js'
 
@@ -29,6 +31,15 @@ describe('the Desk’s address', () => {
       { ...HOME, view: 'project', project: 'tade', task: 'tade/fix' },
     ]
     for (const place of places) expect(at(pathOf(place)), pathOf(place)).toEqual(place)
+  })
+
+  it('holds an agent’s Timeline, and is the list of projects where it names nobody', () => {
+    const place = timelinePlace('tade', 'tade/fix')
+    expect(onTimeline(place)).toBe(true)
+    expect(pathOf(place)).toBe('/?v=timeline&j=tade&w=tade/fix')
+    expect(at(pathOf(place))).toEqual(place)
+    expect(placeOf('?v=timeline&j=tade').view).toBe('projects')
+    expect(placeOf('?v=timeline&w=tade/fix').view).toBe('projects')
   })
 
   it('is short, and nothing where nothing is picked', () => {
