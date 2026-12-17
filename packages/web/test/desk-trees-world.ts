@@ -44,7 +44,7 @@ export function treesInput(merges = true, over: Partial<SnapshotInput> = {}): Sn
       ...one,
       can: [
         ...one.can,
-        ...['check', 'overrule', 'comment', 'save', ...(merges ? ['merge'] : [])].map((verb) => ({
+        ...['check', 'overrule', 'comment', 'save', 'where', 'discard', ...(merges ? ['merge'] : [])].map((verb) => ({
           verb,
           how: 'now' as const,
         })),

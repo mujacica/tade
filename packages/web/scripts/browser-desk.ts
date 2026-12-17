@@ -107,6 +107,17 @@ const acting: WebActing = {
   timer: (call) => did('timer', call),
   retell: (call) => did('retell', call),
   branch: (call) => did('branch', call),
+  harness: (call) => did('harness', call),
+  proposal: (call) => did('proposal', call),
+  finished: (call) => did('finished', call),
+  schedule: (call) => did('schedule', call),
+  hush: (call) => did('hush', call),
+  where: (call) => did('where', call),
+  discard: (call) => did('discard', call),
+  skill: (call) => did('skill', call),
+  server: (call) => did('server', call),
+  run: (call) => did('run', call),
+  push: (call) => did('push', call),
 }
 
 /** The world, with a command of many screens. */

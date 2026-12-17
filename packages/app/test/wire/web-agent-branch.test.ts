@@ -245,6 +245,8 @@ describe('the branch of an agent with a folder of its own', () => {
             typed: { change: 'rename', task: TASK },
             off: '',
           },
+          // And its own branch pushed to its remote, never forced (`web-presses.ts`).
+          { verb: 'push', words: 'Push it', about: 'shop', typed: { task: TASK, confirm: true } },
         ],
       },
     ])

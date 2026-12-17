@@ -25,6 +25,9 @@ const NEAR = 1_600
 /** How long the words with a decision may be (`BOUNDS.said`). Longer is said, and never cut. */
 export const NOTE_MOST = 2_000
 
+/** How long the reason a document is deleted for may be (`BOUNDS.reason`). */
+const WHY_MOST = 1_000
+
 export function docsPaneOf(ctx) {
   const node = el('main', { class: 'pane doc-pane', attrs: { tabindex: '-1' } })
   node.hidden = true
@@ -194,7 +197,9 @@ export function docsPaneOf(ctx) {
     const yes = el('span', { class: 'slot-btn' })
     // One press: closing one keeps it, and it is read again in the list of what was decided.
     const nothing = button(CLOSE_WORD, { does: () => void go('nothing') })
-    into(line, yes, answer, nothing)
+    // Deleted for the reason typed in the box, which the journal keeps (`discard`).
+    const drop = el('span', { class: 'slot-btn' })
+    into(line, yes, answer, nothing, drop)
     const handed = handLineOf(ctx)
     into(inner, top, asked, note, field, long, line, came, handed.node)
     into(box, inner)
@@ -204,6 +209,7 @@ export function docsPaneOf(ctx) {
     let lost = null
     let sending = false
     let yesIs = ''
+    let dropIs = ''
 
     const fit = () => {
       input.style.height = ''
@@ -255,6 +261,28 @@ export function docsPaneOf(ctx) {
       if (got.handed !== undefined) handedFrom(of.key, got.handed)
       sending = false
       lost = got.lost === true ? { of: of.key, decision, said, key } : null
+      if (got.ok) kept.delete(of.key)
+      if (row?.key !== of.key) return
+      if (got.ok) input.value = ''
+      fit()
+      say(got.said, got.ok)
+      reader.look()
+      update()
+    }
+
+    /** Delete it, for the reason in the box: two presses, and the reason is written down. */
+    async function discard() {
+      const of = row
+      const why = input.value.trim()
+      const is = doc()
+      if (of === null || is === null || sending || why === '' || why.length > WHY_MOST) return
+      const host = hostOf()
+      if (host === null) return
+      sending = true
+      say('Sending…', true)
+      update()
+      const got = await pressOn(ctx, host, 'discard', { doc: is, why })
+      sending = false
       if (got.ok) kept.delete(of.key)
       if (row?.key !== of.key) return
       if (got.ok) input.value = ''
@@ -325,14 +353,16 @@ export function docsPaneOf(ctx) {
       const said = lines.filter((one) => one !== '').map((one) => `${one.replace(/\.$/, '')}.`)
       textIn(note, said.join(' '))
       note.hidden = said.length === 0
-      field.hidden = !(open || agree)
+      const drops =
+        host !== null && file && standingOn(host, 'discard', ctx.session()).kind === 'yes'
+      field.hidden = !(open || agree || drops)
       const typed = input.value.trim()
       const over = typed.length - NOTE_MOST
       long.hidden = over <= 0
       const much = `${over} character${over === 1 ? '' : 's'} too long to send. Nothing is cut.`
       textIn(long, over > 0 ? much : '')
       const off = sending || over > 0
-      line.hidden = !(open || agree)
+      line.hidden = !(open || agree || drops)
       answer.hidden = !reply
       answer.disabled = off || typed === ''
       answer.title = typed === '' ? 'Write your answer first' : ''
@@ -356,6 +386,22 @@ export function docsPaneOf(ctx) {
         )
       }
       if (yes.firstChild !== null) yes.firstChild.disabled = off
+      if (dropIs !== `${row.key}|${drops}`) {
+        dropIs = `${row.key}|${drops}`
+        drop.replaceChildren(
+          ...(drops
+            ? [
+                sureButton('Delete it', () => void discard(), {
+                  sure: 'Delete it, for the reason in the box? Press again',
+                }),
+              ]
+            : []),
+        )
+      }
+      if (drop.firstChild !== null) {
+        drop.firstChild.disabled = off || typed === '' || typed.length > WHY_MOST
+        drop.firstChild.title = typed === '' ? 'Write why it should go first' : ''
+      }
       const hint = reply ? 'Answer its agent, or add a note' : 'Add a note'
       if (input.getAttribute('placeholder') !== hint) input.setAttribute('placeholder', hint)
       handed.update(row.key)

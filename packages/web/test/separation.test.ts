@@ -181,10 +181,18 @@ describe('what a verb may never reach, as the verb table grows', () => {
     // and a verb with no method is a `404` nobody can explain. The names are
     // read out of the interface rather than out of an object, because the
     // interface is the thing a reviewer reads.
+    // The presses a device was missing are a block of their own that `WebActing`
+    // extends (`presses.ts`), read the same way.
     const text = readFileSync(join(SRC, 'acting.ts'), 'utf8')
-    const block = /export interface WebActing \{([\s\S]*?)\n\}/.exec(text)?.[1] ?? ''
+    const block =
+      /export interface WebActing extends PressActing \{([\s\S]*?)\n\}/.exec(text)?.[1] ?? ''
     expect(block, 'the WebActing block').not.toBe('')
-    const methods = [...block.matchAll(/^ {2}([a-z][A-Za-z]*)\(/gm)].map((one) => one[1])
+    const pressing = readFileSync(join(SRC, 'presses.ts'), 'utf8')
+    const presses = /export interface PressActing \{([\s\S]*?)\n\}/.exec(pressing)?.[1] ?? ''
+    expect(presses, 'the PressActing block').not.toBe('')
+    const methods = [...`${block}\n${presses}`.matchAll(/^ {2}([a-z][A-Za-z]*)\(/gm)].map(
+      (one) => one[1],
+    )
     expect(methods.filter((one) => one !== 'unlocked').sort()).toEqual(
       VERBS.map((verb) => verb.name).sort(),
     )
@@ -556,9 +564,7 @@ describe('the sentences', () => {
     expect(ACTING_IS_NOT_YOU).toContain('Every device you pair is yours and acts as you')
     for (const never of [
       'read a credential',
-      'add an extension or a tool server',
-      'run a command that is not the project’s own checks or an update',
-      'push',
+      'run a command that is not the project’s own checks, an update Tade lists or an extension’s own action',
     ]) {
       expect(ACTING_IS_NOT_YOU, never).toContain(never)
     }
@@ -630,6 +636,18 @@ describe('the sentences', () => {
       timer: 'run, rename or remove a schedule or a watch',
       retell: 'change what queued work is told or waits for',
       branch: 'switch, make, rename or pull a project’s branch',
+      // The presses a device was missing (`presses.ts`).
+      harness: 'in another harness',
+      proposal: 'decide about proposed work',
+      finished: 'close every finished agent',
+      schedule: 'make a schedule',
+      hush: 'hush a watch’s trouble',
+      where: 'choose whether a check runs here',
+      discard: 'delete a document for a reason',
+      skill: 'let a lesson tade proposed for itself count',
+      server: 'write down a tool server of your own, off until it is turned on',
+      run: 'run an extension’s own action',
+      push: 'push a task’s branch — never forced',
     }
     expect(Object.keys(names).sort()).toEqual(VERBS.map((verb) => verb.name).sort())
     for (const [verb, clause] of Object.entries(names)) {
@@ -662,7 +680,7 @@ describe('the sentences', () => {
     for (const never of [
       'Publishing a persona',
       'granting an account',
-      'adding an extension or a tool server',
+      'writing an extension',
       'no route at all',
     ]) {
       expect(LOCAL_ONLY_ACTS, never).toContain(never)

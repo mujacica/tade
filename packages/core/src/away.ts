@@ -157,21 +157,24 @@ export const ACTING_IS_NOT_YOU =
   'own checks, overrule a red one for a reason that is written down, merge a review where the ' +
   'merge setting allows it, write a comment on one as you, mark work finished, stop an ' +
   'agent, start one — saying nothing to it, where it left off if it ran before — rename it, ' +
-  'switch its model, change how hard it thinks, run it as another account, let it spend $10 more, remove an agent with its worktree and branch, ' +
+  'switch its model, change how hard it thinks, run it as another account or in another harness, let it spend $10 more, remove an agent with its worktree and branch, ' +
+  'close every finished agent, push a task’s branch — never forced — decide about proposed work, delete a document for a reason that is written down, ' +
   'and close a project: closing deletes nothing and stops nothing, but the project’s own ' +
   'settings go with it. It can also start a new agent in your own words, open a folder as a project, ' +
-  'open or close a chat, write or forget a note, run, rename or remove a schedule or a watch, ' +
+  'open or close a chat, write or forget a note, make a schedule, run, rename or remove a schedule or a watch, hush a watch’s trouble, ' +
+  'choose whether a check runs here or is left to CI, ' +
   'change what queued work is told or waits for, switch, make, rename or pull a project’s branch, ' +
   'change a draft template and publish it, turn an ' +
-  'extension or a tool server you have on or off, update what Tade runs, change any setting, and pick up work that came from ' +
+  'extension or a tool server you have on or off, write down a tool server of your own, off until it is turned on, run an extension’s own action, ' +
+  'let a lesson Tade proposed for itself count or turn it down, update what Tade runs, change any setting, and pick up work that came from ' +
   'outside, which approves it. Publishing and turning one on happen only after the page has shown all of it. ' +
   'It can open a terminal on this machine, type in it and close it, and type into an agent’s own screen: ' +
   'what is typed there runs as you, as it would here. An approval shows the command it is about, with this machine’s paths ' +
   'shortened — where the task works as ./, your home as ~, any other path cut to its last name ' +
   '— and every key Tade holds taken out. An agent starts on the words you put in a queue, by the ' +
   'queue’s own rule or when you press Start, or at once as a new agent. Apart from what is typed in a terminal, acting can never read a ' +
-  'credential, add an extension or a tool server, run a command ' +
-  'that is not the project’s own checks or an update Tade lists, or push; what your device reaches past that, it reaches by talking to Tade, as you ' +
+  'credential or run a command ' +
+  'that is not the project’s own checks, an update Tade lists or an extension’s own action; what your device reaches past that, it reaches by talking to Tade, as you ' +
   'would here. Anywhere but this machine itself a device does any of it only once logged in with its passkey, and acting needs an https origin ' +
   'you named in Trusted hostnames, so a device paired over a network in the clear does nothing — and every act is ' +
   'in the journal under the device that took it.'
@@ -195,13 +198,14 @@ export const ACTING_IS_NOT_YOU_SHORT = 'every paired device acts as you'
  * that only listed refusals would read as a surface nobody finished.
  */
 export const LOCAL_ONLY_ACTS =
-  'Publishing a persona, granting an account and adding an extension or a tool server are acts at ' +
+  'Publishing a persona, granting an account and writing an extension are acts at ' +
   'this machine and have no route at all. A device can read what has been handed over, ' +
-  'follow what the work does, pick up a request from outside, which approves it, and, with all ' +
+  'follow what the work does, pick up a request from outside, which approves it, write down a ' +
+  'tool server of its own, which stays off, and, with all ' +
   'of it shown first, publish a workflow or turn on a tool that is here already.'
 
 /** The short clause, for the one line a control gets. */
-export const LOCAL_ONLY_SHORT = 'granting and adding tools stay acts at the machine'
+export const LOCAL_ONLY_SHORT = 'granting and writing extensions stay acts at the machine'
 
 /**
  * What installing this needs of the origin, said where somebody turns it on.

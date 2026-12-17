@@ -23,6 +23,9 @@ export const PLAIN_WORDS = {
   folders: { name: 'Open or close a project', said: 'A folder on this machine, as a project' },
   evaluations: { name: 'Evaluations', said: 'Which harness and model lands work' },
   intake: { name: 'Requests from outside', said: 'To read: they are approved at the server' },
+  proposals: { name: 'Proposed work', said: 'What schedules, watches and agents put to you' },
+  finished: { name: 'Finished agents', said: 'Close every one that has finished' },
+  skills: { name: 'Lessons', said: 'What Tade proposed to learn, to let count or turn down' },
 }
 
 export const PLAIN_VIEWS = Object.keys(PLAIN_WORDS)

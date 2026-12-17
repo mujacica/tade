@@ -5,6 +5,7 @@ import type { Talking } from './web-asking.ts'
 import type { FactoryHeld } from './web-beat.ts'
 import type { Lifecycle } from './web-lifecycle.ts'
 import type { PlainFace } from './web-plain.ts'
+import type { PressDoors } from './web-presses.ts'
 
 // What the away subject (`web.ts`) needs of the rest of the window, in a file
 // of its own so the list can be read without the subject: each one a method or
@@ -101,4 +102,11 @@ export interface AwayDeps {
    * Absent, every delivery is the `404` of a path nobody wired.
    */
   doorbell?: Waking
+  /**
+   * The two presses a device was missing that are another subject's to carry
+   * out (`web-presses.ts`): a schedule made (`Schedules.set`) and proposed
+   * work decided (`decideProposal`), one method each. Absent, both are
+   * `not_offered`.
+   */
+  presses?: Pick<PressDoors, 'schedule' | 'decide'>
 }

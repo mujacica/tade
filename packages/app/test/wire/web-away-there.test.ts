@@ -60,7 +60,10 @@ const HERE: Device = {
   passkey: null,
 }
 
-async function made(over: Partial<PanelFacts> = {}) {
+async function made(
+  over: Partial<PanelFacts> = {},
+  answerAsking?: (at: number, allow: boolean) => Promise<void>,
+) {
   const home = await mkdtemp(join(tmpdir(), 'tade-away-there-'))
   homes.push(home)
   const told: Told[] = []
@@ -100,6 +103,7 @@ async function made(over: Partial<PanelFacts> = {}) {
     log: async (line) => {
       told.push(line)
     },
+    ...(answerAsking === undefined ? {} : { answerAsking }),
   })
   return { home, half, told, letGo }
 }
@@ -185,6 +189,40 @@ describe('this machine’s away view, for another machine’s tab', () => {
       { device: 'mac', verb: 'away revoke', state: 'done' },
       { device: 'mac', verb: 'away revoke', state: 'refused' },
     ])
+  })
+
+  it('lets in, or turns away, the device asking at the door: that one and no other', async () => {
+    const answered: [number, boolean][] = []
+    const asking = {
+      ask: { label: 'iPad', from: '192.168.1.20', host: 'mac.local' },
+      at: NOW - 5_000,
+    }
+    const { half, told } = await made({ asking }, async (at, allow) => {
+      answered.push([at, allow])
+    })
+    // A look says who is asking, by its own words and where it came from.
+    expect((await half({}, 'phone')).asking).toEqual({
+      label: 'iPad',
+      from: '192.168.1.20',
+      at: NOW - 5_000,
+    })
+    // A press meant for another that asked before is refused, and answers nobody.
+    const stale = await half({ press: 'allow', at: NOW - 60_000, allow: true }, 'phone')
+    expect(stale.cannot).toBe('another device is asking now')
+    expect(answered).toEqual([])
+    await half({ press: 'allow', at: NOW - 5_000, allow: true }, 'phone')
+    expect(answered).toEqual([[NOW - 5_000, true]])
+    expect(told.map((line) => line.detail)).toEqual([
+      { device: 'phone', verb: 'away allow', state: 'refused' },
+      { device: 'phone', verb: 'away allow', state: 'done' },
+    ])
+    // Nobody asking is said, and nothing is answered.
+    const none = await made({}, async () => {
+      throw new Error('never')
+    })
+    expect((await none.half({ press: 'allow', at: 1, allow: false }, 'phone')).cannot).toBe(
+      'no device is asking now',
+    )
   })
 
   it('disconnects everything, codes nobody claimed included', async () => {

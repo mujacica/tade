@@ -20,6 +20,7 @@ import { keptFiles } from './web-files.ts'
 import { type FinishDeps, finishActing } from './web-finish.ts'
 import { type Lifecycle, lifecycleActing, projectSeen } from './web-lifecycle.ts'
 import type { PlainActing } from './web-plain-acts.ts'
+import { type PressDoors, pressActing } from './web-presses.ts'
 import { queueActing } from './web-queue.ts'
 import { saveActing } from './web-save.ts'
 
@@ -58,6 +59,8 @@ export interface Halving {
   finish: FinishDeps
   /** The plain screens' presses: a setting, a note, a new agent and the like. */
   plain: PlainActing
+  /** What the presses a device was missing go through (`web-presses.ts`). */
+  presses: PressDoors
   talking: () => boolean
   /** The devices as they are **now**, so a grant narrowed a second ago counts. */
   devices: () => readonly Device[]
@@ -181,6 +184,7 @@ function actingFor(deps: Halving): ServerOptions['acting'] {
     // A file edited on a page, written over the same trees the page read it from.
     ...saveActing(deps.finish),
     ...deps.plain,
+    ...pressActing({ ...doors, presses: deps.presses }),
   }
 }
 

@@ -647,6 +647,12 @@ export class Heart {
         menus: () => agentMenuDoors(this.wire, this.agents),
       },
       doorbell: { wake: (id, item) => this.schedules.wake(id, item) },
+      // A schedule made and proposed work decided from the person's own phone,
+      // through the doors `tade_schedule` and `tade_proposal_decide` go through.
+      presses: {
+        schedule: (req) => this.schedules.set(req),
+        decide: (req) => this.queue.tools().decide(req),
+      },
       // A sign-in made from the person's own phone's `/login`, once any turn is over.
       restartOrchestrator: () => this.orchestrator.moveAccount(true),
       // This machine's accounts, from the phone.

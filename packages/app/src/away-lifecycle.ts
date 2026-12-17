@@ -97,6 +97,9 @@ const OPEN_VERBS = [
   'overrule',
   'comment',
   'save',
+  // Where a check runs, and a document deleted for a reason (`web-presses.ts`).
+  'where',
+  'discard',
 ] as const
 
 /** Why a project's reviews are not merged from here, where the setting is off. */

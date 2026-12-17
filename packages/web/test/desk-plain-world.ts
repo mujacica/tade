@@ -530,6 +530,9 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
     ],
   }),
   evaluations: () => plainNone('evaluations', 'early'),
+  proposals: () => plainNone('proposals', null),
+  finished: () => plainNone('finished', null),
+  skills: () => plainNone('skills', null),
   intake: () => ({
     ...plainNone('intake', null),
     parts: [
@@ -612,6 +615,7 @@ export const AWAY = (at: number): AwayAnswer => ({
   ],
   codes: [],
   code: null,
+  asking: null,
   streams: 1,
   problem: null,
   cannot: null,

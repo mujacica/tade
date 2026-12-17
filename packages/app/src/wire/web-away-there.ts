@@ -2,8 +2,8 @@ import {
   AWAY_ITSELF,
   type AwayAnswer,
   type AwayAsk,
-  type PendingCode,
   noPairingSaid,
+  type PendingCode,
   pairingUrl,
   readDevices,
   type Tickets,
@@ -35,6 +35,11 @@ export interface AwayThereDeps {
   sessions: () => Sessions
   tickets: Tickets
   log: (line: Told) => Promise<void>
+  /**
+   * Answer the device asking at the door, the one that began at `at`, as the
+   * panel's Allow and Deny do; throws why not where that one is not asking.
+   */
+  answerAsking?: (at: number, allow: boolean) => Promise<void>
 }
 
 /** The window's `WebAway`. Never throws: what failed is the answer's `problem`. */
@@ -92,6 +97,14 @@ async function press(
       cannot: null,
     }
   }
+  if (asked.press === 'allow') {
+    const asking = deps.facts().asking
+    if (asking === null) return { code: null, cannot: 'no device is asking now' }
+    if (asking.at !== asked.at) return { code: null, cannot: 'another device is asking now' }
+    if (deps.answerAsking === undefined) return { code: null, cannot: 'this Tade lets nobody in' }
+    await deps.answerAsking(asked.at, asked.allow)
+    return { code: null, cannot: null }
+  }
   if (asked.press === 'revoke') {
     const known = facts.devices.some((one) => one.id === asked.device && one.revoked === null)
     // One known here is signed out even while the list cannot be read.
@@ -136,6 +149,14 @@ async function answerOf(
     devices: deviceViews(facts, AWAY_ITSELF),
     codes,
     code,
+    asking:
+      facts.asking === null
+        ? null
+        : {
+            label: facts.asking.ask.label.slice(0, 200),
+            from: facts.asking.ask.from.slice(0, 200),
+            at: facts.asking.at,
+          },
     streams: facts.streams,
     problem: problem ?? facts.problem,
     cannot,

@@ -37,6 +37,7 @@ const ANSWER: AwayAnswer = {
   ],
   codes: [],
   code: null,
+  asking: null,
   streams: 1,
   problem: null,
   cannot: null,

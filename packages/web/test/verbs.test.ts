@@ -143,6 +143,39 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   retell: { ...PROJECT, task: 'tade/one', change: 'told', words: 'do it' },
   move: { ...PROJECT, task: 'tade/one', to: 'vps' },
   branch: { ...PROJECT, change: 'switch', branch: 'main' },
+  // The presses a device was missing (`verbs-presses.ts`).
+  harness: { ...EVERY, harness: 'claude-code' },
+  proposal: {
+    ...PROJECT,
+    task: 'tade/plan',
+    decision: 'leave',
+    because: 'the reason typed',
+    on: '',
+    message: '',
+  },
+  finished: { ...MACHINE, confirm: true },
+  schedule: {
+    ...PROJECT,
+    name: 'the schedule typed',
+    does: 'agent',
+    words: 'the brief typed',
+    when: 'every 2h',
+  },
+  hush: { ...PROJECT, clock: 'sentry-new-errors' },
+  where: { ...PROJECT, task: '', check: 'lint', here: false },
+  discard: { ...PROJECT, task: 'tade/plan', name: 'plan.md', why: 'the why typed', confirm: true },
+  skill: { ...MACHINE, name: 'small-commits', change: 'activate' },
+  server: {
+    ...MACHINE,
+    name: 'linear',
+    transport: 'stdio',
+    command: 'npx',
+    args: '-y linear-mcp',
+    url: '',
+    about: 'the about typed',
+  },
+  run: { ...MACHINE, extension: 'deps', action: 'update', project: '' },
+  push: { ...PROJECT, task: 'tade/plan', confirm: true },
 }
 
 /** That verb's own valid body, with whatever a test wants changed. */
@@ -165,6 +198,11 @@ const TYPED = [
   'the name typed',
   'the title typed',
   'the agent’s words',
+  'the reason typed',
+  'the schedule typed',
+  'the brief typed',
+  'the why typed',
+  'the about typed',
   'the file typed',
 ]
 
@@ -172,6 +210,10 @@ const TYPED = [
 const DELIBERATE = [
   'set setting',
   'open path',
+  // A tool server of the person's own is the program or address it is reached
+  // at, as `tade mcp add` writes it — and it is written off (`SERVER`).
+  'server command',
+  'server url',
   // A file edited in the page (decided 16 Dec, the spike's P11): a path inside
   // the tree, which the window follows and confines at the act (`web-save.ts`).
   'save path',
@@ -273,6 +315,21 @@ describe('the verb table', () => {
         ['timer', 'agents'],
         ['retell', 'agents'],
         ['branch', 'agents'],
+        // The presses a device was missing. Moving an agent to another harness
+        // is its menu's, at the agents scope; deciding proposed work and quieting
+        // a watch answer what is already there, as `decide` does; the rest change
+        // what a project is or what this machine has, as `overrule` and `set` do.
+        ['harness', 'agents'],
+        ['proposal', 'steer'],
+        ['finished', 'agents'],
+        ['schedule', 'agents'],
+        ['hush', 'steer'],
+        ['where', 'projects'],
+        ['discard', 'projects'],
+        ['skill', 'projects'],
+        ['server', 'projects'],
+        ['run', 'projects'],
+        ['push', 'projects'],
       ]),
     )
     // And none of them is `read`, which would skip what an act is asked.
@@ -541,6 +598,12 @@ describe('the lifecycle verbs', () => {
       'timer',
       'retell',
       'branch',
+      'proposal',
+      'schedule',
+      'hush',
+      'where',
+      'discard',
+      'push',
     ])
     expect(VERBS.filter((verb) => verb.on === 'machine').map((verb) => verb.name)).toEqual([
       'set',
@@ -552,6 +615,10 @@ describe('the lifecycle verbs', () => {
       'template',
       'enable',
       'publish',
+      'finished',
+      'skill',
+      'server',
+      'run',
     ])
     const got = CLOSE.read({ ...PROJECT, confirm: true })
     if (!got.ok) throw new Error('that body did not parse')
@@ -896,6 +963,17 @@ describe('the route table', () => {
       '/api/act/timer',
       '/api/act/retell',
       '/api/act/branch',
+      '/api/act/harness',
+      '/api/act/proposal',
+      '/api/act/finished',
+      '/api/act/schedule',
+      '/api/act/hush',
+      '/api/act/where',
+      '/api/act/discard',
+      '/api/act/skill',
+      '/api/act/server',
+      '/api/act/run',
+      '/api/act/push',
     ])
     for (const route of ACTS) {
       expect(route.method).toBe('POST')

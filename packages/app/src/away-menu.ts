@@ -36,6 +36,11 @@ export interface MenuExtras {
    */
   budgetUsd: number | null
   /**
+   * The harnesses it could run in, the one it is in marked, as the window's
+   * picker lists them (`HARNESS_CHOICES`); empty where it was not asked.
+   */
+  harnesses?: readonly MenuChoiceIn[]
+  /**
    * Queued work's own words, for its Wait on… and Retell…: what its agent is
    * told, the tasks it waits for, and the revision a `retell` echoes as `was`
    * (`queuedRev`). Absent or null where it is not queued, or was not read.
@@ -66,7 +71,11 @@ const QUEUE: Readonly<Record<string, string>> = {
  */
 export function awayMenuOf(items: readonly MenuItem[], extras: MenuExtras): MenuItemIn[] {
   const made = items.flatMap((item) =>
-    item.id === 'model' ? [itemOf(item, extras), thinkingOf(extras)] : [itemOf(item, extras)],
+    item.id === 'model'
+      ? [itemOf(item, extras), thinkingOf(extras)]
+      : item.id === 'account' && (extras.harnesses ?? []).length > 0
+        ? [itemOf(item, extras), harnessOf(extras)]
+        : [itemOf(item, extras)],
   )
   return extras.budgetUsd === null ? made : [...made, budgetOf(extras.budgetUsd)]
 }
@@ -84,6 +93,23 @@ function budgetOf(usd: number): MenuItemIn {
     danger: false,
     divider: false,
     act: { kind: 'verb', verb: 'budget' },
+  }
+}
+
+/**
+ * Run in another harness… (`tade_agent_harness`), put after the account it
+ * runs as: the window's own row has no such item, and its orchestrator does it
+ * on your word, so a phone offers it here as the press it is.
+ */
+function harnessOf(extras: MenuExtras): MenuItemIn {
+  return {
+    id: 'harness',
+    label: 'Run in harness…',
+    off: null,
+    note: extras.offers?.harness ?? null,
+    danger: false,
+    divider: false,
+    act: { kind: 'choose', verb: 'harness', choices: [...(extras.harnesses ?? [])], why: null },
   }
 }
 

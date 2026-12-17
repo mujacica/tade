@@ -100,6 +100,7 @@ import { carryConnect, carryLink, isConnect, isLink } from './web-link.ts'
 import { awayView, codeShownOn, keepCode, mintPairing, type PanelFacts } from './web-panel.ts'
 import { placeOfferFor } from './web-place.ts'
 import { plainWired } from './web-plain.ts'
+import { pressDoorsFor } from './web-presses.ts'
 import { PublicHealth } from './web-public.ts'
 import { pushFor, type WebPush } from './web-push.ts'
 import { restartingFrom } from './web-restart.ts'
@@ -390,6 +391,7 @@ export class Away implements Subject {
       lifecycle: this.deps.lifecycle,
       finish: trees.finish,
       plain: plain.acting,
+      presses: pressDoorsFor(this.wire, this.deps, trees.finish),
       queue: () => ({
         items: this.wire.live?.queued ?? [],
         events: this.wire.live?.queueFacts().events ?? [],
@@ -471,6 +473,7 @@ export class Away implements Subject {
         lifecycle: this.deps.lifecycle,
         finish: trees.finish,
         plain: plain.acting,
+        presses: pressDoorsFor(this.wire, this.deps, trees.finish),
         queue: () => ({
           items: this.wire.live?.queued ?? [],
           events: this.wire.live?.queueFacts().events ?? [],
@@ -516,6 +519,13 @@ export class Away implements Subject {
         sessions: () => this.sessions(),
         tickets: this.tickets,
         log: (line) => this.log(line),
+        // The panel's own Allow and Deny, for the one that is asking now.
+        answerAsking: async (at, allow) => {
+          if (this.asking === null || this.asking.at !== at) {
+            throw new Error('that device is not asking any more')
+          }
+          await this.decide(allow)
+        },
       }),
       tickets: this.tickets,
       streams: this.streams,

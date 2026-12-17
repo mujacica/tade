@@ -78,6 +78,18 @@ export const NEEDS = {
   timer: 'agents',
   retell: 'agents',
   branch: 'agents',
+  // The presses a device was missing.
+  harness: 'agents',
+  proposal: 'steer',
+  finished: 'agents',
+  schedule: 'agents',
+  hush: 'steer',
+  where: 'projects',
+  discard: 'projects',
+  skill: 'projects',
+  server: 'projects',
+  run: 'projects',
+  push: 'projects',
 }
 
 /**
@@ -157,6 +169,15 @@ export function bodyFor(verb, row, key, rev, typed) {
     return { ...whole, was: doc.rev, task: doc.task, name: doc.name, decision, said: said ?? '' }
   }
   if (verb === 'check') return { ...whole, was: typed.tree.rev, task: typed.tree.task }
+  if (verb === 'where') {
+    const { tree, check, here } = typed
+    return { ...whole, was: tree.rev, task: tree.task, check, here: here === true }
+  }
+  if (verb === 'discard') {
+    const { doc, why } = typed
+    const asked = { was: doc.rev, task: doc.task, name: doc.name, why: why ?? '' }
+    return { ...whole, ...asked, confirm: true }
+  }
   if (verb === 'overrule') {
     const { tree, scope, hours, reason } = typed
     return { ...whole, was: tree.rev, task: tree.task, scope, hours, reason }
@@ -199,6 +220,8 @@ export function bodyFor(verb, row, key, rev, typed) {
       return { ...every, level: typed.choice ?? '' }
     case 'account':
       return { ...every, account: typed.choice ?? '' }
+    case 'harness':
+      return { ...every, harness: typed.choice ?? '' }
     default:
       return every
   }

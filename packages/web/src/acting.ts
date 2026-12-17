@@ -1,4 +1,5 @@
 import { byOf, type InLanePicks, type Who } from '@tade/core'
+import type { PressActing } from './presses.ts'
 import type { Scope } from './surface.ts'
 
 // What a paired device may *do*, as the one interface the window implements.
@@ -467,7 +468,7 @@ export { byOf }
  * 3. **carry `from` into the record** — a remote act is `device <id>` and
  *    never `you`, and never a `said` line.
  */
-export interface WebActing {
+export interface WebActing extends PressActing {
   /**
    * Whether acting is still unlocked, read **at the act**.
    *
