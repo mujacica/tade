@@ -33,17 +33,19 @@ export const VIEWS = [
   'tade',
   'agents',
   'history',
-  'devices',
+  'me',
   'settings',
   'setup',
   'intake',
+  'grants',
+  'people',
 ]
 
 /**
  * The words an older address named a view by, before the views took Ledger's
  * names: a link kept from then opens the same view under its new one.
  */
-export const RENAMED = { you: 'inbox', talk: 'tade', tasks: 'agents' }
+export const RENAMED = { you: 'inbox', talk: 'tade', tasks: 'agents', devices: 'me' }
 
 /** Where the page is, out of its address: the view, the projects it is filtered to, the project open. */
 export function placeFrom(search) {

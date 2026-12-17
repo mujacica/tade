@@ -1160,6 +1160,14 @@ first.** What breaks quietly:
   login no act asks for the passkey again — settings, Setup, people, devices — and one that cannot
   be undone gets the page's `confirm` sheet. Approving a link code still takes the passkey: it hands
   out a key that never runs out.
+- **The server desk's People and You** (`desk-people.ts`, `desk/people-view.js`): a role segment, a
+  revoke, an unlink and Start it again are offered by **trying the rule itself** (`setRole`,
+  `mayChange` — `overrules`) and carry its words where it refuses, so the page never offers what the
+  server would not take. **A link code is only ever made for its own person, signed in**: an admin's
+  Send a link code makes none — it asks them (`LinkAsks`, on their You), and their own code answers
+  it. A seat is read as **names** in the node's `keys.env`, never a value; a person's Tade is open
+  while it holds their settings, and started again through `Server.holdTades` (`ServerTades.again`),
+  never the owner's.
 - **The journal holds pointers, never a message's text** — `said` keeps the person's words as it
   always has; a reply is a line in the conversation's file (`conversations.ts`) and a `said_back`
   naming it; a thread line is `thread_message`. A stream joins the two at read time.

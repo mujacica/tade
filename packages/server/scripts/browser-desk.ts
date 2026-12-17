@@ -681,16 +681,17 @@ async function main(): Promise<void> {
     await step('revokes', async () => {
       await page.goto(`${origin}/`)
       await linked()
-      await page.click('button[data-view="devices"]')
-      await page.waitForSelector('td:has-text("laptop")', { timeout: WAIT })
-      await page.click('tr:has-text("laptop") >> text=Revoke')
+      // Your devices are on You, beside your accounts, your seat and your Tade.
+      await page.click('button[data-view="me"]')
+      await page.waitForSelector('.you .kv:has-text("laptop")', { timeout: WAIT })
+      await page.click('.you .kv:has-text("laptop") >> text=Revoke')
       // Revoking cannot be undone, so the confirm sheet asks once more; no passkey is asked.
       await page.click('#confirm >> text=Revoke it')
-      await page.waitForSelector('tr:has-text("laptop") >> td:has-text("revoked")', {
+      await page.waitForSelector('.you .kv:has-text("laptop") >> text=revoked', {
         timeout: WAIT,
       })
-      if (SHOTS) await pictures(page, 'devices')
-      return 'the device revoked under Devices after the confirm sheet'
+      if (SHOTS) await pictures(page, 'you')
+      return 'the device revoked under You after the confirm sheet'
     })
 
     // --- Setup, guided: one screen a step, the answer under the button pressed ---

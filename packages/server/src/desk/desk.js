@@ -23,7 +23,7 @@ import { agoOf, forYouScreens, searchOf } from '/desk/for-you-view.js'
 import { grantsScreen } from '/desk/grants-view.js'
 import { intakeScreen } from '/desk/intake-view.js'
 import { answerOf, creationIn, refusedBy, requestIn, textOf } from '/desk/passkey.js'
-import { joinPage, peoplePage, youPage } from '/desk/people-view.js'
+import { joinPage, peopleScreen, youScreen } from '/desk/people-view.js'
 import { mountRail } from '/desk/rail-view.js'
 import { settingsScreen } from '/desk/settings-view.js'
 import { setupScreens } from '/desk/setup-view.js'
@@ -289,7 +289,7 @@ async function linkPage() {
           h(
             'p',
             {},
-            'It can read and carry on your conversations now. Revoke it under Devices if it is ever lost.',
+            'It can read and carry on your conversations now. Revoke it under You if it is ever lost.',
           ),
           h('a', { href: '/' }, 'Open the desk'),
         ),
@@ -878,12 +878,27 @@ async function deskPage(start = 'tade', task = null, returned = null) {
 
   const grants = grantsScreen({ h, icon, authed, confirm: confirmAct })
 
+  // --- People and You (`people-view.js`): who uses the server, for whoever may change it; and yourself ---
+
+  const people = peopleScreen({ h, icon, authed, confirm: confirmAct })
+  const you = youScreen({
+    h,
+    icon,
+    authed,
+    confirm: confirmAct,
+    device: me.device,
+    here: location.hostname,
+    go: (next, step = null) => (step ? goTo({ ...place, view: next, step }) : go(next)),
+  })
+
   // Their rows are shown to a role that may see them; the server refuses anybody else whatever is shown.
   void authed.get('/v1/me').then((who) => {
     for (const at of document.querySelectorAll(
       '[data-view="intake"], [data-more="intake"], [data-view="grants"], [data-more="grants"]',
     ))
       at.hidden = who?.may?.manage !== true
+    for (const at of document.querySelectorAll('[data-view="people"], [data-more="people"]'))
+      at.hidden = who?.may?.manage !== true && who?.may?.invite !== true
     if (who?.may?.manage === true) intake.peek()
   })
 
@@ -909,45 +924,6 @@ async function deskPage(start = 'tade', task = null, returned = null) {
       return done.json.told
     },
   })
-
-  // --- Devices: every browser and computer that can reach the server ---
-
-  const deviceTable = h('tbody')
-  const deviceSaid = h('p', { class: 'said' })
-  const deviceView = h(
-    'div',
-    { class: 'pane solo' },
-    h('div', { class: 'pane-head' }, h('h2', {}, 'Devices')),
-    h(
-      'div',
-      { class: 'pane-body' },
-      h(
-        'p',
-        { class: 'muted' },
-        'Every browser and computer that can reach your server. To link another, run ',
-        h('code', {}, `tade server link ${location.origin}`),
-        ' on it, then approve the code it shows here.',
-      ),
-      h(
-        'table',
-        {},
-        h(
-          'thead',
-          {},
-          h(
-            'tr',
-            {},
-            h('th', {}, 'Device'),
-            h('th', {}, 'Kind'),
-            h('th', {}, 'Linked'),
-            h('th', {}, ''),
-          ),
-        ),
-        deviceTable,
-      ),
-      deviceSaid,
-    ),
-  )
 
   function choose(conversation) {
     open = conversation
@@ -987,61 +963,6 @@ async function deskPage(start = 'tade', task = null, returned = null) {
       resync: () => messages.replaceChildren(),
       refused: (why) => messages.replaceChildren(h('p', { class: 'said' }, why)),
     })
-  }
-
-  async function revoke(one) {
-    const sure = await confirmAct({
-      title: `Revoke ${one.label}?`,
-      from: `${one.label} · ${one.kind}`,
-      to: 'Revoked',
-      note: 'it can no longer reach this server',
-      bullets: [
-        'It stops reading and carrying on your conversations at once.',
-        `To use it again, link it anew with tade server link ${location.origin}.`,
-      ],
-      yes: 'Revoke it',
-      no: 'Keep it',
-    })
-    if (!sure) return
-    try {
-      const done = await post(`/v1/devices/${one.id}/revoke`, {}, await sessionOf(me))
-      if (done.status !== 200) throw new Error('Not revoked.')
-      await drawDevices()
-    } catch (error) {
-      deviceSaid.textContent = error.message
-    }
-  }
-
-  async function drawDevices() {
-    deviceSaid.textContent = ''
-    const token = await sessionOf(me)
-    const got = token
-      ? await fetch('/v1/devices', { headers: { authorization: `Bearer ${token}` } })
-      : null
-    const devices = got?.ok ? await got.json() : []
-    deviceTable.replaceChildren(
-      ...devices.map((one) =>
-        h(
-          'tr',
-          {},
-          h(
-            'td',
-            {},
-            one.label,
-            one.id === me.device ? h('span', { class: 'muted' }, ' (this browser)') : null,
-          ),
-          h('td', {}, one.kind),
-          h('td', { class: 'muted' }, one.revoked ? 'revoked' : one.linked.slice(0, 10)),
-          h(
-            'td',
-            {},
-            one.revoked
-              ? null
-              : h('button', { class: 'quiet small', onclick: () => revoke(one) }, 'Revoke'),
-          ),
-        ),
-      ),
-    )
   }
 
   /** The view open, lit wherever it can be chosen: its sidebar row, its tab, or More. */
@@ -1087,10 +1008,11 @@ async function deskPage(start = 'tade', task = null, returned = null) {
                   ? intake.open()
                   : view === 'grants'
                     ? grants.open()
-                    : deviceView),
+                    : view === 'people'
+                      ? people.open()
+                      : you.open()),
     )
     if (view === 'tade' || view === 'agents') drawSplit()
-    if (view === 'devices') void drawDevices()
   }
 
   /** A view chosen from the sidebar, a tab or More, as it is first met: Setup on its first screen. */
@@ -1202,8 +1124,8 @@ const page = location.pathname
 if (page === '/setup/github/made' || page === '/setup/github/installed') void githubBack()
 else if (page === '/setup') void setupPage()
 else if (page === '/link') void linkPage()
-else if (page === '/join' || page === '/you' || page === '/people') {
-  // The pages about people, handed the desk's own ways to post, sign in and confirm.
+else if (page === '/join') {
+  // Taking an invitation up, handed the desk's own ways to post, sign in and confirm.
   const d = {
     h,
     show,
@@ -1217,6 +1139,9 @@ else if (page === '/join' || page === '/you' || page === '/people') {
     creationIn,
     refusedBy,
     answerOf,
+    desk: (start) => deskPage(start),
   }
-  void (page === '/join' ? joinPage(d) : page === '/you' ? youPage(d) : peoplePage(d))
-} else void deskPage('tade', taskOfPage(page))
+  void joinPage(d)
+} else if (page === '/you' || page === '/devices') void deskPage('me')
+else if (page === '/people') void deskPage('people')
+else void deskPage('tade', taskOfPage(page))

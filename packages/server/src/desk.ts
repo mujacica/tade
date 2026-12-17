@@ -18,6 +18,15 @@ import {
   intakeRead,
   intakeSourceWrite,
 } from './desk-intake.ts'
+import {
+  type HeldTades,
+  LinkAsks,
+  type PeopleRouteContext,
+  type PeopleVerb,
+  peopleAct,
+  peopleRead,
+  yourself,
+} from './desk-people.ts'
 import { deskPlaces } from './desk-places.ts'
 import {
   type DoneLine,
@@ -27,6 +36,7 @@ import {
   taskOfDeskPath,
 } from './desk-tasks.ts'
 import { IDENTITY, type People, type Role, USER_ID, userDir, usersDir } from './home.ts'
+import { keysPath, readNodeKeys } from './node-keys.ts'
 import { OwnerLinks } from './owner-link.ts'
 import { retired } from './retired.ts'
 import {
@@ -104,6 +114,7 @@ const DESK_MODULES = new Set([
   'intake-view.js',
   'grants.js',
   'grants-view.js',
+  'people.js',
   'people-view.js',
   'rail.js',
   'rail-view.js',
@@ -248,6 +259,11 @@ export interface DeskOptions {
   /** Everybody `people.yaml` keeps, invitations too, for the people page. */
   people?: () => People
   /**
+   * Each user's own Tade on the server (`ServerTades`): whether it is open, and
+   * starting it again. None, and People says nobody's is running.
+   */
+  tades?: HeldTades
+  /**
    * The journal's `task_done` lines, newest first, at most `limit` of them: what
    * the history (`/v1/history`, `desk-tasks.ts`) is folded from. None where not given.
    */
@@ -274,6 +290,8 @@ export class Desk {
   private readonly setup: Setup | null
   /** When each browser device last logged in with a passkey (`logins.jsonl`). */
   private readonly logins = new Map<string, number>()
+  /** Who was asked to link an account, by whom (`desk-people.ts`). */
+  private readonly linkAsks = new LinkAsks()
 
   private constructor(opts: DeskOptions) {
     this.opts = opts
@@ -982,8 +1000,39 @@ export class Desk {
         manage: this.mayAct(user, 'manage'),
         settings: this.mayAct(user, 'settings'),
       },
+      // Your seat, your Tade, how far you reach and who asked you to link (`desk-people.ts`).
+      ...yourself(this.peopleContext(user)),
     })
     return true
+  }
+
+  /** What People and You are read and changed with, for whoever is signed in. */
+  private peopleContext(user: string): PeopleRouteContext {
+    const people = this.opts.people?.() ?? { users: [{ id: OWNER, role: 'owner' }] }
+    const nodeHome = this.opts.setup?.nodeHome ?? null
+    const link = this.opts.link()
+    return {
+      user,
+      people,
+      mode: this.opts.team?.mode ?? 'personal',
+      now: this.clock(),
+      active: (one) => this.active(one),
+      devices: (one) => link.devicesOf(one),
+      logins: this.logins,
+      // The names the node here keeps a key under: never a value.
+      kept: () => (nodeHome === null ? null : new Set(readNodeKeys(keysPath(nodeHome)).keys())),
+      tades: this.opts.tades ?? null,
+      projects: () => this.opts.projects?.() ?? [],
+      asks: this.linkAsks,
+      revoke: async (device) => {
+        await link.revoke(device)
+      },
+      unlink: this.opts.team
+        ? async (by, one, identity) => {
+            await this.opts.team?.unlink(by, one, identity)
+          }
+        : null,
+    }
   }
 
   /** A signed-in person's own changes: a link code, a suggested link answered, an account unlinked. */
@@ -996,6 +1045,8 @@ export class Desk {
     try {
       if (path === '/v1/me/link-code') {
         send(res, 200, team.linkCode(user))
+        // Whoever asked them to link is answered: they took a code.
+        this.linkAsks.done(user)
         return true
       }
       if (path === '/v1/me/offers/answer') {
@@ -1027,24 +1078,8 @@ export class Desk {
     if (user === null) return deny(res, 401, 'not signed in')
     if (!this.mayAct(user, 'manage') && !this.mayAct(user, 'invite'))
       return deny(res, 403, 'only an owner or an admin sees who uses the server')
-    const people = this.opts.people?.() ?? { users: [] }
-    send(res, 200, {
-      mode: this.opts.team?.mode ?? 'personal',
-      users: people.users.map((one) => ({
-        id: one.id,
-        role: one.role,
-        name: one.name ?? null,
-        linked: one.linked ?? [],
-        disabled: one.disabled ?? null,
-        active: this.active(one.id),
-      })),
-      invites: (people.invites ?? []).map((one) => ({
-        id: one.id,
-        role: one.role,
-        until: one.until,
-        name: one.name ?? null,
-      })),
-    })
+    const answered = peopleRead(this.peopleContext(user))
+    send(res, answered.status, answered.body)
     return true
   }
 
@@ -1062,6 +1097,17 @@ export class Desk {
     if (user === null) return deny(res, 401, 'not signed in')
     const team = this.opts.team
     if (!team) return deny(res, 404, 'this server is its owner’s alone')
+    const more = /^\/v1\/people\/(revoke|tade|link-ask|unlink)$/.exec(path)?.[1]
+    if (more !== undefined) {
+      // Each checked against whose it is (`mayChange`), and a person's own Tade by them too.
+      const answered = await peopleAct(
+        this.peopleContext(user),
+        more as PeopleVerb,
+        await bodyOf(req),
+      )
+      send(res, answered.status, answered.body)
+      return true
+    }
     const asked = /^\/v1\/people\/(invite|withdraw|role|disable|enable)$/.exec(path)
     if (!asked) return deny(res, 404, 'no such route')
     const verb = asked[1] as 'invite' | 'withdraw' | 'role' | 'disable' | 'enable'

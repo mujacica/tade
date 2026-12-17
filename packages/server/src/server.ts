@@ -1227,6 +1227,11 @@ export class Server {
       people: () => this.users,
       // The server's own settings, where its user's Tade runs: the window's rows and one write.
       settings: (user) => this.settingsHeld.get(user) ?? null,
+      // Each user's own Tade: open while it holds their settings, and started again by its holder.
+      tades: {
+        running: (user) => this.settingsHeld.has(user),
+        restarts: () => this.tadesAgain,
+      },
       // Intake (`desk-intake.ts`): the Tade holding it, whose acts the socket's go through too.
       intake: { held: () => this.intake, owner: () => this.owner },
       // Grants (`desk-grants.ts`): the projects the owner's Tade has, beside any a grant names.
@@ -1327,6 +1332,19 @@ export class Server {
   }
 
   private environmentSetup: ((project: string) => Promise<string>) | null = null
+
+  /**
+   * Whatever opens each user's own Tade (`ServerTades`) starts one again when
+   * the desk's People or You asks. Answers the way to let go.
+   */
+  holdTades(again: (user: string) => Promise<void>): () => void {
+    this.tadesAgain = again
+    return () => {
+      if (this.tadesAgain === again) this.tadesAgain = null
+    }
+  }
+
+  private tadesAgain: ((user: string) => Promise<void>) | null = null
 
   holdProjects(projects: () => Readonly<Record<string, { root?: string }>>): () => void {
     this.projectsHeld = projects

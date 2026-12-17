@@ -1421,7 +1421,7 @@ export function setupScreens({ h, read, write, post, place, go, leave }) {
       wizard.ready
         ? acts(
             button('Talk to Tade', () => leave('tade')),
-            button('Link your phone', () => leave('devices'), 'quiet'),
+            button('Link your phone', () => leave('me'), 'quiet'),
           )
         : acts(
             button(wizard.next === 'node' ? 'Link a node' : 'Pick a model', () =>

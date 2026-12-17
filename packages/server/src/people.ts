@@ -95,6 +95,21 @@ function overrules(people: People, by: string, target: Person, act: Act): Person
   return asker
 }
 
+/**
+ * Why `by` may not change what is `user`'s — their role, their devices, their
+ * Tade — in the words `overrules` throws; null where they may.
+ */
+export function mayChange(people: People, by: string, user: string): string | null {
+  const target = people.users.find((one) => one.id === user)
+  if (!target) return `${user} does not use this server`
+  try {
+    overrules(people, by, target, 'manage')
+    return null
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err)
+  }
+}
+
 const ACT_WORDS: Record<Act, string> = {
   read: 'read',
   start: 'start work',

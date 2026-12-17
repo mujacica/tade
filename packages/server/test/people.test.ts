@@ -12,6 +12,7 @@ import {
   LINK_CODE_MS,
   LinkCodes,
   may,
+  mayChange,
   nextUserId,
   setRole,
   teamRefusals,
@@ -210,5 +211,18 @@ describe('a link code', () => {
     const fourth = codes.mint('u_3', NOW).code
     expect(codes.take(first, NOW)).toBeNull()
     expect(codes.take(fourth, NOW)).toBe('u_3')
+  })
+})
+
+describe('whether somebody may change what is somebody else’s', () => {
+  it('says why not in the words the rule throws, and nothing where they may', () => {
+    expect(mayChange(team(), 'u_1', 'u_2')).toBeNull()
+    expect(mayChange(team(), 'u_2', 'u_3')).toBeNull()
+    expect(mayChange(team(), 'u_2', 'u_1')).toBe('the owner is nobody’s to change')
+    expect(mayChange(team(), 'u_3', 'u_4')).toBe('a member may not change who uses the server')
+    expect(
+      mayChange({ users: [...team().users, { id: 'u_5', role: 'admin' }] }, 'u_2', 'u_5'),
+    ).toBe('only the owner changes an admin')
+    expect(mayChange(team(), 'u_1', 'u_9')).toBe('u_9 does not use this server')
   })
 })

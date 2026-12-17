@@ -596,6 +596,20 @@ pre.diff .same { color: var(--dim); }
 .could-ask { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .could-ask input { flex: 1; min-width: 12em; }
 @media (max-width: 720px) { .who-row { grid-template-columns: minmax(0, 1fr) auto; } .who-row .note { grid-column: 1 / -1; } }
+/* People and You (`people-view.js`): somebody's initials as a tile, a row a
+   fact — its name and what it is now on the left, its one control on the right —
+   and the list's find box above its chips. */
+.av { width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--sel); color: var(--dim); display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; letter-spacing: .02em; }
+.pane-head .av { width: 36px; height: 36px; font-size: 13px; }
+.row.person .g { display: grid; place-items: start center; }
+.list-find { padding: 0 16px 10px; }
+.list-find input { width: 100%; margin: 0; }
+.chip .n { color: inherit; opacity: .7; font-variant-numeric: tabular-nums; }
+.person-kv { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.person-kv .ctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.person-kv .lock { color: var(--dim); font-size: 13px; text-align: right; }
+.you pre.code { margin: 0; background: var(--code); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; font: 15px/1.5 var(--mono); }
+@media (max-width: 720px) { .person-kv { grid-template-columns: minmax(0, 1fr); } .person-kv .ctl { justify-content: flex-start; } }
 /* The machine rail (`rail-view.js`, the Away spike's R2): this server, then each
    of your own linked laptops. Only where there is more than one place
    (`has-rail`), so a server nobody's laptop is linked to is drawn as it always was.
@@ -677,10 +691,10 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
     <button type="button" class="nav-row" data-view="settings"><svg class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     <div class="nav-h">Server</div>
     <button type="button" class="nav-row" data-view="setup"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup</button>
+    <button type="button" class="nav-row" data-view="people" hidden><svg class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
     <button type="button" class="nav-row" data-view="intake" hidden><svg class="i" aria-hidden="true"><use href="#i-intake"/></svg>Intake<span class="n need" data-count="intake"></span></button>
     <button type="button" class="nav-row" data-view="grants" hidden><svg class="i" aria-hidden="true"><use href="#i-key"/></svg>Grants</button>
-    <button type="button" class="nav-row" data-view="devices"><svg class="i" aria-hidden="true"><use href="#i-laptop"/></svg>Devices</button>
-    <a class="nav-row" href="/you"><svg class="i" aria-hidden="true"><use href="#i-pass"/></svg>You</a>
+    <button type="button" class="nav-row" data-view="me"><svg class="i" aria-hidden="true"><use href="#i-pass"/></svg>You</button>
   </nav>
   <div class="side-foot"><span id="state" class="state"></span></div>
 </aside>
@@ -703,9 +717,10 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
     <div class="sheet-h">Server</div>
     <div class="more-grid">
       <button type="submit" value="setup" data-more="setup"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup</button>
+      <button type="submit" value="people" data-more="people" hidden><svg class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
       <button type="submit" value="intake" data-more="intake" hidden><svg class="i" aria-hidden="true"><use href="#i-intake"/></svg>Intake</button>
       <button type="submit" value="grants" data-more="grants" hidden><svg class="i" aria-hidden="true"><use href="#i-key"/></svg>Grants</button>
-      <button type="submit" value="devices" data-more="devices"><svg class="i" aria-hidden="true"><use href="#i-laptop"/></svg>Devices</button>
+      <button type="submit" value="me" data-more="me"><svg class="i" aria-hidden="true"><use href="#i-pass"/></svg>You</button>
       <a href="/you"><svg class="i" aria-hidden="true"><use href="#i-pass"/></svg>You</a>
     </div>
   </form>
