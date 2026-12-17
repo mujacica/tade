@@ -31,11 +31,11 @@ async function until(what: () => boolean | Promise<boolean>, ms = 30_000): Promi
   }
 }
 
-function startHost(dir: string, preload: string[] = []): void {
+function startHost(dir: string, preload: string[] = [], env: NodeJS.ProcessEnv = {}): void {
   const host = spawn(process.execPath, [...preload, HOST_PATH, dir], {
     stdio: 'ignore',
     detached: true,
-    env: { ...process.env, PATH: process.env.PATH ?? '' },
+    env: { ...process.env, PATH: process.env.PATH ?? '', ...env },
   })
   host.unref()
   if (host.pid) hosts.push(host.pid)
@@ -223,6 +223,53 @@ describe('the agent host', () => {
           .filter((line) => line.endsWith(`opening ${launch}`)).length === 2,
     )
     expect(log()).toContain('handed 1 agent(s) by a host that threw')
+  })
+
+  it('hands them on again when the host they were handed to throws soon after, waiting longer', async () => {
+    const dir = tmp('tade-host-')
+    const cwd = tmp('tade-host-cwd-')
+    const launch = launchIn(dir, 'a')
+    // Every host in this test throws on SIGUSR2, the ones it hands to included: they inherit it.
+    const throws = join(tmp('tade-host-throws-'), 'throws.mjs')
+    writeFileSync(
+      throws,
+      `process.on('SIGUSR2',()=>setImmediate(()=>{throw new Error('one agent threw')}))\n`,
+    )
+    const env = { NODE_OPTIONS: `--import=${throws}` }
+    const lane = await reachHost(hostPaths(dir), { start: () => startHost(dir, [], env) })
+    if (!lane) throw new Error('no host')
+    const heard = viewer(lane)
+    tellHost(lane, {
+      type: 'open',
+      launch,
+      cwd,
+      env: { PATH: process.env.PATH ?? '' },
+      opening: '',
+    })
+    await until(() => heard.some((one) => one.type === 'settled'))
+    lane.destroy()
+    const log = () => readFileSync(hostPaths(dir).log, 'utf8')
+    const openings = () =>
+      log()
+        .split('\n')
+        .filter((line) => line.endsWith(`opening ${launch}`))
+    const throwAndAwait = async (times: number) => {
+      const was = lockPid(dir) as number
+      process.kill(was, 'SIGUSR2')
+      await until(() => {
+        const now = lockPid(dir)
+        return now !== null && now !== was
+      })
+      hosts.push(lockPid(dir) as number)
+      await until(() => openings().length === times)
+    }
+    await throwAndAwait(2)
+    // The host it was handed to throws at once: it hands them on all the same, and the next waits.
+    await throwAndAwait(3)
+    expect(log()).toContain(
+      'handed 1 agent(s) by a host that threw, 2 in a row: opening them in 1s',
+    )
+    expect(log()).not.toContain('not handed on')
   })
 
   it('ends on SIGTERM and lets go of its lock and socket', async () => {

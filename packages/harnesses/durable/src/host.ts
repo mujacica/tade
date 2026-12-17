@@ -34,8 +34,10 @@ import { HOST_PATH, reachHost, tellHost } from './lane-view.ts'
 // **A throw is not the end of the work.** A host that throws hands the agents it holds to a host it
 // starts itself (`handOver`), over a pipe and never on disk, because with no lane open — the window
 // closed under `pty` — nothing else would start one, and every agent would wait for Tade to open
-// again. A host that was handed its agents and throws again soon after (`HANDED_FOR_MS`) does not
-// hand over: a throw in opening them would otherwise go round for ever.
+// again. A host that was handed its agents and throws again soon after (`HANDED_FOR_MS`) hands them
+// on all the same, counted (`--handed=<n>`), and the next waits longer before opening them
+// (`waitBeforeOpening`): a throw that passes heals itself. Only `HANDED_AT_MOST` such throws in a
+// row end it, because a throw in opening them would otherwise go round for ever.
 
 const [dir, handedFlag] = process.argv.slice(2)
 if (!dir) {
@@ -47,11 +49,22 @@ const paths = hostPaths(dir)
 const IDLE_MS = 10 * 60_000
 /** How often finished calls nobody read are swept. */
 const SWEEP_EVERY_MS = 3_600_000
-/** How long a host that was handed its agents must stand before a throw hands them over again. */
+/** How long a host that was handed its agents must hold them before a throw counts afresh. */
 const HANDED_FOR_MS = 60_000
+/** How many hosts in a row may throw soon after being handed the agents before they are not handed on. */
+const HANDED_AT_MOST = 10
 /** Started by a host that threw, its agents' `open`s coming on stdin (`handOver`). */
-const handed = handedFlag === '--handed'
-const startedAt = Date.now()
+const handedAs = /^--handed(?:=(\d+))?$/.exec(handedFlag ?? '')
+const handed = handedAs !== null
+/** How many hosts in a row threw soon after being handed them, this one's start included. */
+const inARow = handedAs ? Number(handedAs[1] ?? 1) : 0
+/** When it opened what it was handed: a throw within `HANDED_FOR_MS` of it is one more in a row. */
+let openedAt = Date.now()
+
+/** How long a handed host waits before opening: none the first time, then doubling from a second. */
+function waitBeforeOpening(inARow: number): number {
+  return inARow <= 1 ? 0 : 1000 * 2 ** (inARow - 2)
+}
 
 // Many agents, each keeping one warm `claude` of its own (`MAX_CACHED_CLAUDE_PROCESSES`).
 process.env.PI_CLAUDE_CODE_WARM ??= '8'
@@ -169,7 +182,7 @@ const server = createServer((socket) => {
 })
 
 let ending = false
-async function end(why: string, handing = false): Promise<void> {
+async function end(why: string, handing = 0): Promise<void> {
   if (ending) return
   ending = true
   log(`ending: ${why}`)
@@ -185,8 +198,8 @@ async function end(why: string, handing = false): Promise<void> {
     log(`could not remove its socket: ${err.message}`),
   )
   releaseLock()
-  if (handing && held.length > 0) {
-    await handOver(held).catch((err: Error) =>
+  if (handing > 0 && held.length > 0) {
+    await handOver(held, handing).catch((err: Error) =>
       log(`could not hand its agents over: ${err.message}`),
     )
   }
@@ -195,11 +208,12 @@ async function end(why: string, handing = false): Promise<void> {
 
 /**
  * Start the next host and hand it the agents this one held, as the `open`s their lanes said, on
- * its stdin: their environments are never written down.
+ * its stdin: their environments are never written down. `inARow` is how many hosts in a row, the
+ * next included, were handed them and threw soon after.
  */
-async function handOver(held: Open[]): Promise<void> {
+async function handOver(held: Open[], inARow: number): Promise<void> {
   const out = openSync(paths.log, 'a', 0o600)
-  const next = spawn(lastingNode(), [HOST_PATH, paths.dir, '--handed'], {
+  const next = spawn(lastingNode(), [HOST_PATH, paths.dir, `--handed=${inARow}`], {
     cwd: paths.dir,
     stdio: ['pipe', out, out],
     detached: true,
@@ -232,9 +246,11 @@ process.on('SIGINT', () => void end('SIGINT'))
 process.on('SIGHUP', () => {})
 process.on('uncaughtException', (err) => {
   log(`uncaught: ${err.stack ?? err.message}`)
-  const again = handed && Date.now() - startedAt < HANDED_FOR_MS
-  if (again) log('it was handed its agents and threw again soon after: they are not handed on')
-  void end('it threw', !again)
+  const next = handed && Date.now() - openedAt < HANDED_FOR_MS ? inARow + 1 : 1
+  if (next > HANDED_AT_MOST) {
+    log(`${inARow} hosts in a row threw soon after being handed its agents: they are not handed on`)
+  }
+  void end('it threw', next > HANDED_AT_MOST ? 0 : next)
 })
 process.on('unhandledRejection', (err) => log(`unawaited: ${String(err)}`))
 
@@ -319,8 +335,21 @@ async function start(): Promise<void> {
   })
   log(`listening on ${paths.socket} as pid ${process.pid}`)
   holding()
-  if (given.length > 0) log(`handed ${given.length} agent(s) by a host that threw`)
-  for (const one of given) void opened(null, one)
+  if (given.length > 0) {
+    const wait = waitBeforeOpening(inARow)
+    log(
+      `handed ${given.length} agent(s) by a host that threw` +
+        (wait > 0 ? `, ${inARow} in a row: opening them in ${wait / 1000}s` : ''),
+    )
+    // Held while it waits, so a throw now hands them on still.
+    for (const one of given) opens.set(one.launch, one)
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
+    openedAt = Date.now()
+    // A lane may have opened one in the meantime: it is not opened again.
+    for (const one of given) {
+      if (opens.has(one.launch) && !agents.has(one.launch)) void opened(null, one)
+    }
+  }
   const sweep = () =>
     sweepCalls(paths.calls, Date.now(), log).catch((err: Error) =>
       log(`could not sweep its calls: ${err.message}`),
