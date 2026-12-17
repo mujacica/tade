@@ -803,14 +803,23 @@ an account's key and sign-in (`/api/accounts`, a `MACHINE` route); retelling que
 waits for (`retell`, from the Queued page and from the agent menu's Wait on… and Retell…);
 running, renaming and removing a schedule or a watch (`timer`) and pausing one (`clock`);
 editing a file in a project's tree (`save`) and sending comments on a change's lines to its agent
-(one `steer`); and revoking a device or all of them (`/api/away revoke`).
+(one `steer`); and revoking a device or all of them (`/api/away revoke`). And the spike's piece 4,
+**the presses a device was missing** — `@tade/web`'s `presses.ts` and `verbs-presses.ts` (the calls
+and verbs; `WebActing` extends `PressActing`, so a fake that forgot one fails to compile), the
+window's `wire/web-presses.ts` (each through the door its own press, CLI or tool goes through, the
+table at its head) and `wire/web-plain-presses.ts` (the pages): an agent's harness (its menu,
+`agent-doors.ts`), closing every finished agent (`finished`, the Finished agents screen), making a
+schedule and hushing a watch (`schedule`, `hush`, on Schedules), deciding proposed work (`proposal`,
+the Proposed work screen), deleting a document (`discard`, on its pane; triage is `decide`), where a
+check runs (`where`, on each check), a lesson let count (`skill`, the Lessons screen), a tool server
+written down off (`server`) and an extension's action run (`run`, both on Extensions), a task's
+branch pushed, never forced (`push`, on Branches), a shell renamed (the shell act's `rename`), a
+device asking at the door let in (`MACHINE`'s `away` `allow`, on Devices), and an update with no
+screen run in a lane Shells shows (`laneForUpdates`). Notes, keep-awake, intake approval and every
+`never` setting already had theirs (`note`, `set`, `park`).
 
-**Not built yet** (the spike's pieces 4–7, `spike-away-ui` in Tade's documents): a press for changing an agent's harness, closing every finished
-agent, making a schedule, deciding a parked proposal, deleting and triaging documents, retiring and
-editing a note, hushing a watch, choosing where a check runs, renaming a shell, keeping the machine
-awake, adding an MCP server, running an extension's action, activating a skill, pushing, approving
-a review, resolving a thread, allowing a device that asks to pair, linking a
-Tade Server (`tade server link` is the terminal's today), and updating in a lane.
+**Not built yet**: approving a review and resolving a thread (the forge port has neither), and
+linking a Tade Server from a page (`tade server link` is the terminal's today).
 
 **Never the page's, whoever is proven**, because none of them limits the person:
 - **the orchestrator's `never` reach** (`core/src/reach.ts`) limits what a *model* can be talked
