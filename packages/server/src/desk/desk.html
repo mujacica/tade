@@ -593,6 +593,15 @@ pre.diff .same { color: var(--dim); }
 .ask-card .refusing:not([hidden]) { display: grid; gap: 8px; justify-items: start; }
 .ask-card .refusing textarea { width: 100%; }
 @media (max-width: 720px) { .checks > div { grid-template-columns: 20px minmax(0, 1fr); } .checks .src { grid-column: 2; } }
+/* Intake's heads wrap rather than squeeze: the list's Requests/Sources goes under
+   Intake, never broken mid-word, and on a phone a request's pills and its
+   Open on … go under its title, which keeps the row beside Back. */
+.intake .list-head { flex-wrap: wrap; row-gap: 6px; }
+.intake .list-head h1, .intake .seg button { white-space: nowrap; }
+@media (max-width: 720px) {
+  .intake .pane-head { flex-wrap: wrap; row-gap: 6px; }
+  .intake .pane-head h2 { flex: 1 1 0; min-width: 60%; }
+}
 /* Grants (`grants-view.js`): a person a row — who, their segment or the lock
    their role is, and how they reach the project — and Could … start here?'s
    question on one line above the server's sentence. */
