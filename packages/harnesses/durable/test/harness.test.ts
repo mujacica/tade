@@ -210,6 +210,37 @@ describe('a fault of the harness', () => {
     }
   })
 
+  it('never heals a read Tade’s gate refused', async () => {
+    const cwd = tmp('tade-durable-work-')
+    writeFileSync(join(cwd, 'shot.png'), png(3384, 222))
+    const asked: Asked[] = []
+    const { harness, root, said } = await open(
+      [
+        calling(fauxToolCall('read', { path: 'shot.png' }, { id: 'c1' })),
+        fauxAssistantMessage(fauxText('Refused.')),
+      ],
+      [
+        gateExtension({ gated: true, reachable: () => true, ask: (one) => asked.push(one) }),
+        healingExtension({ cwd, processor: pictureProcessor }),
+      ],
+      cwd,
+    )
+    await root.submit({ type: 'input', content: 'look' }, context)
+    await until(() => asked.length > 0)
+    const one = asked[0] as Asked
+    await harness.signal(
+      one.taskId,
+      Decision,
+      one.requestId,
+      { allow: false, reason: 'no' },
+      context,
+    )
+    await until(() => ended(said))
+    const result = said.find((one) => one.type === 'tool_result')
+    expect(result).toMatchObject({ ok: false })
+    expect(result).not.toHaveProperty('fault')
+  })
+
   it('declares a tool the harness could not run as its own fault', async () => {
     const { root, said } = await open(
       [

@@ -79,6 +79,11 @@ export async function healRead(
   deps: HealDeps,
 ): Promise<HealedResult | undefined> {
   if (call.parent !== undefined || call.name !== 'read' || result.isError !== true) return undefined
+  // Only a read that ran and failed preparing what it read: never one Tade's gate blocked, one
+  // that was stopped, or one whose arguments were refused — reading the file then would go round
+  // whatever decided that. The path is the one the read itself was allowed to open.
+  const codes = (result.diagnostics ?? []).map((one) => one.code)
+  if (!codes.some((code) => code === 'unsupported_image' || code === 'tool_error')) return undefined
   const args = call.arguments as { path?: unknown } | null
   if (typeof args?.path !== 'string' || !args.path) return undefined
   const path = resolve(deps.cwd, args.path.replace(/^~(?=$|\/)/, homedir()))
