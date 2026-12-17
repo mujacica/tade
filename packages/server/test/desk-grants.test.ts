@@ -64,8 +64,9 @@ describe('who may work where, as the Grants page is sent it', () => {
       ['vrolta', true, ['slack:C01']],
     ])
     expect(read.channels).toEqual([
-      { channel: 'slack:C01', projects: ['vrolta', 'tade'] },
-      { channel: 'slack:C02', projects: [] },
+      // No `grant_changed` in this test's history, so neither says since when.
+      { channel: 'slack:C01', projects: ['vrolta', 'tade'], since: null },
+      { channel: 'slack:C02', projects: [], since: null },
     ])
     // Somebody taken off is in nobody's picker and on no project.
     expect(read.people.map((one) => one.id)).toEqual(['u_1', 'u_2', 'u_3', 'u_4', 'u_5'])
