@@ -977,6 +977,12 @@ apart, so a server with the old limit still links. Its tests run on a clock the 
 
 ## The page, and what holds it
 
+**The Inbox is grouped by the machine's fold.** `snapshot.inbox` (`inbox-out.ts`) carries core's
+`waitingItems` and its trace, cleaned with the keys known here and replaced whole in a delta, as
+`places` is. The page lays it over its rows (`foldedRows`, `answeredRows` in `inbox.js`): a row
+takes the fold's group or none, a `tade_ask` question is a row of its own, and "With Tade" is drawn
+and never counted. An older Tade sends none, and the page groups its own rows as it always did.
+
 `test/desk-design.test.ts` and `test/wraps.test.ts` ask the files; `scripts/browser-desk*.ts` are
 the other half and need a real browser:
 

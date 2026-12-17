@@ -1138,6 +1138,22 @@ strip. It is the only other machine the window draws; no Tade links another Tade
   their ages as of `asOf` (`ageThere`), and the heading says `as of 14:02` — never an empty list,
   which reads as "nothing is running there".
 
+## DECISIONS: what waits on you
+
+The side's first row is `AGENTS n   DECISIONS total ●unseen` (`view/decisions.ts`), drawn only
+while something waits on the person or DECISIONS is open, so a window with nothing waiting draws
+what it always did. `state.side`, `state.decision` and `state.ticked` are a face's own.
+
+- **What waits is `@tade/core`'s `waitingItems`, never decided here.** `wire/decisions.ts` folds it
+  once a beat from the away projection's task rows and `QUEUE_READS` (whole-journal lines, never
+  the 500-line tail). The same fold is this machine's tile on the away view's rail and
+  `snapshot.inbox`, so a new kind of waiting goes in `core/src/waiting.ts` and every surface has it.
+- **An answer goes through the away view's own acts as the keyboard** (`serverActing()`,
+  `{ how: 'local' }`): a door the phone and the window share is checked and written down once.
+  Hand to Tade is news in Tade's words beside the person's next line, never words put in their mouth.
+- **Seen is written once per look** (`inbox_seen`, kept per `key@rev`), and never takes an item away:
+  it moves only the violet count.
+
 ## Drawing the queue and a plan
 
 What waits on what, and what may start, is core's and the **change-the-queue** skill's. These are the
