@@ -3,6 +3,7 @@ import {
   FAULT_BY,
   type FaultFacts,
   faultContext,
+  faultFailed,
   faultKindOf,
   faultPrompt,
   faultsIn,
@@ -151,7 +152,7 @@ export class Faults {
     const where = putToOrchestrator(this.wire, this.orchestrator(), faultTold(facts, task.id), [
       task.id,
     ])
-    const said = `Agents' tool calls failed because of the harness, not their own commands (${facts.kind}): ${where}.`
+    const said = `${faultFailed(facts.kind)} because of the harness, not their own commands (${facts.kind}): ${where}.`
     this.wire.put(
       withTranscript(this.wire.state, tadeDid(this.wire.state.transcript, said, this.wire.now())),
     )

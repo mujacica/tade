@@ -3,10 +3,12 @@ import type { TadeEvent } from '../src/events.ts'
 import {
   FAULT_BY,
   faultContext,
+  faultFailed,
   faultKindOf,
   faultPrompt,
   faultsIn,
   faultTold,
+  faultToldNowhere,
   faultWorkOf,
   LEFT_QUIET_MS,
   nextFaultSlug,
@@ -117,5 +119,17 @@ describe('harness faults', () => {
     expect(told).toContain('tade_proposal_decide')
     expect(faultPrompt(facts)).toContain('never by changing the work of the agents that hit it')
     expect(faultContext(facts)).toContain('- agents: tade/a, tade/b')
+  })
+
+  it('never calls a fault outside any tool call a failed tool call', () => {
+    const facts = faultsIn(
+      [line('harness_fault', 'tade/a', { kind: 'status_check' })],
+      'status_check',
+    )
+    for (const said of [faultTold(facts, 'tade/x'), faultToldNowhere(facts), faultPrompt(facts)]) {
+      expect(said).not.toContain('tool calls')
+      expect(said).toContain('outside any tool call')
+    }
+    expect(faultFailed('image_unprepared')).toBe("Agents' tool calls failed")
   })
 })

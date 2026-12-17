@@ -49,6 +49,16 @@ export const HARNESS_FAULT_MEANS: Readonly<Record<HarnessFault, string>> = {
   status_check: "a provider's sign-in check before a turn that did not answer",
 }
 
+/** The kinds a harness declares outside any tool call, whose failure is not a tool call's. */
+const OUTSIDE_TOOL_CALLS: ReadonlySet<HarnessFault> = new Set<HarnessFault>(['status_check'])
+
+/** What failed, as a sentence about a fault of `kind` opens. */
+export function faultFailed(kind: HarnessFault): string {
+  return OUTSIDE_TOOL_CALLS.has(kind)
+    ? "Agents' harnesses failed outside any tool call"
+    : "Agents' tool calls failed"
+}
+
 /** Who fault work is made by, as `taskOrigin` reads it. */
 export const FAULT_BY = 'extension:faults'
 
@@ -189,7 +199,7 @@ function hitBy(facts: FaultFacts): string {
 /** What the orchestrator is told about a kind made into parked work. */
 export function faultTold(facts: FaultFacts, task: string): string {
   return [
-    `Agents' tool calls failed because of the harness or Tade, not their own commands: ${HARNESS_FAULT_MEANS[facts.kind]} (${facts.kind}), ${hitBy(facts)}.`,
+    `${faultFailed(facts.kind)} because of the harness or Tade, not their own commands: ${HARNESS_FAULT_MEANS[facts.kind]} (${facts.kind}), ${hitBy(facts)}.`,
     "It is reported to Sentry as Tade's own trouble.",
     `It is parked as ${task}: decide it with tade_proposal_decide — start it to have an agent fix the cause in Tade, or leave it with your reason.`,
     'One agent on it, never one per agent that hit it: later failures of this kind are counted on it and not proposed again.',
@@ -199,7 +209,7 @@ export function faultTold(facts: FaultFacts, task: string): string {
 /** What is said where no project here is Tade's own code, so there is nowhere to fix it. */
 export function faultToldNowhere(facts: FaultFacts): string {
   return [
-    `Agents' tool calls failed because of the harness or Tade, not their own commands: ${HARNESS_FAULT_MEANS[facts.kind]} (${facts.kind}), ${hitBy(facts)}.`,
+    `${faultFailed(facts.kind)} because of the harness or Tade, not their own commands: ${HARNESS_FAULT_MEANS[facts.kind]} (${facts.kind}), ${hitBy(facts)}.`,
     "It is reported to Sentry as Tade's own trouble. No project open here is Tade's own repository, so no work was made for it: where Tade reports to a Sentry project somebody watches, the sentry.new-errors watch turns it into work there.",
   ].join(' ')
 }
@@ -207,7 +217,7 @@ export function faultToldNowhere(facts: FaultFacts): string {
 /** What the agent that fixes it is told. */
 export function faultPrompt(facts: FaultFacts): string {
   return [
-    `Agents' tool calls failed with a fault the harness declares as its own or Tade's, not the agents': ${HARNESS_FAULT_MEANS[facts.kind]} (${facts.kind}), ${hitBy(facts)}.`,
+    `${faultFailed(facts.kind)} with a fault the harness declares as its own or Tade's, not the agents': ${HARNESS_FAULT_MEANS[facts.kind]} (${facts.kind}), ${hitBy(facts)}.`,
     'Find the cause in Tade or its harness and fix it there, so no agent hits it again — never by changing the work of the agents that hit it.',
     'Where a remedy changes nothing of the person’s (a retry, preparing something again in memory), it may be applied in place and said, as the healed faults are (packages/core/src/faults.ts).',
     'What is known is in your context file: the kind, the counts, which harness and tool, and which agents. Their words and their files were never recorded with it.',
