@@ -554,6 +554,13 @@ store — one writer per store, because Pi Durable has no locking between proces
 - **The gate parks the call on a durable signal** (`gate.ts`): `beforeTool` sleeps on
   `Decision.key(requestId)` and the lane answers with `harness.signal()`. A lane closed while a call
   waits finds it still parked; the hook runs again on reopening and asks again under the same id.
+- **The orchestrator runs it headless** (`headless.ts`, `start()`): the same Harness on its own
+  store as Tade's child, over its pipes (`wire.ts`) — words and `compact` are requests with a reply.
+  Tade's tools are the pi modules every orchestrator loads, run on Pi Durable (`modules.ts`:
+  `registerTool` a tool, `on('tool_call')` a `beforeTool` hook over every tool, so the away gate
+  holds `bash` too). Coming back, killed mid-turn included, is opening the store: `resume()` takes
+  the cut-off turn up again by itself and says `turn_started`, which the Orchestrator reads as busy.
+  `compact()` is Pi Durable's own, told to keep `MUST_CARRY`; going fresh still works on its store.
 - **Claude Code is a model pipe** (vendored pi-claude-code, `vendor/pi-claude-code/README.md`): the
   account is the lane's `CLAUDE_CONFIG_DIR`, so durable runs on Claude Code's accounts
   (`signsInAs`, `core/src/project.ts`) and has no sign-ins of its own to list. Its plan reading comes

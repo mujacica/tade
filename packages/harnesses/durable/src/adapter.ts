@@ -1,7 +1,9 @@
+import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import {
   lastingNode,
@@ -16,6 +18,8 @@ import { ACP_WORK } from '@tade/harnesses-acp/work'
 import { ClaudeAdapter } from '@tade/harnesses-claude'
 import {
   type AccountStatus,
+  type ConversationRecord,
+  endHeadless,
   forgetRunFiles,
   type HarnessAccount,
   type HarnessModel,
@@ -33,6 +37,7 @@ import {
   type PlanLimits,
   promptWithImages,
   type RunId,
+  reaped,
   SignalChannel,
   type SignIn,
   type SignInHere,
@@ -67,6 +72,7 @@ import {
   spendOf,
   storePath,
 } from './record.ts'
+import { HeadlessOut, lineOf } from './wire.ts'
 
 // Drives an agent on Pi Durable (`@earendil-works/pi-durable`): Earendil's durable harness, where
 // every message, model turn and tool call is committed to storage before anything is shown, so
@@ -80,6 +86,8 @@ import {
 // pi-ai reaches is signed in pi's own way (`auth.json`): Codex by a ChatGPT login, any key.
 
 export const LANE_PATH = fileURLToPath(new URL('./lane.ts', import.meta.url))
+/** The orchestrator's: the same agent with no lane, as Tade's own child. */
+export const HEADLESS_PATH = fileURLToPath(new URL('./headless.ts', import.meta.url))
 
 export interface DurableAdapterOptions {
   /** Directory for per-run files, and where each task's store and record are kept. */
@@ -100,7 +108,13 @@ export interface DurableAdapterOptions {
 interface Run {
   handle: WorkerHandle
   spec: WorkerSpec
-  channel: SignalChannel
+  /** A lane's supervision socket; null for a headless run, which talks over its pipes. */
+  channel: SignalChannel | null
+  /** A headless run: the process, and its requests waiting on a reply (`wire.ts`). */
+  child: ChildProcess | null
+  pending: Map<number, { resolve: () => void; reject: (err: Error) => void }>
+  asked: number
+  stderr: string
   model: string | null
   thinking: string | null
   /** Permission requests it is held on, so a decision for one it is not is refused. */
@@ -139,16 +153,16 @@ export class DurableAdapter implements WorkerAdapter {
     typed: true,
     background: false,
     done: true,
-    nativeExtensions: false,
+    nativeExtensions: true,
     skills: true,
     tools: true,
     mcp: false,
-    headless: false,
-    withoutOwnTools: false,
+    headless: true,
+    withoutOwnTools: true,
     commands: null,
     spend: { usd: 'estimate', tokens: true, limits: 'while-working' },
     accounts: true,
-    compact: 'none',
+    compact: 'idle',
     pins: false,
     scratch: false,
     work: {
@@ -169,18 +183,13 @@ export class DurableAdapter implements WorkerAdapter {
       images: 'is shown a picture as a file it is told about, which its read tool opens',
       background:
         'runs every command to its end inside the turn, so nothing it starts is left running after it',
-      nativeExtensions:
-        'runs Pi Durable extensions of its own, not pi’s: an extension’s tools and skills still reach it, its pi code does not',
       mcp: 'has no MCP client wired in yet: Tade’s own tools reach it directly, an extension’s MCP servers do not',
-      headless:
-        'runs in a lane, where Tade draws its conversation: the thing you talk to needs a harness Tade runs as its own child',
-      withoutOwnTools: 'always has its coding tools: read, write, edit and bash',
       spend:
         'prices a turn by its model’s list price, and a plan’s turn — Claude Code, ChatGPT — at nothing, since a plan has no price per turn',
       limits:
         'hears a Claude Code plan’s windows with every answer, so there is nothing to say until one of its agents has replied',
       compact:
-        'compacts by itself as its context fills, before a request would not fit: there is nothing for Tade to ask',
+        'compacts only between turns when asked, and by itself as its context fills: an agent in a lane only by itself',
       pins: 'is told its instructions again at every start, and they reach the model from its next request',
       scratch:
         'gives a conversation no temporary folder of its own: its commands use the system’s, which is nobody’s to delete',
@@ -230,6 +239,16 @@ export class DurableAdapter implements WorkerAdapter {
       ...(opts.home ? { home: opts.home } : {}),
       ...(opts.env ? { env: opts.env } : {}),
     })
+  }
+
+  /**
+   * The store a conversation is, which Tade measures to go on fresh (`recordBytes`). Pi Durable
+   * reads only what its context needs at a start and compacts by itself, so this is not what a
+   * start reads whole, as it is for pi or Claude Code: it is a file that keeps every entry it ever
+   * had, and past `FRESH_FROM_BYTES` the orchestrator goes on in the next store, told a summary.
+   */
+  readonly conversation: ConversationRecord = {
+    recordFor: async (task) => storePath(this.opts.runDir, task),
   }
 
   /** Where it keeps its agents' conversations: every task's store and record. */
@@ -403,6 +422,9 @@ export class DurableAdapter implements WorkerAdapter {
       instructions: spec.extras?.instructions?.trim() ?? '',
       skills: [...(spec.extras?.skills ?? [])],
       auth: this.opts.auth ?? null,
+      // A lane takes Tade's tools over its socket, and always has its own.
+      modules: [],
+      withoutOwnTools: false,
     }
     mkdirSync(join(this.opts.runDir, DURABLE), { recursive: true, mode: 0o700 })
     writeFileSync(this.launchFile(spec.run), `${JSON.stringify(said, null, 2)}\n`, { mode: 0o600 })
@@ -445,6 +467,10 @@ export class DurableAdapter implements WorkerAdapter {
       handle,
       spec,
       channel,
+      child: null,
+      pending: new Map(),
+      asked: 0,
+      stderr: '',
       model: chosen.model ? `${chosen.model.provider}/${chosen.model.modelId}` : null,
       thinking: chosen.thinking,
       held: new Set(),
@@ -452,8 +478,106 @@ export class DurableAdapter implements WorkerAdapter {
     return { ...handle }
   }
 
-  async start(_spec: WorkerSpec): Promise<WorkerHandle> {
-    throw new Error(`the durable harness ${this.capabilities.why.headless}`)
+  /**
+   * The thing you talk to: the same Pi Durable agent with no lane, as this process's child
+   * (`headless.ts`), on the task's own store — so started again for any reason, it opens the
+   * same conversation and carries on from its last committed step. Tade's own tools come as the
+   * modules it is handed (`extras.extensions`), loaded there as pi would load them.
+   */
+  async start(spec: WorkerSpec): Promise<WorkerHandle> {
+    if (this.runs.has(spec.run)) throw new Error(`run already started: ${spec.run}`)
+    const chosen = wanted(spec.model, spec.thinking)
+    const said: DurableLaunch = {
+      store: storePath(this.opts.runDir, spec.task),
+      record: this.recordOf(spec.task),
+      limits: this.limitsFile(),
+      model: chosen.model,
+      family: chosen.family,
+      thinking: chosen.thinking,
+      instructions: spec.extras?.instructions?.trim() ?? '',
+      skills: [...(spec.extras?.skills ?? [])],
+      auth: this.opts.auth ?? null,
+      modules: [...(spec.extras?.extensions ?? [])],
+      withoutOwnTools: spec.ownTools === false,
+    }
+    mkdirSync(join(this.opts.runDir, DURABLE), { recursive: true, mode: 0o700 })
+    writeFileSync(this.launchFile(spec.run), `${JSON.stringify(said, null, 2)}\n`, { mode: 0o600 })
+    // It has no lane to carry on in and nobody could find it again, so it never outlives Tade.
+    const watched = reaped({
+      command: lastingNode(),
+      args: [HEADLESS_PATH, this.launchFile(spec.run)],
+    })
+    const child = spawn(watched.command, watched.args, {
+      cwd: spec.cwd,
+      env: { ...(this.opts.env ?? process.env), ...this.runEnv(spec), ...spec.env },
+      stdio: ['pipe', 'pipe', 'pipe'],
+      // Its own group, like everything Tade starts; `endHeadless` ends the group.
+      detached: true,
+    })
+    const handle: WorkerHandle = {
+      run: spec.run,
+      task: spec.task,
+      sessionId: null,
+      startedAt: Date.now(),
+      lane: null,
+      harness: DURABLE,
+    }
+    const entry: Run = {
+      handle,
+      spec,
+      channel: null,
+      child,
+      pending: new Map(),
+      asked: 0,
+      stderr: '',
+      model: chosen.model ? `${chosen.model.provider}/${chosen.model.modelId}` : null,
+      thinking: chosen.thinking,
+      held: new Set(),
+    }
+    this.runs.set(spec.run, entry)
+    let ready: () => void = () => {}
+    let refused: (err: Error) => void = () => {}
+    const opened = new Promise<void>((resolve, reject) => {
+      ready = resolve
+      refused = reject
+    })
+    child.stdout?.setEncoding('utf8')
+    child.stderr?.setEncoding('utf8')
+    createInterface({ input: child.stdout as NodeJS.ReadableStream }).on('line', (line) => {
+      const message = lineOf(HeadlessOut, line)
+      if (!message) return
+      if (message.type === 'ready') ready()
+      else if (message.type === 'signal') {
+        if (message.signal.type === 'failed') refused(new Error(message.signal.error))
+        this.dispatch(spec.run, message.signal)
+      } else {
+        const waiting = entry.pending.get(message.id)
+        entry.pending.delete(message.id)
+        if (message.ok) waiting?.resolve()
+        else waiting?.reject(new Error(message.error ?? 'it did not say why'))
+      }
+    })
+    child.stderr?.on('data', (chunk: string) => {
+      entry.stderr = (entry.stderr + chunk).slice(-4_000)
+    })
+    child.on('exit', (code) => {
+      const why = entry.stderr.trim().split('\n').at(-1) ?? ''
+      const reason = `it exited with code ${code}${why ? `: ${why}` : ''}`
+      refused(new Error(reason))
+      for (const [, waiting] of entry.pending) waiting.reject(new Error(reason))
+      entry.pending.clear()
+      if (code !== 0 && code !== null) {
+        this.dispatch(spec.run, { type: 'failed', run: spec.run, at: Date.now(), error: reason })
+      }
+      this.dispatch(spec.run, { type: 'exited', run: spec.run, at: Date.now(), code })
+      if (this.runs.get(spec.run) === entry) this.runs.delete(spec.run)
+    })
+    child.on('error', (err) => refused(err))
+    await opened
+    if (spec.prompt.trim()) {
+      await this.prompt(spec.run, openingWords(spec.prompt, this.capabilities), spec.images ?? [])
+    }
+    return { ...handle }
   }
 
   async prompt(
@@ -467,8 +591,18 @@ export class DurableAdapter implements WorkerAdapter {
       images,
       this.filesDir(run),
     )
+    const entry = this.require(run)
+    if (entry.child) {
+      // Asked, not sent: words a headless run refused are thrown, never lost.
+      await this.ask(entry, {
+        type: 'say',
+        message: words,
+        whenBusy: opts.whenBusy === 'queue' ? 'followUp' : 'steer',
+      })
+      return
+    }
     const type = opts.whenBusy === 'queue' ? 'queue' : 'steer'
-    this.send(this.require(run), { type, message: words })
+    this.send(entry, { type, message: words })
   }
 
   async steer(run: RunId, message: string): Promise<void> {
@@ -498,7 +632,7 @@ export class DurableAdapter implements WorkerAdapter {
 
   async answer(run: RunId, callId: string, result: { ok: boolean; text: string }): Promise<void> {
     const entry = this.require(run)
-    if (!entry.channel.connected) return
+    if (!entry.channel?.connected) return
     entry.channel.send({ type: 'extension_result', callId, ok: result.ok, text: result.text })
   }
 
@@ -526,17 +660,27 @@ export class DurableAdapter implements WorkerAdapter {
     this.send(this.require(run), { type: 'abort' })
   }
 
+  /**
+   * Pi Durable's own compaction, on a headless run, between turns: settled once the summary is in
+   * its conversation, keeping its session. Told to keep, under their own headings, what exists
+   * nowhere but there (`MUST_CARRY`). An agent in a lane compacts by itself (`why.compact`).
+   */
   async compact(run: RunId): Promise<void> {
-    this.require(run)
-    throw new Error(`the durable harness ${this.capabilities.why.compact}`)
+    const entry = this.require(run)
+    if (!entry.child) throw new Error(`the durable harness ${this.capabilities.why.compact}`)
+    await this.ask(entry, { type: 'compact' })
   }
 
   async stop(run: RunId): Promise<void> {
     const entry = this.runs.get(run)
     if (!entry) return
-    if (entry.channel.connected) entry.channel.send({ type: 'shutdown' })
     this.runs.delete(run)
-    await entry.channel.close()
+    if (entry.child) {
+      this.end(entry, 'it was stopped')
+      return
+    }
+    if (entry.channel?.connected) entry.channel.send({ type: 'shutdown' })
+    await entry.channel?.close()
   }
 
   onSignal(run: RunId, listener: WorkerSignalListener): Unsubscribe {
@@ -555,18 +699,51 @@ export class DurableAdapter implements WorkerAdapter {
     return [...this.runs.values()].map((entry) => ({ ...entry.handle }))
   }
 
-  /** Let go without ending anything: the lane is its own process, and carries on. */
+  /**
+   * Let go without ending anything: a lane is its own process, and carries on. A headless run has
+   * no lane to carry on in, so letting go of it is ending it — closed, so its store holds what it
+   * was doing, and the next start carries on from there.
+   */
   async detach(): Promise<void> {
     const runs = [...this.runs.values()]
     this.runs.clear()
-    await Promise.all(runs.map((entry) => entry.channel.close()))
+    for (const entry of runs) if (entry.child) this.end(entry, 'the window let go of it')
+    await Promise.all(runs.map((entry) => entry.channel?.close()))
   }
 
   async shutdown(): Promise<void> {
     for (const entry of this.runs.values()) {
-      if (entry.channel.connected) entry.channel.send({ type: 'shutdown' })
+      if (entry.channel?.connected) entry.channel.send({ type: 'shutdown' })
     }
     await this.detach()
+  }
+
+  /** End a headless run: told to close its store, then its group ended, its pipes let go of. */
+  private end(entry: Run, why: string): void {
+    for (const [, waiting] of entry.pending) waiting.reject(new Error(why))
+    entry.pending.clear()
+    const child = entry.child
+    if (!child) return
+    const line = `${JSON.stringify({ type: 'command', command: { type: 'shutdown' } })}\n`
+    // Written only to a pipe still open: one already shut is a run already going.
+    if (child.stdin?.writable) child.stdin.write(line)
+    endHeadless(child)
+  }
+
+  /** A request to a headless run, settled by its reply (`wire.ts`). */
+  private ask(
+    entry: Run,
+    message: { type: 'say'; message: string; whenBusy: 'steer' | 'followUp' } | { type: 'compact' },
+  ): Promise<void> {
+    const child = entry.child
+    if (!child?.stdin?.writable) {
+      return Promise.reject(new Error(`${entry.spec.run} is not running`))
+    }
+    const id = ++entry.asked
+    return new Promise<void>((resolve, reject) => {
+      entry.pending.set(id, { resolve, reject })
+      child.stdin?.write(`${JSON.stringify({ ...message, id })}\n`)
+    })
   }
 
   private dispatch(run: RunId, signal: WorkerSignal): void {
@@ -615,7 +792,12 @@ export class DurableAdapter implements WorkerAdapter {
   }
 
   private send(entry: Run, command: WorkerCommand): void {
-    if (!entry.channel.connected) {
+    if (entry.child) {
+      if (!entry.child.stdin?.writable) throw new Error(`${entry.spec.run} is not running`)
+      entry.child.stdin.write(`${JSON.stringify({ type: 'command', command })}\n`)
+      return
+    }
+    if (!entry.channel?.connected) {
       throw new Error(
         `${entry.spec.run} is not connected to Tade yet: its lane has not started, or has ended`,
       )

@@ -822,6 +822,11 @@ export class Orchestrator {
         // Anyone waiting for it to finish a turn would wait forever.
         for (const listener of orchestrator.idleListeners) listener()
         orchestrator.free()
+      } else if (signal.type === 'turn_started') {
+        // A turn it is on that nobody here asked for: one its harness took up again by itself
+        // after it was cut off — a durable conversation carries on from its last step. Busy
+        // until its `idle`, so nothing compacts across it or narrows into it.
+        orchestrator.working = true
       } else if (signal.type === 'context') {
         orchestrator.full = signal.percent ?? orchestrator.full
       } else if (signal.type === 'compacted') {

@@ -26,6 +26,13 @@ export const DurableLaunch = z.object({
   skills: z.array(z.string()).default([]),
   /** pi's own sign-ins (`auth.json`), for every provider but Claude Code; null is pi's default. */
   auth: z.string().nullable().default(null),
+  /**
+   * pi extension modules to load as tools (`modules.ts`): what a headless run is given
+   * Tade's own tools as. A lane takes its tools over its socket instead.
+   */
+  modules: z.array(z.string()).default([]),
+  /** None of its own coding tools, only Tade's (`WorkerSpec.ownTools: false`). */
+  withoutOwnTools: z.boolean().default(false),
 })
 export type DurableLaunch = z.infer<typeof DurableLaunch>
 
