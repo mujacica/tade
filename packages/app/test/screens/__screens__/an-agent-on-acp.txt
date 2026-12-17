@@ -5,16 +5,16 @@
      working                 █│                                                                                         
                              █│                                                                                         
    ● Update notes …          █│                                                                                         
-     idle · waiting for y…   █│                                                                                         
+     idle · waiting for y…   █│ ❯ retry a webhook that failed, with backoff, at most five times                         
                              █│                                                                                         
-   ! stripe-v15      $1.26   █│                                                                                         
-     wants you to approve…   █│                                                                                         
-                             ▕│ ❯ retry a webhook that failed, with backoff, at most five times                         
-   ✓ refunds                 ▕│● Failed deliveries are dropped after the first try. I will queue them with a delay that 
-     finished · Refunds c…   ▕│  doubles, and stop at five.                                                             
-                             ▕│  ✓ Read 1 file, edited 2 files, ran 1 command · +18 −4 · 45s                            
-   ⠋ Receipts prin…          ▕│● Retries are queued, back off from 30 seconds and stop at five, and the fifth failure is
-     working                 ▕│  written down rather than dropped.                                                      
+   ! stripe-v15      $1.26   █│● Failed deliveries are dropped after the first try. I will queue them with a delay that 
+     wants you to approve…   █│  doubles, and stop at five.                                                             
+                             ▕│                                                                                         
+   ✓ refunds                 ▕│  Read deliver.ts, edited deliver.ts and queue.ts, ran 1 command · +18 −4 · 45s          
+     finished · Refunds c…   ▕│                                                                                         
+                             ▕│● Retries are queued, back off from 30 seconds and stop at five, and the fifth failure is
+   ⠋ Receipts prin…          ▕│  written down rather than dropped.                                                      
+     working                 ▕│                                                                                         
                              ▕│  ⠋ Writing test/webhooks/deliver.test.ts · 6s                    turn 1m 10s · esc stops
  ▌ ⠋ Retry failed …  ×  ≡    ▕│                                                                                         
  ▌   working                 ▕│─────────────────────────────────────────────────────────────────────────────────────────

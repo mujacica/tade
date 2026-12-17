@@ -1,9 +1,11 @@
+import { EventEmitter } from 'node:events'
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 import {
   BANNER_MARK,
   bannerSettled,
   callOf,
+  doneAt,
   drawn,
   emptyScreen,
   entryLines,
@@ -24,6 +26,7 @@ import {
   wrapped,
 } from '../src/draw.ts'
 import { markdownLines } from '../src/markdown.ts'
+import { LaneTerminal } from '../src/terminal.ts'
 
 // What the lane of an agent with no terminal of its own shows — an ACP agent or a Pi Durable one
 // — held without a terminal: who said what, a run of calls folded to a line with its failures
@@ -59,11 +62,14 @@ describe('a lane’s conversation', () => {
       (s) => signalled(s, { type: 'message', text: 'Both, then.' }, 0),
     ])
     const lines = shown(screen)
-    expect(lines.slice(0, 4)).toEqual([
+    expect(lines.slice(0, 7)).toEqual([
       ' ◆ from Tade',
       ' ❯ fix the login test',
+      '',
       ' ❯ and the signup one · not read yet',
+      '',
       '● Both, then.',
+      '',
     ])
     // Painted on the raised band, edge to edge, so the eye finds them.
     const colour = entryLines(screen.entries[0] as never, 40, paintFor(true), 0)
@@ -125,14 +131,15 @@ describe('a lane’s conversation', () => {
       result('c', true, 'ok', 9_500),
       (s) => signalled(s, { type: 'message', text: 'Fixed.' }, 10_000),
     ])
-    const lines = shown(screen, 10_000)
-    expect(lines.slice(0, 4)).toEqual([
-      '  ✓ Read 1 file, ran 1 command, edited 1 file · 1 failed · +1 −2 · 9s',
-      '    ✗ pnpm test',
+    const lines = shown(screen, 10_000, 90)
+    expect(lines.slice(0, 5)).toEqual([
+      '  Read login.ts, ran 1 command, edited login.ts · +1 −2 · 1 failed · 9s',
+      '    ✗ Ran the tests',
       '      FAIL test/login.test.ts',
       '        expected 1 to be 2',
+      '',
     ])
-    expect(lines[4]).toBe('● Fixed.')
+    expect(lines[5]).toBe('● Fixed.')
   })
 
   it('lays every call out with what it said and changed, folded again with the same key', () => {
@@ -152,14 +159,14 @@ describe('a lane’s conversation', () => {
       '    │ - old',
       '    │ + new',
     ])
-    expect(shown(toggled(open))[0]).toBe('  ✓ Read 1 file, edited 1 file · +1 −1')
+    expect(shown(toggled(open))[0]).toBe('  Read a.ts, edited a.ts · +1 −1')
   })
 
-  it('says one call by what it was about, and a long command by its first line', () => {
+  it('says one call by what it was for, never its raw command or its arguments as JSON', () => {
     const one = callOf('x', 'bash', { command: 'cat > a <<EOF\nline\nEOF' }, 0, '/w')
-    expect(runSummary([{ ...one, state: 'ok' }])).toBe('Ran cat > a <<EOF (+2 lines)')
+    expect(runSummary([{ ...one, state: 'ok' }])).toBe('Wrote a')
     expect(runSummary([callOf('y', 'tade_done', { summary: 'did it' }, 0, '/w')])).toBe(
-      'Calling tade_done · did it',
+      'Saying it is finished: did it',
     )
   })
 })
@@ -172,8 +179,8 @@ describe('what it is doing now', () => {
       (s) => ({ ...s, doing: { output: { a: ' ✓ 12 passed' } } }),
     ])
     const lines = shown(screen, 3_017_000, 90)
-    const at = lines.findIndex((line) => line.includes('Running pnpm test'))
-    expect(lines[at]).toMatch(/Running pnpm test · 17s +turn 50m 17s · esc stops$/)
+    const at = lines.findIndex((line) => line.includes('Running the tests'))
+    expect(lines[at]).toMatch(/Running the tests · 17s +turn 50m 17s · esc stops$/)
     expect(lines[at + 1]).toBe('    ✓ 12 passed')
   })
 
@@ -226,7 +233,9 @@ describe('what it is doing now', () => {
       (s) => signalled(s, { type: 'idle' }, 192_000),
     ])
     const lines = shown(screen, 200_000, 90)
-    expect(lines).toContain('  └ 3m 12s · ↑ 41k ↓ 1.2k tokens')
+    expect(lines.find((line) => line.startsWith('✻'))).toMatch(
+      /^✻ Worked for 3m 12s · ↑ 41k ↓ 1\.2k tokens · done \S/,
+    )
     expect(lines.at(-2)).toBe('  opus-5-5 · high · Claude max · a@b.c')
     expect(lines.at(-1)).toMatch(
       /^ {2}context 41k · 21% · worked 3m 12s · ↑ 41k ↓ 1\.2k tokens +ctrl\+e unfolds$/,
@@ -249,7 +258,9 @@ describe('a turn that ended in error', () => {
       (s) => signalled(s, { type: 'turn_started' }, 0),
       (s) => signalled(s, { type: 'turn_done', status: 'error', reason: 'no_model: gone' }, 1_000),
     ])
-    expect(shown(screen).slice(0, 2)).toEqual(['  └ 1s', '    ended in error: no_model: gone'])
+    const lines = shown(screen)
+    expect(lines[0]).toMatch(/^✻ Ended after 1s · done /)
+    expect(lines[1]).toBe('    ended in error: no_model: gone')
   })
 })
 
@@ -263,12 +274,9 @@ describe('a lane opened again', () => {
       { type: 'turn', at: 4_000, stop: 'end_turn' },
     ])
     expect(screen.thinking).toBeNull()
-    expect(shown(screen).slice(0, 4)).toEqual([
-      ' ❯ go',
-      '  ✓ Ran ls',
-      '● Done.',
-      '  └ 4s · 1 tool call',
-    ])
+    const lines = shown(screen)
+    expect(lines.slice(0, 6)).toEqual([' ❯ go', '', '  Listed the folder', '', '● Done.', ''])
+    expect(lines[6]).toMatch(/^✻ Worked for 4s · 1 tool call · done /)
   })
 })
 
@@ -490,5 +498,238 @@ describe('the banner, the box and the line under it', () => {
   it('still says a fallback inside the window, which its header cannot tell from the model', () => {
     const screen = { ...withStatus(play([]), { fallback: 'fell back from opus-5' }), framed: true }
     expect(plainOf(frame(screen, 90, 40, plain, 0).live).at(-1)).toContain('fell back from opus-5')
+  })
+})
+
+describe('a stretch of work, read like a person’s report', () => {
+  /** A turn as Pi Durable says it: words streamed, then the message's calls, then its words whole. */
+  const live = play([
+    (s) => signalled(s, { type: 'turn_started' }, 0),
+    (s) => signalled(s, { type: 'message_delta', text: 'Let me see how it ' }, 0),
+    (s) => signalled(s, { type: 'message_delta', text: 'stores diagnostics.' }, 0),
+    call('a', 'bash', { command: 'cd /w && grep -rn "harnessError" dist | head' }, 1_000),
+    (s) => signalled(s, { type: 'message', text: 'Let me see how it stores diagnostics.' }, 1_000),
+    result('a', true, 'dist/a.js:1', 2_000),
+    (s) => signalled(s, { type: 'message_delta', text: 'It keeps a code on each entry.' }, 3_000),
+    call('b', 'read', { path: '/w/dist/a.js' }, 3_000),
+    (s) => signalled(s, { type: 'message', text: 'It keeps a code on each entry.' }, 3_000),
+    result('b', true, 'code', 4_000),
+    (s) => signalled(s, { type: 'message', text: 'Done: the codes are in `a.js`.' }, 5_000),
+    (s) => signalled(s, { type: 'turn_done', status: 'ok' }, 5_000),
+  ])
+  const said = (screen: Screen) =>
+    screen.entries
+      .filter((entry) => entry.kind === 'said')
+      .map((entry) => (entry as { text: string }).text)
+
+  it('draws each thing said once, though it streamed before its call and came whole after', () => {
+    expect(said(live)).toEqual(['It keeps a code on each entry.', 'Done: the codes are in `a.js`.'])
+    const lines = shown(live, 5_000)
+    expect(lines.filter((line) => line.includes('It keeps a code'))).toHaveLength(1)
+  })
+
+  it('draws a turn read back from the record exactly as it was drawn live', () => {
+    // As the record keeps it: a message's calls written before its words, at the same instant.
+    const back = replayed(emptyScreen('/w'), [
+      { type: 'sent', at: 0, text: 'go' },
+      {
+        type: 'tool',
+        at: 1,
+        id: 'a',
+        tool: 'bash',
+        title: '',
+        input: { command: 'grep -rn x dist' },
+      },
+      { type: 'reply', at: 1, text: 'Let me see how it stores diagnostics.' },
+      { type: 'tool_result', at: 2, id: 'a', ok: true, result: 'x' },
+      { type: 'tool', at: 3, id: 'b', tool: 'read', title: '', input: { path: '/w/dist/a.js' } },
+      { type: 'reply', at: 3, text: 'It keeps a code on each entry.' },
+      { type: 'tool_result', at: 4, id: 'b', ok: true, result: 'code' },
+      { type: 'reply', at: 5, text: 'Done.' },
+      { type: 'turn', at: 6, stop: 'end_turn' },
+    ])
+    expect(back.entries.map((entry) => entry.kind)).toEqual([
+      'you',
+      'tools',
+      'said',
+      'tools',
+      'said',
+      'turn',
+    ])
+    expect(said(back)).toEqual(['It keeps a code on each entry.', 'Done.'])
+  })
+
+  it('folds what only announces the next call into the stretch, and keeps it for ctrl+e', () => {
+    const lines = shown(live, 5_000)
+    expect(lines.some((line) => line.includes('Let me see'))).toBe(false)
+    expect(lines[0]).toBe('  Searched for "harnessError" in dist · 1s')
+    const open = shown(toggled(live), 5_000)
+    expect(open).toContain('  · Let me see how it stores diagnostics.')
+    // The raw command is still there, laid out.
+    expect(
+      open.some((line) => line.includes('$ cd /w && grep -rn "harnessError" dist | head')),
+    ).toBe(true)
+  })
+
+  it('folds one stretch of work into one line until something is said that matters', () => {
+    const screen = play([
+      (s) => signalled(s, { type: 'turn_started' }, 0),
+      call('a', 'bash', { command: 'ls' }),
+      result('a', true, ''),
+      (s) => signalled(s, { type: 'message', text: 'Now let me check the tests.' }, 0),
+      call('b', 'bash', { command: 'sed -n 1,40p test/a.test.ts' }),
+      result('b', true, ''),
+      (s) => signalled(s, { type: 'message', text: "I'll look at the port next." }, 0),
+      call('c', 'grep', { pattern: 'Trouble', path: '/w/src' }),
+      result('c', true, ''),
+    ])
+    expect(screen.entries.map((entry) => entry.kind)).toEqual(['tools'])
+    expect(shown(screen)[0]).toBe('  Listed 1 folder, read a.test.ts, searched 1 time')
+  })
+
+  it('never folds a finding, a decision, a question or a list away', () => {
+    for (const text of [
+      'The four domains have no DNS records, so they look free.',
+      'Should I build it?',
+      'Let me know which you prefer.',
+      'Checking:\n\n- one\n- two',
+    ]) {
+      const screen = play([
+        (s) => signalled(s, { type: 'turn_started' }, 0),
+        (s) => signalled(s, { type: 'message', text }, 0),
+        call('a', 'bash', { command: 'ls' }),
+      ])
+      expect(screen.entries.map((entry) => entry.kind)).toEqual(['said', 'tools'])
+    }
+  })
+
+  it('draws a call that matters as a block of its own, with what it came to in words', () => {
+    const screen = play([
+      call('a', 'write', { path: '/w/PLAN.md', content: '# Plan\n\nOne.\nTwo.\nThree.\nFour.' }, 0),
+      result('a', true, 'ok', 100),
+      call(
+        'b',
+        'checks_run',
+        { related: true, paths: ['packages/x/test/woken.test.ts'], wait: 600 },
+        200,
+      ),
+      result('b', true, 'pre-commit passed, tests passed\nmore', 54_000),
+    ])
+    expect(shown(screen).slice(0, 10)).toEqual([
+      '● Write(PLAN.md)',
+      '  ⎿ Wrote 6 lines to PLAN.md',
+      '    1 # Plan',
+      '    2',
+      '    3 One.',
+      '    4 Two.',
+      '    … 2 more lines',
+      '',
+      '● Checks(related · woken.test.ts)',
+      '  ⎿ pre-commit passed, tests passed',
+    ])
+  })
+
+  it('says Tade’s own tools in words while they run, never their arguments as JSON', () => {
+    const screen = play([
+      (s) => signalled(s, { type: 'turn_started' }, 0),
+      call(
+        'a',
+        'checks_run',
+        { related: true, paths: ['packages/x/test/woken.test.ts'], wait: 600 },
+        0,
+      ),
+    ])
+    const lines = shown(screen, 54_000, 100)
+    expect(
+      lines.some((line) => line.includes('Running the related checks on woken.test.ts · 54s')),
+    ).toBe(true)
+    expect(lines.some((line) => line.includes('{'))).toBe(false)
+    const ask = callOf('q', 'tade_ask', { question: 'Which option?' }, 0, '/w')
+    expect(ask.words.doing).toBe('Asking: Which option?')
+    expect(callOf('s', 'sentry_issue', { issue: 'TADE-1D' }, 0, '/w').words.doing).toBe(
+      'Reading Sentry issue TADE-1D',
+    )
+    expect(callOf('l', 'tade_leftovers', { items: [{}, {}] }, 0, '/w').words.did).toBe(
+      'Left 2 things for the orchestrator',
+    )
+    expect(callOf('m', 'mcp__pi__steer', { task: 'refunds' }, 0, '/w').words.doing).toBe(
+      'Steering refunds',
+    )
+    // An extension's tool nobody wrote words for: its name and its key argument.
+    expect(
+      callOf('x', 'linear_issue', { id: 'ENG-1', query: 'login bug' }, 0, '/w').words.did,
+    ).toBe('Used linear issue · login bug')
+  })
+
+  it('says a command by what it does, and the model’s own description where it gave one', () => {
+    const words = (command: string, description?: string) =>
+      callOf('x', 'bash', { command, ...(description ? { description } : {}) }, 0, '/w').words.did
+    expect(words('cd /x/dist && sed -n 1120,1240p harness/tools.js')).toBe(
+      'Read tools.js (lines 1120–1240)',
+    )
+    expect(words('cd /w && grep -rn "image\\|picture" src/a.ts src/b.ts | head -20')).toBe(
+      'Searched for "image|picture" in a.ts and 1 more',
+    )
+    expect(words('pnpm vitest run packages/x/test/a.test.ts 2>&1 | tail -30')).toBe(
+      'Ran the tests in a.test.ts',
+    )
+    expect(words('git status --short')).toBe('Checked git status')
+    expect(words('ls -la', 'Look at the harness folder')).toBe('Look at the harness folder')
+  })
+
+  it('ends a turn saying how long it worked and when it was done', () => {
+    const friday = new Date(2026, 11, 11, 12, 30).getTime()
+    expect(doneAt(friday, friday + 60_000)).toBe('12:30')
+    expect(doneAt(friday, friday + 2 * 86_400_000)).toBe('Friday 12:30')
+  })
+})
+
+describe('a lane resized', () => {
+  it('holds one live line, one box with both rules and one status line, narrower and wider', async () => {
+    const { Terminal } = createRequire(import.meta.url)(
+      '@xterm/headless',
+    ) as typeof import('@xterm/headless')
+    const term = new Terminal({ cols: 120, rows: 25, allowProposedApi: true })
+    const written = (text: string) => new Promise<void>((done) => term.write(text, done))
+    let pending = Promise.resolve()
+    const out = Object.assign(new EventEmitter(), {
+      isTTY: true,
+      columns: 120,
+      rows: 25,
+      write(text: string) {
+        pending = pending.then(() => written(text))
+        return true
+      },
+    })
+    let screen = play([(s) => signalled(s, { type: 'turn_started' }, Date.now() - 60_000)])
+    for (let i = 0; i < 30; i++)
+      screen = signalled(screen, { type: 'message', text: `finding ${i} `.repeat(10) }, 0)
+    const lane = new LaneTerminal(screen, out as never)
+    lane.draw()
+    for (const [cols, rows] of [
+      [70, 25],
+      [120, 18],
+      [90, 30],
+    ] as const) {
+      term.resize(cols, rows)
+      Object.assign(out, { columns: cols, rows })
+      await pending
+      lane.draw()
+      await pending
+      const buffer = term.buffer.active
+      const on = Array.from(
+        { length: buffer.baseY + term.rows },
+        (_, i) => buffer.getLine(i)?.translateToString(true) ?? '',
+      )
+      expect(on.filter((line) => line.includes('Thinking ·'))).toHaveLength(1)
+      expect(on.filter((line) => /^─{8}/.test(line))).toHaveLength(2)
+      expect(on.filter((line) => line.startsWith('❯'))).toHaveLength(1)
+      expect(on.filter((line) => line.includes('ctrl+e unfolds'))).toHaveLength(1)
+      expect(on.findIndex((line) => line.includes('ctrl+e unfolds'))).toBeGreaterThan(
+        on.findIndex((line) => line.startsWith('❯')) + 1,
+      )
+    }
+    lane.close()
+    term.dispose()
   })
 })

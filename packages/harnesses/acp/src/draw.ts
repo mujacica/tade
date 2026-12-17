@@ -8,6 +8,7 @@ import { printable, printableLines } from '@tade/core/pure'
 import type { Drawn, Said } from './client.ts'
 import { markdownLines } from './markdown.ts'
 import type { RecordLine } from './record.ts'
+import { base, callWords, chatter, type Words } from './words.ts'
 
 // What the lane of an agent with no terminal of its own shows — an ACP agent, or a Pi Durable
 // one — drawn in the window's own marks and tones so it reads like the rest of Tade, and built
@@ -38,7 +39,8 @@ import type { RecordLine } from './record.ts'
 // ── What is on screen ─────────────────────────────────────────────────────────
 
 /** How a call reads: a command run, a file read, written or edited, a search, Tade, or a tool. */
-export type CallKind = 'run' | 'read' | 'edit' | 'write' | 'search' | 'fetch' | 'tade' | 'other'
+export type CallKind =
+  'run' | 'read' | 'edit' | 'write' | 'search' | 'list' | 'fetch' | 'tade' | 'other'
 
 export interface Call {
   id: string
@@ -58,6 +60,12 @@ export interface Call {
   removed: number
   /** The lines an edit changes, for laying it out expanded. */
   diff: { sign: '+' | '-'; text: string }[]
+  /** What it was for, in words (`words.ts`): what the folded view says, never the raw input. */
+  words: Words
+  /** The first lines a write puts in its file, for the preview under it. */
+  preview: string[]
+  /** Its arguments, `key: value`, for the laid-out view: a tool of Tade's or an extension's. */
+  args: string[]
 }
 
 export type Entry =
@@ -69,12 +77,22 @@ export type Entry =
   | { kind: 'banner'; banner: Banner; open: boolean }
   /** Words the agent was sent: yours (`you`), Tade's (`tade`), or not known whose (`null`). */
   | { kind: 'you'; text: string; from: 'you' | 'tade' | null; pending: boolean }
-  | { kind: 'said'; text: string; streaming: boolean }
-  /** A run of tool calls with nothing said between them. */
-  | { kind: 'tools'; calls: Call[] }
+  /**
+   * What the agent said. `whole` once the harness said the message whole (`message`), so the
+   * whole is never drawn a second time beside the parts it streamed in.
+   */
+  | { kind: 'said'; text: string; streaming: boolean; whole?: boolean }
+  /**
+   * A stretch of work: tool calls, and what the agent only announced between them ("Let me
+   * check X", `chatter` in `words.ts`) — folded into the stretch rather than drawn as updates,
+   * and kept, in order, for ctrl+e. `at` is how many calls came before a note.
+   */
+  | { kind: 'tools'; calls: Call[]; notes?: { at: number; text: string }[] }
   /** How a turn ended: how long it took and what it used. */
   | {
       kind: 'turn'
+      /** When it ended: `done 12:30`. */
+      at: number
       ms: number
       status: 'ok' | 'error' | 'aborted'
       /** Why it ended in error, as the harness said: never a turn that failed in silence. */
@@ -307,6 +325,55 @@ function settleSaying(screen: Screen): Screen {
   return replaceAt(screen, at, { ...was, streaming: false })
 }
 
+/**
+ * The entry a whole message takes the place of: the newest thing said that is not whole yet, in
+ * the turn under way — never past words sent to the agent, which start a new answer.
+ */
+function partsOf(screen: Screen): number {
+  for (let i = screen.entries.length - 1; i >= 0; i--) {
+    const entry = screen.entries[i] as Entry
+    if (entry.kind === 'you' || entry.kind === 'turn') return -1
+    if (entry.kind === 'said') return entry.whole ? -1 : i
+  }
+  return -1
+}
+
+/**
+ * A whole message whose parts were folded into the newest run of calls as an announcement:
+ * the note made whole, or null where no note is its beginning.
+ */
+function noteOf(screen: Screen, text: string): Screen | null {
+  for (let i = screen.entries.length - 1; i >= 0; i--) {
+    const entry = screen.entries[i] as Entry
+    if (entry.kind === 'you' || entry.kind === 'turn' || entry.kind === 'said') return null
+    if (entry.kind !== 'tools' || !entry.notes) continue
+    const at = entry.notes.findLastIndex((note) => text.trim().startsWith(note.text))
+    const note = entry.notes[at]
+    if (!note) return null
+    if (note.text === text.trim() || i < screen.printed) return screen
+    const notes = entry.notes.map((one, n) => (n === at ? { ...one, text: text.trim() } : one))
+    return replaceAt(screen, i, { ...entry, notes })
+  }
+  return null
+}
+
+/**
+ * The record as it was said: a harness that writes a message's calls before its words (Pi
+ * Durable does, at one instant) has them put back after its words, so a reopened lane reads
+ * them in the order the agent wrote them, and an announcement folds into the calls it announced.
+ */
+export function inOrder(lines: readonly RecordLine[]): RecordLine[] {
+  const out: RecordLine[] = []
+  for (const line of lines) {
+    if (line.type === 'reply') {
+      let at = out.length
+      while (at > 0 && out[at - 1]?.type === 'tool' && out[at - 1]?.at === line.at) at--
+      out.splice(at, 0, line)
+    } else out.push(line)
+  }
+  return out
+}
+
 /** Words the agent was sent. Yours, typed here, are already drawn: they are only confirmed. */
 function sent(screen: Screen, text: string, now: number): Screen {
   const at = screen.entries.findIndex(
@@ -384,7 +451,8 @@ export function kindOf(tool: string): CallKind {
   if (name === 'read' || name === 'view') return 'read'
   if (['edit', 'delete', 'move', 'multiedit', 'patch'].includes(name)) return 'edit'
   if (name === 'write' || name === 'create') return 'write'
-  if (['search', 'grep', 'find', 'glob', 'ls'].includes(name)) return 'search'
+  if (['search', 'grep', 'find', 'glob'].includes(name)) return 'search'
+  if (name === 'ls' || name === 'list') return 'list'
   if (name === 'fetch' || name === 'webfetch') return 'fetch'
   return 'other'
 }
@@ -445,6 +513,14 @@ export function callOf(id: string, tool: string, input: unknown, at: number, cwd
       for (const line of after.split('\n')) diff.push({ sign: '+', text: line })
   }
   if (kind === 'write') added += lines(inner.content)
+  const preview =
+    kind === 'write' && typeof inner.content === 'string'
+      ? inner.content
+          .split('\n')
+          .slice(0, PREVIEW_LINES)
+          .map((line) => printable(line))
+      : []
+  const at_ = path ? relative(path, cwd) : ''
   return {
     id,
     tool,
@@ -458,7 +534,21 @@ export function callOf(id: string, tool: string, input: unknown, at: number, cwd
     added,
     removed,
     diff,
+    words: callWords(tool, input, kind, at_),
+    preview,
+    args: kind === 'tade' || kind === 'other' ? argsOf(inner) : [],
   }
+}
+
+/** How many of a written file's first lines are shown under it. */
+const PREVIEW_LINES = 4
+
+/** A call's arguments as lines, `key: value`, for ctrl+e: the whole input, never in the fold. */
+function argsOf(input: Record<string, unknown>): string[] {
+  return Object.entries(input).map(
+    ([key, value]) =>
+      `${key}: ${printable(typeof value === 'string' ? value : JSON.stringify(value)).replace(/\s+/g, ' ')}`,
+  )
 }
 
 /** What a signal the lane sends Tade looks like in the lane. */
@@ -488,38 +578,65 @@ export function signalled(screen: Screen, said: Said, now: number): Screen {
       }
       return push(settleSaying(screen), { kind: 'said', text: said.text, streaming: true })
     case 'message': {
-      // The whole block, which is the truth about what the parts added up to.
-      const at = screen.entries.findLastIndex(
-        (entry, i) => i >= screen.printed && entry.kind === 'said' && entry.streaming,
-      )
-      if (at >= 0)
+      // The whole block, which is the truth about what the parts added up to. It takes the place
+      // of the parts it streamed in, wherever they are now — a call that arrived first settled
+      // them, and drawing the whole as a new entry beside them said every sentence twice.
+      const at = partsOf(screen)
+      const was = screen.entries[at]
+      if (at >= screen.printed && was?.kind === 'said')
         return replaceAt({ ...screen, since: now }, at, {
           kind: 'said',
           text: said.text,
           streaming: false,
+          whole: true,
         })
+      // Printed already, so it stays as it was printed: the whole is not printed again under it.
+      if (was?.kind === 'said' && said.text.startsWith(was.text.trimEnd())) return screen
+      // Folded into the stretch of work as an announcement already: the note is made whole.
+      const folded = noteOf(screen, said.text)
+      if (folded) return folded
       if (last?.kind === 'said' && last.text === said.text) return screen
       return push(
         { ...settleSaying(screen), since: now },
-        {
-          kind: 'said',
-          text: said.text,
-          streaming: false,
-        },
+        { kind: 'said', text: said.text, streaming: false, whole: true },
       )
     }
     case 'tool_call': {
       const call = callOf(said.callId, said.tool, said.input, now, screen.cwd)
       const settled = settleSaying(screen)
-      const tail = settled.entries.at(-1)
       const turn = { ...settled.turn, calls: settled.turn.calls + 1 }
-      if (tail?.kind === 'tools' && settled.entries.length > settled.printed) {
-        return replaceAt({ ...settled, turn }, settled.entries.length - 1, {
+      // What it only announced since the last call is part of this stretch, not an update.
+      let end = settled.entries.length
+      const announced: string[] = []
+      while (end - 1 >= settled.printed) {
+        const one = settled.entries[end - 1]
+        if (one?.kind !== 'said' || one.streaming || !chatter(one.text)) break
+        announced.unshift(one.text.trim())
+        end--
+      }
+      const tail = settled.entries[end - 1]
+      const before = settled.entries.slice(0, end)
+      if (tail?.kind === 'tools' && end - 1 >= settled.printed) {
+        const notes = [
+          ...(tail.notes ?? []),
+          ...announced.map((text) => ({ at: tail.calls.length, text })),
+        ]
+        before[end - 1] = {
           kind: 'tools',
           calls: [...tail.calls, call],
-        })
+          ...(notes.length > 0 ? { notes } : {}),
+        }
+        return { ...settled, turn, entries: before }
       }
-      return push({ ...settled, turn }, { kind: 'tools', calls: [call] })
+      const notes = announced.map((text) => ({ at: 0, text }))
+      return {
+        ...settled,
+        turn,
+        entries: [
+          ...before,
+          { kind: 'tools', calls: [call], ...(notes.length > 0 ? { notes } : {}) },
+        ],
+      }
     }
     case 'tool_result': {
       const at = screen.entries.findLastIndex(
@@ -544,7 +661,7 @@ export function signalled(screen: Screen, said: Said, now: number): Screen {
       // Printed already, so it cannot be drawn again: how it went is a run of its own.
       if (at < screen.printed) return push(next, { kind: 'tools', calls: [done] })
       return replaceAt(next, at, {
-        kind: 'tools',
+        ...run,
         calls: run.calls.map((call) => (call.id === said.callId ? done : call)),
       })
     }
@@ -627,7 +744,7 @@ function ended(
       turn: { input: 0, output: 0, calls: 0 },
       status: { ...screen.status, worked: (screen.status.worked ?? 0) + ms },
     },
-    { kind: 'turn', ms, status, ...(reason ? { reason } : {}), input, output, calls },
+    { kind: 'turn', at: now, ms, status, ...(reason ? { reason } : {}), input, output, calls },
   )
 }
 
@@ -638,7 +755,7 @@ function ended(
  */
 export function replayed(screen: Screen, lines: readonly RecordLine[]): Screen {
   let next = screen
-  for (const line of lines) {
+  for (const line of inOrder(lines)) {
     switch (line.type) {
       case 'sent':
         next = push(settleSaying(next), {
@@ -718,9 +835,23 @@ const VERBS: Record<CallKind, { did: string; doing: string; one: string; many: s
   edit: { did: 'Edited', doing: 'Editing', one: 'file', many: 'files' },
   write: { did: 'Wrote', doing: 'Writing', one: 'file', many: 'files' },
   search: { did: 'Searched', doing: 'Searching', one: 'time', many: 'times' },
+  list: { did: 'Listed', doing: 'Listing', one: 'folder', many: 'folders' },
   fetch: { did: 'Fetched', doing: 'Fetching', one: 'page', many: 'pages' },
   tade: { did: 'Called', doing: 'Calling', one: 'Tade tool', many: 'Tade tools' },
   other: { did: 'Used', doing: 'Using', one: 'tool', many: 'tools' },
+}
+
+/** How a call counts in a fold: a command that only read a file is a read. */
+const countedAs = (call: Call): CallKind => call.words.kind ?? call.kind
+
+/**
+ * Whether a call is drawn as a block of its own (`● Write(PLAN.md)` with what it came to under
+ * `⎿`) rather than counted in the grey line of routine work: what it wrote, and what Tade's own
+ * tools and the extensions' did — asked, handed over, checked, reviewed. Reading, searching,
+ * running and editing are how the work gets done, and fold.
+ */
+export function standsAlone(call: Call): boolean {
+  return call.kind === 'write' || call.kind === 'tade' || call.kind === 'other'
 }
 
 /** What a command has past its first line, which its title does not show. */
@@ -728,21 +859,27 @@ function moreOf(call: Call): string {
   return call.more > 0 ? ` (+${call.more} ${call.more === 1 ? 'line' : 'lines'})` : ''
 }
 
-/** What a run of calls did, in one phrase: `Ran 3 commands, read 2 files`. */
+/**
+ * What a run of calls did, in one phrase of words: one call by what it was for (`Searched for
+ * "login" in src`), several by count, the one file named where there is one (`Read draw.ts, ran
+ * 3 commands`). Never a raw command line: that is ctrl+e's.
+ */
 export function runSummary(calls: readonly Call[]): string {
   const first = calls[0]
   if (calls.length === 1 && first) {
-    const verb = VERBS[first.kind]
-    const word = first.state === 'running' ? verb.doing : verb.did
-    if (first.kind === 'other' || first.kind === 'tade') return `${word} ${first.title}`
-    return `${word} ${first.title}${moreOf(first)}`
+    return first.state === 'running' ? first.words.doing : first.words.did
   }
-  const counts = new Map<CallKind, number>()
-  for (const call of calls) counts.set(call.kind, (counts.get(call.kind) ?? 0) + 1)
-  return [...counts]
-    .map(([kind, n], i) => {
+  const groups = new Map<CallKind, Call[]>()
+  for (const call of calls)
+    groups.set(countedAs(call), [...(groups.get(countedAs(call)) ?? []), call])
+  return [...groups]
+    .map(([kind, group], i) => {
       const verb = VERBS[kind]
       const did = i === 0 ? verb.did : verb.did.charAt(0).toLowerCase() + verb.did.slice(1)
+      const files = new Set(group.map((call) => base(call.words.arg)).filter(Boolean))
+      const named = ['read', 'edit', 'write'].includes(kind) && files.size > 0 && files.size <= 2
+      if (named) return `${did} ${[...files].join(' and ')}`
+      const n = group.length
       return `${did} ${n} ${n === 1 ? verb.one : verb.many}`
     })
     .join(', ')
@@ -771,47 +908,113 @@ function said(result: string, most: number): { shown: string[]; left: number } {
   return { shown: all.slice(0, most), left: Math.max(0, all.length - most) }
 }
 
-function runLines(
-  all: readonly Call[],
-  width: number,
-  paint: Paint,
-  now: number,
-  expanded: boolean,
-): string[] {
-  if (expanded) return all.flatMap((call) => callLines(call, width, paint, now))
-  // What is still running is the live line's to say (`doingLines`): here, only what finished.
-  const calls = all.filter((call) => call.state !== 'running')
-  if (calls.length === 0) return []
+/** Routine calls folded to one grey line, with what failed under it, never folded away. */
+function foldLines(calls: readonly Call[], width: number, paint: Paint, now: number): string[] {
   const failed = calls.filter((call) => call.state === 'failed')
-  // Red only where nothing in it went through; otherwise how many failed, said in red beside it.
-  const mark = markOf(failed.length === calls.length ? 'failed' : 'ok', paint, now)
   const added = calls.reduce((sum, call) => sum + call.added, 0)
   const removed = calls.reduce((sum, call) => sum + call.removed, 0)
   const start = Math.min(...calls.map((call) => call.at))
   const end = Math.max(...calls.map((call) => call.ended ?? now))
   const tail = [
-    failed.length > 0 && failed.length < calls.length ? paint.bad(`${failed.length} failed`) : '',
     changes(added, removed, paint),
+    failed.length > 0 ? paint.bad(`${failed.length} failed`) : '',
     end - start >= 1000 ? paint.hint(took(end - start)) : '',
   ].filter(Boolean)
   const after = tail.length > 0 ? ` ${paint.hint('·')} ${tail.join(paint.hint(' · '))}` : ''
-  const room = width - 4 - visibleWidth(after)
-  const head = `  ${mark} ${paint.hint(cut(runSummary(calls), Math.max(10, room)))}${after}`
-  const out = [head]
-  // A failure is never folded away: what failed, and the first of what it said.
+  const room = width - 2 - visibleWidth(after)
+  const out = [`  ${paint.hint(cut(runSummary(calls), Math.max(10, room)))}${after}`]
   for (const call of failed) {
-    if (calls.length > 1) out.push(`    ${paint.bad('✗')} ${paint.bad(cut(call.title, width - 6))}`)
+    if (calls.length > 1)
+      out.push(`    ${paint.bad('✗')} ${paint.bad(cut(call.words.did, width - 6))}`)
     const { shown } = said(call.result, 2)
     for (const line of shown) out.push(`      ${paint.bad(cut(line, width - 6))}`)
   }
   return out
 }
 
+/**
+ * A call that stands alone, as Claude Code draws its own: `● Name(argument)`, and under it after
+ * `⎿` what it came to in words — the first line of its answer, or what it did — and, for a file
+ * written, its first lines numbered.
+ */
+function blockLines(call: Call, width: number, paint: Paint): string[] {
+  const dot = call.state === 'failed' ? paint.bad('●') : paint.done('●')
+  const arg = call.words.arg ? `(${call.words.arg})` : ''
+  const head = `${dot} ${paint.agent(cut(`${call.words.name}${arg}`, width - 2))}`
+  const answer = said(call.result, 1).shown[0] ?? ''
+  const extra = changes(call.added, call.removed, paint)
+  let what: string
+  if (call.kind === 'write')
+    what = `Wrote ${call.added} ${call.added === 1 ? 'line' : 'lines'} to ${call.words.arg}`
+  else what = answer || call.words.did
+  const tone = call.state === 'failed' ? paint.bad : paint.hint
+  const room = width - 4 - (extra ? visibleWidth(extra) + 1 : 0)
+  const out = [
+    head,
+    `  ${paint.rule('⎿')} ${tone(cut(what, Math.max(10, room)))}${extra && call.kind !== 'write' ? ` ${extra}` : ''}`,
+  ]
+  if (call.state === 'failed' && answer) {
+    for (const line of said(call.result, 3).shown.slice(1))
+      out.push(`    ${paint.bad(cut(line, width - 4))}`)
+  }
+  if (call.kind === 'write' && call.state !== 'failed') {
+    const digits = `${call.preview.length}`.length
+    call.preview.forEach((line, i) => {
+      out.push(
+        `    ${paint.rule(`${i + 1}`.padStart(digits))} ${paint.hint(cut(line, width - 6 - digits))}`,
+      )
+    })
+    if (call.added > call.preview.length)
+      out.push(`    ${paint.hint(`… ${call.added - call.preview.length} more lines`)}`)
+  }
+  return out
+}
+
+function runLines(
+  entry: Extract<Entry, { kind: 'tools' }>,
+  width: number,
+  paint: Paint,
+  now: number,
+  expanded: boolean,
+): string[] {
+  if (expanded) {
+    // Every call laid out, and what the agent said it was about to do, where it said it.
+    const out: string[] = []
+    entry.calls.forEach((call, i) => {
+      for (const note of entry.notes ?? []) {
+        if (note.at === i) out.push(...wrapped(note.text, width, '  · ', 4).map(paint.hint))
+      }
+      out.push(...callLines(call, width, paint, now))
+    })
+    return out
+  }
+  // What is still running is the live line's to say (`doingLines`): here, only what finished,
+  // routine work gathered into grey lines and a call that matters as a block of its own, in order.
+  const calls = entry.calls.filter((call) => call.state !== 'running')
+  const out: string[][] = []
+  let routine: Call[] = []
+  const flush = () => {
+    if (routine.length > 0) out.push(foldLines(routine, width, paint, now))
+    routine = []
+  }
+  for (const call of calls) {
+    if (!standsAlone(call)) {
+      routine.push(call)
+      continue
+    }
+    flush()
+    out.push(blockLines(call, width, paint))
+  }
+  flush()
+  // A blank line between each, as between entries.
+  return out.flatMap((lines, i) => (i === 0 ? lines : ['', ...lines]))
+}
+
 /** One call laid out: what it was, how long it took, what it said and what it changed. */
 function callLines(call: Call, width: number, paint: Paint, now: number): string[] {
   const mark = markOf(call.state, paint, now)
   const time = call.ended !== null && call.ended - call.at >= 1000 ? took(call.ended - call.at) : ''
-  const lead = call.kind === 'run' ? '$ ' : `${VERBS[call.kind].did} `
+  const lead = call.kind === 'run' ? '$ ' : call.args.length > 0 ? '' : `${VERBS[call.kind].did} `
   const extra = [
     changes(call.added, call.removed, paint),
     call.more > 0 ? paint.hint(moreOf(call).trim()) : '',
@@ -819,10 +1022,12 @@ function callLines(call: Call, width: number, paint: Paint, now: number): string
   ].filter(Boolean)
   const after = extra.length > 0 ? `  ${extra.join(paint.hint(' · '))}` : ''
   const room = width - 4 - visibleWidth(after)
-  const title = cut(`${lead}${call.title}`, Math.max(10, room))
+  const title = cut(`${lead}${call.args.length > 0 ? call.tool : call.title}`, Math.max(10, room))
   const out = [
     `  ${mark} ${call.state === 'failed' ? paint.bad(title) : paint.hint(title)}${after}`,
   ]
+  // A tool of Tade's or an extension's: its whole input, a key to a line.
+  for (const arg of call.args) out.push(`    ${paint.rule('·')} ${paint.hint(cut(arg, width - 6))}`)
   const tone = call.state === 'failed' ? paint.bad : paint.hint
   if (call.diff.length > 0) {
     const most = 16
@@ -838,6 +1043,22 @@ function callLines(call: Call, width: number, paint: Paint, now: number): string
     if (left > 0) out.push(`    ${paint.rule('│')} ${paint.hint(`… ${left} more lines`)}`)
   }
   return out
+}
+
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+/**
+ * When a turn ended, as a person says it: `12:30` today, `Friday 12:30` within the week, the
+ * date past that. In this machine's own time; `now` is handed in, never read.
+ */
+export function doneAt(at: number, now: number): string {
+  const when = new Date(at)
+  const today = new Date(now)
+  const time = `${when.getHours()}:${`${when.getMinutes()}`.padStart(2, '0')}`
+  const sameDay = when.toDateString() === today.toDateString()
+  if (sameDay) return time
+  if (now - at < 6 * 24 * 3_600_000) return `${DAYS[when.getDay()]} ${time}`
+  return `${when.getFullYear()}-${`${when.getMonth() + 1}`.padStart(2, '0')}-${`${when.getDate()}`.padStart(2, '0')} ${time}`
 }
 
 /** The lines one entry is drawn as. */
@@ -875,24 +1096,31 @@ export function entryLines(
       )
     }
     case 'tools':
-      return runLines(entry.calls, width, paint, now, expanded)
+      return runLines(entry, width, paint, now, expanded)
     case 'turn': {
+      // How the turn went, as a person says it: how long it worked and when it was done.
       const parts = [
-        entry.status === 'aborted' ? `stopped after ${took(entry.ms)}` : took(entry.ms),
+        entry.status === 'aborted'
+          ? `Stopped after ${took(entry.ms)}`
+          : entry.status === 'error'
+            ? `Ended after ${took(entry.ms)}`
+            : `Worked for ${took(entry.ms)}`,
+        ...(entry.calls > 0 ? [`${entry.calls} tool ${entry.calls === 1 ? 'call' : 'calls'}`] : []),
         ...(entry.input + entry.output > 0
           ? [`↑ ${count(entry.input)} ↓ ${count(entry.output)} tokens`]
           : []),
-        ...(entry.calls > 0 ? [`${entry.calls} tool ${entry.calls === 1 ? 'call' : 'calls'}`] : []),
+        ...(entry.at ? [`done ${doneAt(entry.at, now)}`] : []),
       ]
-      const line = `  ${paint.rule('└')} ${paint.hint(parts.join(' · '))}`
-      if (entry.status !== 'error') return [line, '']
+      const mark = entry.status === 'error' ? paint.bad('✻') : paint.busy('✻')
+      const line = `${mark} ${paint.hint(parts.join(' · '))}`
+      if (entry.status !== 'error') return [line]
       const why = wrapped(
         `ended in error${entry.reason ? `: ${entry.reason}` : ''}`,
         width,
         '    ',
         4,
       )
-      return [line, ...why.map(paint.bad), '']
+      return [line, ...why.map(paint.bad)]
     }
     case 'note':
       return wrapped(entry.text, width, '· ', 2).map((line, i) =>
@@ -948,13 +1176,29 @@ function bannerLines(banner: Banner, status: Status, width: number, paint: Paint
     return `${mark}${cut(line, Math.max(4, width - lead - 1))}`
   })
   // A line with nothing to say is left out only where no mark is drawn beside it.
-  return ['', ...(markShown ? out : out.filter((_, i) => words[i] !== '')), '']
+  return ['', ...(markShown ? out : out.filter((_, i) => words[i] !== ''))]
 }
+
+/**
+ * One entry's lines with a blank line over them, as Claude Code leaves between a message, a call
+ * and its result, a folded stretch and the next update: nothing sits cramped against the next.
+ * The first entry, and one that draws nothing yet, have none.
+ */
+function spaced(screen: Screen, at: number, width: number, paint: Paint, now: number): string[] {
+  const entry = screen.entries[at] as Entry
+  const lines = entryLines(entry, width, paint, now, screen.expanded, screen.status)
+  if (lines.length === 0 || at === 0) return lines
+  return ['', ...lines]
+}
+
+const isChatter = (entry: Entry) => entry.kind === 'said' && !entry.streaming && chatter(entry.text)
 
 /** Whether an entry can still change, and so is drawn again rather than printed for good. */
 function moving(entry: Entry, last: boolean, working: boolean): boolean {
   if (entry.kind === 'banner') return entry.open
-  if (entry.kind === 'said') return entry.streaming
+  // Words that only announce the next call are kept in place while the turn goes on: the call
+  // that follows folds them into its stretch of work (`tool_call`).
+  if (entry.kind === 'said') return entry.streaming || (last && working && chatter(entry.text))
   if (entry.kind === 'you') return entry.pending
   if (entry.kind === 'tools') {
     // The last run of a turn under way may take another call.
@@ -991,16 +1235,17 @@ export function frame(
   const room = Math.max(footer.lines.length + 1, rows - 1)
   const working = screen.thinking !== null
   const count = screen.entries.length
+  // The last entry that is more than an announcement: a run of calls before words that only
+  // announce the next call is still the last, and may still take that call.
+  let tail = count - 1
+  while (tail > 0 && working && isChatter(screen.entries[tail] as Entry)) tail--
   let printed = screen.printed
-  while (
-    printed < count &&
-    !moving(screen.entries[printed] as Entry, printed === count - 1, working)
-  )
+  while (printed < count && !moving(screen.entries[printed] as Entry, printed >= tail, working))
     printed++
   const linesOf = (from: number, to: number) =>
     screen.entries
       .slice(from, to)
-      .flatMap((entry) => entryLines(entry, width, paint, now, screen.expanded, screen.status))
+      .flatMap((_entry, i) => spaced(screen, from + i, width, paint, now))
   let live = linesOf(printed, count)
   while (live.length + footer.lines.length > room && printed < count) {
     printed++
@@ -1040,9 +1285,8 @@ function doingLines(screen: Screen, width: number, paint: Paint, now: number): [
     what = `Compacting the conversation · ${took(now - since)}`
   } else if (running.length > 0) {
     const call = running[0] as Call
-    const verb = VERBS[call.kind]
     const others = running.length > 1 ? ` and ${running.length - 1} more` : ''
-    what = `${verb.doing} ${call.title}${others} · ${took(now - call.at)}`
+    what = `${call.words.doing}${others} · ${took(now - call.at)}`
     detail = screen.doing?.output?.[call.id] ?? ''
   } else if (last?.kind === 'said' && last.streaming) {
     what = `Answering · ${took(now - since)}`
@@ -1177,7 +1421,8 @@ function footerLines(
   paint: Paint,
   now: number,
 ): { lines: string[]; cursor: number; col: number } {
-  const lines: string[] = []
+  // A blank line between the conversation and what is under it.
+  const lines: string[] = screen.entries.length > 0 ? [''] : []
   // While a turn runs it is always two lines, said or blank, so nothing under it moves.
   if (screen.thinking !== null || screen.held !== null)
     lines.push(...doingLines(screen, width, paint, now))

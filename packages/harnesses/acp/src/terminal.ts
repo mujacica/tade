@@ -48,6 +48,7 @@ export class LaneTerminal {
   private readonly painter = new Painter()
   private timer: NodeJS.Timeout | null = null
   private width = 0
+  private rows = 0
   private paused = false
   /** What is typed: pi's editor, once `listen` has been called. */
   private input: LaneInput | null = null
@@ -82,13 +83,20 @@ export class LaneTerminal {
       for (const line of next.print) this.out.write(`${line}\n`)
       return
     }
-    if (width !== this.width && this.width !== 0) {
-      // Every row it drew is wrapped differently now: everything is printed again, from the top.
+    if ((width !== this.width || rows !== this.rows) && this.width !== 0) {
+      // A resize moves what is on the terminal under the lane: wider or narrower, every row it
+      // drew is wrapped again; shorter, the terminal drops the rows under the cursor — the box's
+      // lower rule and the status line — and taller, it pulls rows back down from the scrollback.
+      // Either way the rows the Painter counts from are not where it left them, and patching them
+      // drew the status line onto the line you type on and left an old live area behind. So any
+      // change of size prints everything again from the model, cleared, in one update.
       this.width = width
+      this.rows = rows
       this.reprint()
       return
     }
     this.width = width
+    this.rows = rows
     const text = this.painter.paint(next)
     if (text) this.out.write(text)
   }
@@ -110,8 +118,11 @@ export class LaneTerminal {
   reprint(): void {
     this.screen = { ...this.screen, printed: 0 }
     this.painter.reset()
-    this.out.write(CLEARED)
+    // Cleared inside the same synchronized update the frame is drawn in, so a terminal that
+    // knows DEC 2026 never shows the empty screen between.
+    this.out.write(`\x1b[?2026h${CLEARED}`)
     this.draw()
+    this.out.write('\x1b[?2026l')
   }
 
   /** Hand the terminal to something else (a sign-in), and take it back after. */
