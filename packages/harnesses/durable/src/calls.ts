@@ -8,6 +8,7 @@ import type { Context } from '@earendil-works/chord/context'
 import type { ToolExecutionApi, ToolRegistration } from '@earendil-works/pi-durable'
 import { StreamDecoder } from '@earendil-works/pi-durable/env'
 import { createBashTool } from '@earendil-works/pi-durable/tools'
+import { str } from '@earendil-works/pi-schema'
 import { lastingNode } from '@tade/core'
 import type { KeptExit, KeptSpec } from './keeper.ts'
 
@@ -197,11 +198,31 @@ function signalNumber(name: string): number | undefined {
   return known[name]
 }
 
-/** `bash`, held by a keeper: Pi Durable's own name, description and arguments, `replay: 'safe'`. */
+/**
+ * Pi Durable's `bash` arguments and one more: what the command does, in the model's own words, as
+ * Claude Code's `bash` asks for. It is only drawn (`callWords`); without it the lane falls back to
+ * reading the command.
+ */
+function describedArguments(base: { parameters: unknown }) {
+  const schema = base.parameters as { properties: Record<string, unknown> }
+  return {
+    ...schema,
+    properties: {
+      ...schema.properties,
+      description: str({
+        description:
+          'What this command does, in a few words in the active voice, for whoever watches: "Run the tests", "Show what changed"',
+      }),
+    },
+  }
+}
+
+/** `bash`, held by a keeper: Pi Durable's own name, description and arguments, `replay: 'safe'`, and a `description` to be drawn by. */
 export function keptBash(opts: KeptOptions): ToolRegistration {
   const base = createBashTool()
   return {
     ...base,
+    parameters: describedArguments(base),
     replay: 'safe',
     async execute(
       args: { command: string; timeout?: number },

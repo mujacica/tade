@@ -12,6 +12,7 @@ import { createRegistry, defineExtension, Harness } from '@earendil-works/pi-dur
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import type { Said } from '@tade/harnesses-acp/client'
+import { callWords } from '@tade/harnesses-acp/words'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { keptBash, sweepCalls } from '../src/calls.ts'
@@ -110,6 +111,39 @@ describe('a command a durable agent runs', () => {
     expect(result?.summary).toContain(cwd.split('/').at(-1) as string)
     // A short output's folder is gone with its call.
     expect(readdirSync(join(home, 'calls'))).toEqual([])
+  })
+
+  it('asks the model what the command does, and the lane draws it in those words', async () => {
+    const tool = keptBash({ dir: tmp('tade-kept-'), envOf: () => ({}), lettingGo: () => false })
+    const parameters = tool.parameters as {
+      properties: Record<string, { type?: string }>
+      required?: string[]
+    }
+    expect(parameters.properties.description?.type).toBe('string')
+    expect(parameters.properties.command?.type).toBe('string')
+    expect(parameters.required).toEqual(['command'])
+
+    const home = tmp('tade-kept-')
+    const { root, said } = await open(
+      join(home, 'a.sqlite'),
+      join(home, 'calls'),
+      tmp('tade-kept-cwd-'),
+      [
+        calling(
+          fauxToolCall(
+            'bash',
+            { command: 'echo hi', description: 'Say hello to the lane' },
+            { id: 'c1' },
+          ),
+        ),
+        fauxAssistantMessage(fauxText('done')),
+      ],
+    )
+    await root.submit({ type: 'input', content: 'go' }, context)
+    await until(() => said.some((one) => one.type === 'idle'))
+    expect(resultOf(said)?.ok).toBe(true)
+    const call = said.find((one) => one.type === 'tool_call') as { tool: string; input: unknown }
+    expect(callWords(call.tool, call.input, 'run', '').did).toBe('Say hello to the lane')
   })
 
   it('says a command that failed with its exit code, as Pi Durable’s bash does', async () => {
