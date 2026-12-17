@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { LinkClient, type LinkState } from './client.ts'
 import type { Cursor, Item } from './frames.ts'
 import { type DeviceKey, signWith } from './keys.ts'
-import type { PlaceHandler } from './place.ts'
+import { fitPlaceReport, type PlaceHandler } from './place.ts'
 
 // What local Tade keeps of a server it is linked to (design §8.4, §8.5), under
 // `<TADE_HOME>/servers/<name>/` (`serverDir`):
@@ -89,7 +89,7 @@ export function clientOf(
   } = {},
 ): LinkClient {
   return new LinkClient({
-    ...(opts.place ? { place: opts.place } : {}),
+    ...(opts.place ? { place: fittedPlace(opts.place) } : {}),
     url: server.url,
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
     device: server.device,
@@ -98,6 +98,23 @@ export function clientOf(
     caps: { streams: true, says: true, acts: true, terminal: true },
     ...(opts.onState ? { onState: opts.onState } : {}),
   })
+}
+
+/** The most bytes a place's report is as JSON: a frame's `MAX_FRAME`, less room for the frame around it. */
+const PLACE_REPORT_MOST = 64 * 1024 - 512
+
+/**
+ * The place handler with every report cut to fit a frame (`fitPlaceReport`)
+ * before the client sends it. Here rather than in `client.ts`, which imports
+ * types only because the desk's browser loads it alone: `place.ts` is zod.
+ */
+function fittedPlace(place: PlaceHandler): PlaceHandler {
+  if (!place.linked) return place
+  return {
+    act: (verb, body, by) => place.act(verb, body, by),
+    linked: (up) =>
+      place.linked?.({ report: (report) => up.report(fitPlaceReport(report, PLACE_REPORT_MOST)) }),
+  }
 }
 
 /**

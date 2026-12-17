@@ -888,6 +888,10 @@ describe('the desk', () => {
     expect(client).toContain('export class LinkClient')
     expect(client).not.toMatch(/^import type/m)
     expect(client).not.toMatch(/private readonly/)
+    // It imports nothing at all: the desk serves this one file, so a value import
+    // (`place.ts`'s `fitPlaceReport` once) is a 404 and the page never runs.
+    expect(client).not.toMatch(/^\s*(import|export)\b[^\n]*\bfrom\s*['"]/m)
+    expect(client).not.toMatch(/^\s*import\s*['"(]/m)
     // It runs as it is served: a module a browser can load.
     const loaded = await import(`data:text/javascript,${encodeURIComponent(client)}`)
     expect(typeof loaded.LinkClient).toBe('function')

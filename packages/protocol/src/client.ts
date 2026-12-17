@@ -19,8 +19,8 @@ import type {
   ToolCall,
 } from './node.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
-// Never `frames.ts` at run time (below): `place.ts` reads it for its types only.
-import { fitPlaceReport, type PlaceHandler, type PlaceReport } from './place.ts'
+// Types only, like every import here: `place.ts` is zod, and the desk's browser loads this file alone.
+import type { PlaceHandler, PlaceReport } from './place.ts'
 import type { ProjectStanding } from './standing.ts'
 
 /**
@@ -214,9 +214,6 @@ export interface NodeHandler {
  * on one. Written out rather than imported, since this file imports types only.
  */
 const NODE_PIECE = 64 * 1024 - 1
-
-/** The most bytes a place's report is as JSON: a frame's `MAX_FRAME`, less room for the frame around it. */
-const PLACE_REPORT_MOST = 64 * 1024 - 512
 
 /** What a stream hands its reader. */
 export interface StreamReader {
@@ -526,12 +523,15 @@ export class LinkClient {
 
   /**
    * What this local Tade says of itself as a place, told a server that took
-   * it as one (`hub`), cut to fit a frame; nothing while not linked, or to a
-   * server that is no hub — an older one would end the socket on it.
+   * it as one (`hub`); nothing while not linked, or to a server that is no
+   * hub — an older one would end the socket on it. Sent as it is given: it is
+   * cut to fit a frame before it gets here (`linked.ts`'s `clientOf`), since
+   * `fitPlaceReport` is `place.ts`'s, and a value from there is zod in the
+   * desk's browser.
    */
   reportPlace(report: PlaceReport): void {
     if (this.state !== 'open' || this.welcomed?.caps.hub !== true) return
-    this.raw({ t: 'report', place: fitPlaceReport(report, PLACE_REPORT_MOST) })
+    this.raw({ t: 'report', place: report })
   }
 
   /** Watch a lane's terminal, or take its keyboard. */
