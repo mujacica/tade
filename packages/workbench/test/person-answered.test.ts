@@ -74,7 +74,7 @@ describe('tade_person_answered, where the harness cannot tell', () => {
       answerAgentTool({ home, log }, { run: 'r1', task, tool: PERSON_ANSWERED, input } as never)
     await expect(call('app/refunds', { words: '   ' })).rejects.toThrow(/word for word/)
     await expect(call('app/refunds', {})).rejects.toThrow(/word for word/)
-    await expect(call('chat/one', { words: 'yes' })).rejects.toThrow(/chat/)
+    await expect(call('chats/3', { words: 'yes' })).rejects.toThrow(/chat/)
     expect(lines).toEqual([])
   })
 

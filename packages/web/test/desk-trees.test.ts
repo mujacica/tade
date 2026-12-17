@@ -1766,25 +1766,29 @@ describe('writing on a review', () => {
       expect(of(409, { error }), error).toBe('unknown')
   })
 
-  it('uses the passkey at the public door, and says where there is none to use', async () => {
-    const off = await opened('Comment', { asks: true, made: false })
-    await check(off)
-    expect(seen(off)).toContain('needs your passkey')
-    expect(button(off, 'Post it')).toBeUndefined()
-    const all = await opened('Comment', { asks: true, made: true })
-    all.answers({ status: 200, body: { ceremony: 'get', options: { challenge: 'AAEC' } } })
-    await check(all, 'Mine')
-    expect(all.posts).toHaveLength(1)
-    expect(all.posts[0]?.path).toBe('/api/passkey/challenge')
-    expect(all.posts[0]?.body.act).toMatchObject({
-      verb: 'comment',
-      body: { words: 'Mine', as: 'mona', review: 412, thread: '' },
-    })
-    expect(COMMENT.read(all.posts[0]?.body.act.body).ok).toBe(true)
-    // Nothing is sent without its answer: there is no authenticator in this document.
-    click(button(all, 'Post it as mona'))
-    await settled()
-    expect(all.posts.every((one) => one.path === '/api/passkey/challenge')).toBe(true)
+  // Two doors (d55eab214): the passkey is the remote door's login, never a press's,
+  // so a session that reached the Desk posts its words as they are, with or without one.
+  it('asks no passkey of a press, whatever the session’s passkey says', async () => {
+    for (const passkey of [
+      { asks: true, made: false },
+      { asks: true, made: true },
+    ]) {
+      const all = await opened('Comment', passkey)
+      await check(all, 'Mine')
+      expect(all.posts).toEqual([])
+      expect(seen(all)).not.toContain('passkey')
+      click(button(all, 'Post it as mona'))
+      await settled()
+      expect(all.posts).toHaveLength(1)
+      expect(all.posts[0]?.path).toBe('/api/act/comment')
+      expect(all.posts[0]?.body).toMatchObject({
+        words: 'Mine',
+        as: 'mona',
+        review: 412,
+        thread: '',
+      })
+      expect(COMMENT.read(all.posts[0]?.body).ok).toBe(true)
+    }
   })
 
   it('is not offered where it cannot be done, and says why', async () => {

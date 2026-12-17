@@ -110,6 +110,32 @@
     }
   },
   {
+    "name": "tade_answer",
+    "description": "Answer a question an agent put with tade_ask, when the answer is yours to give: it is written down as yours and told to that agent. If it is the person’s to decide, pass it to them with tade_ask and pass instead. Also how you carry out what the person said about a question they handed you from the Inbox: answer it with their choice.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "the question’s id, as tade_inbox or the message about it names it"
+        },
+        "answer": {
+          "type": "string",
+          "description": "the answer, in a sentence or the option chosen"
+        },
+        "picked": {
+          "type": "integer",
+          "description": "the option chosen, counting from 0, where one was"
+        }
+      },
+      "required": [
+        "id",
+        "answer"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "tade_approvals",
     "description": "Commands agents are waiting for permission to run.",
     "parameters": {
@@ -142,6 +168,42 @@
       "required": [
         "run",
         "request"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "tade_ask",
+    "description": "Put a question to the person as an Inbox item, so it waits in the window’s DECISIONS and on their phone until they answer it, instead of scrolling away in this conversation. Use it for anything you need them to decide — which option, whether a plan is right, a taste call — with the options and the one you would choose, and then say the question in a sentence too. Pass pass with the id of a question an agent put to you that is the person’s to answer, not yours: it becomes theirs, with your reason. Pass about with an Inbox key — proposal:<task> — to put a proposal you cannot decide to them with your question on it. Their answer comes back to you as a message; do not ask the same thing twice.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "question": {
+          "type": "string",
+          "description": "the question, in one or two sentences, in your own words"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "the answers to choose from, each a few words; leave out for an open question"
+        },
+        "recommended": {
+          "type": "integer",
+          "description": "which option you would choose, counting from 0"
+        },
+        "pass": {
+          "type": "string",
+          "description": "the id of an agent’s question to hand to the person, as tade_inbox names it"
+        },
+        "about": {
+          "type": "string",
+          "description": "the Inbox key it is about, such as proposal:<task>"
+        }
+      },
+      "required": [
+        "question"
       ],
       "additionalProperties": false
     }
@@ -353,6 +415,16 @@
       "required": [
         "said"
       ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "tade_inbox",
+    "description": "The questions open now — the ones agents put to you, and the ones waiting on the person — each with its id, who asked, its options, and how long it has waited; and what was answered lately and by whom. Ask it before you tell anybody nothing is waiting.",
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": [],
       "additionalProperties": false
     }
   },
