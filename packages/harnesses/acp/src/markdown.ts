@@ -1,4 +1,5 @@
 import { Markdown, type MarkdownTheme } from '@earendil-works/pi-tui/dist/components/markdown.js'
+import { setCapabilityOverrides } from '@earendil-works/pi-tui/dist/terminal-image.js'
 import { stripTerminalSequences } from '@earendil-works/pi-tui/dist/utils.js'
 import { printableLines } from '@tade/core/pure'
 
@@ -77,6 +78,12 @@ export function markdownLines(text: string, width: number, colour: boolean): str
   const key = `${colour ? 1 : 0}\0${width}\0${text}`
   const hit = laid.get(key)
   if (hit) return hit
+  // A link's address printed after its words, never an OSC 8 hyperlink: the lane is read back as
+  // cells (the pty driver's emulator keeps a cell's paint, not its link), so a hyperlink arrives
+  // in the window as coloured words with the address gone — and an address printed is one the
+  // window finds and makes clickable (`linkedRow`). pi-tui reads this from the environment, and
+  // a lane started from Ghostty says it can.
+  setCapabilityOverrides({ hyperlinks: false })
   const source = keepSpansWhole(shallowHeadings(printableLines(text.replace(/\t/g, '   '))), width)
   const lines = new Markdown(source, 0, 0, colour ? COLOUR : PLAIN)
     .render(Math.max(10, width))

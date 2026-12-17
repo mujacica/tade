@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { createRequire } from 'node:module'
+import { resetCapabilitiesCache } from '@earendil-works/pi-tui/dist/terminal-image.js'
 import { describe, expect, it } from 'vitest'
 import {
   BANNER_MARK,
@@ -113,6 +114,23 @@ describe('a lane’s conversation', () => {
     expect(lines[0]).toMatch(/^- an item/)
     expect(lines[1]).toMatch(/^ {2}\S/)
     expect(lines.some((line) => line.includes('pnpm exec biome check'))).toBe(true)
+  })
+
+  it("prints a link's address for the window to find, even in a terminal that takes OSC 8", () => {
+    // The window reads the lane back as cells, which keep no link: an OSC 8 hyperlink would
+    // arrive as coloured words with nowhere to go. Ghostty says it takes them.
+    const was = process.env.TERM_PROGRAM
+    process.env.TERM_PROGRAM = 'ghostty'
+    resetCapabilitiesCache()
+    try {
+      const [line] = markdownLines('see [the docs](https://example.com/docs) now', 80, true)
+      expect(line).not.toContain('\x1b]8;')
+      expect(plainOf([line ?? ''])).toEqual(['see the docs (https://example.com/docs) now'])
+    } finally {
+      if (was === undefined) delete process.env.TERM_PROGRAM
+      else process.env.TERM_PROGRAM = was
+      resetCapabilitiesCache()
+    }
   })
 
   it('folds a run of calls to one line, and never folds a failure away', () => {
