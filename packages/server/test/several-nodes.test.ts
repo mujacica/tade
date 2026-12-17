@@ -314,6 +314,85 @@ describe('a server with several nodes', () => {
       persons: { u_bea: { usd: 3 } },
     })
   })
+  it('says the fleet as Boxes & nodes draws it: whose each box is, its agent, the month, a drain by whom, and a lost node whose boxes all moved', async () => {
+    const w = world()
+    const a = w.fake('a')
+    const b = w.fake('b', { load: 7 })
+    a.link()
+    b.link()
+    await a.report()
+    await b.report()
+    await w.nodes.start(start('shop/fix'))
+    // Mia's Tade says the task is hers; the owner's knows nothing of it.
+    w.nodes.claim((task) => (task === 'shop/fix' ? true : null), 'u_mia')
+    w.nodes.claim(() => null)
+    w.nodes.told('d_a', agentLane('shop/fix'), {
+      task: 'shop/fix',
+      run: 'r_1',
+      startedAt: 1,
+      turn: 'running',
+      inLane: null,
+      did: [{ at: 2, tool: 'Edit', about: 'Editing refund.ts', ok: true }],
+      ends: [],
+    })
+    w.spend([
+      {
+        seq: 1,
+        ts: '2026-12-13T11:00:00Z',
+        type: 'usage',
+        urgency: 'routine',
+        task: 'shop/fix',
+        lane: null,
+        run: null,
+        actor: 'agent:shop/fix',
+        for: 'u_mia',
+        detail: { node: 'a', model: 'unpriced/model', input: 1, output: 1, providerUsd: 2.5 },
+      } as unknown as TadeEvent,
+    ])
+    await a.report()
+    const [first, second] = await w.nodes.fleetNow()
+    expect(first).toMatchObject({
+      name: 'a',
+      linked: true,
+      lostAt: null,
+      local: null,
+      draining: false,
+      spent: { usd: 2.5 },
+      lost: null,
+      boxes: [
+        {
+          box: boxFor('shop/fix'),
+          task: 'shop/fix',
+          working: true,
+          claimed: true,
+          person: 'u_mia',
+          doing: { turn: 'running', wants: false, last: 'Editing refund.ts' },
+          movedFrom: null,
+        },
+      ],
+    })
+    expect(second).toMatchObject({ name: 'b', boxes: [], spent: { usd: 0 } })
+
+    // Drained from the desk: written as whoever pressed, and said at once.
+    await w.nodes.drain('a', true, 'u_ada')
+    expect(w.lines.filter((line) => line.type === 'node_drained').at(-1)).toMatchObject({
+      actor: 'u_ada',
+      detail: { node: 'a', draining: true },
+    })
+    expect((await w.nodes.fleetNow())[0]?.draining).toBe(true)
+
+    // a goes silent and its one box moves to b: the Inbox has nothing to ask, and the fleet still says it.
+    w.tick(MINUTE + 1_000)
+    await b.report()
+    expect(await w.nodes.sweepLost()).toEqual(['shop/fix'])
+    await b.report()
+    const [lost, moved] = await w.nodes.fleetNow()
+    expect(lost?.lostAt).not.toBeNull()
+    expect(lost?.lost).toEqual([{ task: 'shop/fix', state: 'moved', to: 'b', why: null }])
+    expect(moved?.boxes).toMatchObject([{ task: 'shop/fix', person: 'u_mia', movedFrom: 'a' }])
+    // Its agent's last word was the lost node's, so nothing is said of what it does on b yet.
+    expect(moved?.boxes[0]?.doing).toBeNull()
+  })
 })
 
 describe('the server’s budgets', () => {

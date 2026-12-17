@@ -1246,6 +1246,12 @@ export class Server {
         this.journal.range({ where: { types: ['task_done'] }, order: 'desc', limit }),
       // The Inbox's Node lost: each lost node's boxes and where they went.
       lost: () => this.nodes.lost(),
+      // Boxes & nodes: the fleet as it stands, Drain as whoever pressed, and each project's environment.
+      fleet: {
+        now: () => this.nodes.fleetNow(),
+        drain: (node, draining, by) => this.nodes.drain(node, draining, by),
+      },
+      environment: (project) => this.environments.stateOf(project),
       noted: (what) => note(what.type, what.detail),
     })
     this.desk = desk

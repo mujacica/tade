@@ -1177,6 +1177,13 @@ first.** What breaks quietly:
   it. A seat is read as **names** in the node's `keys.env`, never a value; a person's Tade is open
   while it holds their settings, and started again through `Server.holdTades` (`ServerTades.again`),
   never the owner's.
+- **The server desk's Boxes & nodes** (`desk-nodes.ts`, `desk/nodes-view.js`): `/v1/nodes` is
+  `Nodes.fleetNow` read when asked — each node's last report, its month from the ledger, each box with
+  whose task it is **by the Tades that claim it** (`claim`), never guessed, and a lost node with where
+  each box went, **one whose boxes all moved too**, which the Inbox leaves out. A member sees the nodes
+  and their own boxes, another's counted and never named; the month's money and Drain
+  (`/v1/nodes/drain`, `DrainAsk`, the socket's schema) are a manager's, and a drain is written as
+  whoever pressed (`Nodes.drain`'s `by`). A viewer is placed on no node and is refused the read.
 - **The journal holds pointers, never a message's text** — `said` keeps the person's words as it
   always has; a reply is a line in the conversation's file (`conversations.ts`) and a `said_back`
   naming it; a thread line is `thread_message`. A stream joins the two at read time.

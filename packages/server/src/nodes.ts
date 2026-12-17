@@ -187,6 +187,60 @@ export interface LostNode {
   }[]
 }
 
+/**
+ * A box as Boxes & nodes draws it (`Nodes.fleetNow`): what its node last
+ * reported of it, whose task it is as the Tades that claim tasks say, what
+ * its agent was last told doing, and the lost node it was started again from.
+ */
+export interface FleetBox {
+  box: string
+  task: string
+  working: boolean
+  /** Whether any Tade says the task is its own; where none does, `person` says nothing. */
+  claimed: boolean
+  /** Whose Tade claims it: a person's id, or null for the owner's (as `claim` is told). */
+  person: string | null
+  /** Its agent as its node last told it; null where no node told one. */
+  doing: {
+    turn: 'running' | 'idle' | 'unknown'
+    /** Whether it has something up in its lane for a person. */
+    wants: boolean
+    /** The last tool it ran, as its node said it; null where it ran none. */
+    last: string | null
+  } | null
+  /** The lost node it was started again from, by its name; null where it was never moved. */
+  movedFrom: string | null
+}
+
+/** A node as Boxes & nodes draws it (`Nodes.fleetNow`): its last report, read, and what became of it. */
+export interface FleetNode {
+  name: string
+  /** Whether its socket is held now. */
+  linked: boolean
+  /** How long since its last report. */
+  heardMs: number
+  /** When it was taken as lost (ISO); null while it is not. */
+  lostAt: string | null
+  /** Whether it runs on this server's machine; null where either cannot say. */
+  local: boolean | null
+  provider: NodeReport['provider']
+  labels: string[]
+  draining: boolean
+  maxBoxes: number
+  load: number
+  cpus: number
+  memoryFree: number
+  diskFree: number
+  /** The environments it holds, by hash. */
+  environments: string[]
+  version: string
+  /** What its boxes spent this month, from the server's journal; null where the server reads none. */
+  spent: { usd: number; unpriced: number } | null
+  boxes: FleetBox[]
+  /** Where each box it held went, while it is lost (`lost`); null while it is not. */
+  lost: LostNode['boxes'] | null
+}
+
 /** What the server was last told of a lane's agent, and by which node. */
 interface Told {
   device: string
@@ -691,14 +745,81 @@ export class Nodes implements Lanes {
     return this.ledgerOf.elsewhere(name, this.clock())
   }
 
-  /** A node drained — no new box goes on it, its boxes work on — or taken back into use, by its name. */
-  async drain(name: string, draining: boolean): Promise<void> {
+  /**
+   * A node drained — no new box goes on it, its boxes work on — or taken back
+   * into use, by its name: written as `by`'s where a person asked (the desk's
+   * Drain), and as the node's own where nobody is named (`tade server drain`).
+   */
+  async drain(name: string, draining: boolean, by?: string): Promise<void> {
     const member = this.fleet.named(name)
     const node = member ? this.held.get(member.device) : this.held.get(name)
     if (!node) throw new Error(`no node called ${name} is linked to this server now`)
     await node.ask('drain', { draining })
     // Heard at once rather than at its next report, so nothing is placed on it meanwhile.
-    if (member) await this.fleet.heard(member.device, member.name, { ...member.report, draining })
+    if (member)
+      await this.fleet.heard(member.device, member.name, { ...member.report, draining }, by)
+  }
+
+  /**
+   * Every node this server has heard from, as Boxes & nodes draws them
+   * (`FleetNode`, `/v1/nodes`): each one's last report, what its boxes spent
+   * this month, each box with whose task it is, what its agent is doing and
+   * the lost node it moved from, and for a lost node where each of its boxes
+   * went — one whose boxes all moved too, which the Inbox leaves out because
+   * it needs nobody.
+   */
+  async fleetNow(): Promise<FleetNode[]> {
+    const now = this.clock()
+    if (this.opts.usage) this.ledgerOf.take(await this.opts.usage(this.ledgerOf.cursor), now)
+    const lost = new Map(this.lost().map((one) => [one.name, one.boxes]))
+    const nameOf = (device: string) => this.fleet.of(device)?.name ?? device
+    return this.fleet.all().map((member) => {
+      const { report } = member
+      return {
+        name: member.name,
+        linked: this.held.has(member.device),
+        heardMs: now - member.heard,
+        lostAt: member.lostAt === null ? null : new Date(member.lostAt).toISOString(),
+        local:
+          this.machine === null || report.machine === null
+            ? null
+            : !elsewhereThan(this.machine, report.machine),
+        provider: report.provider,
+        labels: report.labels,
+        draining: report.draining,
+        maxBoxes: report.maxBoxes,
+        load: report.load,
+        cpus: report.cpus,
+        memoryFree: report.memoryFree,
+        diskFree: report.diskFree,
+        environments: report.environments,
+        version: report.version,
+        spent: this.opts.usage ? this.ledgerOf.spentOn(new Set([member.name]), now) : null,
+        boxes: report.boxes.map((box) => {
+          const claims = [...this.claimers].filter(([claimer]) => claimer(box.task) === true)
+          const told = this.lanesTold.get(agentLane(box.task))
+          const doing = told?.device === member.device ? told.now : null
+          const from = this.movedFrom.get(box.task)
+          return {
+            box: box.box,
+            task: box.task,
+            working: box.working,
+            claimed: claims.length > 0,
+            person: claims[0]?.[1] ?? null,
+            doing:
+              doing === null
+                ? null
+                : {
+                    turn: doing.turn,
+                    wants: doing.inLane !== null,
+                    last: doing.did.at(-1)?.about || doing.did.at(-1)?.tool || null,
+                  },
+            movedFrom: from !== undefined && from !== member.device ? nameOf(from) : null,
+          }
+        }),
+        lost: lost.get(member.name) ?? null,
+      }
+    })
   }
 
   /** Every node this server has heard from, as `tade server nodes` lists them. */

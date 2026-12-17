@@ -281,6 +281,24 @@ form.say textarea { flex: 1; min-height: 40px; max-height: 30vh; resize: none; b
 form.say button.send { width: 34px; min-height: 34px; padding: 0; border-radius: 8px; }
 .pane > .said { margin: 0 20px var(--s2); }
 
+/* ── a node: four figures, each its number over a bar; its box slots ── */
+.gauges { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.gauge { border: 1px solid var(--line); border-radius: var(--r2); padding: 10px 12px; background: var(--card); display: grid; gap: 4px; align-content: start; }
+.gauge .lab { font-size: 12px; color: var(--dim); }
+.gauge .big { font-size: 22px; font-weight: 700; letter-spacing: -.015em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.gauge .big small { font-size: 13px; font-weight: 500; color: var(--dim); letter-spacing: 0; }
+.meter-bar { height: 4px; border-radius: 2px; background: var(--line); margin-top: 2px; overflow: hidden; }
+.meter-bar i { display: block; height: 100%; background: var(--st-work); border-radius: 2px; }
+.slots { display: flex; gap: 3px; margin-top: 4px; }
+.slots i { flex: 1; height: 6px; border-radius: 2px; background: var(--line); }
+.slots i.w { background: var(--st-work); }
+.slots i.i { background: color-mix(in srgb, var(--st-work) 40%, var(--line)); }
+.nodes .boxes { flex: none; border: 1px solid var(--line); border-radius: var(--r2); overflow: hidden; }
+.nodes .gauges, .nodes .facts { flex: none; }
+.nodes .boxes .row { padding-left: 12px; padding-right: 12px; }
+.nodes .boxes .row:first-child { border-top: 0; }
+@media (max-width: 760px) { .gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 /* ── settings: a heading, then a row a setting — its name, what it is now, and its field ── */
 .kv { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px 16px; padding: 14px 0; border-top: 1px solid var(--line); }
 .kv .name { font-weight: 600; font-size: 15px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
@@ -681,6 +699,7 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></symbol>
   <symbol id="i-intake" viewBox="0 0 24 24"><path d="M12 3v11M7 9l5 5 5-5"/><path d="M4 15v5h16v-5"/></symbol>
 </svg>
 <aside class="side">
@@ -700,6 +719,7 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
     <button type="button" class="nav-row" data-view="people" hidden><svg class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
     <button type="button" class="nav-row" data-view="intake" hidden><svg class="i" aria-hidden="true"><use href="#i-intake"/></svg>Intake<span class="n need" data-count="intake"></span></button>
     <button type="button" class="nav-row" data-view="grants" hidden><svg class="i" aria-hidden="true"><use href="#i-key"/></svg>Grants</button>
+    <button type="button" class="nav-row" data-view="nodes" hidden><svg class="i" aria-hidden="true"><use href="#i-box"/></svg>Boxes &amp; nodes<span class="n fail" data-count="nodes"></span></button>
     <button type="button" class="nav-row" data-view="me"><svg class="i" aria-hidden="true"><use href="#i-pass"/></svg>You</button>
   </nav>
   <div class="side-foot"><span id="state" class="state"></span></div>
@@ -726,6 +746,7 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
       <button type="submit" value="people" data-more="people" hidden><svg class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
       <button type="submit" value="intake" data-more="intake" hidden><svg class="i" aria-hidden="true"><use href="#i-intake"/></svg>Intake</button>
       <button type="submit" value="grants" data-more="grants" hidden><svg class="i" aria-hidden="true"><use href="#i-key"/></svg>Grants</button>
+      <button type="submit" value="nodes" data-more="nodes" hidden><svg class="i" aria-hidden="true"><use href="#i-box"/></svg>Boxes &amp; nodes</button>
       <button type="submit" value="me" data-more="me"><svg class="i" aria-hidden="true"><use href="#i-pass"/></svg>You</button>
       <a href="/you"><svg class="i" aria-hidden="true"><use href="#i-pass"/></svg>You</a>
     </div>

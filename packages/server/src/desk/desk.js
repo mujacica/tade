@@ -22,6 +22,7 @@ import { agentsOf, MARK_LOOK, MARK_WORDS, nameOf, placeFrom } from '/desk/for-yo
 import { agoOf, forYouScreens, searchOf } from '/desk/for-you-view.js'
 import { grantsScreen } from '/desk/grants-view.js'
 import { intakeScreen } from '/desk/intake-view.js'
+import { nodesScreen } from '/desk/nodes-view.js'
 import { answerOf, creationIn, refusedBy, requestIn, textOf } from '/desk/passkey.js'
 import { joinPage, peopleScreen, youScreen } from '/desk/people-view.js'
 import { mountRail } from '/desk/rail-view.js'
@@ -964,6 +965,24 @@ async function deskPage(start = 'tade', task = null, returned = null) {
 
   const grants = grantsScreen({ h, icon, authed, confirm: confirmAct })
 
+  // --- Boxes & nodes (`nodes-view.js`): the fleet, your boxes on it, the environments, and Drain ---
+
+  const nodes = nodesScreen({
+    h,
+    icon,
+    authed,
+    go: (next) => chosen(next),
+    openTask: (one) => {
+      go('agents')
+      picked = true
+      choose(`agent:${one}`)
+    },
+    count: (n) => {
+      for (const at of document.querySelectorAll('[data-count="nodes"]'))
+        at.textContent = n > 0 ? String(n) : ''
+    },
+  })
+
   // --- People and You (`people-view.js`): who uses the server, for whoever may change it; and yourself ---
 
   const people = peopleScreen({ h, icon, authed, confirm: confirmAct })
@@ -985,7 +1004,12 @@ async function deskPage(start = 'tade', task = null, returned = null) {
       at.hidden = who?.may?.manage !== true
     for (const at of document.querySelectorAll('[data-view="people"], [data-more="people"]'))
       at.hidden = who?.may?.manage !== true && who?.may?.invite !== true
+    // Whoever may start work is placed on a node; a viewer is not, and sees none.
+    const placed = who?.may?.manage === true || (who?.role !== 'viewer' && who?.role != null)
+    for (const at of document.querySelectorAll('[data-view="nodes"], [data-more="nodes"]'))
+      at.hidden = !placed
     if (who?.may?.manage === true) intake.peek()
+    if (placed) nodes.peek()
   })
 
   // --- Settings (`settings-view.js`): the server's own config, each change an act of the session ---
@@ -1094,9 +1118,11 @@ async function deskPage(start = 'tade', task = null, returned = null) {
                   ? intake.open()
                   : view === 'grants'
                     ? grants.open()
-                    : view === 'people'
-                      ? people.open()
-                      : you.open()),
+                    : view === 'nodes'
+                      ? nodes.open()
+                      : view === 'people'
+                        ? people.open()
+                        : you.open()),
     )
     if (view === 'tade' || view === 'agents') drawSplit()
   }

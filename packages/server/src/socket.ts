@@ -169,6 +169,12 @@ export const GovernAsk = z.discriminatedUnion('do', [
 ])
 export type GovernAsk = z.infer<typeof GovernAsk>
 
+/** A node drained, or taken back into use, by its name: `tade server drain` and the desk's Drain alike. */
+export const DrainAsk = z.strictObject({
+  node: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+  draining: z.boolean(),
+})
+
 /** A request from outside, approved by the person at this machine (`tade server intake approve`). */
 const IntakeApprove = z.strictObject({
   item: z.string().min(1).max(400),
@@ -206,12 +212,7 @@ export const SocketRequest = z.discriminatedUnion('op', [
   // on the machine, as the owner.
   z.strictObject({ id: z.int(), op: z.literal('join-token') }),
   z.strictObject({ id: z.int(), op: z.literal('nodes') }),
-  z.strictObject({
-    id: z.int(),
-    op: z.literal('drain'),
-    node: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
-    draining: z.boolean(),
-  }),
+  z.strictObject({ id: z.int(), op: z.literal('drain'), ...DrainAsk.shape }),
   z.strictObject({ id: z.int(), op: z.literal('intake-approve'), ask: IntakeApprove }),
   z.strictObject({ id: z.int(), op: z.literal('intake-refuse'), ask: IntakeRefuse }),
   z.strictObject({ id: z.int(), op: z.literal('intake-retry'), ask: IntakeRetry }),

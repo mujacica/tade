@@ -19,6 +19,7 @@ import {
   intakeRead,
   intakeSourceWrite,
 } from './desk-intake.ts'
+import { drainWrite, fleetRead, type NodesRouteContext } from './desk-nodes.ts'
 import {
   type HeldTades,
   LinkAsks,
@@ -36,9 +37,10 @@ import {
   historyOf,
   taskOfDeskPath,
 } from './desk-tasks.ts'
+import type { EnvironmentState } from './environments.ts'
 import { IDENTITY, type People, type Role, USER_ID, userDir, usersDir } from './home.ts'
 import { keysPath, readNodeKeys } from './node-keys.ts'
-import type { LostNode } from './nodes.ts'
+import type { FleetNode, LostNode } from './nodes.ts'
 import { OwnerLinks } from './owner-link.ts'
 import { retired } from './retired.ts'
 import {
@@ -116,6 +118,8 @@ const DESK_MODULES = new Set([
   'intake-view.js',
   'grants.js',
   'grants-view.js',
+  'nodes.js',
+  'nodes-view.js',
   'people.js',
   'people-view.js',
   'rail.js',
@@ -272,6 +276,17 @@ export interface DeskOptions {
   finished?: (limit: number) => Promise<readonly DoneLine[]>
   /** The nodes lost now and where each one's boxes went (`Nodes.lost`): the Inbox's *Node lost*. None, and none is lost. */
   lost?: () => readonly LostNode[]
+  /**
+   * Boxes & nodes (`desk-nodes.ts`): the fleet now (`Nodes.fleetNow`), and a
+   * node drained or taken back into use as whoever pressed (`Nodes.drain`).
+   * None, and the server holds no nodes.
+   */
+  fleet?: {
+    now(): Promise<readonly FleetNode[]>
+    drain(node: string, draining: boolean, by: string): Promise<void>
+  }
+  /** A project's environment now (`Environments.stateOf`), for Boxes & nodes. None, and none is kept. */
+  environment?: (project: string) => Promise<EnvironmentState>
   /** Told of what happened, for the journal. */
   noted?: (what: {
     type: 'web_paired' | 'web_denied' | 'web_proved'
@@ -504,6 +519,7 @@ export class Desk {
         return this.grantsAsked(req, res, path, url)
       if (path === '/v1/history') return this.history(req, res, url)
       if (path === '/v1/nodes/lost') return this.lostNodes(req, res)
+      if (path === '/v1/nodes') return this.nodesAsked(req, res, path)
       return path === '/v1/proposals' ? this.waiting(req, res) : this.page(path, res)
     }
     if (method !== 'POST') return false
@@ -663,6 +679,7 @@ export class Desk {
     if (path === '/v1/intake/act' || path === '/v1/intake/sources')
       return this.intakeAsked(req, res, path)
     if (path.startsWith('/v1/grants/')) return this.grantsAsked(req, res, path, url)
+    if (path === '/v1/nodes/drain') return this.nodesAsked(req, res, path)
 
     if (path.startsWith('/v1/join/')) return this.join(req, res, path)
     if (path.startsWith('/v1/me/')) return this.meWrite(req, res, path)
@@ -896,6 +913,34 @@ export class Desk {
           : req.method === 'POST'
             ? await grantsWrite(ctx, path.slice('/v1/grants/'.length), await bodyOf(req))
             : { status: 404, body: { why: 'no such route' } }
+    send(res, answered.status, answered.body)
+    return true
+  }
+
+  /**
+   * Boxes & nodes' routes (`desk-nodes.ts`): the fleet and each project's
+   * environment, read by whoever may start work here — their own boxes, or
+   * everybody's for whoever manages the server — and Drain, theirs alone.
+   */
+  private async nodesAsked(req: IncomingMessage, res: ServerResponse, path: string) {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    const people = this.opts.people?.() ?? { users: [] }
+    const fleet = this.opts.fleet ?? null
+    const ctx: NodesRouteContext = {
+      user,
+      may: (act) => this.mayAct(user, act),
+      role: this.roleOf(user),
+      people,
+      mode: this.opts.team?.mode ?? 'personal',
+      owner: people.users.find((one) => one.role === 'owner')?.id ?? OWNER,
+      fleet: fleet === null ? null : () => fleet.now(),
+      environment: this.opts.environment ?? null,
+      projects: () => this.opts.projects?.() ?? [],
+      drain: fleet === null ? null : (node, draining, by) => fleet.drain(node, draining, by),
+    }
+    const answered: Answered =
+      path === '/v1/nodes' ? await fleetRead(ctx) : await drainWrite(ctx, await bodyOf(req))
     send(res, answered.status, answered.body)
     return true
   }
