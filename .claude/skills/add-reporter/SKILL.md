@@ -119,6 +119,11 @@ extension can watch Tade and hand an agent its own bug. It is off until someone 
 
 ## Steps
 
+**A harness fault is one issue per kind** (`harness_fault`, `fromEvent`): fingerprinted by the
+kind alone, sent once per reporter (`firstOf` in `open.ts`), and counted every time as
+`tade.harness.faults` split by kind, harness, tool and `healed` — each a closed set. The line
+carries nothing else, so neither the agent's words nor the file it read can reach it.
+
 **Reporting something that is silent today.** Find where it is swallowed. If it already reaches the
 journal, it is already reported — check `fromEvent` sends it as the right thing (an issue for
 Tade's own trouble, a line for what happened, a number for what was spent). If it does not, either

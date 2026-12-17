@@ -16,13 +16,14 @@ import {
   MemoryStorage,
 } from '@earendil-works/pi-durable'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
-import { createCodingTools } from '@earendil-works/pi-durable/tools'
+import { createCodingTools, type ImageProcessor } from '@earendil-works/pi-durable/tools'
 import type { Said } from '@tade/harnesses-acp/client'
 import { pictureProcessor } from '@tade/harnesses-core/fit'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { png } from '../../../../test/fixtures/png.ts'
 import { type Asked, Decision, gateExtension } from '../src/gate.ts'
+import { healingExtension } from '../src/heal.ts'
 import { Watcher } from '../src/signals.ts'
 import { type Answer, DONE, type TadeDoor, tadeExtension, tadeSpecs } from '../src/tools.ts'
 
@@ -48,6 +49,8 @@ async function open(
   steps: ReturnType<typeof fauxAssistantMessage>[],
   extensions: Extension[],
   cwd = tmp('tade-durable-work-'),
+  /** The coding tools' picture processor: the shared one unless a test breaks it. */
+  images?: ImageProcessor,
 ): Promise<{ harness: Harness; root: Conversation; said: Said[] }> {
   const faux = fauxProvider({ provider: 'faux', models: [{ id: 'm', contextWindow: 1000 }] })
   const models = createModels()
@@ -55,7 +58,7 @@ async function open(
   faux.setResponses(steps)
   const registry = createRegistry()
   // As the lane installs them: with the processor that shrinks a picture too large for a model.
-  registry.install(createCodingTools({ images: await pictureProcessor() }))
+  registry.install(createCodingTools({ images: images ?? (await pictureProcessor()) }))
   for (const extension of extensions) registry.install(extension)
   const harness = await Harness.open(
     new MemoryStorage(),
@@ -133,6 +136,94 @@ describe('a picture larger than a model takes', () => {
     expect(result.summary).toContain('Read image file [image/png]')
     expect(result.summary).not.toContain('no image processor')
     expect(result.summary).not.toContain('<harness>')
+  })
+})
+
+describe('a fault of the harness', () => {
+  /** A processor that fails every picture, as a worker that died does. */
+  const broken: ImageProcessor = {
+    prepare: async () => {
+      throw new Error('the worker is gone')
+    },
+  } as unknown as ImageProcessor
+
+  it('is healed in place where a picture can be prepared again, and said as healed', async () => {
+    const cwd = tmp('tade-durable-work-')
+    writeFileSync(join(cwd, 'shot.png'), png(3384, 222))
+    const { root, said } = await open(
+      [
+        calling(fauxToolCall('read', { path: 'shot.png' }, { id: 'c1' })),
+        fauxAssistantMessage(fauxText('I see it.')),
+      ],
+      [healingExtension({ cwd, processor: pictureProcessor })],
+      cwd,
+      broken,
+    )
+    await root.submit({ type: 'input', content: 'look' }, context)
+    await until(() => ended(said))
+    const result = said.find((one) => one.type === 'tool_result')
+    expect(result).toMatchObject({
+      ok: true,
+      fault: { kind: 'image_unprepared', healed: true, tool: 'read' },
+    })
+    expect((result as { summary: string }).summary).toContain('Tade prepared it again')
+  })
+
+  it('is declared, not healed, where the picture cannot be prepared at all', async () => {
+    const cwd = tmp('tade-durable-work-')
+    writeFileSync(join(cwd, 'shot.png'), png(3384, 222))
+    const { root, said } = await open(
+      [
+        calling(fauxToolCall('read', { path: 'shot.png' }, { id: 'c1' })),
+        fauxAssistantMessage(fauxText('I cannot.')),
+      ],
+      [healingExtension({ cwd, processor: async () => broken })],
+      cwd,
+      broken,
+    )
+    await root.submit({ type: 'input', content: 'look' }, context)
+    await until(() => ended(said))
+    expect(said.find((one) => one.type === 'tool_result')).toMatchObject({
+      ok: false,
+      fault: { kind: 'image_unprepared', healed: false, tool: 'read' },
+    })
+  })
+
+  it("leaves the agent's own failure alone: a path that is not there is no fault", async () => {
+    const cwd = tmp('tade-durable-work-')
+    const { root, said } = await open(
+      [
+        calling(fauxToolCall('read', { path: 'nowhere.png' }, { id: 'c1' })),
+        calling(fauxToolCall('bash', { command: 'exit 3' }, { id: 'c2' })),
+        fauxAssistantMessage(fauxText('Neither worked.')),
+      ],
+      [healingExtension({ cwd, processor: pictureProcessor })],
+      cwd,
+    )
+    await root.submit({ type: 'input', content: 'look' }, context)
+    await until(() => ended(said))
+    const results = said.filter((one) => one.type === 'tool_result')
+    expect(results).toHaveLength(2)
+    for (const one of results) {
+      expect(one).toMatchObject({ ok: false })
+      expect(one).not.toHaveProperty('fault')
+    }
+  })
+
+  it('declares a tool the harness could not run as its own fault', async () => {
+    const { root, said } = await open(
+      [
+        calling(fauxToolCall('no_such_tool', {}, { id: 'c1' })),
+        fauxAssistantMessage(fauxText('It was not there.')),
+      ],
+      [],
+    )
+    await root.submit({ type: 'input', content: 'try' }, context)
+    await until(() => ended(said))
+    expect(said.find((one) => one.type === 'tool_result')).toMatchObject({
+      ok: false,
+      fault: { kind: 'tool_unavailable', healed: false, tool: 'no_such_tool' },
+    })
   })
 })
 
@@ -317,6 +408,49 @@ describe('Tade’s tools', () => {
     await root.submit({ type: 'input', content: 'check' }, context)
     await until(() => ended(said))
     expect(tade.calls).toEqual([])
-    expect(said.find((one) => one.type === 'tool_result')).toMatchObject({ ok: false })
+    // Tade's fault, not the agent's: declared as such, so the window is told.
+    expect(said.find((one) => one.type === 'tool_result')).toMatchObject({
+      ok: false,
+      fault: { kind: 'tade_unreachable', healed: false, tool: 'checks_run' },
+    })
+  })
+
+  it('waits for a dropped link to come back and runs the call once, said as healed', async () => {
+    const tade = door({ checks_run: { ok: true, text: 'all green' } }, false)
+    let waited = 0
+    tade.door.reconnected = async () => {
+      waited += 1
+      return true
+    }
+    const { root, said } = await open(
+      [
+        calling(fauxToolCall('checks_run', {}, { id: 'c1' })),
+        fauxAssistantMessage(fauxText('green')),
+      ],
+      [tadeExtension(tadeSpecs(lent), tade.door)],
+    )
+    await root.submit({ type: 'input', content: 'check' }, context)
+    await until(() => ended(said))
+    expect(waited).toBe(1)
+    expect(tade.calls).toHaveLength(1)
+    expect(said.find((one) => one.type === 'tool_result')).toMatchObject({
+      ok: true,
+      fault: { kind: 'tade_unreachable', healed: true },
+    })
+  })
+
+  it('never sends a call again that the link dropped under, and says it as Tade’s', async () => {
+    const tade = door({ checks_run: { ok: false, text: 'Tade closed', unreachable: true } })
+    const { root, said } = await open(
+      [calling(fauxToolCall('checks_run', {}, { id: 'c1' })), fauxAssistantMessage(fauxText('hm'))],
+      [tadeExtension(tadeSpecs(lent), tade.door)],
+    )
+    await root.submit({ type: 'input', content: 'check' }, context)
+    await until(() => ended(said))
+    expect(tade.calls).toHaveLength(1)
+    expect(said.find((one) => one.type === 'tool_result')).toMatchObject({
+      ok: false,
+      fault: { kind: 'tade_unreachable', healed: false },
+    })
   })
 })

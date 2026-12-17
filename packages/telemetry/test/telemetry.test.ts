@@ -553,6 +553,53 @@ describe('sending', () => {
     expect(JSON.stringify(sent)).not.toContain('fix the charge')
   })
 
+  it('reports a harness fault once per kind as Tade’s own trouble, and counts every one', async () => {
+    const sent: unknown[] = []
+    const report = await open({}, (envelope) => sent.push(envelope))
+    const fault = (kind: string, task: string) =>
+      event({
+        type: 'harness_fault',
+        task,
+        detail: {
+          kind,
+          harness: 'durable',
+          tool: 'read',
+          healed: false,
+          // Never written by the workbench, and never sent if it were.
+          summary: '/Users/someone/secret.png is an image',
+        },
+      })
+    saw(report, fault('image_unprepared', 'app/refunds'), HOME)
+    saw(report, fault('image_unprepared', 'app/billing'), HOME)
+    saw(report, fault('image_unprepared', 'app/refunds'), HOME)
+    saw(report, fault('tool_unavailable', 'app/refunds'), HOME)
+    await report.flush(1_000)
+    const issues = items(sent)
+      .filter((item) => item.type === 'event')
+      .map((item) => item.payload as { message?: string; level?: string; fingerprint?: string[] })
+    expect(issues.map((one) => one.fingerprint)).toEqual([
+      ['tade', 'harness_fault', 'image_unprepared'],
+      ['tade', 'harness_fault', 'tool_unavailable'],
+    ])
+    expect(issues[0]?.level).toBe('error')
+    expect(JSON.stringify(sent)).not.toContain('secret')
+    const counted = fromEvent(fault('image_unprepared', 'app/refunds'), HOME).measures ?? []
+    expect(counted).toMatchObject([
+      {
+        name: 'tade.harness.faults',
+        kind: 'counter',
+        value: 1,
+        about: {
+          project: 'app',
+          kind: 'image_unprepared',
+          harness: 'durable',
+          tool: 'read',
+          healed: false,
+        },
+      },
+    ])
+  })
+
   it('is off unless it is told where to send', async () => {
     const off = {
       driver: 'sentry',

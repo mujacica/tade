@@ -30,11 +30,12 @@ import {
 import { Link } from '@tade/harnesses-acp/link'
 import { LaneTerminal } from '@tade/harnesses-acp/terminal'
 import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
-import { pictureProcessor } from '@tade/harnesses-core/fit'
+import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
 import { Decision, gateExtension } from './gate.ts'
+import { healingExtension } from './heal.ts'
 import { readLaunch } from './launch.ts'
 import {
   CLAUDE_CODE,
@@ -48,7 +49,7 @@ import {
 import { promptExtension, promptParts } from './prompt.ts'
 import { append, type RecordLine, recordedInSync, SESSION_LINE } from './record.ts'
 import { SESSION, sessionOf, Watcher } from './signals.ts'
-import { CALL_MS, listed, type TadeDoor, tadeExtension, tadeSpecs } from './tools.ts'
+import { type Answer, CALL_MS, listed, type TadeDoor, tadeExtension, tadeSpecs } from './tools.ts'
 
 // What runs in a durable agent's lane: Tade's own program, holding a Pi Durable Harness on the
 // task's own store, standing where an agent's terminal would be.
@@ -142,7 +143,9 @@ const watcher = new Watcher({
 /** Calls put to Tade's gate, by request id: the tool task parked on each. */
 const parked = new Map<string, TaskId>()
 /** Tool calls waiting on the window's answer, by call id. */
-const answering = new Map<string, (answer: { ok: boolean; text: string }) => void>()
+const answering = new Map<string, (answer: Answer) => void>()
+/** Calls made while the window could not be reached, waiting for the link to come back. */
+const reconnecting = new Set<(back: boolean) => void>()
 
 const link = SOCKET
   ? new Link({
@@ -150,6 +153,8 @@ const link = SOCKET
       onCommand: (command) => obey(command),
       onConnect: () => {
         term.framed(true)
+        for (const waiter of reconnecting) waiter(true)
+        reconnecting.clear()
         if (!root) return
         sayStarted()
         link?.send({ type: watcher.working ? 'turn_started' : 'idle', run: RUN, at: Date.now() })
@@ -157,7 +162,7 @@ const link = SOCKET
       onDisconnect: () => {
         term.framed(false)
         for (const [, answer] of answering)
-          answer({ ok: false, text: 'Tade closed before it answered' })
+          answer({ ok: false, text: 'Tade closed before it answered', unreachable: true })
         answering.clear()
       },
     })
@@ -189,10 +194,23 @@ function sayStarted(): void {
 let calls = 0
 const door: TadeDoor = {
   connected: () => link?.connected === true,
+  reconnected(ms) {
+    if (!link) return Promise.resolve(false)
+    return new Promise((resolve) => {
+      const back = (yes: boolean) => {
+        clearTimeout(timer)
+        reconnecting.delete(back)
+        resolve(yes)
+      }
+      const timer = setTimeout(() => back(false), ms)
+      timer.unref?.()
+      reconnecting.add(back)
+    })
+  },
   call(name, input, cancel) {
     const callId = `${process.pid}-${++calls}-${name}`
     return new Promise((resolve) => {
-      const settle = (answer: { ok: boolean; text: string }) => {
+      const settle = (answer: Answer) => {
         clearTimeout(timer)
         cancel?.removeEventListener('abort', gaveUp)
         answering.delete(callId)
@@ -449,6 +467,7 @@ async function open(): Promise<void> {
   const cwd = process.cwd()
   const registry = createRegistry()
   registry.install(createCodingTools({ images: await pictureProcessor() }))
+  registry.install(healingExtension({ cwd, processor: ownProcessor }))
   registry.install(promptExtension(promptParts(cwd, launch.skills)))
   registry.install(tadeExtension(tadeSpecs(listed(process.env[WORKER_ENV.tools])), door))
   registry.install(

@@ -1,3 +1,4 @@
+import type { HarnessFault } from '@tade/core'
 import type { Said } from '@tade/harnesses-acp/client'
 import type { RecordLine } from '@tade/harnesses-acp/record'
 import type { PlanLimits } from '@tade/harnesses-core'
@@ -21,6 +22,8 @@ export interface ViewEntry {
   id: string
   kind: string
   model?: readonly unknown[]
+  /** What Pi Durable keeps beside the message: a tool result's structured `diagnostics`. */
+  data?: unknown
 }
 
 /** The view, as far as this reads it. */
@@ -143,6 +146,48 @@ export function resultText(content: unknown): string {
   return textOf(content)
     .replace(/^<harness>\n([\s\S]*?)\n<\/harness>$/gm, '$1')
     .trim()
+}
+
+/**
+ * Which of Pi Durable's diagnostic codes mean the harness or Tade failed the call rather than the
+ * agent's own command (`HARNESS_FAULTS`). Read off the structured list Pi Durable stores beside a
+ * result (`ToolResultEntry`'s `data.diagnostics`), never off its words. Left out on purpose:
+ * `tool_error` (a tool threw — a file that is not there is the agent's), `exit_code` (its own
+ * command), `blocked` (Tade's gate, deciding), and `aborted`, `interrupted`, `abandoned` and
+ * `restart_limit`, which are somebody stopping it or a restart, said as their own signals.
+ */
+const FAULT_CODES: Readonly<Record<string, HarnessFault>> = {
+  unsupported_image: 'image_unprepared',
+  tool_unavailable: 'tool_unavailable',
+  invalid_park: 'harness_error',
+  invalid_structured_output: 'harness_error',
+  // Tade's own tools say this themselves (`tools.ts`): the window could not be reached.
+  tade_unreachable: 'tade_unreachable',
+}
+
+/**
+ * The code of an `info` diagnostic Tade's own hooks add where they healed a fault in place:
+ * `tade_healed:<kind>`, so the kind is in the code and nothing is read off the message.
+ */
+export const healedCode = (kind: HarnessFault): string => `tade_healed:${kind}`
+
+/**
+ * The fault a tool result declares, from its stored diagnostics: an `error` whose code is one of
+ * `FAULT_CODES`, or Tade's `info` saying which kind it healed. Null for the agent's own result.
+ */
+export function faultOf(data: unknown): { kind: HarnessFault; healed: boolean } | null {
+  const list = isObject(data) && Array.isArray(data.diagnostics) ? data.diagnostics : []
+  for (const one of list) {
+    if (!isObject(one) || typeof one.code !== 'string') continue
+    const kind = FAULT_CODES[one.code]
+    if (one.severity === 'error' && kind) return { kind, healed: false }
+    if (one.severity === 'info' && one.code.startsWith('tade_healed:')) {
+      const said = one.code.slice('tade_healed:'.length)
+      const healed = Object.values(FAULT_CODES).find((known) => known === said)
+      if (healed) return { kind: healed, healed: true }
+    }
+  }
+  return null
 }
 
 /** Files a call of one of pi's own tools writes, as the tool names them. */
@@ -285,7 +330,15 @@ export class Watcher {
       const result = resultText(message.content)
       const ok = message.isError !== true
       const summary = result.length > 500 ? `${result.slice(0, 499)}…` : result
-      out.said.push({ type: 'tool_result', callId, ok, summary })
+      const fault = faultOf(entry.data)
+      const tool = typeof message.toolName === 'string' ? message.toolName : undefined
+      out.said.push({
+        type: 'tool_result',
+        callId,
+        ok,
+        summary,
+        ...(fault ? { fault: { ...fault, ...(tool ? { tool } : {}) } } : {}),
+      })
       out.recorded.push({ type: 'tool_result', at, id: callId, ok, result })
     }
   }

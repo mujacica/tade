@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   doingOf,
+  faultOf,
+  healedCode,
   resultText,
   sessionOf,
   summaryOf,
@@ -352,5 +354,59 @@ describe('what a call is, read back', () => {
       ok: false,
       summary: '[error] too large',
     })
+  })
+})
+
+describe('a fault, as Pi Durable records it', () => {
+  const diagnostics = (...list: unknown[]) => ({ diagnostics: list })
+
+  it('is read off the structured codes, never off the words', () => {
+    expect(
+      faultOf(diagnostics({ severity: 'error', code: 'unsupported_image', message: 'x' })),
+    ).toEqual({
+      kind: 'image_unprepared',
+      healed: false,
+    })
+    expect(
+      faultOf(diagnostics({ severity: 'error', code: 'tool_unavailable', message: '' })),
+    ).toEqual({
+      kind: 'tool_unavailable',
+      healed: false,
+    })
+    expect(
+      faultOf(diagnostics({ severity: 'info', code: healedCode('tade_unreachable'), message: '' })),
+    ).toEqual({
+      kind: 'tade_unreachable',
+      healed: true,
+    })
+    // The agent's own: a command that exited, a tool that threw, Tade's gate deciding.
+    for (const code of ['exit_code', 'tool_error', 'blocked', 'aborted', 'interrupted'])
+      expect(
+        faultOf(diagnostics({ severity: 'error', code, message: 'no image processor' })),
+      ).toBeNull()
+    // Words that look like a fault, with no code, are not one.
+    expect(
+      faultOf(diagnostics({ severity: 'error', message: 'no image processor is configured' })),
+    ).toBeNull()
+    expect(faultOf(undefined)).toBeNull()
+  })
+
+  it('is said on the tool result, with the tool it was', () => {
+    const watcher = new Watcher({ now: () => 1 })
+    watcher.step(idle([]))
+    const entry = {
+      ...result('r', 'c1', 'nope', true),
+      data: diagnostics({ severity: 'error', code: 'unsupported_image', message: 'nope' }),
+    }
+    ;(entry.model[0] as Record<string, unknown>).toolName = 'read'
+    expect(watcher.step(idle([entry])).said).toEqual([
+      {
+        type: 'tool_result',
+        callId: 'c1',
+        ok: false,
+        summary: 'nope',
+        fault: { kind: 'image_unprepared', healed: false, tool: 'read' },
+      },
+    ])
   })
 })

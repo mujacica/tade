@@ -46,6 +46,7 @@ import {
 import { Decisions } from './wire/decisions.ts'
 import { DiskWatch } from './wire/disk.ts'
 import { Earlier } from './wire/earlier.ts'
+import { Faults } from './wire/faults.ts'
 import { type Tellable, tellNow, tellOrKeep } from './wire/handed.ts'
 import { requireHighlighter } from './wire/highlighter.ts'
 import { type HereFigures, hereFiguresFor } from './wire/host-figures.ts'
@@ -439,6 +440,8 @@ export class Heart {
   readonly swaps: AccountSwaps
   /** What agents that are done left on the disk, swept; and the disk, watched. */
   readonly disk: DiskWatch
+  /** Tool calls the harness or Tade failed, put to the orchestrator once per kind. */
+  readonly faults: Faults
   /** The tasks a terminal asked for while this holds the journal: `tade task create` beside it. */
   readonly taskRequests: TaskRequests
   /**
@@ -570,6 +573,7 @@ export class Heart {
     this.turnsEnded = new TurnsEnded(this.wire, () => this.told)
     this.swaps = new AccountSwaps(this.wire, () => this.orchestrator.followSwap())
     this.disk = new DiskWatch(this.wire, () => this.told)
+    this.faults = new Faults(this.wire, () => this.told)
     this.projects = new Projects(this.wire, {
       ...face.projects,
       useConfig: (loaded) => this.settings.use(loaded),
@@ -879,6 +883,7 @@ export class Heart {
         this.turnsEnded.beat(this.now())
         this.swaps.beat(this.now())
         this.disk.beat()
+        this.faults.beat(this.now())
         void this.sync.beat()
         this.inventory.beat()
         this.away.beat()
@@ -938,6 +943,7 @@ export class Heart {
    */
   private heard(event: TadeEvent): void {
     this.turnsEnded.heard(event)
+    this.faults.heard(event)
     const told = this.closing.heard(event) || tellNow(this.wire, this.told, event)
     const news = told ? null : eventNews(event, () => knownHere(this.wire, this.wire.opts.config))
     if (news) this.orchestrator.note(news)

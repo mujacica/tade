@@ -489,6 +489,14 @@ export const EventType = z.enum([
    */
   'agent_unheard',
   /**
+   * A tool call failed because of the harness or Tade, not the agent's own
+   * command, as the harness declared it (`faults.ts`): `kind` (one of
+   * `HARNESS_FAULTS`), `harness`, `tool`, and `healed` where the harness
+   * applied a remedy in place. Never the agent's words, a path or what a file
+   * held. Reported as Tade's own trouble, and each kind made one proposal.
+   */
+  'harness_fault',
+  /**
    * A new worktree's setup was stopped at its deadline and the agent started on
    * whatever it had installed by then (`SetupEnded`, `core/src/prepare.ts`):
    * the command, the deadline, how long it ran and where its log is. Written
@@ -1265,6 +1273,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable, not blocking: the window has already mended it, or tried to and
   // tells the orchestrator now (`eventTell`) — nothing waits on a person.
   agent_unheard: 'notable',
+  // Notable: Tade's own trouble, which the orchestrator is told about at once
+  // as a proposal (`faults.ts`); never blocking, the agent carries on.
+  harness_fault: 'notable',
   // Notable: a half-installed tree fails every check for a reason that is not
   // the change, and whoever reads the failure should be able to find why.
   setup_cut_short: 'notable',

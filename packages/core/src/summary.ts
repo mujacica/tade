@@ -138,6 +138,13 @@ export function summariseWork(
           ? `It could not reach Tade for a while — every Tade call it made was refused — until it was ${String(event.detail.mended)}.`
           : 'It cannot reach Tade: every Tade call it makes is refused, and it could not be mended.'
         break
+      // Tade's own trouble, said once per kind: the agent carried on either way.
+      case 'harness_fault': {
+        const kind = String(event.detail.kind ?? 'a fault')
+        const said = `A tool call failed because of the harness, not its own command (${kind}).`
+        if (!summary.notable.includes(said)) summary.notable.push(said)
+        break
+      }
       case 'message_unsent':
         summary.unsent = unsentSaid(event)
         break

@@ -19,9 +19,10 @@ import { createCodingTools } from '@earendil-works/pi-durable/tools'
 import { MUST_CARRY } from '@tade/core'
 import type { Said } from '@tade/harnesses-acp/client'
 import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
-import { pictureProcessor } from '@tade/harnesses-core/fit'
+import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
+import { healingExtension } from './heal.ts'
 import { readLaunch } from './launch.ts'
 import { CLAUDE_CODE, type ModelRef, refName, wanted } from './models.ts'
 import { loadModules, modulesExtension } from './modules.ts'
@@ -319,8 +320,10 @@ async function open(): Promise<void> {
   const cwd = process.cwd()
   const registry = createRegistry()
   // `ownTools: false` (a server's orchestrator) is none of them: it reads code only by starting an agent.
-  if (!launch.withoutOwnTools)
+  if (!launch.withoutOwnTools) {
     registry.install(createCodingTools({ images: await pictureProcessor() }))
+    registry.install(healingExtension({ cwd, processor: ownProcessor }))
+  }
   const loaded = await loadModules(launch.modules, {
     cwd,
     setModel: async (found) => {

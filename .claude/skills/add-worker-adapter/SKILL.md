@@ -36,6 +36,16 @@ closes, which is the thing this design exists to avoid.
   none of Tade's tools and nothing said, so the orchestrator says it and is started again
   (`againForToolsAt`). Claude Code lists the account's own servers too: one of those is said in
   the transcript and never written down as Tade's warning, which is reported (TADE-7).
+- **A call the harness or Tade failed is declared, never guessed** (`tool_result`'s `fault`,
+  `HARNESS_FAULTS` in `core/src/faults.ts`): a picture it could not prepare, a tool it could not
+  run, one of Tade's own tools that could not reach the window, the harness breaking its own
+  contract. Declare it from the harness's own structured record — Pi Durable's diagnostic codes
+  (`faultOf`, `durable/src/signals.ts`) — and only there: an agent's own command failing is never
+  one, and nobody downstream reads `summary` to decide. Where a remedy changes nothing of the
+  person's (a retry before anything was sent, a picture prepared again in memory), apply it in the
+  harness and say `healed` (`durable/src/heal.ts`, `tools.ts`); a call that may have run is never
+  sent again. The workbench writes each as `harness_fault`, telemetry reports a kind once, and the
+  window makes one proposal per kind (`change-the-queue`). A harness that cannot tell says nothing.
 - **`idle` means the turn is over, not that it paused.** Tade reads it as the end, and a turn that
   reaches it having last emitted `tool_call` with nothing said after is reported to the person as
   having gone quiet (`NEVER_GO_QUIET`, `core/src/quiet.ts`) — the worst failure the conversation

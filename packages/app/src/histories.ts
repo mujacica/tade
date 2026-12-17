@@ -72,6 +72,8 @@ export const QUEUE_READS = [
   'hook_rung',
   // What agents left unfixed, each made parked work: what later work is related on.
   'leftovers_reported',
+  // Tool calls the harness or Tade failed, counted by kind on the one proposal each is (`faults.ts`).
+  'harness_fault',
   // Which queued work came from outside, so its grant, plan and source are asked
   // again as it starts: without these the queue read every piece as yours.
   ...INTAKE_EVENTS,

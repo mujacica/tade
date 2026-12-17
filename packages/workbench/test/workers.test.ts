@@ -323,6 +323,39 @@ describe('WorkerSupervisor', () => {
       expect(await logged(log, 'tool_call')).toEqual([])
     })
 
+    it('writes down a fault the harness declared, by kind and never by what the call said', async () => {
+      const { log, adapter, supervisor } = await setup('bypass')
+      close = () => log.close()
+      adapter.emit('r1', {
+        type: 'tool_call',
+        callId: 'c1',
+        tool: 'read',
+        input: { path: '/x.png' },
+      })
+      adapter.emit('r1', {
+        type: 'tool_result',
+        callId: 'c1',
+        ok: false,
+        summary: '/Users/someone/secret.png is an image too large',
+        fault: { kind: 'image_unprepared', tool: 'read' },
+      })
+      // The agent's own command failing is its own business: no line.
+      adapter.emit('r1', { type: 'tool_call', callId: 'c2', tool: 'bash', input: { command: 'x' } })
+      adapter.emit('r1', { type: 'tool_result', callId: 'c2', ok: false, summary: 'exit 1' })
+      await until(async () => (await logged(log, 'harness_fault')).length > 0)
+      await until(() => supervisor.doingByTask()[0]?.did.length === 2)
+      const lines = await logged(log, 'harness_fault')
+      expect(lines).toHaveLength(1)
+      expect(lines[0]?.task).toBe('app/refunds')
+      expect(lines[0]?.detail).toEqual({
+        kind: 'image_unprepared',
+        harness: adapter.id,
+        tool: 'read',
+        healed: false,
+      })
+      expect(JSON.stringify(lines[0])).not.toContain('secret')
+    })
+
     it('forgets an agent that has gone', async () => {
       const { log, adapter, supervisor } = await setup('bypass')
       close = () => log.close()

@@ -80,11 +80,29 @@ export function openReporterLater(config: TelemetryConfig, here: TelemetryHere):
   return later(() => openReporter(config, here), { on, ...(here.now ? { now: here.now } : {}) })
 }
 
+/**
+ * Trouble sent once per reporter, by its fingerprint: a harness fault (`harness_fault`) is one
+ * issue per kind however many agents hit it, and its count is the metric beside it. Everything
+ * else is sent as it comes, as it always was.
+ */
+const ONCE = ['tade', 'harness_fault']
+const sent = new WeakMap<Reporter, Set<string>>()
+
+function firstOf(reporter: Reporter, fingerprint: readonly string[] | undefined): boolean {
+  if (!fingerprint || !ONCE.every((part, at) => fingerprint[at] === part)) return true
+  const key = fingerprint.join('\0')
+  const seen = sent.get(reporter) ?? new Set<string>()
+  sent.set(reporter, seen)
+  if (seen.has(key)) return false
+  seen.add(key)
+  return true
+}
+
 /** A journal event, reported as whatever it is worth: an issue, a line, a number. */
 export function saw(reporter: Reporter, event: TadeEvent, home: string): void {
   if (!reporter.on) return
   const what = fromEvent(event, home)
-  if (what.trouble) reporter.trouble(what.trouble)
+  if (what.trouble && firstOf(reporter, what.trouble.fingerprint)) reporter.trouble(what.trouble)
   if (what.note) reporter.note(what.note)
   for (const measure of what.measures ?? []) reporter.measure(measure)
 }

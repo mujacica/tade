@@ -7,6 +7,7 @@ import {
   LEFTOVERS_TOOL,
   TOOL_CALL_MS,
 } from '@tade/harnesses-core/agent-tools'
+import { healedCode } from './signals.ts'
 
 // Tade's own tools, as tools of a durable agent.
 //
@@ -27,6 +28,11 @@ export interface ToolSpec {
 export interface TadeDoor {
   /** Whether the window is there to ask, now. */
   connected(): boolean
+  /**
+   * Wait up to `ms` for the window to be there again: true once it is. Absent, a call made while
+   * it is not is refused at once.
+   */
+  reconnected?(ms: number): Promise<boolean>
   /** Ask the window to run a tool; resolves with what it answered, or a refusal. */
   call(
     name: string,
@@ -40,7 +46,23 @@ export interface TadeDoor {
 export interface Answer {
   ok: boolean
   text: string
+  /** The link to the window went while the call was out: it may or may not have run. */
+  unreachable?: boolean
 }
+
+/**
+ * How long a call made while the window cannot be reached waits for it to come back. The link
+ * dials again every two seconds, so a socket that dropped and is back is back well within this;
+ * a window that is closed is not, and the call says so.
+ */
+export const RECONNECT_MS = 10_000
+
+/** A result that declares the call failed because Tade could not be reached (`faultOf`). */
+const unreachable = (said: string) => ({
+  output: [] as { type: 'text'; text: string }[],
+  isError: true,
+  diagnostics: [{ severity: 'error' as const, code: 'tade_unreachable', message: said }],
+})
 
 export const DONE: ToolSpec = {
   name: 'tade_done',
@@ -151,12 +173,30 @@ export function tadeTool(spec: ToolSpec, door: TadeDoor): ToolRegistration {
         string,
         unknown
       >
+      // Nothing was sent, so waiting for the link and sending then runs it once: the remedy for
+      // a socket that dropped, applied in place and said. A window that is closed stays closed.
+      let waited = false
       if (!door.connected()) {
-        return text(`Tade is not open, so ${spec.name} cannot run right now`, true)
+        waited = (await door.reconnected?.(RECONNECT_MS)) === true
+        if (!waited) return unreachable(`Tade is not open, so ${spec.name} cannot run right now`)
       }
-      if (spec.name === DONE.name) return finish(door, input, context.abortSignal)
+      const healed = waited
+        ? [
+            {
+              severity: 'info' as const,
+              code: healedCode('tade_unreachable'),
+              message: 'Tade could not be reached at first; the call waited for it and ran once.',
+            },
+          ]
+        : []
+      if (spec.name === DONE.name) {
+        const done = await finish(door, input, context.abortSignal)
+        return { ...done, diagnostics: healed }
+      }
       const answer = await door.call(spec.name, input, context.abortSignal)
-      return text(answer.text, !answer.ok)
+      // Cut off while it was out: it may have run, so it is never sent again — said as Tade's fault.
+      if (answer.unreachable) return unreachable(answer.text)
+      return { ...text(answer.text, !answer.ok), diagnostics: healed }
     },
   }) as ToolRegistration
 }

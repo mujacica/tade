@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import {
   BackgroundWork,
+  HARNESS_FAULTS,
   InLane,
   type InLanePicks,
   type LaneId,
@@ -193,6 +194,22 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     callId: z.string(),
     ok: z.boolean(),
     summary: z.string().default(''),
+    /**
+     * The call failed because of the harness or Tade, not the agent's own
+     * command — declared by the harness from its own structured record
+     * (`HARNESS_FAULTS`, `core/src/faults.ts`), never read off `summary` by
+     * anybody else. Absent is the agent's own result, failed or not.
+     * `healed`: the harness applied a remedy that changes nothing of the
+     * person's (a retry, a picture prepared again) and the call went through.
+     * `tool` is the tool's name as the harness registered it.
+     */
+    fault: z
+      .object({
+        kind: z.enum(HARNESS_FAULTS),
+        healed: z.boolean().default(false),
+        tool: z.string().optional(),
+      })
+      .optional(),
   }),
   /** The agent is held, waiting for a human decision. */
   z.object({

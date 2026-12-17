@@ -87,6 +87,8 @@ export const FEED_TYPES: readonly EventType[] = [
   'failed',
   'agent_continued',
   'agent_unheard',
+  // A tool call the harness failed: a server's agents' faults are Tade's trouble the person hears of.
+  'harness_fault',
   'setup_cut_short',
   'usage',
   'egress_refused',

@@ -23,6 +23,15 @@ export function pictureProcessor(): Promise<ImageProcessor> {
 
 let made: Promise<ImageProcessor> | undefined
 
+/**
+ * A processor of its own, on the calling thread: what a picture the shared one failed is prepared
+ * again with (`healRead`), so a worker that died is not asked twice. Its instance goes a second
+ * after its last picture.
+ */
+export function ownProcessor(): Promise<ImageProcessor> {
+  return createNodePiImages({ worker: false })
+}
+
 /** How long a copy is waited for: somebody is waiting for their message to go. */
 export const FIT_MS = 10_000
 

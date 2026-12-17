@@ -433,6 +433,16 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   so every schedule written before it is routed: `itself` is the old way, for a schedule somebody
   wants run unwatched, and `Schedules.set` refuses `decides` where nothing starts (an ask, a watch
   that only tells) rather than keep a word nothing reads.
+- **A harness fault is a proposal too, one per kind** (`core/src/faults.ts`,
+  `app/src/wire/faults.ts`). A tool call the harness or Tade failed is declared by the harness and
+  written as `harness_fault`; the window gathers a kind for `GATHER_MS`, and where no work of that
+  kind stands (`faultWorkOf`) and none was left within `LEFT_QUIET_MS`, makes **one** parked task
+  `by: extension:faults` in Tade's own repository — the project whose root is the checkout this
+  Tade runs from (`opts.checkout`) — and tells the orchestrator now, naming the kind, how often,
+  on which harness and tool and which agents. Later occurrences are counted on it and never
+  proposed again, so a recurring fault is one fix. An installed Tade has no such project: it is
+  said once per kind, and Sentry's `new-errors` watch is where it becomes work. A fault the
+  harness healed in place is said on screen once per kind and never proposed.
 - **What an agent found and did not fix is a proposal too** (`core/src/leftovers.ts`). Agents leave
   what is outside their task — rightly — and used to say so only in their last message, where nobody
   acted on it: `bind: lan` refusing the phone's own address, the away cookie never renewed, Debian

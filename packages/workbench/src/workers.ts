@@ -1037,6 +1037,21 @@ export class WorkerSupervisor {
         if (this.upInLane.get(run)?.call === signal.callId) this.upInLane.delete(run)
         this.timing.toolDone(run, { callId: signal.callId, ok: signal.ok, at: signal.at })
         this.doing.answered(run, signal)
+        // A call that failed because of the harness or Tade, as the harness declared it: written
+        // down (Tade's own trouble, reported and proposed by kind, `faults.ts`), never its words.
+        if (signal.fault) {
+          await this.log.append({
+            type: 'harness_fault',
+            task,
+            run,
+            detail: {
+              kind: signal.fault.kind,
+              harness: this.adapterOf(run).id,
+              ...(signal.fault.tool ? { tool: signal.fault.tool } : {}),
+              healed: signal.fault.healed === true,
+            },
+          })
+        }
         return
       default:
         // Streamed messages are noise in the journal; tool calls are recorded
