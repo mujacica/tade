@@ -249,6 +249,7 @@ describe('the real folder', () => {
     )
     const later = new Set(desk.filter((name) => !first.has(name) && name !== 'next/pair.js'))
     expect([...later].sort()).toEqual([
+      'next/findable.js',
       'next/machine-screen.js',
       'next/plain-own.js',
       'next/plain-screen.js',
@@ -322,7 +323,10 @@ describe('the real folder', () => {
     // `tree-line.js`): about 5.1 KB, asked for by the person (the spike's P11).
     // 57 KB until the Ledger restyle's question sheet (`question-sheet.js`, a
     // `tade_ask` question whose answers do not fit its row) joined it, 56.5 KB then.
-    expect(after).toBeLessThan(58 * 1024)
+    // 58 KB until 2026-12-17, when ⌘K's items (`findable.js`, 2.9 KB) came over
+    // from the first visit, read the first time Find opens, as boot.js was cut
+    // along its seams to be read (`assets.test.ts`): 60.2 KB then.
+    expect(after).toBeLessThan(61 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -379,9 +383,13 @@ describe('the real folder', () => {
     // ⌘K over every act and the passkey login, about 6 KB, which put it at 316.8 KB.
     // 318 KB until an agent's Timeline tab and its screen (`timeline-screen.js`,
     // read when opened; the spike's agent head, asked for by the person): about
-    // 2.4 KB, which put the whole at 319.3 KB on 2026-12-17.
+    // 2.4 KB, which put the whole at 319.3 KB on 2026-12-17. 321 KB until boot.js
+    // and frame.css were cut along their seams to be read (`keys.js`, `findable.js`,
+    // `login.js`, `rail.css`; `assets.test.ts`'s lines) and ⌘K's items were read
+    // when Find opens: each file compressed on its own, and Find given its items
+    // after it opened, about 1.8 KB, which put the whole at 321.2 KB that day.
     // Reading a screen later moves no bytes out of this figure, only out of a
     // first visit's, so this is raised rather than a screen moved.
-    expect(wire).toBeLessThan(321 * 1024)
+    expect(wire).toBeLessThan(322 * 1024)
   })
 })

@@ -281,6 +281,9 @@ export function findOf(ctx) {
   let due = 0
   let settingsDue = 0
   let asked = 0
+  /** Its own items are still being read (`ctx.findable` is null): an Enter waits for them. */
+  let reading = false
+  let entered = false
   /** Whether Tab widened it to every machine's acts, and the rail it is about (`ctx.findScope`). */
   let wide = false
   let scope = { many: false, here: true, name: '' }
@@ -308,7 +311,9 @@ export function findOf(ctx) {
   /** Look on every machine, or back on the chosen one: what is typed stays. */
   function widen(to) {
     wide = to && scope.many
-    items = ctx.findable(wide)
+    const now = ctx.findable(wide)
+    reading = now === null
+    items = now ?? []
     every.setAttribute('aria-pressed', wide ? 'true' : 'false')
     input.setAttribute(
       'placeholder',
@@ -486,7 +491,8 @@ export function findOf(ctx) {
       draw()
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      choose(found[at])
+      if (reading) entered = true
+      else choose(found[at])
     } else if (event.key === 'Tab' && scope.many && !event.shiftKey) {
       if (event.altKey || event.ctrlKey || event.metaKey) return
       event.preventDefault()
@@ -503,11 +509,20 @@ export function findOf(ctx) {
       every.hidden = !scope.many
       settings = []
       saying = false
+      entered = false
       input.value = ''
       node.showModal()
       widen(false)
       input.focus()
       void lookDocuments()
+    },
+    /** Its own items came after it opened: looked through again, and an Enter pressed meanwhile is pressed. */
+    arrived() {
+      if (!node.open) return
+      widen(wide)
+      if (!entered) return
+      entered = false
+      choose(found[at])
     },
   }
 }

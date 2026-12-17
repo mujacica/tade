@@ -367,7 +367,7 @@ body:has(> .outside) {
 .pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--s1);
   min-height: 22px;
   padding: 0 var(--s2);
   border-radius: 11px;
@@ -431,7 +431,11 @@ body:has(> .outside) {
   align-self: center;
   display: inline-block;
   text-align: center;
-  font: 700 15px / 1 var(--mono);
+  /* The system's mono, not Plex: of the glyphs only `!` is in Plex's latin
+     subset, and every first open would fetch its 15 KB for that one. */
+  font:
+    700 15px / 1 ui-monospace,
+    monospace;
   color: var(--st-idle);
 }
 .mk-g {

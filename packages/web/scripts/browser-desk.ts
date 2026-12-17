@@ -619,8 +619,13 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
     // (`later.js`). 240 KB until 2026-12-06, when it stood at 241 and the Inbox, its press
     // a row and where things stand (`installable.test.ts` says the same) made it 251;
     // 256 KB until 2026-12-07, when it stood at 258 only because its stylesheets were
-    // weighed uncompressed. Weighed as sent, it was 201 KB.
-    Number(bytes) < 206 * 1024,
+    // weighed uncompressed. Weighed as sent, it was 201 KB. 206 KB until 2026-12-17,
+    // when the Ledger restyle (the spike's piece 8, asked for by the person) made it
+    // 221: 15 KB of it was Plex, fetched for one glyph of a row's mark, and is gone
+    // (`desk.css`'s `.mk`), and ⌘K's items are read when Find opens (`findable.js`).
+    // What is left is the restyle's own, loaded with the page: answers on a row, the
+    // confirm drawer and the login a remote device opens on. 206.07 KB then.
+    Number(bytes) < 207 * 1024,
     `${Math.round(Number(bytes) / 1024)} KB of files`,
   )
   await context.close()

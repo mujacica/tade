@@ -8,7 +8,6 @@ import { actsOf } from '../acts.js'
 import { answersWith } from '../conversation.js'
 import { el, textIn } from '../dom.js'
 import { shortClockOf } from '../figures.js'
-import { icon } from '../icons.js'
 import { forget, startInstall, takeUpdate } from '../install.js'
 import { connectionOf, outsideOf, standingOf } from '../live.js'
 import { countsOf, forgetView, readView, saveView } from '../offline.js'
@@ -21,7 +20,6 @@ import { shellBars } from '../shell-bars.js'
 import { emptyStore, talkOf } from '../store.js'
 import { typing } from '../switch.js'
 import { forgetUnsent } from '../unsent.js'
-import { headActs, press, sureOf } from './acts.js'
 import { asker, sentence, stream } from './ask.js'
 import { docsPaneOf } from './docs-pane.js'
 import {
@@ -34,9 +32,8 @@ import {
   openedIn,
   projectsIn,
   queuedIn,
-  sorted,
 } from './folds.js'
-import { frameOf, limitsOf as limitsNode, talkBeside, themeActions } from './frame.js'
+import { frameOf, limitsOf as limitsNode, talkBeside } from './frame.js'
 import {
   answeredRows,
   deadlineOf,
@@ -48,8 +45,10 @@ import {
   seenIn,
 } from './inbox.js'
 import { answerOn, rowPress } from './inbox-press.js'
+import { wireKeys } from './keys.js'
 import { listOf } from './list.js'
-import { confirmAct, confirmsOn } from './make.js'
+import { loginScreen } from './login.js'
+import { confirmsOn } from './make.js'
 import { filterOf, findOf } from './over.js'
 import { paneOf } from './pane.js'
 import {
@@ -58,7 +57,6 @@ import {
   filtered,
   HOME,
   inFilter,
-  MACHINE,
   onPlain,
   onShells,
   onTimeline,
@@ -66,27 +64,18 @@ import {
   pathOf,
   placeAt,
   placeOf,
-  shellPlace,
-  TREE_VIEWS,
-  TREE_WORDS,
-  treePlace,
 } from './place.js'
-import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
 import {
-  actsThere,
   chosenOf,
   HERE,
-  nthPlace,
   pillOf,
   placePath,
   placeScreenOf,
   placesIn,
-  pressThere,
   railOf,
   railShown,
   sheetOf,
   tilesOf,
-  whereOn,
 } from './rail.js'
 import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
@@ -94,8 +83,6 @@ import { standingScreen, standingView } from './standing.js'
 import { talkScreen } from './talk.js'
 import { followSystem, themeKept, themeOn } from './theme.js'
 import { unreached } from './unreached.js'
-import { hostsOf } from './work.js'
-import { standingOn } from './work-acts.js'
 
 themeOn(themeKept())
 followSystem()
@@ -136,7 +123,7 @@ const ctx = {
   announce: (said) => textIn(frame.announce, said),
   revOf: () => held.store.fresh?.rev ?? 0,
   place: () => place,
-  find: () => find.open(),
+  find: () => void openFind(),
   openFilter: () => {
     filter.open()
     paint()
@@ -167,7 +154,8 @@ const ctx = {
     if (!narrow()) go(placeOf(new URL(link.href).search), 'replace')
   },
   /** ⌘K's items: the chosen machine's, or with `every` (Tab in it) every machine's. */
-  findable: (every) => findableOn(every),
+  /** Null while `findable.js` is read, the first time Find opens. */
+  findable: (every) => (findableIn === null ? null : findableIn(every)),
   findScope: () => {
     const places = placesIn(held.store.places)
     const name = places.find((one) => one.id === HERE)?.name ?? ''
@@ -255,6 +243,29 @@ ctx.askQuestion = async (_row, question, says) => {
   questions.open(question, says)
 }
 const talk = talkScreen(ctx)
+/**
+ * Everything there is to find (`findable.js`): read the first time Find is
+ * opened (`later.js`'s reason), so a first open never pays for it. Find opens at
+ * once, so nothing typed is lost, and is given its items when they come.
+ */
+let findableIn = null
+let readingFind = false
+async function openFind() {
+  find.open()
+  if (findableIn !== null || readingFind) return
+  readingFind = true
+  try {
+    const made = (await import('./findable.js')).findableOf
+    findableIn = made(ctx, { opened: () => opened(), chosen: () => chosen, pane, screens, talk })
+    find.arrived()
+  } catch (err) {
+    // A machine that is away cannot hand it over: said, with why, and asked again at the next opening.
+    const why = err instanceof Error ? err.message : String(err)
+    ctx.announce(`Find could not read what there is, as the machine did not answer (${why}).`)
+  } finally {
+    readingFind = false
+  }
+}
 /** Where things stand, in the pane's place on a wide screen with nothing open. */
 const standingPane = standingScreen()
 /** The plan limits again, at the foot of the list, where there is no sidebar to say them. */
@@ -342,342 +353,6 @@ function wireLinks() {
   })
 }
 
-function wireKeys() {
-  let g = 0
-  document.addEventListener('keydown', (event) => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-      event.preventDefault()
-      find.open()
-      return
-    }
-    // ⌘1…⌘9 choose a tile on the rail, where the browser hands them to the page.
-    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
-      const id = nthPlace(held.store.places, Number(event.key))
-      if (id !== null && document.querySelector('dialog[open]') === null) {
-        event.preventDefault()
-        choose(id)
-        return
-      }
-    }
-    if (event.ctrlKey || event.metaKey || event.altKey) return
-    if (document.querySelector('dialog[open]') !== null) return
-    const field = event.target.closest?.('input, textarea, select, [contenteditable]')
-    if (field !== null && field !== undefined) {
-      if (event.key === 'Escape') field.blur()
-      return
-    }
-    const key = event.key.toLowerCase()
-    const after = performance.now() - g < 1_000
-    g = 0
-    // `g` then 1…9: a tile on the rail, in a browser tab that keeps ⌘1…⌘9 for itself.
-    const nth = after ? nthPlace(held.store.places, Number(key)) : null
-    if (nth !== null) choose(nth)
-    else if (after && key === 'h') ctx.screen('you')
-    else if (after && key === 'p') ctx.screen('projects')
-    else if (after && key === 't') ctx.screen('tade')
-    else if (after && key === 'd') ctx.screen('docs')
-    else if (key === 'g') g = performance.now()
-    else if (key === '/') find.open()
-    else if (key === 'f' && event.shiftKey) ctx.filter({ projects: [] })
-    else if (key === 'f') ctx.openFilter()
-    else if (key === 'p') ctx.byProject()
-    else if (key === 'j' || event.key === 'ArrowDown') moving().move(1)
-    else if (key === 'k' || event.key === 'ArrowUp') moving().move(-1)
-    // Only with the command in front of you: a screen has the pane's place otherwise.
-    else if ((key === 'y' || key === 'n') && !pane.node.hidden) {
-      if (key === 'y') pane.allow()
-      else pane.deny()
-    } else if (key === 'r') {
-      if (onTalk()) talk.type()
-      else if (onScreen()) screens.type()
-      else if (!docs.node.hidden) docs.type()
-      else pane.type()
-    } else if (key === 's' && !pane.node.hidden) pane.search()
-    else if (key === 'm' && !pane.node.hidden) pane.menu()
-    else if (key === 'm' && onScreen()) screens.press()
-    else if (event.key === 'Escape') {
-      const out =
-        place.view === 'project' ||
-        place.view === 'machine' ||
-        onTimeline(place) ||
-        onTree(place) ||
-        onShells(place) ||
-        onPlain(place)
-      if (place.task !== null || out) ctx.back()
-      else if (filtered(place)) ctx.filter({ projects: [] })
-      return
-    } else return
-    event.preventDefault()
-  })
-}
-
-// ── everything there is to find ─────────────────────────────────────────────
-
-/** What each kind of row is called in Find. */
-const KINDS = {
-  task: 'Agent',
-  queue: 'Queue',
-  ask: 'Request',
-  doc: 'Document',
-  review: 'Review',
-  asked: 'Question',
-  persona: 'Persona',
-}
-
-/** What each of a project's own screens has, for Find. */
-const TREE_SAYS = {
-  changes: 'What is changed and not committed',
-  commits: 'Each commit and what it changed',
-  checks: 'How they stand, each whole log, running them, and the automatic review',
-  reviews: 'What is out for review, with its conversations',
-  files: 'Every file of it',
-}
-
-/**
- * The acts of this machine that are a screen's own rather than a row's: each a
- * line in ⌘K that opens where it is pressed. Nothing in it is refused (the
- * 16 Dec rule): a device past the door is the terminal.
- */
-const MACHINE_ACTS = [
-  ['start', 'Start a new agent', 'In a project, in your own words'],
-  [
-    'extensions',
-    'Turn on an extension or a tool server',
-    'Or off, or write one down, or run its action',
-  ],
-  ['schedules', 'Make a schedule or a watch', 'Run one now, rename, pause or remove it'],
-  ['proposals', 'Decide proposed work', 'Start it, make it wait, hand it on or leave it'],
-  ['finished', 'Close every finished agent', 'Their worktrees and branches go with them'],
-  ['skills', 'Let a lesson count, or turn it down', 'What Tade proposed to learn'],
-  ['notes', 'Remember a note', 'Or change one, or forget it'],
-  ['settings', 'Change a setting', 'Any of them, from here'],
-  ['accounts', 'Add, use or sign out an account', 'Who agents run as'],
-  ['devices', 'Pair a device or link a Tade Server', 'Or let one in, or sign one out'],
-  ['updates', 'Update Tade', 'Or restart it'],
-  ['branches', 'Switch, make, pull or push a branch', 'What a project’s folder is on'],
-  ['queued', 'Retell queued work, or what it waits for', 'Every piece in the queue'],
-]
-
-/** What can be done to one row from ⌘K: its head's acts, the final ones confirmed. */
-function rowActs(open) {
-  return headActs(open, held.session).map((one) => {
-    const run = () =>
-      void press(ctx, open, one.verb, one.typed).then((came) => textIn(frame.announce, came.said))
-    return {
-      key: `act:${one.verb}:${one.word}`,
-      name: `${one.word}: ${open.name}`,
-      said: open.project,
-      where: open.project,
-      group: 'Do',
-      does: one.sure
-        ? () => confirmAct(one.word, run, { sure: sureOf(one.verb, one.word, open.task) })
-        : run,
-    }
-  })
-}
-
-/** Each Inbox row's answers, by name: what it would be answered with on its row. */
-function answerActs(now) {
-  const out = []
-  for (const row of rows) {
-    if (needCount([row]) === 0) continue
-    const one = rowPress(ctx, row, () => pane.type(), now)
-    if (one === null) continue
-    const each = one.choices ?? [{ word: one.word, does: one.does }]
-    for (const choice of each) {
-      out.push({
-        key: `answer:${row.key}:${choice.word}`,
-        name: `${choice.word}: ${row.name}`,
-        said: row.what,
-        where: row.project,
-        group: 'Do',
-        does: choice.does,
-      })
-    }
-  }
-  return out
-}
-
-/**
- * ⌘K on the rail: the chosen machine's acts, or with `every` every machine's,
- * each saying which machine it is on. A confirm names the machine it acts on,
- * whichever is chosen. With one place, this machine's as it always was.
- */
-function findableOn(every) {
-  const places = placesIn(held.store.places)
-  if (!railShown(places)) return findable()
-  const named = (id) => places.find((one) => one.id === id)?.name ?? ''
-  /** Run on a machine: its confirm says that machine, and then the chosen one again. */
-  const on = (id, does) => () => {
-    confirmsOn(named(id))
-    try {
-      does()
-    } finally {
-      confirmsOn(named(chosen))
-    }
-  }
-  const there = actsThere(places, chosen, every).map((one) => {
-    const run = () =>
-      void pressThere(
-        ctx,
-        placesIn(held.store.places).find((place) => place.id === one.place),
-        one.task,
-        one.verb,
-      ).then((said) => textIn(frame.announce, said))
-    return {
-      ...one,
-      does: on(one.place, one.sure ? () => confirmAct(one.word, run) : run),
-    }
-  })
-  if (!every) return chosen === HERE ? findable() : [...there, ...themeActions()]
-  const mine = findable().map((one) =>
-    one.group === 'Colours' || one.words !== undefined
-      ? one
-      : { ...one, where: whereOn(named(HERE), one.where), does: on(HERE, one.does) },
-  )
-  return [...mine, ...there]
-}
-
-function findable() {
-  const open = opened()
-  const acts = open === null ? [] : rowActs(open)
-  return [
-    ...acts,
-    ...answerActs(Date.now()),
-    ...MACHINE_ACTS.map(([view, name, said]) => ({
-      key: `do:${view}`,
-      name,
-      said,
-      where: PLAIN_WORDS[view]?.name ?? '',
-      group: 'Do',
-      does: () => go({ ...HOME, view }, 'push'),
-    })),
-    ...[...rows].sort(sorted).map((row) => ({
-      key: `row:${row.key}`,
-      id: row.id,
-      name: row.name,
-      said: `${row.project}, ${row.what}`,
-      where: row.project,
-      group: KINDS[row.kind],
-      does: () =>
-        go(row.tree === undefined ? { ...HOME, task: row.id } : { ...HOME, ...row.tree }, 'push'),
-    })),
-    ...hostsOf(held.store, HOME)
-      .filter((host) => standingOn(host, 'queues', held.session).kind === 'yes')
-      .map((host) => {
-        const paused = host.desk.queue.paused !== null
-        return {
-          key: `queue:${host.key}`,
-          name: `${paused ? 'Resume' : 'Pause'} ${host.project}’s queue`,
-          said: paused ? `Paused by ${host.desk.queue.paused.by}` : '',
-          where: host.project,
-          group: 'Do',
-          does: () =>
-            void screens
-              .turn(host, paused ? 'resume' : 'pause')
-              .then((came) => textIn(frame.announce, came.said)),
-        }
-      }),
-    ...projectsIn(held.store, rows).map((one) => ({
-      key: `open:${one.name}`,
-      name: one.name,
-      said: 'Its queue, its agents, its schedules, its checks',
-      where: '',
-      group: 'Project',
-      does: () => go({ ...place, view: 'project', project: one.name, ...NOTHING }, 'push'),
-    })),
-    ...hostsOf(held.store, HOME).flatMap((host) =>
-      TREE_VIEWS.map((view) => ({
-        key: `tree:${view}:${host.key}`,
-        name: `${TREE_WORDS[view]} of ${host.project}`,
-        said: TREE_SAYS[view],
-        where: host.project,
-        group: 'Project',
-        does: () => go(treePlace(HOME, { project: host.project, of: '' }, view), 'push'),
-      })),
-    ),
-    ...projectsIn(held.store, rows).map((one) => ({
-      key: `project:${one.name}`,
-      name: `Inbox: only ${one.name}`,
-      said: 'Show only this project in the Inbox',
-      where: '',
-      group: 'Do',
-      does: () => go({ ...HOME, projects: [one.name] }, 'push'),
-    })),
-    ...machinesIn(rows, live()).map((one) => ({
-      key: 'machine:here',
-      name: one.name,
-      said: `Its overview, ${one.said}`,
-      where: one.said,
-      group: 'Machine',
-      does: () => go(MACHINE, 'push'),
-    })),
-    {
-      key: 'go:you',
-      name: 'Inbox',
-      said: 'What needs you: questions, approvals, documents, red checks',
-      group: 'Screen',
-      does: () => ctx.screen('you'),
-    },
-    {
-      key: 'go:projects',
-      name: 'Projects',
-      said: 'Each project, what needs you in it and its queue',
-      group: 'Screen',
-      does: () => ctx.screen('projects'),
-    },
-    {
-      key: 'go:docs',
-      name: 'Documents',
-      said: 'What agents wrote for you, and what was decided',
-      group: 'Screen',
-      does: () => ctx.screen('docs'),
-    },
-    {
-      key: 'go:tade',
-      name: 'Tade',
-      said: 'The conversation with Tade',
-      group: 'Screen',
-      does: () => ctx.screen('tade'),
-    },
-    {
-      key: 'go:terminals',
-      name: 'Shells',
-      said: 'Open a terminal on this machine and type in it',
-      group: 'Screen',
-      does: () => go({ ...HOME, view: 'terminals' }, 'push'),
-    },
-    ...hostsOf(held.store, HOME).map((host) => ({
-      key: `terminals:${host.key}`,
-      name: `Shells of ${host.project}`,
-      said: 'Open a shell in it',
-      group: 'Project',
-      does: () => go(shellPlace(host.project), 'push'),
-    })),
-    ...PLAIN_VIEWS.map((view) => ({
-      key: `go:${view}`,
-      name: PLAIN_WORDS[view].name,
-      said: PLAIN_WORDS[view].said,
-      where: view === 'settings' ? '' : 'Settings',
-      group: 'Screen',
-      does: () => go({ ...HOME, view }, 'push'),
-    })),
-    {
-      key: 'go:all',
-      name: 'Show every project',
-      said: '',
-      group: 'Do',
-      does: () => ctx.filter({ projects: [] }),
-    },
-    ...themeActions(),
-    ...talk.findable((id) => {
-      ctx.screen('tade')
-      // Once it is drawn where it is now.
-      requestAnimationFrame(() => requestAnimationFrame(() => talk.reveal(id)))
-    }),
-  ]
-}
-
 // ── the paint ───────────────────────────────────────────────────────────────
 
 const standing = () => {
@@ -737,7 +412,6 @@ const onScreen = () => PANE_VIEWS.includes(place.view) && place.task === null
 const onTalk = () => place.view === 'tade' && place.task === null
 /** What up and down move through. */
 const moving = () => (onScreen() ? screens : list)
-const NOTHING = { task: null }
 
 let painting = false
 let ticking = 0
@@ -1014,78 +688,9 @@ function unpaired() {
   location.replace('/pair')
 }
 
-/**
- * Off this machine's door with no login that holds: the passkey and nothing
- * else, because the machine answers nothing more until it is used
- * (`proven`). A login that holds opens the Desk.
- */
+/** Off this machine's door with no login that holds: the passkey and nothing else (`login.js`). */
 function login(devices) {
-  tookDevices(devices)
-  held.ended = () => void signedOut()
-  const lead = el('h1')
-  const where = el('p', { class: 'quiet', text: location.host })
-  const who = el('span')
-  const until = el('span', { class: 'quiet' })
-  const under = el('span', { class: 'quiet' })
-  const what = el('div', { class: 'confirm-what' })
-  what.append(who, until, under)
-  const press = el('button', { class: 'btn main wide login-press', attrs: { type: 'button' } })
-  press.append(icon('lock'), el('span', { class: 'btn-words' }))
-  const not = el('p', {
-    class: 'quiet login-not',
-    text: 'Not this device? Sign out, then pair it again from the terminal or from a device that is logged in.',
-  })
-  const leave = el('button', {
-    class: 'btn quiet wide',
-    text: 'Sign out',
-    attrs: { type: 'button' },
-  })
-  const brand = el('i', { class: 'login-brand', attrs: { 'aria-hidden': 'true' } })
-  const node = el('main', { class: 'outside login' })
-  node.append(brand, el('div', {}), what, press, not, leave)
-  node.children[1].append(lead, where)
-  const keys = passkeys({
-    ask,
-    freshen: async () => {
-      const mine = await ask('GET', '/api/devices')
-      if (mine.status === 200 && mine.body !== null) tookDevices(mine.body)
-      draw()
-    },
-    paint: () => draw(),
-  })
-  press.addEventListener('click', () => void keys.press())
-  leave.addEventListener('click', async () => {
-    // With a body, as the machine takes nothing that changes anything but as JSON.
-    await ask('DELETE', `/api/devices/${encodeURIComponent(held.session?.device ?? '')}`, {})
-    await signedOut()
-  })
-  function draw() {
-    if (!mustLogIn(held.session)) {
-      location.reload()
-      return
-    }
-    const bar = keys.bars(held.session)[0] ?? null
-    keys.ready()
-    textIn(lead, bar?.lead ?? '')
-    const label = held.session?.label ?? ''
-    textIn(who, label === '' ? 'This device is paired.' : `This device is paired as ${label}.`)
-    // What a login buys, and for how long: the terminal's reach, until the machine's hours run out.
-    const hours = held.session?.passkey?.hours
-    const lasts =
-      typeof hours === 'number' && bar?.press !== undefined
-        ? `Log in with its passkey. Then it can do everything the terminal can, until ${shortClockOf(Date.now() + hours * 3_600_000)}.`
-        : ''
-    textIn(until, lasts)
-    until.hidden = lasts === ''
-    textIn(under, bar?.under ?? '')
-    press.hidden = bar?.press === undefined
-    textIn(press.lastChild, bar?.press?.said ?? '')
-  }
-  // The icons stay: the press draws one.
-  const sprite = document.querySelector('svg.sprite')
-  document.body.replaceChildren(...(sprite === null ? [] : [sprite]), node)
-  draw()
-  setInterval(draw, 5_000)
+  loginScreen({ ask, held, devices, took: tookDevices, signedOut })
 }
 
 /** What the machine answers at the start, and whether it did. */
@@ -1153,7 +758,7 @@ function opens(devices) {
     frame.announce,
   )
   wireLinks()
-  wireKeys()
+  wireKeys(ctx, { moving, pane, docs, screens, talk, onTalk, onScreen })
   roomOn()
   globalThis.matchMedia('(max-width: 720px)').addEventListener('change', paint)
   setInterval(paint, 5_000)
