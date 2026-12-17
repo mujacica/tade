@@ -319,12 +319,68 @@ function runsAs(opts: Pick<OrchestratorOptions, 'config' | 'account'>): string |
 }
 
 /**
+ * When a copy of a conversation last had anything in it, by its newest item
+ * as its harness keeps it: null where this sign-in holds none, and before
+ * everything where it holds one nothing in it can be read off.
+ */
+async function lastSaid(adapter: WorkerAdapter, session: string, cwd: string) {
+  const { items } = await adapter.history(session, cwd, { limit: 1 })
+  const at = items.at(-1)?.at
+  if (at !== undefined) return at
+  return (await adapter.hasConversation(session, cwd)) ? Number.NEGATIVE_INFINITY : null
+}
+
+/**
+ * The sign-in of its harness holding the newest copy of a conversation: `first`
+ * (the one it runs as), its harness's own, then each account of it, a tie
+ * going to the earlier. A swap or a change of account leaves a copy behind on
+ * the sign-in it left, and only the one it went on talking in has what was said
+ * since — so the newest is the conversation, whichever sign-in the config
+ * names. Null where, among several, none holds one; a record that could not be
+ * read throws.
+ */
+async function newestCopy(
+  opts: Pick<
+    OrchestratorOptions,
+    'config' | 'home' | 'runDir' | 'args' | 'env' | 'adapter' | 'account'
+  >,
+  session: string,
+  cwd: string,
+  first: WorkerAdapter,
+  made: (name: string | null) => WorkerAdapter | null = (name) => adapterFor(opts, name),
+): Promise<WorkerAdapter | null> {
+  const copies = [first]
+  const config = opts.config
+  if (config && first.capabilities.accounts) {
+    const harness = config.orchestrator.harness
+    const names = [
+      null,
+      ...Object.keys(config.accounts).filter((name) => config.accounts[name]?.harness === harness),
+    ].filter((name) => name !== runsAs(opts))
+    for (const name of names) {
+      const there = made(name)
+      if (there && !copies.includes(there)) copies.push(there)
+    }
+  }
+  // One sign-in has nothing to compare: it is read as it is.
+  if (copies.length === 1) return first
+  let newest: { adapter: WorkerAdapter; at: number } | null = null
+  for (const adapter of copies) {
+    const at = await lastSaid(adapter, session, cwd)
+    if (at !== null && (!newest || at > newest.at)) newest = { adapter, at }
+  }
+  return newest?.adapter ?? null
+}
+
+/**
  * Its conversation brought to the sign-in it is about to run as, so a change
  * of account goes on rather than introducing it again: from the one it ran as
  * until now (`from`, the orchestrator this one takes over from), which holds
- * the newest of it — or, started with none there, from whichever other sign-in
- * of its harness has one, its own first, which is a change made while Tade was
- * closed. A copy over a copy: the one carried from is the conversation as it
+ * the newest of it — or, started with none to hand over from, from whichever
+ * sign-in of its harness holds the newest copy (`newestCopy`), which is a
+ * change made while Tade was closed. A copy there already is kept only where
+ * it is that newest: one left behind by an earlier move lacks what was said
+ * since. A copy over a copy: the one carried from is the conversation as it
  * stands. Never throws, since what could not be carried is a conversation
  * started there.
  */
@@ -345,19 +401,8 @@ export async function carryHere(
     }
     const config = opts.config
     if (!config || !to.capabilities.accounts) return
-    if (await to.hasConversation(session, cwd)) return
-    const harness = config.orchestrator.harness
-    const others = [
-      null,
-      ...Object.keys(config.accounts).filter((name) => config.accounts[name]?.harness === harness),
-    ].filter((name) => name !== runsAs(opts))
-    for (const name of others) {
-      const there = adapterFor(opts, name)
-      if (!there || there === to) continue
-      if (!(await there.hasConversation(session, cwd))) continue
-      await there.carryConversation(session, cwd, to)
-      return
-    }
+    const newest = await newestCopy(opts, session, cwd, to)
+    if (newest && newest !== to) await newest.carryConversation(session, cwd, to)
   } catch (err) {
     // Said, because what follows is a conversation started there without it.
     opts.onWarning?.(
@@ -398,6 +443,26 @@ function acrossOf(earlier: string | null | undefined): Across {
 }
 
 /**
+ * Which sign-in to read a conversation of its out of, asked again at each read
+ * (`newestCopy`): a swap moves it while the window is open, and the copy on the
+ * sign-in the config names may be one it left. Each sign-in's adapter is made
+ * once.
+ */
+function newestCopies(
+  opts: Pick<OrchestratorOptions, 'config' | 'home' | 'runDir' | 'env'>,
+): (session: string, cwd: string) => Promise<WorkerAdapter | null> {
+  const made = new Map<string | null, WorkerAdapter | null>()
+  const adapter = (name: string | null) => {
+    if (!made.has(name)) made.set(name, adapterFor(opts, name))
+    return made.get(name) ?? null
+  }
+  return async (session, cwd) => {
+    const first = adapter(runsAs(opts))
+    return first ? await newestCopy(opts, session, cwd, first, adapter) : null
+  }
+}
+
+/**
  * The conversation so far, a page at a time, as its harness kept it — and,
  * past the beginning of the one it talks in now, the ones before it, which are
  * kept and read the same way.
@@ -413,10 +478,8 @@ function acrossOf(earlier: string | null | undefined): Across {
 export function orchestratorHistory(
   opts: Pick<OrchestratorOptions, 'config' | 'home' | 'runDir' | 'env' | 'cwd'>,
 ): (ask: HistoryAsk) => Promise<HistoryPage> {
-  let adapter: WorkerAdapter | null | undefined
+  const copyOf = newestCopies(opts)
   return async (ask) => {
-    adapter ??= adapterFor(opts)
-    if (!adapter) return NO_HISTORY
     const cwd = opts.cwd ?? process.cwd()
     const conversations = await conversationsOf(opts.home)
     let { back, before } = acrossOf(ask.before)
@@ -424,7 +487,10 @@ export function orchestratorHistory(
       const session = conversations[back]
       if (!session) return NO_HISTORY
       // A record that could not be read throws, and the window says so.
-      const page = await adapter.history(session, cwd, { limit: ask.limit, before })
+      const adapter = await copyOf(session, cwd)
+      const page = adapter
+        ? await adapter.history(session, cwd, { limit: ask.limit, before })
+        : NO_HISTORY
       const older = back + 1 < conversations.length
       if (page.items.length === 0 && page.earlier === null && older) {
         back += 1
@@ -449,13 +515,12 @@ export function orchestratorHistory(
 export function orchestratorAnswer(
   opts: Pick<OrchestratorOptions, 'config' | 'home' | 'runDir' | 'env' | 'cwd'>,
 ): (call: string) => Promise<ToolAnswer | null> {
-  let adapter: WorkerAdapter | null | undefined
+  const copyOf = newestCopies(opts)
   return async (call) => {
-    adapter ??= adapterFor(opts)
-    if (!adapter) return null
     const cwd = opts.cwd ?? process.cwd()
     for (const session of await conversationsOf(opts.home)) {
-      const answer = await adapter.callAnswer(session, cwd, call)
+      const adapter = await copyOf(session, cwd)
+      const answer = adapter ? await adapter.callAnswer(session, cwd, call) : null
       if (answer) return answer
     }
     return null

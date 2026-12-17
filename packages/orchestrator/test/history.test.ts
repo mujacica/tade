@@ -156,11 +156,44 @@ describe('its conversation, when it moves to another account', () => {
     })
   })
 
-  it('is left alone where the one it runs as already holds it', async () => {
+  it('is left alone where the one it runs as holds the newest of it', async () => {
     const move = moving()
+    // Its own sign-in has the copy a move left behind; `work` went on after it.
+    writeFileSync(move.own, older())
     mkdirSync(join(move.work, '..'), { recursive: true })
-    writeFileSync(move.work, 'kept\n')
+    copyFileSync(RECORDED, move.work)
     await carryHere(move.opts, move.adapter('work'), '/work/shop')
-    expect(readFileSync(move.work, 'utf8')).toBe('kept\n')
+    expect(readFileSync(move.work, 'utf8')).toBe(readFileSync(RECORDED, 'utf8'))
+    expect(readFileSync(move.own, 'utf8')).toBe(older())
+  })
+
+  it('is carried over a copy an earlier move left on the one it runs as', async () => {
+    const move = moving()
+    // `work` holds what it had when it last ran there; its own sign-in went on.
+    mkdirSync(join(move.work, '..'), { recursive: true })
+    writeFileSync(move.work, older())
+    await carryHere(move.opts, move.adapter('work'), '/work/shop')
+    expect(readFileSync(move.work, 'utf8')).toBe(readFileSync(RECORDED, 'utf8'))
+  })
+
+  it('is read out of the newest copy, not the one on the sign-in the config names', async () => {
+    const move = moving()
+    // A swap moved it off `work` to its own sign-in: `work` keeps the copy it
+    // left, without what was said since.
+    mkdirSync(join(move.work, '..'), { recursive: true })
+    writeFileSync(move.work, older())
+    const page = await orchestratorHistory(move.opts)({ limit: 3 })
+    expect(page.items.at(0)).toMatchObject({
+      kind: 'sent',
+      text: expect.stringContaining('stop the flaky agent'),
+    })
+    // And read again where it moves back and goes on there.
+    copyFileSync(RECORDED, move.work)
+    writeFileSync(move.own, older())
+    const after = await orchestratorHistory(move.opts)({ limit: 3 })
+    expect(after.items).toEqual(page.items)
   })
 })
+
+/** The recorded conversation as it stood before its last exchange. */
+const older = () => `${readFileSync(RECORDED, 'utf8').split('\n').slice(0, 12).join('\n')}\n`
