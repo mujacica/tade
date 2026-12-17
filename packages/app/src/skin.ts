@@ -23,6 +23,7 @@
 // Separate from the setup screen's palette on purpose: that one names the roles
 // a form has, this one the roles a window has.
 
+import { fading, flattened } from './fade.ts'
 import type { TabProgress } from './title.ts'
 
 /** How a list item is lit: the one you are on, or the one under the pointer. */
@@ -92,6 +93,15 @@ export interface Skin {
   hint(text: string): string
   /** The window behind a panel: there, but not asking for attention. */
   faded(text: string): string
+  /**
+   * A whole row of the window behind a modal panel, as it was drawn: every
+   * colour in it kept and taken most of the way to the terminal's ground where
+   * the skin knows that ground and the terminal takes 24-bit colour (`fading`);
+   * stripped and painted `faded` where it does not, which is the 256 and the
+   * pictures. Plain, the row's words. The row's columns either way, and nothing
+   * left in it that could be pressed.
+   */
+  fade(row: string): string
   /** A link under the pointer. */
   link(text: string): string
   /**
@@ -544,6 +554,12 @@ interface Palette {
   readonly addInk: Shade
   /** Any of the 256 as words on the terminal's ground (`Skin.tint`). */
   readonly ink: (tone: number) => Shade
+  /**
+   * The ground and text the terminal said it has, where the palette was
+   * derived from them: what the window behind a panel fades toward (`fading`).
+   * None for the designed palette, which fades by stripping (`Skin.fade`).
+   */
+  readonly terminal?: { readonly ground: Rgb; readonly text: Rgb }
 }
 
 /** The palette as it was designed, on `#1c1c1c`: every value one of the 256. */
@@ -661,6 +677,12 @@ function painted(p: Palette): Skin {
     you: paint(`${fg(GREY.bright)}${BOLD}`),
     hint: paint(fg(GREY.quiet)),
     faded: paint(fg(GREY.faded)),
+    // Hue kept where the terminal's ground is known; otherwise the one grey,
+    // which is all the 256 can say without the window behind becoming a second
+    // screen of colour competing with the panel.
+    fade: p.terminal
+      ? fading(p.terminal.ground, p.terminal.text, rgbOf)
+      : flattened(paint(fg(GREY.faded))),
     link: paint(`${fg(said.amber)}${ESC}4m`),
     // Opened and closed on the one row, so nothing after it is part of the link;
     // pi-tui closes one at every line's end as well. A URL with a control
@@ -802,6 +824,7 @@ export const PLAIN: Skin = {
   you: identity,
   hint: identity,
   faded: identity,
+  fade: flattened(identity),
   link: identity,
   // A pipe or a log gets the words, never an escape code it would print.
   hyperlink: (_url, text) => text,
@@ -958,6 +981,7 @@ function derived(colours: TerminalColours): Palette {
     // is drawn on is a step off the ground, and the `+` has to read on that.
     addInk: readable(TONE.amber, grey.control),
     ink: inksOn(ground, text),
+    terminal: { ground, text },
   }
 }
 

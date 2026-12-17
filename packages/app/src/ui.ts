@@ -451,8 +451,10 @@ export function box(
 /**
  * Lay one region over another.
  *
- * `modal` fades what is underneath and turns all of it into "close the panel",
- * which is what a click outside a dialog means everywhere else.
+ * `modal` fades what is underneath (`skin.fade`: each colour kept where the
+ * terminal's ground is known, one grey where it is not) and turns all of it
+ * into "close the panel", which is what a click outside a dialog means
+ * everywhere else.
  */
 export function overlay(
   base: Drawn,
@@ -462,9 +464,7 @@ export function overlay(
   skin: Skin,
   modal: boolean,
 ): Drawn {
-  const rows = modal
-    ? base.rows.map((row) => skin.faded(stripTerminalSequences(row)))
-    : [...base.rows]
+  const rows = modal ? base.rows.map((row) => skin.fade(row)) : [...base.rows]
   const topWidth = Math.max(0, ...top.rows.map((row) => widthOf(row)))
   top.rows.forEach((row, i) => {
     const r = at.row + i
