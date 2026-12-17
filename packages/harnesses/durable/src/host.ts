@@ -1,10 +1,13 @@
+import { spawn } from 'node:child_process'
 import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
 import { createServer, type Socket } from 'node:net'
+import { lastingNode } from '@tade/core'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { Agent, type AgentView } from './agent.ts'
 import { sweepCalls } from './calls.ts'
 import { type HostToLane, hostPaths, LaneToHost, wireLine } from './host-wire.ts'
+import { HOST_PATH, reachHost, tellHost } from './lane-view.ts'
 
 // The agent host: one detached process per Tade home that holds every durable agent's Pi Durable
 // Harness, so agents keep working when the window closes — Tade's promise that closing it is
@@ -27,8 +30,14 @@ import { type HostToLane, hostPaths, LaneToHost, wireLine } from './host-wire.ts
 // run socket) ends it. The host itself restarting — upgraded, crashed, killed — loses nothing: the
 // next lane opens it again and each store carries on from its last committed step, and every
 // command its agents were running carries on too, held by a keeper of its own (`calls.ts`).
+//
+// **A throw is not the end of the work.** A host that throws hands the agents it holds to a host it
+// starts itself (`handOver`), over a pipe and never on disk, because with no lane open — the window
+// closed under `pty` — nothing else would start one, and every agent would wait for Tade to open
+// again. A host that was handed its agents and throws again soon after (`HANDED_FOR_MS`) does not
+// hand over: a throw in opening them would otherwise go round for ever.
 
-const [dir] = process.argv.slice(2)
+const [dir, handedFlag] = process.argv.slice(2)
 if (!dir) {
   process.stderr.write('usage: host.ts <folder of the stores>\n')
   process.exit(2)
@@ -38,6 +47,11 @@ const paths = hostPaths(dir)
 const IDLE_MS = 10 * 60_000
 /** How often finished calls nobody read are swept. */
 const SWEEP_EVERY_MS = 3_600_000
+/** How long a host that was handed its agents must stand before a throw hands them over again. */
+const HANDED_FOR_MS = 60_000
+/** Started by a host that threw, its agents' `open`s coming on stdin (`handOver`). */
+const handed = handedFlag === '--handed'
+const startedAt = Date.now()
 
 // Many agents, each keeping one warm `claude` of its own (`MAX_CACHED_CLAUDE_PROCESSES`).
 process.env.PI_CLAUDE_CODE_WARM ??= '8'
@@ -62,6 +76,9 @@ console.error = console.log
 const agents = new Map<string, Agent>()
 /** Lanes viewing each agent. */
 const views = new Map<Agent, Set<Socket>>()
+type Open = Extract<LaneToHost, { type: 'open' }>
+/** What opened each agent, as last said: what a host that threw hands to the next. */
+const opens = new Map<string, Open>()
 
 function tell(socket: Socket, message: HostToLane): void {
   if (!socket.destroyed) socket.write(`${JSON.stringify(message)}\n`)
@@ -83,7 +100,8 @@ function holding(): void {
   idle = setTimeout(() => void end('nothing to hold'), IDLE_MS)
 }
 
-async function opened(socket: Socket, message: Extract<LaneToHost, { type: 'open' }>) {
+async function opened(socket: Socket | null, message: Open) {
+  opens.set(message.launch, message)
   let agent = agents.get(message.launch)
   if (!agent) {
     agent = new Agent({
@@ -98,6 +116,7 @@ async function opened(socket: Socket, message: Extract<LaneToHost, { type: 'open
         for (const view of views.get(agent) ?? []) tell(view, { type: 'ended', code, why })
         views.delete(agent)
         agents.delete(message.launch)
+        opens.delete(message.launch)
         holding()
       },
     })
@@ -113,8 +132,10 @@ async function opened(socket: Socket, message: Extract<LaneToHost, { type: 'open
     agent.retold(message.env)
     if (message.opening.trim()) void agent.opening(message.opening)
   }
-  views.get(agent)?.add(socket)
-  for (const said of agent.replay()) tell(socket, said)
+  if (socket) {
+    views.get(agent)?.add(socket)
+    for (const said of agent.replay()) tell(socket, said)
+  }
   return agent
 }
 
@@ -148,10 +169,11 @@ const server = createServer((socket) => {
 })
 
 let ending = false
-async function end(why: string): Promise<void> {
+async function end(why: string, handing = false): Promise<void> {
   if (ending) return
   ending = true
   log(`ending: ${why}`)
+  const held = [...opens.values()]
   // Its commands outlive it, held by their keepers (`ending` is what they read): the next host
   // reads on from them.
   server.close()
@@ -163,7 +185,44 @@ async function end(why: string): Promise<void> {
     log(`could not remove its socket: ${err.message}`),
   )
   releaseLock()
+  if (handing && held.length > 0) {
+    await handOver(held).catch((err: Error) =>
+      log(`could not hand its agents over: ${err.message}`),
+    )
+  }
   process.exit(0)
+}
+
+/**
+ * Start the next host and hand it the agents this one held, as the `open`s their lanes said, on
+ * its stdin: their environments are never written down.
+ */
+async function handOver(held: Open[]): Promise<void> {
+  const out = openSync(paths.log, 'a', 0o600)
+  const next = spawn(lastingNode(), [HOST_PATH, paths.dir, '--handed'], {
+    cwd: paths.dir,
+    stdio: ['pipe', out, out],
+    detached: true,
+  })
+  next.unref()
+  await new Promise<void>((resolve, reject) => {
+    next.once('error', reject)
+    next.stdin?.on('error', reject)
+    next.stdin?.end(held.map((one) => `${JSON.stringify(one)}\n`).join(''), () => resolve())
+  })
+  log(`handed ${held.length} agent(s) to pid ${next.pid}`)
+}
+
+/** The `open`s a host that threw handed this one, read off stdin to its end. */
+async function handedOpens(): Promise<Open[]> {
+  if (!handed) return []
+  let text = ''
+  process.stdin.setEncoding('utf8')
+  for await (const chunk of process.stdin) text += chunk
+  return text
+    .split('\n')
+    .map((line) => wireLine(LaneToHost, line))
+    .filter((one): one is Open => one?.type === 'open')
 }
 
 // SIGTERM is somebody ending the host on purpose: its agents are closed, never ended — the next
@@ -173,7 +232,9 @@ process.on('SIGINT', () => void end('SIGINT'))
 process.on('SIGHUP', () => {})
 process.on('uncaughtException', (err) => {
   log(`uncaught: ${err.stack ?? err.message}`)
-  void end('it threw')
+  const again = handed && Date.now() - startedAt < HANDED_FOR_MS
+  if (again) log('it was handed its agents and threw again soon after: they are not handed on')
+  void end('it threw', !again)
 })
 process.on('unhandledRejection', (err) => log(`unawaited: ${String(err)}`))
 
@@ -220,6 +281,17 @@ function releaseLock(): void {
   }
 }
 
+/** Hand what this host was handed to the host that stood instead of it. */
+async function passOn(given: Open[]): Promise<void> {
+  const socket = await reachHost(paths, { start: () => {}, within: 10_000 })
+  if (!socket) {
+    log(`could not pass on ${given.length} handed agent(s): no host answered`)
+    return
+  }
+  for (const one of given) tellHost(socket, one)
+  await new Promise<void>((resolve) => socket.end(() => resolve()))
+}
+
 function alive(pid: number): boolean {
   try {
     process.kill(pid, 0)
@@ -230,8 +302,11 @@ function alive(pid: number): boolean {
 }
 
 async function start(): Promise<void> {
+  const given = await handedOpens()
   if (!(await lock())) {
-    // Another host has it: the lane that started this one connects to that one.
+    // Another host has it: the lane that started this one connects to that one, and what a host
+    // that threw handed this one goes to it.
+    if (given.length > 0) await passOn(given)
     process.exit(0)
   }
   await rm(paths.socket, { force: true })
@@ -244,6 +319,8 @@ async function start(): Promise<void> {
   })
   log(`listening on ${paths.socket} as pid ${process.pid}`)
   holding()
+  if (given.length > 0) log(`handed ${given.length} agent(s) by a host that threw`)
+  for (const one of given) void opened(null, one)
   const sweep = () =>
     sweepCalls(paths.calls, Date.now(), log).catch((err: Error) =>
       log(`could not sweep its calls: ${err.message}`),

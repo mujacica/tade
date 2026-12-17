@@ -31,8 +31,8 @@ async function until(what: () => boolean | Promise<boolean>, ms = 30_000): Promi
   }
 }
 
-function startHost(dir: string): void {
-  const host = spawn(process.execPath, [HOST_PATH, dir], {
+function startHost(dir: string, preload: string[] = []): void {
+  const host = spawn(process.execPath, [...preload, HOST_PATH, dir], {
     stdio: 'ignore',
     detached: true,
     env: { ...process.env, PATH: process.env.PATH ?? '' },
@@ -186,6 +186,43 @@ describe('the agent host', () => {
     startHost(dir)
     await until(async () => (await dial(hostPaths(dir).socket)) !== null)
     expect(lockPid(dir)).toBe(hosts.at(-1))
+  })
+
+  it('hands the agents it holds to a host it starts when it throws, with no lane open to start one', async () => {
+    const dir = tmp('tade-host-')
+    const cwd = tmp('tade-host-cwd-')
+    const launch = launchIn(dir, 'a')
+    // Only this test's host throws, on SIGUSR2, outside anything that would catch it.
+    const throws = `--import=data:text/javascript,process.on('SIGUSR2',()=>setImmediate(()=>{throw new Error('one agent threw')}))`
+    const lane = await reachHost(hostPaths(dir), { start: () => startHost(dir, [throws]) })
+    if (!lane) throw new Error('no host')
+    const heard = viewer(lane)
+    tellHost(lane, {
+      type: 'open',
+      launch,
+      cwd,
+      env: { PATH: process.env.PATH ?? '' },
+      opening: '',
+    })
+    await until(() => heard.some((one) => one.type === 'settled'))
+    const first = lockPid(dir) as number
+    // The window closed: no lane is left to start a host again.
+    lane.destroy()
+    process.kill(first, 'SIGUSR2')
+    await until(() => {
+      const now = lockPid(dir)
+      return now !== null && now !== first
+    })
+    hosts.push(lockPid(dir) as number)
+    const log = () => readFileSync(hostPaths(dir).log, 'utf8')
+    // The next host opened the agent itself, untold by any lane.
+    await until(
+      () =>
+        log()
+          .split('\n')
+          .filter((line) => line.endsWith(`opening ${launch}`)).length === 2,
+    )
+    expect(log()).toContain('handed 1 agent(s) by a host that threw')
   })
 
   it('ends on SIGTERM and lets go of its lock and socket', async () => {
