@@ -108,6 +108,31 @@ describe('refusing and retrying a request at the server', () => {
       config: client.config,
     })
 
+  it('reads what the desk draws: the inbox as the CLI folds it, and each grant as the file says it now', async () => {
+    await client.watchFound('intake-linear', finding(candidate()), { agent: AGENT })
+    const { host, asked } = sourceOf([])
+    const held = doors(host)
+    const first = await held.read()
+    expect(first.rows).toEqual(await inboxFrom({ home, events: await client.log.read({}) }))
+    expect(first.rows.map((one) => [one.item, one.state])).toEqual([['linear:req-1', 'proposed']])
+    expect(first.grants.linear).toMatchObject({
+      path: 'surfaces.intake.sources.linear',
+      on: true,
+      accept: true,
+      projects: ['app'],
+      from: ['kim'],
+    })
+    expect(first.grants.github).toMatchObject({ accept: false, projects: [] })
+    // The grant is read when asked, not when the Tade opened: an act is checked against it.
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `projects:\n  app:\n    root: ${repo.root}\nsurfaces:\n  intake:\n    enabled: false\n`,
+    )
+    expect((await held.read()).grants.linear).toMatchObject({ on: false, accept: false })
+    // Reading asks the source nothing.
+    expect(asked).toEqual([])
+  })
+
   it('refuses one: parked, held, written down as a person’s, and the reason kept here', async () => {
     await client.watchFound('intake-linear', finding(candidate()), { agent: AGENT })
     const { host, asked } = sourceOf([])
