@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { HookRung, NetworkAddress } from '@tade/core'
 import type { WebAccounts } from './accounts.ts'
 import type { WebActing } from './acting.ts'
+import type { WebActivity } from './activity.ts'
 import type { WebMenus } from './agent-menu.ts'
 import type { WebAnswers } from './answered.ts'
 import type { WebAsking } from './asking.ts'
@@ -215,6 +216,11 @@ export interface ServerOptions {
    * (`earlier.ts`). Absent, it is paged through what the window holds.
    */
   earlier?: WebEarlier
+  /**
+   * One agent's moments read further back than the window holds, out of the
+   * whole journal (`activity.ts`). Absent, what the window holds is all there is.
+   */
+  activity?: WebActivity
   /**
    * Finding something in the whole of it, and reading the record around what
    * was found (`finding.ts`). Absent, only what a page holds can be searched.

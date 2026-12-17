@@ -511,7 +511,8 @@ declare module '*/assets/next/place.js' {
 }
 
 declare module '*/assets/next/timeline-screen.js' {
-  type AgentOut = import('../src/protocol.ts').AgentOut
+  type ActivityOut = import('../src/protocol.ts').ActivityOut
+  type Moments = Pick<ActivityOut, 'here' | 'activity' | 'earlier'>
   export interface TimelineRow {
     key: string
     when: string
@@ -520,9 +521,11 @@ declare module '*/assets/next/timeline-screen.js' {
     tone: '' | 'ok' | 'bad' | 'need'
   }
   export function timelineOf(
-    answer: AgentOut | null,
+    answer: Moments | null,
     now: number,
   ): { rows: TimelineRow[]; earlier: boolean; none: string }
+  export function heldWith(held: Moments | null, answer: ActivityOut, back?: boolean): Moments
+  export function pathFor(task: string, before?: string | null): string
 }
 
 declare module '*/assets/next/plain.js' {

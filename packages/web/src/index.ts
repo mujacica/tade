@@ -48,6 +48,7 @@
 export * from './accounts.ts'
 export * from './acted.ts'
 export * from './acting.ts'
+export * from './activity.ts'
 export * from './acts.ts'
 export * from './agent.ts'
 export * from './agent-menu.ts'

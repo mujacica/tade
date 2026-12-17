@@ -15,6 +15,7 @@ import {
   AGENT,
   type AgentIn,
   type AnswerIn,
+  activityOf,
   agentOf,
   type Confirmed,
   type ConnectWhere,
@@ -50,6 +51,7 @@ import {
   taskRev,
   turnsAway,
   type WebActing,
+  type WebActivity,
   type WebAnswers,
   type WebDocuments,
   type WebEarlier,
@@ -67,7 +69,7 @@ import {
 import type { ChecksPage } from '@tade/web/trees'
 import { keptHere, lastUpdates } from '@tade/workbench/programs'
 import { awayCollections, chatLines } from '../away.ts'
-import { activityIn } from '../away-activity.ts'
+import { ACTIVITY_TYPES, activityBefore, activityIn, type Moments } from '../away-activity.ts'
 import type { Frame } from '../frame.ts'
 import { approvalInFront, type ScheduleView } from '../model.ts'
 import { ASKING_FIRST, AWAY_CONTROLS, awayPanel, BEHIND_THE_PANEL } from '../panels/away/state.ts'
@@ -512,6 +514,7 @@ export class Away implements Subject {
       ...(surface.acting && this.deps.places ? { places: this.deps.places } : {}),
       answers: this.answers(),
       earlier: this.earlierHalf(),
+      activity: this.activityHalf(),
       ...this.findingHalf(),
       ...this.workHalf(),
       ...this.documentsHalf(),
@@ -1122,6 +1125,9 @@ export class Away implements Subject {
         }
         return answer
       },
+      // Its moments alone, for its Timeline: no lane is watched for these.
+      activity: (task, held = null) =>
+        activityOf(this.collections().tasks, task, held ?? this.newestMoments(task)),
       // **The conversation as it is now**, not as of the beat: what a look back
       // just read out of the record (`earlier`) is in it.
       chat: (before) => chatBefore(this.talkNow(), before),
@@ -1181,6 +1187,37 @@ export class Away implements Subject {
       ready: () => this.calls.ready(),
       ...this.pagesBack(),
     }
+  }
+
+  /**
+   * One agent's moments further back than `Live`'s newest lines, out of the
+   * whole journal (`@tade/web`'s `activity.ts`): the index answers by task and
+   * number, so a page is one indexed read. A journal that could not be read is
+   * said here, at the machine, and to the page as `could not read`.
+   */
+  private activityHalf(): WebActivity {
+    return {
+      before: async (task, before, most) => {
+        try {
+          const events = await this.wire.opts.client.log.read({
+            task,
+            types: ACTIVITY_TYPES,
+            before: Number(before),
+            limit: most,
+          })
+          return activityBefore(events, task, most)
+        } catch (err) {
+          const why = err instanceof Error ? err.message : String(err)
+          this.wire.note(new Error(`the away view could not read ${task}'s moments: ${why}`))
+          return null
+        }
+      },
+    }
+  }
+
+  /** One agent's newest moments, out of the journal lines the window holds. */
+  private newestMoments(task: string): Moments {
+    return activityIn(this.wire.live?.events ?? [], task, AGENT.activity)
   }
 
   /** What is further back than is held, where only the newest of it is (`earlierHeld`). */
@@ -1340,7 +1377,7 @@ export class Away implements Subject {
   private agentIn(task: string): AgentIn {
     const keys = () => knownHere(this.wire, this.config())
     return {
-      ...activityIn(this.wire.live?.events ?? [], task, AGENT.activity),
+      ...this.newestMoments(task),
       lane: this.lanes.heldFor(task) ?? { kind: 'none', why: 'not read yet' },
       conversation: this.lanes.talkFor(task),
       places: this.placesOf(task),

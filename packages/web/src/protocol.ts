@@ -1155,3 +1155,24 @@ export const AgentOutSchema = z.strictObject({
   unread: z.enum(CONVERSATION_WHY).nullable(),
 })
 export type AgentOut = z.infer<typeof AgentOutSchema>
+
+/**
+ * One agent's moments and nothing else (`?only=activity`, or `?before=` for
+ * the stretch before a cursor): what its Timeline reads, which draws neither
+ * its screen nor its conversation, so neither is read for it nor sent.
+ */
+export const ActivityOutSchema = AgentOutSchema.pick({
+  v: true,
+  task: true,
+  here: true,
+  activity: true,
+  earlier: true,
+}).extend({
+  /**
+   * Why the moments asked for could not be read now — the journal did not
+   * answer in time — with `earlier` the cursor that was asked, so the page
+   * asks again. Null where they were read.
+   */
+  unread: z.literal('could not read').nullable(),
+})
+export type ActivityOut = z.infer<typeof ActivityOutSchema>

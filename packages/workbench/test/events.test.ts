@@ -70,6 +70,23 @@ describe('EventLog', () => {
     await log.close()
   })
 
+  it('reads the newest before a number, alike with and without the index', async () => {
+    const p = paths()
+    const indexed = await EventLog.open(p)
+    for (let i = 0; i < 8; i++) {
+      await indexed.append({ type: i % 2 === 0 ? 'tool_call' : 'output', task: 'app/x' })
+    }
+    const older = { task: 'app/x', types: ['tool_call'], before: 7, limit: 2 } as const
+    const viaIndex = (await indexed.read(older)).map((e) => e.seq)
+    expect(viaIndex).toEqual([3, 5])
+    expect((await indexed.read({ before: 3 })).map((e) => e.seq)).toEqual([1, 2])
+    await indexed.close()
+
+    const scanning = await EventLog.open({ ...p, indexPath: null })
+    expect((await scanning.read(older)).map((e) => e.seq)).toEqual(viaIndex)
+    await scanning.close()
+  })
+
   it('reads identically with and without the index', async () => {
     const p = paths()
     const indexed = await EventLog.open(p)

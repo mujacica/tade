@@ -114,3 +114,17 @@ export function activityIn(
   const from = events[stop]
   return { activity, earlier: from === undefined ? null : String(from.seq) }
 }
+
+/**
+ * One task's moments from a read further back than the window holds: `events`
+ * are the newest `asked` lines of its moments' types before a cursor, oldest
+ * first, out of the whole journal (`WebActivity`). Newest first, and where the
+ * ones before them are — null at its making, or where the journal had fewer
+ * than were asked for, so there is nothing before them to ask about.
+ */
+export function activityBefore(events: readonly TadeEvent[], task: string, asked: number): Moments {
+  const { activity } = activityIn(events, task, Number.POSITIVE_INFINITY, events.length)
+  const first = events[0]
+  const reached = activity.at(-1)?.kind === 'made' || events.length < asked || first === undefined
+  return { activity, earlier: reached ? null : String(first.seq) }
+}

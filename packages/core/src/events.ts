@@ -1442,6 +1442,8 @@ export type { EventInput } from './event-input.ts'
 export interface EventFilter {
   /** Only events with `seq` greater than this. */
   since?: number
+  /** Only events with `seq` less than this: a page further back than one already read. */
+  before?: number
   task?: string
   lane?: string
   /** Matched by what a type means now, so an old name answers for the new one. */
@@ -1458,6 +1460,7 @@ export interface EventFilter {
 
 export function matchesFilter(e: TadeEvent, f: EventFilter): boolean {
   if (f.since !== undefined && e.seq <= f.since) return false
+  if (f.before !== undefined && e.seq >= f.before) return false
   if (f.task !== undefined && e.task !== f.task) return false
   if (f.lane !== undefined && e.lane !== f.lane) return false
   if (f.types && !f.types.some((type) => typeNow(type) === typeNow(e.type))) return false

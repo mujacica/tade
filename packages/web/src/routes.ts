@@ -248,7 +248,9 @@ export const ROUTES: readonly Route[] = [
   // tell the window that a device is still looking, which is what keeps it
   // reading that lane (`web-lanes.ts`) — and a page that stops asking stops
   // that within a beat or two. The screen's rows are cleaned at the boundary
-  // (`screen.ts`), for every device alike.
+  // (`screen.ts`), for every device alike. `?only=activity` is its moments
+  // alone, which looks at nothing, and `?before=` the stretch before a cursor,
+  // read out of the whole journal (`activity.ts`).
   {
     method: 'GET',
     path: '/api/agent/:project/:task',

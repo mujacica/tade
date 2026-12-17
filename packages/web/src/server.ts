@@ -4,6 +4,7 @@ import { networkInterfaces } from 'node:os'
 import { AWAY_REQUEST_SAID, publicSocket, routesOf } from '@tade/core'
 import { accountsHere } from './accounts.ts'
 import { carryOut, type Did } from './acted.ts'
+import { activityHere, activityWanted } from './activity.ts'
 import { type MenuStanding, menuHere } from './agent-menu.ts'
 import { answerHere } from './answering.ts'
 import { carryAsk } from './asked.ts'
@@ -445,8 +446,14 @@ export function webServer(opts: ServerOptions): WebServer {
         return stream(req, res, device)
       case 'agent': {
         const task = taskIn(found.params)
+        const query = queryOf(req.url ?? '/')
+        const wanted = activityWanted(query)
+        if (wanted.kind === 'malformed') return answer(res, refuse('malformed'))
+        if (wanted.kind === 'activity') {
+          return json(res, await activityHere(task, wanted.before, reachOf(device), opts))
+        }
         // The conversation this page already holds, so an unmoved one is not sent again.
-        const seen = queryOf(req.url ?? '/').get('seen')
+        const seen = query.get('seen')
         return json(res, opts.readingFor(reachOf(device)).agent(task, seen))
       }
       case 'agent work': {

@@ -1,9 +1,9 @@
-import { AGENT, type AgentIn, agentOf } from './agent.ts'
+import { AGENT, type AgentIn, activityOf, agentOf, type MomentsIn } from './agent.ts'
 import { revise, tick } from './delta.ts'
 import { type EvaluationsFor, type EvaluationsOut, evaluationsFor } from './evaluations.ts'
 import type { SnapshotInput } from './input.ts'
 import { BUDGET, type Budget } from './page.ts'
-import type { AgentOut, ChatPage, Delta, Snapshot } from './protocol.ts'
+import type { ActivityOut, AgentOut, ChatPage, Delta, Snapshot } from './protocol.ts'
 import { type Cursors, chatBefore } from './snapshot.ts'
 
 // The whole of what the away view may read, declared in one place.
@@ -71,6 +71,13 @@ export interface WebReading {
    * `not read yet`.
    */
   agent(task: string, seen?: string | null): AgentOut
+  /**
+   * One agent's moments alone (`activityOf`): `held` where the window read a
+   * stretch of them further back than it holds (`WebActivity`), else the
+   * newest it holds. **Asking is not looking** here: nothing of its screen or
+   * conversation is drawn from this, so the window reads neither for it.
+   */
+  activity(task: string, held?: MomentsIn | null): ActivityOut
   /**
    * The scorecards and the judge's calibration, as this device may read them.
    *
@@ -153,6 +160,9 @@ export function projector(
     },
     agent(task: string, seen: string | null = null): AgentOut {
       return agentOf(input.tasks, task, opts.agent?.(task) ?? null, AGENT, seen)
+    },
+    activity(task: string, held: MomentsIn | null = null): ActivityOut {
+      return activityOf(input.tasks, task, held ?? opts.agent?.(task) ?? null)
     },
     evaluations(): EvaluationsOut {
       return evaluationsFor(opts.evaluations)

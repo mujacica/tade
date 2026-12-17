@@ -235,6 +235,10 @@ export class EventIndex {
       where.push('seq > ?')
       params.push(filter.since)
     }
+    if (filter.before !== undefined) {
+      where.push('seq < ?')
+      params.push(filter.before)
+    }
     if (filter.task !== undefined) {
       where.push('task = ?')
       params.push(filter.task)
