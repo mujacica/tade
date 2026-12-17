@@ -1184,6 +1184,13 @@ first.** What breaks quietly:
   and their own boxes, another's counted and never named; the month's money and Drain
   (`/v1/nodes/drain`, `DrainAsk`, the socket's schema) are a manager's, and a drain is written as
   whoever pressed (`Nodes.drain`'s `by`). A viewer is placed on no node and is refused the read.
+  Build again (`/v1/nodes/build`, `Environments.again`) is the owner's or an admin's, for a failed
+  environment only, started and not waited for; anybody else is refused in the rule's words
+  (`rebuildRefusal`). **Link a node leads into Setup's node step** — there is one way of linking.
+- **The server desk's Setup** (`desk/setup-view.js`) is Server › Setup in the frame, never a page of
+  its own: the checklist (`checklist`) is the list, the step chosen the pane, the sidebar row says
+  `setupCount`'s "2 of 6" until all is done, and another machine links to the page's own origin
+  (`linkAnother`), never to a plain http address `tade node link` would refuse.
 - **The server desk's Records** (`desk-records.ts`, `desk/records-view.js`): the audit is the one
   journal read a page at a time, newest first (`Server.auditPage`, `AUDIT_KINDS`), never a second
   record, and the chain is its own read (`/v1/records/chain`) so the audit never waits on a walk.

@@ -238,6 +238,32 @@ describe('a project’s environment', () => {
     expect(types(w.events).filter((type) => type === 'blueprint_proposed')).toHaveLength(1)
   })
 
+  it('is built again at a person’s press where its build failed, and only then', async () => {
+    const w = world({ fails: true })
+    const proposal = await w.environments.propose('shop', BLUEPRINT, { by: 'a', why: 'b' })
+    await w.environments.apply('shop', proposal.id, blueprintRev(null), 'u_owner', 'desk')
+    await w.environments.build('shop')
+    expect(w.asked).toHaveLength(1)
+    expect(await w.environments.stateOf('shop')).toMatchObject({ state: 'failed' })
+    // Started and not waited for: a build asked for while it runs waits on that one.
+    await w.environments.again('shop')
+    await w.environments.build('shop')
+    expect(w.asked).toHaveLength(2)
+    expect(w.asked[1]!.environment).toBe(w.asked[0]!.environment)
+    await expect(w.environments.again('elsewhere')).rejects.toThrow(/no project called elsewhere/)
+    w.unlink()
+    await expect(w.environments.again('shop')).rejects.toThrow(/no node is linked/)
+
+    const ready = world()
+    const passing = await ready.environments.propose('shop', BLUEPRINT, { by: 'a', why: 'b' })
+    await ready.environments.apply('shop', passing.id, blueprintRev(null), 'u_owner', 'desk')
+    await ready.environments.build('shop')
+    await expect(ready.environments.again('shop')).rejects.toThrow(
+      /has not failed, so there is nothing to build again: it is ready/,
+    )
+    expect(ready.asked).toHaveLength(1)
+  })
+
   it('refuses a project it does not have, and a build with no node', async () => {
     const w = world()
     await expect(

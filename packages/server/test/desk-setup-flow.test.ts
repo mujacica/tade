@@ -6,9 +6,11 @@ import {
   ENVIRONMENT_WORD,
   explain,
   lineDiff,
+  linkAnother,
   SCREENS,
   screenAfter,
   screenOf,
+  setupCount,
   signInStages,
   stepLine,
   waitsSaid,
@@ -398,5 +400,29 @@ describe('the checklist', () => {
         'this server was not told where the node on this machine lives (TADE_NODE_HOME), so there is no box to sign in from',
       ).said,
     ).toBe('This server doesn’t know of a node on its machine.')
+  })
+})
+
+describe('Server › Setup in the sidebar and Boxes & nodes', () => {
+  it('counts the steps done until all of them are, then says nothing', () => {
+    expect(setupCount(wizardOf(FACTS))).toBe(`${wizardOf(FACTS).done} of 6`)
+    expect(setupCount({ ...wizardOf(FACTS), done: 2 })).toBe('2 of 6')
+    expect(setupCount({ ...wizardOf(FACTS), done: 6 })).toBe('')
+    // A count that could not be read is no count, never "0 of 6".
+    expect(setupCount(null)).toBe('')
+  })
+
+  it('links another machine to the address the page was opened at, the one way a node is linked', () => {
+    const how = linkAnother('https://ipax.example/')
+    expect(how.run).toBe('tade node link https://ipax.example')
+    expect(how.refused).toBeNull()
+    expect(how.steps.join(' ')).toMatch(/approve it there with your passkey/)
+    expect(how.steps.join(' ')).toMatch(/`tade node run`/)
+    // `tade node link` refuses plain http anywhere but this machine itself, so no such line is handed over.
+    expect(linkAnother('http://127.0.0.1:7480').run).toBe('tade node link http://127.0.0.1:7480')
+    expect(linkAnother('http://[::1]:7480').run).toBe('tade node link http://[::1]:7480')
+    const plain = linkAnother('http://10.0.0.4:7480')
+    expect(plain.run).toBeNull()
+    expect(plain.refused).toMatch(/links over https.*give the server a name first/)
   })
 })

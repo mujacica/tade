@@ -453,6 +453,47 @@ export function checklist(wizard) {
 }
 
 /**
+ * Setup's count on its sidebar row and its list's head: "2 of 6" until every
+ * step is done, then nothing — a row that says only that all is well says
+ * nothing a person needs.
+ */
+export function setupCount(wizard) {
+  if (!wizard || wizard.done >= wizard.of) return ''
+  return `${wizard.done} of ${wizard.of}`
+}
+
+/** A plain http address on this machine itself, which a node may link to without https. */
+const LOOPBACK = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/
+
+/**
+ * How another machine is linked to this server as a node (`tade node link`):
+ * the line to run there, where the code it prints is approved, and how it is
+ * then run. A node links over https, except to a server on its own machine, so
+ * a plain http address elsewhere says what to do first rather than handing
+ * over a line `tade node link` refuses. `origin` is the address the page was
+ * opened at.
+ */
+export function linkAnother(origin) {
+  const at = String(origin ?? '').replace(/\/+$/, '')
+  if (!/^https:\/\//.test(at) && !LOOPBACK.test(at))
+    return {
+      run: null,
+      refused:
+        'A node links over https, and this page was opened over plain http: give the server a name first (step 4), then link the node to that name.',
+      steps: [],
+    }
+  return {
+    run: `tade node link ${at}`,
+    refused: null,
+    steps: [
+      'Run this on the machine that will be the node. Add `--name` and what to call it, or it is called node:',
+      'It prints a code and where to approve it: approve it there with your passkey.',
+      'Then run the node there: `tade node run`, or `tade node unit` to keep it running as a service.',
+    ],
+  }
+}
+
+/**
  * The checklist's heading and the line under it: ready, or what holds it
  * up — a node first, because nothing runs here until one is linked.
  */

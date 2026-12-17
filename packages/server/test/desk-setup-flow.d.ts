@@ -59,4 +59,10 @@ declare module '*/desk/setup-flow.js' {
   }
   export function checklist(wizard: Wizard): ChecklistRow[]
   export function checklistSaid(wizard: Wizard): { title: string; line: string }
+  export function setupCount(wizard: Pick<Wizard, 'done' | 'of'> | null): string
+  export function linkAnother(origin: string): {
+    run: string | null
+    refused: string | null
+    steps: string[]
+  }
 }

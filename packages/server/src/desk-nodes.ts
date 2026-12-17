@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { Answered } from './desk-intake.ts'
 import type { EnvironmentState } from './environments.ts'
 import { mayRead } from './grants.ts'
@@ -24,6 +25,10 @@ import { DrainAsk } from './socket.ts'
 //
 // **Drain is a press, written as whoever pressed** (`Nodes.drain`'s `by`): it
 // is undone by the same press, so it asks for nothing more than the session.
+//
+// **Build again is the owner's or an admin's**: a failed environment is built
+// again only when its keys change, so whoever manages the server may start it
+// now (`Environments.again`), and anybody else is refused in the rule's words.
 
 /** A box as the page draws it: whose task it is, by name, and what its agent is doing. */
 export interface DeskBox {
@@ -96,6 +101,18 @@ export interface NodesRouteContext {
   projects: () => readonly string[]
   /** A node drained or taken back into use, as `by` (`Nodes.drain`); null where the server holds no nodes. */
   drain: ((node: string, draining: boolean, by: string) => Promise<void>) | null
+  /** A project's failed environment built again now (`Environments.again`); null where the server keeps none. */
+  rebuild: ((project: string) => Promise<void>) | null
+}
+
+/** What Build again is asked with: the project whose environment failed. */
+export const BuildAsk = z.object({ project: z.string().min(1) }).strict()
+
+/** Who may build an environment again, as the rule says it to anybody it refuses. */
+export function rebuildRefusal(ctx: Pick<NodesRouteContext, 'may' | 'role'>): string | null {
+  if (ctx.role === null) return 'you do not use this server now'
+  if (ctx.may('manage')) return null
+  return `a ${ctx.role} may not build an environment again: that is the owner’s or an admin’s`
 }
 
 const refused = (status: number, why: string): Answered => ({ status, body: { why } })
@@ -221,6 +238,34 @@ export async function fleetRead(ctx: NodesRouteContext): Promise<Answered> {
   return {
     status: 200,
     body: fleetOf(fleet, await environmentsFor(ctx, manage), { ...ctx, manage }),
+  }
+}
+
+/**
+ * `POST /v1/nodes/build`: a project's failed environment built again now,
+ * for the owner or an admin whatever the page offered; started, not waited
+ * for, so the answer is that it began and the state says how it went.
+ */
+export async function rebuildWrite(ctx: NodesRouteContext, body: unknown): Promise<Answered> {
+  const why = rebuildRefusal(ctx)
+  if (why !== null) return refused(403, why)
+  if (ctx.rebuild === null) return refused(404, 'this server keeps no environments')
+  const asked = BuildAsk.safeParse(body)
+  if (!asked.success) return refused(400, 'say which project’s environment, by its name')
+  const { project } = asked.data
+  if (!ctx.projects().includes(project))
+    return refused(404, `there is no project called ${project}`)
+  try {
+    await ctx.rebuild(project)
+  } catch (cause) {
+    return refused(409, cause instanceof Error ? cause.message : String(cause))
+  }
+  return {
+    status: 200,
+    body: {
+      project,
+      said: `${project}’s environment is building again: Read again says how it went`,
+    },
   }
 }
 

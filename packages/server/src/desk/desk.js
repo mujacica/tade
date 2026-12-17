@@ -927,6 +927,16 @@ async function deskPage(start = 'tade', task = null, returned = null) {
 
   const setup = setupScreens({
     h,
+    icon,
+    origin: location.origin,
+    count: (said, why = null) => {
+      for (const at of document.querySelectorAll('[data-count="setup"]')) {
+        at.textContent = said
+        // Why there is no count, where the steps could not be read: on the row, for whoever points at it.
+        if (why) at.parentElement?.setAttribute('title', why)
+        else at.parentElement?.removeAttribute('title')
+      }
+    },
     read: async () => {
       const token = await sessionOf(me)
       const got = token
@@ -973,11 +983,14 @@ async function deskPage(start = 'tade', task = null, returned = null) {
     icon,
     authed,
     go: (next) => chosen(next),
+    // Link a node is Setup's node step, where this machine's node and another one are linked: one way of linking.
+    link: () => goTo({ ...place, view: 'setup', step: 'node' }),
     openTask: (one) => {
       go('agents')
       picked = true
       choose(`agent:${one}`)
     },
+    // The sidebar's row and, on a phone, the More tab: a lost node is marked wherever Boxes & nodes can be reached from.
     count: (n) => {
       for (const at of document.querySelectorAll('[data-count="nodes"]'))
         at.textContent = n > 0 ? String(n) : ''
@@ -1015,6 +1028,8 @@ async function deskPage(start = 'tade', task = null, returned = null) {
       at.hidden = !placed
     if (who?.may?.manage === true) intake.peek()
     if (placed) nodes.peek()
+    // Setting the server up is an owner's or an admin's (`setup.ts`): their row says how far it is.
+    if (who?.may?.settings === true) setup.peek()
   })
 
   // --- Settings (`settings-view.js`): the server's own config, each change an act of the session ---

@@ -22,7 +22,7 @@ import {
   intakeRead,
   intakeSourceWrite,
 } from './desk-intake.ts'
-import { drainWrite, fleetRead, type NodesRouteContext } from './desk-nodes.ts'
+import { drainWrite, fleetRead, type NodesRouteContext, rebuildWrite } from './desk-nodes.ts'
 import {
   type HeldTades,
   LinkAsks,
@@ -325,6 +325,8 @@ export interface DeskOptions {
   }
   /** A project's environment now (`Environments.stateOf`), for Boxes & nodes. None, and none is kept. */
   environment?: (project: string) => Promise<EnvironmentState>
+  /** A project's failed environment built again now (`Environments.again`), Boxes & nodes' Build again. None, and none is kept. */
+  rebuild?: (project: string) => Promise<void>
   /** Told of what happened, for the journal. */
   noted?: (what: {
     type: 'web_paired' | 'web_denied' | 'web_proved'
@@ -719,7 +721,8 @@ export class Desk {
     if (path === '/v1/intake/act' || path === '/v1/intake/sources')
       return this.intakeAsked(req, res, path)
     if (path.startsWith('/v1/grants/')) return this.grantsAsked(req, res, path, url)
-    if (path === '/v1/nodes/drain') return this.nodesAsked(req, res, path)
+    if (path === '/v1/nodes/drain' || path === '/v1/nodes/build')
+      return this.nodesAsked(req, res, path)
     if (path.startsWith('/v1/records/')) return this.recordsAsked(req, res, path, url)
 
     if (path.startsWith('/v1/join/')) return this.join(req, res, path)
@@ -966,7 +969,7 @@ export class Desk {
   /**
    * Boxes & nodes' routes (`desk-nodes.ts`): the fleet and each project's
    * environment, read by whoever may start work here — their own boxes, or
-   * everybody's for whoever manages the server — and Drain, theirs alone.
+   * everybody's for whoever manages the server — and Drain and Build again, theirs alone.
    */
   private async nodesAsked(req: IncomingMessage, res: ServerResponse, path: string) {
     const user = this.signedIn(req)
@@ -984,9 +987,14 @@ export class Desk {
       environment: this.opts.environment ?? null,
       projects: () => this.opts.projects?.() ?? [],
       drain: fleet === null ? null : (node, draining, by) => fleet.drain(node, draining, by),
+      rebuild: this.opts.rebuild ?? null,
     }
     const answered: Answered =
-      path === '/v1/nodes' ? await fleetRead(ctx) : await drainWrite(ctx, await bodyOf(req))
+      path === '/v1/nodes'
+        ? await fleetRead(ctx)
+        : path === '/v1/nodes/build'
+          ? await rebuildWrite(ctx, await bodyOf(req))
+          : await drainWrite(ctx, await bodyOf(req))
     send(res, answered.status, answered.body)
     return true
   }

@@ -23,6 +23,8 @@ import {
   fleetRead,
   fleetRefusal,
   type NodesRouteContext,
+  rebuildRefusal,
+  rebuildWrite,
 } from '../src/desk-nodes.ts'
 import type { People } from '../src/home.ts'
 import type { FleetBox, FleetNode } from '../src/nodes.ts'
@@ -192,8 +194,13 @@ describe('the fleet, as each person may see it', () => {
   })
 })
 
-/** A route context for `user`, as `people.yaml` says their role, with the fleet above and a drain that records what it was asked. */
-function context(user: string, drained: unknown[][] = [], refuse: string | null = null) {
+/** A route context for `user`, as `people.yaml` says their role, with the fleet above and a drain and a build again that record what they were asked. */
+function context(
+  user: string,
+  drained: unknown[][] = [],
+  refuse: string | null = null,
+  rebuilt: string[] = [],
+) {
   const role = people.users.find((one) => one.id === user)?.role ?? null
   const ctx: NodesRouteContext = {
     user,
@@ -213,6 +220,10 @@ function context(user: string, drained: unknown[][] = [], refuse: string | null 
     drain: async (...asked) => {
       if (refuse !== null) throw new Error(refuse)
       drained.push(asked)
+    },
+    rebuild: async (project) => {
+      if (refuse !== null) throw new Error(refuse)
+      rebuilt.push(project)
     },
   }
   return ctx
@@ -272,6 +283,71 @@ describe('the Boxes & nodes routes, by role', () => {
   })
 })
 
+describe('Build again, by role', () => {
+  it('refuses a member and a viewer in the rule’s own words, whatever the page offered, and builds nothing', async () => {
+    const rebuilt: string[] = []
+    expect(rebuildRefusal(context('u_3'))).toBe(
+      'a member may not build an environment again: that is the owner’s or an admin’s',
+    )
+    expect(await rebuildWrite(context('u_3', [], null, rebuilt), { project: 'tade' })).toEqual({
+      status: 403,
+      body: {
+        why: 'a member may not build an environment again: that is the owner’s or an admin’s',
+      },
+    })
+    expect(
+      await rebuildWrite(context('u_4', [], null, rebuilt), { project: 'tade' }),
+    ).toMatchObject({ status: 403, body: { why: /^a viewer may not build an environment again/ } })
+    expect(rebuildRefusal(context('u_9'))).toBe('you do not use this server now')
+    expect(rebuilt).toEqual([])
+  })
+
+  it('builds again for the owner or an admin, reads only a project the server has, and hands a refusal back', async () => {
+    const rebuilt: string[] = []
+    const yes = await rebuildWrite(context('u_2', [], null, rebuilt), { project: 'tade' })
+    expect(yes).toEqual({
+      status: 200,
+      body: {
+        project: 'tade',
+        said: 'tade’s environment is building again: Read again says how it went',
+      },
+    })
+    expect(
+      await rebuildWrite(context('u_1', [], null, rebuilt), { project: 'broken' }),
+    ).toMatchObject({ status: 200 })
+    expect(rebuilt).toEqual(['tade', 'broken'])
+    expect(await rebuildWrite(context('u_1', [], null, rebuilt), { project: 'elsewhere' })).toEqual(
+      {
+        status: 404,
+        body: { why: 'there is no project called elsewhere' },
+      },
+    )
+    expect(await rebuildWrite(context('u_1'), { project: 'tade', by: 'u_2' })).toMatchObject({
+      status: 400,
+    })
+    expect(await rebuildWrite(context('u_1'), {})).toMatchObject({ status: 400 })
+    expect(rebuilt).toEqual(['tade', 'broken'])
+    const no = await rebuildWrite(
+      context(
+        'u_1',
+        [],
+        'tade’s environment has not failed, so there is nothing to build again: it is ready',
+      ),
+      { project: 'tade' },
+    )
+    expect(no).toEqual({
+      status: 409,
+      body: {
+        why: 'tade’s environment has not failed, so there is nothing to build again: it is ready',
+      },
+    })
+    expect(await rebuildWrite({ ...context('u_1'), rebuild: null }, { project: 'tade' })).toEqual({
+      status: 404,
+      body: { why: 'this server keeps no environments' },
+    })
+  })
+})
+
 describe('Boxes & nodes’ page, in words', () => {
   const read = as('u_3', false)
   const hetz = read.nodes.find((one) => one.name === 'hetz')!
@@ -324,7 +400,7 @@ describe('Boxes & nodes at a real server’s desk', () => {
     for (const one of running.splice(0)) await one.close()
   })
 
-  it('reads the fleet and the environments as the owner, and Drain says which node is not linked', async () => {
+  it('reads the fleet and the environments as the owner, and Drain and Build again say what is not there', async () => {
     const home = tmp('tade-server-desk-nodes-')
     const server = await Server.open({
       home,
@@ -383,6 +459,12 @@ describe('Boxes & nodes at a real server’s desk', () => {
     expect(await post('/v1/nodes/drain', { node: 'hetz', draining: true }, token)).toEqual({
       status: 409,
       json: { why: 'no node called hetz is linked to this server now' },
+    })
+    // Build again is a route of its own, refused unsigned and answered for a project the server has not.
+    expect((await post('/v1/nodes/build', { project: 'shop' })).status).toBe(401)
+    expect(await post('/v1/nodes/build', { project: 'shop' }, token)).toEqual({
+      status: 404,
+      json: { why: 'there is no project called shop' },
     })
   })
 })

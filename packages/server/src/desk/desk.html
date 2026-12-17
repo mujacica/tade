@@ -297,6 +297,9 @@ form.say button.send { width: 34px; min-height: 34px; padding: 0; border-radius:
 .nodes .gauges, .nodes .facts { flex: none; }
 .nodes .boxes .row { padding-left: 12px; padding-right: 12px; }
 .nodes .boxes .row:first-child { border-top: 0; }
+/* Its head holds two presses beside the name: the name stays on one line, and the presses go under it where the column is narrow. */
+.nodes .list-head { flex-wrap: wrap; row-gap: 6px; }
+.nodes .list-head h1 { white-space: nowrap; }
 @media (max-width: 760px) { .gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ── records: the audit on lines, a chip a kind, Keeping's segment beside its line ── */
@@ -418,33 +421,36 @@ details[open] > summary { margin-bottom: var(--s2); }
 .card.shown .row:hover { background: none; }
 .card.shown video, .card.shown img { max-width: 100%; border-radius: var(--r); }
 
-/* Setup, guided (`setup-view.js`): a step has the page to itself — a top bar with
-   the rail of five, one column, one amber button — and the answer to a press is
-   drawn under it. The checklist at the end sits in the desk beside the sidebar. */
-body.wizarding { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-body.wizarding .side, body.wizarding .tabbar { display: none; }
-.wiz-root { min-height: 100%; display: flex; flex-direction: column; }
-.wiz { flex: 1; display: flex; flex-direction: column; }
-.wiz-top { display: flex; align-items: center; gap: var(--s5); padding: calc(var(--s3) + var(--sat)) var(--s5) var(--s3); border-bottom: 1px solid var(--line); }
-.wiz-top .brand { padding: 0; }
-.rail { display: flex; gap: var(--s1); flex: 1; justify-content: center; list-style: none; margin: 0; padding: 0; }
-.rail button { display: flex; align-items: center; gap: var(--s2); min-height: 32px; padding: var(--s1) var(--s3); border: 0; border-radius: 999px; background: none; color: var(--faint); font-size: 13px; font-weight: 500; }
-.rail button:hover { background: var(--hover); }
-.rail .dot { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--line2); display: grid; place-items: center; font-size: 11px; }
-.rail .done button { color: var(--st-done); }
-.rail .done .dot { border-color: var(--st-done); }
-.rail .now button { color: var(--ink); background: var(--side); }
-.rail .now .dot { border-color: var(--ink); background: var(--ink); color: var(--bg); }
-.wiz-count { display: none; color: var(--dim); font-size: 13px; }
-.wiz-body { flex: 1; display: flex; justify-content: center; padding: var(--s6) var(--s5) calc(var(--s6) + var(--sab)); }
-.wiz-col { width: 100%; max-width: 600px; display: flex; flex-direction: column; gap: var(--s4); }
+/* Server › Setup (`setup-view.js`): the checklist is the list column, a row a
+   step, and the step chosen is the pane — one column, one amber button, the
+   answer to a press drawn under it. Every "applies after a restart" is one bar
+   across the top of both. On a phone a step opens over the list, with Back. */
+main:has(> .setup-page) { overflow: hidden; }
+.setup-page { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; min-height: 0; }
+.setup-top:empty { display: none; }
+.setup-page > .split { grid-row: 2; }
+.setup .pane-title { display: grid; min-width: 0; }
+.setup .pane-title h2 { font-size: 19px; }
+.setup .pane-head .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pane-body.wiz { gap: var(--s4); }
+.pane-body.wiz > * { max-width: 640px; }
+.pane-body.wiz > .sec-h { margin-bottom: -6px; }
+.setup .row .next { grid-column: 2 / 4; font-size: 13.5px; color: var(--ink); }
+.setup .row > .copy, .setup .row > details, .setup .row > .told { grid-column: 2 / 4; }
+.setup .row > details { margin: 0; font-size: 12px; }
+.setup .row code.raw { display: block; white-space: pre-wrap; color: var(--dim); }
+.setup .list > .lead { display: none; }
+.setup .list > .lead.shown { display: grid; padding: 0 16px 10px; }
+.setup .row .line { white-space: normal; }
+/* A step's cards and tiles in a column of their own once the pane is narrow, whatever the window is. */
+.pane-body.wiz { container-type: inline-size; }
+@container (max-width: 560px) { .choices, .choices.two, .tiles { grid-template-columns: minmax(0, 1fr); } .tag.none { display: none; } }
 .step-n { color: var(--faint); font-size: 13px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
-.wiz-col > h2, .setup-done > h2 { font-size: 26px; }
 .why { color: var(--dim); }
 .acts { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; margin-top: var(--s1); }
 .acts .skip, .acts .aside { margin-left: auto; }
 .aside { color: var(--dim); font-size: 14px; }
-.wiz button.primary { min-height: 40px; padding: 0 var(--s5); }
+.wiz > .acts button.primary, .wiz > .acts .btn.primary { min-height: 40px; padding: 0 var(--s5); }
 .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
 .choices.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .choice { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: var(--s4); border: 1px solid var(--line2); border-radius: var(--r2); background: var(--card); text-align: left; }
@@ -496,12 +502,6 @@ label.field > span { color: var(--dim); font-size: 13px; }
 .scopes .btn { justify-self: start; padding: 0; min-height: 32px; }
 .extras { display: flex; flex-direction: column; gap: var(--s3); }
 .extra-body { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2) var(--s4) var(--s3); }
-ol.check { list-style: none; margin: var(--s2) 0 0; padding: 0; }
-ol.check > li { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
-ol.check .n { width: 20px; flex: none; color: var(--dim); }
-ol.check .n.ok { color: var(--st-done); }
-ol.check .k { flex: 1; font-weight: 500; }
-ol.check .v { color: var(--dim); font-size: 13px; text-align: right; }
 /* A blueprint waiting for its Apply: what it changes against the one applied, line by line. */
 .card.blueprint { margin-top: var(--s3); padding: 0; }
 .card.blueprint pre.diff, .pane-body pre.diff { padding: var(--s3); background: var(--code); border: 1px solid var(--line); border-radius: var(--r); white-space: pre-wrap; margin: var(--s2) 0; }
@@ -514,18 +514,7 @@ details.finished[open] > summary { margin-bottom: 0; }
 pre.diff .add { color: var(--st-done); }
 pre.diff .del { color: var(--st-fail); }
 pre.diff .same { color: var(--dim); }
-/* The checklist's rows: what is there, then what to do next, a stopped one marked and its words under Details. */
-.setup-done ol.check > li { align-items: flex-start; }
-.setup-done ol.check .k { flex: 0 0 9rem; }
-.setup-done ol.check .need { color: var(--faint); font-weight: 400; font-size: 12px; }
-.setup-done ol.check .v { flex: 1; display: flex; flex-direction: column; gap: var(--s1); text-align: left; }
-.setup-done ol.check .next { color: var(--ink); }
-.setup-done ol.check .n.bad { color: var(--st-fail); font-weight: 700; }
-.setup-done ol.check details { font-size: 12px; }
-.setup-done ol.check code.raw { display: block; white-space: pre-wrap; color: var(--dim); }
-.setup-done { display: flex; flex-direction: column; gap: var(--s3); max-width: 700px; padding: calc(var(--s5) + var(--sat)) var(--s6) calc(var(--s5) + var(--sab)); }
-.restart { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding: calc(var(--s2) + var(--sat)) var(--s5) var(--s2); background: var(--mark); }
-.setup-done .restart { padding: var(--s3) var(--s4); border-radius: var(--r); }
+.restart { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding: calc(var(--s2) + var(--sat)) var(--s5) var(--s2); background: var(--mark); border-bottom: 1px solid var(--line); }
 .restart .what { font-weight: 600; }
 .restart-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 .restart-do .copy { margin: 0; }
@@ -554,6 +543,8 @@ pre.diff .same { color: var(--dim); }
   .tabbar svg.i { width: 23px; height: 23px; }
   .tabbar .bdg { position: absolute; top: 0; left: calc(50% + 6px); min-width: 16px; height: 16px; border-radius: 8px; background: var(--st-need); color: var(--on-need); font-size: 10px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; }
   .tabbar .bdg:empty { display: none; }
+  /* A lost node: More carries the fail mark the sidebar's Boxes & nodes count does. */
+  .tabbar .bdg.fail { background: var(--st-fail); color: var(--bg); }
   .split { grid-template-columns: minmax(0, 1fr); }
   .split > .list { border-right: 0; }
   .split > .pane { display: none; }
@@ -577,30 +568,17 @@ pre.diff .same { color: var(--dim); }
   }
   dialog.sheet .grab { display: block; }
   dialog.sheet > form { gap: 10px; }
-  main > .card:not(.center), .setup-done { padding: var(--s4) var(--s4) calc(var(--s4) + var(--sab)); }
-  .wiz-top { flex-wrap: wrap; gap: var(--s2) var(--s3); padding: calc(var(--s3) + var(--sat)) var(--s4) var(--s3); }
-  .wiz-top .exit { margin-left: auto; min-height: 32px; }
-  .wiz-count { display: inline; }
-  .rail { order: 3; flex-basis: 100%; gap: var(--s1); }
-  .rail li { flex: 1; }
-  .rail button { width: 100%; min-height: 12px; padding: 4px 0; border-radius: 2px; }
-  .rail button::after { content: ""; display: block; width: 100%; height: 4px; border-radius: 2px; background: var(--line); }
-  .rail .done button::after { background: var(--st-done); }
-  .rail .now button { background: none; }
-  .rail .now button::after { background: var(--ink); }
-  .rail .dot, .rail .name { display: none; }
-  .wiz-body { padding: var(--s5) var(--s4) 0; }
-  .wiz-col > h2, .setup-done > h2 { font-size: 22px; }
-  /* The step's own buttons pinned to the foot of the screen, its answer just above them. */
-  .wiz-col > .told { order: 1; }
-  .wiz-col > .acts { order: 2; position: sticky; bottom: 0; margin: auto calc(-1 * var(--s4)) 0; padding: var(--s3) var(--s4) calc(var(--s3) + var(--sab)); background: var(--bg); border-top: 1px solid var(--line); }
-  .wiz-col > .acts > button.primary, .wiz-col > .acts > .btn.primary { flex: 1 1 100%; }
-  .wiz-col > .acts .skip, .wiz-col > .acts .aside { margin-left: 0; }
+  main > .card:not(.center) { padding: var(--s4) var(--s4) calc(var(--s4) + var(--sab)); }
+  .setup .list > .lead { display: grid; gap: var(--s2); padding: 0 18px 10px; }
+  /* A step's own buttons pinned to the foot of the pane, its answer just above them. */
+  .pane-body.wiz { padding-bottom: 0; }
+  .pane-body.wiz > .told { order: 1; }
+  .pane-body.wiz > .acts { order: 2; position: sticky; bottom: 0; margin: auto calc(-1 * var(--s4)) 0; padding: var(--s3) var(--s4) calc(var(--s3) + var(--sab)); background: var(--bg); border-top: 1px solid var(--line); }
+  .pane-body.wiz > .acts > button.primary, .pane-body.wiz > .acts > .btn.primary { flex: 1 1 100%; }
+  .pane-body.wiz > .acts .skip, .pane-body.wiz > .acts .aside { margin-left: 0; }
   .choices, .choices.two, .tiles { grid-template-columns: minmax(0, 1fr); }
   .tag.none { display: none; }
   .restart { padding-left: var(--s4); padding-right: var(--s4); }
-  ol.check > li { flex-wrap: wrap; }
-  ol.check .v { flex-basis: 100%; order: 4; text-align: left; padding-left: calc(20px + var(--s3)); }
   .card.center { margin-top: 6vh; }
 }
 /* Intake (`intake-view.js`): what the server checks before a request's work
@@ -725,7 +703,7 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
     <button type="button" class="nav-row" data-view="history"><svg class="i" aria-hidden="true"><use href="#i-queue"/></svg>History</button>
     <button type="button" class="nav-row" data-view="settings"><svg class="i" aria-hidden="true"><use href="#i-set"/></svg>Settings</button>
     <div class="nav-h">Server</div>
-    <button type="button" class="nav-row" data-view="setup"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup</button>
+    <button type="button" class="nav-row" data-view="setup"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Setup<span class="n" data-count="setup"></span></button>
     <button type="button" class="nav-row" data-view="people" hidden><svg class="i" aria-hidden="true"><use href="#i-people"/></svg>People</button>
     <button type="button" class="nav-row" data-view="intake" hidden><svg class="i" aria-hidden="true"><use href="#i-intake"/></svg>Intake<span class="n need" data-count="intake"></span></button>
     <button type="button" class="nav-row" data-view="grants" hidden><svg class="i" aria-hidden="true"><use href="#i-key"/></svg>Grants</button>
@@ -741,7 +719,7 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
   <button type="button" data-tab="tade"><svg class="i" aria-hidden="true"><use href="#i-tade"/></svg>Tade</button>
   <button type="button" data-tab="agents"><svg class="i" aria-hidden="true"><use href="#i-agents"/></svg>Agents</button>
   <button type="button" data-tab="projects"><svg class="i" aria-hidden="true"><use href="#i-proj"/></svg>Projects</button>
-  <button type="button" data-tab="more"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg>More</button>
+  <button type="button" data-tab="more"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg>More<span class="bdg fail" data-count="nodes"></span></button>
 </nav>
 <dialog id="more" class="sheet" aria-label="More">
   <form method="dialog">

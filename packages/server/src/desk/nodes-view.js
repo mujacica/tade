@@ -50,11 +50,21 @@ const lostSaid = (node) => {
   return [lostLine({ boxes: node.lost }), others].filter(Boolean).join(' · ')
 }
 
+/** Who builds a failed environment again, as the server's rule says it (`desk-nodes.ts`'s `rebuildWrite`). */
+const BUILD_AGAIN_IS = 'Building it again is for the owner or an admin.'
+
 /** Put children in an element, leaving out what is not there. */
 const fill = (element, ...children) =>
   element.replaceChildren(
     ...children.flat().filter((one) => one !== null && one !== undefined && one !== false),
   )
+
+/** A failed environment built again now, as the signed-in session: what the server said, or why not. */
+export async function pressBuild(authed, project) {
+  const done = await authed.post('/v1/nodes/build', { project })
+  if (done.status !== 200) throw new Error(done.json?.why ?? `the server answered ${done.status}`)
+  return done.json?.said ?? 'Building it again.'
+}
 
 /** A node drained or taken back into use, as the signed-in session: what the server said, or why not. */
 export async function pressDrain(authed, node, draining) {
@@ -65,11 +75,12 @@ export async function pressDrain(authed, node, draining) {
 
 /**
  * The Boxes & nodes screen. `authed` is the desk's own HTTP routes with the
- * session; `go` opens another view (the Inbox, Setup); `openTask` opens a
- * task's agent, its Screen and previews; `count` is handed how many nodes are
- * lost, for the sidebar's mark.
+ * session; `go` opens another view (the Inbox, Setup); `link` opens Setup's
+ * node step, the one way a node is linked; `openTask` opens a task's agent,
+ * its Screen and previews; `count` is handed how many nodes are lost, for the
+ * sidebar's mark and the phone's More.
  */
-export function nodesScreen({ h, icon, authed, go, openTask, count }) {
+export function nodesScreen({ h, icon, authed, go, link, openTask, count }) {
   let data = null
   let problem = null
   /** What is chosen: `node:<name>` or `env:<project>`. */
@@ -104,6 +115,17 @@ export function nodesScreen({ h, icon, authed, go, openTask, count }) {
     draw()
     try {
       told = await pressDrain(authed, node.name, draining)
+    } catch (error) {
+      told = error.message
+    }
+    await read()
+  }
+
+  async function buildAgain(project) {
+    told = `Asking for ${project}’s environment to be built again…`
+    draw()
+    try {
+      told = await pressBuild(authed, project)
     } catch (error) {
       told = error.message
     }
@@ -162,6 +184,14 @@ export function nodesScreen({ h, icon, authed, go, openTask, count }) {
         { class: 'list-head' },
         h('h1', {}, 'Boxes & nodes'),
         h('span', { class: 'grow' }),
+        // Linking is Setup's node step, for whoever sets the server up: this press leads there, never a second way.
+        data?.manage && link
+          ? h(
+              'button',
+              { type: 'button', class: 'quiet small', 'data-act': 'link', onclick: () => link() },
+              'Link a node',
+            )
+          : null,
         h(
           'button',
           {
@@ -462,6 +492,7 @@ export function nodesScreen({ h, icon, authed, go, openTask, count }) {
       h(
         'div',
         { class: 'pane-body', 'data-environment': one.project },
+        toldLine(),
         h('p', { class: 'muted' }, said.line),
         h(
           'dl',
@@ -486,6 +517,25 @@ export function nodesScreen({ h, icon, authed, go, openTask, count }) {
           { class: 'muted' },
           'A box is made from its project’s environment where one passed its tests at that commit, and starts plain where none did.',
         ),
+        // A failed build waits on nobody: whoever manages the server builds it again now, and the server refuses anybody else.
+        one.state === 'failed'
+          ? data?.manage
+            ? h(
+                'div',
+                { class: 'acts' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: one.proposals > 0 ? 'quiet' : 'primary',
+                    'data-act': 'build',
+                    onclick: () => buildAgain(one.project),
+                  },
+                  'Build again',
+                ),
+              )
+            : h('p', { class: 'muted' }, BUILD_AGAIN_IS)
+          : null,
         one.proposals > 0
           ? h(
               'div',

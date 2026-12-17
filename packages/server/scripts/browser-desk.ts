@@ -720,14 +720,14 @@ async function main(): Promise<void> {
         if (!drawn.includes(title)) throw new Error(`${title} is not on the welcome`)
       if (!drawn.includes('Only the first two are needed'))
         throw new Error('the welcome does not say which steps are needed')
-      await page.click('button:has-text("Start")')
+      await page.click('[data-screen="welcome"] >> button:has-text("Start")')
       return 'the welcome lists six steps and which are needed'
     })
 
     await step('setup node', async () => {
       // No node links in this run, so the step says how to link one, and a look says why not.
       await page.waitForSelector('h2:has-text("Where will your agents run?")', { timeout: WAIT })
-      await page.waitForSelector('.rail .now:has-text("Node")', { timeout: WAIT })
+      await page.waitForSelector('[data-step="node"][aria-current="true"]', { timeout: WAIT })
       if (!page.url().includes('s=node')) throw new Error(`the address says ${page.url()}`)
       await page.waitForSelector(`.copy code:has-text("tade node link --local ${home}")`, {
         timeout: WAIT,
@@ -739,7 +739,7 @@ async function main(): Promise<void> {
       if (SHOTS) await pictures(page, 'setup-node')
       await page.click('[data-screen="node"] >> button:has-text("Skip for now")')
       await page.waitForSelector('h2:has-text("How should your agents think?")', { timeout: WAIT })
-      await page.waitForSelector('.rail .now:has-text("Models")', { timeout: WAIT })
+      await page.waitForSelector('[data-step="models"][aria-current="true"]', { timeout: WAIT })
       if (!page.url().includes('s=models')) throw new Error(`the address says ${page.url()}`)
       if (SHOTS) await pictures(page, 'setup-models')
       return 'Start opens Node, with the line that links one and why none is; Skip opens Models, its place in the address'
@@ -776,8 +776,8 @@ async function main(): Promise<void> {
         () => shows('OpenRouter took it, and it’s kept.'),
       )
       if (!(await keys()).includes('FAKEGOOD')) throw new Error('the key is not in keys.env')
-      await page.waitForSelector('.rail .done:has-text("Models")', { timeout: WAIT })
-      return 'a good key tried and kept with one press, and Models ticked on the rail'
+      await page.waitForSelector('[data-step="models"][data-state="done"]', { timeout: WAIT })
+      return 'a good key tried and kept with one press, and Models ticked on its row'
     })
 
     await step('sign in, in a box', async () => {
@@ -851,7 +851,7 @@ async function main(): Promise<void> {
       await page.waitForSelector('[data-screen="github"] >> text=✓ Installed on GitHub', {
         timeout: WAIT,
       })
-      await page.waitForSelector('.rail .done:has-text("GitHub")', { timeout: WAIT })
+      await page.waitForSelector('[data-step="github"][data-state="done"]', { timeout: WAIT })
       return 'installing sent the browser to /setup/github/installed, back on step 3, done'
     })
 
@@ -938,7 +938,7 @@ async function main(): Promise<void> {
       await screen('done')
       // A model kept and no node linked: the checklist says the node holds it up, and how to link one.
       await page.waitForSelector(
-        '.setup-done p:has-text("Nothing runs here until a node is linked")',
+        '[data-screen="done"] p:has-text("Nothing runs here until a node is linked")',
         {
           timeout: WAIT,
         },
@@ -957,10 +957,10 @@ async function main(): Promise<void> {
         timeout: WAIT,
       })
       if (SHOTS) await pictures(page, 'setup-done')
-      await page.click('[data-step="address"] >> button:has-text("Set up")')
+      await page.click('[data-step="address"] button.title')
       await screen('address')
-      // Setup's tab opens on the checklist once any step is done.
-      await page.click('button:has-text("Exit setup")')
+      // Setup's row opens on the checklist once any step is done.
+      await page.click('button[data-view="inbox"]')
       await page.click('button[data-view="setup"]')
       await screen('done')
       return 'the checklist says what each step needs, holds and wants next, the node first, and Setup opens on it from now on'
