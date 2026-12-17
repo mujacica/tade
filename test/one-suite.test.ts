@@ -118,7 +118,7 @@ describe('the commit hook’s run', () => {
     const root = join(import.meta.dirname, '..')
     const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts
     const [command, ...paths] = String(scripts['test:smoke']).split(/\s+/).slice(1)
-    expect(command).toBe('run')
+    expect(command).toBe('scripts/smoke.ts')
     const smoke = filesIn(root, paths)
     // Counted, not assumed: the hook runs these, and `NARROW` says what passes.
     expect(smoke).toBeGreaterThan(50)

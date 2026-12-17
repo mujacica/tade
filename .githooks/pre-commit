@@ -144,6 +144,12 @@ fi
 # HEAD set to this one's. Nothing it runs reaches this repository's index or
 # refs — the hook's GIT_INDEX_FILE is the commit's, and the tests never see it.
 # Run by hand, or by Tade's checks with no paths, they read the working tree.
+#
+# In a commit, only the smoke tests that import or read what is being
+# committed run (TADE_SMOKE_COMMITTED, `scripts/smoke-pick.ts`): all of them
+# were 117 files, which under several agents' load took minutes, and a commit
+# that slow loses the race for HEAD. A manifest or the vitest config in the
+# commit runs every one. By hand they all run, and the full checks run the rest.
 in_tree() (
   cd "$tree" || exit 1
   unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
@@ -159,7 +165,8 @@ committed_smoke() {
   if [ -n "$head" ]; then in_tree git update-ref HEAD "$head" || return 1; fi
   # Run and never installed for: pnpm installs what it thinks is missing before
   # it runs a script, and node_modules in there is a link to this checkout's.
-  in_tree env pnpm_config_verify_deps_before_run=false pnpm run --silent test:smoke
+  in_tree env pnpm_config_verify_deps_before_run=false TADE_SMOKE_COMMITTED=1 \
+    pnpm run --silent test:smoke
 }
 if [ -n "${GIT_INDEX_FILE:-}" ]; then
   step "smoke tests" committed_smoke
