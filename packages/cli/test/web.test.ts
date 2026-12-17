@@ -15,7 +15,7 @@ import {
 import { lockHome } from '@tade/workbench/lock'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { LINK_IS_THE_ACCESS } from '../src/commands/web.ts'
+import { LINK_IS_THE_ACCESS, listening } from '../src/commands/web.ts'
 
 const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
 
@@ -99,6 +99,8 @@ describe('tade web', () => {
   })
 
   it('turns on, on this machine alone, and says when it takes effect', async () => {
+    // The home network's door turned off: what is left is this machine alone.
+    writeFileSync(join(home, 'config.yaml'), 'surfaces:\n  web:\n    network: false\n')
     const said = await tade('web', 'on')
     expect(said.code).toBe(0)
     expect(said.stdout).toContain('on this machine alone')
@@ -111,7 +113,7 @@ describe('tade web', () => {
   it('says a public name is the internet through Caddy, first among where a phone goes', async () => {
     writeFileSync(
       join(home, 'config.yaml'),
-      'surfaces:\n  web:\n    enabled: true\n    public: tade.example.com\n',
+      'surfaces:\n  web:\n    enabled: true\n    network: false\n    public: tade.example.com\n',
     )
     const said = await tade('web', 'status')
     const lines = said.stdout.split('\n')
@@ -142,7 +144,7 @@ describe('tade web', () => {
   it('says where it is installed from without a public name', async () => {
     writeFileSync(
       join(home, 'config.yaml'),
-      'surfaces:\n  web:\n    enabled: true\n    install: true\n',
+      'surfaces:\n  web:\n    enabled: true\n    network: false\n    install: true\n',
     )
     const said = await tade('web', 'status')
     expect(said.stdout).toContain('on, on this machine alone')
@@ -150,10 +152,69 @@ describe('tade web', () => {
   })
 
   it('turns on where a public name is set, and does not call it alone', async () => {
-    writeFileSync(join(home, 'config.yaml'), 'surfaces:\n  web:\n    public: tade.example.com\n')
+    writeFileSync(
+      join(home, 'config.yaml'),
+      'surfaces:\n  web:\n    network: false\n    public: tade.example.com\n',
+    )
     const said = await tade('web', 'on')
     expect(said.stdout.split('\n')[0]).toBe(
       'on, on this machine and on the internet as tade.example.com',
+    )
+  })
+
+  it('turns on by default on the home network’s https name too, and never calls that alone', async () => {
+    const said = await tade('web', 'on')
+    expect(said.code).toBe(0)
+    // The same name the window's listener asks for: on a machine with none a
+    // certificate can carry, there is no door and "alone" is the truth.
+    const name = await localNameHere()
+    if (name === null) {
+      expect(said.stdout.split('\n')[0]).toBe('on, on this machine alone')
+      return
+    }
+    expect(said.stdout.split('\n')[0]).toBe(
+      `on, on this machine and on your home network over https as ${name}`,
+    )
+    expect(said.stdout).not.toContain('alone')
+    const status = await tade('web', 'status')
+    const lines = status.stdout.split('\n')
+    expect(lines).toContain(`https://${name}:7655/`)
+    expect(lines).toContain(`first time on a phone? Trust this machine: http://${name}:7655/ca`)
+    const json = JSON.parse((await tade('web', 'status', '--json')).stdout) as {
+      network: { name: string; port: number; url: string; ca: string } | null
+      urls: string[]
+    }
+    expect(json.network).toEqual({
+      name,
+      port: 7655,
+      url: `https://${name}:7655/`,
+      ca: `http://${name}:7655/ca`,
+    })
+    expect(json.urls).toEqual([`https://${name}:7655/`, 'http://localhost:7654/'])
+  })
+
+  it('names every door it listens at, and says alone only where there is one', () => {
+    const network = {
+      name: 'studio.local',
+      port: 7655,
+      url: 'https://studio.local:7655/',
+      ca: 'http://studio.local:7655/ca',
+    }
+    const at = (over: Partial<Parameters<typeof listening>[0]>) =>
+      listening({ bind: 'loopback', publicName: null, network: null, ...over })
+    expect(at({})).toBe('on, on this machine alone')
+    expect(at({ network })).toBe(
+      'on, on this machine and on your home network over https as studio.local',
+    )
+    expect(at({ publicName: 'tade.example.com' })).toBe(
+      'on, on this machine and on the internet as tade.example.com',
+    )
+    expect(at({ network, publicName: 'tade.example.com' })).toBe(
+      'on, on this machine, on your home network over https as studio.local and on the internet as tade.example.com',
+    )
+    expect(at({ bind: 'lan' })).toBe('on, listening on the network')
+    expect(at({ bind: 'lan', network })).toBe(
+      'on, listening on the network and on your home network over https as studio.local',
     )
   })
 

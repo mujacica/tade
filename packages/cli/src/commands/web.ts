@@ -8,6 +8,7 @@ import {
   INSTALLED_IS_NOT_REVOCABLE_SHORT,
   LAN_IS_PLAINTEXT,
   loadConfig,
+  NETWORK_CA_IS_HERE_SHORT,
   OFFLINE_NEEDS_HTTPS,
   PUSH_IS_WHILE_OPEN,
   PUSH_NEEDS_A_GESTURE,
@@ -18,6 +19,7 @@ import {
 import {
   appendDevice,
   blocksFor,
+  caUrlOf,
   codeFor,
   connectWhere,
   type Device,
@@ -94,7 +96,7 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
   web
     .command('on')
     .description('Serve the away view, for devices you pair at the machine')
-    .option('--lan', 'listen on every interface, in the clear, rather than on this machine alone')
+    .option('--lan', 'listen on every interface, in the clear, rather than on this machine')
     .action(async (opts: { lan?: boolean }) => {
       const path = defaultConfigPath()
       await writeFromShell(
@@ -334,6 +336,13 @@ export interface Looked {
   trustedHosts: readonly string[]
   /** The name the internet reaches it by through Caddy, or null. */
   publicName: string | null
+  /**
+   * The home network's https door (`surfaces.web.network`) where the config
+   * turns it on and this machine has a `.local` name: the name, its port, its
+   * address, and the plain-http page a phone trusts this machine from once.
+   * Null where it is off — the same facts the window's panel draws it from.
+   */
+  network: { name: string; port: number; url: string; ca: string } | null
   /** Whether a device may install the shell, which is a fact about this file. */
   installs: boolean
   /** Whether an installed device may keep a few counts on its own disk. */
@@ -375,14 +384,17 @@ async function look(): Promise<Looked> {
   // device list is still readable and `revoke` still works — but it **is** a
   // reason to say so rather than print the defaults as though they were what
   // is set. `read: false` is carried all the way to the lines and to `--json`.
+  // This machine's `.local` name, as the window's listener asks it: with it
+  // the home network's door is on by default, and saying "alone" is wrong.
   const surface = loaded.ok
-    ? surfaceOf(loaded.config.surfaces.web)
+    ? surfaceOf(loaded.config.surfaces.web, await localNameHere())
     : {
         enabled: false,
         bind: 'loopback' as const,
         port: 7654,
         trustedHosts: [],
         publicName: null,
+        network: null,
         installing: false,
         keepsView: false,
         pushing: false,
@@ -395,6 +407,16 @@ async function look(): Promise<Looked> {
     return null
   })
   const trusted = surface.trustedHosts.map((host) => `https://${host}/`)
+  const door = surface.network ?? null
+  const network =
+    door === null
+      ? null
+      : {
+          name: door.name,
+          port: door.port,
+          url: `https://${door.name}:${door.port}/`,
+          ca: caUrlOf(`${door.name}:${door.port}`),
+        }
   const windowOpen = (await heldBy(home)) !== null
   return {
     enabled: surface.enabled,
@@ -402,6 +424,7 @@ async function look(): Promise<Looked> {
     port: surface.port,
     trustedHosts: surface.trustedHosts,
     publicName: surface.publicName,
+    network,
     installs: surface.installing,
     keepsView: surface.keepsView,
     notifies: surface.pushing,
@@ -411,7 +434,11 @@ async function look(): Promise<Looked> {
     keptBy: windowOpen ? await keptByServiceHere() : null,
     read: loaded.ok,
     urls: surface.enabled
-      ? [...trusted, ...(surface.bind === 'loopback' ? [`http://localhost:${surface.port}/`] : [])]
+      ? [
+          ...trusted,
+          ...(network === null ? [] : [network.url]),
+          ...(surface.bind === 'loopback' ? [`http://localhost:${surface.port}/`] : []),
+        ]
       : [],
     unread,
     devices: read?.devices.filter((one) => one.revoked === null).map(asJson) ?? null,
@@ -428,15 +455,23 @@ async function look(): Promise<Looked> {
 }
 
 /**
- * Where it listens, as the first line says it.
+ * Where it listens, as the first line says it — every door, as the window's
+ * panel draws them: this machine (or every interface, for `lan`), the home
+ * network's https name, and the public name.
  *
- * "Alone" only where it is: a public name is a second listener, Caddy's, and
- * a box with one is on the internet as well as on itself.
+ * "Alone" only where it is: the home network's door is a second listener on
+ * every interface (on by default), and a public name is another, Caddy's — a
+ * machine with either is reachable from more than itself.
  */
-function listening(said: Pick<Looked, 'bind' | 'publicName'>): string {
+export function listening(said: Pick<Looked, 'bind' | 'publicName' | 'network'>): string {
   const here = said.bind === 'lan' ? 'on, listening on the network' : 'on, on this machine'
-  if (said.publicName !== null) return `${here} and on the internet as ${said.publicName}`
-  return said.bind === 'lan' ? here : `${here} alone`
+  const also = [
+    ...(said.network === null ? [] : [`on your home network over https as ${said.network.name}`]),
+    ...(said.publicName === null ? [] : [`on the internet as ${said.publicName}`]),
+  ]
+  const last = also.pop()
+  if (last === undefined) return said.bind === 'lan' ? here : `${here} alone`
+  return `${[here, ...also].join(', ')} and ${last}`
 }
 
 /** What installing needs, said where a public name already gives it. */
@@ -457,12 +492,18 @@ function lines(said: Looked): string[] {
   }
   if (!said.enabled) {
     out.push('off — nothing is listening')
-    out.push('`tade web on` serves it on this machine alone')
+    // Not where: that depends on the home network setting and this machine's
+    // name, and `on` says it from them once it has written the switch.
+    out.push('`tade web on` turns it on, and says where it listens')
     return out
   }
   out.push(listening(said))
   out.push(`port ${said.port}`)
   for (const url of said.urls) out.push(url)
+  if (said.network !== null) {
+    out.push(`${said.network.name}:${said.network.port}: ${NETWORK_CA_IS_HERE_SHORT}`)
+    out.push(`first time on a phone? Trust this machine: ${said.network.ca}`)
+  }
   if (said.publicName !== null) {
     out.push(
       `${said.publicName} comes in through Caddy at ${publicSocket()} — \`tade host caddy --check\` looks at it`,
