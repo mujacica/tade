@@ -1121,7 +1121,8 @@ export function rewriteInitialRequest(
 }
 
 const CLAUDE_PROCESS_MAX_AGE_MS = 5 * 60 * 1_000;
-const MAX_CACHED_CLAUDE_PROCESSES = 2;
+// Tade: raised by a process that holds many agents (`PI_CLAUDE_CODE_WARM`), each of which keeps one warm.
+const MAX_CACHED_CLAUDE_PROCESSES = Math.max(2, Number(process.env.PI_CLAUDE_CODE_WARM) || 2);
 
 interface ClaudeLaunchPlan {
   env: Record<string, string>;

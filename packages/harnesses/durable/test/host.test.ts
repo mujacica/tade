@@ -1,0 +1,199 @@
+import { spawn } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import type { Socket } from 'node:net'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { HostToLane, hostPaths, LaneToHost, openingId, wireLine } from '../src/host-wire.ts'
+import { dial, endOnHost, HOST_PATH, reachHost, tellHost } from '../src/lane-view.ts'
+
+// The agent host as a process: one per home, found by its socket, started by whichever lane gets
+// there first, and ended by Tade rather than by a lane going away. Real processes and real
+// sockets; no model is asked anything — an agent here has no model, so it opens, says it could
+// not tell which account, and waits.
+
+const hosts: number[] = []
+afterEach(() => {
+  for (const pid of hosts.splice(0)) {
+    try {
+      process.kill(pid, 'SIGTERM')
+    } catch {
+      // Gone already.
+    }
+  }
+})
+
+async function until(what: () => boolean | Promise<boolean>, ms = 30_000): Promise<void> {
+  const end = Date.now() + ms
+  while (!(await what())) {
+    if (Date.now() > end) throw new Error('it never happened')
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+}
+
+function startHost(dir: string): void {
+  const host = spawn(process.execPath, [HOST_PATH, dir], {
+    stdio: 'ignore',
+    detached: true,
+    env: { ...process.env, PATH: process.env.PATH ?? '' },
+  })
+  host.unref()
+  if (host.pid) hosts.push(host.pid)
+}
+
+function lockPid(dir: string): number | null {
+  try {
+    return Number(readFileSync(hostPaths(dir).lock, 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+/** A launch file for an agent with no model, its store and record in the host's folder. */
+function launchIn(dir: string, name: string): string {
+  const path = join(dir, `${name}.launch.json`)
+  writeFileSync(
+    path,
+    JSON.stringify({
+      store: join(dir, `${name}.sqlite`),
+      record: join(dir, `${name}.jsonl`),
+      limits: join(dir, 'plans', 'own.json'),
+      model: null,
+    }),
+  )
+  return path
+}
+
+/** A lane, as a reader of what the host says. */
+function viewer(socket: Socket): HostToLane[] {
+  const heard: HostToLane[] = []
+  let buffer = ''
+  socket.setEncoding('utf8')
+  socket.on('data', (chunk: string) => {
+    buffer += chunk
+    let at = buffer.indexOf('\n')
+    while (at >= 0) {
+      const one = wireLine(HostToLane, buffer.slice(0, at))
+      buffer = buffer.slice(at + 1)
+      at = buffer.indexOf('\n')
+      if (one) heard.push(one)
+    }
+  })
+  return heard
+}
+
+describe('the wire', () => {
+  it('reads what each end says and nothing else', () => {
+    expect(wireLine(LaneToHost, '{"type":"stop"}')).toEqual({ type: 'stop' })
+    expect(wireLine(LaneToHost, 'not json')).toBeNull()
+    expect(wireLine(LaneToHost, '{"type":"steer"}')).toBeNull()
+    expect(wireLine(HostToLane, '{"type":"ended","code":0,"why":null}')).toEqual({
+      type: 'ended',
+      code: 0,
+      why: null,
+    })
+  })
+
+  it('says one opening once, and new words anew', () => {
+    expect(openingId('do the thing')).toBe(openingId('do the thing'))
+    expect(openingId('do the thing')).not.toBe(openingId('do another'))
+  })
+
+  it('binds beside the stores, or under /tmp where that path is too long for a socket', () => {
+    expect(hostPaths('/h/runs/durable').socket).toBe('/h/runs/durable/host.sock')
+    const long = `/h/${'x'.repeat(120)}`
+    expect(hostPaths(long).socket.startsWith('/tmp/tade-durable-')).toBe(true)
+    expect(hostPaths(long).lock).toBe(`${long}/host.lock`)
+  })
+})
+
+describe('the agent host', () => {
+  it('is one per home: a second started beside it ends at once and leaves the first', async () => {
+    const dir = tmp('tade-host-')
+    startHost(dir)
+    await until(async () => (await dial(hostPaths(dir).socket)) !== null)
+    const first = lockPid(dir)
+    startHost(dir)
+    // The second finds the lock held by a live host and ends without binding.
+    await until(() => {
+      const second = hosts.at(-1) as number
+      try {
+        process.kill(second, 0)
+        return false
+      } catch {
+        return true
+      }
+    })
+    expect(lockPid(dir)).toBe(first)
+    expect(await dial(hostPaths(dir).socket)).not.toBeNull()
+  })
+
+  it('is started by the first lane that finds none, and answered from then on', async () => {
+    const dir = tmp('tade-host-')
+    const socket = await reachHost(hostPaths(dir), { start: () => startHost(dir) })
+    expect(socket).not.toBeNull()
+    socket?.destroy()
+    expect(lockPid(dir)).not.toBeNull()
+  })
+
+  it('keeps an agent when its lane goes, shows a lane that comes back where it is, and ends it when told', async () => {
+    const dir = tmp('tade-host-')
+    const cwd = tmp('tade-host-cwd-')
+    const launch = launchIn(dir, 'a')
+    const env = { PATH: process.env.PATH ?? '' }
+    const open = { type: 'open' as const, launch, cwd, env, opening: '' }
+
+    const lane = await reachHost(hostPaths(dir), { start: () => startHost(dir) })
+    if (!lane) throw new Error('no host')
+    const heard = viewer(lane)
+    tellHost(lane, open)
+    // A lane is first shown the past, then where the agent is now.
+    await until(() => heard.some((one) => one.type === 'settled'))
+    expect(heard[0]?.type).toBe('replay')
+    // Its store is opened, and its record started, by the host.
+    await until(() => existsSync(join(dir, 'a.sqlite')))
+    await until(() => existsSync(join(dir, 'a.jsonl')))
+
+    // The lane goes: the window closed. The agent is still the host's.
+    lane.destroy()
+    const again = await dial(hostPaths(dir).socket)
+    if (!again) throw new Error('the host went with the lane')
+    const shown = viewer(again)
+    tellHost(again, open)
+    await until(() => shown.some((one) => one.type === 'settled'))
+    // Shown, not opened again: no `ended`, no second session line in its record.
+    expect(shown.some((one) => one.type === 'ended')).toBe(false)
+    const sessions = readFileSync(join(dir, 'a.jsonl'), 'utf8')
+      .split('\n')
+      .filter((line) => line.includes('"type":"session"'))
+    expect(sessions).toHaveLength(1)
+
+    // Tade stops it while its run's socket is down: told on the host's own socket.
+    await endOnHost(hostPaths(dir), launch)
+    await until(() => shown.some((one) => one.type === 'ended'))
+    expect(shown.find((one) => one.type === 'ended')).toEqual({ type: 'ended', code: 0, why: null })
+    again.destroy()
+    // The host is still there for the next agent.
+    expect(await dial(hostPaths(dir).socket)).not.toBeNull()
+  })
+
+  it('takes over a lock whose host is gone', async () => {
+    const dir = tmp('tade-host-')
+    const { mkdirSync } = await import('node:fs')
+    mkdirSync(dir, { recursive: true })
+    // A pid nothing runs as: the host that held it died without letting go.
+    writeFileSync(hostPaths(dir).lock, '2147483646')
+    startHost(dir)
+    await until(async () => (await dial(hostPaths(dir).socket)) !== null)
+    expect(lockPid(dir)).toBe(hosts.at(-1))
+  })
+
+  it('ends on SIGTERM and lets go of its lock and socket', async () => {
+    const dir = tmp('tade-host-')
+    startHost(dir)
+    await until(async () => (await dial(hostPaths(dir).socket)) !== null)
+    process.kill(hosts.at(-1) as number, 'SIGTERM')
+    await until(() => !existsSync(hostPaths(dir).socket))
+    await until(() => !existsSync(hostPaths(dir).lock))
+  })
+})

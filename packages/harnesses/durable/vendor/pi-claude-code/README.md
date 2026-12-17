@@ -25,5 +25,9 @@ Tade's own changes:
   `STATUS_BACKOFF_MS`) under a 60 s deadline (`STATUS_TIMEOUT_MS`); `captureProcess` runs its child in a
   process group of its own and says a deadline as `CaptureTimeout` rather than a bare SIGKILL; and every
   check that did not answer is told to `onStatusTrouble`, which `src/heal.ts` declares a harness fault.
+- one process holding many agents (the agent host, `src/host.ts`): `createClaudeCodeProvider(fixed)` takes
+  one agent's own environment — its `CLAUDE_CONFIG_DIR`, and `PI_CLAUDE_CODE_CWD`, the folder `stream.ts`
+  starts `claude` in — laid over the process's for every check and request, and
+  `MAX_CACHED_CLAUDE_PROCESSES` is read from `PI_CLAUDE_CODE_WARM` (at least upstream's 2).
 
 Upgrading means taking upstream again and reapplying all of them.

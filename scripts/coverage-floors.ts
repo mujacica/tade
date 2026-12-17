@@ -387,6 +387,13 @@ export const UNSEEN: Record<string, string> = {
   // What it does is `signals.ts`, `gate.ts` and `tools.ts`, held against a real Harness in
   // `durable/test/harness.test.ts`; the lane itself has no test that starts it yet.
   'packages/harnesses/durable/src/lane.ts': 'the program in a durable agent’s lane',
+  // Started for real by `durable/test/host.test.ts` (one per home, a lane gone, an agent ended,
+  // SIGTERM) and `calls.test.ts` (a command outliving the process holding it); what they hold is
+  // `agent.ts`, `calls.ts` and `lane-view.ts`, which are measured in place.
+  'packages/harnesses/durable/src/host.ts': 'the agent host: one detached process per home',
+  'packages/harnesses/durable/src/view.ts':
+    'the program in a durable agent’s lane, a view onto the host',
+  'packages/harnesses/durable/src/keeper.ts': 'what holds one command a durable agent runs',
   // Driven for real by `forked.test.ts`, which forks it and kills it; what it
   // does with its channel is `serve.ts`, which is measured.
   'packages/status/src/child.ts': 'the process a window looks at status in',

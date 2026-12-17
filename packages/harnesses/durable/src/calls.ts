@@ -1,0 +1,310 @@
+import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { mkdir, open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { Context } from '@earendil-works/chord/context'
+import type { ToolExecutionApi, ToolRegistration } from '@earendil-works/pi-durable'
+import { StreamDecoder } from '@earendil-works/pi-durable/env'
+import { createBashTool } from '@earendil-works/pi-durable/tools'
+import { lastingNode } from '@tade/core'
+import type { KeptExit, KeptSpec } from './keeper.ts'
+
+// `bash` for a durable agent whose commands outlive the process that holds it.
+//
+// Pi Durable's own `bash` runs its command as a child of the Harness's process, so a host that
+// restarts kills every command its agents were running, and the model is told each was
+// `interrupted`. Here a command is held by a small program of its own (`keeper.ts`), started
+// detached, which writes what the command prints and how it ended into a folder of its own. The
+// tool is `replay: 'safe'`: the folder is chosen once and kept in the call's memo before anything
+// starts, so a host that opens the store again reruns the call, finds the same folder and reads
+// on — the command never runs twice, and what it printed while nobody held it is all there.
+//
+// Stopping is still stopping: Escape, a deadline, or Tade stopping the agent ends the command's
+// process group, exactly as Pi Durable's would. Only a host letting go (`letGo`) leaves it running.
+
+const KEEPER_PATH = fileURLToPath(new URL('./keeper.ts', import.meta.url))
+/** How often a running command's output is read. */
+const POLL_MS = 150
+/** How long a command that was told to stop is waited for to say how it ended. */
+const STOP_MS = 5_000
+/** The size past which the model is pointed at the whole output, as Pi Durable's `bash` does. */
+const SPILL_BYTES = 50 * 1024
+const SPILL_LINES = 2000
+/** Finished calls nobody read again are swept after this: a call cut off past its restart limit. */
+const SWEEP_MS = 24 * 3_600_000
+const MEMO = 'tade.kept'
+
+export interface KeptOptions {
+  /** Where each call's folder goes. */
+  dir: string
+  /** The environment a conversation's commands run under: the lane's, which the host was told. */
+  envOf: (conversationId: string) => Record<string, string>
+  /**
+   * True once the process holding the agent is going away and means its commands to outlive it:
+   * a call aborted then is let go of, never stopped. False is an abort that stops the command.
+   */
+  lettingGo: () => boolean
+}
+
+/** A shell to run a command line in, as Pi Durable chooses one on a Unix. */
+function shell(): { shell: string; args: string[] } {
+  if (existsSync('/bin/bash')) return { shell: '/bin/bash', args: ['-c'] }
+  return { shell: 'sh', args: ['-c'] }
+}
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+/** Nothing there yet: the one failure a look at a call's folder expects. */
+function missing(err: unknown): boolean {
+  return (err as NodeJS.ErrnoException | null)?.code === 'ENOENT'
+}
+
+/** How the command ended, or null while it has not: `exit.json` is written whole, by a rename. */
+async function readExit(folder: string): Promise<KeptExit | null> {
+  let text: string
+  try {
+    text = await readFile(join(folder, 'exit.json'), 'utf8')
+  } catch (err) {
+    if (missing(err)) return null
+    throw err
+  }
+  return JSON.parse(text) as KeptExit
+}
+
+async function readPid(folder: string): Promise<number | null> {
+  let text: string
+  try {
+    text = await readFile(join(folder, 'pid'), 'utf8')
+  } catch (err) {
+    if (missing(err)) return null
+    throw err
+  }
+  const pid = Number(text.trim())
+  return Number.isInteger(pid) && pid > 0 ? pid : null
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Start the keeper for a command, detached, and write down its pid. */
+async function startKept(folder: string, spec: KeptSpec, env: Record<string, string>) {
+  await writeFile(join(folder, 'spec.json'), JSON.stringify(spec), { mode: 0o600 })
+  const keeper = spawn(lastingNode(), [KEEPER_PATH, folder], {
+    cwd: spec.cwd,
+    // The command's environment is the keeper's, so nothing of it is written to a file.
+    env,
+    stdio: 'ignore',
+    detached: true,
+  })
+  await new Promise<void>((resolve, reject) => {
+    keeper.once('spawn', resolve)
+    keeper.once('error', reject)
+  })
+  keeper.unref()
+}
+
+/**
+ * Whether a call's command was started: its spec is written before the keeper is, and the keeper
+ * writes its pid first thing. A spec with no pid is a host that died between the two, or a keeper
+ * not yet up: waited for briefly, then taken as never started.
+ */
+async function started(folder: string): Promise<boolean> {
+  if (!existsSync(join(folder, 'spec.json'))) return false
+  const until = Date.now() + STOP_MS
+  while (Date.now() < until) {
+    if ((await readPid(folder)) !== null || (await readExit(folder)) !== null) return true
+    await pause(50)
+  }
+  return false
+}
+
+/**
+ * Read what a command printed from `from`, hand it to the call, and return where it got to.
+ * Whole bytes are read and decoded as a stream, so a character cut between two reads survives.
+ */
+async function drain(
+  folder: string,
+  from: number,
+  decoder: StreamDecoder,
+  api: ToolExecutionApi,
+): Promise<number> {
+  let handle: Awaited<ReturnType<typeof open>>
+  try {
+    handle = await open(join(folder, 'out'), 'r')
+  } catch (err) {
+    // Not made yet: the keeper opens it as it starts the command.
+    if (missing(err)) return from
+    throw err
+  }
+  try {
+    const { size } = await handle.stat()
+    if (size <= from) return from
+    const bytes = Buffer.alloc(size - from)
+    await handle.read(bytes, 0, bytes.length, from)
+    const text = decoder.decode(bytes)
+    if (text) api.output(text)
+    return size
+  } finally {
+    await handle.close()
+  }
+}
+
+/** The tool's result from how the command ended, worded as Pi Durable's `bash` words it. */
+function resultOf(exit: KeptExit, folder: string, size: number, api: ToolExecutionApi) {
+  if (exit.error) throw new Error(exit.error)
+  if (exit.timedOut) throw new Error('Command timed out')
+  if (exit.stopped) throw new Error('Command aborted')
+  const exitCode = exit.code ?? (exit.signal ? 128 + (signalNumber(exit.signal) ?? 0) : 1)
+  const retained = api.retainedOutput()
+  const spilled = size > SPILL_BYTES || retained.truncated
+  if (spilled) {
+    api.diagnostic({
+      severity: 'info',
+      code: 'full_output',
+      message: `Full output: ${join(folder, 'out')}`,
+    })
+  }
+  const structuredOutput = {
+    output: retained.text,
+    truncated: retained.truncated,
+    ...(spilled ? { fullOutputPath: join(folder, 'out') } : {}),
+    exitCode,
+  }
+  if (exitCode === 0) return { structuredOutput }
+  return {
+    structuredOutput,
+    isError: true,
+    diagnostics: [
+      {
+        severity: 'error' as const,
+        code: 'exit_code',
+        message: `Command exited with code ${exitCode}`,
+      },
+    ],
+  }
+}
+
+function signalNumber(name: string): number | undefined {
+  const known: Record<string, number> = { SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 }
+  return known[name]
+}
+
+/** `bash`, held by a keeper: Pi Durable's own name, description and arguments, `replay: 'safe'`. */
+export function keptBash(opts: KeptOptions): ToolRegistration {
+  const base = createBashTool()
+  return {
+    ...base,
+    replay: 'safe',
+    async execute(
+      args: { command: string; timeout?: number },
+      api: ToolExecutionApi,
+      context: Context,
+    ) {
+      if (args.timeout !== undefined && (!Number.isFinite(args.timeout) || args.timeout <= 0)) {
+        throw new Error('Invalid timeout: must be a finite number of seconds')
+      }
+      // Chosen once, before anything runs: a rerun after a restart finds the same one.
+      const id = await api.memo<string>(MEMO, randomUUID(), context)
+      const folder = join(opts.dir, id)
+      await mkdir(folder, { recursive: true, mode: 0o700 })
+      let exit = await readExit(folder)
+      if (!exit && !(await started(folder))) {
+        const env = api.env as { cwd?: string } | undefined
+        const { shell: program, args: lead } = shell()
+        await startKept(
+          folder,
+          {
+            shell: program,
+            args: [...lead, args.command],
+            cwd: env?.cwd ?? process.cwd(),
+            deadline: args.timeout === undefined ? null : Date.now() + args.timeout * 1000,
+          },
+          opts.envOf(String(api.conversationId)),
+        )
+      }
+      const decoder = new StreamDecoder()
+      let read = 0
+      const signal = context.abortSignal
+      let stopping = false
+      while (!exit) {
+        read = await drain(folder, read, decoder, api)
+        exit = await readExit(folder)
+        if (exit) break
+        if (signal?.aborted) {
+          // The host is going and means the command to outlive it: nothing is stopped, and the
+          // next host reads on from the same folder.
+          if (opts.lettingGo()) throw new Error('the agent host let go of the command; it runs on')
+          if (!stopping) {
+            stopping = true
+            const keeper = await readPid(folder)
+            if (keeper !== null && alive(keeper)) process.kill(keeper, 'SIGTERM')
+            const until = Date.now() + STOP_MS
+            while (!(await readExit(folder)) && Date.now() < until) await pause(50)
+            throw new Error('Command aborted')
+          }
+        }
+        // A keeper that is gone without a word died with its machine: the command went with it.
+        const keeper = await readPid(folder)
+        if (keeper !== null && !alive(keeper) && !(await readExit(folder))) {
+          exit = {
+            code: null,
+            signal: null,
+            timedOut: false,
+            stopped: false,
+            error: 'the command was lost: whatever held it ended without saying how it did',
+          }
+          break
+        }
+        await pause(POLL_MS)
+      }
+      read = await drain(folder, read, decoder, api)
+      const tail = decoder.decode()
+      if (tail) api.output(tail)
+      const lines = (api.retainedOutput().text.match(/\n/g) ?? []).length
+      const size = lines > SPILL_LINES ? SPILL_BYTES + 1 : read
+      try {
+        return resultOf(exit, folder, size, api)
+      } finally {
+        // Its output is kept for the model to read in full where it was long; anything else goes.
+        // `force`: a folder already gone is no failure, and any other is thrown.
+        if (size <= SPILL_BYTES) await rm(folder, { recursive: true, force: true })
+      }
+    },
+  } as unknown as ToolRegistration
+}
+
+/** Finished calls left behind a day ago: their call was never run again to read them. */
+export async function sweepCalls(
+  dir: string,
+  now = Date.now(),
+  warn: (text: string) => void = () => {},
+): Promise<void> {
+  let names: string[]
+  try {
+    names = await readdir(dir)
+  } catch (err) {
+    // No call was ever kept here.
+    if (missing(err)) return
+    throw err
+  }
+  for (const name of names) {
+    const folder = join(dir, name)
+    try {
+      const pid = await readPid(folder)
+      if (pid !== null && alive(pid)) continue
+      if (now - (await stat(folder)).mtimeMs < SWEEP_MS) continue
+      await rm(folder, { recursive: true, force: true })
+    } catch (err) {
+      // One folder that could not be looked at is said, and left for the next sweep.
+      if (!missing(err)) warn(`could not sweep ${folder}: ${(err as Error).message}`)
+    }
+  }
+}

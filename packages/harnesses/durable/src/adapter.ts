@@ -60,6 +60,8 @@ import {
   type WorkThread,
   workIn,
 } from '@tade/harnesses-core'
+import { hostPaths } from './host-wire.ts'
+import { endOnHost } from './lane-view.ts'
 import type { DurableLaunch } from './launch.ts'
 import { CLAUDE_CODE, FAMILIES, type Offered, OPENAI_CODEX, resolveSaid, wanted } from './models.ts'
 import {
@@ -86,7 +88,12 @@ import { HeadlessOut, lineOf } from './wire.ts'
 // account Tade picks for it — the same names, the same settings, the same moves. Everything else
 // pi-ai reaches is signed in pi's own way (`auth.json`): Codex by a ChatGPT login, any key.
 
-export const LANE_PATH = fileURLToPath(new URL('./lane.ts', import.meta.url))
+/**
+ * What a durable agent's lane runs: a view onto the agent host (`view.ts`), which holds the agent,
+ * so it works on when the window closes under any driver. Lanes launched before the host keep
+ * the line they were written down with, `lane.ts`, which holds its agent itself.
+ */
+export const LANE_PATH = fileURLToPath(new URL('./view.ts', import.meta.url))
 /** The orchestrator's: the same agent with no lane, as Tade's own child. */
 export const HEADLESS_PATH = fileURLToPath(new URL('./headless.ts', import.meta.url))
 
@@ -781,6 +788,8 @@ export class DurableAdapter implements WorkerAdapter {
       return
     }
     if (entry.channel?.connected) entry.channel.send({ type: 'shutdown' })
+    // Not connected, its agent is still the host's: told there, so stopping it stops it.
+    else await endOnHost(hostPaths(join(this.opts.runDir, DURABLE)), this.launchFile(run))
     await entry.channel?.close()
   }
 

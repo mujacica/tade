@@ -387,7 +387,8 @@ export function streamClaudeCode(
       stream.push({ type: "start", partial: output });
       const response = await runClaudeRequest({
         model: nativeModel(model.id),
-        cwd: process.cwd(),
+        // Tade: the agent's own folder where one process holds several (`PI_CLAUDE_CODE_CWD`).
+        cwd: options?.env?.PI_CLAUDE_CODE_CWD || process.cwd(),
         frames,
         systemPrompt,
         manifest: preparedTools.manifest,

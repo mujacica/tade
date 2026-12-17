@@ -11,11 +11,14 @@ const PROVIDER_ENV_NAMES = [
   POWERSHELL_ENV,
 ] as const;
 
-async function providerEnvironment(ctx: AuthContext): Promise<ProviderEnv | undefined> {
-  const env: ProviderEnv = {};
+async function providerEnvironment(
+  ctx: AuthContext,
+  fixed?: Readonly<Record<string, string>>,
+): Promise<ProviderEnv | undefined> {
+  const env: ProviderEnv = { ...fixed };
   await Promise.all(
     PROVIDER_ENV_NAMES.map(async (name) => {
-      const value = await ctx.env(name);
+      const value = fixed?.[name] ?? (await ctx.env(name));
       if (value !== undefined) env[name] = value;
     }),
   );
@@ -34,7 +37,21 @@ export function claudeCodeEnv(): Record<string, string | undefined> {
   return { ...process.env, ...lastProviderEnv };
 }
 
-export function createClaudeCodeProvider() {
+/**
+ * Tade: the environment one provider's checks run under. With `fixed`, the process's and that
+ * agent's own — never `lastProviderEnv`, which is whichever agent asked last, and would put one
+ * agent's account folder under another's check.
+ */
+function ownEnv(fixed: Readonly<Record<string, string>> | undefined, more?: ProviderEnv) {
+  return fixed ? { ...process.env, ...fixed, ...more } : { ...claudeCodeEnv(), ...more };
+}
+
+/**
+ * Tade: `fixed` is one agent's own environment for Claude Code — its account folder
+ * (`CLAUDE_CONFIG_DIR`), the folder it works in (`PI_CLAUDE_CODE_CWD`) — laid over the process's,
+ * so one process holds agents on different accounts. Absent, the process's own, as upstream.
+ */
+export function createClaudeCodeProvider(fixed?: Readonly<Record<string, string>>) {
   let discoveredIds: Set<string> | undefined;
   const externalOAuthMarker = () => ({
     type: "oauth" as const,
@@ -53,10 +70,10 @@ export function createClaudeCodeProvider() {
         // Pi can label list-price accounting as "(sub)". Requests still resolve
         // through this ambient method; credentials remain owned by Claude Code.
         async check({ ctx, signal }) {
-          const providerEnv = await providerEnvironment(ctx);
+          const providerEnv = await providerEnvironment(ctx, fixed);
           lastProviderEnv = providerEnv;
           const key = JSON.stringify(providerEnv ?? {});
-          const status = await getClaudeStatus(claudeCodeEnv(), signal);
+          const status = await getClaudeStatus(ownEnv(fixed, providerEnv), signal);
           // A status Claude Code did not give (a timeout or a crash under load) is no logout: a login it confirmed
           // before stands, so its models never vanish for one failed probe; without one the check fails as unknown.
           if (status.diagnostic) {
@@ -79,7 +96,7 @@ export function createClaudeCodeProvider() {
         },
         async resolve({ ctx, signal }) {
           signal.throwIfAborted();
-          const providerEnv = await providerEnvironment(ctx);
+          const providerEnv = await providerEnvironment(ctx, fixed);
           lastProviderEnv = providerEnv;
           return {
             auth: { apiKey: "external-process" },
@@ -101,7 +118,7 @@ export function createClaudeCodeProvider() {
           );
         },
         async refresh(_credential, signal) {
-          const status = await getClaudeStatus(claudeCodeEnv(), signal);
+          const status = await getClaudeStatus(ownEnv(fixed), signal);
           if (!status.subscription) throw new Error(status.detail ?? LOGIN_HINT);
           return externalOAuthMarker();
         },
@@ -112,7 +129,7 @@ export function createClaudeCodeProvider() {
     },
     models: CLAUDE_CODE_MODELS,
     async fetchModels({ signal }) {
-      const models = (await discoverClaudeModels(claudeCodeEnv(), signal)).map(modelFromDiscovery);
+      const models = (await discoverClaudeModels(ownEnv(fixed), signal)).map(modelFromDiscovery);
       discoveredIds = new Set(models.map((model) => model.id));
       return models;
     },
