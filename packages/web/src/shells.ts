@@ -63,6 +63,17 @@ const ShellAct = z.discriminatedUnion('do', [
   }),
   z.strictObject({ do: z.literal('resize'), id: Id, since: Since, cols: COLS, rows: ROWS }),
   z.strictObject({ do: z.literal('close'), id: Id, since: Since }),
+  // What it is called, as the window's own Rename… calls it: a name, never a command.
+  z.strictObject({
+    do: z.literal('rename'),
+    id: Id,
+    since: Since,
+    name: z
+      .string()
+      .max(80)
+      .regex(/^[^\p{Cc}]*$/u)
+      .refine((name) => name.trim() !== ''),
+  }),
 ])
 export type ShellCall = z.infer<typeof ShellAct>
 

@@ -180,6 +180,13 @@ describe('a terminal on a page', () => {
     await until(() => again.frames.at(-1)?.cols === 90 && again.frames.at(-1)?.rows === 20)
     expect((await act(one, { do: 'resize', ...shell, cols: 90, rows: 20 })).body.did).toBe(false)
 
+    // Called something else, as the window's own Rename… does.
+    const renamed = await act(one, { do: 'rename', ...shell, name: 'deploys' })
+    expect(renamed.body).toMatchObject({ did: true, said: 'renamed' })
+    const listed = await json<{ shells: ShellRow[] }>(one, '/api/shells')
+    expect(listed.shells.map((row) => row.name)).toEqual(['deploys'])
+    expect((await act(one, { do: 'rename', ...shell, name: 'deploys' })).body.did).toBe(false)
+
     expect((await act(one, { do: 'close', ...shell })).body).toMatchObject({ said: 'closed' })
     await until(() => again.text.includes('event: over'))
     expect(again.text).toContain('This terminal is closed.')

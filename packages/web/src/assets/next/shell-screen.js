@@ -385,9 +385,45 @@ export function shellScreen(ctx, shell) {
     ctx.go(shellPlace(place.project, place.of), 'replace')
   }
 
+  // Call it something else, as the window's own Rename… does: a box, then Save.
+  const naming = el('form', { class: 'term-name' })
+  const nameBox = el('input', {
+    attrs: { type: 'text', maxlength: '80', 'aria-label': 'What it is called' },
+  })
+  const save = button('Save', { kind: 'main' })
+  save.setAttribute('type', 'submit')
+  into(naming, nameBox, save)
+  naming.hidden = true
+  naming.addEventListener('submit', (event) => {
+    event.preventDefault()
+    void rename()
+  })
+
+  async function rename() {
+    const mine = one
+    const name = nameBox.value.trim()
+    if (mine === null || name === '') return
+    const answer = await typing.send({ do: 'rename', id: mine.id, since: mine.since, name })
+    if (answer.status !== 200) {
+      say(refusalSaid(answer, ctx.sentence), true)
+      return
+    }
+    naming.hidden = true
+    await look()
+  }
+
   const another = button('Open another', { does: () => void open(place.project, place.of) })
+  const renamed = button('Rename', {
+    does: () => {
+      naming.hidden = !naming.hidden
+      if (!naming.hidden) {
+        nameBox.value = one?.name ?? ''
+        nameBox.focus()
+      }
+    },
+  })
   const shut = sureButton('Close', () => void close(), { sure: 'Close? What runs in it stops' })
-  into(acts, another, shut)
+  into(acts, another, renamed, shut, naming)
 
   const named = (task) => ctx.rows().find((row) => row.id === task)?.name
 

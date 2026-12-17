@@ -69,6 +69,7 @@ export interface ShellDoors {
     | 'spawn'
     | 'openTerminal'
     | 'closeLane'
+    | 'setTitle'
     | 'write'
     | 'paste'
     | 'resize'
@@ -223,6 +224,16 @@ export class Shells implements WebShells, WebShellActing {
     const on = call.id as LaneId
     if (call.do === 'close' && lane.kind === 'agent') {
       throw new NotOffered('an agent is stopped from its menu, never closed as a terminal')
+    }
+    if (call.do === 'rename') {
+      // As the window's own Rename… on a terminal: the lane's title, nothing else.
+      if (lane.kind === 'agent') throw new NotOffered('an agent is renamed from its menu')
+      const name = call.name.trim()
+      if (lane.title === name)
+        return { did: false, rev: call.id, said: 'it is called that already' }
+      await client.setTitle(on, name)
+      this.doors.moved()
+      return { did: true, rev: call.id, said: 'renamed' }
     }
     if (call.do === 'type') {
       if (call.pasted) await client.paste(on, call.data)

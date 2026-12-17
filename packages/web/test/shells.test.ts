@@ -172,6 +172,9 @@ describe('the one act on a terminal', () => {
       { ...OPEN, cwd: '/etc' },
       { do: 'resize', ...at, cols: 80, rows: 1_000 },
       { do: 'close', id: '', since: 1 },
+      { do: 'rename', ...at, name: '' },
+      { do: 'rename', ...at, name: 'a\nb' },
+      { do: 'rename', ...at, name: 'x'.repeat(81) },
     ]) {
       expect((await carryShell({ key: KEY, act }, ctx)).refusal?.error).toBe('malformed')
     }
