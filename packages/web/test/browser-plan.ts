@@ -60,6 +60,13 @@ export const CUT_ALLOWED: readonly Cut[] = [
   // One compact row per result in Find — name, where, what — asked for on
   // 2026-12-06 like the window's own ctrl+k; the press opens it whole.
   { selector: '.hit > *', how: 'ellipsis', mark: null },
+  // A row's first line, its name, project and age, in the Ledger's rows of one
+  // line (the Away spike's piece 8, the look the person chose on 16 Dec): the row
+  // opens the agent, where its name is whole.
+  { selector: '.row-1', how: 'ellipsis', mark: null },
+  // The phone's machine pill (the machine rail, the spike's piece 9): its spoken
+  // name says the machine whole, and pressing it opens the sheet of machines.
+  { selector: '.machine-pill .pill-name', how: 'ellipsis', mark: null },
 ]
 
 /** What `CUT` found: each element drawn cut, each rule asking to, and the folds with their mark. */

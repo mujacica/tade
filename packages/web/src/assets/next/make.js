@@ -98,14 +98,15 @@ export const KEEP_IT = 'Keep it as it is'
  * and one more press there does it. It asks for no passkey (the door asked at
  * the login): it is what stops a mis-tap, and the body's own `confirm` literal
  * is the other half. `opts.what` is a line saying what changes, where the
- * question alone does not.
+ * question alone does not; `opts.again` is the key that presses it (`m` on a
+ * merge), which pressed again in its confirm is the second press.
  */
 export function sureButton(words, does, opts = {}) {
   const node = button(words, opts)
   node.addEventListener('click', () => {
-    // Its key pressed again while the confirm is up (`m` on a merge): that is
-    // the second press, as it always was. A finger or a mouse presses the
-    // confirm's own button, since what is under a modal takes no press.
+    // A press on it while its confirm is up: that is the second press, as it
+    // always was. A finger or a mouse presses the confirm's own button, since
+    // what is under a modal takes no press, and its key is the confirm's own.
     const open = node.tadeConfirm
     if (open?.open === true) {
       open.close()
@@ -152,6 +153,14 @@ function confirmOf(from, words, does, opts) {
   )
   sheet.addEventListener('click', (event) => {
     if (event.target === sheet) sheet.close()
+  })
+  // Its key pressed again (`m` on a merge): the page takes no key under a modal, so the confirm does.
+  sheet.addEventListener('keydown', (event) => {
+    if (opts.again === undefined || event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.key.toLowerCase() !== opts.again) return
+    event.preventDefault()
+    sheet.close()
+    does()
   })
   sheet.addEventListener('close', () => {
     sheet.remove()

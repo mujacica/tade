@@ -262,11 +262,15 @@
   }
 }
 @media (max-width: 720px) {
+  /* Held to the foot rather than by an auto margin: a modal dialog is fixed at
+     top and bottom both, so an auto height would stretch to the cap and leave
+     the question far above its presses. */
   .over.confirm {
     width: 100vw;
     height: auto;
     max-height: 80dvh;
-    margin: auto 0 0;
+    inset: auto 0 0;
+    margin: 0;
     border-width: 1px 0 0;
     border-radius: 18px 18px 0 0;
     padding: var(--s5) var(--s4) calc(var(--s5) + var(--sab));

@@ -1,6 +1,8 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { type Asked, waitingItems } from '@tade/core/pure'
 import type { Outcome, WebActing } from '../src/acting.ts'
+import type { TaskIn } from '../src/input.ts'
 import type { Reach } from '../src/reach.ts'
 import { projector } from '../src/reading.ts'
 import { webServer } from '../src/server.ts'
@@ -124,24 +126,121 @@ const acting: WebActing = {
   persona: (call) => did('persona', call),
 }
 
+/** A question put with `tade_ask`, for the person, unanswered. */
+const question = (id: string, over: Partial<Asked>): Asked => ({
+  id,
+  question: '',
+  options: [],
+  recommended: null,
+  by: 'orchestrator',
+  to: 'person',
+  about: null,
+  task: null,
+  why: null,
+  at: NOW - 240_000,
+  answered: null,
+  ...over,
+})
+
+/**
+ * What waits on the person as the window folds it (`waitingItems`, the Inbox's
+ * groups): the world's own tasks, two questions put with `tade_ask` — one whose
+ * options fit on its row and one whose do not — and a persona proposed.
+ */
+function inboxOf(tasks: readonly TaskIn[]) {
+  const said = (one: TaskIn) => (one.reason?.kind === 'clause' ? one.reason.said : undefined)
+  const waiting = waitingItems({
+    tasks: tasks.map((one) => ({
+      task: one.id,
+      title: one.title,
+      mark:
+        one.state === 'failed'
+          ? 'failed'
+          : one.state === 'blocked' && one.approval == null && one.question !== true
+            ? 'needs-you'
+            : one.state === 'working' || one.doing != null || one.stalled === true
+              ? 'working'
+              : null,
+      reason: said(one),
+      approval:
+        one.approval == null
+          ? null
+          : {
+              id: one.approval.id,
+              tool: one.approval.tool,
+              command: one.approval.command,
+              since: one.approval.sinceAt,
+            },
+      inLane:
+        one.question === true
+          ? { id: `q-${one.id}`, kind: 'question' as const, says: said(one) ?? '' }
+          : null,
+      stalled: one.stalled === true,
+      since: one.movedAt,
+    })),
+    asked: [
+      question('q1', {
+        question: 'Ship the release tonight, or wait for the Windows run?',
+        options: ['Ship it tonight', 'Wait for Windows'],
+        recommended: 1,
+      }),
+      question('q2', {
+        question: 'Which label size should the printer use when nobody says?',
+        options: [
+          'A6 (105 by 148 mm), which most European carriers take',
+          '4 by 6 inches, as the US carriers print them',
+          'Letter, folded twice',
+          'Ask each time',
+        ],
+        by: 'agent',
+        task: 'parcel-api/refill-limiter',
+        at: NOW - 120_000,
+      }),
+    ],
+    personas: [
+      {
+        name: 'researcher',
+        title: 'Researcher',
+        why: 'reads the code and the history before it writes a line',
+        replaces: false,
+        at: NOW - 1_800_000,
+        by: 'orchestrator',
+        settled: null,
+      },
+    ],
+    now: NOW,
+  })
+  const answered = [
+    {
+      key: 'approval:parcel-api/webhook-retries:req_old',
+      kind: 'approval' as const,
+      task: 'parcel-api/webhook-retries',
+      says: 'allow npm ci',
+      answer: 'Allowed',
+      by: 'person' as const,
+      device: 'phone1',
+      at: NOW - 600_000,
+    },
+  ]
+  return { waiting: waiting.map((one) => ({ ...one, doc: null })), answered }
+}
+
 /** The world, with a command of many screens. */
 function worldIn(reach: Reach) {
   const world = deskInput({ reach })
   const held = world.tasks.find((one) => one.approval !== null)
   if (held?.approval == null) throw new Error('no agent waits in the world')
   const command = Array.from({ length: 160 }, (_, at) => `echo "line ${at + 1}" >> notes.txt`)
-  return {
-    ...world,
-    tasks: [
-      ...world.tasks,
-      {
-        ...held,
-        id: 'lumen-cli/very-long',
-        project: 'lumen-cli',
-        approval: { ...held.approval, id: 'req_very-long', command: command.join('\n') },
-      },
-    ],
-  }
+  const tasks = [
+    ...world.tasks,
+    {
+      ...held,
+      id: 'lumen-cli/very-long',
+      project: 'lumen-cli',
+      approval: { ...held.approval, id: 'req_very-long', command: command.join('\n') },
+    },
+  ]
+  return { ...world, tasks, inbox: inboxOf(tasks) }
 }
 
 async function serve(home: string) {
@@ -175,7 +274,8 @@ async function run(): Promise<void> {
   try {
     const state = await paired(made, origin, tickets)
 
-    for (const size of SIZES) {
+    const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
+    for (const size of only) {
       for (const dark of size.touch && size.name !== 'phone' && size.name !== 'duo-large'
         ? [true]
         : [false, true]) {

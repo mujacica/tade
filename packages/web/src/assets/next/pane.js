@@ -707,7 +707,8 @@ export function paneOf(ctx) {
         terminal.hidden = !agent
         if (agent) {
           terminal.setAttribute('href', pathOf(shellPlace(row.project, row.id)))
-          terminal.setAttribute('aria-label', `The screen of ${row.name ?? row.id}`)
+          // What is spoken starts with what is shown, the tab's own word.
+          terminal.setAttribute('aria-label', `Screen of ${row.name ?? row.id}`)
         }
       } else tabs.hidden = true
       handLine.update(row?.key ?? null)

@@ -438,6 +438,9 @@
   border-radius: var(--r);
   padding: var(--s2) var(--s3);
   resize: vertical;
+  /* Its three rows, never squeezed to one by a short screen (a phone on its
+     side): the dialog scrolls instead. */
+  min-height: calc(3lh + 2 * var(--s2) + 2px);
 }
 .wline-foot {
   display: flex;

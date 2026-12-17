@@ -344,7 +344,8 @@ body {
   font-size: 13px;
 }
 .row .t {
-  color: var(--faint);
+  /* Not --faint: at 12.5px on the light theme's white that is 4.4:1, which axe refuses. */
+  color: var(--dim);
   font-size: 12.5px;
   white-space: nowrap;
   padding-left: var(--s3);

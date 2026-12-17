@@ -68,6 +68,7 @@ export function mergeBand(ctx, again) {
     const press = sureButton('Merge', () => void go(), {
       kind: 'main',
       sure: `Merge ${review.said}? Press again`,
+      again: 'm',
     })
     press.append(kbd('M'))
     return press

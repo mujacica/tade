@@ -83,11 +83,13 @@ async function run(): Promise<void> {
   try {
     const state = await paired(made, origin, tickets)
     asks = true
-    for (const size of SIZES)
+    const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
+    for (const size of only)
       for (const dark of [false, true]) {
         try {
           await unpaired(made, origin, size, dark)
           await away(made, origin, size, dark, state)
+          await loggingIn(made, origin, size, dark, state)
         } catch (problem) {
           note('drawn', `${size.name} ${dark ? 'dark' : 'light'}`, false, said(problem))
         }
@@ -186,6 +188,79 @@ async function away(
     'Try again asks for the address it is at',
   )
   await stuck.close()
+}
+
+/**
+ * A remote device whose login ran out, and one that has yet to make its passkey:
+ * the login screen and nothing else. This is served on the loopback address,
+ * which never asks for one, so the machine's answer about this device is changed
+ * on its way in, and the authenticator is a stand-in that counts its presses.
+ */
+async function loggingIn(
+  made: Engine,
+  origin: string,
+  size: (typeof SIZES)[number],
+  dark: boolean,
+  state: object,
+) {
+  const needs = [
+    { name: 'login', passkey: { asks: true, offered: true, made: true, proven: false, hours: 12 } },
+    {
+      name: 'login-make',
+      passkey: {
+        asks: true,
+        offered: true,
+        made: false,
+        proven: false,
+        hours: 12,
+        makeBy: new Date(NOW + 240_000).toISOString(),
+      },
+    },
+  ]
+  for (const need of needs) {
+    const context = await contextOf(made, size, dark, state)
+    await context.route('**/api/devices', async (route) => {
+      const got = JSON.parse(await (await route.fetch()).text()) as { you?: object }
+      const you = { ...got.you, label: 'Mona’s phone', passkey: need.passkey }
+      await route.fulfill({ json: { ...got, you } })
+    })
+    await context.route('**/api/passkey/challenge', async (route) => {
+      await route.fulfill({
+        json: need.passkey.made
+          ? { ceremony: 'get', options: { challenge: 'AAEC', allowCredentials: [] } }
+          : {
+              ceremony: 'create',
+              options: {
+                challenge: 'AAEC',
+                rp: { name: 'Tade' },
+                user: { id: 'AAEC', name: 'mona', displayName: 'Mona' },
+                pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+              },
+            },
+      })
+    })
+    await context.addInitScript({
+      content: `{
+        globalThis.tadeGot = 0
+        Object.defineProperty(navigator, 'credentials', {
+          value: { get: async () => { globalThis.tadeGot += 1; return null }, create: async () => { globalThis.tadeGot += 1; return null } },
+        })
+      }`,
+    })
+    const page = await context.newPage()
+    await page.goto(`${origin}/?v=docs`)
+    await page.waitForSelector('.login-press:not([hidden])', { timeout: 8_000 })
+    await page.waitForTimeout(300)
+    await look(page, size, dark, need.name)
+    const where = `${need.name} ${size.name} ${dark ? 'dark' : 'light'}`
+    const only = await page.evaluate(`document.querySelector('.row, .pane') === null`)
+    note('only the login', where, only === true, 'nothing of the Desk is drawn behind it')
+    await page.click('.login-press')
+    await page.waitForTimeout(400)
+    const got = await page.evaluate('globalThis.tadeGot')
+    note('one ceremony', where, got === 1, `${String(got)} asked of the authenticator by one press`)
+    await context.close()
+  }
 }
 
 /** Being let in, refused, and what letting in leads to. */

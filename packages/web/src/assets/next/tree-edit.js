@@ -102,7 +102,13 @@ export function editorOf(ctx) {
     textIn(why, said)
     why.hidden = said === ''
     input.hidden = !readable
-    if (readable && input.value !== one.words) input.value = one.words
+    // Put in the box, it opens at its first line: a value set leaves the caret at its end,
+    // and the focus after it would scroll there.
+    if (readable && input.value !== one.words) {
+      input.value = one.words
+      input.setSelectionRange?.(0, 0)
+      input.scrollTop = 0
+    }
     input.readOnly = !open.saves || one.sending
     const changed = one.words !== one.text
     save.hidden = !open.saves || !readable
