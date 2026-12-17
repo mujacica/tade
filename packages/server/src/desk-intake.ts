@@ -8,7 +8,7 @@ import {
 import { type InboxAct, type InboxRow, inboxActs } from '@tade/core/intake-inbox'
 import { startRefusal } from './grants.ts'
 import type { People } from './home.ts'
-import type { Mode } from './people.ts'
+import { calledIn, type Mode } from './people.ts'
 import { type DeskSetting, deskGroups } from './settings.ts'
 
 // Intake on the server's desk (the Server spike's §3.3, piece 3): every request
@@ -20,7 +20,9 @@ import { type DeskSetting, deskGroups } from './settings.ts'
 // of it, and `inboxFrom` folds the two exactly as the CLI and the window do. The
 // desk adds only what the server alone knows — who uses it and on what grant —
 // so a row here and `tade server intake` never disagree about where a request
-// stands, and no word of the request itself is in any shape here.
+// stands. Of the request's own words only its title comes, as the away view's
+// does (`intakeTitles`): what a watch wrote down it found, outside text the
+// page sets as text, so a request reads as itself rather than as `88`.
 //
 // **Every act goes through the same doors as the socket's** (`actOnIntake`):
 // `whyNotAct` refuses there with the sentence the page greys the button with,
@@ -35,10 +37,15 @@ import { type DeskSetting, deskGroups } from './settings.ts'
 /** Each source's grant as the held Tade's config says it now. */
 export type IntakeGrants = Partial<Record<IntakeSource, IntakeGrantRead>>
 
-/** What the held Tade answers about its intake: the rows, and each source's grant now. */
+/** What the held Tade answers about its intake: the rows, each source's grant now, and their titles. */
 export interface HeldInbox {
   rows: readonly InboxRow[]
   grants: IntakeGrants
+  /**
+   * `<source>:<externalId>` → the title a watch found for it (`watch_found`).
+   * Outside text, and not on `InboxRow` on purpose: a request with none is missing here.
+   */
+  titles: Readonly<Record<string, string>>
 }
 
 /** One thing the server checks before a request's work starts: passed, failed, or not asked. */
@@ -70,6 +77,8 @@ export interface DeskIntakeRow {
   /** What the source is called on screen. */
   title: string
   externalId: string
+  /** What the source calls the request: outside text, `''` where no watch wrote one down. */
+  name: string
   requester: string
   project: string
   grant: string
@@ -173,7 +182,11 @@ export function intakeChecks(
   const refused = startRefusal(who.people, who.mode, who.owner, row.project)
   checks.push(
     refused === null
-      ? { ok: true, said: `${who.owner} may start work in ${row.project}`, by: 'people.yaml' }
+      ? {
+          ok: true,
+          said: `${calledIn(who.people, who.owner)} may start work in ${row.project}`,
+          by: 'people.yaml',
+        }
       : { ok: false, said: refused, by: 'people.yaml' },
     {
       ok: null,
@@ -230,6 +243,7 @@ export function deskIntakeRow(
   row: InboxRow,
   grants: IntakeGrants,
   who: { people: People; mode: Mode; owner: string },
+  name = '',
 ): DeskIntakeRow {
   const grant = grants[row.source as IntakeSource] ?? null
   return {
@@ -237,6 +251,7 @@ export function deskIntakeRow(
     source: row.source,
     title: titleOf(row.source),
     externalId: row.externalId,
+    name,
     requester: row.requester,
     project: row.project,
     grant: row.grant,
@@ -378,8 +393,11 @@ export async function intakeRead(ctx: IntakeRouteContext): Promise<Answered> {
     body: {
       held: ctx.holder !== null,
       problem,
-      owner: ctx.owned,
-      rows: (inbox?.rows ?? []).map((row) => deskIntakeRow(row, inbox?.grants ?? {}, who)),
+      // Called as Records and Grants call them: a nameless owner is `owner`, never `u_1`.
+      owner: { id: ctx.owned.id, name: calledIn(ctx.people, ctx.owned.id) },
+      rows: (inbox?.rows ?? []).map((row) =>
+        deskIntakeRow(row, inbox?.grants ?? {}, who, inbox?.titles[row.item] ?? ''),
+      ),
       sources: deskIntakeSources(groups, inbox?.grants ?? null),
       settings: ctx.may('settings') && ctx.write !== null,
     } satisfies DeskIntake,

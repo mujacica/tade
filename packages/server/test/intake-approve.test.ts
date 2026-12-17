@@ -24,7 +24,7 @@ async function opened() {
 /** Every act answered by recording what it was asked, and one sentence. */
 function recording(asked: unknown[]): HeldIntake {
   return {
-    read: async () => ({ rows: [], grants: {} }),
+    read: async () => ({ rows: [], grants: {}, titles: {} }),
     approve: async (one) => {
       asked.push({ approve: one })
       return { said: 'approved', tasks: ['fix-1'] }

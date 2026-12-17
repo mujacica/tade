@@ -272,7 +272,12 @@ async function read(path: string): Promise<DeskAnswer> {
         owner: USER,
         owned: { id: USER, name: null },
         holder: {
-          read: async () => ({ rows: [REQUEST], grants: GRANTS }),
+          // The title the watch wrote down it found, as the held Tade hands it over.
+          read: async () => ({
+            rows: [REQUEST],
+            grants: GRANTS,
+            titles: { [REQUEST.item]: 'Push notifications arrive twice on Android' },
+          }),
           approve: () => Promise.reject(new Error('nothing is done in a picture')),
           refuse: () => Promise.reject(new Error('nothing is done in a picture')),
           retry: () => Promise.reject(new Error('nothing is done in a picture')),

@@ -272,7 +272,7 @@ describe('an intake act, written down as whoever pressed it', () => {
       owner: 'u_1',
       owned: { id: 'u_1', name: 'Amir' },
       holder: {
-        read: async () => ({ rows: [], grants: {} }),
+        read: async () => ({ rows: [], grants: {}, titles: {} }),
         approve: async () => ({ said: 'ENG-1 is approved', tasks: ['vrolta/eng-1'] }),
         refuse: async () => ({ said: 'ENG-1 is refused', tasks: [] }),
         retry: () => Promise.reject(new Error('only an open window runs the watch')),
@@ -609,7 +609,7 @@ describe('Records at a real server’s desk', () => {
   it('writes an intake act down as whoever pressed it, from the desk and from the socket', async () => {
     const { server, post, get, token } = await signedIn()
     server.holdIntake({
-      read: async () => ({ rows: [], grants: {} }),
+      read: async () => ({ rows: [], grants: {}, titles: {} }),
       approve: async () => ({ said: 'approved', tasks: ['vrolta/eng-1'] }),
       refuse: async () => ({ said: 'refused', tasks: [] }),
       retry: async () => ({ said: 'asked again', tasks: [] }),

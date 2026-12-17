@@ -21,6 +21,8 @@ declare module '*/desk/intake.js' {
   export function waitingRequests(rows: DeskIntakeRow[] | null | undefined): DeskIntakeRow[]
   export function actsOf(row: DeskIntakeRow): { act: string; off: string | null; word: string }[]
   export function requestLine(row: DeskIntakeRow): string
+  export const requestName: (row: DeskIntakeRow) => string
+  export const requestFrom: (row: DeskIntakeRow) => string
   export function startsAs(row: DeskIntakeRow): string
   export function checkMark(check: IntakeCheck): [string, string]
 }

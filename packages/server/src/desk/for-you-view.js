@@ -27,7 +27,7 @@ import {
   wordOf,
 } from '/desk/for-you.js'
 import { queueSaid } from '/desk/glyphs.js'
-import { actsOf, requestLine, waitingRequests } from '/desk/intake.js'
+import { actsOf, requestFrom, requestLine, requestName, waitingRequests } from '/desk/intake.js'
 import { pressRequest, requestPane, writeGrant } from '/desk/intake-view.js'
 import { lineDiff, NEXT_SAID } from '/desk/setup-flow.js'
 import { WAITING_GROUP_WORDS } from '/desk/waiting.js'
@@ -925,8 +925,8 @@ export function forYouScreens({
       data: { 'data-request': one.item },
       glyph: one.state === 'failure' ? '✗' : '!',
       tone: one.state === 'failure' ? 'fail' : 'need',
-      title: one.externalId,
-      age: one.title,
+      title: requestName(one),
+      age: requestFrom(one),
       line: requestLine(one),
       meta: [
         h(

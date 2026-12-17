@@ -103,6 +103,15 @@ export function requestLine(row) {
     .join(' · ')
 }
 
+/**
+ * What a request is called: the title its source gave it where a watch wrote
+ * one down (outside text, set as text), and its id where none did.
+ */
+export const requestName = (row) => row.name || row.externalId
+
+/** Where it is from, beside its name: the source, and its id where the name is a title. */
+export const requestFrom = (row) => (row.name ? `${row.title} ${row.externalId}` : row.title)
+
 /** What the request was made into: its template, or one task, and its tasks by name. */
 export function startsAs(row) {
   const made = row.template ? `template ${row.template.name}@${row.template.version}` : 'one task'

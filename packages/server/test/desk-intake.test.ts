@@ -13,12 +13,15 @@ import {
   checkMark,
   groupOf,
   intakeOf,
+  requestFrom,
   requestLine,
+  requestName,
   sourceChips,
   startsAs,
   waitingRequests,
 } from '../src/desk/intake.js'
 import {
+  type DeskIntake,
   type DeskIntakeRow,
   deskIntakeRow,
   type IntakeHolder,
@@ -133,8 +136,12 @@ describe('what the server checks before a request’s work starts', () => {
       grants: { projects: { vrolta: { u_2: 'start' } } },
     } as People
     const [, , , owner] = intakeChecks(row(), grant(), { ...who, people: restricted })
-    // The owner reaches every project, restricted or not.
-    expect(owner).toMatchObject({ ok: true, said: 'u_1 may start work in vrolta' })
+    // The owner reaches every project, restricted or not, and is called by their name.
+    expect(owner).toMatchObject({ ok: true, said: 'Amir may start work in vrolta' })
+    // A nameless owner — one `tade server` made alone — is `owner`, as Records and Grants say.
+    const nameless: People = { users: [{ id: 'u_1', role: 'owner' }] }
+    const [, , , theirs] = intakeChecks(row(), grant(), { ...who, people: nameless })
+    expect(theirs).toMatchObject({ ok: true, said: 'owner may start work in vrolta' })
     const gone = intakeChecks(row(), grant(), { ...who, people: { users: [] } })
     expect(gone[3]).toMatchObject({
       ok: false,
@@ -279,6 +286,13 @@ describe('Intake’s page, sorted', () => {
   it('says a request in the server’s words, and its presses in the spike’s order', () => {
     expect(requestLine(rows[0]!)).toBe('@mia · vrolta · waiting for you')
     expect(requestLine(rows[1]!)).toBe(`@mia · vrolta · ${rows[1]!.because}`)
+    // Called by its title where a watch found one, with the id beside the source; by its id where none did.
+    const titled = { ...rows[0]!, name: 'Checkout drops the coupon' }
+    expect([requestName(titled), requestFrom(titled)]).toEqual([
+      'Checkout drops the coupon',
+      'Linear A',
+    ])
+    expect([requestName(rows[0]!), requestFrom(rows[0]!)]).toEqual(['A', 'Linear'])
     expect(startsAs(rows[0]!)).toBe('one task: eng-412')
     expect(startsAs(sent({ template: { name: 'feature', version: 3 }, work: [] }))).toBe(
       'template feature@3',
@@ -333,7 +347,7 @@ describe('Intake’s page, sorted', () => {
 
 describe('the intake routes, by role', () => {
   const holder = (asked: unknown[], over: Partial<IntakeHolder> = {}): IntakeHolder => ({
-    read: async () => ({ rows: [row()], grants: { linear: grant() } }),
+    read: async () => ({ rows: [row()], grants: { linear: grant() }, titles: {} }),
     approve: async (one) => {
       asked.push({ approve: one })
       return { said: 'ENG-412 is approved', tasks: ['vrolta/eng-412'] }
@@ -380,6 +394,28 @@ describe('the intake routes, by role', () => {
       (await intakeSourceWrite(member, { path: 'surfaces.intake.enabled', value: 'true' })).status,
     ).toBe(403)
     expect(asked).toEqual([])
+  })
+
+  it('sends each request with the title its watch found, and the owner as the server calls them', async () => {
+    const titled = ctx({
+      people: { users: [{ id: 'u_1', role: 'owner' }] },
+      owned: { id: 'u_1', name: null },
+      holder: holder([], {
+        read: async () => ({
+          rows: [row(), row({ item: 'linear:ENG-413', externalId: 'ENG-413' })],
+          grants: { linear: grant() },
+          titles: { 'linear:ENG-412': 'Checkout drops the coupon' },
+        }),
+      }),
+    })
+    const body = (await intakeRead(titled)).body as DeskIntake
+    // A request no watch wrote a title down for has none, never one made up from its id.
+    expect(body.rows.map((one) => [one.externalId, one.name])).toEqual([
+      ['ENG-412', 'Checkout drops the coupon'],
+      ['ENG-413', ''],
+    ])
+    expect(body.owner).toEqual({ id: 'u_1', name: 'owner' })
+    expect(body.rows[0]!.checks[3]!.said).toBe('owner may start work in vrolta')
   })
 
   it('says why there are no rows where no Tade holds intake, and refuses an act there', async () => {
@@ -531,7 +567,7 @@ describe('Intake at a real server’s desk', () => {
 
     const asked: unknown[] = []
     s.holdIntake({
-      read: async () => ({ rows: [row()], grants: { linear: grant() } }),
+      read: async () => ({ rows: [row()], grants: { linear: grant() }, titles: {} }),
       approve: async (one) => {
         asked.push(one)
         return {

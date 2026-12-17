@@ -1,3 +1,4 @@
+import { titlesOf } from '@tade/app/wire/web-factory'
 import {
   type Config,
   INTAKE_SOURCES,
@@ -37,15 +38,17 @@ export function heldIntake(held: {
 }): HeldIntake {
   const { client } = held
   return {
-    // The desk's Intake: the rows as the CLI and the window fold them, and each
-    // source's grant as the file says it now — what an act would be checked against.
+    // The desk's Intake: the rows as the CLI and the window fold them, each
+    // source's grant as the file says it now — what an act would be checked
+    // against — and the titles the watches found, as the away view reads them.
     read: async () => {
       const now = await loadConfig(held.configPath)
       const config = now.ok ? now.config : held.config
       const grants: Partial<Record<IntakeSource, IntakeGrantRead>> = {}
       for (const source of INTAKE_SOURCES) grants[source] = intakeGrant(config, source)
-      const rows = await inboxFrom({ home: client.home, events: await client.log.read({}) })
-      return { rows, grants }
+      const events = await client.log.read({})
+      const rows = await inboxFrom({ home: client.home, events })
+      return { rows, grants, titles: Object.fromEntries(titlesOf(events)) }
     },
     // The grant is read from the file as it is now, and the source is asked
     // again by the queue as it starts.

@@ -18,7 +18,9 @@ import {
   actsOf,
   checkMark,
   intakeOf,
+  requestFrom,
   requestLine,
+  requestName,
   STATE_LOOK,
   sourceChips,
   startsAs,
@@ -82,7 +84,7 @@ export function requestPane({ h, icon, row, owner, confirm, press, fix, back, wo
       { class: 'icon back', type: 'button', 'aria-label': 'Back', onclick: back },
       icon('back'),
     ),
-    h('h2', {}, row.externalId),
+    h('h2', {}, requestName(row)),
     statePill(h, row),
     h('span', { class: 'pill proj' }, row.project),
     // The source's own page, and only an https one: the address came from outside.
@@ -146,7 +148,8 @@ export function requestPane({ h, icon, row, owner, confirm, press, fix, back, wo
       {},
       startsAs(row),
       ' · in ',
-      h('b', {}, `${owner?.name ?? owner?.id ?? 'the owner'}’s`),
+      // Called as the server calls them (`calledIn`): a nameless owner is `owner`.
+      h('b', {}, `${owner?.name ?? 'the owner'}’s`),
       ' Tade, on their seat',
     ),
     row.attempts > 0 ? h('dt', {}, 'Attempts') : null,
@@ -240,7 +243,7 @@ export function requestPane({ h, icon, row, owner, confirm, press, fix, back, wo
         'data-act': 'refuse-sure',
         onclick: run(async () => {
           const sure = await confirm({
-            title: `Refuse ${row.externalId}?`,
+            title: `Refuse ${requestName(row)}?`,
             from: requestLine(row),
             to: 'Refused',
             note: 'this revision is answered for good',
@@ -399,8 +402,8 @@ export function intakeScreen({ h, icon, authed, confirm, count }) {
         },
       },
       h('span', { class: `g t-${tone}`, 'aria-hidden': 'true' }, glyph),
-      h('button', { class: 'title', type: 'button' }, row.externalId),
-      h('span', { class: 'age' }, row.title),
+      h('button', { class: 'title', type: 'button' }, requestName(row)),
+      h('span', { class: 'age' }, requestFrom(row)),
       h('span', { class: 'line' }, requestLine(row)),
     )
   }
