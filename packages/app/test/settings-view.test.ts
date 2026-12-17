@@ -476,6 +476,8 @@ describe('the list a setting drops', () => {
       'workers.routes.default.harnesses.grok.thinking',
       // Nor is OpenCode: how hard it thinks is its model's variant.
       'workers.routes.default.harnesses.opencode.model',
+      'workers.routes.default.harnesses.durable.model',
+      'workers.routes.default.harnesses.durable.thinking',
       // Moving work off a plan running low, drawn before there is a second account.
       'workers.swap.enabled',
       'workers.swap.at',
