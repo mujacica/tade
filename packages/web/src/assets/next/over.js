@@ -8,6 +8,7 @@ import { askInTime } from './in-time.js'
 import { button, kbd } from './make.js'
 import { docIdOf, HOME, toggled } from './place.js'
 import { plainPath } from './plain.js'
+import { whereOn } from './rail.js'
 
 /** A dialog closed by Escape, by its own press, or by a press outside it. */
 export function dialogOf(klass, label) {
@@ -242,7 +243,12 @@ export function findOf(ctx) {
     label: 'Close',
     does: () => node.close(),
   })
-  into(line, icon('search'), input, kbd('Esc'), close)
+  // Tab in it looks on every machine on the rail, and this press does the same by touch.
+  const every = button('Every machine', { kind: 'quiet', key: '⇥', does: () => widen(!wide) })
+  every.classList.add('find-every')
+  every.setAttribute('aria-pressed', 'false')
+  every.hidden = true
+  into(line, icon('search'), input, every, kbd('Esc'), close)
   const list = el('ul', {
     class: 'found',
     attrs: { id: 'found', role: 'listbox', 'aria-label': 'Results' },
@@ -275,17 +281,49 @@ export function findOf(ctx) {
   let due = 0
   let settingsDue = 0
   let asked = 0
+  /** Whether Tab widened it to every machine's acts, and the rail it is about (`ctx.findScope`). */
+  let wide = false
+  let scope = { many: false, here: true, name: '' }
 
   const go = (place) => () => ctx.go(place, 'push')
+  /** This machine's settings and documents: under its name once every machine is looked at. */
+  const ours = (one) =>
+    wide && scope.many ? { ...one, where: whereOn(scope.name, one.where) } : one
   const named = () =>
     items
       .filter((one) => one.words === undefined)
       .concat(
-        settings.map((one) => ({ ...one, does: go({ ...HOME, view: 'settings', at: one.at }) })),
-        documents
-          .filter((one) => !items.some((held) => held.id === one.id))
-          .map((one) => ({ ...one, does: go({ ...HOME, task: one.id }) })),
+        ...(scope.here || wide
+          ? [
+              settings.map((one) =>
+                ours({ ...one, does: go({ ...HOME, view: 'settings', at: one.at }) }),
+              ),
+              documents
+                .filter((one) => !items.some((held) => held.id === one.id))
+                .map((one) => ours({ ...one, does: go({ ...HOME, task: one.id }) })),
+            ]
+          : []),
       )
+
+  /** Look on every machine, or back on the chosen one: what is typed stays. */
+  function widen(to) {
+    wide = to && scope.many
+    items = ctx.findable(wide)
+    every.setAttribute('aria-pressed', wide ? 'true' : 'false')
+    input.setAttribute(
+      'placeholder',
+      wide ? 'Find or do anything on every machine' : 'Find or do anything',
+    )
+    textIn(
+      none,
+      wide
+        ? 'Nothing on any machine is called that.'
+        : scope.many
+          ? 'Nothing here is called that. Tab looks on every machine.'
+          : 'Nothing here is called that.',
+    )
+    search()
+  }
 
   /** What was found further back, under what is here. */
   const heard = (said) => {
@@ -449,6 +487,10 @@ export function findOf(ctx) {
     } else if (event.key === 'Enter') {
       event.preventDefault()
       choose(found[at])
+    } else if (event.key === 'Tab' && scope.many && !event.shiftKey) {
+      if (event.altKey || event.ctrlKey || event.metaKey) return
+      event.preventDefault()
+      widen(!wide)
     }
   })
 
@@ -457,12 +499,13 @@ export function findOf(ctx) {
     /** Open it, over everything there is to find now. */
     open() {
       if (node.open) return
-      items = ctx.findable()
+      scope = ctx.findScope()
+      every.hidden = !scope.many
       settings = []
       saying = false
       input.value = ''
       node.showModal()
-      search()
+      widen(false)
       input.focus()
       void lookDocuments()
     },

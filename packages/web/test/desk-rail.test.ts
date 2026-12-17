@@ -4,18 +4,22 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  actsThere,
   badgeSaid,
   bodyThere,
   chosenOf,
   elsewhereNeed,
   HERE,
   monogramOf,
+  nthPlace,
   type PlaceRow,
   placePath,
   placeView,
   pressesThere,
+  pressThere,
   railShown,
   tilesOf,
+  whereOn,
 } from '../src/assets/next/rail.js'
 
 const NOW = Date.parse('2026-12-16T12:00:00Z')
@@ -164,5 +168,50 @@ describe('another place, chosen', () => {
     // Not enough said to act on: no body, rather than one with a `was` made up.
     expect(bodyThere('park', ipax, { ...one, rev: null }, 'k')).toBeNull()
     expect(bodyThere('park', { ...ipax, rev: null }, one, 'k')).toBeNull()
+  })
+})
+
+describe('the keys and ⌘K across the rail', () => {
+  it('chooses the nth tile with a digit, and nothing where there is no rail or no tile', () => {
+    expect(nthPlace(places(), 1)).toBe(HERE)
+    expect(nthPlace(places(), 2)).toBe('ipax')
+    expect(nthPlace(places(), 3)).toBe('lab')
+    expect(nthPlace(places(), 4)).toBeNull()
+    expect(nthPlace(places(), 0)).toBeNull()
+    expect(nthPlace(places(), Number('k'))).toBeNull()
+    expect(nthPlace([places()[0]], 1)).toBeNull()
+    expect(nthPlace(undefined, 1)).toBeNull()
+  })
+
+  it('offers the chosen place’s presses, and with Tab every place’s but this one’s', () => {
+    const chosen = actsThere(places(), 'ipax', false)
+    expect(chosen.map((one) => [one.name, one.where, one.place, one.verb, one.sure])).toEqual([
+      ['Set aside: b', 'ipax · Shop', 'ipax', 'park', false],
+      ['Stop: b', 'ipax · Shop', 'ipax', 'stop', true],
+      ['Set aside: a', 'ipax · Shop', 'ipax', 'park', false],
+      ['Stop: a', 'ipax · Shop', 'ipax', 'stop', true],
+    ])
+    expect(actsThere(places(), HERE, false)).toEqual([])
+    expect(actsThere(places(), HERE, true).map((one) => one.key)).toEqual(
+      chosen.map((one) => one.key),
+    )
+  })
+
+  it('says which machine a result is on', () => {
+    expect(whereOn('MacBook', 'shop')).toBe('MacBook · shop')
+    expect(whereOn('MacBook', '')).toBe('MacBook')
+    expect(whereOn('MacBook', undefined)).toBe('MacBook')
+    expect(whereOn('', 'shop')).toBe('shop')
+  })
+
+  it('says why a press from ⌘K cannot be carried, rather than nothing', async () => {
+    const ipax = places()[1] as PlaceRow
+    const never = { ask: () => Promise.reject(new Error('asked')) }
+    expect(await pressThere(never, ipax, 'shop/gone', 'park')).toBe(
+      'ipax no longer lists shop/gone.',
+    )
+    expect(await pressThere(never, { ...ipax, rev: null }, 'shop/a', 'park')).toBe(
+      'ipax has not said enough about shop/a to act on it yet.',
+    )
   })
 })

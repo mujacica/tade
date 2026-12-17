@@ -1934,6 +1934,30 @@ declare module '*/assets/next/rail.js' {
     key: string,
   ): Record<string, unknown> | null
   export function placeView(place: PlaceRow, now: number): PlaceSection[]
+  export function nthPlace(places: unknown, n: number): string | null
+  export function whereOn(machine: string, where: string | undefined): string
+  export function actsThere(
+    places: unknown,
+    chosen: string,
+    every: boolean,
+  ): {
+    key: string
+    name: string
+    said: string
+    where: string
+    group: string
+    place: string
+    task: string
+    verb: string
+    word: string
+    sure: boolean
+  }[]
+  export function pressThere(
+    ctx: unknown,
+    place: PlaceRow | undefined,
+    task: string,
+    verb: string,
+  ): Promise<string>
 }
 
 declare module '*/assets/next/make.js' {

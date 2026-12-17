@@ -72,16 +72,20 @@ import {
 } from './place.js'
 import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
 import {
+  actsThere,
   chosenOf,
   HERE,
+  nthPlace,
   pillOf,
   placePath,
   placeScreenOf,
   placesIn,
+  pressThere,
   railOf,
   railShown,
   sheetOf,
   tilesOf,
+  whereOn,
 } from './rail.js'
 import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
@@ -159,7 +163,13 @@ const ctx = {
     // Moving through the list reads each agent beside it, where there is a beside.
     if (!narrow()) go(placeOf(new URL(link.href).search), 'replace')
   },
-  findable: () => findable(),
+  /** ⌘K's items: the chosen machine's, or with `every` (Tab in it) every machine's. */
+  findable: (every) => findableOn(every),
+  findScope: () => {
+    const places = placesIn(held.store.places)
+    const name = places.find((one) => one.id === HERE)?.name ?? ''
+    return { many: railShown(places), here: chosen === HERE, name }
+  },
   deep: (typed, heard) => talk.search(typed, heard),
   /** Words about an agent's work, put in its box and shown there. Nothing is sent. */
   tell: (row, words) => {
@@ -336,6 +346,15 @@ function wireKeys() {
       find.open()
       return
     }
+    // ⌘1…⌘9 choose a tile on the rail, where the browser hands them to the page.
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+      const id = nthPlace(held.store.places, Number(event.key))
+      if (id !== null && document.querySelector('dialog[open]') === null) {
+        event.preventDefault()
+        choose(id)
+        return
+      }
+    }
     if (event.ctrlKey || event.metaKey || event.altKey) return
     if (document.querySelector('dialog[open]') !== null) return
     const field = event.target.closest?.('input, textarea, select, [contenteditable]')
@@ -346,7 +365,10 @@ function wireKeys() {
     const key = event.key.toLowerCase()
     const after = performance.now() - g < 1_000
     g = 0
-    if (after && key === 'h') ctx.screen('you')
+    // `g` then 1…9: a tile on the rail, in a browser tab that keeps ⌘1…⌘9 for itself.
+    const nth = after ? nthPlace(held.store.places, Number(key)) : null
+    if (nth !== null) choose(nth)
+    else if (after && key === 'h') ctx.screen('you')
     else if (after && key === 'p') ctx.screen('projects')
     else if (after && key === 't') ctx.screen('tade')
     else if (after && key === 'd') ctx.screen('docs')
@@ -469,6 +491,46 @@ function answerActs(now) {
     }
   }
   return out
+}
+
+/**
+ * ⌘K on the rail: the chosen machine's acts, or with `every` every machine's,
+ * each saying which machine it is on. A confirm names the machine it acts on,
+ * whichever is chosen. With one place, this machine's as it always was.
+ */
+function findableOn(every) {
+  const places = placesIn(held.store.places)
+  if (!railShown(places)) return findable()
+  const named = (id) => places.find((one) => one.id === id)?.name ?? ''
+  /** Run on a machine: its confirm says that machine, and then the chosen one again. */
+  const on = (id, does) => () => {
+    confirmsOn(named(id))
+    try {
+      does()
+    } finally {
+      confirmsOn(named(chosen))
+    }
+  }
+  const there = actsThere(places, chosen, every).map((one) => {
+    const run = () =>
+      void pressThere(
+        ctx,
+        placesIn(held.store.places).find((place) => place.id === one.place),
+        one.task,
+        one.verb,
+      ).then((said) => textIn(frame.announce, said))
+    return {
+      ...one,
+      does: on(one.place, one.sure ? () => confirmAct(one.word, run) : run),
+    }
+  })
+  if (!every) return chosen === HERE ? findable() : [...there, ...themeActions()]
+  const mine = findable().map((one) =>
+    one.group === 'Colours' || one.words !== undefined
+      ? one
+      : { ...one, where: whereOn(named(HERE), one.where), does: on(HERE, one.does) },
+  )
+  return [...mine, ...there]
 }
 
 function findable() {

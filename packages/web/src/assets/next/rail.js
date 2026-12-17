@@ -169,7 +169,66 @@ export function placeView(place, now) {
     .filter((project) => project.rows.length > 0)
 }
 
+/**
+ * The place ⌘1…⌘9 (or `g` then 1…9) chooses: the rail's `n`th tile, in the
+ * rail's order, or null where there is no rail or no such tile. In a browser
+ * tab the browser keeps ⌘1…⌘9 for its own tabs; an installed app's window and
+ * `g` then a digit reach the page everywhere.
+ */
+export function nthPlace(places, n) {
+  if (!railShown(places) || !Number.isInteger(n) || n < 1 || n > 9) return null
+  return placesIn(places)[n - 1]?.id ?? null
+}
+
+/** Where a result in ⌘K is, with the machine it is on in front: Tab's results say which machine. */
+export function whereOn(machine, where) {
+  const at = where ?? ''
+  if (machine === '') return at
+  return at === '' ? machine : `${machine} · ${at}`
+}
+
+/**
+ * ⌘K's acts on other places: each agent's presses there, as its place said it
+ * may be asked, and where each is with the machine first. The chosen place's
+ * alone, or with `every` (Tab in ⌘K) every place's but this machine's.
+ */
+export function actsThere(places, chosen, every) {
+  return placesIn(places)
+    .filter((place) => place.id !== HERE && (every || place.id === chosen))
+    .flatMap((place) =>
+      place.projects.flatMap((project) =>
+        project.agents.flatMap((agent) =>
+          pressesThere(agent).map((one) => ({
+            key: `there:${place.id}:${agent.task}:${one.verb}`,
+            name: `${one.word}: ${agent.title ?? agent.task.slice(agent.task.indexOf('/') + 1)}`,
+            said: agent.reason,
+            where: whereOn(place.name, project.title ?? project.name),
+            group: 'Do',
+            place: place.id,
+            task: agent.task,
+            verb: one.verb,
+            word: one.word,
+            sure: one.sure,
+          })),
+        ),
+      ),
+    )
+}
+
 // ── The nodes ─────────────────────────────────────────────────────────────────
+
+/**
+ * Press a verb on one agent at another place, from its screen or from ⌘K:
+ * the sentence that says what came of it, never nothing.
+ */
+export async function pressThere(ctx, place, task, verb) {
+  const agent = place?.projects.flatMap((one) => one.agents).find((one) => one.task === task)
+  if (place === undefined || agent === undefined)
+    return `${place?.name ?? 'That machine'} no longer lists ${task}.`
+  const body = bodyThere(verb, place, agent, keyOf())
+  if (body === null) return `${place.name} has not said enough about ${task} to act on it yet.`
+  return (await deliver(ctx, verb, body)).said
+}
 
 /** One tile: its monogram, its state ring and its badge. */
 function tileNode(ctx) {
@@ -330,16 +389,8 @@ export function placeScreenOf(ctx) {
   let drawn = null
 
   async function pressOn(verb, key) {
-    const place = drawn?.place
-    const agent = place?.projects.flatMap((one) => one.agents).find((one) => one.task === key)
-    if (place === undefined || agent === undefined) return
-    const body = bodyThere(verb, place, agent, keyOf())
-    if (body === null) {
-      textIn(said, `${place.name} has not said enough about ${agent.task} to act on it yet.`)
-      return
-    }
-    const came = await deliver(ctx, verb, body)
-    textIn(said, came.said)
+    if (drawn === null) return
+    textIn(said, await pressThere(ctx, drawn.place, key, verb))
   }
 
   return {
