@@ -250,7 +250,13 @@ describe('a command that is not shown whole', () => {
     const files = readdirSync(desk).filter((name) => name.endsWith('.js'))
     const holding = (words: RegExp) =>
       files.filter((name) => words.test(readFileSync(join(desk, name), 'utf8')))
-    expect(holding(/does\('answer'|Allow once/)).toEqual(['pane.js'])
+    // And the Inbox's card (`inbox-press.js`'s `cardActsOf`), which offers Allow only
+    // for a command shown whole, through `press`, which refuses any other.
+    expect(holding(/does\('answer'|Allow once/)).toEqual(['inbox-press.js', 'pane.js'])
+    const card = readFileSync(join(desk, 'inbox-press.js'), 'utf8')
+    expect(card).toMatch(
+      /if \(shownWhole\(row\.task\)\)\s*add\('Allow once', \(\) => press\(ctx, row, 'answer'/,
+    )
     // Every other press is sent by `deliver`, but a comment's, which tells apart what came of it itself.
     expect(holding(/\/api\/act\//)).toEqual(['acts.js', 'tree-say.js'])
     expect(readFileSync(join(desk, 'plain-screen.js'), 'utf8')).not.toContain("answer'")

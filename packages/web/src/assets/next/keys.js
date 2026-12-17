@@ -1,12 +1,13 @@
 // The Desk's keys: ⌘K and / for Find, ⌘1…⌘9 or g then 1…9 for a tile on the
-// rail, g then a letter for a screen, j and k to move, and an agent's or a
-// screen's own — none of them while something is typed or a dialog is open.
+// rail, g then a letter for a screen, j and k to move, 1…9 the answers on the
+// Inbox's card, and an agent's or a screen's own — none of them while something
+// is typed or a dialog is open.
 
 import { filtered, onPlain, onShells, onTimeline, onTree } from './place.js'
 import { nthPlace } from './rail.js'
 
 /** What moves and what types, as `boot.js` holds them: read at each key, never kept. */
-export function wireKeys(ctx, { moving, pane, docs, screens, talk, onTalk, onScreen }) {
+export function wireKeys(ctx, { moving, pane, docs, screens, talk, card, onTalk, onScreen }) {
   let g = 0
   document.addEventListener('keydown', (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -36,6 +37,8 @@ export function wireKeys(ctx, { moving, pane, docs, screens, talk, onTalk, onScr
     // `g` then 1…9: a tile on the rail, in a browser tab that keeps ⌘1…⌘9 for itself.
     const nth = after ? nthPlace(ctx.store().places, Number(key)) : null
     if (nth !== null) ctx.choose(nth)
+    // The card in front: its answers by their numbers, as the window's card takes them.
+    else if (!after && /^[1-9]$/.test(key) && !card.node.hidden) card.pick(Number(key) - 1)
     else if (after && key === 'h') ctx.screen('you')
     else if (after && key === 'p') ctx.screen('projects')
     else if (after && key === 't') ctx.screen('tade')
@@ -54,6 +57,7 @@ export function wireKeys(ctx, { moving, pane, docs, screens, talk, onTalk, onScr
     } else if (key === 'r') {
       if (onTalk()) talk.type()
       else if (onScreen()) screens.type()
+      else if (!card.node.hidden) card.type()
       else if (!docs.node.hidden) docs.type()
       else pane.type()
     } else if (key === 's' && !pane.node.hidden) pane.search()

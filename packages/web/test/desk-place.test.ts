@@ -3,6 +3,7 @@ import {
   filterSaid,
   HOME,
   inFilter,
+  onCard,
   onTimeline,
   pathOf,
   placeAt,
@@ -31,6 +32,18 @@ describe('the Desk’s address', () => {
       { ...HOME, view: 'project', project: 'tade', task: 'tade/fix' },
     ]
     for (const place of places) expect(at(pathOf(place)), pathOf(place)).toEqual(place)
+  })
+
+  it('holds the Inbox item on the card, and only on the Inbox with no agent open', () => {
+    const card = { ...HOME, item: 'doc:tade/plan:plan.md', projects: ['tade'] }
+    expect(at(pathOf(card))).toEqual(card)
+    expect(onCard(card)).toBe(true)
+    expect(pathOf({ ...HOME, item: 'tade/fix' })).toBe('/?i=tade/fix')
+    // An agent open, or another screen, is not the card: `i` there is nothing.
+    expect(placeOf('?t=tade/fix&i=tade/other').item).toBeNull()
+    expect(placeOf('?v=docs&i=tade/other').item).toBeNull()
+    expect(pathOf({ ...HOME, view: 'docs', item: 'tade/fix' })).toBe('/?v=docs')
+    expect(onCard(HOME)).toBe(false)
   })
 
   it('holds an agent’s Timeline, and is the list of projects where it names nobody', () => {

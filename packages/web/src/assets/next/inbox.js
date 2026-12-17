@@ -402,6 +402,101 @@ export function deadlineSaid(deadline) {
   return `Answer within ${within} · ${left} left`
 }
 
+// ── the card ────────────────────────────────────────────────────────────────
+//
+// One item in front at a readable width, answered in turn: the design chosen
+// for the window's Inbox (`view/decisions.ts`), drawn on the page by
+// `inbox-card.js`. What is pure about it is here.
+
+/** What an item is called in the address (`?i=`): its row's key, without the mark keys begin with. */
+export const itemIdOf = (row) => (row.key.startsWith('\u001f') ? row.key.slice(1) : row.key)
+
+/** The groups whose items are the person's to answer in turn: every counted one. */
+const ANSWERED_IN_TURN = new Set(INBOX.map((one) => one.key).filter((key) => !UNCOUNTED.has(key)))
+
+/**
+ * The items the card steps through, in the order the Inbox draws them: what
+ * waits on the person, and never what Tade decides first or what merely runs.
+ * `skip` is what was answered here and is still on its way out.
+ */
+export function cardQueue(sections, skip = new Set()) {
+  return sections
+    .flatMap((section) => section.rows)
+    .filter((row) => ANSWERED_IN_TURN.has(row.inbox) && !skip.has(itemIdOf(row)))
+}
+
+/**
+ * Which item is in front: the one the address names, or — where it is gone,
+ * answered here or anywhere — the one that came after it the last time the
+ * queue was drawn (`before`), else the one before, else the first. Null where
+ * nothing waits.
+ */
+export function cardIn(queue, id, before = []) {
+  if (queue.length === 0) return null
+  const named = id === null ? undefined : queue.find((row) => itemIdOf(row) === id)
+  if (named !== undefined) return named
+  const at = before.indexOf(id)
+  if (at !== -1) {
+    const still = new Set(queue.map(itemIdOf))
+    const after = before.slice(at + 1).find((one) => still.has(one))
+    const above = before.slice(0, at).findLast((one) => still.has(one))
+    const found = after ?? above
+    if (found !== undefined) return queue.find((row) => itemIdOf(row) === found) ?? queue[0]
+  }
+  return queue[0]
+}
+
+/** The item after `id`, or the one before it where it was the last, or null: what an answer puts in front. */
+export function nextOf(queue, id) {
+  const at = queue.findIndex((row) => itemIdOf(row) === id)
+  if (at === -1) return queue[0] ?? null
+  return queue[at + 1] ?? queue[at - 1] ?? null
+}
+
+/** What comes after the item in front, in order: Up next, `most` of them, and how many follow in all. */
+export function upNextOf(queue, id, most = 3) {
+  const at = queue.findIndex((row) => itemIdOf(row) === id)
+  const after = at === -1 ? queue : queue.slice(at + 1)
+  return { rows: after.slice(0, most), all: after.length }
+}
+
+/**
+ * What kind of thing an item is, as the window's DECISIONS says it
+ * (`waitingGlyph`): its glyph, the tone it is drawn in, and the words after
+ * where it came from — `? asks you`, `! wants to run`, `¶ document to decide`.
+ */
+export function kindOf(row) {
+  const group = row.inbox ?? inboxGroupOf(row)
+  if (group === 'decide') return { glyph: '¶', tone: 'work', said: 'document to decide' }
+  if (group === 'proposed') {
+    if (row.kind === 'review') return { glyph: '◇', tone: 'work', said: 'review to read' }
+    if (row.kind === 'ask') return { glyph: '◇', tone: 'work', said: 'request from outside' }
+    return { glyph: '◇', tone: 'work', said: 'proposes work' }
+  }
+  if (group === 'red') return { glyph: '✗', tone: 'fail', said: 'checks are red' }
+  if (group === 'stuck')
+    return { glyph: '✗', tone: 'fail', said: row.group === 'fail' ? 'failed' : 'gone quiet' }
+  if (group === 'tade') return { glyph: '◆', tone: 'idle', said: 'with Tade' }
+  if (row.kind === 'persona') return { glyph: '◇', tone: 'work', said: 'proposes a persona' }
+  if (row.task?.approval) return { glyph: '!', tone: 'need', said: 'wants to run' }
+  if (row.task?.inLane?.kind === 'permission' || laneAsked(row.task)?.form === false)
+    return { glyph: '!', tone: 'need', said: 'wants permission' }
+  return { glyph: '?', tone: 'need', said: 'asks you' }
+}
+
+/** The agent an item came from, by name: a document's is the task that wrote it. */
+export function agentOf(row) {
+  if (row.kind === 'doc' && row.doc) return row.doc.task.slice(row.doc.task.indexOf('/') + 1)
+  return row.name
+}
+
+/** What an item asks, whole: the machine's words for it where there are some, else its row's line. */
+export function askedOf(row) {
+  if (row.kind === 'doc' && row.doc) return row.doc.asked?.words ?? row.doc.summary?.words ?? ''
+  const said = row.waiting?.says?.words ?? ''
+  return said !== '' ? said : (row.what ?? '')
+}
+
 /** What the empty Inbox says: nothing waits, as of when the machine last said so. */
 export function emptySaid(filtered, at) {
   const when = at === '' ? '' : ` · as of ${at}`

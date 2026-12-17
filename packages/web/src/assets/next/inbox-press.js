@@ -7,9 +7,20 @@ import { actsOf, shownWhole } from '../acts.js'
 import { keyOf } from '../controls.js'
 
 import { deliver, press, standing } from './acts.js'
+import { startsOf } from './docs.js'
 import { handing, handSaid, handTo } from './hand.js'
-import { rowPressOf } from './inbox.js'
-import { HOME, treePlace } from './place.js'
+import {
+  agentOf,
+  askedOf,
+  deadlineOf,
+  inboxGroupOf,
+  kindOf,
+  questionOf,
+  rowPressOf,
+} from './inbox.js'
+import { HOME, pathOf, treePlace } from './place.js'
+import { hostsOf } from './work.js'
+import { pressOn, standingOn } from './work-acts.js'
 
 /** `{ word, does }` for a row, or null where nothing answers it from here. `type` puts the focus in its box. */
 export function rowPress(ctx, row, type, now = null) {
@@ -81,6 +92,138 @@ export function rowPress(ctx, row, type, now = null) {
     return { word: one.word, does: () => ctx.go(treePlace(HOME, tree, 'checks'), 'push') }
   }
   return { word: one.word, does: open }
+}
+
+/** What closes a document with nothing to do, as the window's card says it. */
+export const NOTHING_FOLLOWS = 'Nothing follows'
+
+/**
+ * What the card in front offers for one item (`inbox-card.js`), the way the
+ * window's card does (`waitingAnswers`): `answers`, numbered, each `{ word,
+ * main, go }` where `go()` answers `{ ok, said }`; `words`, a box for an
+ * answer in the person's own words, or null; `main`, the one door that answers
+ * it where nothing on the card can (Checks, Review, Decide); and `open`, the
+ * address of the item itself. Every press is the verb its row's would be, and
+ * asked of the same standing, so nothing here can do what the row could not.
+ */
+export function cardActsOf(ctx, row, now) {
+  const session = ctx.session()
+  const group = row.inbox ?? inboxGroupOf(row)
+  const answers = []
+  let words = null
+  const add = (word, go, main = false) => answers.push({ word, go, main })
+  const lapsed = now !== null && deadlineOf(row, now)?.lapsed === true
+  const question = questionOf(row)
+  const steers = actsOf(session).steer === true
+  if (lapsed) {
+    // Its harness gave up waiting: there is nothing left to answer, only to look at.
+  } else if (row.kind === 'persona') {
+    if (steers) {
+      add('Use it', () => answerOn(ctx, 'persona', row, { decision: 'use' }), true)
+      add('Leave', () => answerOn(ctx, 'persona', row, { decision: 'leave' }))
+    }
+  } else if (question !== null) {
+    if (steers) {
+      const main = question.recommended ?? 0
+      for (const [at, word] of question.options.entries())
+        add(
+          word,
+          () => answerOn(ctx, 'question', row, { id: question.id, picked: at }),
+          at === main,
+        )
+      words = {
+        word: question.options.length === 0 ? 'Your answer' : 'Or answer in your own words',
+        go: (said) => answerOn(ctx, 'question', row, { id: question.id, words: said }),
+      }
+    }
+  } else if (row.kind === 'doc') {
+    words = docActs(ctx, row, add, () => answers.length)
+  } else if (row.task?.approval) {
+    if (standing(row, 'answer', session).kind === 'yes') {
+      if (shownWhole(row.task))
+        add('Allow once', () => press(ctx, row, 'answer', { allow: true }), true)
+      add('Deny', () => press(ctx, row, 'answer', { allow: false }))
+    }
+  } else if (laneOptions(row) !== null) {
+    if (standing(row, 'reply', session).kind === 'yes') {
+      const up = row.task.inLane
+      for (const [at, word] of laneOptions(row).entries())
+        add(word, () => press(ctx, row, 'reply', { asked: up.id, picks: [[at]] }), at === 0)
+    }
+  }
+  // An agent that asked, failed or went quiet is told in words, as its own box would.
+  const told = row.kind === 'task' && !row.task?.approval && (row.task?.inLane ?? null) === null
+  if (words === null && told && ['asks', 'stuck'].includes(group)) {
+    if (standing(row, 'steer', session).kind === 'yes')
+      words = {
+        word: group === 'asks' ? 'Answer in your own words' : 'Tell it what to do',
+        go: (said) => press(ctx, row, 'steer', { said }),
+      }
+  }
+  // Nothing on the card answers it: the press its row has, unless that only opens it.
+  const asks = answers.length === 0 && words === null ? rowPressOf(row, now) : null
+  const opens = asks === null || ['open', 'answer', 'decide', 'ask'].includes(asks.kind)
+  const door = opens ? null : rowPress(ctx, row, () => {}, now)
+  // A question Tade put about nobody's task has no place of its own: null, and no door.
+  const open =
+    row.tree !== undefined
+      ? pathOf({ ...HOME, ...row.tree, task: null })
+      : row.id === null || row.id === undefined
+        ? null
+        : pathOf({ ...HOME, task: row.id })
+  const agent = row.kind === 'task' || (row.kind === 'asked' && row.id !== null)
+  const where = row.kind === 'doc' ? 'Read it' : agent ? 'Open agent' : 'Open'
+  // Where opening it is how it is answered, the open door is the main one and says so.
+  const openWord = asks !== null && opens ? asks.word : where
+  return { answers, words, main: door, open, openWord, opens: asks !== null && opens }
+}
+
+/** A yes/no or a one-question form up in its lane, pressable here: its options' words, or null. */
+function laneOptions(row) {
+  const up = row.task?.inLane ?? null
+  if (up === null || up.pressable !== true || up.questions.length !== 1) return null
+  if (up.questions[0].many) return null
+  const words = up.questions[0].options.map((one) => one.label)
+  return words.length > 0 ? words : null
+}
+
+/**
+ * A document's answers, as the window's card offers them: go ahead where work
+ * waits for it, each option its agent offered, and nothing follows; the box
+ * is an answer in the person's own words (`document_answered`).
+ */
+function docActs(ctx, row, add, count) {
+  const doc = row.doc
+  const host = hostsOf(ctx.store(), HOME).find((one) => one.project === row.project) ?? null
+  if (host === null || doc.decided !== null) return null
+  if (standingOn(host, 'decide', ctx.session()).kind !== 'yes') return null
+  const decide =
+    (decision, said = '') =>
+    () =>
+      pressOn(ctx, host, 'decide', {
+        doc,
+        decision,
+        said,
+        starts: startsOf(ctx.rows(), doc).join(', '),
+      })
+  const written = doc.state === 'written'
+  if (written && startsOf(ctx.rows(), doc).length > 0) add('Go ahead', decide('approve'), true)
+  if (written)
+    for (const word of row.waiting?.options ?? []) add(word, decide('answer', word), count() === 0)
+  add(NOTHING_FOLLOWS, decide('nothing'))
+  if (!written) return null
+  return { word: 'Answer in your own words', go: (said) => decide('answer', said)() }
+}
+
+/**
+ * What is put on the line to Tade when an item is handed over: where it came
+ * from and what it asks, for the person to finish in their own words. Nothing
+ * is sent until they send it (`draftToTade`).
+ */
+export function handDraft(row) {
+  const asked = askedOf(row).replace(/\s+/g, ' ').trim()
+  const from = `${row.project || 'Tade'} › ${agentOf(row)}`
+  return `About ${from} (${kindOf(row).said})${asked === '' ? '' : `: “${asked}”`}. `
 }
 
 /**

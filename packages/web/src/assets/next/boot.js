@@ -36,14 +36,19 @@ import {
 import { frameOf, limitsOf as limitsNode, talkBeside } from './frame.js'
 import {
   answeredRows,
+  cardIn,
+  cardQueue,
   deadlineOf,
   emptySaid,
   foldedRows,
   inboxGroupOf,
   inboxOf,
+  itemIdOf,
   needCount,
+  nextOf,
   seenIn,
 } from './inbox.js'
+import { inboxCardOf } from './inbox-card.js'
 import { answerOn, rowPress } from './inbox-press.js'
 import { wireKeys } from './keys.js'
 import { listOf } from './list.js'
@@ -56,7 +61,7 @@ import {
   docOf,
   filtered,
   HOME,
-  inFilter,
+  onCard,
   onPlain,
   onShells,
   onTimeline,
@@ -87,7 +92,7 @@ import { unreached } from './unreached.js'
 themeOn(themeKept())
 followSystem()
 
-/** Everything this page holds. `auto` is the row opened for you because nothing was picked. */
+/** Everything this page holds. */
 const held = { session: null, shell: null, store: emptyStore(), unproven: () => void freshen() }
 let place = placeAt(location.pathname, location.search)
 // An old address is this page's own from here on: another page's, or the Queue
@@ -95,11 +100,19 @@ let place = placeAt(location.pathname, location.search)
 const oldAddress =
   location.pathname !== DESK || new URLSearchParams(location.search).get('v') === 'queue'
 if (oldAddress) history.replaceState(null, '', pathOf(place))
-let auto = null
 let wanted = null
 let rows = []
 /** Where each Inbox row was first drawn, so none moves under a finger (`inbox.js`). */
 const seen = new Map()
+/**
+ * What was answered from the card, by its id, and when: out of the card's turn
+ * until the machine says it no longer waits, or a while has gone by and it
+ * still does — then it is back, because the answer did not take.
+ */
+const answeredHere = new Map()
+const ANSWERED_HOLDS_MS = 30_000
+/** The card's items, in order, as last drawn: where an item that went was (`cardIn`). */
+let cardBefore = []
 let broke = null
 let changed = false
 let restart = false
@@ -137,6 +150,7 @@ const ctx = {
   screen: (view) => go({ ...place, view, task: null }, 'push'),
   back: () => {
     if (history.state?.opened === true) history.back()
+    else if (place.item !== null) go({ ...place, item: null }, 'replace')
     else if (place.task !== null) go({ ...place, task: null }, 'replace')
     else if (onTree(place)) go(outOf(place), 'replace')
     else if (onShells(place)) go(outOfShells(place), 'replace')
@@ -212,8 +226,22 @@ const proving = passkeys({
 /** Restarting Tade: pressed on Settings → Updates, and said by the bars while it goes. */
 const restarting = restarter(ctx, () => paint())
 const frame = frameOf(ctx)
-const list = listOf(ctx)
+const list = listOf(ctx, { card: true })
 const pane = paneOf(ctx)
+/** The Inbox's card: one item in front, answered in turn (`inbox-card.js`). */
+const card = inboxCardOf(ctx, {
+  step: (id) => {
+    card.forget()
+    go({ ...place, task: null, item: id }, onCard(place) ? 'replace' : 'push')
+  },
+  answered: (id) => {
+    const following = nextOf(cardQueue(inboxOf(rows, place, seen, Date.now()), skipped()), id)
+    answeredHere.set(id, Date.now())
+    // The next one is in front at once; on a phone with nothing after it, the list.
+    const to = following === null || itemIdOf(following) === id ? null : itemIdOf(following)
+    go({ ...place, task: null, item: to }, 'replace')
+  },
+})
 const docs = docsPaneOf(ctx)
 const screens = screensOf(ctx)
 const filter = filterOf(ctx)
@@ -304,6 +332,7 @@ function go(next, how) {
   place = next
   const opened =
     next.task !== null ||
+    onCard(next) ||
     next.view === 'project' ||
     next.view === 'machine' ||
     onTimeline(next) ||
@@ -312,7 +341,6 @@ function go(next, how) {
     onPlain(next)
   if (how === 'push') history.pushState({ opened }, '', path)
   else if (how === 'replace') history.replaceState(history.state, '', path)
-  if (next.task !== null) auto = null
   paint()
 }
 
@@ -341,8 +369,15 @@ function wireLinks() {
     if (url.origin !== location.origin || url.pathname !== DESK) return
     event.preventDefault()
     const next = placeOf(url.search)
-    go(next, next.task !== null && place.task !== null && !narrow() ? 'replace' : 'push')
-    if (next.task !== null && narrow())
+    // One item to another on the card is a step, never a page Back has to walk through.
+    const stepped = onCard(next) && onCard(place)
+    if (stepped) card.forget()
+    go(
+      next,
+      stepped || (next.task !== null && place.task !== null && !narrow()) ? 'replace' : 'push',
+    )
+    if (onCard(next) && narrow()) card.node.focus({ preventScroll: true })
+    else if (next.task !== null && narrow())
       (docOf(next.task) === null ? pane : docs).node.focus({ preventScroll: true })
     else if (next.view !== 'you' && next.task === null)
       (onTalk() ? talk : screens).node.focus({ preventScroll: true })
@@ -364,25 +399,38 @@ const standing = () => {
 const live = () => standing() === 'live'
 
 /**
- * The row in the pane: the one the address names, or on a wide screen the first
- * that needs you. Never an agent that is only working: with nothing waiting,
- * the pane says where things stand (`standingOf` in `machine-screen.js`).
+ * The row in the pane: the one the address names. Nothing is opened for you:
+ * on the Inbox, what waits is on the card (`cardNow`), and with nothing
+ * waiting the pane says where things stand (`standingOf` in `machine-screen.js`).
  */
 function opened() {
-  const named = openedIn(rows, place)
-  if (named !== null || place.task !== null || narrow()) return named
-  if (PANE_VIEWS.includes(place.view) || place.view === 'tade') return null
-  const waits = (row) => {
-    const group = inboxGroupOf(row)
-    return group !== null && group !== 'running' && row.kind !== 'review'
+  return openedIn(rows, place)
+}
+
+/** What the card holds out of its turn: answered here a moment ago. */
+function skipped() {
+  return new Set(answeredHere.keys())
+}
+
+/**
+ * The card, where the Inbox has the pane: the item the address names, or on a
+ * wide screen the first that waits. An item that went — answered here or
+ * anywhere — gives its place to the one after it, and the address follows.
+ */
+function cardNow(sections, now, alone) {
+  const answered = new Set(rows.map((row) => itemIdOf(row)))
+  for (const [id, at] of answeredHere)
+    if (!answered.has(id) || now - at > ANSWERED_HOLDS_MS) answeredHere.delete(id)
+  const queue = cardQueue(sections, skipped())
+  const wanted = place.view === 'you' && place.task === null && (place.item !== null || !alone)
+  const row = wanted ? cardIn(queue, place.item, cardBefore) : null
+  cardBefore = queue.map(itemIdOf)
+  if (place.item !== null && wanted && itemIdOf(row ?? { key: '' }) !== place.item) {
+    // The address says what is in front, so a reload lands on it.
+    place = { ...place, item: row === null ? null : itemIdOf(row) }
+    history.replaceState(history.state, '', pathOf(place))
   }
-  const still = rows.find((row) => row.key === auto && inFilter(place, row) && waits(row))
-  if (still !== undefined) return still
-  const first = inboxOf(rows, place, seen, Date.now())
-    .flatMap((section) => section.rows)
-    .find(waits)
-  auto = first?.key ?? null
-  return first ?? null
+  return { row, queue }
 }
 
 /**
@@ -459,7 +507,11 @@ function draw() {
     ...one,
     need: needIn('project', one.name),
   }))
-  document.body.classList.toggle('pushed', place.task !== null)
+  const alone = narrow()
+  const sections = inboxOf(rows, place, seen, now, answeredRows(held.store.inbox, keyOf))
+  const front = cardNow(sections, now, alone)
+  const carded = front.row !== null && !onScreen() && !onTalk()
+  document.body.classList.toggle('pushed', place.task !== null || (carded && place.item !== null))
   document.body.classList.toggle('on-screen', onScreen() || onTalk())
   document.body.classList.toggle('on-talk', onTalk())
   document.body.classList.toggle('talk-beside', talkBeside())
@@ -477,9 +529,9 @@ function draw() {
     outside: all.need - counts.need,
   })
   list.update({
-    sections: inboxOf(rows, place, seen, now, answeredRows(held.store.inbox, keyOf)),
+    sections,
     place,
-    open: read?.key ?? open?.key ?? null,
+    open: read?.key ?? open?.key ?? (carded ? front.row.key : null),
     now,
     none: noneSaid(),
   })
@@ -489,12 +541,18 @@ function draw() {
   if (rows.some((row) => deadlineOf(row, now)?.lapsed === false)) ticking = setTimeout(paint, 1_000)
   filter.update({ place, projects })
   screens.node.hidden = !screen
-  const alone = narrow()
+  // What waits on you, one at a time, where nothing else was opened.
+  card.node.hidden = !carded || read !== null || open !== null
+  if (!card.node.hidden) {
+    const here = placesIn(held.store.places).find((one) => one.id === HERE)?.name ?? ''
+    card.update({ row: front.row, queue: front.queue, now, machine: here })
+  }
   // Wide, with nothing waiting on you open: where things stand, never an agent nobody picked.
-  const summary = !alone && !screen && !onTalk() && read === null && open === null
+  const summary =
+    !alone && !screen && !onTalk() && read === null && open === null && card.node.hidden
   standingPane.node.hidden = !summary
   if (summary) standingPane.update(standingView(rows, machines, limits, now))
-  pane.node.hidden = screen || onTalk() || read !== null || summary
+  pane.node.hidden = screen || onTalk() || read !== null || summary || !card.node.hidden
   if (screen) screens.update({ store: held.store, rows, place, now, alone })
   else screens.rest()
   if (!screen && !pane.node.hidden) pane.update({ row: open, now, none: noPaneSaid(), alone })
@@ -746,6 +804,7 @@ function opens(devices) {
     frame.side.node,
     frame.list,
     pane.node,
+    card.node,
     standingPane.node,
     docs.node,
     screens.node,
@@ -758,7 +817,7 @@ function opens(devices) {
     frame.announce,
   )
   wireLinks()
-  wireKeys(ctx, { moving, pane, docs, screens, talk, onTalk, onScreen })
+  wireKeys(ctx, { moving, pane, docs, screens, talk, card, onTalk, onScreen })
   roomOn()
   globalThis.matchMedia('(max-width: 720px)').addEventListener('change', paint)
   setInterval(paint, 5_000)

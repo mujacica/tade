@@ -490,9 +490,37 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
   note('old queue address', 'phone', hand.url().includes('v=project&j=harbor-web'), hand.url())
   await hand.goto(`${origin}/`)
   await hand.waitForSelector('a.row')
+  // What waits on you opens its card (`inbox-card.js`): where it came from, its answers numbered.
   await hand.click('a.row')
   await hand.waitForTimeout(300)
-  note('open', 'phone', hand.url().includes('t='), hand.url())
+  const front = (await hand.evaluate(
+    `[document.querySelector('.icard-from')?.textContent ?? '', document.querySelectorAll('.icard-answer').length]`,
+  )) as [string, number]
+  note(
+    'open',
+    'phone',
+    hand.url().includes('i=') && front[0].includes('›'),
+    `${hand.url()} ${front[0]}`,
+  )
+  // An answer puts the next one in front, and says over it what was done.
+  await hand.goto(`${origin}/?i=parcel-api/webhook-retries`)
+  await hand.waitForSelector('.icard-answer')
+  const answers = (await hand.evaluate(
+    `document.querySelectorAll('.icard-answer').length`,
+  )) as number
+  if (answers > 0) {
+    const was = hand.url()
+    await hand.click('.icard-answer')
+    await hand.waitForTimeout(500)
+    const after = (await hand.evaluate(
+      `document.querySelector('.card-did')?.textContent ?? ''`,
+    )) as string
+    note('next', 'phone', hand.url() !== was && after !== '', `${hand.url()} ${after}`)
+  } else note('next', 'phone', false, 'an approval’s card has no answers to press')
+  // Back from an agent opened off the list is the list again.
+  await hand.goto(`${origin}/`)
+  await hand.waitForSelector('a.row')
+  await hand.goto(`${origin}/?t=parcel-api/webhook-retries`)
   await hand.goBack()
   await hand.waitForTimeout(300)
   const list = await hand.evaluate(`getComputedStyle(document.querySelector('.list')).display`)
@@ -625,7 +653,9 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
     // (`desk.css`'s `.mk`), and ⌘K's items are read when Find opens (`findable.js`).
     // What is left is the restyle's own, loaded with the page: answers on a row, the
     // confirm drawer and the login a remote device opens on. 206.07 KB then.
-    Number(bytes) < 207 * 1024,
+    // 207 KB until the Inbox's card the same day (`inbox-card.js`, `inbox.css`,
+    // asked for by the person; `installable.test.ts` says the same): 213 KB then.
+    Number(bytes) < 214 * 1024,
     `${Math.round(Number(bytes) / 1024)} KB of files`,
   )
   await context.close()

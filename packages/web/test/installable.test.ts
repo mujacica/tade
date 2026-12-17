@@ -313,7 +313,11 @@ describe('the real folder', () => {
     // that replaced "press again", ⌘K's acts and the login screen (`inbox.js`,
     // `inbox-press.js`, `make.js`, `boot.js`, `desk.css`): about 6 KB, asked for by
     // the person, which put it at 124.96 KB — the question sheet read when opened.
-    expect(wire).toBeLessThan(126 * 1024)
+    // 126 KB until the Inbox's card the same day (`inbox-card.js`, `inbox.css`, and
+    // its parts of `inbox.js` and `inbox-press.js`): one item in front, its answers
+    // numbered, Up next under it — the design the person chose for the window, and
+    // the first thing a wide Inbox draws, so not read later: 6.2 KB, 131.2 KB then.
+    expect(wire).toBeLessThan(132 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -389,7 +393,8 @@ describe('the real folder', () => {
     // when Find opens: each file compressed on its own, and Find given its items
     // after it opened, about 1.8 KB, which put the whole at 321.2 KB that day.
     // Reading a screen later moves no bytes out of this figure, only out of a
-    // first visit's, so this is raised rather than a screen moved.
-    expect(wire).toBeLessThan(322 * 1024)
+    // first visit's, so this is raised rather than a screen moved. 322 KB until
+    // the Inbox's card (above), asked for by the person: 328.5 KB then.
+    expect(wire).toBeLessThan(329 * 1024)
   })
 })

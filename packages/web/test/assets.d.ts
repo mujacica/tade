@@ -490,11 +490,14 @@ declare module '*/assets/next/place.js' {
     of: string
     at: string
     task: string | null
+    /** The Inbox item on the card, by its id (`?i=`). */
+    item: string | null
     projects: readonly string[]
     byProject: boolean
   }
   export const DESK: string
   export const HOME: Place
+  export function onCard(place: Place): boolean
   export function placeOf(search: string): Place
   export function placeAt(pathname: string, search: string): Place
   export function pathOf(place: Place): string
@@ -1121,6 +1124,22 @@ declare module '*/assets/next/inbox.js' {
     question?: { id: string; options: string[]; recommended: number | null }
   } | null
   export function emptySaid(filtered: boolean, at: string): string
+  export function itemIdOf(row: Row): string
+  export function cardQueue(sections: readonly Section[], skip?: ReadonlySet<string>): Row[]
+  export function cardIn(
+    queue: readonly Row[],
+    id: string | null,
+    before?: readonly string[],
+  ): Row | null
+  export function nextOf(queue: readonly Row[], id: string): Row | null
+  export function upNextOf(
+    queue: readonly Row[],
+    id: string | null,
+    most?: number,
+  ): { rows: Row[]; all: number }
+  export function kindOf(row: Row): { glyph: string; tone: string; said: string }
+  export function agentOf(row: Row): string
+  export function askedOf(row: Row): string
 }
 
 declare module '*/assets/next/inbox-press.js' {
@@ -1139,6 +1158,25 @@ declare module '*/assets/next/inbox-press.js' {
     row: Record<string, any> | null,
     typed: Record<string, unknown>,
   ): Promise<{ ok: boolean; said: string }>
+  export const NOTHING_FOLLOWS: string
+  export interface CardAnswer {
+    word: string
+    main: boolean
+    go: () => Promise<{ ok: boolean; said: string }>
+  }
+  export function cardActsOf(
+    ctx: unknown,
+    row: Record<string, any>,
+    now: number | null,
+  ): {
+    answers: CardAnswer[]
+    words: { word: string; go: (said: string) => Promise<{ ok: boolean; said: string }> } | null
+    main: { word: string; does: () => void } | null
+    open: string | null
+    openWord: string
+    opens: boolean
+  }
+  export function handDraft(row: Record<string, any>): string
 }
 
 declare module '*/assets/next/machine-screen.js' {

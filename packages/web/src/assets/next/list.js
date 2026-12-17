@@ -7,13 +7,18 @@
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
-import { deadlineOf, deadlineSaid } from './inbox.js'
+import { cardQueue, deadlineOf, deadlineSaid, itemIdOf } from './inbox.js'
 import { markIn, markOf } from './make.js'
 import { pathOf } from './place.js'
 import { agoSaid } from './words.js'
 
-/** The list, drawn into `node`. `go` opens a place; `more` is a section's own link. */
-export function listOf(ctx) {
+/**
+ * The list, drawn into `node`. `go` opens a place; `more` is a section's own link.
+ * With `card`, it is the Inbox's: a row that waits on you puts it on the card
+ * (`inbox-card.js`), where its answers are, rather than beside the row.
+ */
+export function listOf(ctx, opts = {}) {
+  const carded = opts.card === true
   const node = el('div', { class: 'rows', attrs: { tabindex: '-1' } })
   const held = el('div', { class: 'secs' })
   const none = el('p', { class: 'empty' })
@@ -140,7 +145,8 @@ export function listOf(ctx) {
     deadline.hidden = due === null
     classOn(deadline, 'is-gone', due?.lapsed === true)
     classOn(link, 'is-need', row.group === 'need')
-    const one = ctx.rowPress?.(row, drawn.now) ?? null
+    const onCard = drawn.card.has(row.key)
+    const one = onCard ? null : (ctx.rowPress?.(row, drawn.now) ?? null)
     // Said whole only where its row allows it; any other command is a line of it, cut.
     classOn(link, 'is-command', one?.word === 'Allow')
     classOn(link, 'is-new', row.fresh === true)
@@ -157,7 +163,11 @@ export function listOf(ctx) {
     if (on) link.setAttribute('aria-current', 'true')
     else link.removeAttribute('aria-current')
     const href = pathOf(
-      row.tree === undefined ? { ...drawn.place, task: row.id } : { ...drawn.place, ...row.tree },
+      onCard
+        ? { ...drawn.place, task: null, item: itemIdOf(row) }
+        : row.tree === undefined
+          ? { ...drawn.place, task: row.id }
+          : { ...drawn.place, ...row.tree },
     )
     if (link.getAttribute('href') !== href) link.setAttribute('href', href)
   }
@@ -173,7 +183,8 @@ export function listOf(ctx) {
     node,
     /** `{ sections, place, open, now, none }`: what to draw and how the empty list reads. */
     update(view) {
-      drawn = view
+      const card = new Set(carded ? cardQueue(view.sections).map((row) => row.key) : [])
+      drawn = { ...view, card }
       draw()
     },
     /** Move the focus a row up or down, from the one that has it or the one open. */

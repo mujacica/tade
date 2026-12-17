@@ -58,9 +58,14 @@ export const HOME = Object.freeze({
   of: '',
   at: '',
   task: null,
+  /** The Inbox item whose card is in front (`inbox-card.js`): the Inbox's alone. */
+  item: null,
   projects: Object.freeze([]),
   byProject: false,
 })
+
+/** Whether a place has an Inbox item's card in front, rather than an agent or a screen. */
+export const onCard = (place) => place.view === 'you' && place.task === null && place.item !== null
 
 const uniq = (list) => [...new Set(list)].sort()
 
@@ -78,12 +83,14 @@ export function placeOf(search) {
   const view =
     (takes && !shells && project === null) || (timeline && !query.get('w')) ? 'projects' : asked
   const task = query.get('t')
+  const item = view === 'you' && !task ? query.get('i') : null
   return {
     view: [VIEWS, TREE_VIEWS, PLAIN_VIEWS].some((all) => all.includes(view)) ? view : 'you',
     project,
     of: tree || timeline || (shells && project !== null) ? (query.get('w') ?? '') : '',
     at: tree || shells || PLAIN_VIEWS.includes(asked) ? (query.get('at') ?? '') : '',
     task: task === null || task === '' ? null : task,
+    item: item === null || item === '' ? null : item,
     projects: uniq(query.getAll('p').filter((one) => one !== '')),
     byProject: query.get('by') === 'project',
   }
@@ -137,6 +144,8 @@ export function pathOf(place) {
   for (const one of uniq(place.projects)) query.append('p', one)
   if (place.byProject) query.set('by', 'project')
   if (place.task !== null) query.set('t', place.task)
+  else if (place.view === 'you' && place.item !== null && place.item !== undefined)
+    query.set('i', place.item)
   const said = query.toString().replaceAll('%2F', '/').replaceAll('%7E', '~').replaceAll('%3A', ':')
   return said === '' ? DESK : `${DESK}?${said}`
 }
