@@ -166,12 +166,14 @@ describe('a remote door, not logged in', () => {
       session: { device: '00112233445566aa', host: NAME, csrf: CSRF, proved: null, clear: true },
     })
     expect(!clear.ok && clear.refusal.error).toBe('locked')
+    // The public name is https alone (`schemesFor`, S9), so a plaintext origin
+    // for it is refused at the origin itself, before any session is asked.
     const plain = allowed(
       { ...asking(act, PUBLIC), origin: `http://${NAME}` },
       act,
       guarding(PUBLIC, null),
     )
-    expect(!plain.ok && plain.refusal.error).toBe('locked')
+    expect(!plain.ok && plain.refusal.error).toBe('bad_origin')
   })
 })
 

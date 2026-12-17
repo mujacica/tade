@@ -581,7 +581,9 @@ export function sourceOf(
   try {
     // The mark at its start is kept, so it is written back as it was.
     text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
-  } catch {
+  } catch (err) {
+    // A fatal decoder says bytes that are not UTF-8 with a TypeError, and only with one.
+    if (!(err instanceof TypeError)) throw err
     return no('binary')
   }
   const ends = lineEndsOf(text)

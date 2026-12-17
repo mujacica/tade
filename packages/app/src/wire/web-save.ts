@@ -109,7 +109,18 @@ async function writeOver(real: string, bytes: Buffer, mode: number, was: string)
     if (now !== was) throw new Moved(`${basename(real)} changed while it was being saved`, now)
     await rename(temp, real)
   } catch (err) {
-    await rm(temp, { force: true })
+    // Where the half-written file cannot be taken away either, both are said,
+    // what went wrong first: it is left in the project's tree for somebody to find.
+    await rm(temp, { force: true }).catch((left: unknown) => {
+      throw new Error(
+        `${messageOf(err)}; and ${basename(temp)} beside it could not be taken away (${messageOf(left)})`,
+        { cause: err },
+      )
+    })
     throw err
   }
+}
+
+function messageOf(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
 }
