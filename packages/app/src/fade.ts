@@ -12,7 +12,7 @@
 //
 // Pure, like the rest of the drawing: no clock, no I/O, nothing async.
 
-import { stripTerminalSequences } from '@earendil-works/pi-tui'
+import { stripTerminalSequences } from '@earendil-works/pi-tui/dist/utils.js'
 
 /** A colour as red, green and blue. */
 type Rgb = readonly [number, number, number]
