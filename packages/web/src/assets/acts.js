@@ -38,7 +38,6 @@ import { troubleOf } from './trouble.js'
 export const NEEDS = {
   park: 'steer',
   answer: 'steer',
-  reply: 'steer',
   steer: 'steer',
   queue: 'steer',
   done: 'steer',
