@@ -1031,6 +1031,12 @@ declare module '*/assets/next/theme.js' {
   export function keepTheme(theme: string): void
 }
 
+declare module '*/assets/next/restart-hidden.js' {
+  export function restartPutAway(onDisk: string | null, hiddenFor: string | null): boolean
+  export function restartHiddenKept(): string | null
+  export function keepRestartHidden(version: string): void
+}
+
 declare module '*/assets/next/over.js' {
   export const FIND_PAGE: number
   export interface Found {
@@ -1552,6 +1558,7 @@ declare module '*/assets/next/ask.js' {
     body?: unknown,
     signal?: AbortSignal,
   ) => Promise<{ status: number; body: any }>
+  export function restartVersionOf(data: string): string
 }
 
 declare module '*/assets/unsent.js' {

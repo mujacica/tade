@@ -382,16 +382,18 @@ export class Streams {
   }
 
   /**
-   * Every open page, and every one opened from now on, is told that the
-   * listener's own code changed since it started.
+   * Every open page, and every one opened from now on, is told that Tade has
+   * to be restarted to run what is on disk: a newer `version` of it
+   * (`own-version.ts`), or — with none, only under live reload
+   * (`reloading.ts`) — the listener's own code changed since it started.
    *
-   * Only ever called by a listener running from the repository
-   * (`reloading.ts`). Node does not load a module twice, so whatever the page
-   * reloads into may ask a route this listener does not have until Tade is
-   * restarted — and there is nothing the page can do about that but say so.
+   * Node does not load a module twice, so whatever the page reloads into may
+   * ask a route this listener does not have until Tade is restarted — and
+   * there is nothing the page can do about that but say so. The page keeps
+   * the bar put away for the version it was put away for (`shell-bars.js`).
    */
-  restartAll(): void {
-    const frame = sseFrame({ event: 'restart', data: {} })
+  restartAll(version?: string): void {
+    const frame = sseFrame({ event: 'restart', data: version === undefined ? {} : { version } })
     this.restart = frame
     for (const peer of [...this.peers]) peer.send(frame, peer.wroteAt)
   }

@@ -83,6 +83,7 @@ import {
   sheetOf,
   tilesOf,
 } from './rail.js'
+import { keepRestartHidden, restartHiddenKept, restartPutAway } from './restart-hidden.js'
 import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
 import { standingScreen, standingView } from './standing.js'
@@ -118,9 +119,10 @@ const ANSWERED_HOLDS_MS = 30_000
 let cardBefore = []
 let broke = null
 let changed = false
-let restart = false
-/** The restart bar was put away: until Tade comes back and says it again. */
-let restartHidden = false
+/** The version of Tade on disk newer than the one running, `''` for code with none; null while none is. */
+let restart = null
+/** The version the restart bar was put away for: away until Tade says a newer one (`restart-hidden.js`). */
+let restartHidden = restartHiddenKept()
 let newer = false
 /** Why this browser kept no copy, where the machine offered one: the address, or the browser. */
 let refused = null
@@ -650,8 +652,8 @@ function barsNow(how, now) {
     ...shellBars(
       {
         refused,
-        restart,
-        hidden: restartHidden,
+        restart: restart !== null,
+        hidden: restartPutAway(restart, restartHidden),
         theirs: actsOf(held.session).steer,
         restarting: restarting.standing(),
         changed,
@@ -662,7 +664,8 @@ function barsNow(how, now) {
         update: () => void takeUpdate(),
         restart: () => go({ ...HOME, view: 'updates' }, 'push'),
         hide: () => {
-          restartHidden = true
+          restartHidden = restart
+          if (restart) keepRestartHidden(restart)
           if (!restarting.going()) restarting.back()
           paint()
         },
@@ -712,8 +715,10 @@ const link = stream(held.store, ask, {
     broke = said
   },
   back: () => {
-    restart = false
-    restartHidden = false
+    // A Tade back says again for itself whether a newer one is on disk; what
+    // the bar was put away for stays put away.
+    restart = null
+    if (restartHidden === '') restartHidden = restartHiddenKept()
     restarting.back()
     talk.back()
   },
@@ -730,8 +735,8 @@ const link = stream(held.store, ask, {
     else changed = true
     paint()
   },
-  restart: () => {
-    restart = true
+  restart: (version) => {
+    restart = version
   },
 })
 

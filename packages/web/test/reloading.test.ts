@@ -207,6 +207,13 @@ describe('telling the open pages', () => {
     expect(after.ended).toBe(false)
   })
 
+  it('names the version on disk, so a page keeps the bar away for that one alone', () => {
+    const streams = new Streams()
+    streams.restartAll('0.6.0')
+    const after = sinkAndOpen(streams)
+    expect(after.wrote.join('')).toContain('event: restart\ndata: {"version":"0.6.0"}')
+  })
+
   it('sends every stream one reload and leaves it open', () => {
     expect(STREAM_EVENTS).toContain('reload')
     const streams = new Streams()

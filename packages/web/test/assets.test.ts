@@ -40,6 +40,7 @@ const PAGES = ['next/index.html', 'next/pair.html']
 /** The files that keep something on a device, and the one key each keeps it under. */
 const KEEPERS = new Map([
   ['next/theme.js', 'THEME_KEY'],
+  ['next/restart-hidden.js', 'RESTART_HIDDEN_KEY'],
   ['unsent.js', 'UNSENT_KEY'],
   ['next/unsent.js', 'UNSENT_KEY'],
 ])
@@ -228,8 +229,9 @@ describe('what the client may never do', () => {
       const text = readFileSync(join(DIR, name), 'utf8')
       expect(text, name).not.toContain('document.cookie')
       expect(text, name).not.toContain('sessionStorage')
-      // **Two things are kept in `localStorage`.** Whether the Desk is dark or
-      // light (`next/theme.js`), and **the person's own words**, on
+      // **Three things are kept in `localStorage`.** Whether the Desk is dark or
+      // light (`next/theme.js`), which version of Tade the restart bar was put
+      // away for (`next/restart-hidden.js`), and **the person's own words**, on
       // their yes: what they typed to Tade or an agent on the Desk and have not sent
       // (`next/unsent.js`, deleted by `unsent.js`; `desk-unsent.test.ts`,
       // `UNSENT_IS_KEPT`). Another file

@@ -126,9 +126,9 @@ export function stream(store, ask, on) {
       alive()
       on.reload()
     })
-    mine.addEventListener('restart', () => {
+    mine.addEventListener('restart', (event) => {
       alive()
-      on.restart()
+      on.restart(restartVersionOf(event.data))
       on.changed()
     })
     mine.addEventListener('too_many', () => {
@@ -180,4 +180,18 @@ function toldIn(data) {
     // Said without words: the sentence below.
   }
   return 'Tade is closing, so this page stopped updating.'
+}
+
+/**
+ * The version a `restart` frame says is on disk (`Streams.restartAll`); `''`
+ * where it names none — the away view's own code changed under live reload.
+ */
+export function restartVersionOf(data) {
+  try {
+    const version = JSON.parse(data)?.version
+    return typeof version === 'string' ? version : ''
+  } catch (err) {
+    if (err instanceof SyntaxError) return ''
+    throw err
+  }
 }

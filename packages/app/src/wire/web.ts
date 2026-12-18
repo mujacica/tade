@@ -738,11 +738,12 @@ export class Away implements Subject {
    */
   /**
    * Every open page, and every one opened after — on this listener or the next
-   * this window starts — is told Tade's own code changed since it started
-   * (`own-code.ts`), so a screen newer than the routes answering it says so.
+   * this window starts — is told a newer version of Tade is on disk than the
+   * one running (`own-version.ts`), and which, so a page that put the bar away
+   * for it keeps it away and is shown it again for the next.
    */
-  restart(): void {
-    this.streams.restartAll()
+  restart(version: string): void {
+    this.streams.restartAll(version)
   }
 
   beat(): void {

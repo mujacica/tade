@@ -374,6 +374,9 @@ const ALLOWED: Record<string, number> = {
   'packages/web/src/assets/next/ask.js': 3,
   // The number on the app's icon, where a browser refuses it: the list says it too.
   'packages/web/src/assets/next/boot.js': 2,
+  // A browser that keeps nothing (a private window) keeps the restart bar put
+  // away for the page alone: it is said again on the next load, nothing lost.
+  'packages/web/src/assets/next/restart-hidden.js': 2,
   // A browser that keeps nothing (a private window) follows the system's colours.
   'packages/web/src/assets/next/theme.js': 2,
   // A browser that keeps nothing: the answer says so, and closing the page asks first.

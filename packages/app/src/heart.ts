@@ -56,6 +56,7 @@ import { Inventories, type InventoryTools } from './wire/inventory.ts'
 import { Orchestrator, type OrchestratorDeps } from './wire/orchestrator.ts'
 import { OwnCode } from './wire/own-code.ts'
 import { nodeGoneSays, OwnNode } from './wire/own-node.ts'
+import { OwnVersion } from './wire/own-version.ts'
 import { hereName, placeSourceFor } from './wire/places.ts'
 import { type ProjectSync, projectSyncFor } from './wire/project-sync.ts'
 import { Projects, type ProjectsDeps, type ProjectTools } from './wire/projects.ts'
@@ -475,6 +476,8 @@ export class Heart {
   readonly ownCode: OwnCode
   /** Whether the Node Tade runs on is still on disk, or was upgraded under it (`own-node.ts`). */
   readonly ownNode = new OwnNode()
+  /** Whether the version of Tade on disk moved past the one it started as (`own-version.ts`): the away view's restart bar. */
+  readonly ownVersion = new OwnVersion()
   /** This machine's own figures, for the away view's projection (`host-figures.ts`). */
   readonly hereFigures: HereFigures
   /**
@@ -848,6 +851,7 @@ export class Heart {
     this.put(withProjects(this.current, Object.keys(config.projects), titlesOf(config)))
     // What Tade's own checkout is as it starts, before an agent can commit to it.
     void this.ownCode.begin()
+    void this.ownVersion.begin()
     // Who each sign-in is, once, where the away view reads its plans: the
     // mark that says one subscription is one plan (`identityOf`). Asked again
     // whenever somebody looks at the accounts.
@@ -891,10 +895,15 @@ export class Heart {
         void this.sync.beat()
         this.inventory.beat()
         this.away.beat()
-        // Once a minute at most, and never again once owed: the strip, the
-        // away bar and `tade_updates` all read it from here.
-        this.ownCode.beat(this.now(), () => {
-          this.away.restart()
+        // Once a minute at most, and never again once owed: the strip and
+        // `tade_updates` read it from here. Not the away bar: agents commit
+        // to Tade's own checkout all the time, and a bar up all the time is
+        // one nobody reads.
+        this.ownCode.beat(this.now(), () => this.draw())
+        // Once a minute at most: a new version of Tade on disk, once each,
+        // is what the away view's restart bar says (`own-version.ts`).
+        this.ownVersion.beat(this.now(), (version) => {
+          this.away.restart(version)
           this.draw()
         })
         // Every 30 s at most, and never again once gone: the chip and

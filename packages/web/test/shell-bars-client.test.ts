@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { restartVersionOf } from '../src/assets/next/ask.js'
+import { restartPutAway } from '../src/assets/next/restart-hidden.js'
 import { DID_NOT_GO, GONE_BY_MS, restarter } from '../src/assets/restart.js'
 import { shellBars } from '../src/assets/shell-bars.js'
 
@@ -55,6 +57,20 @@ describe('the restart bar', () => {
 
   it('stays put away once hidden, until Tade says it again', () => {
     expect(shellBars({ ...NONE, restart: true, theirs: true, hidden: true }, DOES)).toEqual([])
+  })
+
+  it('stays put away for the version it was put away for, and comes back for the next', () => {
+    // Nothing newer on disk: no bar, whatever was put away.
+    expect(restartPutAway(null, '0.6.0')).toBe(false)
+    expect(restartPutAway('0.6.0', null)).toBe(false)
+    expect(restartPutAway('0.6.0', '0.6.0')).toBe(true)
+    expect(restartPutAway('0.7.0', '0.6.0')).toBe(false)
+  })
+
+  it('reads the version a restart frame names, and none from one that names none', () => {
+    expect(restartVersionOf('{"version":"0.6.0"}')).toBe('0.6.0')
+    expect(restartVersionOf('{}')).toBe('')
+    expect(restartVersionOf('not json')).toBe('')
   })
 
   it('says a restart pressed on Updates is going, and one that never went, over every page', () => {
