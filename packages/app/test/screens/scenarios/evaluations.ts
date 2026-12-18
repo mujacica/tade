@@ -35,7 +35,7 @@ interface Work {
 const work: Work[] = [
   {
     task: 'checkout/refunds',
-    harness: 'claude-code',
+    harness: 'durable',
     model: 'claude-opus-5',
     hours: 2,
     landed: 'merged',
@@ -43,7 +43,7 @@ const work: Work[] = [
   },
   {
     task: 'checkout/webhooks',
-    harness: 'claude-code',
+    harness: 'durable',
     model: 'claude-opus-5',
     hours: 5,
     landed: 'merged',
@@ -52,7 +52,7 @@ const work: Work[] = [
   },
   {
     task: 'checkout/stripe',
-    harness: 'claude-code',
+    harness: 'durable',
     model: 'claude-opus-5',
     hours: 3,
     landed: 'committed',
@@ -60,7 +60,7 @@ const work: Work[] = [
   },
   {
     task: 'checkout/ledger',
-    harness: 'claude-code',
+    harness: 'durable',
     model: 'claude-opus-5',
     hours: 1,
     landed: 'merged',
@@ -69,7 +69,7 @@ const work: Work[] = [
   },
   {
     task: 'checkout/tax',
-    harness: 'claude-code',
+    harness: 'durable',
     model: 'claude-opus-5',
     hours: 4,
     landed: 'merged',
@@ -77,7 +77,7 @@ const work: Work[] = [
   },
   {
     task: 'search/rank',
-    harness: 'claude-code',
+    harness: 'durable',
     model: 'claude-sonnet-5',
     hours: 2,
     landed: 'merged',
@@ -86,21 +86,28 @@ const work: Work[] = [
   },
   {
     task: 'search/index',
-    harness: 'pi',
+    harness: 'durable',
     model: 'kimi-k2.6',
     hours: 6,
     landed: 'merged',
     push: 'green',
   },
-  { task: 'search/facets', harness: 'pi', model: 'kimi-k2.6', hours: null, push: 'red', reds: 4 },
+  {
+    task: 'search/facets',
+    harness: 'durable',
+    model: 'kimi-k2.6',
+    hours: null,
+    push: 'red',
+    reds: 4,
+  },
   {
     task: 'infra/terraform',
-    harness: 'codex',
+    harness: 'durable',
     model: 'gpt-5.1-codex',
     hours: 1,
     landed: 'committed',
   },
-  { task: 'infra/alerts', harness: 'codex', model: 'gpt-5.1-codex', hours: null },
+  { task: 'infra/alerts', harness: 'durable', model: 'gpt-5.1-codex', hours: null },
   { task: 'infra/queue', harness: '', model: '', hours: null },
 ]
 
@@ -227,6 +234,14 @@ export const EVALUATION_SCREENS: Scenario[] = [
       'the judge raised and how it came out, the cost and tokens per landed agent and the time to ' +
       'done — counts before rates, and a rate only from five.',
     state: { ...base(), panel: evaluationsPanel('harness') },
+    frame: frame({ evaluations: evals }),
+  },
+  {
+    name: 'evaluations-by-model',
+    about:
+      'The same scorecards by model, every agent on Pi Durable: which model lands work, how often ' +
+      'its first push was green and what a landed agent cost on it, counted from what was recorded.',
+    state: { ...base(), panel: evaluationsPanel('model') },
     frame: frame({ evaluations: evals }),
   },
   {

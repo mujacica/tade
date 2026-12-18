@@ -72,7 +72,7 @@ export const REEL: Reel = {
   title: 'tade',
   about:
     'Tade in a terminal: a project with nothing running, a request typed to the orchestrator, ' +
-    'the orchestrator calling its tools, an agent at work asking for approval, and then what ' +
+    'the orchestrator calling its tools, an agent on Pi Durable at work and asking for approval, and then what ' +
     'its work came to — its own commits, the review it is out for and the project’s checks run here.',
   frames: [
     { scenario: 'first-open', hold: 3 },
@@ -318,7 +318,8 @@ export const PICTURES: readonly Picture[] = [
     title: 'tade — checkout',
     about:
       'The Tade window: agents down the left with what each has spent, the changes they have made, ' +
-      'the files, an agent at work in the middle asking to run a command, and the orchestrator below.',
+      'the files, an agent on Pi Durable in the middle — what it was asked, what it found, its reads ' +
+      'and edits on one line — held at a command it wants to run, and the orchestrator below.',
   },
   {
     file: 'work.svg',
@@ -342,10 +343,10 @@ export const PICTURES: readonly Picture[] = [
   },
   {
     file: 'evaluations.svg',
-    scenario: 'evaluations-by-harness',
+    scenario: 'evaluations-by-model',
     crop: 'panel',
     about:
-      'Evaluations by harness: for each one, how many agents it ran, how many finished and landed, ' +
+      'Evaluations by model: for each one, how many agents ran on it, how many finished and landed, ' +
       'how often the first push was green, the reds caught on this machine before CI, what the ' +
       'judge raised and how its verdicts came out, what a landed agent cost — billed money and a ' +
       'plan’s list price each over its own agents — and how long work took to finish. Counts ' +
@@ -368,6 +369,25 @@ export const PICTURES: readonly Picture[] = [
     about:
       'The orchestrator answering "run the webhook tests and tell me what broke": each tool it ' +
       'called shown as it runs, one failing with the reason, and what it is doing about it.',
+  },
+  {
+    file: 'settings-on-your-words.svg',
+    scenario: 'a-setting-changed-on-your-words',
+    crop: { top: 24, height: 6 },
+    about:
+      'Asked to "turn approvals to policy", the orchestrator reads the settings, changes ' +
+      'approvals.mode to policy with your sentence passed along as what you said, and says it ' +
+      'applies when Tade next starts.',
+  },
+  {
+    file: 'durable-lane.svg',
+    scenario: 'an-agent-on-pi-durable',
+    crop: { top: 2, left: 31, width: 89, height: 21 },
+    about:
+      'An agent on Pi Durable, its lane as Tade draws it: what you asked on a band of its own, its ' +
+      'answers after a dot, a stretch of reads, edits and a test run folded to one grey line in ' +
+      'words, what it is writing now and for how long, and the line you type on with its time and ' +
+      'tokens under it.',
   },
   {
     file: 'voice.svg',
@@ -469,9 +489,9 @@ export const PICTURES: readonly Picture[] = [
     scenario: 'settings-accounts',
     crop: 'panel',
     about:
-      "Accounts: each of the six harnesses' own sign-in, a second Claude Code account beside it " +
-      'that one project runs as, ACP leaving sign-in to each agent it drives, how much of each ' +
-      'plan is used, and what can be done to each.',
+      'Accounts: Pi Durable’s own sign-in with how much of its plan is used and how many agents ' +
+      'run as it, a second account beside it that new agents in one project run as, what can be ' +
+      'done to each, and that any agent can read the keys kept in config.yaml.',
   },
   {
     file: 'inbox.svg',

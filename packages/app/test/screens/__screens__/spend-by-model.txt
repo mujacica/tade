@@ -11,19 +11,19 @@
  ▸ SCHEDULES  │ · claude-sonnet-5                              148k  █░░░░░░░░░     18m    30m    $0.20▕│               
  ▾ CHANGES  3 │                                                                                        ▕│               
   M package.js│ PLAN                                                                                   ▕│               
-  A …/webhooks│ ▸ claude-code        5h  ██████░░  78%  resets in 1h 22m said 6m ago     ≈$3.74 at list▕│               
-  M src/webhoo│                      7d  ██░░░░░░  31%  resets in 3d 0h                                ▕│               
-              │   claude-code        7d  ███████░  93%  resets in 1d 0h  said 22m ago                  ▕│               
- ▾ FILES      │   @personal                                                                            ▕│               
-   ▾ src/     │   orchestrator                                                                         ▕│               
-       webhook│ ▸ codex              5h  █░░░░░░░  12%  resets in 2h 0m  said 41m ago                  ▕│               
-       webhook│   codex @work        cannot tell                                                       ▕│               
-   ▸ test/    │   ▸ in search                                                                          ▕│               
-     package.j│ ▸ pi                 cannot tell                                                       ▕│               
-     README.md│                                                                                        ▕│               
-━   orchestrat│ BUDGETS                                                                                ▕│━   ↑     ↓   ━
-              │ checkout        $0.62 of $5.00 a day        █░░░░░░░░░░░ 12%                           ▕│               
-              │ search          $0.68                       no budget — set one                        ▕│              ▕
+  A …/webhooks│ ▸ durable           5h  ██████░░  78%  resets in 1h 22m said 6m ago     ≈$3.74 at list ▕│               
+  M src/webhoo│                     7d  ██░░░░░░  31%  resets in 3d 0h                                 ▕│               
+              │   durable @personal 7d  ███████░  93%  resets in 1d 0h  said 22m ago                   ▕│               
+ ▾ FILES      │   orchestrator                                                                         ▕│               
+   ▾ src/     │   durable @work     cannot tell                                                        ▕│               
+       webhook│   ▸ in search                                                                          ▕│               
+       webhook│                                                                                        ▕│               
+   ▸ test/    │ BUDGETS                                                                                ▕│               
+     package.j│ checkout        $0.62 of $5.00 a day        █░░░░░░░░░░░ 12%                           ▕│               
+     README.md│ search          $0.68                       no budget — set one                        ▕│               
+━   orchestrat│                                                                                        ▕│━   ↑     ↓   ━
+              │                                                                                        ▕│               
+              │                                                                                        ▕│              ▕
               │                                                                                        ▕│              ▕
               │                                                                                         │              ▕
               │ ↑↓ reads · ←→ ranges · tab groups                                               Done    │              ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                  type, or hold    ctrl   +   space   
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake        claude-code @personal ⇄ 7d ██████ 93% │ 2h 5m │ $1.88 today ▾ 
+   Extensions     Settings     Mute     Keep awake            durable @personal ⇄ 7d ██████ 93% │ 2h 5m │ $1.88 today ▾ 

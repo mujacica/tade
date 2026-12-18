@@ -541,6 +541,73 @@ export const durableOnRetries = ((): string => {
 })()
 
 /**
+ * The window's own agent, stripe-v15, as its Pi Durable lane draws it: what it was asked, what it
+ * found, the calls folded to a line, and the install it wants to run held for Tade to allow — the
+ * card the window draws over it. The real drawing (`durable/src/draw.ts`) run over the turn, at
+ * the width of the window's pane less the bar down its right.
+ */
+export const durableOnStripe = ((): string => {
+  const asked = 'upgrade stripe to v15 and fix whatever the upgrade breaks'
+  let screen = withStatus(emptyScreen('/w'), { model: 'claude-opus-5' })
+  screen = laneDrawn(laneDrawn(screen, { kind: 'typed', text: asked }), {
+    kind: 'you',
+    text: asked,
+  })
+  const said: [number, Parameters<typeof signalled>[1]][] = [
+    [0, { type: 'turn_started' }],
+    [
+      4_000,
+      {
+        type: 'message',
+        text: 'v15 changed how webhooks are signed: `src/webhooks.ts` needs the new `constructEvent`.',
+      },
+    ],
+    [
+      5_000,
+      { type: 'tool_call', callId: '1', tool: 'read', input: { path: '/w/src/webhooks.ts' } },
+    ],
+    [6_000, { type: 'tool_result', callId: '1', ok: true, summary: '' }],
+    [
+      12_000,
+      {
+        type: 'tool_call',
+        callId: '2',
+        tool: 'edit',
+        input: {
+          path: '/w/src/webhooks.ts',
+          oldText: 'a\nb\nc\nd',
+          newText: 'a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl',
+        },
+      },
+    ],
+    [13_000, { type: 'tool_result', callId: '2', ok: true, summary: '' }],
+    [
+      20_000,
+      { type: 'tool_call', callId: '3', tool: 'bash', input: { command: 'npm i stripe@15' } },
+    ],
+    [
+      20_000,
+      {
+        type: 'permission_request',
+        requestId: 'p1',
+        tool: 'bash',
+        input: { command: 'npm i stripe@15' },
+        summary: 'npm i stripe@15',
+      },
+    ],
+  ]
+  for (const [at, one] of said) screen = signalled(screen, one, at)
+  const { print, live } = laneFrame(
+    { ...screen, framed: true, focused: false },
+    87,
+    19,
+    paintFor(true),
+    45_000,
+  )
+  return [...print, ...live].join('\n')
+})()
+
+/**
  * The morning with one agent on each of the six harnesses: `kinds`, its
  * finished agent still in its lane, and two more at work, so every harness has
  * a lane to open — with the six of them first, where the list has room for

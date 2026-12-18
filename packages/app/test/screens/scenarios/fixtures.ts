@@ -235,6 +235,8 @@ export const usage = (
     provider?: string
     account?: string
     priced: 'exact' | 'estimate' | 'none'
+    /** Whether a plan paid for the turn, where the turn itself says (a router reaches both). */
+    plan?: boolean
     /**
      * How those tokens divide, for a turn nobody priced. A cache read costs a
      * tenth of a fresh prompt, so what Tade makes of a run depends on the
