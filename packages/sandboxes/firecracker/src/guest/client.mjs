@@ -4,7 +4,7 @@ import { frame, readFrames } from './frames.mjs'
 // The node's end of one thing asked of a Firecracker box's guest agent: a
 // process run, a file read or written. It is the line a box's `program` hands
 // over (`BoxProgram`), so whoever holds a process here — `exec` collecting its
-// output, a person's terminal, the sandbox driver's tmux client — holds this,
+// output, a person's terminal — holds this,
 // and ending it ends what it ran in the box: the guest agent sees the
 // connection go and ends the process.
 //

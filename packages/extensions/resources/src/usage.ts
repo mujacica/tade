@@ -109,8 +109,8 @@ export function attribute(
   })
 
   const groups: Group[] = []
-  // Lanes first: under tmux they are not the window's children, and under pty
-  // they are, but either way an agent's processes are the agent's.
+  // Lanes first: an agent's processes are the agent's, whoever's children
+  // they are.
   for (const lane of where.lanes) {
     if (!lane.alive || lane.pid === null) continue
     const processes = subtree(lane.pid)

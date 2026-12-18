@@ -54,7 +54,7 @@ never run what throws others' work away: `git stash`, `git checkout`/`restore` o
 2. **R2: no port interface uses an implementation's vocabulary.** It's `write(lane, bytes)`, never
    `sendKeys`. Check every method name against this before implementing.
 3. **R3: capabilities are declared, never sniffed.** Branch on `driver.capabilities.focus`, never on
-   `driver.id === 'tmux'`. A Biome plugin (`biome/no-port-id-check.grit`) fails lint on this.
+   `driver.id === 'pty'`. A Biome plugin (`biome/no-port-id-check.grit`) fails lint on this.
 4. **R4: conformance suites come first.** Each port has a shared suite beside it in its `core`
    package; every implementation must import and pass it.
 

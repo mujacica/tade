@@ -60,9 +60,9 @@ export interface AccountView {
   canSignIn: boolean
   /**
    * The provider this harness's own sign-in pays for, as the harness declares
-   * it (`WorkerAdapter.provider`) — `anthropic` for Claude Code, `openai` for
-   * Codex. Null where a harness reaches many and names none, which is pi: its
-   * providers are its own `auth.json`'s to say, one per model.
+   * it (`WorkerAdapter.provider`). Null where a harness reaches many and names
+   * none, which is Pi Durable: its providers are its own `auth.json`'s to say,
+   * one per model.
    *
    * Here because being signed in to a harness *is* having a credential for
    * the provider it talks to, and the window had no way to know that: it read
@@ -263,15 +263,15 @@ export async function askPlans(
  * to be used up at all.
  *
  * An added account answers with the kind a person wrote down for it: an API key
- * is money per token, whatever its harness can say about prices. Codex is why
- * that is not read off `spend.usd` — it declares it prices nothing on any
- * account, which is true of Codex and says nothing about who is billed.
+ * is money per token, whatever its harness can say about prices — never read
+ * off `spend.usd`, since a harness that declares it prices nothing on any
+ * account says nothing about who is billed.
  *
  * A harness's own sign-in has only its own declaration to go on, and that is
  * the right answer there: `none` is a harness that cannot be charged per turn,
  * which is a plan, and pi pricing every turn is not one. So is one that can be
  * asked about its plan whenever (`limits: 'anytime'`): a router whose sign-in
- * reaches plans and keys alike (OpenCode) prices the turns a key pays for and
+ * reaches plans and keys alike prices the turns a key pays for and
  * says turn by turn which a plan paid for, so its money is no answer here, and
  * what it can be asked is a plan's window or nothing.
  */

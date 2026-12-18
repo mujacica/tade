@@ -841,7 +841,7 @@ export class App {
   /**
    * Whether anybody is looking at what this window reads. Nobody is at an unseen
    * one until another terminal draws it: read all the same, the agent
-   * in front was twenty programs a second under tmux, for a frame nobody sees.
+   * in front was programs run every second, for a frame nobody sees.
    */
   private looked(): boolean {
     return this.unseen === null || this.faces.size > 0

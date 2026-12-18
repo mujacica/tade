@@ -248,7 +248,7 @@ function secrets(opts: InventoryOpts): InventoryItem[] {
   return out
 }
 
-/** The variables a harness reads a provider's key from: pi's declared list, and Claude Code's and Codex's own. */
+/** The variables a harness reads a provider's key from: pi's declared list, and Anthropic's and OpenAI's own. */
 export const HARNESS_KEYS: readonly string[] = [
   ...new Set(['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', ...PROVIDER_ENV_KEYS]),
 ]

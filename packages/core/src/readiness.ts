@@ -56,7 +56,7 @@ export interface NativeTrouble {
 
 /** A program something Tade is set up to use needs, and this machine has not got. */
 export interface MissingProgram {
-  /** As it is run: `tmux`, `gh`. */
+  /** As it is run: `git`, `gh`. */
   command: string
   title: string
   /** What needs it and what for, in its own words. */
@@ -359,7 +359,7 @@ function native(facts: ReadinessFacts): Step {
  * Which programs those are is nobody's list: every driver, harness and forge
  * declares what it needs, and what is missing is read off those declarations.
  * Only what something Tade is set up to use actually requires can hold this
- * up — tmux on a machine running the pty driver is a row on a page, not a
+ * up — a program nothing in use needs is a row on a page, not a
  * question, because installing what nobody asked for is the other way to get
  * this wrong.
  */

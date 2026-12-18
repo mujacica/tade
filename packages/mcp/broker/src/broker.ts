@@ -35,7 +35,7 @@ import { MCP_TRANSPORTS, makeTransport } from './registry.ts'
 // An MCP server somebody turned on becomes a Tade extension whose tools are
 // that server's tools, and every harness is handed those the way it is
 // already handed Tade's own. That is the whole design — the path already
-// exists and already reaches pi, Claude Code, Codex and the orchestrator, so
+// exists and already reaches every agent and the orchestrator, so
 // forwarding "the MCP config to all harnesses" is not a fan-out at all: it is
 // a longer tool list in a server each harness already starts.
 //

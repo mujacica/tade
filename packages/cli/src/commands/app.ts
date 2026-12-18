@@ -380,7 +380,7 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
               { name: 'the reading of agents’ records', close: async () => work.close() },
             ],
             between: stopWatching,
-            // Last, and alone: lets go of the lanes; under tmux the agents carry on working.
+            // Last, and alone: lets go of the lanes; the agents carry on working in their agent host.
             last: { name: 'the workbench', close: () => client.close() },
             // What is queued has a moment to be sent, and never more than that.
             meanwhile: [{ name: 'the reporter', close: () => report.close() }],

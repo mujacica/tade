@@ -46,7 +46,7 @@ import { nativeTrouble } from '../native.ts'
 // Every list here is read off a declaration: the programs from what the
 // drivers, harnesses and forges say they need, the sign-ins from the harnesses
 // themselves, the keys from what each extension says it is missing. Nothing in
-// this file knows that tmux is a thing.
+// this file knows any one program by name.
 
 /** Provider keys the harness can use without being signed in. */
 const API_KEYS = [

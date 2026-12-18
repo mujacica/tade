@@ -107,14 +107,11 @@ export async function proveALane(opts: ProveOptions): Promise<LaneProof> {
       }
     }
     // The screen as well as the bytes: a driver that renders into a terminal of
-    // its own is read the way the window reads it. Under tmux the bytes are a
-    // `pipe-pane` attached after the command has started, so a command this
-    // short can print before it is listening, or `cat` can write the file after
-    // tmux has said the pane is dead — 20 proofs in 48 here under load, and
-    // both CI rows. The screen is complete by then, but the *whole* of it has
-    // to be read: tmux writes "Pane is dead" on a dead pane's bottom row after
-    // a linefeed that scrolls the top row, where this one line of output is,
-    // into history. Four rows read three blanks and that message every time.
+    // its own is read the way the window reads it, since a driver that starts
+    // listening after the command has started can miss a command this short.
+    // The *whole* screen is read, history included: a driver that writes a
+    // line of its own on a dead lane's bottom row can scroll the one line of
+    // output off the top.
     const screen = await driver.capture(id, { lines: ROWS * 2 }).catch(() => '')
     if (!`${said}${screen}`.includes(MARKER)) {
       return {
@@ -136,9 +133,8 @@ export async function proveALane(opts: ProveOptions): Promise<LaneProof> {
     }
   } finally {
     // This lane closed, then the driver let go of — `detach`, never
-    // `shutdown`. Under tmux the lanes of one home share a session, and
-    // shutting the driver down kills it: proving that a lane can open would
-    // have ended every agent working in that checkout. Closing the one lane
+    // `shutdown`, which would end every lane the driver holds, not only this
+    // one. Closing the one lane
     // this opened is what keeps nothing behind, and letting go is what keeps
     // everybody else's work running.
     await driver.close(id).catch(() => {})
@@ -150,11 +146,10 @@ export async function proveALane(opts: ProveOptions): Promise<LaneProof> {
  * The answer, or null when it did not come in time.
  *
  * The deadline holds the process open while it is waited on, and is cleared
- * the moment the answer comes. Under tmux the lane is tmux's child and the
- * driver's poll does not hold the process, so a deadline that did not either
+ * the moment the answer comes. Where the lane is not this process's child and
+ * the driver's poll does not hold the process, a deadline that did not either
  * left nothing at all keeping it alive: `tade setup --check` ended halfway,
- * on exit code 13, having printed nothing, on the driver a server is told to
- * use.
+ * on exit code 13, having printed nothing.
  */
 async function within<T>(work: Promise<T>, limit: number): Promise<T | null> {
   let timer: NodeJS.Timeout | undefined

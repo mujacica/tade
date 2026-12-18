@@ -4110,8 +4110,7 @@ export class Workbench {
    * what the harness offers (`startingModel`), because handed both pi makes up
    * a model under the provider's name and the agent starts on nothing that
    * exists. Asked only of a harness that routes (`provider` is null): one that
-   * reaches its models through its own provider never reads the route's, and
-   * asking Codex is a program run.
+   * reaches its models through its own provider never reads the route's.
    */
   private async modelFor(
     task: string,
@@ -4179,8 +4178,7 @@ export class Workbench {
    * failure that stopped it.
    *
    * What it costs when they are not is one-sided. A detach that failed leaves a
-   * lane running, which is survivable and is what the tmux driver does on
-   * purpose; a journal left open leaves a file descriptor nobody holds a
+   * lane running, which is survivable; a journal left open leaves a file descriptor nobody holds a
    * reference to any more, and since Node 20 that is not a leak that waits for
    * the process to end — it is an **error thrown out of the garbage
    * collector**, landing on whatever happened to be running at the time. In
@@ -4195,7 +4193,7 @@ export class Workbench {
     const step = (what: () => Promise<unknown>) => what().catch((err) => void trouble.push(err))
     await step(() => this.log.append({ type: 'tade_closing', detail: { pid: process.pid } }))
     // Let go of both, ending neither: saying `shutdown` to an agent because a
-    // window closed would stop exactly the work the tmux driver keeps alive.
+    // window closed would stop exactly the work the agent host keeps alive.
     await step(() => this.workers.detach())
     await step(() => this.registry.detach())
     // Stopped rather than waited for, and what was not done is written down.
@@ -4284,7 +4282,7 @@ function withTade(extras: WorkerExtras | undefined, told: string): WorkerExtras 
 /**
  * What a harness's record says was spent while Tade was closed, as the usage
  * lines it is written down in: one, as it always was, unless the harness
- * tells turn by turn what a plan paid for (`HarnessSpend.plan`, OpenCode's).
+ * tells turn by turn what a plan paid for (`HarnessSpend.plan`).
  * Then the plan's share the journal has not heard of is a line of its own
  * (`plan: true`) and the rest another (`plan: false`), so a plan's tokens are
  * never priced at nought as money. The record keeps a plan's share as a total

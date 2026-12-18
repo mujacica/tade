@@ -88,10 +88,9 @@ jobs:
           node-version: "22"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The tmux driver's conformance suite is not one that may be skipped: a
-      # driver nobody proved can drive a lane is a driver nobody should ship.
-      # Ubuntu runners have tmux already; macOS runners have none, and without
-      # this every tmux test went red there and read like a regression.
+      # The suite's own temp-root guard (`test/own-tmp.test.ts`) starts real
+      # tmux servers to prove it stops the ones a test left running. Ubuntu
+      # runners have tmux already; macOS runners have none.
       - name: tmux
         run: |
           command -v tmux >/dev/null || if command -v brew >/dev/null; then brew install tmux; else sudo apt-get update && sudo apt-get install -y tmux; fi

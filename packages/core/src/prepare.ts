@@ -60,7 +60,7 @@ export type Setup = z.infer<typeof Setup>
  * How a setup ended, as `SETUP_JS` writes it beside its log the moment it
  * does (`SETUP_ENDED`): read by status, and by the window into the journal
  * (`setup_cut_short`). Written by the lane, because the lane is the only
- * thing there when it ends — under `tmux` the window may well be closed.
+ * thing there when it ends — the window may well be closed by then.
  *
  * `deadline` is the one that matters most: the command was stopped part way,
  * so whatever it installs may be half there and every check after it fails

@@ -18,9 +18,9 @@
    ▾│  Projects              ● 1 █│                   no command · the system updates it — macOS: `xcode-select   █│    
     │                            █│                   --install`                                                  █│    
     │  Journal                   █│                                                                               █│    
-   ▸│                            █│   tmux            —           ▲ not installed                                 █│    
+   ▸│                            █│   restic          —           ○ not installed · optional                      █│    
     │  Telemetry                 █│                   nothing here needs it                                       █│    
-    │                            █│                   no command · nothing on your PATH answers to `tmux`         ▕│    
+    │                            █│                   no command · nothing on your PATH answers to `restic`       ▕│    
 ━   │  Shortcuts                 █│                                                                               ▕│   ━
     │                            █│   pi              0.85.1      · cannot tell                                   ▕│    
     │  Accounts              ● 1 █│                   shipped with Tade · ~/src/tade/node_modules/@earendil-work… ▕│   ▕

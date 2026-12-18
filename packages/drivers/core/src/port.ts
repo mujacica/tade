@@ -198,15 +198,15 @@ export interface WorkspaceDriver {
   readonly capabilities: WorkspaceCapabilities
   /**
    * The programs this driver needs on the machine, and how to ask each its
-   * version. Declared, never sniffed: whoever wants to know whether tmux is
-   * here and current asks the driver, and a driver that needs nothing of the
+   * version. Declared, never sniffed: whoever wants to know whether what it
+   * needs is here and current asks the driver, and a driver that needs nothing of the
    * machine says nothing.
    */
   readonly programs?: readonly RequiredProgram[]
 
   /**
-   * Whether this machine can run lanes here at all — `tmux` asked for on a
-   * machine with no tmux. Asked before anything is opened, so a driver that
+   * Whether this machine can run lanes here at all — a driver whose program
+   * this machine has not got. Asked before anything is opened, so a driver that
    * cannot be provided is a sentence you can act on rather than a failed spawn
    * much later with no explanation attached.
    */
@@ -221,7 +221,7 @@ export interface WorkspaceDriver {
    * do with the program's: rows of two frames on one screen is what tearing is,
    * and it is not something the rows can be inspected for afterwards. So it is
    * the driver's to avoid, and only a driver that owns the emulator can — where
-   * the screen is somebody else's (tmux's own), a capture is as whole as that
+   * the screen is somebody else's, a capture is as whole as that
    * program made it and no promise here can improve on it.
    */
   capture(lane: LaneId, opts: CaptureOptions): Promise<string>

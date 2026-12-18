@@ -400,15 +400,14 @@ export class Routes implements Subject {
   /**
    * Ask again what the harnesses in play run: the one new agents start in and
    * the one the orchestrator talks through, which are the two Settings offers
-   * a model for. Only those — asking a harness costs what asking it costs
-   * (Codex runs a program to answer), and a catalog nobody is choosing from
-   * is one nobody needed.
+   * a model for. Only those — asking a harness costs what asking it costs,
+   * and a catalog nobody is choosing from is one nobody needed.
    */
   async refreshModels(): Promise<void> {
     const config = this.wire.opts.config
     const harnesses = new Set([resolveRoute(config).harness, config.orchestrator.harness])
-    // Side by side: asking one harness is a program run (Codex), and two of
-    // them one after the other is that wait twice over.
+    // Side by side: asking one harness may take a while, and two of them one
+    // after the other is that wait twice over.
     await Promise.all([...harnesses].map((harness) => this.learnModels(harness)))
   }
 
@@ -416,7 +415,7 @@ export class Routes implements Subject {
    * A model row's list opened for a harness nobody has asked yet — a default
    * under a route's `harnesses`, or a route of another harness — asks it then,
    * once, and draws what it says. `refreshModels` asks only the two harnesses
-   * in play, because asking one costs a program run (Codex), and a catalog
+   * in play, because asking one is not free, and a catalog
    * nobody opens is one nobody needed. Never waited on: it is drawn.
    */
   private learnListed(path: string): void {
@@ -632,7 +631,7 @@ export class Routes implements Subject {
    * Choose a model for the orchestrator, or for one agent's session.
    *
    * Opened at once, on what its harness said the last time it was asked, and
-   * saying that it is being asked again: asking is a program run for Codex, and
+   * saying that it is being asked again: asking takes time, and
    * a picker that appears a second after the click is a click that seemed to
    * miss. The answer replaces the list, the keyboard staying on its model.
    */

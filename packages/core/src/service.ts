@@ -144,11 +144,11 @@ export function serviceUnit(facts: ServiceFacts): string {
  *
  * Nothing here needs a mount or user namespace. A user unit gets
  * `ProtectSystem`, `PrivateTmp` and the like only by putting the whole server
- * in a user namespace, and the tmux server and agents with it, which takes
- * their tmux sockets out of the `/tmp` an ssh login sees. No `RestrictNamespaces`
+ * in a user namespace, and everything it starts with it, which takes their
+ * sockets out of the `/tmp` an ssh login sees. No `RestrictNamespaces`
  * either, because bwrap, which an agent's sandbox may be, makes a user
  * namespace, and no `MemoryDenyWriteExecute`, which Node's JIT cannot run
- * under. git, a PTY, tmux, bwrap and Node were checked under exactly this on
+ * under. git, a PTY, bwrap and Node were checked under exactly this on
  * Ubuntu 26.04 with systemd 259.
  */
 const HARDENING = [

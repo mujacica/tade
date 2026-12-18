@@ -482,8 +482,7 @@ export class Keyboard implements Subject {
     }
     if (key === 'escape') {
       // Never the line. Escape is how every harness stops what is thinking —
-      // pi, Claude Code and Codex all interrupt on it and all leave the editor
-      // untouched — and `keyAction` has already spent it on the turn if there
+      // Pi Durable interrupts on it and leaves the editor untouched — and `keyAction` has already spent it on the turn if there
       // was one to stop. Here there was not, so nothing happens: losing a
       // half-written message to the key you press when you want something to
       // stop is the worst version of this. ctrl+c is what throws it away.
@@ -720,9 +719,9 @@ export class Keyboard implements Subject {
    * is, so the next thing you type lands on the same line.
    *
    * Pressed again there is nothing left to throw away, and ctrl+c does what
-   * it does everywhere else in Tade and closes it — which is pi's, Claude
-   * Code's and Codex's "clear input, then quit", without a timer deciding
-   * whether your second press counted.
+   * it does everywhere else in Tade and closes it — the agent's own editor's
+   * "clear input, then quit", without a timer deciding whether your second
+   * press counted.
    */
   private discard(): void {
     this.anchor = null

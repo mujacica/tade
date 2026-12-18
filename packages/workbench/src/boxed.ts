@@ -7,8 +7,8 @@ import type { LaneRecord } from './registry.ts'
 // on the machine holding the workbench, whose orchestrator has no shell and
 // which runs no agent code.
 //
-// **One way to a box's lanes.** The node holds every lane in a box with tmux
-// running inside it (`@tade/drivers-sandbox`), supervises the harness there
+// **One way to a box's lanes.** The node holds every lane in a box as a
+// terminal of its own viewing the agent (`node/src/lanes.ts`), supervises the harness there
 // with the harness's own adapter, and carries a lane to whoever opens it over
 // `tade/1` (`Nodes.open`). So the workbench does not open a lane for one of
 // these, or supervise it, or drive it through a `WorkspaceDriver` of its own:

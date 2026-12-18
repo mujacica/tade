@@ -20,7 +20,7 @@ import { HOST_PATH, reachHost, tellHost } from './lane-view.ts'
 // in `lane-view.ts`), detached, in its own session, so it is nobody's child; the first lane to bind
 // its socket wins and the others connect to it. It ends itself once no agent has been held for a
 // while (`IDLE_MS`). Tade starts no daemon of its own: this is started by the work and ends with
-// the work, exactly as tmux's server does.
+// the work.
 //
 // **What it holds.** One `Agent` per task (`agent.ts`): the Harness on the task's own store, the
 // run's supervision socket to Tade, the record Tade's readers read. One writer per store, because

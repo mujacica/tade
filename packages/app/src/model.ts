@@ -2284,8 +2284,8 @@ export function keyAction(key: string, state: AppState): KeyAction {
   if (key === 'talk-down') return { kind: 'talk-start' }
   if (key === 'talk-up') return state.listening ? { kind: 'talk-stop' } : { kind: 'none' }
   // ctrl+c throws away what you were about to send, and quits once there is
-  // nothing left to throw away — which is what pi, Claude Code and Codex all
-  // do, and why "press it again" needs no timer here: the second press has
+  // nothing left to throw away — which is what the agent's own editor does
+  // too, and why "press it again" needs no timer here: the second press has
   // nothing to clear, so it quits however long you took over it.
   if (key === 'ctrl+c') return somethingTyped(state) ? { kind: 'discard' } : { kind: 'quit' }
   if (key === 'search') return { kind: 'search' }

@@ -182,7 +182,7 @@ async function menuFor(wire: Wiring, task: string): Promise<AgentMenuIn | null> 
   const vitals = wire.live?.vitals(task) ?? null
   const harness = offers?.harness ?? known?.harness ?? ''
   // The two lists under its items are questions to the harnesses — every
-  // sign-in asked in turn for the accounts, a program run for Codex's models —
+  // sign-in asked in turn for the accounts, the harness's catalog for its models —
   // so they are asked side by side, each by a deadline inside the menu's own
   // (`LISTS_MS`): one that is late is said on its item, and never costs the
   // menu every other item. On a busy machine the accounts alone took longer

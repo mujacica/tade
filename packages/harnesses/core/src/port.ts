@@ -363,7 +363,7 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     /**
      * A plan paid for this turn, whatever the account it ran as is paid by:
      * for a harness that routes, where one sign-in reaches a ChatGPT plan and
-     * an API key side by side (OpenCode), so a plan's turn — which its harness
+     * an API key side by side, so a plan's turn — which its harness
      * records as costing nothing — is never read as money of nought.
      */
     plan: z.boolean().optional(),
@@ -633,7 +633,7 @@ export interface HarnessSpend {
   model: string | null
   /**
    * Of the above, what a plan paid for, where the harness can tell turn by
-   * turn (OpenCode): in `tokens`, and never in `usd`. Absent where it cannot,
+   * turn: in `tokens`, and never in `usd`. Absent where it cannot,
    * which is every harness whose account alone says whether a plan pays.
    */
   plan?: {
@@ -845,10 +845,8 @@ export interface WorkerAdapter {
   readonly capabilities: WorkerCapabilities
   /**
    * The provider this harness reaches its models through, where reaching one
-   * is a fact about the harness rather than a choice anybody makes: Claude
-   * Code reaches Anthropic through its own sign-in and no router, Codex
-   * reaches OpenAI. Null where the harness routes — pi reaches whatever it is
-   * pointed at — and there what the route asked for is what it got.
+   * is a fact about the harness rather than a choice anybody makes. Null where
+   * the harness routes — Pi Durable reaches whatever it is pointed at — and there what the route asked for is what it got.
    *
    * Declared, because what a run was is written down and never read out of a
    * model's name. A route is a *wish*: `workers.routes.default.provider` said

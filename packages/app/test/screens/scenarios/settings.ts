@@ -95,14 +95,14 @@ const UPDATES_SHOWN = {
     },
     {
       need: {
-        command: 'tmux',
-        title: 'tmux',
-        versionArgs: ['-V'],
-        optional: false,
+        command: 'restic',
+        title: 'restic',
+        versionArgs: ['version'],
+        optional: true,
         needed: [
           {
-            what: 'the tmux driver',
-            why: 'holding every lane, so agents go on working after Tade closes',
+            what: 'backups',
+            why: 'backing up Tade’s home, encrypted, to a place you name (`tade host backup`)',
             inUse: false,
           },
         ],
@@ -112,7 +112,7 @@ const UPDATES_SHOWN = {
       version: null,
       latest: null,
       cannotTell: 'it is not on your PATH, so there is nothing here to read a version from',
-      update: { cannot: 'nothing on your PATH answers to `tmux`' },
+      update: { cannot: 'nothing on your PATH answers to `restic`' },
       behind: false,
     },
     {

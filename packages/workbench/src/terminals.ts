@@ -5,7 +5,7 @@ import type { LaneRecord } from './registry.ts'
 // along the bottom of the window, by the orchestrator, or by voice.
 //
 // A terminal is an ordinary lane — the driver runs it, the registry keeps it,
-// and under tmux it outlives the window like everything else. What makes one a
+// and the lower pane draws it. What makes one a
 // terminal is its kind and its id, `<project>/terminals/<n>`, so they never
 // share a name with an agent's lanes and are found again after a restart.
 

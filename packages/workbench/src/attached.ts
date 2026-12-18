@@ -6,7 +6,7 @@ import type { LaneRecord } from './registry.ts'
 // there opens.
 //
 // A lane like any terminal: the driver runs it, the registry keeps it, the
-// lower pane draws it, and under tmux it outlives the window. What makes one
+// lower pane draws it. What makes one
 // an attachment is its id, `remotes/<server>/<n>` in a task `remotes/<server>`
 // — a prefix older registries carry, so it stays. `remotes` is a name no
 // project may have (checked where one is opened, as `chats` is), so none can

@@ -124,8 +124,7 @@ export interface CheckTreeIn {
  * `deriveState`'s clause is Tade's own vocabulary in every case but one: a task
  * blocked on an approval reads `wants approval: <the harness's one-line
  * summary>`, and that summary is **the tool call itself** —
- * `describeToolCall` in the Claude and Codex adapters renders `Bash: <the whole
- * command>`, `Read <an absolute file path>`, or the tool's name with 200
+ * a harness renders `Bash: <the whole command>`, `Read <an absolute file path>`, or the tool's name with 200
  * characters of its JSON arguments. It is a raw tool payload with a machine
  * path in it, and it is the single most common reason a task is blocked.
  *

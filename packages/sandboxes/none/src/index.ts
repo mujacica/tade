@@ -51,7 +51,7 @@ const WHY = {
 } as const
 
 // A box with no boundary runs this machine's programs (`WHY.nested`), so it
-// finds them where this machine does — Homebrew's node and tmux, or a CI
+// finds them where this machine does — Homebrew's node and git, or a CI
 // runner's tool cache, are in none of the usual folders — and the node it runs
 // first is the one running this, which is what gVisor's image carries too.
 const BOX_PATH = [
@@ -406,7 +406,7 @@ function end(pid: number): void {
  * that merely names the box's home is not one of its processes. macOS shows
  * no environment for its own signed programs (`/bin/sh`, `sleep`), so one of
  * those left running in a box is not found; what Tade starts in one (node, its
- * relay, tmux, a harness) is.
+ * relay, a harness) is.
  */
 async function startedInByPs(home: string, ps: readonly string[], proc: string): Promise<number[]> {
   const look = async (flags: string): Promise<Map<number, string>> => {

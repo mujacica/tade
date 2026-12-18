@@ -1,9 +1,8 @@
 import type { WorkerCapabilities } from './port.ts'
 
-// Words that begin with "/" are a command to most harnesses: Claude Code,
-// Codex and Grok run "/name" typed into their terminal, pi runs an extension
-// command or a prompt template by that name, and an ACP agent may advertise
-// its own. On 2026-12-11 a queued task's prompt began "/zatvoreni (apps/web/…)
+// Words that begin with "/" are a command to most harnesses: Pi Durable runs
+// an extension command or a prompt template by that name, as the harnesses
+// before it ran "/name" typed into their terminal. On 2026-12-11 a queued task's prompt began "/zatvoreni (apps/web/…)
 // never looks up…", naming the route it was about; Claude Code read it as a
 // command, the agent never got its task, and nothing said so.
 //

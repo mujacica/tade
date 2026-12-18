@@ -1,11 +1,9 @@
 // What an agent may report it found and did not fix, as every harness's tool
 // server offers it: `tade_leftovers`, and the `leftovers` field of `tade_done`.
 //
-// One copy, imported by the servers Claude Code, Codex and ACP agents start —
-// which is why this file imports nothing: it is loaded at the start of every
-// agent's session, before anything else is. pi's supervision extension may
-// import nothing of Tade's at all, so it keeps its own copy, held to this one
-// by its test (`harnesses/pi/test/extension-tools.test.ts`).
+// One copy, imported by the tool server a durable agent starts — which is why
+// this file imports nothing: it is loaded at the start of every agent's
+// session, before anything else is.
 //
 // Both ways go to the same door in the window (`workbench/src/leftovers.ts`):
 // `tade_done` sends its `leftovers` there first, as a call to `tade_leftovers`,

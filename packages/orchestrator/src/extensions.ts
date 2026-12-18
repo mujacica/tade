@@ -286,7 +286,7 @@ export async function loadExtensions(opts: {
   // The whole of the wiring. An MCP server somebody turned on is an extension
   // whose tools are that server's tools, and every harness and the
   // orchestrator are already handed extensions' tools in their own terms — so
-  // this one line reaches pi, Claude Code, Codex and the thing you talk to,
+  // this one line reaches every agent and the thing you talk to,
   // without a single adapter knowing MCP exists.
   const mcp = opts.mcp ?? brokerFor(opts)
   return ExtensionHost.load({

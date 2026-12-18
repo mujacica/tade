@@ -180,9 +180,9 @@ export function namesFor(server: string, tools: readonly OfferedTool[]): NamedTo
     if (typeof offered.description !== 'string' || offered.description.trim() === '') {
       return out('it says nothing about when to use it')
     }
-    // Not an object means no harness can register it: pi, Claude Code and
-    // Codex all hand a model JSON Schema parameters, and a schema that is not
-    // an object has no properties to fill in.
+    // Not an object means no harness can register it: a model is handed JSON
+    // Schema parameters, and a schema that is not an object has no properties
+    // to fill in.
     if (!offered.input || (offered.input as { type?: unknown }).type !== 'object') {
       return out('its parameters are not an object')
     }

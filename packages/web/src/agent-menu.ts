@@ -23,7 +23,7 @@ import { verbFor } from './verbs.ts'
 // state again at the act.
 //
 // Asked when somebody opens the menu, never on a beat: a model list is a
-// question to the agent's harness (Codex runs a program to answer), so it is
+// question to the agent's harness, which may take a while, so it is
 // bounded (`MENU_MS`) and a harness that did not answer in time is said on
 // the item rather than waited on.
 

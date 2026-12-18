@@ -1177,7 +1177,7 @@ export class Orchestrator {
    *    narrowed one, which must never become a silent unrestricted run. An
    *    owner's turn — the person's own device, or a machine link — is answered
    *    by every gate as the keyboard's, so it needs no narrowing and is run on
-   *    any harness, Claude Code and Codex included;
+   *    any harness;
    * 3. **a local arm asked for** — the one caller is the away view's own door,
    *    and the local path is `ask`.
    *

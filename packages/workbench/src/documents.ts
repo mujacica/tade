@@ -59,7 +59,7 @@ import { producedDetail, readTaskFile } from './tasks.ts'
  *
  * Taken as a parameter rather than reached for through a method on the
  * workbench, which is how `useTemplate` and `inboxFrom` are already written:
- * the workbench is the facade over tmux, the journal and git, and a subject
+ * the workbench is the facade over lanes, the journal and git, and a subject
  * that only needs the journal says so in its type.
  */
 export interface DocumentDeps {

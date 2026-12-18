@@ -101,7 +101,7 @@ export const HAZARDS: readonly Question[] = [
 export const HOUSE: readonly Question[] = [
   yesNo(
     'port_vocabulary',
-    'Does this change give a shared interface a method or field named after one implementation, such as sendKeys, tmux or pi, rather than after what it does?',
+    'Does this change give a shared interface a method or field named after one implementation, such as sendKeys, pty or durable, rather than after what it does?',
   ),
   yesNo(
     'sniffed_capability',

@@ -76,13 +76,6 @@ export const FLOOR: Record<string, number> = {
   // the fixing, which starts an agent.
   // 85 -> 89 with ec87e9f4, which wrote a comment from the Desk and tested it (90.7% on Linux).
   'packages/extensions/review': 89,
-  // 67.4% with no `grok` on the PATH and 79.1% with one (MOVES). 67 -> 69
-  // with `still.ts` tested as Claude Code's is (69.7% with no `grok`). What is
-  // measured and untested is `sessions.ts`'s carrying a conversation across.
-  // 93% with no `opencode` on the PATH, its adapter driven against a stand-in
-  // that answers as OpenCode 2.4.1 did; the live lane adds what only the real
-  // one does (MOVES). Its plugin runs inside OpenCode and is measured here
-  // through `plugin.test.ts`, which loads it as OpenCode does.
   'packages/orchestrator': 77,
   // `src/wire/` is the hole and everything else here is over 89%: the pure
   // layers (`view/` at 97%) are what the goldens hold, and the wiring is what
@@ -90,8 +83,6 @@ export const FLOOR: Record<string, number> = {
   'packages/app': 88,
   // 83 -> 87 at 88.7%, as the ratchet asked once agents running as a Unix
   // user of their own had taken 117 lines out of `src` (9b6725f6).
-  // 93.9 when it came in, every line of it driven against the scripted ACP
-  // agent; 90 -> 93 when it read 94.0 and the ratchet asked.
   // Not measured when it came in (its tests were written, not run, under the rule that agents
   // run none): the first full run sets it — at or just under what it reads.
   'packages/harnesses/durable': 75,
@@ -218,10 +209,6 @@ export const FLOOR: Record<string, number> = {
   'packages/extensions/deps': 94,
   'packages/mcp/stdio': 91,
   // 92 -> 95 when CI's own merged reports read 96.1 on Linux and 96.6 on macOS.
-  // 100 of its lines when it came in, under the driver suite in a `none` box
-  // (and gVisor's where runsc is here, which covers nothing more of it): it is
-  // the tmux driver given a place, and what is left of it is a box that
-  // cannot hold tmux's folder, which its own test makes.
   'packages/voice/tts': 96,
   // 93 -> 94 when the emulators moved to a thread of their own and read
   // 96.4: what a frame promises is held in place by `emulator.test.ts`, and the
@@ -341,14 +328,11 @@ export const UNSEEN: Record<string, string> = {
   // importing one runs it, which is why no test can hold one in its own
   // process. Two of them are driven for real by a test that spawns them
   // (`tools-mcp.test.ts`, and `print-secret` through `accounts.test.ts`); the
-  // five that Claude Code and Codex run have no test at all, which is a hole
-  // and not something this list closes.
+  // rest have no test at all, which is a hole and not something this list
+  // closes.
   'packages/core/src/print-secret.ts': 'run by a program asking for its key',
   'packages/orchestrator/src/tools-mcp.ts': "Tade's tools, served to a harness over stdio",
   'packages/harnesses/core/src/reaper.ts': 'runs between Tade and a headless harness',
-  // Both driven for real by `acp/test/lane.test.ts`, which starts the lane the
-  // way a driver would and the tools server the way an agent would; what the
-  // lane does is `client.ts` and `draw.ts`, which are measured in place.
   // What it does is `signals.ts`, `gate.ts` and `tools.ts`, held against a real Harness in
   // `durable/test/harness.test.ts`; the lane itself has no test that starts it yet.
   'packages/harnesses/durable/src/lane.ts': 'the program in a durable agent’s lane',

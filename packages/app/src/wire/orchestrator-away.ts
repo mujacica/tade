@@ -73,7 +73,7 @@ export async function stopTurn(
  * device is told it rather than being answered. **It is asked only of a
  * narrowed arm**: an owner's turn (the person's own device, or a machine
  * link) is the keyboard's reach, so there is nothing to hold and any harness
- * answers it — Claude Code's and Codex's included (Sentry TADE-4).
+ * answers it (Sentry TADE-4).
  */
 export function cannotTalk(thinker: Thinker | null, arm: Arm): string | null {
   if (!thinker) return 'Tade is still starting'

@@ -1111,8 +1111,7 @@ export class WorkerSupervisor {
    *
    * `limits()` is the last thing the service said and nothing before it, so a
    * reading not written here is gone once the next one arrives. Read as the
-   * turn ends because both subscription harnesses have heard their figure by
-   * then (`onStatus` as Claude Code replies, `sayUsage` before Codex settles),
+   * turn ends because a subscription's harness has heard its figure by then,
    * and a share only grows inside a window, so the last reading of a turn is
    * the most that turn took it to.
    */

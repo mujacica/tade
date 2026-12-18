@@ -376,8 +376,8 @@ tade.service` is the file; written on a press or with `--write`. What it says, a
 - **Whether the agents are in it is not proved since tmux went.** The tmux driver started its
   server in a scope of its own, so stopping the unit never ended one. Agents now live in the agent
   host (`harnesses/durable/src/host.ts`), started detached by a lane — but a detached process stays in the
-  unit's cgroup, which `KillMode=mixed` ends on a stop. `lanesWouldStop` still reads the driver's `capabilities.detach`;
-  the unit's comment (`core/src/service.ts`) still says tmux. Prove it before claiming it.
+  unit's cgroup, which `KillMode=mixed` ends on a stop. `lanesWouldStop` still reads the driver's
+  `capabilities.detach`. Prove it before claiming it.
 - **Moving off an older Tade's unit** (the window in tmux) is `tade host service --write` and
   `START`: the reloaded definition has no ExecStop to wait on a main process systemd did not start,
   so the old window is killed rather than closed, once — which a `kill -9` already proves harmless

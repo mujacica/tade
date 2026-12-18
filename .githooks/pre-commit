@@ -5,8 +5,7 @@
 # hook people wait on is a hook people pass `--no-verify` to, and a gate
 # nobody runs is worse than no gate at all. So this is style, types and the
 # cheap end of the suite. What is not here is what makes `pnpm check` take
-# minutes: real git repositories, real PTYs, the tmux driver, the app's frame
-# loop. Those are CI's, and `pnpm check` is how you run them here.
+# minutes: real git repositories, real PTYs, the app's frame loop. Those are CI's, and `pnpm check` is how you run them here.
 #
 # In a commit, every step reads what is being committed, written out of the
 # index, and never the working tree: several agents share one checkout, and

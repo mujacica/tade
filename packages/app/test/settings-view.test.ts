@@ -58,18 +58,18 @@ const LOOK = {
     },
     {
       need: {
-        command: 'tmux',
-        title: 'tmux',
-        versionArgs: ['-V'],
+        command: 'restic',
+        title: 'restic',
+        versionArgs: ['version'],
         optional: false,
-        needed: [{ what: 'the tmux driver', why: 'holding every lane', inUse: false }],
+        needed: [{ what: 'backups', why: 'backing up Tade’s home', inUse: false }],
         inUse: false,
       },
       install: null,
       version: null,
       latest: null,
       cannotTell: 'it is not on your PATH, so there is nothing here to read a version from',
-      update: { cannot: 'nothing on your PATH answers to `tmux`' },
+      update: { cannot: 'nothing on your PATH answers to `restic`' },
       behind: false,
     },
     {
@@ -542,27 +542,27 @@ describe('the Updates page', () => {
   })
 
   it('lists a program only unused things need, and says nothing in use needs it', () => {
-    // tmux has nothing to press, and is still a row the keyboard stops on:
+    // restic has nothing to press, and is still a row the keyboard stops on:
     // otherwise the programs after the last button could not be reached.
     const shown = shownAt({}, panelFor('updates', { focus: 'form', row: 4 }))
-    expect(shown).toContain('tmux')
+    expect(shown).toContain('restic')
     expect(shown).toContain('nothing here needs it')
     expect(shown).toContain('not installed')
   })
 
   it('says a program older than its floor is too old, never current, with the line that brings it up to date', () => {
-    // The Debian box this was found on: tmux 3.1 ticked here while the
-    // workspace step said its driver could not use it.
-    const apt = 'sudo apt-get update && sudo apt-get install -y tmux'
-    const [git, tmux, pi] = LOOK.programs
-    if (!git || !tmux || !pi) throw new Error('the fixture has three programs')
+    // Found on a Debian box: a program below the floor something in use
+    // declared was ticked here while the step that needed it could not use it.
+    const apt = 'sudo apt-get update && sudo apt-get install -y restic'
+    const [git, restic, pi] = LOOK.programs
+    if (!git || !restic || !pi) throw new Error('the fixture has three programs')
     const old = {
-      ...tmux,
-      need: { ...tmux.need, oldest: '3.2', inUse: true },
+      ...restic,
+      need: { ...restic.need, oldest: '3.2', inUse: true },
       install: {
         manager: 'system' as const,
-        name: 'tmux',
-        where: '/usr/bin/tmux',
+        name: 'restic',
+        where: '/usr/bin/restic',
         said: 'the system’s own',
       },
       version: '3.1',
@@ -583,8 +583,8 @@ describe('the Updates page', () => {
   it('says a program built without something it must do is built without it, never current', () => {
     // Ubuntu's nodejs 22.22.1+dfsg: above every floor, newest of its kind,
     // and `process.features.typescript` false — ticked here once.
-    const [git, tmux, pi] = LOOK.programs
-    if (!git || !tmux || !pi) throw new Error('the fixture has three programs')
+    const [git, restic, pi] = LOOK.programs
+    if (!git || !restic || !pi) throw new Error('the fixture has three programs')
     const node = {
       ...git,
       need: { ...git.need, command: 'node', title: 'Node' },
@@ -594,17 +594,17 @@ describe('the Updates page', () => {
       tooOld: false,
       lacks: 'TypeScript',
     }
-    const shown = shownAt({ updates: { ...LOOK, programs: [node, tmux, pi] } })
+    const shown = shownAt({ updates: { ...LOOK, programs: [node, restic, pi] } })
     expect(shown).toContain('built without TypeScript')
     const { lacks: _, ...able } = node
-    expect(shownAt({ updates: { ...LOOK, programs: [able, tmux, pi] } })).toContain('✓ current')
+    expect(shownAt({ updates: { ...LOOK, programs: [able, restic, pi] } })).toContain('✓ current')
   })
 
   it('says a caution above the command it is about, whichever row you are on', () => {
-    const [git, tmux, pi] = LOOK.programs
-    if (!git || !tmux || !pi) throw new Error('the fixture has three programs')
+    const [git, restic, pi] = LOOK.programs
+    if (!git || !restic || !pi) throw new Error('the fixture has three programs')
     const wary = { ...pi, caution: 'pi 0.9.2 may run bare.' }
-    const shown = shownAt({ updates: { ...LOOK, programs: [wary, git, tmux] } })
+    const shown = shownAt({ updates: { ...LOOK, programs: [wary, git, restic] } })
     expect(shown).toContain('▲ pi 0.9.2 may run bare.')
     expect(shown.indexOf('may run bare')).toBeLessThan(shown.indexOf('pnpm add --global'))
   })
@@ -620,7 +620,7 @@ describe('the Updates page', () => {
     expect(ids).toContain('updates:update:pi')
     // Nothing to run for either of these, so nothing to press.
     expect(ids).not.toContain('updates:update:git')
-    expect(ids).not.toContain('updates:update:tmux')
+    expect(ids).not.toContain('updates:update:restic')
   })
 
   it('counts what could move forward beside the category, and nothing before it is asked', () => {

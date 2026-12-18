@@ -268,8 +268,8 @@ export function testWorkspaceDriver(
 
     // A command that prints and is gone at once is the one whose output is
     // easiest to lose: a driver that starts listening only once the lane is
-    // open has nothing to replay, because nothing was caught. tmux attached
-    // its pipe that way, and every lane like this one handed over no bytes.
+    // open has nothing to replay, because nothing was caught: every lane like
+    // this one handed over no bytes.
     // Eight at once, because it was load that lost them from slower programs,
     // into a workspace nothing has opened a lane in yet, as a machine starting
     // its agents does, and in before the exit, because whoever is listening
@@ -312,7 +312,7 @@ export function testWorkspaceDriver(
     // A command can outlive its own terminal: close the pty, ignore the
     // hangup that follows it, and exit a moment later. A pane is dead the
     // moment its pty closes and what the command exited with is only known
-    // once the child has been waited on, which under Ubuntu's tmux is later
+    // once the child has been waited on, which may be later
     // — so a driver reading the first as the second reports a clean exit as
     // no exit code at all. That is what `null` says here, and it is not what
     // happened: how it ended is a thing to be told, never a thing to assume
@@ -334,7 +334,7 @@ export function testWorkspaceDriver(
 
     // A lane closed is a lane that ended, and whoever waits on its exit — the
     // run of an agent stopped by closing its lane — is told, or the run stays
-    // listed for ever. Under tmux a killed window leaves no code to read.
+    // listed for ever.
     it('close tells whoever waits on the exit, once', async () => {
       const s = spec()
       await driver.open(s)

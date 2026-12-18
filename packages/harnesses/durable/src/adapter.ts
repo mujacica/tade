@@ -309,7 +309,7 @@ export class DurableAdapter implements WorkerAdapter {
 
   /**
    * It ships with Tade, so it can always run; Claude Code is what a Claude model needs, and is
-   * asked about but never required — an agent on Codex or a key runs without it.
+   * asked about but never required — an agent on a ChatGPT plan or a key runs without it.
    */
   async probe(): Promise<HarnessProbe> {
     const claude = await this.claude.probe().catch(() => null)

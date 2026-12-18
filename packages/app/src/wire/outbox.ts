@@ -11,8 +11,7 @@ import type { Workbench } from '@tade/workbench'
 // tool typing on somebody's behalf, the keys that piled up while the window was
 // drawing — each is hundreds of sequences in one event, and every one of them
 // was a write of its own: 2,025 for a 2 KB paste into a terminal, a syscall
-// each under `pty` and a whole process each under `tmux`, which spawns them one
-// at a time so that they arrive in order.
+// each.
 //
 // So what is sent in one turn is sent once, when the turn is over: a microtask,
 // which is after the last sequence of the event and before anything is drawn.

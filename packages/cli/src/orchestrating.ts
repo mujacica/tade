@@ -269,8 +269,8 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       // Among what the orchestrator's own harness offers, and kept for the
       // next start either way. Only its own: a model is resolved by the
       // harness it is for, so with nobody there to ask, the honest answer is
-      // that there is nobody there to ask — pi's catalog is not Claude Code's
-      // or Codex's to answer out of.
+      // that there is nobody there to ask — another harness's catalog is not
+      // its to answer out of.
       const asked = settings()
       if (!orchestrator) throw opening()
       // It writes the orchestrator's own Model row, so it takes the person's

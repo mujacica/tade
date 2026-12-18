@@ -41,7 +41,7 @@ import type { EventStore } from './events.ts'
  * one entry here; nothing else in the codebase changes. One is left: a lane is
  * Tade's own terminal, which ends with Tade — an agent is never in one, only a
  * view onto it, so what works on when Tade closes is the agent host, not the
- * lane. tmux was here once; a config naming it is read as pty and said.
+ * lane. A config naming a driver that is gone is read as pty and said (`gone.ts`).
  *
  * They are built from the home directory because that is what a workspace
  * belongs to: one home, one set of lanes. Two homes on one machine — a test
@@ -234,9 +234,9 @@ export class LaneRegistry {
       () => this.driver.list(),
       () => (this.driver.capabilities.adopt ? this.driver.adopt({}) : Promise.resolve([])),
     ]) {
-      // A driver that cannot answer is a driver with nothing running: the
-      // tmux server is not up, and reporting that as an error on open would
-      // put a stack trace between you and an empty workbench.
+      // A driver that cannot answer is a driver with nothing running, and
+      // reporting that as an error on open would put a stack trace between you
+      // and an empty workbench.
       found.push(...(await ask().catch(() => [])))
     }
     return new Map(found.map((handle) => [handle.id as string, handle]))
@@ -255,7 +255,7 @@ export class LaneRegistry {
         ? {
             ...lane,
             // The handle remembers the line the lane was opened with, opening
-            // instruction and all — tmux keeps the whole spec on its window.
+            // instruction and all.
             // What was written down is the line to come back on, so that is
             // the one kept; everything else about the lane is the driver's.
             spec: { ...handle.spec, args: lane.spec.args },
