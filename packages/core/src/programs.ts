@@ -2,8 +2,8 @@ import { shellQuote } from './prepare.ts'
 
 // The programs Tade runs, and what it takes to keep them current.
 //
-// Tade shells out to other people's software — tmux to hold a lane, pi or
-// Claude Code to be an agent, gh to open a review, git for everything. Which
+// Tade shells out to other people's software — Claude Code to be an agent,
+// gh to open a review, git for everything. Which
 // of them are needed is never a list written at a call site: each port
 // declares what it needs and how to ask it its version (`programs` on
 // WorkspaceDriver, WorkerAdapter and Forge), and this is where those
@@ -16,7 +16,7 @@ import { shellQuote } from './prepare.ts'
 
 /** A program something Tade runs needs on this machine, and how to see its version. */
 export interface RequiredProgram {
-  /** As it is run: `tmux`, `gh`, `pi`. */
+  /** As it is run: `git`, `gh`. */
   command: string
   /** What to call it where a person reads it: `GitHub CLI`. */
   title: string
