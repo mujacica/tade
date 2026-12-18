@@ -26,8 +26,6 @@ import {
   finishedFrom,
   GIVE_UP,
   HARNESS_CHOICES,
-  type InLane,
-  type InLanePicks,
   type IntakeCandidate,
   isAccountOf,
   type LaneId,
@@ -3757,32 +3755,9 @@ export class Workbench {
 
   /** What an agent has up in its own lane for a person, or null for nothing. */
   upInLaneOf(run: string): UpInLane | null {
-    const boxed = this.boxedOn(run)
-    if (boxed) {
-      const up = boxed.inLane
-      return up ? { asks: up.says, form: up.kind !== 'permission', kind: up.kind } : null
-    }
+    // A boxed agent's node does not say it: nothing in a box is drawn as asking you.
+    if (this.boxedOn(run)) return null
     return this.workers.upInLaneOf(run)
-  }
-
-  /** What a task's agent has up in its own lane, whole, or null for nothing (`InLane`). */
-  inLaneOf(task: string): InLane | null {
-    if (this.boxed) return this.boxed.doingOf?.(task)?.inLane ?? null
-    return this.workers.inLaneOf(task)
-  }
-
-  /**
-   * Answer what a task's agent has up in its own lane by the options picked,
-   * through its harness's keys, written down as `by`'s. Throws the harness's
-   * refusal where it is not up any more or cannot be answered so.
-   */
-  answerInLane(task: string, id: string, picks: InLanePicks, by: string): Promise<void> {
-    if (this.boxed) {
-      if (!this.boxed.answer)
-        return Promise.reject(new Error(`answering ${task}'s agent in its box ${NOT_FROM_HERE}`))
-      return this.boxed.answer(task, id, picks, by)
-    }
-    return this.workers.answerInLane(task, id, picks, by)
   }
 
   /** A boxed agent by the run `runs()` lists it as (its lane), as its node last told it. */

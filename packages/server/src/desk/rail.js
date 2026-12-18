@@ -4,11 +4,10 @@
 // laptop's tile shows that laptop's Inbox and agents from its last report, and
 // a press there is relayed down to it, which runs it by its own verb table,
 // `was` check and receipts. What an agent waits on is answered there — Allow
-// only for a command shown whole, Deny, an option it put up — words are said
+// only for a command shown whole, Deny — words are said
 // to an agent (`steer`) or to that laptop's Tade (`tell`, as the person), and
 // the laptop chosen is in the address (`?m=`), as the away view's is.
-// Several questions, or one that takes several picks, are picked in a sheet and
-// sent as one `reply` (Away's `lane-reply.js`). An agent there is opened in
+// An agent there is opened in
 // the away view's own work view, whose asks go down as reads (`readOfPath`)
 // and, for a harness with no events, a look (`lookOfPath`), answered there.
 // What a report did not carry is counted, never drawn as all of it.
@@ -230,67 +229,6 @@ export function waitsOn(agent) {
   return null
 }
 
-/**
- * Whether one press of an option answers all of what is up: a yes/no, or one
- * question with one choice — Away's `answeredByOne` (`lane-reply.js`).
- */
-export const answeredByOne = (asked) =>
-  asked.kind === 'permission' || (asked.questions.length === 1 && !asked.questions[0].many)
-
-/** The picks with option `n` of question `at` pressed: one of one, or on and off of many (Away's `pickedWith`). */
-export function pickedWith(picks, asked, at, n) {
-  return asked.questions.map((question, q) => {
-    const on = picks[q] ?? []
-    if (q !== at) return on
-    if (!question.many) return on.includes(n) ? [] : [n]
-    return on.includes(n) ? on.filter((one) => one !== n) : [...on, n].sort((a, b) => a - b)
-  })
-}
-
-/** Whether every question has something picked, so the answer can be sent (Away's `picksReady`). */
-export const picksReady = (asked, picks) =>
-  asked.questions.length > 0 && asked.questions.every((_, at) => (picks[at] ?? []).length > 0)
-
-/**
- * The options an agent put up that one press answers: a yes/no, or one
- * question with one pick, and the laptop said it may be answered from away
- * (`reply`, the option by its place). Empty where none is — several are
- * picked in the sheet (`sheetOf`).
- */
-export function choicesOf(agent) {
-  const asked = agent.asked ?? null
-  if (asked === null || choicesWhy(agent) !== null || !answeredByOne(asked)) return []
-  return asked.questions[0].options.map((option, at) => ({
-    verb: 'reply',
-    word: option.label,
-    detail: option.detail,
-    picks: asked.questions.map((_, q) => (q === 0 ? [at] : [])),
-  }))
-}
-
-/**
- * What an agent put up that is answered by picking in a sheet: several
- * questions, or one that takes several picks — each picked, then sent together
- * as one `reply`. Null where one press answers it, or it is not answered here.
- */
-export function sheetOf(agent) {
-  const asked = agent.asked ?? null
-  if (asked === null || choicesWhy(agent) !== null || answeredByOne(asked)) return null
-  return asked
-}
-
-/** Why what an agent put up is not answered by a press here, in words; null where it is or nothing is up. */
-export function choicesWhy(agent) {
-  const asked = agent.asked ?? null
-  if (asked === null) return null
-  if (!agent.can.includes('reply'))
-    return agent.cannot.find((one) => one.verb === 'reply')?.why ?? 'it is answered on that machine'
-  if (!asked.pressable) return asked.why ?? 'it is answered on that machine'
-  if (asked.questions.length === 0 || asked.questions.some((one) => one.options.length === 0))
-    return 'it asks for words, not a pick: tell it in words, or answer it on that machine'
-  return null
-}
-
 /** Whether words may be said to an agent there (`steer`), as it said. */
 export const steerable = (agent) => agent.can.includes('steer')
 
@@ -322,11 +260,6 @@ export function bodyOf(verb, place, agent, key, press = {}) {
   if (verb === 'answer')
     return agent.approval
       ? { ...every, approval: agent.approval.id, allow: press.allow === true }
-      : null
-  // What it put up, by its own id, and the options by their place: never words.
-  if (verb === 'reply')
-    return agent.asked && Array.isArray(press.picks)
-      ? { ...every, asked: agent.asked.id, picks: press.picks }
       : null
   // The words as they were typed: never trimmed into meaning.
   if (verb === 'steer')

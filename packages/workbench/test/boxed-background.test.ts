@@ -34,9 +34,7 @@ async function open(told: Partial<BoxedDoing>) {
     start: async (agent) => ({ node: 'n', box: 'b', lane: `${agent.task}/agent` }),
     stop: async () => true,
     doingOf: (task) =>
-      task === TASK
-        ? { task, startedAt: 1, turn: 'idle', inLane: null, did: [], ends: [], ...told }
-        : null,
+      task === TASK ? { task, startedAt: 1, turn: 'idle', did: [], ends: [], ...told } : null,
   }
   journal = await EventLog.open({ path: join(home, 'events.jsonl') })
   client = await Workbench.open({ home, version: '9.9.9', held: { journal, agents } })

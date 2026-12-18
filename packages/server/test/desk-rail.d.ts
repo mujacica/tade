@@ -15,26 +15,12 @@ declare module '*/desk/rail.js' {
     can: string[]
     cannot: { verb: string; why: string }[]
     approval?: RailApproval | null
-    asked?: RailAsked | null
   }
   export interface RailApproval {
     id: string
     tool: string
     command: string | null
     notShown: number
-  }
-  export interface RailAsked {
-    id: string
-    kind: 'permission' | 'question' | 'plan'
-    says: string
-    questions: {
-      ask: string
-      header: string | null
-      many: boolean
-      options: { label: string; detail: string | null }[]
-    }[]
-    pressable: boolean
-    why: string | null
   }
   export interface RailPress {
     verb: string
@@ -121,10 +107,6 @@ declare module '*/desk/rail.js' {
   export function leftOutOf(place: RailPlace): string[]
   export function talkMoreOf(place: RailPlace): string | null
   export function agentsMoreOf(project: { more: number }): string | null
-  export function answeredByOne(asked: RailAsked): boolean
-  export function pickedWith(picks: number[][], asked: RailAsked, at: number, n: number): number[][]
-  export function picksReady(asked: RailAsked, picks: number[][]): boolean
-  export function sheetOf(agent: RailAgent): RailAsked | null
   export interface RailRead {
     name: 'work' | 'work text' | 'work find'
     task: string
@@ -149,10 +131,6 @@ declare module '*/desk/rail.js' {
   export function waitsOn(
     agent: RailAgent,
   ): { tool: string; command: string | null; whole: boolean } | null
-  export function choicesOf(
-    agent: RailAgent,
-  ): { verb: 'reply'; word: string; detail: string | null; picks: number[][] }[]
-  export function choicesWhy(agent: RailAgent): string | null
   export function steerable(agent: RailAgent): boolean
   export const STEER_MOST: number
   export const TELL_MOST: number

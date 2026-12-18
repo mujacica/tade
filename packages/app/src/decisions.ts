@@ -12,11 +12,6 @@ import type { TaskIn } from '@tade/web'
  */
 export function waitingTasksOf(rows: readonly TaskIn[]): WaitingTask[] {
   return rows.map((row) => {
-    const up = row.inLane ?? null
-    // One question's options are pressed in place; a form of several is
-    // answered at its own screen or handed to Tade, so it offers none here.
-    const only = up && up.questions.length === 1 ? up.questions[0] : undefined
-    const options = only && !only.many ? only.options.map((one) => one.label) : []
     return {
       task: row.id,
       title: row.title || null,
@@ -32,9 +27,6 @@ export function waitingTasksOf(rows: readonly TaskIn[]): WaitingTask[] {
             command: row.approval.command,
             since: row.approval.sinceAt || null,
           }
-        : null,
-      inLane: up
-        ? { id: up.id, kind: up.kind, says: up.says, options, since: up.since ?? null }
         : null,
       stalled: row.stalled,
       red: row.checks.state === 'fail' && !row.checks.overridden,
@@ -56,6 +48,6 @@ export function handedSays(items: readonly Waiting[]): string {
   return [
     `The person handed you ${items.length === 1 ? 'this' : `these ${items.length}`} from the Inbox, to settle with what they say next:`,
     ...lines,
-    'Settle each with the tool for it — tade_approve or tade_deny for an approval, tade_steer for an agent that asked or stopped, for a document what they say it is — its agent told with tade_steer, follow-up queued naming its task in follows, or nothing — then tade_document_triage once, tade_proposal_decide for a proposal, tade_answer for a question put with tade_ask — then say in a line which you settled, and name any you could not. A yes/no in an agent’s own lane is answered there or from the Inbox, never by you.',
+    'Settle each with the tool for it — tade_approve or tade_deny for an approval, tade_steer for an agent that asked or stopped, for a document what they say it is — its agent told with tade_steer, follow-up queued naming its task in follows, or nothing — then tade_document_triage once, tade_proposal_decide for a proposal, tade_answer for a question put with tade_ask — then say in a line which you settled, and name any you could not.',
   ].join('\n')
 }

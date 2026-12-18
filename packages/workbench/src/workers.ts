@@ -5,9 +5,7 @@ import {
   type BackgroundWork,
   type Caution,
   decideApproval,
-  type InLane,
   type InLaneKind,
-  type InLanePicks,
   modelDetail,
   modelIdentity,
   type PastLimit,
@@ -22,7 +20,6 @@ import {
   withCaution,
 } from '@tade/core'
 import {
-  offer,
   type PermissionDecision,
   PermissionNotPendingError,
   type RunId,
@@ -32,7 +29,6 @@ import {
   type WorkerImage,
   type WorkerModel,
   WorkerNotFoundError,
-  WorkerRefusedError,
   type WorkerSignal,
 } from '@tade/harnesses-core'
 import { type AgentTurns, agentTurns, noReporter, type Reporter } from '@tade/telemetry'
@@ -219,11 +215,11 @@ let starts = 0
 
 export type { Doing, TurnEnd } from './doing.ts'
 
-/** What an agent has up in its own lane: a question or form, or a yes/no of its harness's. */
+/** What an agent has up in its own lane: a question it asked, which waits on its answer. */
 export interface UpInLane {
   asks: string
   form: boolean
-  /** Which of the three it is: a form's is its own, a yes/no is a permission. */
+  /** Which of the three it is: what `inLaneReason` says of it. */
   kind: InLaneKind
 }
 
@@ -305,17 +301,11 @@ export class WorkerSupervisor {
   /** Orders held lines, so a merge keeps the newer's facts (`usageMerged`). */
   private usageSeq = 0
   /**
-   * By run: what it has up in its own lane for a person — a harness's yes/no
-   * nothing answered, or a question it put up as a form (`asks`) — with the
-   * call it belongs to where there is one. Its turn is still running, and it
-   * goes nowhere until somebody answers there, so it is not drawn as working.
+   * By run: a question it asked a person (`asks`), with the call it belongs
+   * to. Its turn is still running, and it goes nowhere until somebody answers,
+   * so it is not drawn as working.
    */
-  private readonly upInLane = new Map<
-    string,
-    { call: string | null; asks: string; whole: InLane | null }
-  >()
-  /** By run: who answered what is up there from elsewhere, for the line its answer writes. */
-  private readonly answering = new Map<string, string>()
+  private readonly upInLane = new Map<string, { call: string; asks: string }>()
   /** By run: what each agent has been doing lately; by task, what it wrote (`doing.ts`). */
   private readonly doing = new Doings()
   /**
@@ -498,57 +488,10 @@ export class WorkerSupervisor {
     return [...this.runs.values()].map((r) => ({ ...r.handle, harness: r.adapter.id }))
   }
 
-  /**
-   * What a run has up in its own lane for a person, in one line, or null for
-   * nothing: a question or form it put up (`form`, with the call it is), or the
-   * harness's own yes/no (no call).
-   */
+  /** What a run has up in its own lane for a person, in one line — a question it asked — or null for nothing. */
   upInLaneOf(run: string): UpInLane | null {
     const up = this.upInLane.get(run)
-    if (up === undefined) return null
-    const form = up.call !== null
-    return { asks: up.asks, form, kind: up.whole?.kind ?? (form ? 'question' : 'permission') }
-  }
-
-  /**
-   * What a task's agent has up in its own lane, whole — every question and
-   * option, and whether they can be pressed — or null for nothing, or where
-   * its harness did not say it whole.
-   */
-  inLaneOf(task: TaskId): InLane | null {
-    for (const [run, state] of this.runs) {
-      if (state.task !== task) continue
-      const whole = this.upInLane.get(run)?.whole ?? null
-      if (whole !== null) return whole
-    }
-    return null
-  }
-
-  /**
-   * Answer what a task's agent has up in its lane (`id`) with the options
-   * picked, through its harness, which writes the keys a person presses there.
-   * `by` is who answered, written on the line its answer makes. Throws the
-   * harness's refusal where it is not up any more or cannot be answered so.
-   */
-  async answerInLane(task: TaskId, id: string, picks: InLanePicks, by: string): Promise<void> {
-    const run = [...this.runs.keys()].find(
-      (one) => this.runs.get(one)?.task === task && this.upInLane.get(one)?.whole?.id === id,
-    )
-    if (run === undefined) throw new WorkerRefusedError('that is not up in its lane any more')
-    const adapter = this.adapterOf(run)
-    if (adapter.answerInLane === undefined) {
-      const said = offer(adapter.capabilities, 'answerInLane', adapter.capabilities.answerInLane)
-      throw new WorkerRefusedError(said.note ?? 'its harness cannot answer it from here')
-    }
-    // Only a yes/no's answer comes back as a line to put a name on; a form's is
-    // its tool's result, and kept past it the name would go on the next yes/no.
-    if (this.upInLane.get(run)?.whole?.kind === 'permission') this.answering.set(run, by)
-    try {
-      await adapter.answerInLane(run, id, picks)
-    } catch (err) {
-      this.answering.delete(run)
-      throw err
-    }
+    return up === undefined ? null : { asks: up.asks, form: true, kind: 'question' }
   }
 
   /** Approvals waiting on a human, newest last. */
@@ -806,7 +749,6 @@ export class WorkerSupervisor {
     this.inTurn.delete(run)
     this.background.delete(run)
     this.upInLane.delete(run)
-    this.answering.delete(run)
   }
 
   /** Whether an agent is in the middle of a turn: unknown until it has said. */
@@ -882,19 +824,11 @@ export class WorkerSupervisor {
       case 'permission_request':
         await this.onPermissionRequest(run, signal, state)
         return
-      case 'permission_prompt':
-        // Up until something says it was answered; one Tade answered by rule never was.
-        if (!signal.answered) {
-          this.upInLane.set(run, { call: null, asks: signal.summary, whole: signal.up ?? null })
-        } else if (this.upInLane.get(run)?.call === null) this.upInLane.delete(run)
-        await this.onPermissionPrompt(run, signal, task)
-        return
       case 'turn_done': {
         const spent = this.takeUsage(run)
         this.inTurn.delete(run)
-        // A form put away with Escape runs no hook: the turn's end is all that says so.
+        // A question is never left up past its turn.
         this.upInLane.delete(run)
-        this.answering.delete(run)
         this.doing.ended(run, { at: signal.at, status: signal.status })
         this.timing.done(run, { status: signal.status, at: signal.at })
         // In the same tick as the turn's usage, so a `failed` told just after
@@ -973,11 +907,8 @@ export class WorkerSupervisor {
       case 'typed_in_lane':
         // Declared, never sniffed: only a harness that says it can tell is heard.
         if (!state?.adapter.capabilities.typed) return
-        // A prompt was submitted in its lane, so nothing is up there any more:
-        // a form put away there with Escape runs no hook of its own, and its
-        // turn is still running, so `turn_started` does not clear it.
+        // A prompt was submitted in its lane, so nothing is up there any more.
         this.upInLane.delete(run)
-        this.answering.delete(run)
         if (!task) return
         // And never Tade's own words, whatever the harness made of them.
         if (this.saidByTade(run, signal.words)) return
@@ -1071,8 +1002,7 @@ export class WorkerSupervisor {
       case 'tool_call':
         this.timing.tool(run, { callId: signal.callId, tool: signal.tool, at: signal.at })
         if (signal.asks) {
-          const whole = signal.form ?? null
-          this.upInLane.set(run, { call: signal.callId, asks: signal.asks, whole })
+          this.upInLane.set(run, { call: signal.callId, asks: signal.asks })
         }
         this.doing.called(run, task, signal, signal.asks ?? aboutToolCall(signal.input))
         return
@@ -1281,59 +1211,6 @@ export class WorkerSupervisor {
     await this.adapterOf(run)
       .answer(run, signal.callId, result)
       .catch(() => {})
-  }
-
-  /**
-   * The harness's own yes/no, written down: answered by rule, as granted or
-   * denied (`by: 'rule'`), or still up in its lane for a person, as a request
-   * with no id — nothing here can answer it, so nothing waits on it either.
-   * Either way the orchestrator hears it from the journal (`eventNews`,
-   * `eventTell`). No request id on either: what the gate holds is a balance
-   * of requests and answers, and this was never one of its requests.
-   */
-  private async onPermissionPrompt(
-    run: RunId,
-    signal: Extract<WorkerSignal, { type: 'permission_prompt' }>,
-    task: TaskId | null,
-  ): Promise<void> {
-    const answered = signal.answered
-    if (!answered) {
-      await this.log.append({
-        type: 'permission_request',
-        task,
-        run,
-        detail: {
-          prompt: 'lane',
-          summary: `a yes/no in its lane — ${signal.summary}`,
-          asked: signal.summary,
-          ...(signal.tool ? { tool: signal.tool } : {}),
-        },
-      })
-      return
-    }
-    await this.log.append({
-      type: answered.allowed ? 'permission_granted' : 'permission_denied',
-      task,
-      run,
-      // A refusal is what the agent must find its way round, so above the routine.
-      urgency: answered.allowed ? 'routine' : 'notable',
-      detail: {
-        // Who pressed it, where somebody answered it from elsewhere.
-        by: this.answered(run, answered.by),
-        prompt: 'harness',
-        ...(signal.tool ? { tool: signal.tool } : {}),
-        summary: signal.summary,
-        rule: answered.rule,
-        reason: answered.reason,
-      },
-    })
-  }
-
-  /** Who answered a run's yes/no: whoever did so from elsewhere, else as its harness said. */
-  private answered(run: RunId, said: string): string {
-    const by = this.answering.get(run)
-    this.answering.delete(run)
-    return by ?? said
   }
 
   private async onPermissionRequest(

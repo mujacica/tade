@@ -50,7 +50,6 @@ export function actingStub(over: Partial<WebActing> = {}): WebActing {
     unlocked: () => true,
     park: no('park'),
     answer: no('answer'),
-    reply: no('reply'),
     steer: no('steer'),
     queue: no('queue'),
     done: no('done'),

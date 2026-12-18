@@ -1,5 +1,4 @@
 import type { TadeEvent } from './events.ts'
-import type { InLaneKind } from './in-lane.ts'
 import type { AgentMark } from './mark.ts'
 import type { PersonaProposalStanding } from './persona-proposals.ts'
 import { type Document, waitingDocuments } from './produces.ts'
@@ -51,7 +50,6 @@ export const WAITING_GROUP_WORDS: Readonly<Record<WaitingGroup, string>> = {
 export const WAITING_KINDS = [
   'asked',
   'approval',
-  'lane',
   'held',
   'blocked',
   'document',
@@ -99,14 +97,6 @@ export interface WaitingTask {
   reason?: string
   /** Tade's own approval, pending. */
   approval?: { id: string; tool: string; command: string | null; since?: number | null } | null
-  /** What its harness has up in its lane (`InLane`), as far as the fold needs it. */
-  inLane?: {
-    id: string
-    kind: InLaneKind
-    says: string
-    options?: readonly string[]
-    since?: number | null
-  } | null
   /** Queued work a rule held for a decision. */
   held?: boolean
   /** Work that stopped moving (`stall_found`). */
@@ -297,19 +287,6 @@ function taskItem(task: WaitingTask): Omit<Waiting, 'group' | 'owner' | 'seen' |
       since: task.approval.since ?? task.since ?? null,
       says: `allow ${what}`,
       options: [],
-      recommended: null,
-    }
-  }
-  if (task.inLane) {
-    const up = task.inLane
-    return {
-      ...base,
-      key: `lane:${task.task}:${up.id}`,
-      rev: up.id,
-      kind: 'lane',
-      since: up.since ?? task.since ?? null,
-      says: up.kind === 'permission' ? `allow ${up.says}` : up.says,
-      options: [...(up.options ?? [])],
       recommended: null,
     }
   }

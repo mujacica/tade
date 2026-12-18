@@ -47,8 +47,6 @@ export interface HereAgent {
   cannot: { verb: string; why: string }[]
   /** What it waits on to be allowed: `@tade/protocol`'s `ReportApproval`. */
   approval: HereApproval | null
-  /** What it put up in its lane: `@tade/protocol`'s `ReportAsked`. */
-  asked: HereAsked | null
 }
 
 /** What an agent here waits on to be allowed, as a report carries it. */
@@ -59,26 +57,8 @@ export interface HereApproval {
   notShown: number
 }
 
-/** What an agent here put up in its own lane, as a report carries it. */
-export interface HereAsked {
-  id: string
-  kind: 'permission' | 'question' | 'plan'
-  says: string
-  questions: {
-    ask: string
-    header: string | null
-    many: boolean
-    options: { label: string; detail: string | null }[]
-  }[]
-  pressable: boolean
-  why: string | null
-}
-
 /** The most of a command a report shows: `@tade/protocol`'s `COMMAND_WORDS`. */
 const COMMAND_WORDS = 2_000
-
-/** The most questions and options: `@tade/protocol`'s `ASKS_MOST`. */
-const ASKS_MOST = { questions: 8, options: 9 }
 
 /** One project here, and the agents of it a report lists. */
 export interface HereProject {
@@ -153,32 +133,6 @@ function approvalOf(approval: TaskRow['approval']): HereApproval | null {
   }
 }
 
-/** What a row says its agent put up in its lane, as a report carries it. */
-function askedOf(inLane: TaskRow['inLane']): HereAsked | null {
-  if (inLane === undefined || inLane.id === '') return null
-  const questions = inLane.questions.slice(0, ASKS_MOST.questions)
-  return {
-    id: cut(inLane.id, 200),
-    kind: inLane.kind,
-    says: cut(inLane.says, 600),
-    questions: questions.map((one) => ({
-      ask: cut(one.ask, 600),
-      header: one.header === null ? null : cut(one.header, 80),
-      many: one.many,
-      options: one.options.slice(0, ASKS_MOST.options).map((option) => ({
-        label: cut(option.label, 200),
-        detail: option.detail === null ? null : cut(option.detail, 300),
-      })),
-    })),
-    // What was cut could not be picked from here: said so rather than offered.
-    pressable:
-      inLane.pressable &&
-      inLane.questions.length <= ASKS_MOST.questions &&
-      inLane.questions.every((one) => one.options.length <= ASKS_MOST.options),
-    why: inLane.why === null ? null : cut(inLane.why, 300),
-  }
-}
-
 function agentOf(task: TaskRow): HereAgent {
   return {
     task: cut(task.id, 300),
@@ -192,7 +146,6 @@ function agentOf(task: TaskRow): HereAgent {
     can: verbs(task.can),
     cannot: refusals(task.cannot),
     approval: approvalOf(task.approval),
-    asked: askedOf(task.inLane),
   }
 }
 

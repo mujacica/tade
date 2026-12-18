@@ -310,7 +310,6 @@ const glanced: Glance = {
         command: 'rm -rf ./build',
         notShown: 0,
       },
-      asked: null,
       movedAt: null,
       rev: 'r1',
     },
@@ -326,7 +325,6 @@ const glanced: Glance = {
       parked: false,
       checks: 'fail',
       approval: null,
-      asked: null,
       movedAt: null,
       rev: 'r2',
     },
@@ -440,7 +438,7 @@ const AT = '2026-12-17T09:12:00.000Z'
 const laptopReport: PlaceReport = {
   name: 'studio-laptop',
   rev: 12,
-  inbox: 3,
+  inbox: 1,
   projects: [
     {
       name: 'shop',
@@ -461,78 +459,6 @@ const laptopReport: PlaceReport = {
           can: ['stop', 'answer', 'steer'],
           cannot: [],
           approval: { id: 'call_1', tool: 'bash', command: 'pnpm test', notShown: 0 },
-          asked: null,
-        },
-        {
-          task: 'shop/stores',
-          title: 'Pick the store',
-          mark: 'needs-you',
-          reason: 'it asked you something',
-          movedAt: AT,
-          rev: 'r2',
-          queued: false,
-          parked: false,
-          can: ['reply', 'park', 'stop'],
-          cannot: [],
-          approval: null,
-          asked: {
-            id: 'ask_1',
-            kind: 'question',
-            says: 'Which store first?',
-            questions: [
-              {
-                ask: 'Which store first?',
-                header: null,
-                many: false,
-                options: [
-                  { label: 'EU', detail: null },
-                  { label: 'US', detail: 'the default' },
-                ],
-              },
-            ],
-            pressable: true,
-            why: null,
-          },
-        },
-        {
-          task: 'shop/rollout',
-          title: 'Plan the rollout',
-          mark: 'needs-you',
-          reason: 'it asked you something',
-          movedAt: AT,
-          rev: 'r3',
-          queued: false,
-          parked: false,
-          can: ['reply'],
-          cannot: [],
-          approval: null,
-          asked: {
-            id: 'ask_2',
-            kind: 'question',
-            says: 'Two things before it starts',
-            questions: [
-              {
-                ask: 'Which day?',
-                header: 'Day',
-                many: false,
-                options: [
-                  { label: 'Monday', detail: null },
-                  { label: 'Friday', detail: null },
-                ],
-              },
-              {
-                ask: 'Who hears of it?',
-                header: 'Told',
-                many: true,
-                options: [
-                  { label: 'Support', detail: null },
-                  { label: 'Sales', detail: null },
-                ],
-              },
-            ],
-            pressable: true,
-            why: null,
-          },
         },
       ],
       agentsMore: 0,
@@ -556,7 +482,6 @@ const laptopReport: PlaceReport = {
           can: ['park'],
           cannot: [],
           approval: null,
-          asked: null,
         },
       ],
       agentsMore: 0,
@@ -1606,12 +1531,6 @@ async function main(): Promise<void> {
         await page.waitForSelector(`${laptopRow('Fix the cart')} button:text-is("${word}")`, {
           timeout: 1_000,
         })
-      await page.waitForSelector(`${laptopRow('Pick the store')} button:text-is("EU")`, {
-        timeout: 1_000,
-      })
-      await page.waitForSelector(`${laptopRow('Plan the rollout')} button:text-is("Answer…")`, {
-        timeout: 1_000,
-      })
       await page.waitForSelector(
         `${laptopRow('Fix the cart')} textarea[aria-label="Tell its agent something"]`,
         {
@@ -1630,7 +1549,7 @@ async function main(): Promise<void> {
       })
       if (SHOTS) await pictures(page, 'laptop')
       // `pictures` leaves the desk's size, so the rows are pressed at it.
-      return 'its screen: each project and agent, the command one waits on with Allow, Deny and Stop, a question’s options, Answer… for several, steer, and Tade on it — kept in the address across a reload'
+      return 'its screen: each project and agent, the command one waits on with Allow, Deny and Stop, steer, and Tade on it — kept in the address across a reload'
     })
 
     await step('the laptop’s presses', async () => {
@@ -1646,30 +1565,6 @@ async function main(): Promise<void> {
       )
       if (!was('answer', (body) => body.allow === true && body.approval === 'call_1'))
         throw new Error(`Allow relayed ${JSON.stringify(relayed())}`)
-      await page.click(`${laptopRow('Pick the store')} button:text-is("US")`)
-      await page.waitForSelector(`${laptopRow('Pick the store')} .said:has-text("reply done")`, {
-        timeout: WAIT,
-      })
-      if (!was('reply', (body) => body.asked === 'ask_1' && JSON.stringify(body.picks) === '[[1]]'))
-        throw new Error(`US relayed ${JSON.stringify(relayed())}`)
-      // Several questions: picked in a sheet, sent together once every one has an answer.
-      await page.click(`${laptopRow('Plan the rollout')} button:text-is("Answer…")`)
-      await page.waitForSelector('dialog.pick-sheet[open]', { timeout: WAIT })
-      if (!(await page.isDisabled('dialog.pick-sheet >> button:text-is("Send")')))
-        throw new Error('the sheet can be sent with nothing picked')
-      await page.click('dialog.pick-sheet >> button:text-is("Friday")')
-      await page.click('dialog.pick-sheet >> button:text-is("Support")')
-      await page.click('dialog.pick-sheet >> button:text-is("Sales")')
-      if (SHOTS) await pictures(page, 'laptop-sheet')
-      await page.click('dialog.pick-sheet >> button:text-is("Send")')
-      await page.waitForSelector('dialog.pick-sheet', { state: 'detached', timeout: WAIT })
-      if (
-        !was(
-          'reply',
-          (body) => body.asked === 'ask_2' && JSON.stringify(body.picks) === '[[1],[0,1]]',
-        )
-      )
-        throw new Error(`the sheet relayed ${JSON.stringify(relayed())}`)
       await page.fill(`${laptopRow('Fix the cart')} textarea`, 'Leave the refunds test for now')
       await page.click(`${laptopRow('Fix the cart')} button:text-is("Tell it")`)
       await page.waitForSelector(

@@ -10,7 +10,7 @@ import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { Server } from '@tade/server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fakeOpenRouter, type OpenRouterFake } from '../../egress/test/fakes/openrouter.ts'
-import { nodeHandler, subscriptionSecret, workingRoute } from '../src/link.ts'
+import { ANSWER_RETIRED, nodeHandler, subscriptionSecret, workingRoute } from '../src/link.ts'
 import { egressSocket, NodeAgent } from '../src/node.ts'
 import { supervisionFolder } from '../src/supervised.ts'
 import { fakeModel, lastSaid, type ModelFake } from './fakes/model.ts'
@@ -303,6 +303,18 @@ describe('a node, asked', () => {
       expect(await ask('boxes', {})).toEqual({ boxes: [] })
     } finally {
       for (const one of node.held()) await node.stop(one.box)
+      await node.close()
+    }
+  })
+
+  it('refuses an older server’s answer in a lane in words, whatever it carries', async () => {
+    const node = await openNode('ipax-answer')
+    try {
+      const ask = nodeHandler(node).ask
+      const older = { lane: 'a/b/agent', id: 'q1', picks: [[0]], by: 'device a' }
+      await expect(ask('answer', older)).rejects.toThrow(ANSWER_RETIRED)
+      await expect(ask('answer', {})).rejects.toThrow(ANSWER_RETIRED)
+    } finally {
       await node.close()
     }
   })

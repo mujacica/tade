@@ -90,7 +90,7 @@ const fleet: FleetNode[] = [
       box('tade/webhooks'),
       box('vrolta/alerts', {
         person: 'u_3',
-        doing: { turn: 'running', wants: false, last: 'Editing alerts.ts' },
+        doing: { turn: 'running', last: 'Editing alerts.ts' },
       }),
       box('vrolta/moved', { person: 'u_3', movedFrom: 'studio' }),
       box('shop/stray', { claimed: false, working: false }),

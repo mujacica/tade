@@ -366,7 +366,7 @@ describe('a server with several nodes', () => {
           working: true,
           claimed: true,
           person: 'u_mia',
-          doing: { turn: 'running', wants: false, last: 'Editing refund.ts' },
+          doing: { turn: 'running', last: 'Editing refund.ts' },
           movedFrom: null,
         },
       ],

@@ -6,28 +6,21 @@ import { WHY } from '../../web/src/assets/next/agent-held.js'
 import { eventsOf } from '../../web/src/assets/next/agent-items.js'
 import {
   agentsMoreOf,
-  answeredByOne,
   answerOf,
   bodyOf,
-  choicesOf,
-  choicesWhy,
   elsewhere,
   HERE,
   leftOutOf,
   lookAnswer,
   lookOfPath,
   monogram,
-  pickedWith,
-  picksReady,
   pressesOf,
   projectsOf,
   type RailAgent,
-  type RailAsked,
   type RailPlace,
   readAnswer,
   readOfPath,
   STEER_MOST,
-  sheetOf,
   standingOf,
   steerable,
   TELL_MOST,
@@ -187,129 +180,6 @@ describe('the desk’s machine rail', () => {
       allow: true,
     })
     expect(bodyOf('answer', laptop(), agent('x'), 'k_12345678', { allow: true })).toBeNull()
-  })
-
-  it('offers the options an agent put up as presses, and says why where one press cannot answer it', () => {
-    const asked = {
-      id: 'ask_1',
-      kind: 'question' as const,
-      says: 'Which store?',
-      questions: [
-        {
-          ask: 'Which store?',
-          header: null,
-          many: false,
-          options: [
-            { label: 'EU', detail: null },
-            { label: 'US', detail: 'the default' },
-          ],
-        },
-      ],
-      pressable: true,
-      why: null,
-    }
-    const one = agent('shop/b', { can: ['reply'], asked })
-    expect(choicesOf(one)).toEqual([
-      { verb: 'reply', word: 'EU', detail: null, picks: [[0]] },
-      { verb: 'reply', word: 'US', detail: 'the default', picks: [[1]] },
-    ])
-    expect(choicesWhy(one)).toBeNull()
-    expect(bodyOf('reply', laptop(), one, 'k_12345678', { picks: [[1]] })).toMatchObject({
-      asked: 'ask_1',
-      picks: [[1]],
-    })
-    // One that takes several picks is no one press: it is picked in the sheet.
-    const many = agent('shop/b', {
-      can: ['reply'],
-      asked: { ...asked, questions: [{ ...asked.questions[0]!, many: true }] },
-    })
-    expect(choicesOf(many)).toEqual([])
-    expect(choicesWhy(many)).toBeNull()
-    expect(sheetOf(many)?.id).toBe('ask_1')
-    expect(sheetOf(one)).toBeNull()
-    // A question with nothing to pick asks for words.
-    const words = agent('shop/b', {
-      can: ['reply'],
-      asked: { ...asked, questions: [{ ...asked.questions[0]!, options: [] }] },
-    })
-    expect(choicesWhy(words)).toMatch(/asks for words/)
-    expect(sheetOf(words)).toBeNull()
-    // What the laptop said cannot be answered from away, in its words.
-    const held = agent('shop/b', {
-      can: ['reply'],
-      asked: { ...asked, pressable: false, why: 'it is a plan' },
-    })
-    expect(choicesOf(held)).toEqual([])
-    expect(choicesWhy(held)).toBe('it is a plan')
-    const refused = agent('shop/b', {
-      can: [],
-      cannot: [{ verb: 'reply', why: 'its harness answers nothing from away' }],
-      asked,
-    })
-    expect(choicesWhy(refused)).toBe('its harness answers nothing from away')
-    expect(choicesWhy(agent('x'))).toBeNull()
-  })
-
-  it('picks several questions, or several options of one, in a sheet and sends them as one reply', () => {
-    const two: RailAsked = {
-      id: 'ask_2',
-      kind: 'question',
-      says: 'Where, and what?',
-      questions: [
-        {
-          ask: 'Which stores?',
-          header: 'Stores',
-          many: true,
-          options: [
-            { label: 'EU', detail: null },
-            { label: 'US', detail: null },
-            { label: 'JP', detail: null },
-          ],
-        },
-        {
-          ask: 'Ship now?',
-          header: null,
-          many: false,
-          options: [
-            { label: 'Yes', detail: null },
-            { label: 'No', detail: null },
-          ],
-        },
-      ],
-      pressable: true,
-      why: null,
-    }
-    expect(answeredByOne(two)).toBe(false)
-    expect(answeredByOne({ ...two, kind: 'permission' })).toBe(true)
-    const a = agent('shop/b', { can: ['reply'], asked: two })
-    expect(sheetOf(a)).toBe(two)
-    expect(choicesOf(a)).toEqual([])
-    // Many of the first, toggled on and off and kept in order; one of the second.
-    let picks: number[][] = [[], []]
-    expect(picksReady(two, picks)).toBe(false)
-    picks = pickedWith(picks, two, 0, 2)
-    picks = pickedWith(picks, two, 0, 0)
-    expect(picks).toEqual([[0, 2], []])
-    picks = pickedWith(picks, two, 0, 2)
-    expect(picks).toEqual([[0], []])
-    expect(picksReady(two, picks)).toBe(false)
-    picks = pickedWith(picks, two, 1, 0)
-    picks = pickedWith(picks, two, 1, 1)
-    expect(picks).toEqual([[0], [1]])
-    expect(picksReady(two, picks)).toBe(true)
-    // Pressing the one picked of one again takes it off.
-    expect(pickedWith(picks, two, 1, 1)).toEqual([[0], []])
-    // All of it as one reply, naming what is up by its id and every pick by its place.
-    expect(bodyOf('reply', laptop(), a, 'k_12345678', { picks })).toMatchObject({
-      task: 'shop/b',
-      asked: 'ask_2',
-      picks: [[0], [1]],
-    })
-    // Not pressable, or not answerable from away: no sheet, and the laptop's words say why.
-    expect(
-      sheetOf(agent('shop/b', { can: ['reply'], asked: { ...two, pressable: false } })),
-    ).toBeNull()
-    expect(sheetOf(agent('shop/b', { can: [], asked: two }))).toBeNull()
   })
 
   it('says what a laptop’s report left out, on its tile and its screen', () => {

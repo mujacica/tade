@@ -85,11 +85,11 @@ export function findableOf(ctx, { opened, chosen, pane, screens, talk }) {
   }
 
   /** Each Inbox row's answers, by name: what it would be answered with on its row. */
-  function answerActs(now) {
+  function answerActs() {
     const out = []
     for (const row of ctx.rows()) {
       if (needCount([row]) === 0) continue
-      const one = rowPress(ctx, row, () => pane.type(), now)
+      const one = rowPress(ctx, row, () => pane.type())
       if (one === null) continue
       const each = one.choices ?? [{ word: one.word, does: one.does }]
       for (const choice of each) {
@@ -151,7 +151,7 @@ export function findableOf(ctx, { opened, chosen, pane, screens, talk }) {
     const acts = open === null ? [] : rowActs(open)
     return [
       ...acts,
-      ...answerActs(Date.now()),
+      ...answerActs(),
       ...MACHINE_ACTS.map(([view, name, said]) => ({
         key: `do:${view}`,
         name,

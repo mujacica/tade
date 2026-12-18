@@ -321,6 +321,9 @@ describe('the real folder', () => {
     // person): a linked machine's items in it wearing its tile, its card's answers
     // carried there (`thereRows`, `thereActs`) and the pill's All machines, about
     // 1.8 KB, which put it at 132.2 KB.
+    // Answering what an agent put up in its lane by its options went the same day
+    // (`lane-reply.js`, its lines in `pane.js`, the Inbox's deadline and presses),
+    // since no harness puts anything up so: the bound stays where it was.
     expect(wire).toBeLessThan(134 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a

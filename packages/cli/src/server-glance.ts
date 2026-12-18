@@ -17,7 +17,7 @@ const cut = (text: string, most: number): string =>
 
 /** Where a row goes in the order a person answers: what asks them first, finished never. */
 function rankOf(task: TaskRow): number {
-  if (task.wantsYou || task.question || task.approval !== null || task.inLane) return 0
+  if (task.wantsYou || task.question || task.approval !== null) return 0
   if (task.mark === 'failed' || task.stalled) return 1
   if (task.parked) return 2
   if (task.mark === 'working' || task.mark === 'idle') return 3
@@ -49,13 +49,7 @@ function taskOf(task: TaskRow): GlanceTask {
             notShown:
               command === null ? 0 : command.notShown + command.text.length - (text?.length ?? 0),
           },
-    asked: task.inLane
-      ? {
-          kind: task.inLane.kind,
-          says: cut(task.inLane.says, GLANCE_WORDS),
-          questions: task.inLane.questions.length,
-        }
-      : null,
+    asked: null,
     movedAt: task.movedAt,
     rev: cut(task.rev, 64),
   }

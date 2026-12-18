@@ -6,7 +6,6 @@ import {
   type Arm,
   BackgroundWork,
   type Config,
-  InLane,
   loadConfig,
   type TaskId,
   type Unclosed,
@@ -142,18 +141,17 @@ export interface ServerTadeOptions {
 }
 
 /**
- * A boxed agent as its node told it, its question and what it left running
- * read as such before anything believes them: background work of a kind this
- * Tade does not know is none it can say, never nothing running.
+ * A boxed agent as its node told it, what it left running read as such before
+ * anything believes it: background work of a kind this Tade does not know is
+ * none it can say, never nothing running. What an older node says is up in its
+ * lane (`inLane`) is not read: nothing puts anything up to be answered so.
  */
 export function boxedDoing(now: LaneDoing): BoxedDoing {
-  const up = now.inLane ? InLane.safeParse(now.inLane) : null
   const away = now.background ? BackgroundWork.array().safeParse(now.background) : null
   return {
     task: now.task,
     startedAt: now.startedAt,
     turn: now.turn,
-    inLane: up?.success ? up.data : null,
     did: now.did,
     ends: now.ends,
     ...(away?.success ? { background: away.data } : {}),
@@ -317,13 +315,6 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
           }),
         steer: (task, message) => server.nodes.steer(task, message),
         budget: (task, budgetUsd) => server.nodes.budget(task, budgetUsd),
-        answer: (task, id, picks, by) =>
-          server.nodes.answer(
-            task,
-            id,
-            picks.map((one) => [...one]),
-            by,
-          ),
         doingOf: (task) => {
           const now = server.nodes.doingOf(task)
           return now ? boxedDoing(now) : null

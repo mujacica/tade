@@ -1,6 +1,6 @@
 // The presses beside an Inbox row (`rowPressOf`), and what pressing them does:
-// Allow a command the row shows whole; answer a question, a form or a proposed
-// persona by the row's own presses (`choices`); open the box under a question;
+// Allow a command the row shows whole; answer a question or a proposed persona
+// by the row's own presses (`choices`); open the box under a question;
 // hand a harness's own yes/no to Tade; open a project's checks; or open the row.
 
 import { actsOf, shownWhole } from '../acts.js'
@@ -9,25 +9,17 @@ import { keyOf } from '../controls.js'
 import { deliver, press, standing } from './acts.js'
 import { startsOf } from './docs.js'
 import { handing, handSaid, handTo } from './hand.js'
-import {
-  agentOf,
-  askedOf,
-  deadlineOf,
-  inboxGroupOf,
-  kindOf,
-  questionOf,
-  rowPressOf,
-} from './inbox.js'
+import { agentOf, askedOf, inboxGroupOf, kindOf, questionOf, rowPressOf } from './inbox.js'
 import { HOME, pathOf, treePlace } from './place.js'
 import { bodyThere, placePath } from './rail.js'
 import { hostsOf } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
 
 /** `{ word, does }` for a row, or null where nothing answers it from here. `type` puts the focus in its box. */
-export function rowPress(ctx, row, type, now = null) {
+export function rowPress(ctx, row, type) {
   // Another machine's: answered on its card, or looked at on its own screen.
   if (row.kind === 'there') return { word: 'Look', does: () => ctx.choose(row.there.place.id) }
-  const one = rowPressOf(row, now)
+  const one = rowPressOf(row)
   if (one === null) return null
   const open = () =>
     ctx.go(row.tree === undefined ? { ...HOME, task: row.id } : { ...HOME, ...row.tree }, 'push')
@@ -38,17 +30,6 @@ export function rowPress(ctx, row, type, now = null) {
     return {
       word: one.word,
       does: () => void press(ctx, row, 'answer', { allow: true }).then((came) => said(came.said)),
-    }
-  }
-  if (one.kind === 'reply') {
-    if (standing(row, 'reply', ctx.session()).kind !== 'yes') return { word: 'Review', does: open }
-    const typed = { asked: one.asked, picks: one.picks }
-    const sent = (picks) => () =>
-      void press(ctx, row, 'reply', { asked: one.asked, picks }).then((came) => said(came.said))
-    return {
-      word: one.word,
-      does: sent(typed.picks),
-      choices: one.choices?.map((choice) => ({ ...choice, does: sent(choice.typed.picks) })),
     }
   }
   // Said to this machine: a question put with `tade_ask`, or a proposed persona.
@@ -109,19 +90,16 @@ export const NOTHING_FOLLOWS = 'Nothing follows'
  * address of the item itself. Every press is the verb its row's would be, and
  * asked of the same standing, so nothing here can do what the row could not.
  */
-export function cardActsOf(ctx, row, now) {
+export function cardActsOf(ctx, row) {
   if (row.kind === 'there') return thereActs(ctx, row)
   const session = ctx.session()
   const group = row.inbox ?? inboxGroupOf(row)
   const answers = []
   let words = null
   const add = (word, go, main = false) => answers.push({ word, go, main })
-  const lapsed = now !== null && deadlineOf(row, now)?.lapsed === true
   const question = questionOf(row)
   const steers = actsOf(session).steer === true
-  if (lapsed) {
-    // Its harness gave up waiting: there is nothing left to answer, only to look at.
-  } else if (row.kind === 'persona') {
+  if (row.kind === 'persona') {
     if (steers) {
       add('Use it', () => answerOn(ctx, 'persona', row, { decision: 'use' }), true)
       add('Leave', () => answerOn(ctx, 'persona', row, { decision: 'leave' }))
@@ -148,15 +126,9 @@ export function cardActsOf(ctx, row, now) {
         add('Allow once', () => press(ctx, row, 'answer', { allow: true }), true)
       add('Deny', () => press(ctx, row, 'answer', { allow: false }))
     }
-  } else if (laneOptions(row) !== null) {
-    if (standing(row, 'reply', session).kind === 'yes') {
-      const up = row.task.inLane
-      for (const [at, word] of laneOptions(row).entries())
-        add(word, () => press(ctx, row, 'reply', { asked: up.id, picks: [[at]] }), at === 0)
-    }
   }
   // An agent that asked, failed or went quiet is told in words, as its own box would.
-  const told = row.kind === 'task' && !row.task?.approval && (row.task?.inLane ?? null) === null
+  const told = row.kind === 'task' && !row.task?.approval
   if (words === null && told && ['asks', 'stuck'].includes(group)) {
     if (standing(row, 'steer', session).kind === 'yes')
       words = {
@@ -165,9 +137,9 @@ export function cardActsOf(ctx, row, now) {
       }
   }
   // Nothing on the card answers it: the press its row has, unless that only opens it.
-  const asks = answers.length === 0 && words === null ? rowPressOf(row, now) : null
+  const asks = answers.length === 0 && words === null ? rowPressOf(row) : null
   const opens = asks === null || ['open', 'answer', 'decide', 'ask'].includes(asks.kind)
-  const door = opens ? null : rowPress(ctx, row, () => {}, now)
+  const door = opens ? null : rowPress(ctx, row, () => {})
   // A question Tade put about nobody's task has no place of its own: null, and no door.
   const open =
     row.tree !== undefined
@@ -186,8 +158,7 @@ export function cardActsOf(ctx, row, now) {
  * The card's presses for an item at another place (`thereRows`): each the
  * verb its own card would press, carried there with `place` on the body
  * (`bodyThere`) and offered only where that place said it may be asked —
- * a command it showed whole allowed or denied, a yes/no or a one-question
- * form up in its lane picked, and the agent told in words. That place runs
+ * a command it showed whole allowed or denied, and the agent told in words. That place runs
  * its own verb table, `was` check and receipts (`acted.ts`).
  */
 export function thereActs(ctx, row) {
@@ -205,7 +176,6 @@ export function thereActs(ctx, row) {
     return deliver(ctx, verb, { ...body, ...typed })
   }
   const approval = agent.approval ?? null
-  const asked = agent.asked ?? null
   if (approval !== null) {
     if (can.has('answer')) {
       // A command not shown whole is never allowed from here: that place cut it.
@@ -221,17 +191,8 @@ export function thereActs(ctx, row) {
         main: false,
       })
     }
-  } else if (asked !== null && asked.pressable && can.has('reply')) {
-    const only = asked.questions.length === 1 ? asked.questions[0] : null
-    if (only !== null && !only.many)
-      for (const [at, one] of only.options.entries())
-        answers.push({
-          word: one.label,
-          go: go('reply', { asked: asked.id, picks: [[at]] }),
-          main: at === 0,
-        })
   }
-  const told = approval === null && asked === null && can.has('steer')
+  const told = approval === null && can.has('steer')
   const words = told
     ? {
         word: agent.mark === 'needs-you' ? 'Answer in your own words' : 'Tell it what to do',
@@ -247,15 +208,6 @@ export function thereActs(ctx, row) {
     openWord: nothing ? 'Look' : `Open ${place.name}`,
     opens: nothing,
   }
-}
-
-/** A yes/no or a one-question form up in its lane, pressable here: its options' words, or null. */
-function laneOptions(row) {
-  const up = row.task?.inLane ?? null
-  if (up === null || up.pressable !== true || up.questions.length !== 1) return null
-  if (up.questions[0].many) return null
-  const words = up.questions[0].options.map((one) => one.label)
-  return words.length > 0 ? words : null
 }
 
 /**

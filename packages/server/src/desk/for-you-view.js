@@ -434,7 +434,6 @@ export function forYouScreens({
             `Wants to run ${task.approval.tool}: `,
             h('span', { class: 'mono' }, task.approval.command.split('\n')[0]),
           )
-    if (task.asked !== null) return task.asked.says.split('\n')[0]
     return task.reason
   }
 
@@ -477,15 +476,12 @@ export function forYouScreens({
           ),
         )
     }
-    if (task.asked !== null) asks.push(h('div', { class: 'asked' }, task.asked.says))
     const kind =
       task.approval !== null
         ? `${WORDS.asks} · ${task.approval.tool}`
-        : task.asked !== null
-          ? `${WORDS.asks} · ${task.asked.kind}`
-          : task.mark === 'failed' || task.stalled
-            ? WORDS.stuck
-            : (MARK_WORDS[task.mark] ?? task.mark)
+        : task.mark === 'failed' || task.stalled
+          ? WORDS.stuck
+          : (MARK_WORDS[task.mark] ?? task.mark)
     const tone = asks.length > 0 ? '' : task.mark === 'failed' || task.stalled ? ' fail' : ' quiet'
     return [
       paneHead(task.title ?? nameOf(task.task), markPill(task.mark), projectPill(task.project)),

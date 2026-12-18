@@ -6,8 +6,6 @@ import { everyRow, limitsOf, machinesIn, type Row } from '../src/assets/next/fol
 import { namedApart } from '../src/assets/next/frame.js'
 import {
   answeredRows,
-  deadlineOf,
-  deadlineSaid,
   emptySaid,
   foldedRows,
   INBOX,
@@ -131,41 +129,8 @@ describe('the Inbox', () => {
       rowPressOf(row({ key: 'm', group: 'need', task: command('x'.repeat(ROW_COMMAND + 1)) }))
         ?.kind,
     ).toBe('open')
-    // A harness's yes/no this machine answers in its lane: Allow, by its id, the first option.
-    const lane = (says: string) => ({
-      approval: null,
-      inLane: { id: 'up-1', kind: 'permission', says, questions: [] },
-    })
-    expect(rowPressOf(row({ key: 'l', group: 'need', task: lane('rm -rf dist') }))).toMatchObject({
-      kind: 'reply',
-      word: 'Allow',
-      asked: 'up-1',
-      picks: [[0]],
-    })
-    expect(
-      rowPressOf(row({ key: 'll', group: 'need', task: lane('y'.repeat(ROW_COMMAND + 1)) }))?.kind,
-    ).toBe('open')
     expect(rowPressOf(row({ key: 'd', kind: 'doc', group: 'need' }))?.kind).toBe('decide')
     expect(rowPressOf(row({ key: 'w', group: 'work' }))).toBeNull()
-  })
-
-  it('counts down to the harness giving up, and then says it did', () => {
-    const up = (since: number | null, waits: number | null) => ({
-      approval: null,
-      inLane: { id: 'u', kind: 'permission', says: 'ls', questions: [], since, waits },
-    })
-    const asking = row({ key: 'u', group: 'need', task: up(NOW - 18_000, 120_000) })
-    expect(deadlineSaid(deadlineOf(asking, NOW))).toBe('Answer within 2 min · 1:42 left')
-    expect(rowPressOf(asking, NOW)?.word).toBe('Allow')
-    const late = deadlineOf(asking, NOW + 103_000)
-    expect(late).toMatchObject({ lapsed: true, left: 0 })
-    expect(deadlineSaid(late)).toBe('It gave up waiting')
-    expect(rowPressOf(asking, NOW + 103_000)).toMatchObject({ kind: 'open', word: 'Look' })
-    // A harness that did not say, or waits as long as it takes, has no clock on the row.
-    expect(deadlineOf(row({ key: 'f', group: 'need', task: up(NOW, null) }), NOW)).toBeNull()
-    expect(deadlineOf(row({ key: 'g', group: 'need' }), NOW)).toBeNull()
-    const quick = row({ key: 'q', group: 'need', task: up(NOW, 45_000) })
-    expect(deadlineSaid(deadlineOf(quick, NOW))).toBe('Answer within 45 s · 0:45 left')
   })
 
   it('says it is empty with when the machine last said so', () => {
@@ -313,45 +278,6 @@ describe('the Inbox, grouped by the machine’s fold', () => {
     expect(rows[0]).toMatchObject({ kind: 'persona', persona: 'researcher', folded: 'tade' })
     expect(needCount(rows)).toBe(0)
     expect(rowPressOf(rows[0]!)?.choices?.map((one) => one.word)).toEqual(['Use it', 'Leave'])
-  })
-
-  it('answers a form with one question by its options on the row', () => {
-    const form = (questions: unknown[]) =>
-      row({
-        key: 'app/f',
-        group: 'need',
-        task: {
-          approval: null,
-          checks: { state: 'unknown' },
-          inLane: {
-            id: 'f1',
-            kind: 'question',
-            says: 'Which way?',
-            tool: 'AskUserQuestion',
-            questions,
-            pressable: true,
-            why: null,
-            since: null,
-            waits: null,
-          },
-        },
-      })
-    const one = (many: boolean, labels: string[]) => ({
-      ask: 'Which way?',
-      header: null,
-      many,
-      options: labels.map((label) => ({ label, detail: null })),
-    })
-    expect(rowPressOf(form([one(false, ['Left', 'Right'])]))).toMatchObject({
-      kind: 'reply',
-      choices: [
-        { word: 'Left', typed: { asked: 'f1', picks: [[0]] } },
-        { word: 'Right', typed: { asked: 'f1', picks: [[1]] } },
-      ],
-    })
-    // Several questions, or one that takes several, are answered in its pane.
-    expect(rowPressOf(form([one(true, ['Left', 'Right'])]))?.kind).toBe('answer')
-    expect(rowPressOf(form([one(false, ['a']), one(false, ['b'])]))?.kind).toBe('answer')
   })
 
   it('leads proposed work to the Proposed work screen, where it is decided with a reason', () => {
@@ -555,22 +481,5 @@ describe('the press beside a row', () => {
       'Look',
     )
     expect(rowPress(ctx, row({ key: 'w', group: 'work' }), () => {})).toBeNull()
-    // A yes/no in its lane is answered here where this device may reply, and reviewed where not.
-    const up = {
-      approval: null,
-      inLane: { id: 'u', kind: 'permission', says: 'ls', questions: [] },
-    }
-    const refused = row({
-      key: 't',
-      group: 'need',
-      task: { ...up, can: [], cannot: [{ verb: 'reply', why: 'acting is off' }] },
-    })
-    expect(rowPress(ctx, refused, () => {})?.word).toBe('Review')
-    const here = row({
-      key: 'h',
-      group: 'need',
-      task: { ...up, can: [{ verb: 'reply' }], cannot: [] },
-    })
-    expect(rowPress(ctx, here, () => {})?.word).toBe('Allow')
   })
 })

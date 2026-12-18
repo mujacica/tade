@@ -55,7 +55,6 @@ export function waitingGlyph(item: Pick<Waiting, 'kind' | 'owner'>): string {
   if (item.owner === 'orchestrator') return '◆'
   switch (item.kind) {
     case 'asked':
-    case 'lane':
       return '?'
     case 'document':
       return '¶'
@@ -98,8 +97,7 @@ export function waitingName(item: Pick<Waiting, 'task' | 'kind' | 'project'>): s
  */
 export function waitingAnswers(item: Waiting): string[] {
   if (item.options.length > 0) return [...item.options]
-  if (item.kind === 'approval' || (item.kind === 'lane' && item.says.startsWith('allow ')))
-    return ['Allow', 'Deny']
+  if (item.kind === 'approval') return ['Allow', 'Deny']
   // A document is answered in your own words — what Tade should do about it —
   // or closed with nothing to do. The first opens a line to type it on.
   if (item.kind === 'document') return [...item.options, ANSWER_IN_WORDS, 'Nothing follows']
@@ -304,8 +302,6 @@ function kindWords(item: Waiting): string {
       return 'asks you'
     case 'approval':
       return 'wants approval'
-    case 'lane':
-      return 'asks in its lane'
     case 'held':
       return 'held for you'
     case 'blocked':

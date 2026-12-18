@@ -438,10 +438,6 @@ export class Decisions implements Subject {
       )
       return `${task}: ${done.said}`
     }
-    if (item.kind === 'lane') {
-      const done = await acting.reply({ task, was: was(), asked: item.rev, picks: [[n]] }, HERE)
-      return `${task}: ${done.said}`
-    }
     if (item.kind === 'document') {
       // An option the agent offered is its words as the answer; Nothing follows
       // closes it; the line for their own words never reaches here (`pick`).

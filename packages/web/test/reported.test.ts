@@ -50,7 +50,7 @@ describe('this machine’s report', () => {
     const long = 'x'.repeat(2_500)
     const rows = shot.tasks.map((one) =>
       one.id !== listed.id
-        ? { ...one, approval: null, inLane: undefined }
+        ? { ...one, approval: null }
         : {
             ...one,
             approval: {
@@ -58,27 +58,6 @@ describe('this machine’s report', () => {
               tool: 'bash',
               since: NOW.toString(),
               command: { text: long, notShown: 3 },
-            },
-            inLane: {
-              id: 'ask_1',
-              kind: 'question' as const,
-              says: 'Which store?',
-              tool: null,
-              questions: [
-                {
-                  ask: 'Which store?',
-                  header: null,
-                  many: false,
-                  options: Array.from({ length: 12 }, (_, at) => ({
-                    label: `store ${at}`,
-                    detail: null,
-                  })),
-                },
-              ],
-              pressable: true,
-              why: null,
-              since: null,
-              waits: null,
             },
           },
     )
@@ -90,12 +69,8 @@ describe('this machine’s report', () => {
     expect(agent?.approval).toMatchObject({ id: 'call_1', tool: 'bash' })
     expect(agent?.approval?.command).toHaveLength(2_000)
     expect(agent?.approval?.notShown).toBe(503)
-    // A question with options cut off could not be answered right from there.
-    expect(agent?.asked?.questions[0]?.options).toHaveLength(9)
-    expect(agent?.asked?.pressable).toBe(false)
     for (const other of agents.filter((one) => one.task !== listed.id)) {
       expect(other.approval).toBeNull()
-      expect(other.asked).toBeNull()
     }
   })
 

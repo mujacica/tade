@@ -50,30 +50,6 @@ const asked: Waiting = {
 }
 
 function folded(): Waiting[] {
-  const lane = task({
-    id: 'sentry/form',
-    mark: 'needs-you',
-    inLane: {
-      id: 'call-7',
-      kind: 'question',
-      says: 'Fold or split?',
-      tool: 'AskUserQuestion',
-      questions: [
-        {
-          ask: 'Fold or split?',
-          header: null,
-          many: false,
-          options: [
-            { label: 'Fold', detail: null },
-            { label: 'Split', detail: null },
-          ],
-        },
-      ],
-      pressable: true,
-      why: null,
-      since: NOW - 60_000,
-    },
-  })
   const red = task({
     id: 'sentry/red',
     checks: { state: 'fail', failed: ['tests'], missing: [], overridden: false },
@@ -83,7 +59,7 @@ function folded(): Waiting[] {
     checks: { state: 'fail', failed: ['tests'], missing: [], overridden: true },
   })
   return waitingItems({
-    tasks: waitingTasksOf([blocked(), lane, red, overruled, task()]),
+    tasks: waitingTasksOf([blocked(), red, overruled, task()]),
     now: NOW,
   })
 }
@@ -92,30 +68,27 @@ const frameOf = (waiting: readonly Waiting[], over: Partial<Frame> = {}): Frame 
   ({ now: NOW, waiting, ...over }) as unknown as Frame
 
 describe('the projection’s rows, folded', () => {
-  it('finds the approval, the form and the red checks, and nothing in working work', () => {
+  it('finds the approval and the red checks, and nothing in working work', () => {
     const items = folded()
     expect(items.map((one) => [one.task, one.kind])).toEqual([
       ['sentry/blocked', 'approval'],
-      ['sentry/form', 'lane'],
       ['sentry/red', 'red'],
     ])
     expect(items[0]?.says).toBe('allow Bash: pnpm vitest run ./packages/web --reporter=dot')
-    expect(items[1]?.options).toEqual(['Fold', 'Split'])
   })
 
-  it('offers a form’s own options, allow and deny for an approval, and nothing for red', () => {
-    const [approval, form, red] = folded()
-    expect(waitingAnswers(form!)).toEqual(['Fold', 'Split'])
+  it('offers allow and deny for an approval, and nothing for red', () => {
+    const [approval, red] = folded()
     expect(waitingAnswers(approval!)).toEqual(['Allow', 'Deny'])
     expect(waitingAnswers(red!)).toEqual([])
-    expect(waitingGlyph(form!)).toBe('?')
+    expect(waitingGlyph(approval!)).toBe('!')
     expect(waitingGlyph(red!)).toBe('✗')
   })
 })
 
 describe('handing to Tade', () => {
   it('names each item by its key, in Tade’s words, and the tools that settle them', () => {
-    const says = handedSays([asked, ...folded().slice(1, 2)])
+    const says = handedSays([asked, ...folded().slice(0, 1)])
     expect(says).toContain('The person handed you these 2 from the Inbox')
     expect(says).toContain('[asked:q1] sentry/server-ui — asked: Which direction')
     expect(says).toContain('Options: A · a tile on the rail / B · a page of its own')
@@ -173,7 +146,7 @@ describe('the side', () => {
       NO_POINTER,
     )
     expect(sections.map((one) => [one.label, one.count])).toEqual([
-      ['NEEDS YOU', 3],
+      ['NEEDS YOU', 2],
       ['RED CHECKS', 1],
       ['ANSWERED', 1],
     ])
@@ -309,9 +282,9 @@ describe('the main pane', () => {
       ticked: items.map((one) => one.key),
     }
     const drawn = lines(renderTicked(state, frameOf(items), 90, 20, COLOUR, NO_POINTER))
-    expect(drawn).toContain('3 ticked')
+    expect(drawn).toContain('2 ticked')
     expect(drawn).toContain('Allow 1')
-    expect(drawn).toContain('Hand all 3 to Tade')
+    expect(drawn).toContain('Hand all 2 to Tade')
   })
 })
 

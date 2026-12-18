@@ -1,4 +1,4 @@
-import type { BackgroundWork, InLane, InLanePicks, LaneId, TaskId } from '@tade/core'
+import type { BackgroundWork, LaneId, TaskId } from '@tade/core'
 import type { RunId, WorkerHandle } from '@tade/harnesses-core'
 import type { Doing, TurnEnd } from './doing.ts'
 import type { LaneRecord } from './registry.ts'
@@ -91,7 +91,6 @@ export interface BoxedDoing {
   task: string
   startedAt: number
   turn: 'running' | 'idle' | 'unknown'
-  inLane: InLane | null
   did: Doing[]
   ends: TurnEnd[]
   /** What it left running past its turn; absent where its harness, or its node, cannot say. */
@@ -132,8 +131,6 @@ export interface BoxedAgents {
    * its box's proxy (design §12.4's "+$10"). Throws where nothing holds its box.
    */
   budget?(task: string, budgetUsd: number): Promise<void>
-  /** What a task's agent has up in its lane, answered by the options picked, as `by`'s. */
-  answer?(task: string, id: string, picks: InLanePicks, by: string): Promise<void>
   /** A task's agent as its node last told it; null where none told. */
   doingOf?(task: string): BoxedDoing | null
   /** Every boxed agent as its node last told it. */

@@ -203,8 +203,6 @@ export interface FleetBox {
   /** Its agent as its node last told it; null where no node told one. */
   doing: {
     turn: 'running' | 'idle' | 'unknown'
-    /** Whether it has something up in its lane for a person. */
-    wants: boolean
     /** The last tool it ran, as its node said it; null where it ran none. */
     last: string | null
   } | null
@@ -814,7 +812,6 @@ export class Nodes implements Lanes {
                 ? null
                 : {
                     turn: doing.turn,
-                    wants: doing.inLane !== null,
                     last: doing.did.at(-1)?.about || doing.did.at(-1)?.tool || null,
                   },
             movedFrom: from !== undefined && from !== member.device ? nameOf(from) : null,
@@ -1426,13 +1423,6 @@ export class Nodes implements Lanes {
     const node = await this.holding(task)
     if (!node) throw new Error(`no node holds ${task}'s agent`)
     await node.ask('steer', { lane: agentLane(task), message })
-  }
-
-  /** What a task's agent has up in its lane, answered by the options picked, as `by`'s. */
-  async answer(task: string, id: string, picks: number[][], by: string): Promise<void> {
-    const node = await this.holding(task)
-    if (!node) throw new Error(`no node holds ${task}'s agent`)
-    await node.ask('answer', { lane: agentLane(task), id, picks, by })
   }
 
   /**

@@ -7,7 +7,7 @@
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
-import { cardQueue, deadlineOf, deadlineSaid, itemIdOf } from './inbox.js'
+import { cardQueue, itemIdOf } from './inbox.js'
 import { markIn, markOf } from './make.js'
 import { pathOf } from './place.js'
 import { agoSaid } from './words.js'
@@ -90,15 +90,7 @@ export function listOf(ctx, opts = {}) {
     const tile = el('span', { class: 'row-machine', attrs: { 'aria-hidden': 'true' } })
     tile.hidden = true
     into(first, tile, el('b'), el('span', { class: 'pj' }))
-    into(
-      link,
-      markOf('off'),
-      first,
-      el('span', { class: 't' }),
-      el('span', { class: 's' }),
-      // How long is left to answer, where its harness gives up by itself.
-      el('span', { class: 'dl' }),
-    )
+    into(link, markOf('off'), first, el('span', { class: 't' }), el('span', { class: 's' }))
     // Beside the link, never in it: one press that answers the row (`rowPressOf`).
     const press = el('button', { class: 'row-press', attrs: { type: 'button' } })
     press.addEventListener('click', () => item.tadePress?.())
@@ -132,7 +124,7 @@ export function listOf(ctx, opts = {}) {
 
   function rowIn(item, row, section) {
     const [link, press, choices] = item.children
-    const [mark, first, time, said, deadline] = link.children
+    const [mark, first, time, said] = link.children
     // Filed under stuck, so it holds still rather than spinning (`inboxGroupOf`).
     markIn(mark, row.group === 'work' && row.task?.stalled === true ? 'stall' : row.group)
     const [tile, name, pj] = first.children
@@ -148,13 +140,9 @@ export function listOf(ctx, opts = {}) {
     textIn(pj, where && persona ? `${where} · ${persona}` : where || persona)
     textIn(time, agoSaid(row.at, drawn.now))
     textIn(said, row.what)
-    const due = deadlineOf(row, drawn.now)
-    textIn(deadline, deadlineSaid(due))
-    deadline.hidden = due === null
-    classOn(deadline, 'is-gone', due?.lapsed === true)
     classOn(link, 'is-need', row.group === 'need')
     const onCard = drawn.card.has(row.key)
-    const one = onCard ? null : (ctx.rowPress?.(row, drawn.now) ?? null)
+    const one = onCard ? null : (ctx.rowPress?.(row) ?? null)
     // Said whole only where its row allows it; any other command is a line of it, cut.
     classOn(link, 'is-command', one?.word === 'Allow')
     classOn(link, 'is-new', row.fresh === true)

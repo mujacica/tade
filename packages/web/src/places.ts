@@ -71,12 +71,6 @@ export interface PlaceAgent {
    * the place did not say.
    */
   approval?: PlaceApproval | null
-  /**
-   * What it put up in its own lane there — a `reply` names it and picks its
-   * options by their place — or null for nothing. Absent where the place did
-   * not say.
-   */
-  asked?: PlaceAsked | null
 }
 
 /** What an agent at another place waits on to be allowed, as that place said it. */
@@ -87,22 +81,6 @@ export interface PlaceApproval {
   command: string | null
   /** How many of its characters were not sent: a command not shown whole is never allowed from here. */
   notShown: number
-}
-
-/** What an agent at another place put up in its own lane, as that place said it. */
-export interface PlaceAsked {
-  id: string
-  kind: 'permission' | 'question' | 'plan'
-  says: string
-  questions: readonly {
-    ask: string
-    header: string | null
-    many: boolean
-    options: readonly { label: string; detail: string | null }[]
-  }[]
-  /** Whether picking its options answers it from away; `why` says why not. */
-  pressable: boolean
-  why: string | null
 }
 
 /** One project at another place, and the agents of it the place listed. */

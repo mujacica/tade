@@ -319,29 +319,19 @@ export function questionOf(row) {
   return { id: one.asked, options: one.options, recommended: one.recommended ?? null }
 }
 
-/** A form up in an agent's lane with one question and one pick: its options, or null. */
-function formOf(row) {
-  const up = row.task?.inLane ?? null
-  if (up === null || up.kind !== 'question' || up.pressable !== true) return null
-  if (up.questions.length !== 1 || up.questions[0].many) return null
-  return { asked: up.id, options: up.questions[0].options.map((one) => one.label) }
-}
-
 /**
  * The press a row offers, by what answers it: `allow` a command the row shows
  * whole, `answer` a question (its box, in its pane), `permission` a yes/no only
  * its lane can take (handed to Tade), `decide` a document, and `open` for the
  * rest, whose answer is reading it. **Answered on the row** (`choices`, each
- * `{ word, typed, main }`): a question put with `tade_ask` (`question`), a form
- * in a lane with one question (`reply`) and a proposed persona (`persona`),
+ * `{ word, typed, main }`): a question put with `tade_ask` (`question`) and a
+ * proposed persona (`persona`),
  * as the window's DECISIONS answers them — each where its answers are few and
  * short enough to be presses (`ROW_CHOICES`, `ROW_CHOICE`); a question that is
  * not opens its sheet (`ask`).
  */
-export function rowPressOf(row, now = null) {
+export function rowPressOf(row) {
   const group = row.inbox ?? inboxGroupOf(row)
-  // Its harness gave up waiting: nothing is up to press any more, only to look at.
-  if (now !== null && deadlineOf(row, now)?.lapsed === true) return { kind: 'open', word: 'Look' }
   // A proposed persona: used or left, as DECISIONS' Use it and Leave.
   if (row.kind === 'persona') {
     return {
@@ -386,59 +376,9 @@ export function rowPressOf(row, now = null) {
       ? { kind: 'allow', word: 'Allow' }
       : { kind: 'open', word: 'Review' }
   }
-  // A harness's own yes/no this machine can answer in its lane (`inLane`, the `reply` verb).
-  const up = row.task?.inLane ?? null
-  if (up !== null && up.kind === 'permission') {
-    const line = (up.says ?? '').replace(/\s+/g, ' ').trim()
-    return line !== '' && line.length <= ROW_COMMAND
-      ? { kind: 'reply', word: 'Allow', asked: up.id, picks: [[0]] }
-      : { kind: 'open', word: 'Review' }
-  }
-  // A form with one question and one pick: its options are the row's presses.
-  const form = formOf(row)
-  const fits = form === null ? null : onTheRow(form.options)
-  if (form !== null && fits !== null) {
-    return {
-      kind: 'reply',
-      word: fits[0],
-      asked: form.asked,
-      picks: [[0]],
-      choices: fits.map((word, at) => ({
-        word,
-        typed: { asked: form.asked, picks: [[at]] },
-        main: at === 0,
-      })),
-    }
-  }
   const lane = laneAsked(row.task)
-  if (up === null && lane !== null && !lane.form)
-    return { kind: 'permission', word: 'Ask Tade', what: lane.what }
+  if (lane !== null && !lane.form) return { kind: 'permission', word: 'Ask Tade', what: lane.what }
   return { kind: 'answer', word: 'Answer' }
-}
-
-/**
- * How long is left to answer what is up in a row's lane before its harness
- * gives up by itself (`inLane.waits`, which the harness declares), or null
- * where it waits as long as it takes or did not say.
- */
-export function deadlineOf(row, now) {
-  const up = row.task?.inLane ?? null
-  if (up === null || typeof up.waits !== 'number' || typeof up.since !== 'number') return null
-  const left = up.since + up.waits - now
-  return { left: Math.max(0, left), waits: up.waits, lapsed: left <= 0 }
-}
-
-/** The deadline in words: `Answer within 2 min · 1:42 left`, then that it gave up. */
-export function deadlineSaid(deadline) {
-  if (deadline === null) return ''
-  if (deadline.lapsed) return 'It gave up waiting'
-  const within =
-    deadline.waits >= 60_000
-      ? `${Math.round(deadline.waits / 60_000)} min`
-      : `${Math.round(deadline.waits / 1_000)} s`
-  const seconds = Math.ceil(deadline.left / 1_000)
-  const left = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-  return `Answer within ${within} · ${left} left`
 }
 
 // ── the card ────────────────────────────────────────────────────────────────
@@ -520,9 +460,7 @@ export function kindOf(row) {
   const there = row.there?.agent
   if (row.task?.approval || there?.approval)
     return { glyph: '!', tone: 'need', said: 'wants to run' }
-  if (there?.asked?.kind === 'permission')
-    return { glyph: '!', tone: 'need', said: 'wants permission' }
-  if (row.task?.inLane?.kind === 'permission' || laneAsked(row.task)?.form === false)
+  if (laneAsked(row.task)?.form === false)
     return { glyph: '!', tone: 'need', said: 'wants permission' }
   return { glyph: '?', tone: 'need', said: 'asks you' }
 }
@@ -536,10 +474,9 @@ export function agentOf(row) {
 /** What an item asks, whole: the machine's words for it where there are some, else its row's line. */
 export function askedOf(row) {
   if (row.kind === 'doc' && row.doc) return row.doc.asked?.words ?? row.doc.summary?.words ?? ''
-  // Another machine's: the command it wants to run, or what it put up, as that place let them out.
+  // Another machine's: the command it wants to run, as that place let it out.
   const there = row.there?.agent
   if (there?.approval?.command) return there.approval.command
-  if (there?.asked?.says) return there.asked.says
   const said = row.waiting?.says?.words ?? ''
   return said !== '' ? said : (row.what ?? '')
 }

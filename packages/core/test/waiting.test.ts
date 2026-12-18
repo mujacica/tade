@@ -80,17 +80,6 @@ describe('what a task waits on', () => {
           mark: 'needs-you',
           approval: { id: 'r1', tool: 'bash', command: 'pnpm i', since: T0 + 5 * MINUTE },
         }),
-        task({
-          task: 'tade/b',
-          mark: 'needs-you',
-          inLane: {
-            id: 'call-1',
-            kind: 'question',
-            says: 'A or B?',
-            options: ['A', 'B'],
-            since: T0 + 1 * MINUTE,
-          },
-        }),
         task({ task: 'tade/c', mark: 'needs-you', reason: 'turn ended with 4 uncommitted files' }),
         task({ task: 'tade/d', mark: 'needs-you', held: true }),
         task({ task: 'tade/e', mark: 'failed', reason: 'it exited' }),
@@ -104,15 +93,12 @@ describe('what a task waits on', () => {
     const kinds = Object.fromEntries(items.map((one) => [one.task, one.kind]))
     expect(kinds).toEqual({
       'tade/a': 'approval',
-      'tade/b': 'lane',
       'tade/c': 'blocked',
       'tade/d': 'held',
       'tade/e': 'stuck',
       'tade/f': 'stuck',
       'tade/g': 'red',
     })
-    const lane = items.find((one) => one.task === 'tade/b')
-    expect(lane).toMatchObject({ group: 'asks', owner: 'person', options: ['A', 'B'] })
     expect(items.find((one) => one.task === 'tade/a')?.says).toBe('allow pnpm i')
   })
 

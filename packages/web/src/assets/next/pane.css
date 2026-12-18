@@ -222,18 +222,6 @@
   white-space: pre-wrap;
   overflow: auto;
 }
-/* What is up in its own lane (`lane-reply.js`): each question's words, and what is ticked. */
-.lane-reply .lane-ask {
-  font-weight: 600;
-  margin: var(--s2) 0 var(--s1);
-}
-.lane-reply .row-btn {
-  flex-wrap: wrap;
-}
-.lane-reply .btn[aria-pressed="true"] {
-  background: var(--sel);
-  border-color: var(--ink);
-}
 .row-btn {
   display: flex;
   gap: var(--s2);

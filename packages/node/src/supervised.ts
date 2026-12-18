@@ -7,10 +7,7 @@ import {
   couldNotContinueAfterRestart,
   cutByRestart,
   type EventInput,
-  type InLane,
-  type InLanePicks,
   type TadeEvent,
-  type TaskId,
 } from '@tade/core'
 import { type BoxRoute, refusedToken, spentByOf, subscriptionOf } from '@tade/egress'
 import type {
@@ -152,7 +149,6 @@ export interface RunReading {
   task: string
   startedAt: number
   turn: 'running' | 'idle' | 'unknown'
-  inLane: InLane | null
   did: Doing[]
   ends: TurnEnd[]
   /** What it left running past its turn; absent where its harness cannot say. */
@@ -523,11 +519,6 @@ export class Supervision {
     return this.supervisor.steer(run, message)
   }
 
-  /** What its agent has up in its lane, answered by the options picked, through its harness, as `by`'s. */
-  answerInLane(id: string, picks: InLanePicks, by: string): Promise<void> {
-    return this.supervisor.answerInLane(this.task as TaskId, id, picks, by)
-  }
-
   /** What a run is doing now, or null where it is not supervised here. */
   reading(run: RunId): RunReading | null {
     const handle = this.supervisor.list().find((one) => one.run === run)
@@ -538,7 +529,6 @@ export class Supervision {
       task: this.task,
       startedAt: handle.startedAt,
       turn: this.supervisor.turnOf(run),
-      inLane: this.supervisor.inLaneOf(this.task as TaskId),
       did: doing?.did ?? [],
       ends: doing?.ends ?? [],
       ...(background ? { background } : {}),

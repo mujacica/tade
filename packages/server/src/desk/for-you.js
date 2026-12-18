@@ -134,9 +134,8 @@ export const inFilter = (only, project) => only.length === 0 || only.includes(pr
 /** The second half of a task's id: what a person calls it. */
 export const nameOf = (task) => task.slice(task.indexOf('/') + 1)
 
-/** What waits on the person in one task: a command, a question, or what its agent put up. */
-export const asksOf = (task) =>
-  task.wantsYou || task.question || task.approval !== null || task.asked !== null
+/** What waits on the person in one task: a command or a question. */
+export const asksOf = (task) => task.wantsYou || task.question || task.approval !== null
 
 /** Whether a command is shown whole, so it may be allowed: the away view's `shownWhole`. */
 export const shownWhole = (approval) =>

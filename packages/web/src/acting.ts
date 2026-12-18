@@ -1,4 +1,4 @@
-import { byOf, type InLanePicks, type Who } from '@tade/core'
+import { byOf, type Who } from '@tade/core'
 import type { PressActing } from './presses.ts'
 import type { Scope } from './surface.ts'
 
@@ -107,22 +107,6 @@ export interface AnswerCall extends Target {
    */
   approval: string
   allow: boolean
-}
-
-/**
- * Answer what an agent has up in its own lane — its harness's yes/no, or a
- * question put up as a form — by the options a person would press there.
- */
-export interface ReplyCall extends Target {
-  /**
-   * What is up, by the id its harness gave it. **Named in the act**, as
-   * `AnswerCall.approval` is: a revision can say something is up, never
-   * *which*, and an agent that answered one form and put up the next looks
-   * the same from a revision.
-   */
-  asked: string
-  /** For each question, the options picked, by their place in its list. */
-  picks: InLanePicks
 }
 
 /** Say something to a running agent: an answer to its question, or a nudge. */
@@ -481,7 +465,6 @@ export interface WebActing extends PressActing {
   unlocked(): boolean
   park(call: ParkCall, from: From): Promise<Outcome>
   answer(call: AnswerCall, from: From): Promise<Outcome>
-  reply(call: ReplyCall, from: From): Promise<Outcome>
   steer(call: SteerCall, from: From): Promise<Outcome>
   queue(call: QueueCall, from: From): Promise<Outcome>
   done(call: DoneCall, from: From): Promise<Outcome>

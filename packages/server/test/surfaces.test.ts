@@ -26,9 +26,9 @@ import {
 
 // The server's surface layer (design §4.4, §8.1): a platform's conversation
 // carried into the owner's orchestrator and out again, a task made in it
-// attached to its thread with one plan message, its agent's question asked
-// there, Stop, and its end — against the scripted platform where the test is
-// about Tade, and against the fake Slack where it is about Slack. Never a real
+// attached to its thread with one plan message, Stop, and its end — against
+// the scripted platform where the test is about Tade, and against the fake
+// Slack where it is about Slack. Never a real
 // workspace or token (Amir's rule, 2026-12-09).
 
 const open: Array<{ close(): Promise<unknown> }> = []
@@ -367,82 +367,21 @@ async function scripted(opts: { wait?: SurfacesOptions['wait'] } = {}) {
   }
 }
 
-const question = (id: string) => ({
-  id,
-  kind: 'question',
-  says: 'Is the backoff 2 s or 5 s?',
-  tool: null,
-  questions: [
-    {
-      ask: 'Is the retry backoff in prod 2 s or 5 s?',
-      header: null,
-      many: false,
-      options: [
-        { label: '2 s', detail: null },
-        { label: '5 s', detail: null },
-      ],
-    },
-  ],
-  pressable: true,
-  why: null,
-})
-
 describe('a task’s thread', () => {
-  it('asks its agent’s question with a button per option, and a press answers it', async () => {
+  it('takes a reply in its thread as words to the agent, and reads nothing an older node says is up in its lane', async () => {
     const { platform, at, acted, tell, surfaces } = await scripted()
-    tell({ inLane: question('q1') })
-    await until('the question', () => platform.shown(at).some((one) => one.text.startsWith('❓')))
-    const asked = platform.messages(at).find((one) => one.text.startsWith('❓'))!
-    expect(asked.text).toContain('pay/fix asks: Is the retry backoff in prod 2 s or 5 s?')
-    expect(asked.buttons.map((one) => one.label)).toEqual(['2 s', '5 s'])
-    const plan = platform.messages(at).find((one) => one.text.startsWith('On it — '))!
+    tell({ inLane: { id: 'q1', kind: 'question', says: 'Which?', pressable: true } })
     await surfaces.settled()
-    expect(plan.text).toContain('Status: waiting on you')
-    expect(platform.progress(at)).toBe('idle')
-    platform.press({ at, external: asked.external, key: 'x' }, 'pay/fix|q1|1')
-    await until('the answer', () => acted.length === 1)
-    expect(acted[0]).toMatchObject({
-      verb: 'reply',
-      body: { task: 'pay/fix', was: 'r1', asked: 'q1', picks: [[1]], rev: 0 },
-    })
-    expect(acted[0]?.body.key).toMatch(/^s_[0-9a-f]{40}$/)
-    // Its lane says nothing is up now: the question is marked answered, and its buttons go.
-    tell({ inLane: null })
-    await until('marked answered', () =>
-      platform
-        .messages(at)
-        .find((one) => one.external === asked.external)
-        ?.text.includes('_Answered._'),
-    )
-    expect(platform.messages(at).find((one) => one.external === asked.external)?.buttons).toEqual(
-      [],
-    )
+    expect(platform.shown(at).some((one) => one.text.startsWith('❓'))).toBe(false)
+    platform.reply(at, '5 s')
+    await until('the steer', () => acted.length === 1)
+    expect(acted[0]).toMatchObject({ verb: 'steer', body: { said: '5 s' } })
   })
 
-  it('answers by an option’s label in a reply, and takes any other reply as words to the agent', async () => {
-    const { platform, at, acted, tell } = await scripted()
-    tell({ inLane: question('q2') })
-    await until('the question', () => platform.shown(at).some((one) => one.text.startsWith('❓')))
-    platform.reply(at, ' 5 S ')
-    await until('the answer', () => acted.length === 1)
-    expect(acted[0]).toMatchObject({ verb: 'reply', body: { asked: 'q2', picks: [[1]] } })
+  it('looks back at its end: what was added while it worked, the request that would not have waited, the rail it ran into', async () => {
+    const { s, platform, at } = await scripted()
     platform.reply(at, 'also look at the ledger')
-    await until('the steer', () => acted.length === 2)
-    expect(acted[1]).toMatchObject({ verb: 'steer', body: { said: 'also look at the ledger' } })
-  })
-
-  it('looks back at its end: what the request lacked, the request that would not have waited, the rail it ran into', async () => {
-    const { s, platform, at, tell } = await scripted()
-    tell({ inLane: question('q3') })
-    await until('the question', () => platform.shown(at).some((one) => one.text.startsWith('❓')))
-    const asked = platform.messages(at).find((one) => one.text.startsWith('❓'))!
-    platform.press({ at, external: asked.external, key: 'x' }, 'pay/fix|q3|1')
-    tell({ inLane: null })
-    platform.reply(at, 'also look at the ledger')
-    await until(
-      'both kept in the thread',
-      async () => (await lines(s, 'thread_message')).length === 3,
-    )
+    await until('kept in the thread', async () => (await lines(s, 'thread_message')).length === 1)
     await s.append({
       type: 'egress_refused',
       actor: 'agent:pay/fix',
@@ -454,12 +393,9 @@ describe('a task’s thread', () => {
     await until('its end said', () => platform.shown(at).some((one) => one.text.startsWith('✅')))
     const done = platform.shown(at).find((one) => one.text.startsWith('✅'))?.text ?? ''
     expect(done).toContain('💡 Looking back:')
-    expect(done).toContain(
-      '• It had to ask one question: “Is the retry backoff in prod 2 s or 5 s?” — you said “5 s”.',
-    )
     expect(done).toContain('• You added one thing while it worked: “also look at the ledger”.')
     expect(done).toContain(
-      '• A request that would not have waited on any of it: “fix the flaky test — 5 s; also look at the ledger”.',
+      '• A request that would not have waited on any of it: “fix the flaky test — also look at the ledger”.',
     )
     expect(done).toContain('• It was stopped by the cap of 400 model calls')
   })

@@ -98,7 +98,6 @@ export function whoseSaid(box) {
 export function doingSaid(box) {
   const doing = box.doing
   if (doing === null) return box.working ? 'working' : 'idle'
-  if (doing.wants) return 'wants a person'
   if (doing.turn === 'running') return doing.last ?? 'working'
   if (doing.turn === 'idle') return 'idle'
   return 'cannot tell'
@@ -111,9 +110,8 @@ export function boxLine(box) {
   return parts.join(' · ')
 }
 
-/** A box's glyph and tone: wanting a person, working, or idle. */
+/** A box's glyph and tone: working, or idle. */
 export function boxMark(box) {
-  if (box.doing?.wants) return { glyph: '!', tone: 'need' }
   if (box.doing ? box.doing.turn === 'running' : box.working) return { glyph: '⠿', tone: 'work' }
   return { glyph: '○', tone: 'idle' }
 }

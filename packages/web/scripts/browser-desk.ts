@@ -73,7 +73,6 @@ const acting: WebActing = {
   unlocked: () => true,
   park: (call) => did('park', call),
   answer: (call) => did('answer', call),
-  reply: (call) => did('reply', call),
   steer: (call) => did('steer', call),
   queue: (call) => did('queue', call),
   done: (call) => did('done', call),
@@ -171,10 +170,6 @@ function inboxOf(tasks: readonly TaskIn[]) {
               command: one.approval.command,
               since: one.approval.sinceAt,
             },
-      inLane:
-        one.question === true
-          ? { id: `q-${one.id}`, kind: 'question' as const, says: said(one) ?? '' }
-          : null,
       stalled: one.stalled === true,
       since: one.movedAt,
     })),

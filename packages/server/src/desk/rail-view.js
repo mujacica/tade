@@ -33,22 +33,17 @@ import {
   agentsMoreOf,
   answerOf,
   bodyOf,
-  choicesOf,
-  choicesWhy,
   elsewhere,
   HERE,
   leftOutOf,
   lookAnswer,
   lookOfPath,
   markOf,
-  pickedWith,
-  picksReady,
   pressesOf,
   projectsOf,
   readAnswer,
   readOfPath,
   STEER_MOST,
-  sheetOf,
   standingOf,
   steerable,
   TELL_MOST,
@@ -483,8 +478,8 @@ export function mountRail({
     setTimeout(() => void read(), 2_000)
   }
 
-  /** What an agent there waits on: the command it would run, or what it put up and its options. */
-  function waitingOf(place, agent, live, said) {
+  /** What an agent there waits on: the command it would run. */
+  function waitingOf(agent) {
     const parts = []
     const waits = waitsOn(agent)
     if (waits !== null) {
@@ -498,32 +493,6 @@ export function mountRail({
             'Not all of it was sent here, so it is allowed only on that machine. Deny is here.',
           ),
         )
-    }
-    const asked = agent.asked ?? null
-    if (asked !== null) {
-      parts.push(h('p', { class: 'why' }, asked.says))
-      const choices = choicesOf(agent).map((choice) => {
-        const button = h(
-          'button',
-          { type: 'button', class: 'quiet', ...(choice.detail ? { title: choice.detail } : {}) },
-          choice.word,
-        )
-        if (!live) button.disabled = true
-        button.addEventListener('click', () => void pressOn(place, agent, choice, button, said))
-        return button
-      })
-      if (choices.length > 0) parts.push(h('div', { class: 'acts choices' }, ...choices))
-      // Several questions, or one taking several picks: picked in a sheet, sent together.
-      const many = sheetOf(agent)
-      if (many !== null) {
-        const button = h('button', { type: 'button', class: 'quiet' }, 'Answer…')
-        if (!live) button.disabled = true
-        button.addEventListener('click', () => pickSheet(place, agent, many))
-        parts.push(h('div', { class: 'acts choices' }, button))
-      }
-      const why = choicesWhy(agent)
-      if (why !== null)
-        parts.push(h('p', { class: 'dim' }, `Not answered by a press here: ${why}.`))
     }
     return parts
   }
@@ -553,99 +522,6 @@ export function mountRail({
       })
     })
     return form
-  }
-
-  /**
-   * The sheet for what an agent put up that takes several picks: each
-   * question with its options as toggles (one of one, or any of many), and
-   * Send once every question has one — one `reply`, its picks by their place.
-   * It is the page's, not the screen's, so a redraw under it changes nothing.
-   */
-  function pickSheet(place, agent, asked) {
-    let picks = asked.questions.map(() => [])
-    const said = h('p', { class: 'said dim', role: 'status' })
-    const send = h('button', { type: 'button', class: 'primary' }, 'Send')
-    const cancel = h('button', { type: 'button', class: 'bare' }, 'Cancel')
-    const presses = []
-    const draw = () => {
-      for (const [at, row] of presses.entries())
-        for (const [n, press] of row.entries()) {
-          const on = (picks[at] ?? []).includes(n)
-          press.setAttribute('aria-pressed', on ? 'true' : 'false')
-          press.classList.toggle('on', on)
-        }
-      send.disabled = !picksReady(asked, picks)
-    }
-    const questions = asked.questions.map((question, at) => {
-      const row = question.options.map((option, n) => {
-        const press = h(
-          'button',
-          { type: 'button', class: 'quiet', ...(option.detail ? { title: option.detail } : {}) },
-          option.label,
-        )
-        press.addEventListener('click', () => {
-          picks = pickedWith(picks, asked, at, n)
-          draw()
-        })
-        return press
-      })
-      presses.push(row)
-      return h(
-        'fieldset',
-        { class: 'pick-q' },
-        h('legend', {}, question.header ? `${question.header}: ${question.ask}` : question.ask),
-        question.many ? h('p', { class: 'dim' }, 'Pick any that apply.') : null,
-        h('div', { class: 'acts choices', role: 'group' }, ...row),
-      )
-    })
-    const sheet = h(
-      'dialog',
-      { class: 'sheet pick-sheet', 'aria-label': `Answer ${agent.title ?? agent.task}` },
-      h(
-        'form',
-        { method: 'dialog' },
-        h('span', { class: 'grab', 'aria-hidden': 'true' }),
-        h('h3', {}, agent.title ?? agent.task),
-        h('p', { class: 'why' }, asked.says),
-        ...questions,
-        h('div', { class: 'presses' }, send, cancel),
-        said,
-      ),
-    )
-    const close = () => {
-      sheet.close()
-      sheet.remove()
-    }
-    cancel.addEventListener('click', close)
-    sheet.addEventListener('click', (event) => {
-      if (event.target === sheet) close()
-    })
-    sheet.addEventListener('cancel', () => sheet.remove())
-    send.addEventListener('click', async () => {
-      if (!picksReady(asked, picks)) return
-      const body = bodyOf('reply', place, agent, newKey(), { picks })
-      if (body === null) {
-        said.textContent = `${place.name} has not said enough about this yet to act on it.`
-        return
-      }
-      busy = true
-      send.disabled = true
-      said.textContent = 'Sending…'
-      try {
-        const answer = answerOf(await act('reply', body))
-        said.textContent = answer.said
-        if (answer.ok) close()
-      } catch (error) {
-        said.textContent = error instanceof Error ? error.message : String(error)
-      } finally {
-        busy = false
-        send.disabled = !picksReady(asked, picks)
-      }
-      setTimeout(() => void read(), 2_000)
-    })
-    draw()
-    document.body.append(sheet)
-    sheet.showModal()
   }
 
   function rowOf(place, agent, live, opens = true) {
@@ -681,7 +557,7 @@ export function mountRail({
       h('span', { class: 'title' }, agent.title ?? agent.task),
       h('span', { class: 'age' }, ago(agent.movedAt)),
       h('span', { class: 'line' }, `${agent.queued ? 'queued' : mark.words} · ${agent.reason}`),
-      ...waitingOf(place, agent, live, said),
+      ...waitingOf(agent),
       presses.length > 0 ? h('div', { class: 'acts' }, ...presses) : null,
       steerOf(place, agent, live),
       said,

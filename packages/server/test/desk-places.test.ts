@@ -7,25 +7,6 @@ import { deskPlaces } from '../src/desk-places.ts'
 // view's rail crosses, with what each agent there waits on laid over its row
 // so the desk can answer it, and every count of what a report left out.
 
-const asked = {
-  id: 'ask_1',
-  kind: 'question' as const,
-  says: 'Which stores?',
-  questions: [
-    {
-      ask: 'Which stores?',
-      header: null,
-      many: true,
-      options: [
-        { label: 'EU', detail: null },
-        { label: 'US', detail: null },
-      ],
-    },
-  ],
-  pressable: true,
-  why: null,
-}
-
 function sourceOf(places: Place[]): PlaceSource {
   return {
     name: 'hub',
@@ -44,7 +25,7 @@ const laptop = (over: Partial<Place> = {}): Place => ({
   said: null,
   inbox: 1,
   rev: 40,
-  verbs: ['park', 'reply'],
+  verbs: ['park', 'answer'],
   projects: [
     {
       name: 'shop',
@@ -56,7 +37,6 @@ const laptop = (over: Partial<Place> = {}): Place => ({
         {
           ...agentThere('shop/a', 'needs-you'),
           approval: { id: 'call_1', tool: 'bash', command: 'pnpm test', notShown: 0 },
-          asked,
         },
         agentThere('shop/b', 'working'),
       ],
@@ -89,11 +69,9 @@ describe('the desk’s rail as it crosses', () => {
     expect(first).toMatchObject({
       task: 'shop/a',
       approval: { id: 'call_1', command: 'pnpm test', notShown: 0 },
-      asked: { id: 'ask_1', questions: [{ many: true }] },
     })
     // An agent that waits on nothing carries nothing of it.
     expect(second).not.toHaveProperty('approval')
-    expect(second).not.toHaveProperty('asked')
   })
 
   it('counts what the report left out, and what the rail itself cut, never more than it says', () => {

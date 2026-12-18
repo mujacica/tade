@@ -1,5 +1,5 @@
 import { placeRows } from '@tade/web/place-rows'
-import type { PlaceApproval, PlaceAsked, PlaceSource } from '@tade/web/places'
+import type { PlaceApproval, PlaceSource } from '@tade/web/places'
 
 // The desk's rail (`GET /v1/places`): one person's places from the `hub`
 // source (`hub.ts`) — this server, then each of their own linked local Tades,
@@ -36,7 +36,6 @@ type Row = ReturnType<typeof placeRows>[number]
 /** One agent's row as the desk is sent it: the rail's, and what it waits on there. */
 type DeskAgent = Row['projects'][number]['agents'][number] & {
   approval?: PlaceApproval | null
-  asked?: PlaceAsked | null
 }
 
 /** One place as the desk is sent it. */
@@ -71,7 +70,6 @@ export function deskPlaces(source: PlaceSource | null): { places: DeskPlace[] } 
               return {
                 ...agent,
                 ...(there?.approval === undefined ? {} : { approval: there.approval }),
-                ...(there?.asked === undefined ? {} : { asked: there.asked }),
               }
             }),
             // The rail's own cut counts too: never more than it says.

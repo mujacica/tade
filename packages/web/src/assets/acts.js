@@ -210,9 +210,6 @@ export function bodyFor(verb, row, key, rev, typed) {
       return { ...every, parked: !row.parked }
     case 'answer':
       return { ...every, approval: row.approval?.id ?? '', allow: typed.allow === true }
-    // What is up in its lane, by its own id, and the options picked by their place.
-    case 'reply':
-      return { ...every, asked: typed.asked ?? '', picks: typed.picks ?? [] }
     case 'steer':
       return { ...every, said: typed.said ?? '' }
     case 'queue':

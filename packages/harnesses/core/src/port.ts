@@ -2,8 +2,6 @@ import { fileURLToPath } from 'node:url'
 import {
   BackgroundWork,
   HARNESS_FAULTS,
-  InLane,
-  type InLanePicks,
   type LaneId,
   type LimitsSupport,
   lastingNode,
@@ -164,12 +162,6 @@ export const WorkerSignal = z.discriminatedUnion('type', [
      * working meanwhile. Over when the call's `tool_result` comes.
      */
     asks: z.string().optional(),
-    /**
-     * The same form whole, as the harness reads its own tool's input: each
-     * question, its options, and whether picking them can answer it from
-     * elsewhere (`answerInLane`). Absent where the harness cannot say.
-     */
-    form: InLane.optional(),
   }),
   /** The agent is running one of Tade's extension tools, and waits for the answer. */
   z.object({
@@ -221,37 +213,6 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     input: z.unknown(),
     /** One line, exact enough to read back before approving. */
     summary: z.string(),
-  }),
-  /**
-   * The harness's own yes/no — a prompt it shows in its lane, which Tade's gate
-   * never saw — and how Tade answered it by rule (`answerPrompt`), or nothing
-   * where it waits on a person there. Nothing is held on this: it is said so
-   * the journal has the answer and a prompt nobody answered is never silent.
-   */
-  z.object({
-    type: z.literal('permission_prompt'),
-    run: RunId,
-    at: z.number(),
-    /** The tool it asks about, where the harness said. */
-    tool: z.string().nullable(),
-    input: z.unknown(),
-    /** The line read back: the exact command, or the harness's own words for what it asks. */
-    summary: z.string(),
-    answered: z
-      .object({
-        allowed: z.boolean(),
-        rule: z.string(),
-        reason: z.string(),
-        /** By Tade's rule, or by whoever pressed a key in its lane. */
-        by: z.enum(['rule', 'lane']).default('rule'),
-      })
-      .optional(),
-    /**
-     * A yes/no left up in its lane for a person, whole: what it asks and its
-     * options, with whether they can be picked from elsewhere (`answerInLane`).
-     * Only on one that is not `answered`, and only where the harness can say.
-     */
-    up: InLane.optional(),
   }),
   z.object({
     type: z.literal('permission_resolved'),
@@ -522,13 +483,6 @@ export interface WorkerCapabilities {
   queue: Support
   /** Stopping the turn in flight, leaving the agent alive. */
   abort: Support
-  /**
-   * Answering what an agent put up in its own lane for a person — its
-   * harness's yes/no, or a question as a form — by picking its options from
-   * elsewhere: the harness writes the keys a person would press there
-   * (`answerInLane`). `none` says why in `why.answerInLane`.
-   */
-  answerInLane: Support
   /** Changing the model this agent runs on. */
   model: Support
   /** Changing how hard it thinks. */
@@ -1123,14 +1077,6 @@ export interface WorkerAdapter {
    * harness that can tell; absent is none it knows of.
    */
   unread?(run: RunId): number
-  /**
-   * Answer what a run has up in its own lane (`InLane`, by its `id`) with the
-   * options picked, by writing the keys a person would press there through the
-   * lane — never by reaching into the harness's own state. Throws
-   * `WorkerRefusedError` where nothing by that id is up any more, or it cannot
-   * be answered that way. Absent where `capabilities.answerInLane` is `none`.
-   */
-  answerInLane?(run: RunId, id: string, picks: InLanePicks): Promise<void>
   /** Answer a pending `permission_request`. */
   decide(run: RunId, requestId: string, decision: PermissionDecision): Promise<void>
   /** Answer an `extension_call` with what the tool said. */

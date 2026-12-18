@@ -170,7 +170,6 @@ export class DurableAdapter implements WorkerAdapter {
     permissionGate: true,
     steer: 'live',
     queue: 'live',
-    answerInLane: 'none',
     abort: 'live',
     model: 'live',
     thinking: 'live',
@@ -211,8 +210,6 @@ export class DurableAdapter implements WorkerAdapter {
       everyMs: 500,
     },
     why: {
-      answerInLane:
-        'puts nothing up in its lane for a person to pick from: it asks in words, and its approvals are Tade’s own gate',
       rename: 'names a conversation by its task, and keeps that name',
       images: 'is shown a picture as a file it is told about, which its read tool opens',
       background:

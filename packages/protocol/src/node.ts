@@ -336,17 +336,12 @@ export const Steer = z.strictObject({
 export type Steer = z.infer<typeof Steer>
 
 /**
- * What a lane's agent has up in its lane — a question, a form, its own yes/no —
- * answered by the options picked, through its harness, as `by`'s (`answerInLane`).
+ * What an older server asks to answer what a lane's agent put up in its lane by
+ * its options. No harness puts anything up to be answered so, so a node reads
+ * none of it and refuses it in words (`link.ts`); the verb stays only so an
+ * older server's ask is refused rather than unreadable.
  */
-export const AnswerInLane = z.strictObject({
-  lane: LaneName,
-  /** What is up, as the node said it (`LaneDoing.inLane.id`). */
-  id: z.string().min(1).max(200),
-  picks: z.array(z.array(z.int().min(0).max(99)).max(99)).max(99),
-  by: z.string().min(1).max(200),
-})
-export type AnswerInLane = z.infer<typeof AnswerInLane>
+export const AnswerInLane = z.unknown()
 
 /** The longest a line run in a box (`run`) may take: a check's limit is never more. */
 export const RUN_MOST_MS = 4 * 60 * 60_000
@@ -879,8 +874,12 @@ export const LaneDoing = z.strictObject({
   run: z.string().min(1).max(64),
   startedAt: z.number(),
   turn: z.enum(['running', 'idle', 'unknown']),
-  /** What it has up in its lane for a person (`@tade/core`'s `InLane`), or null for nothing. */
-  inLane: z.record(z.string(), z.unknown()).nullable(),
+  /**
+   * Nothing, read: what an older node said a lane's agent had up in its lane to
+   * be answered by its options. No harness puts anything up so, so it is taken
+   * and ignored, and a node says null for a server that still expects it.
+   */
+  inLane: z.unknown().optional(),
   /** The last tools it ran, newest last, and how its last turns ended (`Doing`, `TurnEnd`). */
   did: z
     .array(

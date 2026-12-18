@@ -16,7 +16,7 @@ import type { NodeAgent } from './node.ts'
 // A node's end of `tade/1` (design §6.1): what it does when its master asks —
 // start a box, launch an agent's harness in it, stop it, say what it holds,
 // answer a tool call its agent's gate is holding, say something to its agent,
-// answer what its agent has up in its lane, sign its owner in to a
+// sign its owner in to a
 // subscription in a box of its own and keep the token —
 // and its lanes carried to whoever opens one. The node dials out to the master
 // as a device of kind `node` and says `node` in its hello (`LinkClient`'s
@@ -24,6 +24,13 @@ import type { NodeAgent } from './node.ts'
 //
 // Every body is read as its verb's (`NODE_BODIES`) before anything is done: a
 // master is trusted to ask, not to be well formed.
+
+/**
+ * What a node says to an older server that asks it to answer what an agent put
+ * up in its lane by its options (`answer`): no harness puts anything up so.
+ */
+export const ANSWER_RETIRED =
+  'nothing is answered in a lane by its options: no harness puts anything up there to be answered so, so answer its agent with a message'
 
 /** The name a person's subscription to a vendor is kept under on the node (`@tade/egress`). */
 export { subscriptionSecret }
@@ -187,11 +194,9 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
           await node.steer(lane, message)
           return { lane }
         }
-        case 'answer': {
-          const { lane, id, picks, by } = NODE_BODIES.answer.parse(body)
-          await node.answer(lane, id, picks, by)
-          return { lane }
-        }
+        case 'answer':
+          // An older server's: no harness puts anything up in a lane to be answered by its options.
+          throw new Error(ANSWER_RETIRED)
         case 'sign-in': {
           const { harness, person } = NODE_BODIES['sign-in'].parse(body)
           return node.signIn(harness, person)

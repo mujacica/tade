@@ -77,9 +77,6 @@ export const PROJECTS_MOST = 100
 /** The most of one command a report shows, as the laptop's `commandOut` cleaned it. */
 export const COMMAND_WORDS = 2_000
 
-/** The most questions and options one thing an agent put up carries: `@tade/core`'s `PICKS_MOST`. */
-export const ASKS_MOST = { questions: 8, options: 9 } as const
-
 /**
  * What an agent there waits on to be allowed: the approval's own id, the
  * tool's name and the command as the laptop let it out (`commandOut`), with
@@ -92,37 +89,6 @@ export const ReportApproval = z.strictObject({
   notShown: z.int().nonnegative(),
 })
 export type ReportApproval = z.infer<typeof ReportApproval>
-
-/**
- * What an agent there put up in its own lane: its harness's yes/no or a
- * question as a form, each option, and whether picking them answers it from
- * away (`reply`, which names `id` and the picks by their place).
- */
-export const ReportAsked = z.strictObject({
-  id: z.string().min(1).max(200),
-  kind: z.enum(['permission', 'question', 'plan']),
-  says: z.string().max(600),
-  questions: z
-    .array(
-      z.strictObject({
-        ask: z.string().max(600),
-        header: z.string().max(80).nullable(),
-        many: z.boolean(),
-        options: z
-          .array(
-            z.strictObject({
-              label: z.string().max(200),
-              detail: z.string().max(300).nullable(),
-            }),
-          )
-          .max(ASKS_MOST.options),
-      }),
-    )
-    .max(ASKS_MOST.questions),
-  pressable: z.boolean(),
-  why: z.string().max(300).nullable(),
-})
-export type ReportAsked = z.infer<typeof ReportAsked>
 
 /** One agent there, as the laptop's own rows say it. */
 export const ReportAgent = z.strictObject({
@@ -140,12 +106,17 @@ export const ReportAgent = z.strictObject({
   parked: z.boolean(),
   ...Verbs,
   /**
-   * What it waits on to be allowed, and what it put up in its lane: null for
-   * nothing. Sent only to a server whose welcome says `tells` — an older one
-   * reads either as malformed — and absent from any other.
+   * What it waits on to be allowed: null for nothing. Sent only to a server
+   * whose welcome says `tells` — an older one reads it as malformed — and
+   * absent from any other.
    */
   approval: ReportApproval.nullable().optional(),
-  asked: ReportAsked.nullable().optional(),
+  /**
+   * Nothing, read: what an older laptop said an agent put up in its lane to be
+   * answered by its options. No harness puts anything up so, so it is taken and
+   * ignored (`hub.ts` drops it), and nothing sends it.
+   */
+  asked: z.unknown().optional(),
 })
 export type ReportAgent = z.infer<typeof ReportAgent>
 

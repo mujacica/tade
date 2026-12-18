@@ -267,7 +267,6 @@ function timeOf(iso: string | null): number | null {
 function agentOf(agent: PlaceReport['projects'][number]['agents'][number]): PlaceAgent {
   return {
     ...(agent.approval === undefined ? {} : { approval: agent.approval }),
-    ...(agent.asked === undefined ? {} : { asked: agent.asked }),
     task: agent.task,
     title: agent.title,
     mark: agent.mark,

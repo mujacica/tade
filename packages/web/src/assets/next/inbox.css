@@ -118,11 +118,6 @@
   padding: var(--s3) var(--s4);
   border-radius: 8px;
 }
-.icard-deadline {
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
 
 /* The answers: numbered, a row apart, the recommended one filled in amber. */
 .icard-answers {

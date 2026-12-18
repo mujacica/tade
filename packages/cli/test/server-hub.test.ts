@@ -50,27 +50,9 @@ const REPORT: HereReport = {
           rev: 'r1',
           queued: false,
           parked: false,
-          can: ['park', 'stop', 'answer', 'reply', 'steer'],
+          can: ['park', 'stop', 'answer', 'steer'],
           cannot: [],
           approval: { id: 'call_1', tool: 'bash', command: 'pnpm test', notShown: 0 },
-          asked: {
-            id: 'ask_1',
-            kind: 'question',
-            says: 'Which store?',
-            questions: [
-              {
-                ask: 'Which store?',
-                header: null,
-                many: false,
-                options: [
-                  { label: 'EU', detail: null },
-                  { label: 'US', detail: 'the default' },
-                ],
-              },
-            ],
-            pressable: true,
-            why: null,
-          },
         },
       ],
       agentsMore: 0,
@@ -204,10 +186,9 @@ describe('the server as hub', () => {
     expect(tile.projects[0]?.agents[0]).toMatchObject({
       task: 'shop/cart',
       rev: 'r1',
-      can: ['park', 'stop', 'answer', 'reply', 'steer'],
+      can: ['park', 'stop', 'answer', 'steer'],
       // What it waits on, so the desk can answer it there.
       approval: { id: 'call_1', command: 'pnpm test', notShown: 0 },
-      asked: { id: 'ask_1', pressable: true },
     })
     expect(tile.talk).toEqual([
       {

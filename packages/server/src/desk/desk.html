@@ -673,9 +673,8 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
 .place-project ol { list-style: none; margin: 0; padding: 0; }
 .place-talk .chat-line { white-space: pre-wrap; margin: 0 0 var(--s2); font-size: 14.5px; }
 .place-talk .chat-line.own { justify-self: end; background: var(--sel); border-radius: 14px 14px 4px 14px; padding: 9px 13px; max-width: 78%; margin-left: auto; width: fit-content; }
-.place-project .row > .why, .place-project .row > .dim, .place-project .row > pre.cmd, .place-project .row > .choices, .place-steer { grid-column: 2 / -1; margin: 0; }
+.place-project .row > .why, .place-project .row > .dim, .place-project .row > pre.cmd, .place-steer { grid-column: 2 / -1; margin: 0; }
 .place-project pre.cmd { padding: var(--s2) var(--s3); background: var(--code); border: 1px solid var(--line); border-radius: var(--r); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
-.place-project .choices { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .place-say, .place-steer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s2); margin-top: var(--s2); }
 .place-say textarea, .place-steer textarea { flex: 1 1 220px; min-height: 44px; max-height: 30vh; padding: var(--s2) var(--s3); resize: vertical; }
 .place-say button, .place-steer button { min-height: 44px; }
@@ -696,11 +695,6 @@ body.elsewhere { grid-template-columns: minmax(0, 1fr); grid-template-rows: minm
 .place-work summary::-webkit-details-marker { display: none; }
 .place-work :is(p, h1, h2, h3, ol, ul, pre) { margin: 0; padding: 0; }
 .place-work :is(ol, ul) { list-style: none; }
-.pick-sheet fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: var(--s2); }
-.pick-sheet legend { font-weight: 600; padding: 0; margin-bottom: var(--s2); }
-.pick-sheet .choices { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.pick-sheet .choices button { min-height: 44px; }
-.pick-sheet .choices button[aria-pressed="true"] { background: var(--sel); color: var(--ink); border-color: var(--ink); font-weight: 600; }
 @media (min-width: 721px) {
   body.has-rail { padding-left: calc(64px + var(--sal)); }
   body.has-rail .places { display: flex; position: fixed; inset: 0 auto 0 0; width: calc(64px + var(--sal)); padding: calc(var(--s4) + var(--sat)) 0 var(--s4) var(--sal); background: var(--side); border-right: 1px solid var(--line); overflow: auto; z-index: 5; }

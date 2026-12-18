@@ -14,9 +14,8 @@ import { QUIET_MARGIN_MS, type Review, Surfaces } from '../src/surfaces.ts'
 // Linear agent sessions, two-way (design §8.2), through the server: a
 // delegation or a mention verified at the server's one door and heard as the
 // owner's turn, answered in the session; a task made in it keeping the session
-// — its plan as the session's plan, its issue moved to started, its agent's
-// question asked with Linear's options, its pull request linked, Stop, and its
-// end said. Against the fake Linear, never a real workspace or token.
+// — its plan as the session's plan, its issue moved to started, its pull
+// request linked, Stop, and its end said. Against the fake Linear, never a real workspace or token.
 
 const open: Array<{ close(): Promise<unknown> }> = []
 afterEach(async () => {
@@ -264,46 +263,11 @@ describe('a task in a Linear session', () => {
     expect(fake.linksIn(at)).toHaveLength(2)
   })
 
-  it('asks its agent’s question with Linear’s options, and the picked one answers it', async () => {
-    const { fake, at, acted, tell, hear } = await session()
-    tell({
-      inLane: {
-        id: 'q1',
-        kind: 'question',
-        says: 'Is the backoff 2 s or 5 s?',
-        tool: null,
-        questions: [
-          {
-            ask: 'Is the retry backoff in prod 2 s or 5 s?',
-            header: null,
-            many: false,
-            options: [
-              { label: '2 s', detail: null },
-              { label: '5 s', detail: null },
-            ],
-          },
-        ],
-        pressable: true,
-        why: null,
-      },
-    })
-    await until('the question', () =>
-      fake.activitiesIn(at).some((one) => one.type === 'elicitation'),
-    )
-    const asked = fake.activitiesIn(at).find((one) => one.type === 'elicitation')!
-    expect(asked.body).toContain('pay/fix asks: Is the retry backoff in prod 2 s or 5 s?')
-    expect(asked.options.map((one) => one.label)).toEqual(['2 s', '5 s'])
-    await until('the plan waiting', () =>
-      fake.planIn(at)?.[1]?.content.startsWith('Wait for your answer'),
-    )
-    expect(fake.progressIn(at)).toBe('idle')
-    await hear(fake.choose(asked.id, 'pay/fix|q1|1'))
-    await until('the answer', () => acted.length === 1)
-    expect(acted[0]).toMatchObject({ verb: 'reply', body: { asked: 'q1', picks: [[1]] } })
-    // Anything else said in the session is words to its agent.
+  it('takes anything said in the session as words to its agent', async () => {
+    const { fake, at, acted, hear } = await session()
     await hear(fake.prompt(at.thread, 'also look at the ledger'))
-    await until('the steer', () => acted.length === 2)
-    expect(acted[1]).toMatchObject({ verb: 'steer', body: { said: 'also look at the ledger' } })
+    await until('the steer', () => acted.length === 1)
+    expect(acted[0]).toMatchObject({ verb: 'steer', body: { said: 'also look at the ledger' } })
   })
 
   it('stops on Linear’s Stop, and says so in the session, where an edit would show nowhere', async () => {

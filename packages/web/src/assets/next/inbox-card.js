@@ -14,7 +14,7 @@
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { draftToTade, handing } from './hand.js'
-import { agentOf, askedOf, deadlineOf, deadlineSaid, itemIdOf, kindOf, upNextOf } from './inbox.js'
+import { agentOf, askedOf, itemIdOf, kindOf, upNextOf } from './inbox.js'
 import { cardActsOf, handDraft } from './inbox-press.js'
 import { button } from './make.js'
 import { HOME, pathOf } from './place.js'
@@ -69,7 +69,6 @@ export function inboxCardOf(ctx, opts) {
   const waited = el('span', { class: 'icard-waited' })
   into(kind, glyph, kindWords, waited)
   const asked = el('p', { class: 'icard-asked' })
-  const deadline = el('p', { class: 'icard-deadline' })
   const answers = el('ol', { class: 'icard-answers', attrs: { 'aria-label': 'Answers' } })
   const own = el('div', { class: 'icard-own' })
   const box = el('textarea', { attrs: { rows: '2', maxlength: String(STEER_MOST) } })
@@ -86,7 +85,7 @@ export function inboxCardOf(ctx, opts) {
   const handWords = el('span', { class: 'icard-else', text: 'Something else?' })
   const hand = button('Hand to Tade', { kind: 'bare icard-hand', does: () => handOver() })
   into(foot, handWords, hand)
-  into(card, top, kind, asked, deadline, answers, own, came, doors, foot)
+  into(card, top, kind, asked, answers, own, came, doors, foot)
 
   const nextPart = el('section', { class: 'up-next', attrs: { 'aria-label': 'Up next' } })
   const nextHead = el('h3', { class: 'up-next-h' })
@@ -181,9 +180,6 @@ export function inboxCardOf(ctx, opts) {
     textIn(asked, words)
     asked.hidden = words === ''
     classOn(asked, 'is-command', Boolean(row.task?.approval))
-    const due = deadlineOf(row, now)
-    textIn(deadline, deadlineSaid(due))
-    deadline.hidden = due === null
     const acts = view.acts
     keyed(
       answers,
@@ -275,7 +271,7 @@ export function inboxCardOf(ctx, opts) {
     update(next) {
       const other = next.row?.key !== shown
       shown = next.row?.key ?? null
-      view = { ...next, acts: next.row === null ? null : cardActsOf(ctx, next.row, next.now) }
+      view = { ...next, acts: next.row === null ? null : cardActsOf(ctx, next.row) }
       if (other) {
         say('', true)
         box.value = next.row === null ? '' : (typed.get(itemIdOf(next.row)) ?? '')

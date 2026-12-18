@@ -38,7 +38,6 @@ import {
   answeredRows,
   cardIn,
   cardQueue,
-  deadlineOf,
   emptySaid,
   foldedRows,
   inboxGroupOf,
@@ -202,7 +201,7 @@ const ctx = {
   },
   shell: () => held.shell,
   signedOut: () => signedOut(),
-  rowPress: (row, now) => rowPress(ctx, row, () => pane.type(), now),
+  rowPress: (row) => rowPress(ctx, row, () => pane.type()),
   openSaid: (one) => {
     ctx.screen('tade')
     void one.open()
@@ -466,7 +465,6 @@ const onTalk = () => place.view === 'tade' && place.task === null
 const moving = () => (onScreen() ? screens : list)
 
 let painting = false
-let ticking = 0
 
 /** Paint on the next frame, once, however many changes came in together. */
 function paint() {
@@ -543,9 +541,6 @@ function draw() {
     none: noneSaid(),
   })
   foot.update(limits, now)
-  // A row counting down to its harness giving up is drawn again each second, and only then.
-  clearTimeout(ticking)
-  if (rows.some((row) => deadlineOf(row, now)?.lapsed === false)) ticking = setTimeout(paint, 1_000)
   filter.update({ place, projects })
   screens.node.hidden = !screen
   // What waits on you, one at a time, where nothing else was opened.

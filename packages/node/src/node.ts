@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { createRequire, stripTypeScriptTypes } from 'node:module'
 import { join } from 'node:path'
-import type { EventInput, InLanePicks, LaneId, TadeEvent } from '@tade/core'
+import type { EventInput, LaneId, TadeEvent } from '@tade/core'
 import { CHAIN_START, type Epoch, isEpoch } from '@tade/core/feeds'
 import { FIRST_CONVERSATION } from '@tade/core/fresh'
 import {
@@ -1955,13 +1955,6 @@ export class NodeAgent {
     return { box: request.box, id: request.id, running: line !== undefined }
   }
 
-  /** What a lane's agent has up in its lane, answered by the options picked, as `by`'s, through its harness's keys. */
-  async answer(lane: string, id: string, picks: InLanePicks, by: string): Promise<void> {
-    const { held } = this.runOn(lane)
-    await this.awake(held.start.id, 'answer')
-    await held.supervision.answerInLane(id, picks, by)
-  }
-
   /**
    * Linked to its server again: what it may say unasked from now on, and
    * every lane it holds told again — an agent that ended while it was not
@@ -1990,7 +1983,8 @@ export class NodeAgent {
       run,
       startedAt: reading.startedAt,
       turn: reading.turn,
-      inLane: reading.inLane as Record<string, unknown> | null,
+      // Nothing is ever up to be answered by its options; said for a server that still reads it.
+      inLane: null,
       did: reading.did.slice(-40).map((one) => ({
         at: one.at,
         tool: one.tool.slice(0, 200),

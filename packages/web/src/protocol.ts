@@ -229,37 +229,6 @@ export const TaskRowSchema = z.strictObject({
         .nullable(),
     })
     .nullable(),
-  /**
-   * What its agent has up in its own lane (`TaskIn.inLane`): a yes/no of its
-   * harness's or a question as a form, each option, and whether picking them
-   * answers it from here (`reply`). Absent where nothing is up — and from a
-   * Tade older than it.
-   */
-  inLane: z
-    .strictObject({
-      id: z.string(),
-      kind: z.enum(['permission', 'question', 'plan']),
-      says: z.string(),
-      tool: z.string().nullable(),
-      questions: z.array(
-        z.strictObject({
-          ask: z.string(),
-          header: z.string().nullable(),
-          many: z.boolean(),
-          options: z.array(z.strictObject({ label: z.string(), detail: z.string().nullable() })),
-        }),
-      ),
-      pressable: z.boolean(),
-      why: z.string().nullable(),
-      /**
-       * When it went up, and how long its harness leaves it up before giving up
-       * by itself (a yes/no nobody answered is refused), in ms: a page counts the
-       * time left down. Null where the harness did not say.
-       */
-      since: z.number().nullable(),
-      waits: z.number().int().positive().nullable(),
-    })
-    .optional(),
   /** Whether the journal already says it is finished. Not a state: a record. */
   finished: z.boolean(),
   /**

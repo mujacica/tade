@@ -375,9 +375,10 @@ everything said to it is typed into its lane. Each of these was found the hard w
   answered** (`isPrompt`: one with `permission_suggestions`) — Claude Code also runs the hook for an
   earlier look that only lets a hook refuse a call bypass then runs, and refusing that blocked work
   that had always run. **Only a command's own arguments are judged** (`argumentsOf`): a heredoc's
-  body or a quoted script is text, and a path that cannot be placed is let be. A prompt still up is its
-  `permission_prompt` Notification, said; the answer is a `permission_prompt` signal, journalled
-  as granted/denied with `by: 'rule'` and no request id, since the gate never held it.
+  body or a quoted script is text, and a path that cannot be placed is let be. The port carried that
+  prompt as a `permission_prompt` signal, with a form a phone could answer by its options
+  (`answerInLane`); no harness Tade runs now puts one up, so both went (December 2026), and a
+  harness that brings one back brings back the signal, the capability and their test with it.
 - **Containment is the harness's, never Tade's.** Tade has no sandbox and offers none: where the
   harness has one of its own, the adapter decides what to pass it — Codex's adapter passes
   `--sandbox danger-full-access`, because Tade's approval gate is what decides here.
