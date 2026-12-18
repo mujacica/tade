@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
+import { createRequire } from 'node:module'
+import type { DatabaseSync } from 'node:sqlite'
 import { apply, type Op } from '@earendil-works/chord/delta'
 import {
   NO_WORK,
@@ -65,12 +66,40 @@ export interface Live {
   reply: string
 }
 
+const require = createRequire(import.meta.url)
+let sqlite: typeof import('node:sqlite') | null = null
+
+/**
+ * `node:sqlite`, loaded the first time a store is read rather than when this file is imported.
+ * On Node 22 loading it prints an ExperimentalWarning to stderr, once per process — and every `tade`
+ * command imports this file, so a static import put that line in front of what each one says, and
+ * in the middle of the window's drawing. Loaded here, it is only loaded by a read, and that one
+ * warning, which is about Node and not about anything a person did, is not passed on; any other
+ * warning raised while it loads is.
+ */
+function loadSqlite(): typeof import('node:sqlite') {
+  if (sqlite) return sqlite
+  const emit = process.emitWarning
+  process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
+    const type = typeof rest[0] === 'string' ? rest[0] : (rest[0] as { type?: string })?.type
+    const text = typeof warning === 'string' ? warning : warning.message
+    if (type === 'ExperimentalWarning' && /SQLite/.test(text)) return
+    ;(emit as (...args: unknown[]) => void).call(process, warning, ...rest)
+  }) as typeof process.emitWarning
+  try {
+    sqlite = require('node:sqlite') as typeof import('node:sqlite')
+  } finally {
+    process.emitWarning = emit
+  }
+  return sqlite
+}
+
 /** A store, open for one ask. */
 export class Store {
   readonly db: DatabaseSync
 
   constructor(path: string) {
-    this.db = new DatabaseSync(path, { readOnly: true, timeout: BUSY_MS })
+    this.db = new (loadSqlite().DatabaseSync)(path, { readOnly: true, timeout: BUSY_MS })
   }
 
   close(): void {

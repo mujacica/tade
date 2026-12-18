@@ -1,6 +1,8 @@
+import { execFile } from 'node:child_process'
 import { copyFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { fileURLToPath } from 'node:url'
 import { fauxAssistantMessage, fauxText } from '@earendil-works/pi-ai/providers/faux'
 import type { WorkEvent } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -370,5 +372,33 @@ describe('the plan the adapter says', () => {
       JSON.stringify({ at: 5, windows: [{ minutes: 300, used: 40, resetsAt: 6 }] }),
     )
     expect(make().limits()).toEqual({ at: 5, windows: [{ minutes: 300, used: 40, resetsAt: 6 }] })
+  })
+})
+
+describe('reading a store, as every `tade` command imports it', () => {
+  // Node 22 prints an ExperimentalWarning to stderr the moment `node:sqlite` is loaded. Every
+  // command imports this harness, so loading it with the file put that line in front of what each
+  // one says — `tade queue`, `tade web connect`, `tade accounts` — and in the window's drawing.
+  it('loads SQLite only when a store is read, and says nothing on stderr when it is', async () => {
+    const { path } = await storeWith(1)
+    const index = fileURLToPath(new URL('../src/index.ts', import.meta.url))
+    const reader = fileURLToPath(new URL('../src/store-read.ts', import.meta.url))
+    const script = [
+      `await import(${JSON.stringify(index)})`,
+      `const before = process.moduleLoadList.some((one) => /sqlite/i.test(one))`,
+      `const { workInStore } = await import(${JSON.stringify(reader)})`,
+      `const page = workInStore(${JSON.stringify(path)}, { limit: 10, after: -1, record: null })`,
+      `process.stdout.write(JSON.stringify({ before, read: page.events.length }))`,
+    ].join('\n')
+    const said = await new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
+      execFile(
+        process.execPath,
+        ['--input-type=module', '-e', script],
+        { timeout: 30_000 },
+        (error, stdout, stderr) => (error ? reject(error) : resolve({ stdout, stderr })),
+      )
+    })
+    expect(JSON.parse(said.stdout)).toEqual({ before: false, read: 6 })
+    expect(said.stderr).toBe('')
   })
 })
