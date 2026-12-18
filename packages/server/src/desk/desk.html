@@ -50,39 +50,21 @@
   --r: 6px; --r2: 10px; --r3: 14px;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
   --tap: 44px;
-  --amber: #ffaf00; --main: var(--amber); --main-ink: #171716;
+  --amber: #ffaf00; --main: var(--amber); --main-ink: #121212;
   --ease: cubic-bezier(.2, 0, 0, 1);
   /* Type: one scale, a step apart — caption, small, body, lead, title, display. */
   --t-cap: 12px; --t-sm: 13px; --t-body: 15px; --t-lead: 17px; --t-title: 22px; --t-display: 26px;
   --lh-tight: 1.25; --lh-body: 1.5; --lh-loose: 1.6;
   --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
-  color-scheme: light;
-  --side: #f4f4f3; --bg: #ffffff; --card: #ffffff; --raised: #fafaf9;
-  --ink: #171716; --dim: #62625e; --faint: #8a8a84;
-  --line: #e7e7e4; --line2: #cfcfca; --hover: #f0f0ee; --sel: #eaeae7;
-  --st-work: #985a00; --st-need: #9a3d9a; --st-fail: #c62828; --st-done: #1f7a3a; --st-idle: #686864; --st-here: #007373;
-  --code: #f6f6f4; --veil: #17171640; --shade: 0 12px 40px #0000002a;
-  --mark: #ffe3a1; --focus: #171716; --on-need: #fff;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --side: #161616; --bg: #1c1c1c; --card: #212121; --raised: #242424;
-    --ink: #ededea; --dim: #a2a29c; --faint: #85857f;
-    --line: #2c2c2b; --line2: #454543; --hover: #262625; --sel: #2d2d2b;
-    --st-work: #ffaf00; --st-need: #d787d7; --st-fail: #ff5f5f; --st-done: #87d787; --st-idle: #949494; --st-here: #5fd7d7;
-    --code: #171717; --veil: #000000a0; --shade: 0 12px 40px #000000a0;
-    --mark: #4a3a12; --focus: #ffaf00; --on-need: #1a0f1a;
-  }
-}
-:root[data-theme="dark"] {
+  /* The away view's palette (its `desk.css`), dark only as it and the window
+     are: every name the two share has its value, held by `desk-away.test.ts`. */
   color-scheme: dark;
-  --side: #161616; --bg: #1c1c1c; --card: #212121; --raised: #242424;
-  --ink: #ededea; --dim: #a2a29c; --faint: #85857f;
-  --line: #2c2c2b; --line2: #454543; --hover: #262625; --sel: #2d2d2b;
+  --side: #18191b; --bg: #1c1c1c; --card: #222326; --raised: #26272b;
+  --ink: #ededea; --dim: #a8a8a4; --faint: #8b8b87;
+  --line: #2c2d31; --line2: #3f4148; --hover: #242529; --sel: #2a2b30;
   --st-work: #ffaf00; --st-need: #d787d7; --st-fail: #ff5f5f; --st-done: #87d787; --st-idle: #949494; --st-here: #5fd7d7;
-  --code: #171717; --veil: #000000a0; --shade: 0 12px 40px #000000a0;
+  --code: #161618; --veil: #000000a0; --shade: #000000a0;
   --mark: #4a3a12; --focus: #ffaf00; --on-need: #1a0f1a;
 }
 
@@ -382,7 +364,7 @@ td a:hover { text-decoration: underline; }
 /* ── the sheets: More on a phone, and confirm for an act that cannot be undone ── */
 dialog.sheet {
   border: 1px solid var(--line2); border-radius: var(--r3); background: var(--card); color: var(--ink);
-  box-shadow: var(--shade); padding: 22px 24px; width: min(440px, calc(100vw - 32px));
+  box-shadow: 0 12px 40px var(--shade); padding: 22px 24px; width: min(440px, calc(100vw - 32px));
 }
 dialog.sheet::backdrop { background: var(--veil); }
 dialog.sheet > form { display: grid; gap: 14px; }

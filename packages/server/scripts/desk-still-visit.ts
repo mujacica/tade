@@ -213,9 +213,8 @@ function staged(world: DeskWorld, visit: Visit) {
   const doc = new StillDocument()
   doc.measured = visit.measured ?? {}
   doc.tall = visit.height
-  // The desk draws its colours from the system's (`prefers-color-scheme`), and
-  // from `data-theme` where it is set: set here, dark, as the away view it shares
-  // its work view with is, and as its pictures always were.
+  // The desk is dark only, as the away view it shares its work view with is;
+  // `data-theme` and `prefers-color-scheme` answer dark for anything that asks.
   const theme = 'dark'
   doc.documentElement.setAttribute('data-theme', theme)
   const win = new Listening()

@@ -63,4 +63,25 @@ describe('the away view’s work view on the desk', () => {
     expect(page).toMatch(/<svg[^>]*class="[^"]*\bsprite\b/)
     for (const icon of ['chevron', 'file']) expect(page).toContain(`id="i-${icon}"`)
   })
+
+  it('draws the desk in the away view’s own colours, dark only as it is', () => {
+    const page = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../src/desk/desk.html'),
+      'utf8',
+    )
+    const tokens = (css: string) =>
+      new Map(
+        [...css.matchAll(/(--[\w-]+):\s*(#[0-9a-f]{3,8})\s*;/gi)].map((one) => [
+          one[1],
+          (one[2] ?? '').toLowerCase(),
+        ]),
+      )
+    const desk = tokens(page)
+    const away = tokens(readFileSync(join(ASSETS, 'next/desk.css'), 'utf8'))
+    // A second sheet for light, or one the system picks, is a page the away view is not.
+    expect(page).not.toMatch(/prefers-color-scheme|data-theme=|color-scheme:\s*light/)
+    const shared = [...desk.keys()].filter((name) => away.has(name))
+    expect(shared).toEqual(expect.arrayContaining(['--bg', '--ink', '--side', '--card', '--line']))
+    for (const name of shared) expect(desk.get(name), name).toBe(away.get(name))
+  })
 })
