@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { type AddressInfo, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +11,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type AnthropicFake, fakeAnthropic } from '../../egress/test/fakes/anthropic.ts'
 import { NodeAgent } from '../src/node.ts'
 import { openProvider, SANDBOX_PROVIDERS } from '../src/providers.ts'
-import { supervisionFolder } from '../src/supervised.ts'
 import { nodeUnit } from '../src/unit.ts'
 
 const KEY = 'sk-ant-api03-FAKE-node'
