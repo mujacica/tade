@@ -1,25 +1,15 @@
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { taskDir } from '@tade/core'
 import { lockHome, readTaskFile, Workbench } from '@tade/workbench'
 import { takeTaskRequests } from '@tade/workbench/task-requests'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { endDurableHost } from '../../../test/fixtures/durable.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 
 const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
-
-/** End the home's agent host, which outlives every command by design. */
-function endHost(home: string): void {
-  const lock = join(home, 'runs', 'durable', 'host.lock')
-  if (!existsSync(lock)) return
-  try {
-    process.kill(Number(readFileSync(lock, 'utf8').trim()), 'SIGTERM')
-  } catch {
-    // Gone already.
-  }
-}
 
 async function until(what: () => Promise<boolean>, ms = 20_000): Promise<void> {
   const end = Date.now() + ms
@@ -81,7 +71,7 @@ describe('tade task and run commands', () => {
     // These are real processes, the agent host among them: leave none behind.
     const tade = await Workbench.open({ home }).catch(() => null)
     await tade?.stopEverything().catch(() => {})
-    endHost(home)
+    endDurableHost(home)
   })
 
   it('creates a task and reports where it lives', async () => {

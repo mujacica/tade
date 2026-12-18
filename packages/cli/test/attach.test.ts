@@ -7,6 +7,7 @@ import type { LaneId, TaskId } from '@tade/core'
 import { until } from '@tade/drivers-core/conformance'
 import { heldBy, lockHome, Workbench } from '@tade/workbench'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { endDurableHost } from '../../../test/fixtures/durable.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 
 const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
@@ -40,17 +41,6 @@ async function letGo(home: string): Promise<void> {
   const holder = await heldBy(home)
   if (holder !== null && holder !== process.pid) process.kill(holder, 'SIGKILL')
   await until(free)
-}
-
-/** End the home's agent host, which outlives every window by design. */
-function endHost(home: string): void {
-  const lock = join(home, 'runs', 'durable', 'host.lock')
-  if (!existsSync(lock)) return
-  try {
-    process.kill(Number(readFileSync(lock, 'utf8').trim()), 'SIGTERM')
-  } catch {
-    // Gone already.
-  }
 }
 
 /** Whether the home's agent host still holds the task's agent: `run list`'s own look. */
@@ -102,7 +92,7 @@ describe('tade attach', () => {
     await letGo(home)
     const tade = await Workbench.open({ home })
     await tade.stopEverything()
-    endHost(home)
+    endDurableHost(home)
   })
 
   it('restores terminal settings when the client is killed', async () => {
