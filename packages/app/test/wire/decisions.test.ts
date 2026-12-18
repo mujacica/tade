@@ -33,6 +33,7 @@ function windowWith(
   const noted: string[] = []
   const told: string[] = []
   const answered: unknown[] = []
+  const steered: [string, string][] = []
   const wire = {
     opts: {
       home,
@@ -74,7 +75,9 @@ function windowWith(
     tell: async (text) => {
       told.push(text)
     },
-    steer: async () => {},
+    steer: async (task, said) => {
+      steered.push([task, said])
+    },
     ...(linked.machines ? { machines: () => linked.machines as Machines } : {}),
     ...(linked.there ? { there: () => linked.there ?? null } : {}),
   })
@@ -84,6 +87,7 @@ function windowWith(
     noted,
     told,
     answered,
+    steered,
     get state() {
       return state
     },
@@ -254,6 +258,49 @@ describe('answering', () => {
       }),
     ])
     expect(w.told).toEqual(['The person answered "A or B?" from the Inbox: B.'])
+  })
+
+  it('answers an agent’s question in the person’s own words on the line it opens, and tells its agent', async () => {
+    const asked = line(1, 'question_asked', {
+      id: 'q2',
+      question: 'Which spacing?',
+      options: ['one row', 'two rows'],
+      to: 'orchestrator',
+      by: 'agent',
+    })
+    asked.task = 'sentry/spacing'
+    const passed = line(2, 'question_asked', { id: 'q2', to: 'person', by: 'orchestrator' })
+    passed.task = 'sentry/spacing'
+    const w = windowWith([], [asked, passed])
+    const [item] = w.decisions.waiting()
+    expect(item).toMatchObject({ key: 'asked:q2', asked: 'q2', owner: 'person' })
+    expect(waitingAnswers(item!)).toEqual(['one row', 'two rows', ANSWER_IN_WORDS])
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.('2 asked:q2')
+    expect(w.appended).toEqual([])
+    expect(w.state.panel).toMatchObject({ purpose: 'question-answer', target: 'asked:q2' })
+    const panel = { ...promptPanel('question-answer', 't', 'l'), target: 'asked:q2' }
+    await w.decisions.prompts()['question-answer']?.(panel, '  neither  ', undefined)
+    expect(w.appended).toEqual([
+      expect.objectContaining({
+        type: 'question_answered',
+        task: 'sentry/spacing',
+        detail: { id: 'q2', answer: 'neither', picked: null, by: 'you' },
+      }),
+    ])
+    expect(w.steered).toEqual([
+      ['sentry/spacing', 'The person answered "Which spacing?" from the Inbox: neither.'],
+    ])
+    expect(w.state.panel).toBeNull()
+  })
+
+  it('refuses an empty answer to a question on its line, and writes nothing', async () => {
+    const asked = line(1, 'question_asked', { id: 'q3', question: 'Go?', to: 'person' })
+    const w = windowWith([], [asked])
+    const panel = { ...promptPanel('question-answer', 't', 'l'), target: 'asked:q3' }
+    w.set({ panel })
+    await w.decisions.prompts()['question-answer']?.(panel, '  ', undefined)
+    expect(w.appended).toEqual([])
+    expect(w.state.panel).toMatchObject({ error: 'Say your answer.' })
   })
 
   it('hands what is ticked to Tade as news in its own words, and unticks it', () => {

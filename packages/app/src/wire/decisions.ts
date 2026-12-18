@@ -370,17 +370,21 @@ export class Decisions implements Subject {
       return found ? [found] : []
     })
     const said: string[] = []
-    // A document answered in their own words: a line to type it on, never an act yet.
+    // A document or a question answered in their own words: a line to type it
+    // on, never an act yet.
     const only = items.length === 1 ? items[0] : undefined
     if (only && waitingAnswers(only)[n] === ANSWER_IN_WORDS) {
+      const asked = only.asked !== null && only.kind !== 'document'
       this.wire.put({
         ...this.wire.state,
         panel: {
-          ...promptPanel(
-            'document-answer',
-            `What should Tade do about ${waitingName(only)}?`,
-            'Your answer',
-          ),
+          ...(asked
+            ? promptPanel('question-answer', `Answer ${waitingName(only)}`, 'Your answer')
+            : promptPanel(
+                'document-answer',
+                `What should Tade do about ${waitingName(only)}?`,
+                'Your answer',
+              )),
           target: only.key,
         },
       })
@@ -428,6 +432,7 @@ export class Decisions implements Subject {
     }
     // A question that is on the item: answered, and whoever asked is told.
     if (item.asked !== null) {
+      if (answer === ANSWER_IN_WORDS) throw new Error('that one is answered on the line it opens')
       const question = { id: item.asked, task: item.task, says: item.says }
       return this.answerQuestion(question, n, answer, 'you')
     }
@@ -494,9 +499,33 @@ export class Decisions implements Subject {
     return `${task}: ${done.said}`
   }
 
-  /** The line a document's answer is typed on: what was typed goes as the answer, and the next comes in front. */
+  /** The line a document's or a question's answer is typed on: what was typed goes as the answer, and the next comes in front. */
   prompts(): Prompts {
     return {
+      'question-answer': async (panel, text) => {
+        const item = panel.target === undefined ? undefined : this.item(panel.target)
+        const words = text.trim()
+        if (!item || item.asked === null)
+          return promptFailed(this.wire, panel, 'That question is not waiting any more.')
+        if (words === '') return promptFailed(this.wire, panel, 'Say your answer.')
+        const following = this.nextAfter(item.key)
+        try {
+          const question = { id: item.asked, task: item.task, says: item.says }
+          const said = await this.answerQuestion(question, null, words, 'you')
+          this.wire.put({
+            ...this.wire.state,
+            panel: null,
+            ...(this.wire.state.decision === item.key && following !== null
+              ? { decision: following }
+              : {}),
+          })
+          notify(this.wire, said)
+        } catch (err) {
+          return promptFailed(this.wire, panel, why(err))
+        }
+        await this.wire.live?.refresh()
+        this.wire.draw()
+      },
       'document-answer': async (panel, text) => {
         const item = panel.target === undefined ? undefined : this.item(panel.target)
         const words = text.trim()

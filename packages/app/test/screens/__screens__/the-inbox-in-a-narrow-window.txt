@@ -13,20 +13,20 @@
       │ ▾ DOCUMENTS TO DECIDE   ▕│                                                                  
       │                         ▕│   2   Wait for the doorbell                                      
       │   ¶ rankings-audit 1h   ▕│                                                                  
-      ┃     search              ▕│    Open agent    Later                                           
+      ┃     search              ▕│   3   Answer in your own words…                                  
       │                         ▕│                                                                  
-      │ ▾ PROPOSALS AND REQUESTS▕│   or hand it to Tade — say what you want in your own words       
+      │ ▾ PROPOSALS AND REQUESTS▕│    Open agent    Later                                           
       │                         ▕│                                                                  
-      │   ◇ ledger-retry   3h   ▕│──────────────────────────────────────────────────────────────────
-      │     checkout            ▕│  UP NEXT  3                                                      
-      │                         ▕│                                                                  
-      │ ▾ RED CHECKS  1         ▕│  ¶ rankings-audit                                             1h 
-      │                         ▕│    search                                                        
-      │   ✗ refunds       25m   ▕│    The ranking cache never expires: fix it in place, or rebuil…  
+      │   ◇ ledger-retry   3h   ▕│   or hand it to Tade — say what you want in your own words       
       │     checkout            ▕│                                                                  
+      │                         ▕│──────────────────────────────────────────────────────────────────
+      │ ▾ RED CHECKS  1         ▕│  UP NEXT  3                                                      
+      │                         ▕│                                                                  
+      │   ✗ refunds       25m   ▕│  ¶ rankings-audit                                             1h 
+      │     checkout            ▕│    search                                                        
+      │                         ▕│    The ranking cache never expires: fix it in place, or rebuil…  
+      │                         ▕│                                                                  
       │                         ▕│  ◇ ledger-retry                                               3h 
-      │                         ▕│    checkout                                                      
-      │                         ▕│    Leftover: a refund retried after a timeout can post twice t…  
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     
                                                                                                    ▕

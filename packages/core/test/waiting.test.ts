@@ -268,6 +268,39 @@ describe('questions put with tade_ask', () => {
     expect(askedIn([asked('orchestrator'), passed])[0]?.why).toBe('it is a taste call')
   })
 
+  it('is one entry with the stop its agent made for it, keyed on the question, before and after it is passed on', () => {
+    const stopped = task({
+      task: 'tade/spike',
+      mark: 'needs-you',
+      reason: 'asks you: Which direction?',
+    })
+    const passed = event('question_asked', 'tade/spike', { id: 'q7', to: 'person' }, 2)
+    const before = fold([asked('orchestrator')], [stopped])
+    expect(before.map((one) => [one.key, one.owner])).toEqual([['asked:q7', 'person']])
+    const after = fold([asked('orchestrator'), passed], [stopped])
+    expect(after).toHaveLength(1)
+    expect(after[0]).toMatchObject({
+      key: 'asked:q7',
+      kind: 'asked',
+      owner: 'person',
+      group: 'asks',
+      task: 'tade/spike',
+      options: ['A', 'B', 'C'],
+      asked: 'q7',
+    })
+    expect(waitingCounts(after)).toEqual({ total: 1, unseen: 1 })
+    // Another task's stop is its own, and an answered question folds nothing.
+    const other = task({ task: 'tade/other', mark: 'needs-you', reason: 'r' })
+    const answered = event('question_answered', 'tade/spike', { id: 'q7', answer: 'A' }, 3)
+    expect(fold([asked('person')], [stopped, other]).map((one) => one.key)).toEqual([
+      'asked:q7',
+      'blocked:tade/other',
+    ])
+    expect(fold([asked('person'), answered], [stopped]).map((one) => one.key)).toEqual([
+      'blocked:tade/spike',
+    ])
+  })
+
   it('leaves once answered, and keeps who answered and from where', () => {
     const answered = event(
       'question_answered',

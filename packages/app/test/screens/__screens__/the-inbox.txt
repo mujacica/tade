@@ -12,11 +12,11 @@
       │                                   █│                                                                          │    checkout                             
       ┃ ▾ DOCUMENTS TO DECIDE  1          █│   2   Wait for the doorbell                                              │    Leftover: a refund retried after a…  
       │                                   █│                                                                          │                                         
-      │   ¶ rankings-audit           1h   █│    Open agent    Later                                                   │  ✗ refunds                          25m 
+      │   ¶ rankings-audit           1h   █│   3   Answer in your own words…                                          │  ✗ refunds                          25m 
       │     search                        █│                                                                          │    checkout                             
-      │                                   █│   or hand it to Tade — say what you want in your own words               │    tests failed at 4f2a91c: refunds.t…  
+      │                                   █│    Open agent    Later                                                   │    tests failed at 4f2a91c: refunds.t…  
       │ ▾ PROPOSALS AND REQUESTS  1       █│                                                                          │                                         
-      │                                   █│                                                                          │                                         
+      │                                   █│   or hand it to Tade — say what you want in your own words               │                                         
       │   ◇ ledger-retry             3h   ▕│                                                                          │                                         
       │     checkout                      ▕│                                                                          │                                         
       │                                   ▕│                                                                          │                                         

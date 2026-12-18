@@ -27,7 +27,7 @@ import { shortened, wrapWords } from './text.ts'
 //
 // Pure, like every region: no `node:` import, no clock read (the frame's `now`).
 
-/** The answer that opens a line for a document's answer in the person's own words. */
+/** The answer that opens a line for a document's or a question's answer in the person's own words. */
 export const ANSWER_IN_WORDS = 'Answer in your own words…'
 
 /** The actions this drawing's controls name: `wire/decisions.ts` answers them. */
@@ -96,6 +96,9 @@ export function waitingName(item: Pick<Waiting, 'task' | 'kind' | 'project'>): s
  * keys `1`–`9` agree.
  */
 export function waitingAnswers(item: Waiting): string[] {
+  // A question put with `tade_ask` is answered here: by an option it offers,
+  // or in the person's own words on the line the last one opens.
+  if (item.kind === 'asked' && item.asked !== null) return [...item.options, ANSWER_IN_WORDS]
   if (item.options.length > 0) return [...item.options]
   if (item.kind === 'approval') return ['Allow', 'Deny']
   // A document is answered in your own words — what Tade should do about it —

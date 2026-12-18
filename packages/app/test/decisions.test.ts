@@ -10,6 +10,7 @@ import { COLOUR } from '../src/skin.ts'
 import { waitingItemsThere } from '../src/there.ts'
 import { NO_POINTER } from '../src/ui.ts'
 import {
+  ANSWER_IN_WORDS,
   CARD_MOST,
   DECISIONS_ACTIONS,
   decisionSections,
@@ -205,7 +206,9 @@ describe('the main pane', () => {
     const picks = drawn.hits.filter(
       (hit) => hit.target.kind === 'action' && hit.target.name.startsWith(DECISIONS_ACTIONS.pick),
     )
-    expect(new Set(picks.map((hit) => (hit.target as { name: string }).name)).size).toBe(2)
+    // Its two options, and a line for the person's own words after them.
+    expect(new Set(picks.map((hit) => (hit.target as { name: string }).name)).size).toBe(3)
+    expect(text[text.findIndex((row) => row.includes(ANSWER_IN_WORDS))]).toMatch(/3 /)
   })
 
   it('lays short answers side by side, three columns apart', () => {

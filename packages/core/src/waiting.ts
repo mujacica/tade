@@ -443,8 +443,21 @@ export function waitingItems(input: {
       owners.set(target.key, asked.to)
       continue
     }
+    // An agent's own question: its agent stopped for it, and that stop is this
+    // question — one entry, keyed on the question and answerable, never the
+    // stop beside it saying the same thing with nothing to answer, before the
+    // orchestrator passes it on or after. The stop already waited on the
+    // person, so the question does too: passing it on only says why.
     const key = `asked:${asked.id}`
-    owners.set(key, asked.to)
+    let owner = asked.to
+    if (asked.by === 'agent' && asked.task) {
+      const stop = items.findIndex((one) => one.key === `blocked:${asked.task}`)
+      if (stop >= 0) {
+        items.splice(stop, 1)
+        owner = 'person'
+      }
+    }
+    owners.set(key, owner)
     items.push({
       key,
       rev: `${asked.to}:${asked.id}`,
