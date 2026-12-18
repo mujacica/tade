@@ -79,6 +79,8 @@ describe("a test never reaches the person's own Tade home", () => {
     expect(tade).toContain('TADE_RUN_SOCKET')
     expect(tade).toContain('TADE_SOCKET')
     expect(tade.filter((name) => !(HANDED_DOWN as readonly string[]).includes(name))).toEqual([])
+    // Nor a name nothing hands down any more, which is a harness that is gone.
+    expect(HANDED_DOWN.filter((name) => !tade.includes(name))).toEqual([])
     for (const name of HANDED_DOWN) expect(process.env[name], name).toBeUndefined()
   })
 
