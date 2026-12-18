@@ -43,23 +43,6 @@ function scripted(pid: number) {
       : answered(`p${pid}\nn/Users/me/shop\n`)
 }
 
-/**
- * A `ps` holding an agent and whatever tool servers are said to be beside it:
- * `pid ppid args`, which is the shape the scan reads.
- */
-function withServers(agent: number, servers: Array<{ pid: number; parent: number }>) {
-  const rows = [
-    `  ${agent} 1 /usr/local/bin/claude --resume --mcp-config /h/.tade/runs/claude/abc123def456/mcp.json`,
-    '  1 0 /sbin/launchd',
-    ...servers.map(
-      (one) =>
-        `  ${one.pid} ${one.parent} /usr/bin/node /opt/tade/packages/harnesses/claude/src/mcp.ts`,
-    ),
-  ]
-  return async (command: string): Promise<Ran> =>
-    command === 'ps' ? ps(`${rows.join('\n')}\n`) : answered(`p${agent}\nn/Users/me/shop\n`)
-}
-
 describe('why a probe came back with nothing', () => {
   it('tells not installed, failed and timed out apart, and says which', () => {
     expect(problemWith('ps', notInstalled)).toBe('there is no ps on this machine')
@@ -156,74 +139,36 @@ describe('scanning for agents', () => {
 
   it('reads a provider out of a command line, and nothing else as one', () => {
     expect(matchProvider('/usr/local/bin/claude --resume')).toBe('claude-code')
-    expect(matchProvider('node /x/codex')).toBe('codex')
     expect(matchProvider('vim claudette.ts')).toBeNull()
-    expect(matchProvider('grok -r 0a1b2c3d-0000-5000-8000-000000000000')).toBe('grok')
-    expect(matchProvider('/Users/me/.grok/downloads/grok-macos-aarch64 -s x')).toBe('grok')
     expect(matchProvider('claude --name Grok harness')).toBe('claude-code')
-    expect(matchProvider('node /x/harnesses/grok/src/mcp.ts')).toBeNull()
+  })
+
+  it('looks for no program of a harness that is gone', () => {
+    // Pi Durable is the one harness; Codex and Grok Build lanes went with theirs.
+    expect(matchProvider('node /x/codex')).toBeNull()
+    expect(matchProvider('grok -r 0a1b2c3d-0000-5000-8000-000000000000')).toBeNull()
+    expect(matchProvider('/Users/me/.grok/downloads/grok-macos-aarch64 -s x')).toBeNull()
   })
 })
 
-describe('Tade’s own tool servers, found on the same pass', () => {
-  it('counts the one beside each agent, and never the agent itself', async () => {
-    // The server's command line names the harness package, so a scan that
-    // matched providers first would read it as a second Claude Code.
-    const found = await listAgentProcesses({
-      run: withServers(process.pid, [{ pid: process.pid, parent: process.pid }]),
-    })
-    expect(found.servers).toEqual({ looked: true, alive: 1 })
-    expect(found.processes.map((one) => one.provider)).toEqual(['claude-code'])
-  })
-
-  it('does not count one whose agent has gone, which is what makes a count honest', async () => {
-    // A server left behind is reparented away from any harness. Counted, it
-    // would prop the figure up with a process nobody is using — and the lamp
-    // would read green while an agent sat there with dead tools.
-    const found = await listAgentProcesses({
-      run: withServers(process.pid, [{ pid: process.pid, parent: 1 }]),
-    })
-    expect(found.servers).toEqual({ looked: true, alive: 0 })
-  })
-
-  it('counts the ACP tools server beside whichever agent started it, OpenCode included', async () => {
-    // An ACP agent and an OpenCode lane are handed `harnesses/acp/src/tools.ts`
-    // rather than an `mcp.ts`, and their agents are not ones the scan adopts —
-    // so neither the program nor its parent was being recognised, and every
-    // such lane read as one whose tools had gone.
+describe('Tade’s own tool servers', () => {
+  it('counts none, because no harness starts one any more', async () => {
+    // The programs these lines name were deleted with their harnesses: a
+    // process still running one is a stray from an older Tade, not a server
+    // somebody's agent is using.
     const rows = [
       '  1 0 /sbin/launchd',
-      '  700 1 /bin/zsh -l',
-      '  701 700 gemini --acp',
-      '  702 701 /usr/bin/node /opt/tade/packages/harnesses/acp/src/tools.ts',
-      '  800 700 /Users/me/.opencode/bin/opencode --standalone',
-      '  801 800 /usr/bin/node /opt/tade/packages/harnesses/acp/src/tools.ts',
-      // Left behind on Linux: reparented to the user's subreaper, not to pid 1.
-      '  900 1 /lib/systemd/systemd --user',
-      '  901 900 /usr/bin/node /opt/tade/packages/harnesses/acp/src/tools.ts',
-      '  902 1 /usr/bin/node /opt/tade/packages/harnesses/claude/src/mcp.ts',
+      `  ${process.pid} 1 /usr/local/bin/claude --resume`,
+      `  702 ${process.pid} /usr/bin/node /opt/tade/packages/harnesses/claude/src/mcp.ts`,
+      `  703 ${process.pid} /usr/bin/node /opt/tade/packages/harnesses/acp/src/tools.ts`,
     ]
     const found = await listAgentProcesses({
-      run: async (command) => (command === 'ps' ? ps(`${rows.join('\n')}\n`) : answered('')),
+      run: async (command) =>
+        command === 'ps'
+          ? ps(`${rows.join('\n')}\n`)
+          : answered(`p${process.pid}\nn/Users/me/shop\n`),
     })
-    expect(found.servers).toEqual({ looked: true, alive: 2 })
-    expect(found.processes).toEqual([])
-  })
-
-  it('says it could not look rather than saying none are alive', async () => {
-    // Nought from a scan that never answered, read as "they have all gone", is
-    // the one wrong answer that matters: four agents running a suite at once is
-    // what makes `ps` slow, and that is exactly when it would fire.
-    const seen = await listAgentProcesses({
-      run: withServers(process.pid, [{ pid: process.pid, parent: process.pid }]),
-    })
-    expect(seen.servers.alive).toBe(1)
-    const late = await listAgentProcesses({ run: async () => timedOut })
-    // `looked` stays true because what is reported is evidence, not a guess:
-    // every pid left in it was signalled just now.
-    expect(late.servers).toEqual({ looked: true, alive: 1 })
-
-    const missing = await listAgentProcesses({ run: async () => notInstalled })
-    expect(missing.servers.looked).toBe(true)
+    expect(found.servers).toEqual({ looked: true, alive: 0 })
+    expect(found.processes.map((one) => one.pid)).toEqual([process.pid])
   })
 })

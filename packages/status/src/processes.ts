@@ -16,18 +16,11 @@ export interface AgentProcess {
 /**
  * Tade's own tools, lent into an agent as an MCP server of its own.
  *
- * Not a brokered server — this is the other direction. A harness that speaks
- * MCP is handed a config naming a small program of Tade's, starts it for the
- * life of the session, and every tool the agent calls through it comes back
- * into the window. It is the harness's child, in the harness's process tree,
- * so Tade never started it and cannot be told when it goes: the only way to
- * know is to look for it.
- *
- * Counted, but only the ones whose harness is still there: a server is its
- * harness process's child, so one left behind by an agent that has gone has
- * been reparented away from any of them and is not counted as somebody's. That
- * is what makes a count worth having here — it cannot be propped up by a
- * stray — and it is why this reads `ppid` rather than matching names.
+ * None is started today: Pi Durable, the one harness, takes Tade's tools
+ * directly (`capabilities.mcp` is false), and the harnesses that were handed a
+ * tool-server program of Tade's are gone, with the programs. So the scan has no
+ * program to look for and answers nought, which is the truth rather than a guess
+ * — nothing expects one (`Frame['mcp'].expected`), so no lamp is lit by it.
  */
 export interface ToolServers {
   /**
@@ -39,21 +32,6 @@ export interface ToolServers {
   /** How many agent processes have a server of Tade's alive beside them. */
   alive: number
 }
-
-/**
- * Tade's own tool server, as its command line gives it away: the program is
- * `<anywhere>/harnesses/<name>/src/mcp.ts`, or `<anywhere>/harnesses/acp/src/tools.ts`
- * — the one every ACP agent and every OpenCode lane is handed — so it is found
- * wherever Tade is installed rather than only in a checkout.
- */
-const TOOL_SERVER = /\/harnesses\/(?:[a-z][a-z0-9-]*\/src\/mcp|acp\/src\/tools)\.ts$/
-
-/**
- * What takes in a process whose parent has gone: pid 1 itself, and on Linux a
- * user's `systemd --user`, which is a subreaper. A server whose parent is one of
- * these was left behind, whatever started it.
- */
-const ADOPTER = /(^|\/)(launchd|systemd|init|tini|dumb-init)(\s|$)/
 
 /**
  * How long a probe waits on a program before it gives up on it.
@@ -71,11 +49,6 @@ const PROBE_MS = 10_000
 
 const PROVIDERS: Array<{ provider: string; re: RegExp }> = [
   { provider: 'claude-code', re: /(^|\/)claude(\s|$)/ },
-  { provider: 'codex', re: /(^|\/)codex(\s|$)/ },
-  // Grok's installer links `grok` to a binary named for its platform
-  // (`grok-macos-aarch64`), which is what a process started through the link
-  // may be listed as.
-  { provider: 'grok', re: /(^|\/)grok(-(macos|linux)-[a-z0-9_]+)?(\s|$)/ },
 ]
 
 export function matchProvider(args: string): string | null {
@@ -148,14 +121,6 @@ export function problemWith(program: string, ran: Ran, ms = PROBE_MS): string | 
  */
 let lastScan: AgentProcess[] = []
 
-/**
- * The last tool servers seen, by pid, for the same reason `lastScan` exists —
- * and filtered the same way, by whether the pid is still there. A remembered
- * answer about a process that has gone would be the one lie this lamp must
- * never tell, so what is kept is only ever re-checked, never trusted.
- */
-let lastServers: number[] = []
-
 /** Whether a pid is still there. EPERM is somebody else's process, which counts. */
 function alive(pid: number): boolean {
   try {
@@ -173,27 +138,17 @@ function stale(): AgentProcess[] {
 }
 
 /**
- * The tool servers still provably there: what was seen last time, less whatever
- * has since gone. `looked` stays true because this is evidence rather than a
- * guess — every pid in it was signalled just now.
- */
-function staleServers(): ToolServers {
-  lastServers = lastServers.filter((pid) => alive(pid))
-  return { looked: true, alive: lastServers.length }
-}
-
-/**
  * The `ps` this look runs, declared beside the run: every Mac has it, and a
  * slim Debian or Ubuntu image has no procps, which without this was a warning
  * that it is missing and no line anywhere that installs it. Optional, because
- * what is lost is an adopted agent gone quiet still counting as alive, and the
- * count of Tade's tool servers. A Mac's `ps` says no version to any argument,
- * so there its version is one nobody can tell.
+ * what is lost is an adopted agent gone quiet still counting as alive. A Mac's
+ * `ps` says no version to any argument, so there its version is one nobody can
+ * tell.
  */
 export const PS_PROGRAM: RequiredProgram = {
   command: 'ps',
   title: 'ps',
-  why: 'telling which agents are running, and whether Tade’s tool server is beside each',
+  why: 'telling which agents are running',
   versionArgs: ['--version'],
   optional: true,
   install: { apt: 'procps', dnf: 'procps-ng', instead: { darwin: 'macOS ships with it' } },
@@ -202,13 +157,15 @@ export const PS_PROGRAM: RequiredProgram = {
 /** What the look at agent processes runs. */
 export const PROCESSES_PROGRAMS: readonly RequiredProgram[] = [PS_PROGRAM]
 
+/** No harness starts a tool server of Tade's, so none is ever found (`ToolServers`). */
+const NO_SERVERS: ToolServers = { looked: true, alive: 0 }
+
 /**
- * What the look follows of every process wherever it is found: an agent, and
- * Tade's own tool server. Everything under one is followed with it, which is
- * how a server an agent starts is found the beat it appears.
+ * What the look follows of every process wherever it is found: an agent.
+ * Everything under one is followed with it.
  */
 export function isAgentOrServer(command: string): boolean {
-  return TOOL_SERVER.test(command.split(/\s+/).at(-1) ?? '') || matchProvider(command) !== null
+  return matchProvider(command) !== null
 }
 
 export async function listAgentProcesses(
@@ -216,8 +173,6 @@ export async function listAgentProcesses(
 ): Promise<{ processes: AgentProcess[]; servers: ToolServers; warnings: string[] }> {
   const run = options.run ?? spawnProbe
   // The beat's one sample (`proc-table.ts`), or — asked alone — one of its own.
-  // `ppid` is what ties Tade's own tool server to the agent it was started
-  // for: the server is the harness process's child.
   const sampled =
     options.sampled ??
     (await newProcessSampler({ run: options.run }).sample({
@@ -233,7 +188,7 @@ export async function listAgentProcesses(
     const still = stale()
     return {
       processes: still,
-      servers: staleServers(),
+      servers: NO_SERVERS,
       warnings: [
         still.length === 0
           ? `process scan could not look: ${problem}`
@@ -242,38 +197,13 @@ export async function listAgentProcesses(
     }
   }
   const found: Array<{ pid: number; provider: string }> = []
-  /** Tade's own tool servers, each with the process that started it. */
-  const servers: Array<{ pid: number; parent: number }> = []
-  /** Every process's command line, so a server's parent can be read. */
-  const listed = new Map<number, string>()
   for (const row of sampled.table.rows) {
-    const pid = row.pid
-    const args = row.command
-    listed.set(pid, args)
-    // Checked before the providers, because the server's own line names the
-    // harness package and would otherwise read as the harness itself.
-    if (TOOL_SERVER.test(args.split(/\s+/).at(-1) ?? '')) {
-      servers.push({ pid, parent: row.ppid })
-      continue
-    }
-    const provider = matchProvider(args)
-    if (provider) found.push({ pid, provider })
+    const provider = matchProvider(row.command)
+    if (provider) found.push({ pid: row.pid, provider })
   }
-  // Only the ones still beside the process that started them: a server whose
-  // harness has gone was reparented to pid 1 or a subreaper, and counting it
-  // would prop the answer up with a process nobody is using. The parent is not
-  // matched against the agents above, because an ACP agent or OpenCode — any
-  // program the `acp` harness drives — starts this server too, and a list of
-  // their names here would go stale the day one more is added.
-  const beside = (parent: number): boolean => {
-    const args = parent === 1 ? undefined : listed.get(parent)
-    return args !== undefined && !ADOPTER.test(args.split(/\s+/)[0] ?? '')
-  }
-  lastServers = servers.filter((one) => beside(one.parent)).map((one) => one.pid)
-  const toolServers: ToolServers = { looked: true, alive: lastServers.length }
   if (found.length === 0) {
     lastScan = []
-    return { processes: [], servers: toolServers, warnings: [] }
+    return { processes: [], servers: NO_SERVERS, warnings: [] }
   }
 
   const { cwds, warnings } = await processCwds(
@@ -289,9 +219,9 @@ export async function listAgentProcesses(
   // throw away the answer a busy machine still has.
   if (warnings.length === 0) {
     lastScan = processes
-    return { processes, servers: toolServers, warnings }
+    return { processes, servers: NO_SERVERS, warnings }
   }
-  return { processes: processes.length > 0 ? processes : stale(), servers: toolServers, warnings }
+  return { processes: processes.length > 0 ? processes : stale(), servers: NO_SERVERS, warnings }
 }
 
 /**
