@@ -166,8 +166,10 @@ export function inboxCardOf(ctx, opts) {
     if (row === null) return
     textIn(project, row.project || 'Tade')
     textIn(agent, agentOf(row))
-    textIn(machine, view.machine)
-    machine.hidden = view.machine === ''
+    // Another machine's item says which; this machine's says its name.
+    const on = row.machine ?? view.machine
+    textIn(machine, on)
+    machine.hidden = on === ''
     const is = kindOf(row)
     textIn(glyph, is.glyph)
     const want = `icard-kind t-${is.tone}`
@@ -257,7 +259,8 @@ export function inboxCardOf(ctx, opts) {
         if (glyph.className !== tone) glyph.className = tone
         textIn(name, agentOf(one))
         textIn(time, agoSaid(one.at, now))
-        textIn(where, view.machine === '' ? one.project : `${one.project} · ${view.machine}`)
+        const at = one.machine ?? view.machine
+        textIn(where, at === '' ? one.project : `${one.project} · ${at}`)
         textIn(said, askedOf(one).replace(/\s+/g, ' '))
         const href = pathOf({ ...HOME, item: itemIdOf(one) })
         if (link.getAttribute('href') !== href) link.setAttribute('href', href)

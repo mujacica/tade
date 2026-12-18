@@ -86,7 +86,10 @@ export function listOf(ctx, opts = {}) {
     const item = el('li')
     const link = el('a', { class: 'row' })
     const first = el('span', { class: 'row-1' })
-    into(first, el('b'), el('span', { class: 'pj' }))
+    // Another machine's item wears its tile (`thereRows`); this machine's wears none.
+    const tile = el('span', { class: 'row-machine', attrs: { 'aria-hidden': 'true' } })
+    tile.hidden = true
+    into(first, tile, el('b'), el('span', { class: 'pj' }))
     into(
       link,
       markOf('off'),
@@ -132,12 +135,17 @@ export function listOf(ctx, opts = {}) {
     const [mark, first, time, said, deadline] = link.children
     // Filed under stuck, so it holds still rather than spinning (`inboxGroupOf`).
     markIn(mark, row.group === 'work' && row.task?.stalled === true ? 'stall' : row.group)
-    textIn(first.firstChild, row.name)
+    const [tile, name, pj] = first.children
+    textIn(tile, row.mono ?? '')
+    tile.hidden = !row.mono
+    textIn(name, row.name)
     // Under a project's own heading the project is said already. The persona
     // it was told as is a quiet word beside it (`TaskFile.persona`).
     const persona = row.task?.persona ?? ''
-    const where = section.project ? '' : row.project
-    textIn(first.lastChild, where && persona ? `${where} · ${persona}` : where || persona)
+    // Another machine's item wears its machine: the Inbox is every machine's.
+    const project = section.project ? '' : row.project
+    const where = row.machine ? (project ? `${project} · ${row.machine}` : row.machine) : project
+    textIn(pj, where && persona ? `${where} · ${persona}` : where || persona)
     textIn(time, agoSaid(row.at, drawn.now))
     textIn(said, row.what)
     const due = deadlineOf(row, drawn.now)

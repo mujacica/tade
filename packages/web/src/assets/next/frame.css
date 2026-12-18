@@ -338,6 +338,20 @@ body {
   font-size: 15px;
   margin-right: var(--s2);
 }
+.row .row-machine {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 3px;
+  margin-right: var(--s2);
+  border-radius: 6px;
+  background: var(--sel);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: 1px;
+}
 .row .pj {
   display: inline-block;
   color: var(--dim);

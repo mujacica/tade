@@ -12,6 +12,7 @@ import {
   DECISIONS_ACTIONS,
   decisionSections,
   inboxHead,
+  inboxWhose,
   renderDecision,
   renderTicked,
   waited,
@@ -127,10 +128,13 @@ describe('the side', () => {
     expect(side.split('\n')[0]).toMatch(/AGENTS/)
   })
 
-  it('heads the Inbox with what waits, what is new, and that it is every machine’s', () => {
+  it('heads the Inbox with what waits, what is new, and whose it is', () => {
     const state = { ...initialState(), side: 'decisions' as const, decision: 'asked:q1' }
     const rows = renderSidebar(state, frameOf([asked]), 40, 12, COLOUR, NO_POINTER).rows.map(plain)
-    expect(rows[0]).toMatch(/^ INBOX {2}1 ●1 +every machine /)
+    // It lists this machine's: what waits on a linked one is on that one's tile.
+    expect(rows[0]).toMatch(/^ INBOX {2}1 ●1 +this machine /)
+    expect(inboxWhose({ machines: { here: 'this Mac', remotes: [] } })).toBe('this Mac')
+    expect(inboxWhose({}, true)).toBe('this machine')
     expect(rows[1]?.startsWith('─'.repeat(36))).toBe(true)
     expect(inboxHead(frameOf([]), 30, COLOUR, NO_POINTER)[0]?.text).not.toContain('●')
   })

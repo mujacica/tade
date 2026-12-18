@@ -6,6 +6,7 @@ import { linkLine } from '../machines.ts'
 import { type AppState, markGlyph, offsetOf, SPIN_MS } from '../model.ts'
 import { MACHINE_TONES, type Skin } from '../skin.ts'
 import { type Drawn, type Pointer, Row, stack } from '../ui.ts'
+import { inboxWhose } from './decisions.ts'
 import { chosenView, type MachineView, machineViews } from './machine-view.ts'
 import { paged } from './rows.ts'
 import { noneYet, type ProjectMark } from './standing.ts'
@@ -214,7 +215,7 @@ export function renderRail(
         ? 'nothing waits'
         : counts.unseen > 0
           ? `${counts.unseen} new`
-          : 'every machine',
+          : inboxWhose(frame, true),
     marks: [],
   })
   views.forEach((view, i) => {

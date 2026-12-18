@@ -19,11 +19,14 @@ import {
   rowPressOf,
 } from './inbox.js'
 import { HOME, pathOf, treePlace } from './place.js'
+import { bodyThere, placePath } from './rail.js'
 import { hostsOf } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
 
 /** `{ word, does }` for a row, or null where nothing answers it from here. `type` puts the focus in its box. */
 export function rowPress(ctx, row, type, now = null) {
+  // Another machine's: answered on its card, or looked at on its own screen.
+  if (row.kind === 'there') return { word: 'Look', does: () => ctx.choose(row.there.place.id) }
   const one = rowPressOf(row, now)
   if (one === null) return null
   const open = () =>
@@ -107,6 +110,7 @@ export const NOTHING_FOLLOWS = 'Nothing follows'
  * asked of the same standing, so nothing here can do what the row could not.
  */
 export function cardActsOf(ctx, row, now) {
+  if (row.kind === 'there') return thereActs(ctx, row)
   const session = ctx.session()
   const group = row.inbox ?? inboxGroupOf(row)
   const answers = []
@@ -176,6 +180,73 @@ export function cardActsOf(ctx, row, now) {
   // Where opening it is how it is answered, the open door is the main one and says so.
   const openWord = asks !== null && opens ? asks.word : where
   return { answers, words, main: door, open, openWord, opens: asks !== null && opens }
+}
+
+/**
+ * The card's presses for an item at another place (`thereRows`): each the
+ * verb its own card would press, carried there with `place` on the body
+ * (`bodyThere`) and offered only where that place said it may be asked —
+ * a command it showed whole allowed or denied, a yes/no or a one-question
+ * form up in its lane picked, and the agent told in words. That place runs
+ * its own verb table, `was` check and receipts (`acted.ts`).
+ */
+export function thereActs(ctx, row) {
+  const { place, agent } = row.there
+  // What this device may ask at all comes first, as on this machine's card.
+  const can = new Set(actsOf(ctx.session()).agents === true ? agent.can : [])
+  const answers = []
+  const go = (verb, typed) => () => {
+    const body = bodyThere(verb, place, agent, keyOf())
+    if (body === null)
+      return Promise.resolve({
+        ok: false,
+        said: `${place.name} has not said enough about ${row.name} to act on it yet.`,
+      })
+    return deliver(ctx, verb, { ...body, ...typed })
+  }
+  const approval = agent.approval ?? null
+  const asked = agent.asked ?? null
+  if (approval !== null) {
+    if (can.has('answer')) {
+      // A command not shown whole is never allowed from here: that place cut it.
+      if (approval.command !== null && approval.notShown === 0)
+        answers.push({
+          word: 'Allow once',
+          go: go('answer', { approval: approval.id, allow: true }),
+          main: true,
+        })
+      answers.push({
+        word: 'Deny',
+        go: go('answer', { approval: approval.id, allow: false }),
+        main: false,
+      })
+    }
+  } else if (asked !== null && asked.pressable && can.has('reply')) {
+    const only = asked.questions.length === 1 ? asked.questions[0] : null
+    if (only !== null && !only.many)
+      for (const [at, one] of only.options.entries())
+        answers.push({
+          word: one.label,
+          go: go('reply', { asked: asked.id, picks: [[at]] }),
+          main: at === 0,
+        })
+  }
+  const told = approval === null && asked === null && can.has('steer')
+  const words = told
+    ? {
+        word: agent.mark === 'needs-you' ? 'Answer in your own words' : 'Tell it what to do',
+        go: (said) => go('steer', { said })(),
+      }
+    : null
+  const nothing = answers.length === 0 && words === null
+  return {
+    answers,
+    words,
+    main: null,
+    open: placePath(place.id),
+    openWord: nothing ? 'Look' : `Open ${place.name}`,
+    opens: nothing,
+  }
 }
 
 /** A yes/no or a one-question form up in its lane, pressable here: its options' words, or null. */

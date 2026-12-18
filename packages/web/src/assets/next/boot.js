@@ -47,6 +47,7 @@ import {
   needCount,
   nextOf,
   seenIn,
+  thereRows,
 } from './inbox.js'
 import { inboxCardOf } from './inbox-card.js'
 import { answerOn, rowPress } from './inbox-press.js'
@@ -73,6 +74,7 @@ import {
 import {
   chosenOf,
   HERE,
+  monogramOf,
   pillOf,
   placePath,
   placeScreenOf,
@@ -102,6 +104,8 @@ const oldAddress =
 if (oldAddress) history.replaceState(null, '', pathOf(place))
 let wanted = null
 let rows = []
+/** The Inbox's rows: this machine's, then what waits at every other place on the rail (`thereRows`). */
+let inboxRows = []
 /** Where each Inbox row was first drawn, so none moves under a finger (`inbox.js`). */
 const seen = new Map()
 /**
@@ -235,7 +239,7 @@ const card = inboxCardOf(ctx, {
     go({ ...place, task: null, item: id }, onCard(place) ? 'replace' : 'push')
   },
   answered: (id) => {
-    const following = nextOf(cardQueue(inboxOf(rows, place, seen, Date.now()), skipped()), id)
+    const following = nextOf(cardQueue(inboxOf(inboxRows, place, seen, Date.now()), skipped()), id)
     answeredHere.set(id, Date.now())
     // The next one is in front at once; on a phone with nothing after it, the list.
     const to = following === null || itemIdOf(following) === id ? null : itemIdOf(following)
@@ -418,7 +422,7 @@ function skipped() {
  * anywhere — gives its place to the one after it, and the address follows.
  */
 function cardNow(sections, now, alone) {
-  const answered = new Set(rows.map((row) => itemIdOf(row)))
+  const answered = new Set(inboxRows.map((row) => itemIdOf(row)))
   for (const [id, at] of answeredHere)
     if (!answered.has(id) || now - at > ANSWERED_HOLDS_MS) answeredHere.delete(id)
   const queue = cardQueue(sections, skipped())
@@ -480,18 +484,20 @@ function draw() {
   rows = foldedRows(everyRow(held.store), held.store.inbox, keyOf)
   offered.due(now)
   rows.push(...offered.rows(rows))
+  // The Inbox is every machine's: what waits elsewhere wears its machine's tile.
+  inboxRows = [...rows, ...thereRows(placesIn(held.store.places), keyOf, monogramOf)]
   const open = opened()
   const how = standing()
   const screen = onScreen()
   const read = screen || onTalk() ? null : docOpen(open)
-  seenIn(seen, rows, now)
+  seenIn(seen, inboxRows, now)
   const counts = {
-    need: needCount(rows, place),
+    need: needCount(inboxRows, place),
     queue: queuedIn(rows, place),
     docs: docsIn(rows, place),
   }
   const all = {
-    need: needCount(rows),
+    need: needCount(inboxRows),
     queue: queuedIn(rows, HOME),
     docs: docsIn(rows, HOME),
   }
@@ -502,13 +508,14 @@ function draw() {
     ...one,
     need: needCount(rows),
   }))
-  railIn(all.need, now)
+  // This machine's tile counts its own: every other place's tile counts its.
+  railIn(needCount(rows), now)
   const projects = projectsIn(held.store, rows).map((one) => ({
     ...one,
     need: needIn('project', one.name),
   }))
   const alone = narrow()
-  const sections = inboxOf(rows, place, seen, now, answeredRows(held.store.inbox, keyOf))
+  const sections = inboxOf(inboxRows, place, seen, now, answeredRows(held.store.inbox, keyOf))
   const front = cardNow(sections, now, alone)
   const carded = front.row !== null && !onScreen() && !onTalk()
   document.body.classList.toggle('pushed', place.task !== null || (carded && place.item !== null))
@@ -574,7 +581,8 @@ function railIn(need, now) {
   const tiles = shown ? tilesOf(places, chosen, need, now) : []
   document.body.classList.toggle('has-rail', shown)
   rail.update(tiles)
-  pill.update(tiles)
+  // On this machine's Inbox the pill says every machine, as the Inbox is.
+  pill.update(tiles, place.view === 'you' && place.task === null)
   sheet.update(tiles)
   if (!shown) sheet.close()
   const there = chosen === HERE ? undefined : places.find((one) => one.id === chosen)
@@ -600,7 +608,7 @@ function keep(now) {
 /** What needs you everywhere, filtered or not: the tab's title and the home screen's badge. */
 let badged = -1
 function titleIn() {
-  const need = rows.filter((row) => {
+  const need = inboxRows.filter((row) => {
     const group = inboxGroupOf(row)
     return group !== null && group !== 'running'
   })

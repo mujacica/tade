@@ -54,6 +54,8 @@ export function inboxGroupOf(row) {
   }
   if (row.kind === 'doc') return 'decide'
   if (row.kind === 'ask' || row.kind === 'review') return 'proposed'
+  // Another machine's agent (`thereRows`): what asks, and what failed, as its tile counts.
+  if (row.kind === 'there') return row.group === 'need' ? 'asks' : 'stuck'
   if (row.kind !== 'task') return null
   if (row.group === 'need') return 'asks'
   if (row.group === 'fail') return 'stuck'
@@ -127,6 +129,43 @@ export function foldedRows(rows, inbox, keyOf) {
       folded: one.group,
       waiting: one,
     })
+  }
+  return out
+}
+
+/**
+ * What waits on the person at every other place on the rail, as Inbox rows:
+ * each agent there that asks or failed — the two its tile counts
+ * (`inboxThere`), so a tile and the Inbox never disagree. Each wears its
+ * machine (`machine`, `mono`) and carries the place and the agent as that
+ * place said them (`there`), which is all a press there needs (`thereActs`).
+ * `places` is the rail's; this machine's own are the page's other rows.
+ */
+export function thereRows(places, keyOf, monoOf) {
+  const out = []
+  for (const place of places) {
+    if (place.id === 'here') continue
+    for (const project of place.projects)
+      for (const agent of project.agents) {
+        if (agent.mark !== 'needs-you' && agent.mark !== 'failed') continue
+        const at = agent.movedAt === null ? Number.NaN : Date.parse(agent.movedAt)
+        out.push({
+          kind: 'there',
+          // A place id has no `:` (`PLACE_ID`), so two machines' same task are two items.
+          key: keyOf(`there:${place.id}:${agent.task}`),
+          id: null,
+          project: project.name,
+          name: agent.title ?? agent.task.slice(agent.task.indexOf('/') + 1),
+          group: agent.mark === 'needs-you' ? 'need' : 'fail',
+          task: null,
+          queued: null,
+          at: Number.isNaN(at) ? null : at,
+          what: agent.reason,
+          machine: place.name,
+          mono: monoOf(place.name),
+          there: { place, agent },
+        })
+      }
   }
   return out
 }
@@ -478,7 +517,11 @@ export function kindOf(row) {
     return { glyph: '✗', tone: 'fail', said: row.group === 'fail' ? 'failed' : 'gone quiet' }
   if (group === 'tade') return { glyph: '◆', tone: 'idle', said: 'with Tade' }
   if (row.kind === 'persona') return { glyph: '◇', tone: 'work', said: 'proposes a persona' }
-  if (row.task?.approval) return { glyph: '!', tone: 'need', said: 'wants to run' }
+  const there = row.there?.agent
+  if (row.task?.approval || there?.approval)
+    return { glyph: '!', tone: 'need', said: 'wants to run' }
+  if (there?.asked?.kind === 'permission')
+    return { glyph: '!', tone: 'need', said: 'wants permission' }
   if (row.task?.inLane?.kind === 'permission' || laneAsked(row.task)?.form === false)
     return { glyph: '!', tone: 'need', said: 'wants permission' }
   return { glyph: '?', tone: 'need', said: 'asks you' }
@@ -493,6 +536,10 @@ export function agentOf(row) {
 /** What an item asks, whole: the machine's words for it where there are some, else its row's line. */
 export function askedOf(row) {
   if (row.kind === 'doc' && row.doc) return row.doc.asked?.words ?? row.doc.summary?.words ?? ''
+  // Another machine's: the command it wants to run, or what it put up, as that place let them out.
+  const there = row.there?.agent
+  if (there?.approval?.command) return there.approval.command
+  if (there?.asked?.says) return there.asked.says
   const said = row.waiting?.says?.words ?? ''
   return said !== '' ? said : (row.what ?? '')
 }

@@ -256,6 +256,23 @@ describe('the Inbox’s tile', () => {
     expect(drawn.hits.some((hit) => sameTarget(hit.target, INBOX_TILE) && hit.row === 1)).toBe(true)
   })
 
+  it('says under the Inbox whose it is: this machine, and how many wait on the others', () => {
+    const line = (over: Partial<Frame>) =>
+      renderRail(world(), frame(over), RAIL.most, 20, COLOUR, NO_POINTER).rows.map((row) =>
+        stripTerminalSequences(row),
+      )[1]
+    // vps has one agent asking: on its own tile, and never as this machine's.
+    expect(line({ ...linked(server('vps')), waiting: [asked('a', true)] })).toContain(
+      '+1 elsewhere',
+    )
+    expect(
+      line({ ...linked(server('vps', { projects: [] })), waiting: [asked('a', true)] }),
+    ).toContain('this Mac')
+    expect(line({ ...linked(server('vps')), waiting: [asked('a', true)] })).not.toContain(
+      'every machine',
+    )
+  })
+
   it('draws the rail with no server linked while anything waits, and not otherwise', () => {
     const rows = (waiting: Waiting[]) =>
       draw(world(), frame({ waiting })).rows.map((row) => stripTerminalSequences(row))

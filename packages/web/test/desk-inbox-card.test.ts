@@ -311,3 +311,177 @@ describe('what the card offers to press', () => {
     expect(said).toBe('About app › q (asks you): “A or B?”. ')
   })
 })
+
+describe('every machine’s Inbox', () => {
+  const at = '2026-12-16T11:50:00.000Z'
+  const agent = (task: string, mark: string, over: object = {}) => ({
+    task,
+    title: null,
+    mark,
+    reason: mark === 'failed' ? 'its turn failed' : 'asks which branch',
+    movedAt: at,
+    rev: `r-${task}`,
+    queued: false,
+    parked: false,
+    can: ['answer', 'reply', 'steer'],
+    cannot: [],
+    ...over,
+  })
+  const ipax = (agents: object[]) => ({
+    id: 'ipax',
+    name: 'ipax',
+    kind: 'server',
+    state: 'live',
+    asOf: at,
+    said: null,
+    inbox: agents.length,
+    rev: 41,
+    verbs: ['answer', 'reply', 'steer'],
+    projects: [{ name: 'shop', title: 'Shop', rev: 'p', can: [], cannot: [], agents }],
+  })
+  const here = { id: 'here', name: 'MacBook', projects: [] }
+  const mono = (name: string) => name.slice(0, 2)
+
+  it('lists what asks and what failed on another machine, wearing that machine', async () => {
+    const { thereRows } = await import('../src/assets/next/inbox.js')
+    const rows = thereRows(
+      [
+        here,
+        ipax([
+          agent('shop/a', 'needs-you'),
+          agent('shop/b', 'working'),
+          agent('shop/c', 'failed', { title: 'Refunds' }),
+        ]),
+      ],
+      keyOf,
+      mono,
+    )
+    expect(rows.map((one) => [one.name, one.project, one.machine, one.mono])).toEqual([
+      ['a', 'shop', 'ipax', 'ip'],
+      ['Refunds', 'shop', 'ipax', 'ip'],
+    ])
+    // Grouped as this machine's are, and in the card's turn beside them.
+    const mine = row({ id: 'app/x' })
+    const queue = queueOf([mine, ...rows])
+    expect(queue.map((one) => one.inbox)).toEqual(['asks', 'asks', 'stuck'])
+    expect(rows[0]?.at).toBe(Date.parse(at))
+    // Two machines with one task id are two items.
+    const twice = thereRows(
+      [
+        ipax([agent('shop/a', 'needs-you')]),
+        { ...ipax([agent('shop/a', 'needs-you')]), id: 'lab', name: 'lab' },
+      ],
+      keyOf,
+      mono,
+    )
+    expect(new Set(twice.map((one) => one.key)).size).toBe(2)
+  })
+
+  it('says what another machine’s agent asks, as that place let it out', async () => {
+    const { thereRows } = await import('../src/assets/next/inbox.js')
+    const approval = { id: 'ap1', tool: 'bash', command: 'npm i', notShown: 0 }
+    const [wants] = thereRows([ipax([agent('shop/a', 'needs-you', { approval })])], keyOf, mono)
+    expect(wants && kindOf(wants)).toMatchObject({ glyph: '!', said: 'wants to run' })
+    expect(wants && askedOf(wants)).toBe('npm i')
+    const [plain] = thereRows([ipax([agent('shop/a', 'needs-you')])], keyOf, mono)
+    expect(plain && askedOf(plain)).toBe('asks which branch')
+  })
+
+  it('carries a card’s answer to that machine with `place`, and offers only what it may be asked', async () => {
+    const { thereRows } = await import('../src/assets/next/inbox.js')
+    const { cardActsOf } = await import('../src/assets/next/inbox-press.js')
+    const posted: { path: string; body: Record<string, unknown> }[] = []
+    const ctx = {
+      ask: async (_method: string, path: string, body: Record<string, unknown>) => {
+        posted.push({ path, body })
+        return { status: 200, body: { said: 'done' } }
+      },
+      sentence: () => 'done',
+      session: () => ({ device: 'one' }),
+    }
+    const approval = { id: 'ap1', tool: 'bash', command: 'npm i', notShown: 0 }
+    const [wants] = thereRows([ipax([agent('shop/a', 'needs-you', { approval })])], keyOf, mono)
+    if (wants === undefined) throw new Error('no row')
+    const acts = cardActsOf(ctx, wants, NOW)
+    expect(acts.answers.map((one) => [one.word, one.main])).toEqual([
+      ['Allow once', true],
+      ['Deny', false],
+    ])
+    expect(acts.open).toBe('/?m=ipax')
+    expect(await acts.answers[0]?.go()).toMatchObject({ ok: true })
+    expect(posted[0]?.path).toBe('/api/act/answer')
+    expect(posted[0]?.body).toMatchObject({
+      place: 'ipax',
+      task: 'shop/a',
+      was: 'r-shop/a',
+      rev: 41,
+      approval: 'ap1',
+      allow: true,
+    })
+    // A command that place cut is never allowed from here.
+    const cut = { ...approval, notShown: 3 }
+    const [cutRow] = thereRows(
+      [ipax([agent('shop/a', 'needs-you', { approval: cut })])],
+      keyOf,
+      mono,
+    )
+    expect(cutRow && cardActsOf(ctx, cutRow, NOW).answers.map((one) => one.word)).toEqual(['Deny'])
+    // Nothing it may not be asked: no presses, only the way to look.
+    const [mute] = thereRows(
+      [ipax([agent('shop/a', 'needs-you', { approval, can: [] })])],
+      keyOf,
+      mono,
+    )
+    const none = mute && cardActsOf(ctx, mute, NOW)
+    expect(none?.answers).toEqual([])
+    expect(none?.words).toBeNull()
+    expect(none).toMatchObject({ openWord: 'Look', opens: true })
+    // A device paired in the clear asks nothing of any machine.
+    const clear = { ...ctx, session: () => ({ device: 'one', clear: true }) }
+    expect(cardActsOf(clear, wants, NOW).answers).toEqual([])
+  })
+
+  it('picks a form up in its lane there, and tells an agent in words', async () => {
+    const { thereRows } = await import('../src/assets/next/inbox.js')
+    const { cardActsOf } = await import('../src/assets/next/inbox-press.js')
+    const posted: Record<string, unknown>[] = []
+    const ctx = {
+      ask: async (_m: string, _p: string, body: Record<string, unknown>) => {
+        posted.push(body)
+        return { status: 200, body: { said: 'done' } }
+      },
+      sentence: () => 'done',
+      session: () => ({ device: 'one' }),
+    }
+    const asked = {
+      id: 'q1',
+      kind: 'question',
+      says: 'Which branch?',
+      questions: [
+        {
+          ask: 'Which branch?',
+          header: null,
+          many: false,
+          options: [
+            { label: 'main', detail: null },
+            { label: 'next', detail: null },
+          ],
+        },
+      ],
+      pressable: true,
+      why: null,
+    }
+    const [form] = thereRows([ipax([agent('shop/a', 'needs-you', { asked })])], keyOf, mono)
+    if (form === undefined) throw new Error('no row')
+    const acts = cardActsOf(ctx, form, NOW)
+    expect(acts.answers.map((one) => one.word)).toEqual(['main', 'next'])
+    await acts.answers[1]?.go()
+    expect(posted[0]).toMatchObject({ place: 'ipax', asked: 'q1', picks: [[1]] })
+    const [failed] = thereRows([ipax([agent('shop/c', 'failed')])], keyOf, mono)
+    if (failed === undefined) throw new Error('no row')
+    const told = cardActsOf(ctx, failed, NOW).words
+    expect(told?.word).toBe('Tell it what to do')
+    await told?.go('try again')
+    expect(posted[1]).toMatchObject({ place: 'ipax', task: 'shop/c', said: 'try again' })
+  })
+})

@@ -280,6 +280,24 @@ export function railOf(ctx) {
   }
 }
 
+/** The words the pill says while the Inbox is shown, which is every machine's (`thereRows`). */
+export const ALL_MACHINES = 'All machines'
+
+/**
+ * What the pill says: on this machine's Inbox, every machine — its items are
+ * already in the list, so nothing is counted as elsewhere; anywhere else, the
+ * chosen machine and what needs you on the others.
+ */
+export function pillSaid(tilesNow, inbox) {
+  const on = tilesNow.find((one) => one.on) ?? tilesNow[0]
+  if (on === undefined) return null
+  const all = inbox && on.id === HERE
+  const name = all ? ALL_MACHINES : on.name
+  const n = all ? 0 : elsewhereNeed(tilesNow)
+  const said = `${name}: choose a machine${n > 0 ? `, ${n} ${n === 1 ? 'needs' : 'need'} you elsewhere` : ''}`
+  return { mono: on.mono, name, n, said }
+}
+
 /** The phone's machine pill: the chosen machine, and what needs you elsewhere. */
 export function pillOf(ctx) {
   const node = el('button', {
@@ -293,17 +311,16 @@ export function pillOf(ctx) {
   node.addEventListener('click', () => ctx.openSheet())
   return {
     node,
-    update(tilesNow) {
-      const on = tilesNow.find((one) => one.on) ?? tilesNow[0]
-      node.hidden = tilesNow.length < 2 || on === undefined
-      if (on === undefined) return
-      textIn(mono, on.mono)
-      textIn(name, on.name)
-      const n = elsewhereNeed(tilesNow)
-      textIn(elsewhere, n > 0 ? String(n) : '')
-      elsewhere.hidden = n === 0
-      const said = `${on.name}: choose a machine${n > 0 ? `, ${n} ${n === 1 ? 'needs' : 'need'} you elsewhere` : ''}`
-      if (node.getAttribute('aria-label') !== said) node.setAttribute('aria-label', said)
+    /** `inbox`: this machine's Inbox is what is shown, so the pill says every machine. */
+    update(tilesNow, inbox = false) {
+      const is = pillSaid(tilesNow, inbox)
+      node.hidden = tilesNow.length < 2 || is === null
+      if (is === null) return
+      textIn(mono, is.mono)
+      textIn(name, is.name)
+      textIn(elsewhere, is.n > 0 ? String(is.n) : '')
+      elsewhere.hidden = is.n === 0
+      if (node.getAttribute('aria-label') !== is.said) node.setAttribute('aria-label', is.said)
     },
   }
 }

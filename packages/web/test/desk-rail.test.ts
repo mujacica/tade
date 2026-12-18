@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  ALL_MACHINES,
   actsThere,
   badgeSaid,
   bodyThere,
@@ -13,6 +14,7 @@ import {
   monogramOf,
   nthPlace,
   type PlaceRow,
+  pillSaid,
   placePath,
   placeView,
   pressesThere,
@@ -130,6 +132,20 @@ describe('the machine rail', () => {
   it('counts on the pill only what needs you elsewhere, and never a null as nought', () => {
     expect(elsewhereNeed(tilesOf(places(), 'ipax', 3, NOW))).toBe(3)
     expect(elsewhereNeed(tilesOf(places(), HERE, 3, NOW))).toBe(4)
+  })
+
+  it('says All machines on this machine’s Inbox, which already lists every machine', () => {
+    const here = tilesOf(places(), HERE, 3, NOW)
+    expect(pillSaid(here, true)).toMatchObject({
+      name: ALL_MACHINES,
+      n: 0,
+      said: 'All machines: choose a machine',
+    })
+    // Off the Inbox it is the chosen machine, with what needs you on the others.
+    expect(pillSaid(here, false)).toMatchObject({ name: 'MacBook', n: 4 })
+    // Another machine's screen is that machine's, Inbox or not.
+    expect(pillSaid(tilesOf(places(), 'ipax', 3, NOW), true)).toMatchObject({ name: 'ipax', n: 3 })
+    expect(pillSaid([], true)).toBeNull()
   })
 
   it('draws a badge past 99 as a dot, and nothing at nought or unknown', () => {

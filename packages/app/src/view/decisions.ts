@@ -13,6 +13,7 @@ import type { AppState } from '../model.ts'
 import type { Band, Look, Skin } from '../skin.ts'
 import { blank, type Drawn, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
+import { countedThere } from './machine-view.ts'
 import { type ListItem, type Section, TAB_EDGES, tabbed, tabList } from './rows.ts'
 import { shortened, wrapWords } from './text.ts'
 
@@ -112,9 +113,24 @@ export function cameFrom(item: Pick<Waiting, 'task' | 'kind' | 'project'>): {
 }
 
 /**
+ * Whose the Inbox's items are, said at its head and under its tile: this
+ * machine's — never the project you came from — and how many wait on you on
+ * the linked machines, which are on their own tiles and not in this list
+ * (`countedThere`: what asks, and what failed, as the away page's Inbox lists
+ * them). It said `every machine` while it listed this machine alone.
+ */
+export function inboxWhose(frame: Pick<Frame, 'machines'>, short = false): string {
+  const here = frame.machines?.here ?? 'this machine'
+  const there = countedThere(frame.machines?.remotes ?? [])
+  const elsewhere = there.waiting + there.failed
+  if (elsewhere === 0) return here
+  // Under the rail's tile there is room for the news alone.
+  return short ? `+${elsewhere} elsewhere` : `${here} · ${elsewhere} elsewhere`
+}
+
+/**
  * The head of the Inbox down the side: what it is, what waits and what of it
- * is new, and that it is every machine's — never the project you came from.
- * Two rows, the second a rule.
+ * is new, and whose it is (`inboxWhose`). Two rows, the second a rule.
  */
 export function inboxHead(
   frame: Frame,
@@ -126,8 +142,11 @@ export function inboxHead(
   const row = new Row(width, skin, pointer).space().text('INBOX', skin.label)
   if (counts.total > 0) row.space(2).text(String(counts.total), skin.waiting)
   if (counts.unseen > 0) row.space().text(`●${counts.unseen}`, skin.signal)
-  const tail = 'every machine'
-  if (row.used + widthOf(tail) + 3 <= width) row.right((r) => r.text(tail, skin.hint).space())
+  // Whose it is, whole where it fits, else the news of the other machines alone.
+  const tail = [inboxWhose(frame), inboxWhose(frame, true)].find(
+    (one) => row.used + widthOf(one) + 3 <= width,
+  )
+  if (tail !== undefined) row.right((r) => r.text(tail, skin.hint).space())
   return [row.build(), { text: skin.chrome('─'.repeat(width)), hits: [] }]
 }
 

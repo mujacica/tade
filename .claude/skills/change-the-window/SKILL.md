@@ -1180,8 +1180,11 @@ one in the lower pane. It is the only other machine the window draws; no Tade li
 
 ## DECISIONS: what waits on you
 
-The Inbox is the rail's first tile, never a tab of a project's side: it is every machine's. Open,
-the side heads it `INBOX n ●unseen  every machine` (`inboxHead`) over its groups, each item two
+The Inbox is the rail's first tile, never a tab of a project's side. The window's lists this
+machine's (DECISIONS is `waitingItems` over this machine's journal); what waits on a linked one is
+on that one's tile, and **the head says so rather than claiming more** — `INBOX n ●unseen  this Mac
+· 2 elsewhere` (`inboxWhose`, `+2 elsewhere` where the whole does not fit). The away page's Inbox
+lists every machine's (`thereRows`). Open, the side heads it (`inboxHead`) over its groups, each item two
 rows — its glyph, agent and age, then its project in `skin.where` — and the pane is the chosen item
 (`view/decisions.ts`). `state.side`, `state.decision` and `state.ticked` are a face's own.
 

@@ -317,7 +317,11 @@ describe('the real folder', () => {
     // its parts of `inbox.js` and `inbox-press.js`): one item in front, its answers
     // numbered, Up next under it — the design the person chose for the window, and
     // the first thing a wide Inbox draws, so not read later: 6.2 KB, 131.2 KB then.
-    expect(wire).toBeLessThan(132 * 1024)
+    // 132 KB until the Inbox became every machine's (2026-12-18, asked for by the
+    // person): a linked machine's items in it wearing its tile, its card's answers
+    // carried there (`thereRows`, `thereActs`) and the pill's All machines, about
+    // 1.8 KB, which put it at 132.2 KB.
+    expect(wire).toBeLessThan(134 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -394,7 +398,8 @@ describe('the real folder', () => {
     // after it opened, about 1.8 KB, which put the whole at 321.2 KB that day.
     // Reading a screen later moves no bytes out of this figure, only out of a
     // first visit's, so this is raised rather than a screen moved. 322 KB until
-    // the Inbox's card (above), asked for by the person: 328.5 KB then.
-    expect(wire).toBeLessThan(329 * 1024)
+    // the Inbox's card (above), asked for by the person: 328.5 KB then. 329 KB
+    // until the Inbox became every machine's (above): about 1.8 KB, 329.7 KB then.
+    expect(wire).toBeLessThan(331 * 1024)
   })
 })

@@ -1140,6 +1140,11 @@ declare module '*/assets/next/inbox.js' {
   export function kindOf(row: Row): { glyph: string; tone: string; said: string }
   export function agentOf(row: Row): string
   export function askedOf(row: Row): string
+  export function thereRows(
+    places: readonly unknown[],
+    keyOf: (id: string) => string,
+    monoOf: (name: string) => string,
+  ): (Row & { machine: string; mono: string; there: { place: any; agent: any } })[]
 }
 
 declare module '*/assets/next/inbox-press.js' {
@@ -1177,6 +1182,7 @@ declare module '*/assets/next/inbox-press.js' {
     opens: boolean
   }
   export function handDraft(row: Record<string, any>): string
+  export function thereActs(ctx: unknown, row: Record<string, any>): ReturnType<typeof cardActsOf>
 }
 
 declare module '*/assets/next/machine-screen.js' {
@@ -1930,6 +1936,20 @@ declare module '*/assets/next/rail.js' {
     parked: boolean
     can: string[]
     cannot: { verb: string; why: string }[]
+    approval?: { id: string; tool: string; command: string | null; notShown: number } | null
+    asked?: {
+      id: string
+      kind: string
+      says: string
+      questions: {
+        ask: string
+        header: string | null
+        many: boolean
+        options: { label: string; detail: string | null }[]
+      }[]
+      pressable: boolean
+      why: string | null
+    } | null
   }
   export interface PlaceRow {
     id: string
@@ -1990,6 +2010,11 @@ declare module '*/assets/next/rail.js' {
     now: number,
   ): Tile[]
   export function elsewhereNeed(tiles: readonly Tile[]): number
+  export const ALL_MACHINES: string
+  export function pillSaid(
+    tiles: readonly Tile[],
+    inbox: boolean,
+  ): { mono: string; name: string; n: number; said: string } | null
   export function pressesThere(
     agent: PlaceAgentRow,
   ): { verb: string; word: string; sure: boolean }[]
