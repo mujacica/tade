@@ -126,7 +126,9 @@ describe('a tool server, all of it', () => {
     ]) {
       expect(words.toLowerCase(), one).toContain(one.toLowerCase())
     }
-    expect(part.presses).toMatchObject([{ verb: 'enable', off: '', proof: 'always' }])
+    // One press, asking no passkey of its own: the door already did (d55eab214).
+    expect(part.presses).toMatchObject([{ verb: 'enable', off: '' }])
+    expect(part.presses[0]).not.toHaveProperty('proof')
     expect(part.presses[0]?.was).toBe(wholeOf(part.blocks, []))
     // And every word of it leaves as it is: the cleaning changes nothing.
     const out = plainOut({ ...plainNone('extensions', null), parts: [part] }, [])

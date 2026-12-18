@@ -441,15 +441,20 @@ describe('what only a window has', () => {
     expect(done).toEqual(['server linear off by device'])
   })
 
-  it('shows all of one before it is turned on, and turns none on where no passkey works', async () => {
+  it('shows all of one before it is turned on, and turns it on from this machine’s own door', async () => {
     const { plain, done } = face()
     const one = await ready({ plain })
     const on = pressIn(await read(one, 'extensions', '?at=on/server/linear'), 'Turn it on')
-    expect(on).toMatchObject({ verb: 'enable', proof: 'always', off: '' })
-    // This machine's own door has no passkey to ask for, so it is not done from it.
-    const got = await send(one, on)
-    expect(got).toMatchObject({ status: 403, body: { error: 'at_machine' } })
+    expect(on).toMatchObject({ verb: 'enable', off: '' })
+    // No press asks for a passkey of its own (d55eab214, the two doors): this
+    // machine's own door is the terminal, and a remote one is a passkey login
+    // before it reaches any route at all, which test/proven.test.ts holds.
+    expect(on).not.toHaveProperty('proof')
+    // What was shown is still the whole of it, or nothing is turned on.
+    expect((await send(one, { ...on, was: 'moved' })).status).toBe(409)
     expect(done).toEqual([])
+    expect((await send(one, on)).body).toMatchObject({ did: true })
+    expect(done).toEqual(['server linear on by device'])
   })
 
   it('asks what is current, and runs nothing where there is no terminal', async () => {
