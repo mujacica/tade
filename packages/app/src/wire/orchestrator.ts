@@ -14,6 +14,7 @@ import {
   reflectionPrompt,
   THINKING_LEVELS,
   type ThinkingLevel,
+  toolSaid,
 } from '@tade/core'
 import type { Frame } from '../frame.ts'
 import { readImage } from '../images.ts'
@@ -53,8 +54,10 @@ import {
   problem,
   said,
   suggest,
+  type ThinkerEvent,
   tadeDid,
   thinking,
+  toolOpened,
   youSaid,
 } from '../transcript.ts'
 import { reloaded, writeRecorded } from './config-written.ts'
@@ -196,6 +199,32 @@ export class Orchestrator implements Subject {
         this.wire.put({ ...this.wire.state, transcriptScroll: 0 })
         this.wire.draw()
       },
+      // A tool line's table, or the whole of its error, opened or closed again.
+      'transcript-tool:': (id) => {
+        this.wire.put(
+          this.deps.anchored(
+            withTranscript(this.wire.state, toolOpened(this.wire.state.transcript, id)),
+          ),
+        )
+        this.wire.draw()
+      },
+    }
+  }
+
+  /**
+   * A call to a lent tool, with what its lender calls it: a brokered server's
+   * tool by its server and its own `title` (`toolSaid`). Read off the specs
+   * the window already holds, by the call's name; nothing is asked.
+   */
+  private named(event: ThinkerEvent): ThinkerEvent {
+    if (event.type !== 'tool') return event
+    const spec = this.wire.opts.extensions
+      ?.specs('orchestrator')
+      .find((one) => one.name === event.tool)
+    if (!spec?.title && !spec?.server) return event
+    return {
+      ...event,
+      named: toolSaid(event.tool, { server: spec.server ?? null, title: spec.title ?? null }),
     }
   }
 
@@ -284,7 +313,7 @@ export class Orchestrator implements Subject {
           this.deps.anchored(
             withTranscript(
               this.wire.state,
-              fromThinker(this.wire.state.transcript, event, this.wire.now()),
+              fromThinker(this.wire.state.transcript, this.named(event), this.wire.now()),
             ),
           ),
         )

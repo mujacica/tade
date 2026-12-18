@@ -4,7 +4,14 @@ import {
   visibleWidth,
   wrapTextWithAnsi,
 } from '@earendil-works/pi-tui/dist/utils.js'
-import { printable, printableLines } from '@tade/core/pure'
+import {
+  errorSaid,
+  printable,
+  printableLines,
+  tableIn,
+  tableLines,
+  tableSaid,
+} from '@tade/core/pure'
 import { markdownLines } from './markdown.ts'
 import type { Drawn, RecordLine, Said } from './said.ts'
 import { base, callWords, chatter, type Words } from './words.ts'
@@ -189,9 +196,14 @@ export interface Screen {
   status: Status
   /** The folder it works in, so paths are said from there. */
   cwd: string
+  /**
+   * What a lent tool is called where its lender says, by its name: a server's tool by its server
+   * and its own `title` (`toolSaid`). Absent, a tool's name is read in words.
+   */
+  named?: Readonly<Record<string, string>>
 }
 
-export function emptyScreen(cwd = ''): Screen {
+export function emptyScreen(cwd = '', named?: Readonly<Record<string, string>>): Screen {
   return {
     entries: [],
     printed: 0,
@@ -206,6 +218,7 @@ export function emptyScreen(cwd = ''): Screen {
     turn: { input: 0, output: 0, calls: 0 },
     status: {},
     cwd,
+    ...(named ? { named } : {}),
   }
 }
 
@@ -470,7 +483,14 @@ function relative(path: string, cwd: string): string {
 const lines = (text: unknown) => (typeof text === 'string' && text ? text.split('\n').length : 0)
 
 /** A call, read off what it was asked. */
-export function callOf(id: string, tool: string, input: unknown, at: number, cwd: string): Call {
+export function callOf(
+  id: string,
+  tool: string,
+  input: unknown,
+  at: number,
+  cwd: string,
+  named?: Readonly<Record<string, string>>,
+): Call {
   const raw = isObject(input) ? input : {}
   // A call may carry the agent's own input beside the words the policy reads.
   const inner = isObject(raw.input) ? raw.input : raw
@@ -538,7 +558,7 @@ export function callOf(id: string, tool: string, input: unknown, at: number, cwd
     added,
     removed,
     diff,
-    words: callWords(tool, input, kind, at_),
+    words: callWords(tool, input, kind, at_, named?.[tool]),
     preview,
     args: kind === 'tade' || kind === 'other' ? argsOf(inner) : [],
   }
@@ -606,7 +626,7 @@ export function signalled(screen: Screen, said: Said, now: number): Screen {
       )
     }
     case 'tool_call': {
-      const call = callOf(said.callId, said.tool, said.input, now, screen.cwd)
+      const call = callOf(said.callId, said.tool, said.input, now, screen.cwd, screen.named)
       const settled = settleSaying(screen)
       const turn = { ...settled.turn, calls: settled.turn.calls + 1 }
       // What it only announced since the last call is part of this stretch, not an update.
@@ -912,6 +932,33 @@ function said(result: string, most: number): { shown: string[]; left: number } {
   return { shown: all.slice(0, most), left: Math.max(0, all.length - most) }
 }
 
+/**
+ * What a call answered, as the line under it: an error as the one sentence in it a person can act
+ * on (`errorSaid`), a table as how many rows of which columns (`tableSaid`), and anything else as
+ * its first line that says anything. The whole is ctrl+e's.
+ */
+function answerLine(call: Call): string {
+  return failedLines(call, 1)[0] ?? ''
+}
+
+/**
+ * The first lines of what a call answered, under it: a failure that carries an envelope as the
+ * one sentence in it (`errorSaid`) — the rest is the passing on of it — any other failure as its
+ * first `most` lines, which for a command are the ones that say what failed; a table as how many
+ * rows of which columns (`tableSaid`); and anything else as its first line.
+ */
+function failedLines(call: Call, most: number): string[] {
+  if (call.result.trim() === '') return []
+  const lines = said(call.result, most).shown
+  if (call.state === 'failed') {
+    const sentence = printable(errorSaid(call.result))
+    return sentence !== '' && sentence !== lines[0]?.trim() ? [sentence] : lines
+  }
+  const table = tableIn(call.result)
+  if (table) return [printable(tableSaid(table.table, table.cut))]
+  return lines.slice(0, 1)
+}
+
 /** Routine calls folded to one grey line, with what failed under it, never folded away. */
 function foldLines(calls: readonly Call[], width: number, paint: Paint, now: number): string[] {
   const failed = calls.filter((call) => call.state === 'failed')
@@ -930,8 +977,7 @@ function foldLines(calls: readonly Call[], width: number, paint: Paint, now: num
   for (const call of failed) {
     if (calls.length > 1)
       out.push(`    ${paint.bad('✗')} ${paint.bad(cut(call.words.did, width - 6))}`)
-    const { shown } = said(call.result, 2)
-    for (const line of shown) out.push(`      ${paint.bad(cut(line, width - 6))}`)
+    for (const line of failedLines(call, 2)) out.push(`      ${paint.bad(cut(line, width - 6))}`)
   }
   return out
 }
@@ -945,7 +991,7 @@ function blockLines(call: Call, width: number, paint: Paint): string[] {
   const dot = call.state === 'failed' ? paint.bad('●') : paint.done('●')
   const arg = call.words.arg ? `(${call.words.arg})` : ''
   const head = `${dot} ${paint.agent(cut(`${call.words.name}${arg}`, width - 2))}`
-  const answer = said(call.result, 1).shown[0] ?? ''
+  const answer = answerLine(call)
   const extra = changes(call.added, call.removed, paint)
   let what: string
   if (call.kind === 'write')
@@ -958,7 +1004,7 @@ function blockLines(call: Call, width: number, paint: Paint): string[] {
     `  ${paint.rule('⎿')} ${tone(cut(what, Math.max(10, room)))}${extra && call.kind !== 'write' ? ` ${extra}` : ''}`,
   ]
   if (call.state === 'failed' && answer) {
-    for (const line of said(call.result, 3).shown.slice(1))
+    for (const line of failedLines(call, 3).slice(1))
       out.push(`    ${paint.bad(cut(line, width - 4))}`)
   }
   if (call.kind === 'write' && call.state !== 'failed') {
@@ -1042,6 +1088,13 @@ function callLines(call: Call, width: number, paint: Paint, now: number): string
     if (call.diff.length > most)
       out.push(`    ${paint.rule('│')} ${paint.hint(`… ${call.diff.length - most} more lines`)}`)
   } else if (call.result) {
+    // A table laid out in columns, a header and its first rows; anything else as it said it.
+    const table = call.state === 'failed' ? null : tableIn(call.result)
+    if (table) {
+      for (const line of tableLines(table.table, table.cut))
+        out.push(`    ${paint.rule('│')} ${tone(cut(printable(line), width - 6))}`)
+      return out
+    }
     const { shown, left } = said(call.result, 8)
     for (const line of shown) out.push(`    ${paint.rule('│')} ${tone(cut(line, width - 6))}`)
     if (left > 0) out.push(`    ${paint.rule('│')} ${paint.hint(`… ${left} more lines`)}`)

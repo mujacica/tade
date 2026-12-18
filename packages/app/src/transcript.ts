@@ -1,4 +1,16 @@
-import { byOf, type LastWords, printable, wentQuiet } from '@tade/core/pure'
+import {
+  byOf,
+  errorSaid,
+  type LastWords,
+  parsedJson,
+  printable,
+  tableIn,
+  tableLines,
+  tableSaid,
+  toolCalled,
+  toolSaid,
+  wentQuiet,
+} from '@tade/core/pure'
 import type { HistoryItem } from '@tade/harnesses-core'
 import type { Turn } from '@tade/voice-core'
 import { unwrapped } from './headings.ts'
@@ -76,6 +88,13 @@ type EntryOf =
       kind: 'tool'
       id: string
       tool: string
+      /**
+       * What it is called where whoever lent it says (`toolSaid` with its server and its
+       * `title`): `tracker · Search issues`. Absent, its name is read in words.
+       */
+      named?: string
+      /** Opened to show the whole of its answer: a table laid out, an error's full text. */
+      open?: true
       /** The arguments that tell you which one: a project, a command. */
       detail: string
       /**
@@ -107,7 +126,7 @@ type EntryOf =
 export type ThinkerEvent =
   | { type: 'delta'; text: string }
   | { type: 'message'; text: string }
-  | { type: 'tool'; id: string; tool: string; input: unknown }
+  | { type: 'tool'; id: string; tool: string; input: unknown; named?: string }
   | { type: 'progress'; id: string; text: string }
   | { type: 'tool_done'; id: string; ok: boolean; text: string }
   /** The turn ended on this tool having said nothing after it. */
@@ -518,6 +537,7 @@ export function fromThinker(transcript: Transcript, event: ThinkerEvent, at: num
         kind: 'tool',
         id: event.id,
         tool: event.tool,
+        ...(event.named ? { named: event.named } : {}),
         detail: toolDetail(event.input),
         input: event.input,
         state: 'running',
@@ -647,6 +667,24 @@ export function ran(
   })
 }
 
+/**
+ * A result as a table, where it is one. Tade's own tools answer lists of
+ * records whose shape this file knows, and says by what identifies them
+ * (`jsonPreview`); only columns and rows are a table there. Any other tool's
+ * list of flat records is a table too.
+ */
+function tableOf(text: string, tool: string): ReturnType<typeof tableIn> {
+  const found = tableIn(text)
+  if (!found || !tool.startsWith('tade_')) return found
+  const parsed = parsedJson(text)?.value
+  return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? found : null
+}
+
+/** A failed call's answer as its one line: the sentence in it a person can act on (`errorSaid`). */
+export function failurePreview(result: string): string {
+  return printable(errorSaid(result))
+}
+
 /** Something went wrong outside the orchestrator: shown where you were looking for the answer. */
 export function problem(transcript: Transcript, text: string, at: number): Transcript {
   return push({ ...transcript, thinking: null }, { kind: 'problem', text, at })
@@ -678,9 +716,42 @@ export function toolDetail(input: unknown): string {
   return parts.join(' · ')
 }
 
-/** A tool's name the way it reads: `tade_terminal_run` is "terminal run". */
+/**
+ * A tool's name the way it reads: `tade_terminal_run` is "terminal run", and a
+ * server's tool says whose it is, `mcp_tracker_search_issues` "tracker · search
+ * issues" (`toolSaid`).
+ */
 export function toolName(tool: string): string {
-  return tool.replace(/^tade_/, '').replace(/_/g, ' ')
+  return toolSaid(tool)
+}
+
+/** A tool line's name as drawn: what its lender calls it, or its name in words. */
+export function toolNamed(entry: { tool: string; named?: string }): string {
+  return entry.named ?? toolName(entry.tool)
+}
+
+/** A tool line opened or closed, by its id: what pressing its `more` does. */
+export function toolOpened(transcript: Transcript, id: string): Transcript {
+  return updateTool(transcript, id, (entry) => {
+    const { open: _open, ...closed } = entry
+    return entry.open ? closed : { ...entry, open: true }
+  })
+}
+
+/**
+ * What a tool line shows opened, past its one line: a table laid out, or the
+ * whole of an error whose line is only the sentence in it. Empty where the line
+ * already says all there is.
+ */
+export function toolMore(entry: { tool: string; state: ToolState; result: string }): string[] {
+  if (entry.result.trim() === '') return []
+  if (entry.state === 'failed') {
+    const whole = entry.result.trim()
+    return errorSaid(whole) === whole ? [] : whole.split('\n')
+  }
+  if (entry.state === 'running') return []
+  const found = tableOf(entry.result, entry.tool)
+  return found ? tableLines(found.table, found.cut) : []
 }
 
 /** The longest a tool's one-line preview runs before it is cut with `…`. */
@@ -692,22 +763,22 @@ const IDENTIFYING = ['id', 'task', 'name', 'harness', 'account', 'status'] as co
 /**
  * A tool's result as one line under its call. Prose is its first line; JSON is
  * summarised — its first line is a lone `[` or `{` (2026-12-18), which says
- * nothing. An array is a count and what its first item is; an object, the
- * fields that identify it; anything else, itself compacted onto one line.
+ * nothing. A table — columns and rows, or a list of flat records — is how many
+ * rows and which columns (`tableSaid`); another array, a count and what its
+ * first item is; an object, the fields that identify it; anything else, itself
+ * compacted onto one line.
  */
 export function resultPreview(result: string, tool: string): string {
   // Split and parsed as it came, then made text: `printable` makes a newline a space.
   const text = result.trim()
   if (text.startsWith('[') || text.startsWith('{')) {
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(text)
-    } catch (err) {
-      if (!(err instanceof SyntaxError)) throw err
-      // Cut off or not JSON after all: the whole of it on one line, never a bracket alone.
-      return clipped(printable(text.replace(/\s+/g, ' ')))
-    }
-    return clipped(printable(jsonPreview(parsed, tool)))
+    // Read even where it was cut short: a table's columns are at its start.
+    const found = tableOf(text, tool)
+    if (found) return clipped(printable(tableSaid(found.table, found.cut)))
+    const parsed = parsedJson(text)
+    // Not JSON after all, or cut where nothing reads: the whole of it on one line, never a bracket alone.
+    if (!parsed || parsed.cut) return clipped(printable(text.replace(/\s+/g, ' ')))
+    return clipped(printable(jsonPreview(parsed.value, tool)))
   }
   return clipped(printable(text.split('\n').find((line) => line.trim() !== '') ?? '').trim())
 }
@@ -715,7 +786,7 @@ export function resultPreview(result: string, tool: string): string {
 function jsonPreview(value: unknown, tool: string): string {
   if (Array.isArray(value)) {
     // `run list` counts runs; any other list counts items.
-    const words = toolName(tool).split(' ')
+    const words = toolCalled(tool).name.split(' ')
     const noun = words.length > 1 && words.at(-1) === 'list' ? (words[0] ?? 'item') : 'item'
     const count = `${value.length} ${noun}${value.length === 1 ? '' : 's'}`
     if (value.length === 0) return count

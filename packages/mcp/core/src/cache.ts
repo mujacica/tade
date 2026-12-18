@@ -71,15 +71,22 @@ export function parseCache(text: string): CachedServer | null {
   const about = one.about as Record<string, unknown> | undefined
   const asked = typeof one.asked === 'string' ? one.asked : null
   if (!asked || !Array.isArray(one.tools)) return null
-  const tools = one.tools.filter(
-    (tool): tool is OfferedTool =>
-      !!tool &&
-      typeof tool === 'object' &&
-      typeof (tool as OfferedTool).name === 'string' &&
-      typeof (tool as OfferedTool).description === 'string' &&
-      !!(tool as OfferedTool).input &&
-      typeof (tool as OfferedTool).input === 'object',
-  )
+  const tools = one.tools
+    .filter(
+      (tool): tool is OfferedTool =>
+        !!tool &&
+        typeof tool === 'object' &&
+        typeof (tool as OfferedTool).name === 'string' &&
+        typeof (tool as OfferedTool).description === 'string' &&
+        !!(tool as OfferedTool).input &&
+        typeof (tool as OfferedTool).input === 'object',
+    )
+    .map(({ name, description, input, title }) => ({
+      name,
+      description,
+      input,
+      ...(typeof title === 'string' && title !== '' ? { title } : {}),
+    }))
   return {
     about: {
       title: typeof about?.title === 'string' ? about.title : '',

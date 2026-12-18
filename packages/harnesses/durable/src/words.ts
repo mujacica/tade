@@ -1,3 +1,4 @@
+import { toolCalled } from '@tade/core/pure'
 import type { CallKind } from './draw.ts'
 
 // A tool call in words, as Claude Code says its own: what a person reading the lane needs is what
@@ -612,7 +613,14 @@ export function commandWords(command: string, description?: string): Words {
 // ── Every call ────────────────────────────────────────────────────────────────
 
 /** A call in words, by its tool and what it was asked. */
-export function callWords(tool: string, input: unknown, kind: CallKind, path: string): Words {
+export function callWords(
+  tool: string,
+  input: unknown,
+  kind: CallKind,
+  path: string,
+  /** What its lender calls it, where it says (`Screen.named`). */
+  named?: string,
+): Words {
   const raw = isObject(input) ? input : {}
   const inner = isObject(raw.input) ? raw.input : raw
   const name = bareName(tool)
@@ -657,9 +665,12 @@ export function callWords(tool: string, input: unknown, kind: CallKind, path: st
     }
     default: {
       const arg = keyArg(inner) || str(raw.title)
-      const human = name.replace(/_/g, ' ')
+      // A server's tool says whose it is: `tracker · search issues`, never `mcp_tracker_search_issues`.
+      const called = toolCalled(name)
+      const human =
+        named ?? (called.server ? `${called.server} · ${called.name}` : name.replace(/_/g, ' '))
       return words(
-        name,
+        named || called.server ? human : name,
         arg,
         `Used ${human}${arg ? ` · ${arg}` : ''}`,
         `Using ${human}${arg ? ` · ${arg}` : ''}`,

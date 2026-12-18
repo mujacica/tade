@@ -159,6 +159,10 @@ export interface DeclaredSecret {
 export interface ToolSpec {
   name: string
   label: string
+  /** What a person calls it, where its extension says (`ExtensionTool.title`). */
+  title?: string
+  /** The MCP server it is brokered from, where it is one (`ExtensionTool.server`). */
+  server?: string
   description: string
   parameters: Record<string, unknown>
 }
@@ -1069,7 +1073,9 @@ export class ExtensionHost {
         .filter((tool) => tool.for.includes(audience))
         .map((tool) => ({
           name: tool.name,
-          label: `${entry.extension.title}: ${tool.name.slice(entry.extension.name.length + 1).replace(/_/g, ' ')}`,
+          label: `${entry.extension.title}: ${tool.title ?? tool.name.slice(entry.extension.name.length + 1).replace(/_/g, ' ')}`,
+          ...(tool.title ? { title: tool.title } : {}),
+          ...(tool.server ? { server: tool.server } : {}),
           description: tool.description,
           parameters: tool.parameters,
         })),

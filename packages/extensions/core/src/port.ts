@@ -104,6 +104,13 @@ export interface ExtensionTool {
   name: string
   /** Written for the model that chooses it: when to use it, and what comes back. */
   description: string
+  /**
+   * What a person calls it, where that is not its name in words: an MCP server's own `title`
+   * for its tool. Drawn beside its server's name wherever a call is shown; never handed to a model.
+   */
+  title?: string
+  /** The MCP server it is brokered from, where it is one: drawn as whose the tool is. */
+  server?: string
   parameters: JsonSchema
   /** Who may call it. */
   for: readonly Audience[]

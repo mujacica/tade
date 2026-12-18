@@ -17,6 +17,7 @@ import { reachHost, tellHost } from './lane-view.ts'
 import { readLaunch } from './launch.ts'
 import type { Drawn, RecordLine, Said } from './said.ts'
 import { LaneTerminal } from './terminal.ts'
+import { listed, namedTools } from './tools.ts'
 
 // What runs in a durable agent's lane when its agent is the agent host's (`host.ts`): a view.
 //
@@ -47,7 +48,9 @@ try {
 }
 
 const paths = hostPaths(dirname(launch.store))
-const term = new LaneTerminal(emptyScreen(process.cwd()))
+/** What each tool its lender names is called, for the calls drawn here (`namedTools`). */
+const NAMED = namedTools(listed(process.env[WORKER_ENV.tools]))
+const term = new LaneTerminal(emptyScreen(process.cwd(), NAMED))
 const banner = {
   harness: BANNER_SAYS,
   task: process.env[WORKER_ENV.task] || null,
@@ -75,7 +78,7 @@ function heard(message: HostToLane): void {
     case 'replay':
       // The past, as the record has it, under the banner: everything drawn so far is replaced.
       term.screen = withBanner(
-        replayed(emptyScreen(process.cwd()), message.lines as unknown as RecordLine[]),
+        replayed(emptyScreen(process.cwd(), NAMED), message.lines as unknown as RecordLine[]),
         banner,
       )
       term.reprint()

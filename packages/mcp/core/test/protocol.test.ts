@@ -88,6 +88,22 @@ describe('what it offers', () => {
     expect(wire.tools(list)[1]?.description).toBe('said in its title')
   })
 
+  it("keeps the title a person calls it by, its own or its annotations'", () => {
+    const named = wire.tools({
+      tools: [
+        { name: 'rows_get', title: 'Get rows', description: 'd', inputSchema: { type: 'object' } },
+        {
+          name: 'rows_put',
+          description: 'd',
+          annotations: { title: '  Put\n rows ' },
+          inputSchema: { type: 'object' },
+        },
+        { name: 'plain', description: 'd', inputSchema: { type: 'object' } },
+      ],
+    })
+    expect(named.map((tool) => tool.title)).toEqual(['Get rows', 'Put rows', undefined])
+  })
+
   it('is an empty list for an answer that says nothing about tools', () => {
     expect(wire.tools({})).toEqual([])
     expect(wire.tools({ tools: 'lots' })).toEqual([])
@@ -128,6 +144,16 @@ describe('what a call came to', () => {
 
   it('falls back to what it answered structurally, rather than to nothing', () => {
     expect(wire.outcome({ structuredContent: { rows: 2 } }).text).toBe('{"rows":2}')
+  })
+
+  it('prefers what it answered structurally to the same said as text', () => {
+    const rows = { columns: ['a'], rows: [[1]] }
+    const said = { content: [{ type: 'text', text: 'One row.' }], structuredContent: rows }
+    expect(wire.outcome(said).text).toBe(JSON.stringify(rows))
+    // A failure's words are its reason, and a picture beside it is part of the answer.
+    expect(wire.outcome({ ...said, isError: true }).text).toBe('One row.')
+    const pictured = { ...said, content: [...said.content, { type: 'image', data: '…' }] }
+    expect(wire.outcome(pictured).text).toBe('One row.\n[image]')
   })
 
   it('is empty and not a throw for an answer with nothing in it', () => {

@@ -22,6 +22,8 @@ import {
   tadeDid,
   thinking,
   toolDetail,
+  toolMore,
+  toolOpened,
   withEarlier,
   youSaid,
 } from '../src/transcript.ts'
@@ -655,5 +657,79 @@ describe("a tool result's preview", () => {
       ],
     }
     expect(text(t)).toEqual(['  ✓ run list', '    1 run · tade/a/agent'])
+  })
+})
+
+// A server's tools read alike, whichever server: these names are made up.
+describe('a tool lent by an MCP server', () => {
+  const called = (tool: string, named?: string) =>
+    fromThinker(
+      emptyTranscript(),
+      {
+        type: 'tool',
+        id: 'c1',
+        tool,
+        input: { sql: 'SELECT region, n FROM widgets' },
+        ...(named ? { named } : {}),
+      },
+      0,
+    )
+  const answered = (t: Transcript, ok: boolean, result: string) =>
+    fromThinker(
+      fromThinker(t, { type: 'tool_done', id: 'c1', ok, text: result }, 1),
+      { type: 'idle' },
+      2,
+    )
+
+  it('is named by its server and its name in words, or what its lender calls it', () => {
+    expect(text(called('mcp_tracker_rows_query'))[0]).toBe(
+      '  ⠋ tracker · rows query · "SELECT region, n FROM widgets"',
+    )
+    expect(text(called('mcp_tracker_rows_query', 'tracker · Run a query'))[0]).toMatch(
+      /^ {2}. tracker · Run a query · /,
+    )
+  })
+
+  it('previews a table as its rows and columns, and opens to it laid out', () => {
+    const table = JSON.stringify({
+      columns: ['region', 'n'],
+      rows: [
+        ['north', 18],
+        ['south', 2530],
+      ],
+    })
+    const t = answered(called('mcp_tracker_rows_query'), true, table)
+    const closed = text(t, 70)
+    expect(closed[1]).toMatch(/^ {4}2 rows · region, n +\[ more \]$/)
+    const opened = text(toolOpened(t, 'c1'), 70)
+    expect(opened.slice(2)).toEqual(['      region  n', '      north   18', '      south   2530'])
+    expect(opened[1]).toMatch(/\[ less \]$/)
+    expect(text(toolOpened(toolOpened(t, 'c1'), 'c1'), 70)).toEqual(closed)
+  })
+
+  it('counts a list of flat records as a table too', () => {
+    expect(resultPreview('[{"id":1,"name":"a"},{"id":2,"name":"b"}]', 'mcp_tracker_list')).toBe(
+      '2 rows · id, name',
+    )
+  })
+
+  it('says an error as the one sentence in its envelope, and keeps the whole to open', () => {
+    const whole =
+      'POST /rows answered 400 failed: the store answered 400: {"success":false,"errors":[{"code":7,"message":"no column called kind"}]}'
+    const t = answered(called('mcp_tracker_rows_query'), false, whole)
+    const closed = text(t, 70)
+    expect(closed.slice(1)).toEqual([
+      expect.stringMatching(/^ {4}no column called kind +\[ more \]$/),
+    ])
+    const opened = text(toolOpened(t, 'c1'), 70).slice(2).join(' ')
+    expect(opened.replace(/\s+/g, ' ')).toContain('"message":"no column called kind"')
+  })
+
+  it('says an error with nothing more in it as itself, with nothing to open', () => {
+    const t = answered(called('mcp_tracker_rows_query'), false, 'that function is not accepted')
+    expect(text(t, 70).slice(1)).toEqual(['    that function is not accepted'])
+    expect(
+      toolMore({ tool: 'mcp_tracker_x', state: 'failed', result: 'that function is not accepted' }),
+    ).toEqual([])
   })
 })

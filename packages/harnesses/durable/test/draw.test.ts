@@ -753,3 +753,46 @@ describe('a lane resized', () => {
     term.dispose()
   })
 })
+
+// A server's tool, whichever server: these names are made up.
+describe('a call to a tool an MCP server lent', () => {
+  const sql = { sql: 'SELECT region, n FROM widgets' }
+  const table = JSON.stringify({
+    columns: ['region', 'n'],
+    rows: [
+      ['north', 18],
+      ['south', 2530],
+    ],
+  })
+
+  it('is named by its server and its name in words, or what its lender calls it', () => {
+    const screen = play([call('a', 'mcp_tracker_rows_query', sql), result('a', true, 'ok')])
+    expect(shown(screen)).toContain('● tracker · rows query(SELECT region, n FROM widgets)')
+    const named = { mcp_tracker_rows_query: 'tracker · Run a query' }
+    const titled = [call('a', 'mcp_tracker_rows_query', sql), result('a', true, 'ok')].reduce(
+      (s, step) => step(s),
+      emptyScreen('/w', named),
+    )
+    expect(shown(titled)).toContain('● tracker · Run a query(SELECT region, n FROM widgets)')
+  })
+
+  it('says a table as its rows and columns, and lays it out expanded', () => {
+    const screen = play([call('a', 'mcp_tracker_rows_query', sql), result('a', true, table)])
+    expect(shown(screen)).toContain('  ⎿ 2 rows · region, n')
+    const open = shown(toggled(screen))
+    expect(open).toContain('    │ region  n')
+    expect(open).toContain('    │ south   2530')
+  })
+
+  it('says an error as the one sentence in its envelope, on one red line', () => {
+    const whole =
+      'POST /rows answered 400 failed: the store answered 400: {"success":false,"errors":[{"code":7,"message":"no column called kind"}]}'
+    const screen = play([call('a', 'mcp_tracker_rows_query', sql), result('a', false, whole)])
+    const lines = shown(screen)
+    const at = lines.indexOf('  ⎿ no column called kind')
+    expect(at).toBeGreaterThan(0)
+    expect(lines[at + 1]?.trim() ?? '').toBe('')
+    // The whole of it is still there, expanded.
+    expect(shown(toggled(screen), 0, 400).join('\n')).toContain('"message":"no column called kind"')
+  })
+})

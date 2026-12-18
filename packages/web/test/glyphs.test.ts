@@ -1,4 +1,10 @@
-import { describeQueueState, joined as joinedHere, type QueueState, saidBy } from '@tade/core'
+import {
+  describeQueueState,
+  joined as joinedHere,
+  type QueueState,
+  saidBy,
+  toolSaid,
+} from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { shortClockOf } from '../src/assets/figures.js'
 import {
@@ -9,6 +15,7 @@ import {
   queueSaid,
   REVIEW_STATES,
   reviewMark,
+  toolNamed,
 } from '../src/assets/glyphs.js'
 
 // What a state looks like, and the three properties that make the page readable
@@ -125,5 +132,24 @@ describe('whose a task is', () => {
     expect(originSaid({ kind: 'schedule', name: '' })).toBe('a schedule')
     expect(originSaid({ kind: 'intake', name: '' })).toBe('a request from outside')
     expect(originSaid({ kind: 'agent', name: '' })).toBe('another agent')
+  })
+})
+
+// A tool's name, as the window says it: the page's copy and the domain's, one table.
+describe("a tool's name", () => {
+  it('reads the same on the page as in the window, whoever lent the tool', () => {
+    for (const tool of [
+      'tade_task_create',
+      'Read',
+      'mcp_tracker_search_issues',
+      'mcp__tracker__search_issues',
+      'mcp__host__mcp_tracker_search_issues',
+      'mcp_ledger_rows',
+      'mcp_',
+      'web_fetch',
+    ]) {
+      expect(toolNamed(tool), tool).toBe(toolSaid(tool))
+    }
+    expect(toolNamed('mcp_tracker_search_issues')).toBe('tracker · search issues')
   })
 })

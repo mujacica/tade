@@ -174,7 +174,21 @@ export function tools(result: Record<string, unknown> | undefined): OfferedTool[
           : ''
     const schema = tool.inputSchema
     if (!schema || typeof schema !== 'object' || Array.isArray(schema)) continue
-    out.push({ name: tool.name, description, input: schema as JsonSchema })
+    // What a person calls it, where the server says: MCP's own `title`, or the one its
+    // annotations carry. Shown as a name and nowhere else.
+    const annotations = tool.annotations as Record<string, unknown> | undefined
+    const title =
+      typeof tool.title === 'string' && tool.title.trim() !== ''
+        ? tool.title
+        : typeof annotations?.title === 'string' && annotations.title.trim() !== ''
+          ? annotations.title
+          : null
+    out.push({
+      name: tool.name,
+      description,
+      input: schema as JsonSchema,
+      ...(title ? { title: title.replace(/\s+/g, ' ').trim().slice(0, 80) } : {}),
+    })
   }
   return out
 }
@@ -187,7 +201,8 @@ export function more(result: Record<string, unknown> | undefined): string | null
 }
 
 /**
- * What a call came to, as text.
+ * What a call came to, as text: its `structuredContent` as JSON where it gave
+ * one, and otherwise its content's text.
  *
  * A server calling its own call a failure (`isError`) is an answer, not a
  * throw: a model reads it and picks another route. Content that is not text —
@@ -207,12 +222,22 @@ export function outcome(result: Record<string, unknown> | undefined): ToolOutcom
       parts.push(`[${part.type}]`)
     }
   }
+  // What it answered structurally is the answer, where it gave one: MCP has a
+  // server send the same as text only for clients that cannot read it, and
+  // text is where a table's columns get lost in prose. Not where the content
+  // holds more than text — a picture beside it is part of the answer — and not
+  // for a failure, whose words are the reason.
+  const structured = result?.structuredContent
+  const onlyText = content.every(
+    (one) =>
+      !!one && typeof one === 'object' && typeof (one as Record<string, unknown>).text === 'string',
+  )
   if (
-    parts.length === 0 &&
-    result?.structuredContent &&
-    typeof result.structuredContent === 'object'
+    structured &&
+    typeof structured === 'object' &&
+    (parts.length === 0 || (onlyText && !failed))
   ) {
-    parts.push(JSON.stringify(result.structuredContent))
+    return { text: JSON.stringify(structured), failed }
   }
   return { text: parts.join('\n'), failed }
 }

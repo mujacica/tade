@@ -51,7 +51,15 @@ import type { Drawn, Said } from './said.ts'
 import { sessionOf, Watcher } from './signals.ts'
 import { replayInStore } from './store-history.ts'
 import { LaneTerminal } from './terminal.ts'
-import { type Answer, CALL_MS, listed, type TadeDoor, tadeExtension, tadeSpecs } from './tools.ts'
+import {
+  type Answer,
+  CALL_MS,
+  listed,
+  namedTools,
+  type TadeDoor,
+  tadeExtension,
+  tadeSpecs,
+} from './tools.ts'
 
 // What runs in a durable agent's lane: Tade's own program, holding a Pi Durable Harness on the
 // task's own store, standing where an agent's terminal would be.
@@ -99,7 +107,9 @@ for (const name of [
   delete process.env[name]
 }
 
-const term = new LaneTerminal(emptyScreen(process.cwd()))
+/** What each tool its lender names is called, for the calls drawn here (`namedTools`). */
+const NAMED = namedTools(listed(process.env[WORKER_ENV.tools]))
+const term = new LaneTerminal(emptyScreen(process.cwd(), NAMED))
 
 const show = (event: Drawn) => term.set(drawn(term.screen, event, Date.now()))
 

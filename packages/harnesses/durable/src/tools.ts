@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { Context } from '@earendil-works/chord/context'
 import { defineExtension, defineTool, type ToolRegistration } from '@earendil-works/pi-durable'
+import { toolSaid } from '@tade/core/pure'
 import {
   ASK_TOOL,
   LEFTOVER_ITEMS,
@@ -21,6 +22,10 @@ export interface ToolSpec {
   name: string
   description: string
   parameters: Record<string, unknown>
+  /** What a person calls it, where its lender says: an MCP server's own `title`. */
+  title?: string
+  /** The MCP server it is brokered from, where it is one. */
+  server?: string
 }
 
 /** How the lane reaches Tade for a tool, and says a task is finished. */
@@ -125,6 +130,22 @@ export function listed(path: string | undefined): ToolSpec[] {
   } catch {
     return []
   }
+}
+
+/**
+ * What each lent tool is called where its lender says (`toolSaid`): a server's tool by its server
+ * and its `title`, for the lane to draw a call by. Only those whose lender says more than the name.
+ */
+export function namedTools(specs: readonly ToolSpec[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const spec of specs) {
+    if (typeof spec.title !== 'string' && typeof spec.server !== 'string') continue
+    out[spec.name] = toolSaid(spec.name, {
+      server: typeof spec.server === 'string' ? spec.server : null,
+      title: typeof spec.title === 'string' ? spec.title : null,
+    })
+  }
+  return out
 }
 
 /** Every tool Tade gives a durable agent: what extensions lent it, and Tade's own. */

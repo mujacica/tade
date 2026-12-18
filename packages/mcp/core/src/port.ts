@@ -72,6 +72,8 @@ export interface OfferedTool {
   description: string
   /** Its parameters. One that is not an object is dropped rather than offered. */
   input: JsonSchema
+  /** What a person calls it, where the server says (MCP's `title`): a name, never instruction. */
+  title?: string
 }
 
 /** What a server says it is. Its own words, and only ever shown as such. */

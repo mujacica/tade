@@ -87,6 +87,20 @@ describe('the cache of what a server offered', () => {
     expect(read?.about).toEqual({ title: 'Linear', version: '' })
   })
 
+  it("keeps a tool's title, and only a title that is a word", () => {
+    const read = parseCache(
+      JSON.stringify({
+        about: { title: 'Ledger' },
+        tools: [
+          { ...tool, title: 'Search rows' },
+          { ...tool, name: 'other', title: 7 },
+        ],
+        asked: '2026-09-21T08:00:00.000Z',
+      }),
+    )
+    expect(read?.tools.map((one) => one.title)).toEqual(['Search rows', undefined])
+  })
+
   it('is never what a window refuses to open over', () => {
     const home = tmp('mcp-cache-')
     // A home that is a file: nothing can be written under it at all.

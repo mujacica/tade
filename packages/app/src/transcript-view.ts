@@ -9,7 +9,15 @@ import { type Linker, linkedRow } from './links.ts'
 import { spinner } from './model.ts'
 import { fileName } from './paths.ts'
 import type { Skin } from './skin.ts'
-import { type Entry, KEPT_AS, resultPreview, type Transcript, toolName } from './transcript.ts'
+import {
+  type Entry,
+  failurePreview,
+  KEPT_AS,
+  resultPreview,
+  type Transcript,
+  toolMore,
+  toolNamed,
+} from './transcript.ts'
 import { fit, type Pointer, Row } from './ui.ts'
 import { markdownLines, markdownTints } from './viewer.ts'
 
@@ -109,7 +117,7 @@ export function transcriptLines(
       else if (line.target) {
         const row = new Row(width, skin, pointer)
         row.text(line.text)
-        row.right((r) => r.button('ask', line.target as Target).space())
+        row.right((r) => r.button(line.button ?? 'ask', line.target as Target).space())
         const built = row.build()
         lines.push({ text: built.text, hits: built.hits })
       } else plainText(line.text)
@@ -139,6 +147,8 @@ interface Drawn {
   linkable?: boolean
   /** A button at the end of it, for a suggestion. */
   target?: Target
+  /** What the button says: `ask` unless said. */
+  button?: string
 }
 
 function entryLines(entry: Entry, width: number, skin: Skin, now: number): Drawn[] {
@@ -191,21 +201,39 @@ function entryLines(entry: Entry, width: number, skin: Skin, now: number): Drawn
             : entry.state === 'unknown'
               ? skin.hint('·')
               : skin.bad('✗')
-      const name = printable(toolName(entry.tool))
+      const name = printable(toolNamed(entry))
       const head = `  ${mark} ${entry.state === 'failed' ? skin.bad(name) : skin.hint(name)}${
         entry.detail ? skin.hint(` · ${printable(entry.detail)}`) : ''
       }`
       const out: Drawn[] = [{ text: head, linkable: true }]
+      // A table laid out, or the whole of an error said in one sentence: one press away.
+      const more = toolMore(entry)
+      const toggle: Target = { kind: 'action', name: `transcript-tool:${entry.id}` }
+      const opener = more.length > 0 ? { target: toggle, button: entry.open ? 'less' : 'more' } : {}
       if (entry.state === 'running' && entry.progress) {
         out.push({ text: `    ${skin.hint(printable(entry.progress))}` })
       } else if (entry.state === 'failed' && entry.result) {
-        // The whole reason: this is the line people came looking for.
-        for (const text of wrapped(entry.result, width, '    ', skin.bad)) {
-          out.push({ text, linkable: true })
-        }
+        // The reason, as the one sentence in it a person can act on: this is the
+        // line people came looking for. Wrapped, never cut.
+        const room = more.length > 0 ? width - 10 : width
+        const said = wrapped(failurePreview(entry.result), room, '    ', skin.bad)
+        said.forEach((text, i) => {
+          out.push(i === said.length - 1 ? { text, ...opener } : { text, linkable: true })
+        })
       } else if ((entry.state === 'ok' || entry.state === 'unknown') && entry.result) {
         const first = resultPreview(entry.result, entry.tool)
-        out.push({ text: `    ${skin.hint(first)}`, linkable: true })
+        out.push({ text: `    ${skin.hint(first)}`, linkable: more.length === 0, ...opener })
+      }
+      if (entry.open) {
+        const tone = entry.state === 'failed' ? skin.bad : skin.hint
+        if (entry.state === 'failed') {
+          for (const line of more)
+            for (const text of wrapped(line, width, '      ', tone))
+              out.push({ text, linkable: true })
+        } else {
+          // A table's columns line up only where nothing wraps: each row as it is, cut at the edge.
+          for (const line of more) out.push({ text: `      ${tone(printable(line))}` })
+        }
       }
       return out
     }

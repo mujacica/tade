@@ -101,6 +101,16 @@ describe('a server that is on', () => {
     ])
   })
 
+  it('says whose a tool is and what its server calls it, for a person to read', () => {
+    const titled = { ...tool('searchIssues'), title: 'Search issues' }
+    const [linear] = broke({}, { linear: [titled, tool('createIssue')], plain: [] }).extensions
+    const search = linear?.tools?.find((one) => one.name === 'mcp_linear_searchissues')
+    expect(search).toMatchObject({ server: 'linear', title: 'Search issues' })
+    const create = linear?.tools?.find((one) => one.name === 'mcp_linear_createissue')
+    expect(create?.server).toBe('linear')
+    expect(create?.title).toBeUndefined()
+  })
+
   it('hands the server’s own words over as a tool description, and nowhere else', () => {
     const [linear] = broke().extensions
     const found = linear?.tools?.find((one) => one.name === 'mcp_linear_searchissues')

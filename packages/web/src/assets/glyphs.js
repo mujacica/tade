@@ -29,12 +29,28 @@
 const mark = (glyph, word, tone) => ({ glyph, word, tone })
 
 /**
- * A tool's name the way it reads, as the window has it (`toolName`):
- * `tade_task_create` is "task create", and a harness's own `Read` is `Read`.
+ * A tool's name the way it reads, as the window has it (`toolSaid`, `@tade/core`):
+ * `tade_task_create` is "task create", a harness's own `Read` is `Read`, and a
+ * server's tool says whose it is — `mcp_tracker_search_issues` and
+ * `mcp__tracker__search_issues` are "tracker · search issues". A copy, because
+ * a browser cannot import a `.ts` file; `test/glyphs.test.ts` holds the two to
+ * the same table.
  */
 export function toolNamed(tool) {
   if (typeof tool !== 'string' || tool === '') return 'a tool'
-  return tool.replace(/^tade_/, '').replace(/_/g, ' ')
+  const words = (name) => name.replace(/_+/g, ' ').trim() || name
+  const client = /^mcp__([^_].*?)__(.+)$/.exec(tool)
+  if (client?.[1] && client[2]) {
+    if (client[2].startsWith('mcp_')) return toolNamed(client[2])
+    return `${client[1]} · ${words(client[2])}`
+  }
+  if (tool.startsWith('mcp_') && tool.length > 4) {
+    const rest = tool.slice(4)
+    const cut = rest.indexOf('_')
+    if (cut > 0 && cut < rest.length - 1)
+      return `${rest.slice(0, cut)} · ${words(rest.slice(cut + 1))}`
+  }
+  return words(tool.replace(/^tade_/, ''))
 }
 
 /**

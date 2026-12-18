@@ -633,6 +633,9 @@ function toolFor(
     // They go nowhere else: not into a prompt, not into a task, not into a
     // reason anybody is given.
     description: `${readable(tool.offered.description)} (from the MCP server ${server}, which nobody here wrote)`,
+    // What its server calls it, for a person to read beside the server's name: a name only.
+    ...(tool.offered.title ? { title: readable(tool.offered.title) } : {}),
+    server,
     parameters: tool.offered.input,
     // One namespace for everybody: the same name reaches the policy in every
     // harness, so a rule written once works everywhere.
