@@ -18,8 +18,8 @@ import type { Asker } from './host-service.ts'
 // show, read off how Tade got here — run on a press where somebody can watch
 // it; then the Tade now on disk asked to start (`--version`) before anything
 // is restarted onto it; then the service, where one holds the home, restarted
-// — only where the driver's lanes outlive it, which under tmux they do, in a
-// scope of their own — and the journal read for what came back: the version
+// — only where the agents outlive it, which they do in the agent host's
+// scope of its own — and the journal read for what came back: the version
 // and lanes the new Tade said it opened with. A window someone has open is
 // never restarted from here: it reloads on its own press.
 
@@ -27,7 +27,7 @@ import type { Asker } from './host-service.ts'
 export interface UpgradePlace {
   /** Tade here, and — with `ask` — what is current (`lookAtTade`). */
   look(ask: boolean): Promise<TadeLook>
-  /** Why the agents would not outlive a restart, in the driver's words, or null (`lanesWouldStop`). */
+  /** Why the agents would not outlive a restart, or null (`lanesWouldStop`). */
   lanesWouldStop(): Promise<string | null>
   /** The pid holding the home, where something does. */
   held(): Promise<number | null>

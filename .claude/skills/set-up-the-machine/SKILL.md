@@ -409,6 +409,12 @@ the away view answering at once; the agent's tmux server is in `tade-lanes-*.sco
 survived `restart`, `stop` + `start`, a `kill -9` of Tade (systemd restarted it), six `START`s in a
 row, and the move off V1's unit with its window holding the home.
 
+Under `pty` and the agent host (2026-12-18, `tade-vps-jammy` rebuilt the same way, Node 22.21): a
+unit with this `KillMode=mixed` and hardening that only ran `startHost` killed the host at every
+stop, since `detached` is a session and not a cgroup. Now `startHost` puts it in
+`tade-agents-*.scope` under a user service, and its pid survived three `restart`s, a `stop` and a
+`kill -9` of the main process; with no `systemd-run` it starts plainly and `lanesWouldStop` says so.
+
 Not proved: systemd below 246, where `systemd-notify` races; a distribution with
 `KillUserProcesses=yes`, where a tmux server started from an SSH login — by `tade setup`'s own proof
 lane, say — dies at logout; and a sign-in carried through to the end.

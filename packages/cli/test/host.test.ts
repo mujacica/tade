@@ -182,22 +182,17 @@ describe('linger', () => {
 })
 
 describe('whether the agents would outlive the service', () => {
-  const driver = (name: string) =>
-    writeFileSync(join(home, 'config.yaml'), `workspace:\n  driver: ${name}\n`)
-
-  it('says so where the configured driver’s lanes are Tade’s own children', async () => {
-    driver('pty')
-    expect(await lanesWouldStop()).toContain('stop whenever the service does')
+  it('says nothing where systemd-run can put the agent host in a scope of its own', async () => {
+    const bin = tmp('tade-bin-')
+    writeFileSync(join(bin, 'systemd-run'), '#!/bin/sh\n', { mode: 0o755 })
+    expect(await lanesWouldStop({ PATH: bin })).toBeNull()
   })
 
-  it('says nothing where they outlive Tade', async () => {
-    driver('tmux')
-    expect(await lanesWouldStop()).toBeNull()
-  })
-
-  it('cannot tell where the config does not read, rather than taking it for pty', async () => {
-    driver('kitty')
-    expect(await lanesWouldStop()).toContain('does not read (`tade config --check` says why)')
+  it('says the agents stop with it where there is no systemd-run, and never suggests tmux', async () => {
+    const said = await lanesWouldStop({ PATH: tmp('tade-bin-') })
+    expect(said).toBe(
+      `systemd-run is not on this PATH, so the agent host starts inside ${SERVICE} and every agent stops whenever the service does`,
+    )
   })
 })
 

@@ -12,9 +12,9 @@
 // ready (`Type=notify`) once it holds the home and its away view listens — so
 // "active" means a phone can reach its away view, not that a process exists.
 // What it says is the unit's log. The agents are not in this unit at all: the
-// tmux driver starts their server in a scope of its own
-// (`drivers/tmux/src/scope.ts`), which is what makes restarting this service
-// harmless.
+// agent host that holds them is started in a scope of its own
+// (`startHost`, `harnesses/durable/src/lane-view.ts`), which is what makes
+// restarting this service harmless.
 //
 // Pure: the facts come in, the text goes out. Where it is written, and whether
 // systemd and linger are here, is the workbench's to look at.
@@ -88,8 +88,8 @@ export function serviceUnit(facts: ServiceFacts): string {
     '# It runs `tade serve`: the queue, schedules, watches, the orchestrator and the',
     '# away view, with no screen. What it says is its log:',
     `#   ${LOG}`,
-    '# Agents run on a tmux server of their own, in a scope of their own, so stopping or',
-    '# restarting this service never ends one: the Tade that comes back adopts them.',
+    '# Agents are held by Tade’s agent host, in a scope of its own, so stopping or',
+    '# restarting this service never ends one: the Tade that comes back opens them again.',
     '# Keys exported in your shell do not reach a service: put them in Tade’s config',
     '# (`tade config`), or in ~/.config/tade/env, which it reads',
     '# below and your login shell can read too (`tade machine env --move` puts them there).',
@@ -137,7 +137,7 @@ export function serviceUnit(facts: ServiceFacts): string {
 }
 
 /**
- * What the unit takes away. Everything it starts inherits it — a tmux server
+ * What the unit takes away. Everything it starts inherits it — the agent host
  * started through `systemd-run --scope` too, and so its agents: no setuid, so
  * no `sudo` from anything under it, and nothing it writes readable by another
  * user (the away socket is `chmod`ed to `0660` by name, `listeners.ts`).
