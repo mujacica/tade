@@ -404,6 +404,19 @@
     min-height: 44px;
   }
 }
+/* A wide screen this short (a phone on its side) has no room for the strip
+   beside an agent: off its own screen it keeps the line alone, as a phone does,
+   and with an agent open, not that either — its own box is the one to type in. */
+@media (min-width: 721px) and (max-height: 520px) {
+  body:not(.on-talk) {
+    grid-template-rows: var(--h-top) auto minmax(0, 1fr) auto var(--h-foot);
+  }
+  body:not(.on-talk) .tade :is(.mh, .talk-scroll, .latest, .talk-opening),
+  body.pushed:not(.on-talk) .tade,
+  body:not(.on-talk) .grip-orch {
+    display: none;
+  }
+}
 /* Too short for a head and a box and anything between: the head steps aside. */
 @media (max-height: 520px) {
   .tade .mh {

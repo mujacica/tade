@@ -330,4 +330,7 @@
   .icard-doors .btn {
     min-height: 44px;
   }
+  .card-step {
+    min-width: 44px;
+  }
 }

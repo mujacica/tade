@@ -724,9 +724,36 @@ body.held .pane .scroll {
     padding: var(--s3) var(--s2);
   }
 }
+/* A phone on its side, inside an agent: what it asks, its answers and its box
+   need the height the top bar had, and the agent's own head says where it is. */
+@media (min-width: 721px) and (max-height: 520px) {
+  body.pushed {
+    --h-top: 0px;
+  }
+  body.pushed .top {
+    display: none;
+  }
+}
 @media (max-width: 720px) and (max-height: 520px) {
+  /* Inside an agent its own head says where: the machine's line gives it the room. */
+  body.pushed .top {
+    display: none;
+  }
+  /* The machine and the project tabs on one line, so the list keeps the room. */
+  .top {
+    flex-wrap: nowrap;
+    padding-top: calc(var(--s1) + var(--sat));
+    padding-bottom: var(--s1);
+  }
+  .top-here,
+  .top-tabs {
+    flex-basis: auto;
+  }
+  .top-here {
+    flex: none;
+  }
   .tab {
-    min-height: 40px;
+    min-height: 44px;
     flex-direction: row;
     gap: var(--s2);
   }
@@ -734,7 +761,28 @@ body.held .pane .scroll {
     position: static;
   }
 }
+/* A thumb's size on a touch screen, at every width (`browser-desk.ts` presses them all). */
 @media (pointer: coarse) {
+  body {
+    --h-foot: calc(44px + var(--sab));
+  }
+  /* The strip's edge is grabbed inside the strip, never over a row of what is above it. */
+  .grip-orch {
+    bottom: calc(var(--h-foot) + var(--h-orch) - 7px);
+  }
+  .ptab,
+  .find-press {
+    height: 44px;
+  }
+  .grp-fold {
+    min-height: 44px;
+  }
+  .fb-b,
+  .fb-money {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
   .pick-press,
   .tools .by,
   .clear,

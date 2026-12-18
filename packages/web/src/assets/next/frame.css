@@ -7,9 +7,10 @@ body {
   --w-rail: 64px;
   --w-side: 280px;
   --w-list: 400px;
-  --h-orch: 184px;
+  --h-orch: 192px;
   --h-top: 52px;
-  --h-foot: 34px;
+  /* The phone's own band under it is room the foot bar takes, never covers. */
+  --h-foot: calc(34px + var(--sab));
   display: grid;
   grid-template-columns: var(--w-rail) var(--w-side) minmax(0, 1fr);
   grid-template-rows: var(--h-top) auto minmax(0, 1fr) var(--h-orch) var(--h-foot);

@@ -15,7 +15,7 @@ export const SIZES = {
   rail: { prop: '--w-rail', min: 56, max: 120, start: 64, axis: 'x', word: 'the machines' },
   side: { prop: '--w-side', min: 208, max: 520, start: 280, axis: 'x', word: 'the agents' },
   list: { prop: '--w-list', min: 280, max: 680, start: 400, axis: 'x', word: 'the Inbox list' },
-  orch: { prop: '--h-orch', min: 104, max: 2_000, start: 184, axis: 'y', word: 'the orchestrator' },
+  orch: { prop: '--h-orch', min: 104, max: 2_000, start: 192, axis: 'y', word: 'the orchestrator' },
 }
 
 /** How far one press of an arrow on a grip moves it. */
