@@ -1,18 +1,19 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2╭─ Bring a chat back ──────────────────────────────────────────────────────────────────── esc ─╮h ▾     ×   
- ▌ ! stripe-│ Each comes back on its own conversation, in its harness and folder.                          │────────────
- ▌   wants y│                                                                                              │            
-            │ Closed chats                                                                                ▕│            
-   ⠋ refunds│▌ claude-code 5  ~                                                   closed Sun 13 Sep 12:08 ▕│            
-     working│▌   I spent my childhood playing SA:MP - can you research if there is a way for us to build… ▕│            
-            │  pi 3  ~/notes                                                      closed Sat 12 Sep 18:40 ▕│            
- ▸ SMART QUE│    why is my fan running at night                                                           ▕│            
- ▸ SCHEDULES│                                                                                             ▕│            
- ▾ CHANGES  │ Other conversations, kept by their harness                                                  ▕│            
-  M package.│  Claude Code  ~                                                            Fri 11 Sep 09:15 ▕│            
-  A …/webhoo│    My disk usage is huge from unknown sources - can you analyze what is using it            ▕│            
-  M src/webh│ ▲ could not read codex's conversations in ~: EACCES: permission denied                      ▕│            
+            │ Each comes back on its own conversation, in its harness and folder.                          │────────────
+ ▌ ! stripe-│                                                                                              │            
+ ▌   wants y│ Closed chats                                                                                ▕│            
+            │▌ claude-code 5  ~                                                   closed Sun 13 Sep 12:08 ▕│            
+   ⠋ refunds│▌   I spent my childhood playing SA:MP - can you research if there is a way for us to build… ▕│            
+     working│  pi 3  ~/notes                                                      closed Sat 12 Sep 18:40 ▕│            
+            │    why is my fan running at night                                                           ▕│            
+ ▸ SMART QUE│                                                                                             ▕│            
+ ▸ SCHEDULES│ Other conversations, kept by their harness                                                  ▕│            
+ ▾ CHANGES  │  Claude Code  ~                                                            Fri 11 Sep 09:15 ▕│            
+  M package.│    My disk usage is huge from unknown sources - can you analyze what is using it            ▕│            
+  A …/webhoo│ ▲ could not read codex's conversations in ~: EACCES: permission denied                      ▕│            
+  M src/webh│                                                                                             ▕│            
             │                                                                                             ▕│            
  ▾ FILES    │                                                                                             ▕│            
    ▾ src/   │                                                                                             ▕│            
@@ -20,7 +21,6 @@
        webho│                                                                                             ▕│            
    ▸ test/  │                                                                                             ▕│            
      package│                                                                                             ▕│            
-     README.│                                                                                             ▕│            
 ━   orchestr│                                                                                             ▕│ ↑     ↓   ━
             │                                                                                             ▕│            
             │                                                                                             ▕│           ▕

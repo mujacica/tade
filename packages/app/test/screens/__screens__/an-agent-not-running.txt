@@ -1,11 +1,12 @@
  ▄▀   T A D E      checkout !⠋    search ○   ×  ≡   infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  1            +    █│ search › pagination    agent    actions     +        claude-opus-5 ▾     high ▾     ×   
- ▌ ○ pagination      $0.20   █│─────────────────────────────────────────────────────────────────────────────────────────
- ▌   stopped · not finish…   █│                                                                                         
-                             █│  Stopped before it finished, and no agent is running.                                   
- ▸ SMART QUEUE          none █│                                                                                         
- ▸ SCHEDULES            none █│    Open its agent   where it stopped                                                    
+                             █│─────────────────────────────────────────────────────────────────────────────────────────
+ ▌ ○ pagination      $0.20   █│                                                                                         
+ ▌   stopped · not finish…   █│  Stopped before it finished, and no agent is running.                                   
+                             █│                                                                                         
+ ▸ SMART QUEUE          none █│    Open its agent   where it stopped                                                    
+ ▸ SCHEDULES            none █│                                                                                         
  ▾ CHANGES           vs main █│                                                                                         
    nothing changed           █│                                                                                         
                              █│                                                                                         
@@ -14,13 +15,12 @@
        webhooks.test.ts      █│                                                                                         
        webhooks.ts           █│                                                                                         
    ▸ test/                   █│                                                                                         
-     package.json            █│                                                                                         
-     README.md               █│                                                                                         
+     package.json            ▕│                                                                                         
+     README.md               ▕│                                                                                         
                              ▕│                                                                                         
  ▸ NOTES  4             +    ▕│                                                                                         
  ▾ GIT                       ▕│                                                                                         
    repo     ~/src/checkout   ▕│                                                                                         
-   branch   …de/stripe-v15   ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

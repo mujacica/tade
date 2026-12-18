@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS ╭─ What remote-end-to-end-rehearsal waits on ──────────────────────────────────────────────── esc ─╮▾     ×   
- ▌ ! strip│  ▏type to narrow by name, project or state                                                       │──────────
- ▌   wants│                                                                                                  │          
-          │ WAITS ON NOW                                                                                    ▕│          
-   ⠋ refun│  ■ an-agent-of-its-own-user-cannot-work-in                              tade  removed — drop it ▕│          
-     worki│    why  tab to say why                                                                          ▕│          
-          │▌ ■ setup-says-bwrap-needs                                                         tade  working ▕│          
- ▸ SMART Q│▌   why  setup has to pass first                                                                 ▕│          
- ▸ SCHEDUL│                                                                                                 ▕│          
- ▾ CHANGES│ AGENTS AT WORK                                                                                  ▕│          
-  M packag│  □ remote-backups-and-upgrades                                                  tade  needs you ▕│          
-  A …/webh│    Remote backups, and upgrading a remote from the Mac                                          ▕│          
-  M src/we│  □ pagination                                                                 checkout  working ▕│          
-          │    Paginate the order history                                                                   ▕│          
- ▾ FILES  │                                                                                                 ▕│          
-   ▾ src/ │ QUEUED                                                                                          ▕│          
-       web│  □ release-notes                                                                   tade  parked ▕│          
+          │  ▏type to narrow by name, project or state                                                       │──────────
+ ▌ ! strip│                                                                                                  │          
+ ▌   wants│ WAITS ON NOW                                                                                    ▕│          
+          │  ■ an-agent-of-its-own-user-cannot-work-in                              tade  removed — drop it ▕│          
+   ⠋ refun│    why  tab to say why                                                                          ▕│          
+     worki│▌ ■ setup-says-bwrap-needs                                                         tade  working ▕│          
+          │▌   why  setup has to pass first                                                                 ▕│          
+ ▸ SMART Q│                                                                                                 ▕│          
+ ▸ SCHEDUL│ AGENTS AT WORK                                                                                  ▕│          
+ ▾ CHANGES│  □ remote-backups-and-upgrades                                                  tade  needs you ▕│          
+  M packag│    Remote backups, and upgrading a remote from the Mac                                          ▕│          
+  A …/webh│  □ pagination                                                                 checkout  working ▕│          
+  M src/we│    Paginate the order history                                                                   ▕│          
+          │                                                                                                 ▕│          
+ ▾ FILES  │ QUEUED                                                                                          ▕│          
+   ▾ src/ │  □ release-notes                                                                   tade  parked ▕│          
        web│    Write the release notes for 0.9                                                              ▕│          
+       web│                                                                                                 ▕│          
    ▸ test/│                                                                                                 ▕│          
      packa│                                                                                                 ▕│          
-     READM│                                                                                                 ▕│          
 ━   orches│                                                                                                 ▕│     ↓   ━
           │                                                                                                 ▕│          
           │                                                                                                 ▕│         ▕

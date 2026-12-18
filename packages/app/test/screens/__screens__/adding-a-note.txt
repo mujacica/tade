@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2            +    █│ stripe-v15    agent    shell    actions     +        claude-opus-5 ▾     high ▾     ×   
- ▌ ! stripe-v15   880k tok   █│─────────────────────────────────────────────────────────────────────────────────────────
+                             █│─────────────────────────────────────────────────────────────────────────────────────────
+ ▌ ! stripe-v15   880k tok   █│                                                                                         
  ▌   wants you to approve…   █│                                                                                         
                              █│                                                                                         
    ⠋ refunds         $0.62   █│                                                                                         
-     working                 █│                                                                                         
-                        ╭─ New note ───────────────────────────────────────────────────── esc ─╮                        
- ▸ SMART QUEUE          │                                                                      │                        
- ▸ SCHEDULES            │ NOTE ABOUT CHECKOUT                                                  │                        
- ▾ CHANGES  3        vs │  The staging key rotates on the 1st▏                                 │                        
-  M package.json       +│                                                                      │                        
-  A …/webhooks.test.ts  │   ◉ About checkout     ○ About everything                            │                        
-  M src/webhooks.ts   +1│ Kept word for word.                                                  │                        
+     working            ╭─ New note ───────────────────────────────────────────────────── esc ─╮                        
                         │                                                                      │                        
- ▾ FILES                │                                             Cancel     Save note ⏎   │                        
-   ▾ src/               ╰──────────────────────────────────────────────────────────────────────╯                        
-       webhooks.test.ts      ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
-       webhooks.ts           ▕│  │ bash  npm i stripe@15                                        │                       
-   ▸ test/                   ▕│  │   Allow once     Deny                                        │                       
-     package.json            ▕│  ╰──────────────────────────────────────────────────────────────╯                       
-     README.md               ▕│                                                                                         
+ ▸ SMART QUEUE          │ NOTE ABOUT CHECKOUT                                                  │                        
+ ▸ SCHEDULES            │  The staging key rotates on the 1st▏                                 │                        
+ ▾ CHANGES  3        vs │                                                                      │                        
+  M package.json       +│   ◉ About checkout     ○ About everything                            │                        
+  A …/webhooks.test.ts  │ Kept word for word.                                                  │                        
+  M src/webhooks.ts   +1│                                                                      │                        
+                        │                                             Cancel     Save note ⏎   │                        
+ ▾ FILES                ╰──────────────────────────────────────────────────────────────────────╯                        
+   ▾ src/                    ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
+       webhooks.test.ts      ▕│  │ bash  npm i stripe@15                                        │                       
+       webhooks.ts           ▕│  │   Allow once     Deny                                        │                       
+   ▸ test/                   ▕│  ╰──────────────────────────────────────────────────────────────╯                       
+     package.json            ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

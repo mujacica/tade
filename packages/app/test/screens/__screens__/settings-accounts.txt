@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
- ▌ !│  search settings            │ Accounts                                                                       │────
- ▌  │                             │                                                                                │    
-    │  Orchestrator              ▕│ Pi Durable                                                                    ▕│    
-   ⠋│                            ▕│ ▸ its own sign-in       ● you@example.com · max · 34% of 5h · 3 agents        ▕│    
-    │  Queue                     ▕│     Sign in again…     Sign out     Name it…                                  ▕│    
+    │  search settings            │ Accounts                                                                       │────
+ ▌ !│                             │                                                                                │    
+ ▌  │  Orchestrator              ▕│ Pi Durable                                                                    ▕│    
+    │                            ▕│ ▸ its own sign-in       ● you@example.com · max · 34% of 5h · 3 agents        ▕│    
+   ⠋│  Queue                     ▕│     Sign in again…     Sign out     Name it…                                  ▕│    
     │                            █│   work                  ○ not signed in yet                                   ▕│    
- ▸ S│  Checks                    █│                         new agents in infra                                   ▕│    
+    │  Checks                    █│                         new agents in infra                                   ▕│    
  ▸ S│                            █│     Sign in…     Use for new agents     Remove                                ▕│    
- ▾ C│  Voice                     █│                                                                               ▕│    
-  M │                            █│     Add an account…     Add an API-key account…                               ▕│    
-  A │  Window                    █│                                                                               ▕│    
-  M │                            █│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│    
-    │  Away view                 █│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│    
- ▾ F│                            █│ them. To keep one out of the file, export its variable instead, which wins    ▕│    
-   ▾│  Intake                    █│ and is never written down, or leave this unset.                               ▕│    
-    │                            █│                                                                               ▕│    
+ ▸ S│  Voice                     █│                                                                               ▕│    
+ ▾ C│                            █│     Add an account…     Add an API-key account…                               ▕│    
+  M │  Window                    █│                                                                               ▕│    
+  A │                            █│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│    
+  M │  Away view                 █│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│    
+    │                            █│ them. To keep one out of the file, export its variable instead, which wins    ▕│    
+ ▾ F│  Intake                    █│ and is never written down, or leave this unset.                               ▕│    
+   ▾│                            █│                                                                               ▕│    
     │  Projects              ● 1 █│                                                                               ▕│    
-   ▸│                            █│                                                                               ▕│    
-    │  Journal                   █│                                                                               ▕│    
+    │                            █│                                                                               ▕│    
+   ▸│  Journal                   █│                                                                               ▕│    
     │                            █│                                                                               ▕│    
 ━   │  Telemetry                 █│                                                                               ▕│   ━
     │                            █│                                                                               ▕│    

@@ -1,21 +1,21 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2            +    █│ stripe-v15    agent    shell    actions     +        claude-opus-5 ▾     high ▾     ×   
- ▌ ! stripe-v15   880k tok   █│─────────────────────────────────────────────────────────────────────────────────────────
+                             █│─────────────────────────────────────────────────────────────────────────────────────────
+ ▌ ! stripe-v15   880k tok   █│                                                                                         
  ▌   wants you to approve…   █│                                                                                         
                              █│                                                                                         
-   ⠋ refunds         $0.62   █│                                                                                         
-     working                 █│  ● Upgrading stripe to v15. The webhook signature API changed,                          
-                             █│    so src/webhooks.ts needs the new constructEvent signature.                           
- ▸ SMART QUEUE          none █│                                                                                         
- ▸ SCHEDULES            none ▕│  ▸ Read src/webhooks.ts                                                                 
- ▾ CHANGES  3        vs main ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                         
-  M package.json       +2 −1 ▕│  ▸ bash npm i stripe@15                                                                 
-  A …/webhooks.test.ts   +48 ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
-  M src/webhooks.ts   +12 −4 ▕│  │ bash  npm i stripe@15                                        │                       
-                             ▕│  │   Allow once     Deny                                        │                       
- ▾ FILES                     ▕│  ╰──────────────────────────────────────────────────────────────╯                       
-   ▾ src/                    ▕│                                                                                         
+   ⠋ refunds         $0.62   █│  ● Upgrading stripe to v15. The webhook signature API changed,                          
+     working                 █│    so src/webhooks.ts needs the new constructEvent signature.                           
+                             █│                                                                                         
+ ▸ SMART QUEUE          none ▕│  ▸ Read src/webhooks.ts                                                                 
+ ▸ SCHEDULES            none ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                         
+ ▾ CHANGES  3        vs main ▕│  ▸ bash npm i stripe@15                                                                 
+  M package.json       +2 −1 ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
+  A …/webhooks.test.ts   +48 ▕│  │ bash  npm i stripe@15                                        │                       
+  M src/webhooks.ts   +12 −4 ▕│  │   Allow once     Deny                                        │                       
+                             ▕│  ╰──────────────────────────────────────────────────────────────╯                       
+ ▾ FILES                     ▕│                                                                                         
 ━   orchestrator     tests   ×  ≡    server   ×  ≡    +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   find     ↑     ↓   ━
                                                                                                                         
 ~/src/checkout (main) $ pnpm test --watch                                                                               

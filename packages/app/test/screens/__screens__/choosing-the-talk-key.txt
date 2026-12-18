@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
- ▌ !│  search settings            │ Voice                                                                          │────
- ▌  │                             │                                                                                │    
-    │  Agents             byp╭─ Push to talk ─────────────────────────────────────── esc ─╮                       ▕│    
-   ⠋│                        │                                                            │                       ▕│    
-    │  Models                │            Press the keys you want to hold to talk.        │                       ▕│    
+    │  search settings            │ Voice                                                                          │────
+ ▌ !│                             │                                                                                │    
+ ▌  │  Agents             byp╭─ Push to talk ─────────────────────────────────────── esc ─╮                       ▕│    
+    │                        │                                                            │                       ▕│    
+   ⠋│  Models                │            Press the keys you want to hold to talk.        │                       ▕│    
     │                        │                                                            │press to stop          ▕│    
- ▸ S│  Orchestrator          │                        ctrl   +   r                        │                       ▕│    
+    │  Orchestrator          │                        ctrl   +   r                        │                       ▕│    
  ▸ S│                        │                                                            │          ↻ on restart ▕│    
- ▾ C│  Queue                 │ ▲ Pi and most shells search history with ctrl+r.           │                       ▕│    
-  M │                        │   While Tade holds it, your agents never see it.           │          ↻ on restart ▕│    
-  A │  Checks                │                                                            │                       ▕│    
-  M │                        │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │          ↻ on restart ▕│    
-    │▌ Voice                 │ Not a key that types a character.                          │                       ▕│    
- ▾ F│▌                       │                                                            │          ↻ on restart ▕│    
-   ▾│  Window                │                        Try another     Use ctrl+r anyway   │                       ▕│    
-    │                        ╰────────────────────────────────────────────────────────────╯                       ▕│    
+ ▸ S│  Queue                 │ ▲ Pi and most shells search history with ctrl+r.           │                       ▕│    
+ ▾ C│                        │   While Tade holds it, your agents never see it.           │          ↻ on restart ▕│    
+  M │  Checks                │                                                            │                       ▕│    
+  A │                        │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │          ↻ on restart ▕│    
+  M │▌ Voice                 │ Not a key that types a character.                          │                       ▕│    
+    │▌                       │                                                            │          ↻ on restart ▕│    
+ ▾ F│  Window                │                        Try another     Use ctrl+r anyway   │                       ▕│    
+   ▾│                        ╰────────────────────────────────────────────────────────────╯                       ▕│    
     │  Away view                 █│ Muted           ────████ on                                                   ▕│    
-   ▸│                            █│                                                                               ▕│    
-    │  Intake                    █│ Spoken replies  ────████ on                                                   ▕│    
+    │                            █│                                                                               ▕│    
+   ▸│  Intake                    █│ Spoken replies  ────████ on                                                   ▕│    
     │                            █│                                                                               ▕│    
 ━   │  Projects              ● 1 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│   ━
     │                            ▕│                                                                               ▕│    

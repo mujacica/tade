@@ -1,16 +1,17 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2         ╭─ Open a project ───────────────────────────────────────────────────── esc ─╮▾     high ▾     ×   
- ▌ ! stripe-v15   880│   ‹    ›    ↑    ~ / src                         ▏filter, or a path        │─────────────────────
- ▌   wants you to app│                                                                            │                     
-                     │ RECENT                                                                    ▕│                     
-   ⠋ refunds         │ ● checkout     ~/src/checkout              2h ago                         ▕│                     
-     working         │ ● tade         ~/tade                      4 days ago                     ▕│                     
-                     │ FOLDERS                                                                   ▕│                     
- ▸ SMART QUEUE       │ ◆ this folder                              no git                         ▕│                     
- ▸ SCHEDULES         │▌▸ payments/                                git · main                   › ▕│                     
- ▾ CHANGES  3        │ ▸ payroll/                                 no git                       › ▕│                     
-  M package.json     │ ▸ search/                                  git · main                   › ▕│                     
+                     │   ‹    ›    ↑    ~ / src                         ▏filter, or a path        │─────────────────────
+ ▌ ! stripe-v15   880│                                                                            │                     
+ ▌   wants you to app│ RECENT                                                                    ▕│                     
+                     │ ● checkout     ~/src/checkout              2h ago                         ▕│                     
+   ⠋ refunds         │ ● tade         ~/tade                      4 days ago                     ▕│                     
+     working         │ FOLDERS                                                                   ▕│                     
+                     │ ◆ this folder                              no git                         ▕│                     
+ ▸ SMART QUEUE       │▌▸ payments/                                git · main                   › ▕│                     
+ ▸ SCHEDULES         │ ▸ payroll/                                 no git                       › ▕│                     
+ ▾ CHANGES  3        │ ▸ search/                                  git · main                   › ▕│                     
+  M package.json     │                                                                           ▕│                     
   A …/webhooks.test.t│                                                                           ▕│                     
   M src/webhooks.ts  │                                                                           ▕│                     
                      │                                                                           ▕│                     
@@ -20,7 +21,6 @@
        webhooks.ts   │                                                                           ▕│                     
    ▸ test/           │                                                                           ▕│                     
      package.json    │                                                                           ▕│                     
-     README.md       │                                                                           ▕│                     
 ━   orchestrator     │                                                                           ▕│━━━━━━━   ↑     ↓   ━
                      │                                                                            │                     
                      │                                                                            │                    ▕

@@ -1,7 +1,8 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2            +    █│ stripe-v15    agent    shell    actions     +        claude-opus-5 ▾     high ▾     ×   
- ▌ ! stripe-v15   880k tok   █│─────────────────────────────────────────────────────────────────────────────────────────
+                             █│─────────────────────────────────────────────────────────────────────────────────────────
+ ▌ ! stripe-v15   880k tok   █│                                                                                         
  ▌   wants you to approve…   █│                                                                                         
                              █│                                                                                         
    ⠋ refunds         $0.62   █│                                                                                         
@@ -17,18 +18,17 @@
  ▾ FILES                     █│                                                                                         
    ▾ src/                    █│                                                                                         
        webhooks.test.ts      █│                                                                                         
-       webhooks.ts           █│                                                                                         
-   ▸ test/                   █│  ● Upgrading stripe to v15. The webhook signature API changed,                          
-     package.json            █│    so src/webhooks.ts needs the new constructEvent signature.                           
-     README.md               █│                                                                                         
-                             █│  ▸ Read src/webhooks.ts                                                                 
- ▸ NOTES  4             +    █│  ▸ Edit src/webhooks.ts  +12 −4                                                         
- ▾ GIT                       █│  ▸ bash npm i stripe@15                                                                 
-   repo     ~/src/checkout   █│  ╭─ wants approval ─────────────────────────────────────────────╮                       
-   branch   …de/stripe-v15   ▕│  │ bash  npm i stripe@15                                        │                       
-   from     main             ▕│  │   Allow once     Deny                                        │                       
-   worktree …kout-stripe-v15 ▕│  ╰──────────────────────────────────────────────────────────────╯                       
-   path     /Users/me/.tade/ ▕│                                                                                         
+       webhooks.ts           █│  ● Upgrading stripe to v15. The webhook signature API changed,                          
+   ▸ test/                   █│    so src/webhooks.ts needs the new constructEvent signature.                           
+     package.json            █│                                                                                         
+     README.md               █│  ▸ Read src/webhooks.ts                                                                 
+                             █│  ▸ Edit src/webhooks.ts  +12 −4                                                         
+ ▸ NOTES  4             +    █│  ▸ bash npm i stripe@15                                                                 
+ ▾ GIT                       █│  ╭─ wants approval ─────────────────────────────────────────────╮                       
+   repo     ~/src/checkout   ▕│  │ bash  npm i stripe@15                                        │                       
+   branch   …de/stripe-v15   ▕│  │   Allow once     Deny                                        │                       
+   from     main             ▕│  ╰──────────────────────────────────────────────────────────────╯                       
+   worktree …kout-stripe-v15 ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↑   ━
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
    Extensions     Settings     Mute     Keep awake          claude-opus-5 ▾ │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 

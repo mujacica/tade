@@ -1,17 +1,17 @@
  ▄▀   T A D E      checkout    search    infra      +        ctrl   +   space   
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2        +    █│ stripe-…    agent    shell    actions     +         
- ▌ ! stripe-… 880k tok   █│─────────────────────────────────────────────────────
- ▌   wants you to app…   █│    so src/webhooks.ts needs the new constructEvent s
-                         █│                                                     
-   ⠋ refunds     $0.62   ▕│  ▸ Read src/webhooks.ts                             
-     working             ▕│  ▸ Edit src/webhooks.ts  +12 −4                     
-                         ▕│  ▸ bash npm i stripe@15                             
- ▸ SMART QUEUE      none ▕│  ╭─ wants approval ──────────────────────────────╮  
- ▸ SCHEDULES        none ▕│  │ bash  npm i stripe@15                         │  
- ▾ CHANGES  3    vs main ▕│  │   Allow once     Deny                         │  
-  M package.json   +2 −1 ▕│  ╰───────────────────────────────────────────────╯  
-  A …bhooks.test.ts  +48 ▕│                                                     
+                         █│─────────────────────────────────────────────────────
+ ▌ ! stripe-… 880k tok   █│    so src/webhooks.ts needs the new constructEvent s
+ ▌   wants you to app…   █│                                                     
+                         ▕│  ▸ Read src/webhooks.ts                             
+   ⠋ refunds     $0.62   ▕│  ▸ Edit src/webhooks.ts  +12 −4                     
+     working             ▕│  ▸ bash npm i stripe@15                             
+                         ▕│  ╭─ wants approval ──────────────────────────────╮  
+ ▸ SMART QUEUE      none ▕│  │ bash  npm i stripe@15                         │  
+ ▸ SCHEDULES        none ▕│  │   Allow once     Deny                         │  
+ ▾ CHANGES  3    vs main ▕│  ╰───────────────────────────────────────────────╯  
+  M package.json   +2 −1 ▕│                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 
                                                                                ▕

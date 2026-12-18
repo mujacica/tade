@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ○    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2            +    █│ stripe-v15    agent    shell    actions     +        claude-opus-5 ▾     high ▾     ×   
- ▌ ! stripe-v15   880k tok   █│─────────────────────────────────────────────────────────────────────────────────────────
+                             █│─────────────────────────────────────────────────────────────────────────────────────────
+ ▌ ! stripe-v15   880k tok   █│                                                                                         
  ▌   wants you to approve…   █│                                                                                         
                              █│                                                                                         
-   ⠋ refunds         $0.62   █│                                                                                         
-     working               ╭─ Remove pagination? ───────────────────────────────────── esc ─╮                           
-                           │                                                                │                           
- ▸ SMART QUEUE          non│ Nothing has said it is finished:                               │                           
- ▸ SCHEDULES            non│   stopped · not finished                                       │                           
- ▾ CHANGES  3        vs mai│                                                                │                           
-  M package.json       +2 −│ Its work is in the project's checkout, which stays.            │,                          
-  A …/webhooks.test.ts   +4│                                                                │                           
-  M src/webhooks.ts   +12 −│ Takes it off the list; the checkout and the conversation stay. │                           
-                           │                                                                │                           
- ▾ FILES                   │       Keep it     Resume     Mark finished     Remove anyway   │                           
-   ▾ src/                  ╰────────────────────────────────────────────────────────────────╯                           
-       webhooks.test.ts      ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
-       webhooks.ts           ▕│  │ bash  npm i stripe@15                                        │                       
-   ▸ test/                   ▕│  │   Allow once     Deny                                        │                       
-     package.json            ▕│  ╰──────────────────────────────────────────────────────────────╯                       
-     README.md               ▕│                                                                                         
+   ⠋ refunds         $0.62 ╭─ Remove pagination? ───────────────────────────────────── esc ─╮                           
+     working               │                                                                │                           
+                           │ Nothing has said it is finished:                               │                           
+ ▸ SMART QUEUE          non│   stopped · not finished                                       │                           
+ ▸ SCHEDULES            non│                                                                │                           
+ ▾ CHANGES  3        vs mai│ Its work is in the project's checkout, which stays.            │,                          
+  M package.json       +2 −│                                                                │                           
+  A …/webhooks.test.ts   +4│ Takes it off the list; the checkout and the conversation stay. │                           
+  M src/webhooks.ts   +12 −│                                                                │                           
+                           │       Keep it     Resume     Mark finished     Remove anyway   │                           
+ ▾ FILES                   ╰────────────────────────────────────────────────────────────────╯                           
+   ▾ src/                    ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
+       webhooks.test.ts      ▕│  │ bash  npm i stripe@15                                        │                       
+       webhooks.ts           ▕│  │   Allow once     Deny                                        │                       
+   ▸ test/                   ▕│  ╰──────────────────────────────────────────────────────────────╯                       
+     package.json            ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

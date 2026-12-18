@@ -1,15 +1,15 @@
  ▄▀   T A D E      checkout !   ×  ≡   search ✓    infra      +             ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ ╭─ Extensions ───────────────────────────────────────────────────────────────────────── esc ─╮   
- ▌ │  search extensions          │ screenshots  yours                                    ready  │───
+   │  search extensions          │ screenshots  yours                                    ready  │───
  ▌ │                             │ 1 tool                                                       │   
-   │ ● changelog                ▕│                                                              │   
+ ▌ │ ● changelog                ▕│                                                              │   
    │                            ▕│ Takes a picture of the app at a route.                      █│   
    │ ● linear                   ▕│                                                             █│   
    │                            ▕│   Open folder     Turn off                                  █│   
- ▸ │ ● oncall                   █│                                                             █│   
+   │ ● oncall                   █│                                                             █│   
  ▸ │                            █│ TOOLS                                                       █│   
- ▾ │ ● postgres                 █│ screenshots_run Takes a picture of the a… orchestrator only █│   
+ ▸ │ ● postgres                 █│ screenshots_run Takes a picture of the a… orchestrator only █│   
 ━  │                            ▕│                                                             ▕│  ━
    │▌● screenshots              ▕│                                                              │   
    │▌                           ▕│ tab moves · ↑↓ reads · enter presses                 Done    │  ▕

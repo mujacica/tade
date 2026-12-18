@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮×   
- ▌ !│  search extensions          │ Written by Tade                                                                │────
- ▌  │                             │ 1 tool Tade wrote for itself                                                   │    
-    │ ● Checks                   ▕│                                                                                │    
-   ⠋│                            ▕│ Tools Tade wrote for itself. One you turn on loads at the next start.         ▕│    
-    │ ● Dependencies             ▕│                                                                               ▕│    
+    │  search extensions          │ Written by Tade                                                                │────
+ ▌ !│                             │ 1 tool Tade wrote for itself                                                   │    
+ ▌  │ ● Checks                   ▕│                                                                                │    
+    │                            ▕│ Tools Tade wrote for itself. One you turn on loads at the next start.         ▕│    
+   ⠋│ ● Dependencies             ▕│                                                                               ▕│    
     │                            ▕│ ○ standup-notes  off                                       Read     Turn on   ▕│    
- ▸ S│ ● Jev                      ▕│   Reads out what each agent did yesterday, because you ask every morning.     ▕│    
+    │ ● Jev                      ▕│   Reads out what each agent did yesterday, because you ask every morning.     ▕│    
  ▸ S│                            ▕│                                                                               ▕│    
- ▾ C│ ◐ Sentry                 ! ▕│                                                                               ▕│    
-  M │                            ▕│                                                                               ▕│    
-  A │ ✗ standup                ! ▕│                                                                               ▕│    
-  M │                            ▕│                                                                               ▕│    
-    │ ● GitHub                   ▕│                                                                               ▕│    
- ▾ F│                            ▕│                                                                               ▕│    
-   ▾│ ○ release-notes            ▕│                                                                               ▕│    
+ ▸ S│ ◐ Sentry                 ! ▕│                                                                               ▕│    
+ ▾ C│                            ▕│                                                                               ▕│    
+  M │ ✗ standup                ! ▕│                                                                               ▕│    
+  A │                            ▕│                                                                               ▕│    
+  M │ ● GitHub                   ▕│                                                                               ▕│    
     │                            ▕│                                                                               ▕│    
+ ▾ F│ ○ release-notes            ▕│                                                                               ▕│    
+   ▾│                            ▕│                                                                               ▕│    
     │▌· Written by Tade        1 ▕│                                                                               ▕│    
-   ▸│▌                           ▕│                                                                               ▕│    
-    │ · MCP servers            4 ▕│                                                                               ▕│    
+    │▌                           ▕│                                                                               ▕│    
+   ▸│ · MCP servers            4 ▕│                                                                               ▕│    
     │                            ▕│                                                                               ▕│    
 ━   │ · Harnesses' own         2 ▕│                                                                               ▕│   ━
     │                            ▕│                                                                               ▕│    

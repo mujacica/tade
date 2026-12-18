@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
- ▌ !│  search settings            │ Away view                                                                      │────
- ▌  │                             │                                                                                │    
-    │  Agents             bypass █│▌Serve the away view       ████──── off                                        █│    
-   ⠋│                            █│▌                          on: listening while this window is open, with the   █│    
-    │  Models                    █│▌                          code to pair shown here                             █│    
+    │  search settings            │ Away view                                                                      │────
+ ▌ !│                             │                                                                                │    
+ ▌  │  Agents             bypass █│▌Serve the away view       ████──── off                                        █│    
+    │                            █│▌                          on: listening while this window is open, with the   █│    
+   ⠋│  Models                    █│▌                          code to pair shown here                             █│    
     │                            █│▌                                                                              █│    
- ▸ S│  Orchestrator              █│ Who can reach it            ◉ loopback     ○ lan                              █│    
+    │  Orchestrator              █│ Who can reach it            ◉ loopback     ○ lan                              █│    
  ▸ S│                            █│                                                                               █│    
- ▾ C│  Queue                     █│ On your home network      ────████ on                                         █│    
-  M │                            █│                                                                               █│    
-  A │  Checks                    █│ Port                        ‹   7654   ›                                      █│    
-  M │                            █│                                                                               █│    
-    │  Voice                     █│ Trusted hostnames          none                                               █│    
- ▾ F│                            █│                                                                               █│    
-   ▾│  Window                    █│ Public name                none                                               █│    
+ ▸ S│  Queue                     █│ On your home network      ────████ on                                         █│    
+ ▾ C│                            █│                                                                               █│    
+  M │  Checks                    █│ Port                        ‹   7654   ›                                      █│    
+  A │                            █│                                                                               █│    
+  M │  Voice                     █│ Trusted hostnames          none                                               █│    
     │                            █│                                                                               █│    
+ ▾ F│  Window                    █│ Public name                none                                               █│    
+   ▾│                            █│                                                                               █│    
     │▌ Away view                 █│ Passkey before acting       ‹   12   ›    hours                               █│    
-   ▸│▌                           █│                                                                               █│    
-    │  Intake                    █│ Notification signing key   generated when it is first needed                  ▕│    
+    │▌                           █│                                                                               █│    
+   ▸│  Intake                    █│ Notification signing key   generated when it is first needed                  ▕│    
     │                            █│                                                                               ▕│    
 ━   │  Projects              ● 1 █│ A PAIRED DEVICE MAY                                                           ▕│   ━
     │                            ▕│ Act                       ────████ on                                         ▕│    

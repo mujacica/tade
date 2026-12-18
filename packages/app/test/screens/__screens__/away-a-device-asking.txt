@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2           ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮5 ▾     high ▾     ×   
- ▌ ! stripe-v15   880k │                                                                        │───────────────────────
- ▌   wants you to appro│ ● On — only this Mac can reach it                            port 7654 │                       
+                       │                                                                        │───────────────────────
+ ▌ ! stripe-v15   880k │ ● On — only this Mac can reach it                            port 7654 │                       
+ ▌   wants you to appro│                                                                        │                       
+                       │ ╭─ A DEVICE WANTS TO PAIR ───────────────────────────────────────────╮ │                       
+   ⠋ refunds         $0│ │ iPhone  from your network · 192.168.1.42                           │ │                       
+     working           │ │ will get  full access  · until you sign it out                     │ │                       
+                       │ │ █████████████████████████████████████████████░░░░░░░░░░░░ 47s left │ │                       
+ ▸ SMART QUEUE         │ │                                                                    │ │                       
+ ▸ SCHEDULES           │ │    a     Approve        d     Refuse                               │ │                       
+ ▾ CHANGES  3        vs│ ╰────────────────────────────────────────────────────────────────────╯ │                       
+  M package.json       │                                                                        │                       
+  A …/webhooks.test.ts │ PAIR A DEVICE                                                New code  │                       
+  M src/webhooks.ts   +│                                                                        │                       
                        │                                                                        │                       
-   ⠋ refunds         $0│ ╭─ A DEVICE WANTS TO PAIR ───────────────────────────────────────────╮ │                       
-     working           │ │ iPhone  from your network · 192.168.1.42                           │ │                       
-                       │ │ will get  full access  · until you sign it out                     │ │                       
- ▸ SMART QUEUE         │ │ █████████████████████████████████████████████░░░░░░░░░░░░ 47s left │ │                       
- ▸ SCHEDULES           │ │                                                                    │ │                       
- ▾ CHANGES  3        vs│ │    a     Approve        d     Refuse                               │ │                       
-  M package.json       │ ╰────────────────────────────────────────────────────────────────────╯ │                       
-  A …/webhooks.test.ts │                                                                        │                       
-  M src/webhooks.ts   +│ PAIR A DEVICE                                                New code  │                       
-                       │                                                                        │                       
- ▾ FILES               │                                                                        │                       
-   ▾ src/              │      █▀▀▀▀▀█ ▀█▀▄▀██▀ ▀ ▄▀  ▀▀ █▀▀▀▀▀█                                 │                       
-       webhooks.test.ts│      █ ███ █ ▄ █▄█ ▀▄█▀▄▀▀▀▄ █ █ ███ █                                 │                       
-       webhooks.ts     │      █ ▀▀▀ █ █▀▀▀█▀▄▄▀▄ █▄██   █ ▀▀▀ █                                 │                       
-   ▸ test/             │      ▀▀▀▀▀▀▀ █▄█ █ █ ▀▄▀ █▄█ ▀ ▀▀▀▀▀▀▀                                 │                       
-     package.json      │      █▄  █ ▀█▀█▄▀▀  ███▀▀▄▀▀█▀▀▀█▀█▄ ▀                                 │                       
-     README.md         │      █ ▄▄  ▀▀▀   ██▀█▄▄ ▄ ▄██▀▄   ▀ █                                  │                       
+ ▾ FILES               │      █▀▀▀▀▀█ ▀█▀▄▀██▀ ▀ ▄▀  ▀▀ █▀▀▀▀▀█                                 │                       
+   ▾ src/              │      █ ███ █ ▄ █▄█ ▀▄█▀▄▀▀▀▄ █ █ ███ █                                 │                       
+       webhooks.test.ts│      █ ▀▀▀ █ █▀▀▀█▀▄▄▀▄ █▄██   █ ▀▀▀ █                                 │                       
+       webhooks.ts     │      ▀▀▀▀▀▀▀ █▄█ █ █ ▀▄▀ █▄█ ▀ ▀▀▀▀▀▀▀                                 │                       
+   ▸ test/             │      █▄  █ ▀█▀█▄▀▀  ███▀▀▄▀▀█▀▀▀█▀█▄ ▀                                 │                       
+     package.json      │      █ ▄▄  ▀▀▀   ██▀█▄▄ ▄ ▄██▀▄   ▀ █                                  │                       
 ━   orchestrator     + │       ▀▀▀▄█▀▄▀██▄ █▄▀▀▀▀  █▀█▀▄▀▀▀▀▄▀▀                                 │━━━━━━━━━   ↑     ↓   ━
                        │      ▀ █▄▀▀▀   ▄▀█▄ █▄██ ▄█▄▀█▄▄▀ █ ▀                                  │                       
                        │       ▀▀█▀▄▀▀▀▄▀▄ ▀▀▄▄█▀▀▄█▀▄▀ ▀ ▀█▄▀▄                                 │                      ▕

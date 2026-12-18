@@ -1,21 +1,21 @@
  ▄▀   T A D E      keys ⠋◌   ×  ≡     +                        ⠋ 1      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  1        +    █│ layout-…    agent    actions     +          claude-opus-5 ▾     ×   
- ▌ ⠋ layout-js…          █│─────────────────────────────────────────────────────────────────────
+                         █│─────────────────────────────────────────────────────────────────────
+ ▌ ⠋ layout-js…          █│                                                                     
  ▌   working             █│                                                                     
                          █│                                                                     
  ▾ SMART QUEUE  5        █│                                                                     
    all   next            █│                                                                     
-  ps-and-row-… 1 ahead   █│                                                                     
-  er layout-json — t…    █│                                                                     
+                         █│                                                                     
+  ps-and-row-… 1 ahead   ▕│                                                                     
+  er layout-json — t…    ▕│                                                                     
   eycaps-and-row-mar…    ▕│                                                                     
                          ▕│                                                                     
   gger-and-…  ‖  ×  ≡    ▕│                                                                     
   fter keycaps-and-r…    ▕│                                                                     
    stagger-and-spaci…    ▕│                                                                     
                          ▕│                                                                     
-  egends-and-fonts       ▕│                                                                     
-   after stagger-and…    ▕│                                                                     
 ▕▕▕▕▕▕▕██████████████████ │                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                 

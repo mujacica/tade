@@ -1,21 +1,21 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ ╭─ File ─────────────────────────────────────────────────────────────────────────────────────────────────── esc ─╮   
- ▌ │ ~/src/checkout/README.md  markdown · 12 lines · 412 B                                    Formatted    Source   │───
+   │ ~/src/checkout/README.md  markdown · 12 lines · 412 B                                    Formatted    Source   │───
  ▌ │────────────────────────────────────────────────────────────────────────────────────────────────────────────────│   
-   │ checkout                                                                                                      ▕│   
+ ▌ │ checkout                                                                                                      ▕│   
    │                                                                                                               ▕│   
    │ Takes the money, and gives it back when it has to.                                                            ▕│   
    │                                                                                                               ▕│   
- ▸ │ Running it                                                                                                    ▕│   
+   │ Running it                                                                                                    ▕│   
  ▸ │                                                                                                               ▕│   
- ▾ │ - pnpm dev starts it against the Stripe test keys                                                             ▕│   
-  M│ - pnpm test runs everything, webhooks included                                                                ▕│   
-  A│                                                                                                               ▕│   
-  M│   const event = await stripe.webhooks.constructEventAsync(body, sig, key)                                     ▕│   
-   │                                                                                                               ▕│   
- ▾ │ │ Never force-push to main.                                                                                   ▕│   
-   │                                                                                                               ▕│   
+ ▸ │ - pnpm dev starts it against the Stripe test keys                                                             ▕│   
+ ▾ │ - pnpm test runs everything, webhooks included                                                                ▕│   
+  M│                                                                                                               ▕│   
+  A│   const event = await stripe.webhooks.constructEventAsync(body, sig, key)                                     ▕│   
+  M│                                                                                                               ▕│   
+   │ │ Never force-push to main.                                                                                   ▕│   
+ ▾ │                                                                                                               ▕│   
    │                                                                                                               ▕│   
    │                                                                                                               ▕│   
    │                                                                                                               ▕│   

@@ -1,11 +1,12 @@
  ▄▀   T A D E      checkout ! ✕ ⠋ ◌   ×  ≡     +       ! 1  ⠋ 1      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2            +    █│ checkout › fix-charge    agent    actions     +      claude-opus-5 ▾     high ▾     ×   
- ▌ ✕ fix-charge              █│─────────────────────────────────────────────────────────────────────────────────────────
- ▌   tests failed twice      █│                                                                                         
-                             █│  Its last run failed.                                                                   
-   ⠋ bump-mailer             █│                                                                                         
-     working                 █│    Open its agent   where it stopped                                                    
+                             █│─────────────────────────────────────────────────────────────────────────────────────────
+ ▌ ✕ fix-charge              █│                                                                                         
+ ▌   tests failed twice      █│  Its last run failed.                                                                   
+                             █│                                                                                         
+   ⠋ bump-mailer             █│    Open its agent   where it stopped                                                    
+     working                 █│                                                                                         
                              █│                                                                                         
  ▾ SMART QUEUE  2      plan  █│                                                                                         
    all   next                █│                                                                                         
@@ -13,10 +14,9 @@
    nothing is next:          █│                                                                                         
    add-refunds is held       █│                                                                                         
                              █│                                                                                         
- ▸ SCHEDULES            none █│                                                                                         
- ▸ CHANGES  3        vs main █│                                                                                         
+ ▸ SCHEDULES            none ▕│                                                                                         
+ ▸ CHANGES  3        vs main ▕│                                                                                         
  ▸ FILES                     ▕│                                                                                         
- ▸ NOTES  4             +    ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

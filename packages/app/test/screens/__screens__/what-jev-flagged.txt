@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AG╭─ Jev ──────────────────────────────────────────────────────────────────────────────────────────────── esc ─╮ ×   
- ▌ ! │   Overview    Findings    Questions    Calibration    Looks                                                │─────
- ▌   │ for   Today    This window    7 days    30 days    All time                                                │     
-     │                                                                                                            │     
-   ⠋ │ Read today                                                                                                █│     
-     │                                                                                                           █│     
+     │   Overview    Findings    Questions    Calibration    Looks                                                │─────
+ ▌ ! │ for   Today    This window    7 days    30 days    All time                                                │     
+ ▌   │                                                                                                            │     
+     │ Read today                                                                                                █│     
+   ⠋ │                                                                                                           █│     
      │ 2 changes · 4 flagged · 0.8¢ · 2 looks                                                                    █│     
- ▸ SM│                                                                                                           █│     
- ▸ SC│ Where they stand                                                                                          █│     
- ▾ CH│                                                                                                           █│     
-  M p│   ✗ told, no verdict  1                                                                                   █│     
-  A …│   ◐ its agent         1                                                                                   █│     
-  M s│   ● judged            2                                                                                   █│     
      │                                                                                                           █│     
- ▾ FI│ 2 findings with no verdict. The oldest has waited 6h 0m.                                                  █│     
-   ▾ │                                                                                                           █│     
-     │ Worth running                                                                                             █│     
+ ▸ SM│ Where they stand                                                                                          █│     
+ ▸ SC│                                                                                                           █│     
+ ▾ CH│   ✗ told, no verdict  1                                                                                   █│     
+  M p│   ◐ its agent         1                                                                                   █│     
+  A …│   ● judged            2                                                                                   █│     
+  M s│                                                                                                           █│     
+     │ 2 findings with no verdict. The oldest has waited 6h 0m.                                                  █│     
+ ▾ FI│                                                                                                           █│     
+   ▾ │ Worth running                                                                                             █│     
      │                                                                                                           █│     
-   ▸ │   ◐ precision  1 of 2, too few to call                                                                    █│     
-     │                                                                                                           █│     
+     │   ◐ precision  1 of 2, too few to call                                                                    █│     
+   ▸ │                                                                                                           █│     
      │ 2 verdict(s) is not a rate. Under 5 the counts are said and the percentage is not, because one verdict    █│     
      │ moving a figure by a quarter is not a trend.                                                              █│     
 ━   o│                                                                                                           █│↓   ━

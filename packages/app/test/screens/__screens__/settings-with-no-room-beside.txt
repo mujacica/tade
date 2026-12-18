@@ -1,16 +1,16 @@
  ▄▀   T A D E      checkout    search    infra      +   
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ ╭─ Settings ───────── ~/.tade/config.yaml · esc ─╮l  
- ▌ │  search sett…   │ Telemetry                    │───
+   │  search sett…   │ Telemetry                    │───
  ▌ │                 │                              │   
-   │  Window        ▕│ Send to                   ↻ █│   
+ ▌ │  Window        ▕│ Send to                   ↻ █│   
    │                ▕│    $TADE_TELEMETRY_DSN, o…  █│+12
    │  Away view     ▕│                             ▕│   
    │                ▕│▌Reporter                  ↻ ▕│   
- ▸ │  Intake        ▕│▌    ◉ sentry                ▕│   
+   │  Intake        ▕│▌    ◉ sentry                ▕│   
  ▸ │                █│▌    ○ none                  ▕│   
- ▾ │  Projects  ● 1 █│▌  sentry sends through      ▕│   
-  M│                █│▌  Sentry’s own SDK, import… ▕│   
+ ▸ │  Projects  ● 1 █│▌  sentry sends through      ▕│   
+ ▾ │                █│▌  Sentry’s own SDK, import… ▕│   
 ━  │  Journal       █│▌                            ▕│  ━
    │                █│ Crashes and warnings      ↻ ▕│   
    │▌ Telemetry     ▕│ ● Saved as you change it.    │  ▕

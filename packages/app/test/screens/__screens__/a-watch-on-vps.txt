@@ -1,36 +1,36 @@
  ▄▀   T A D E      checkout ! ✕ ⠋ ◌3 ‖   ×  ≡     +    ! 1  ⠋ 1      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    ✓  │ ▾ AGENTS  2          +    █│ checkout › New Sentry e…  ◎ every hour           Run now     ‖ Pause     ≡     ×   
-      │   ✕ fix-charge            █│────────────────────────────────────────────────────────────────────────────────────
-──────│     tests failed twice    █│                                                                                    
-▌  M  │                           █│  Every hour, it looks with sentry.new-errors, and starts work on what it finds.    
-      │   ⠋ bump-mailer           █│                                                                                    
-   V  │     working               █│  NEXT       Mon 14 Sep 10:00 · Mon 14 Sep 11:00 · Mon 14 Sep 12:00                 
-      │                           █│  IF MISSED  runs once when Tade opens                                              
-      │ ▾ SMART QUEUE  5    plan  █│  AT MOST    2 agents a look                                                        
-      │   all   next              █│  RUNS ON    vps                                                                    
-      │   ◌ docs-typos     next   █│             vps looks with it on the same repository (checkout there), so this     
-      │     ◆ waiting for room    █│             machine does not                                                       
-      │     “Fix the typos in …   █│  FROM       sentry · turned on by you                                              
+      │                           █│────────────────────────────────────────────────────────────────────────────────────
+──────│   ✕ fix-charge            █│                                                                                    
+▌  M  │     tests failed twice    █│  Every hour, it looks with sentry.new-errors, and starts work on what it finds.    
       │                           █│                                                                                    
-      │   ◷ release-notes 18:00   █│  FOUND                                                                             
-      │     ❯ waits for its ti…   █│  Mon 14 Sep 09:00  could not start · CHECKOUT-3F: Error: card_declined is not ha…  
-      ┃     “Draft the release…   █│                    Sentry answered 502: Bad Gateway                                
-      │                           █│  Mon 14 Sep 09:00  fix-checkout-3e · CHECKOUT-3E: TypeError: Cannot read propert…  
-      │ ▾ SCHEDULES  4            █│  Sun 13 Sep 16:00  fix-checkout-3a · CHECKOUT-3A: RangeError: Invalid currency c…  
-      │   ↻ morning brief 08:45   █│                                                                                    
-      │     every weekda… tells   █│  LOOKS                                                                             
-      │     “Say what the agen…   █│  Mon 14 Sep 09:00  left to vps: vps looks with it on the same repository (checko…  
-      │                           █│  Mon 14 Sep 09:00  found 3, 3 new, 1 waits for the next look                       
-      │   ↻ deps weekly   09:00   █│  Mon 14 Sep 08:00  found 1, nothing new                                            
-      │     every Monda… agents   █│                                                                                    
-      │     “Update dependenci…   █│                                                                                    
+   V  │   ⠋ bump-mailer           █│  NEXT       Mon 14 Sep 10:00 · Mon 14 Sep 11:00 · Mon 14 Sep 12:00                 
+      │     working               █│  IF MISSED  runs once when Tade opens                                              
+      │                           █│  AT MOST    2 agents a look                                                        
+      │ ▾ SMART QUEUE  5    plan  █│  RUNS ON    vps                                                                    
+      │   all   next              █│             vps looks with it on the same repository (checkout there), so this     
+      │                           █│             machine does not                                                       
+      │   ◌ docs-typos     next   █│  FROM       sentry · turned on by you                                              
+      │     ◆ waiting for room    █│                                                                                    
+      │     “Fix the typos in …   █│  FOUND                                                                             
+      │                           █│  Mon 14 Sep 09:00  could not start · CHECKOUT-3F: Error: card_declined is not ha…  
+      ┃   ◷ release-notes 18:00   █│                    Sentry answered 502: Bad Gateway                                
+      │     ❯ waits for its ti…   █│  Mon 14 Sep 09:00  fix-checkout-3e · CHECKOUT-3E: TypeError: Cannot read propert…  
+      │     “Draft the release…   █│  Sun 13 Sep 16:00  fix-checkout-3a · CHECKOUT-3A: RangeError: Invalid currency c…  
+      │                           █│                                                                                    
+      │ ▾ SCHEDULES  4            █│  LOOKS                                                                             
+      │                           █│  Mon 14 Sep 09:00  left to vps: vps looks with it on the same repository (checko…  
+      │   ↻ morning brief 08:45   █│  Mon 14 Sep 09:00  found 3, 3 new, 1 waits for the next look                       
+      │     every weekda… tells   █│  Mon 14 Sep 08:00  found 1, nothing new                                            
+      │     “Say what the agen…   ▕│                                                                                    
+      │                           ▕│                                                                                    
+      │   ↻ deps weekly   09:00   ▕│                                                                                    
+      │     every Monda… agents   ▕│                                                                                    
+      │     “Update dependenci…   ▕│                                                                                    
       │                           ▕│                                                                                    
       │ ▌ ◎ New Sentry e… 10:00   ▕│                                                                                    
       │ ▌   every hour   agents   ▕│                                                                                    
-      │ ▌   09:00 · on vps        ▕│                                                                                    
-      │                           ▕│                                                                                    
-      │   ‖ perf nightly paused   ▕│                                                                                    
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

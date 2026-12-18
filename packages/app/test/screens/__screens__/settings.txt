@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
- ▌ !│  search settings            │ Voice                                                                          │────
- ▌  │                             │                                                                                │    
-    │  Agents             bypass █│▌Push to talk       ctrl   +   space       Change…                             ▕│    
-   ⠋│                            █│▌                ✓ hold works here                                             ▕│    
-    │  Models                    █│▌                                                                              ▕│    
+    │  search settings            │ Voice                                                                          │────
+ ▌ !│                             │                                                                                │    
+ ▌  │  Agents             bypass █│▌Push to talk       ctrl   +   space       Change…                             ▕│    
+    │                            █│▌                ✓ hold works here                                             ▕│    
+   ⠋│  Models                    █│▌                                                                              ▕│    
     │                            █│ Mode              ◉ Hold to talk     ○ Press to start, press to stop          ▕│    
- ▸ S│  Orchestrator              █│                                                                               ▕│    
+    │  Orchestrator              █│                                                                               ▕│    
  ▸ S│                            █│ Speech to text   whisper · base.en · on this machine  ▾          ↻ on restart ▕│    
- ▾ C│  Queue                     █│                                                                               ▕│    
-  M │                            █│ Language         the engine guesses                              ↻ on restart ▕│    
-  A │  Checks                    █│                                                                               ▕│    
-  M │                            █│ Whisper model    base.en                                         ↻ on restart ▕│    
-    │▌ Voice                     █│                                                                               ▕│    
- ▾ F│▌                           █│ Microphone       MacBook Pro Microphone                          ↻ on restart ▕│    
-   ▾│  Window                    █│                 ▁▁▁▁▁▁▁▁▁▁▁▁▁▁    Test                                        ▕│    
-    │                            █│                                                                               ▕│    
+ ▸ S│  Queue                     █│                                                                               ▕│    
+ ▾ C│                            █│ Language         the engine guesses                              ↻ on restart ▕│    
+  M │  Checks                    █│                                                                               ▕│    
+  A │                            █│ Whisper model    base.en                                         ↻ on restart ▕│    
+  M │▌ Voice                     █│                                                                               ▕│    
+    │▌                           █│ Microphone       MacBook Pro Microphone                          ↻ on restart ▕│    
+ ▾ F│  Window                    █│                 ▁▁▁▁▁▁▁▁▁▁▁▁▁▁    Test                                        ▕│    
+   ▾│                            █│                                                                               ▕│    
     │  Away view                 █│ Muted           ────████ on                                                   ▕│    
-   ▸│                            █│                                                                               ▕│    
-    │  Intake                    █│ Spoken replies  ────████ on                                                   ▕│    
+    │                            █│                                                                               ▕│    
+   ▸│  Intake                    █│ Spoken replies  ────████ on                                                   ▕│    
     │                            █│                                                                               ▕│    
 ━   │  Projects              ● 1 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│   ━
     │                            ▕│                                                                               ▕│    

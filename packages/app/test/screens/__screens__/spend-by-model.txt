@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2  ╭─ Spend ─────────────────────────────────────────────────────────────────────────── esc ─╮high ▾     ×   
- ▌ ! stripe-v1│ ~$1.88 mixed  2.5M tokens  1h 32m working · 2h 5m open · over 3 runs                    │───────────────
- ▌   wants you│ for   Today    This window    7 days    30 days    All time                             │               
-              │ by    Agent    Project    Model    Harness    Sign-in    Provider                       │               
-   ⠋ refunds  │                                                                                         │               
-     working  │   MODEL                                      TOKENS  SHARE      WORKING   OPEN     COST │               
-              │ · claude-opus-5                                1.8M  ███████░░░  1h 14m 1h 35m    $1.20▕│               
- ▸ SMART QUEUE│ · gpt-5.3-codex                                620k  ██░░░░░░░░       —      —   ≈$0.48▕│               
- ▸ SCHEDULES  │ · claude-sonnet-5                              148k  █░░░░░░░░░     18m    30m    $0.20▕│               
- ▾ CHANGES  3 │                                                                                        ▕│               
-  M package.js│ PLAN                                                                                   ▕│               
-  A …/webhooks│ ▸ durable           5h  ██████░░  78%  resets in 1h 22m said 6m ago     ≈$3.74 at list ▕│               
-  M src/webhoo│                     7d  ██░░░░░░  31%  resets in 3d 0h                                 ▕│               
-              │   durable @personal 7d  ███████░  93%  resets in 1d 0h  said 22m ago                   ▕│               
- ▾ FILES      │   orchestrator                                                                         ▕│               
-   ▾ src/     │   durable @work     cannot tell                                                        ▕│               
-       webhook│   ▸ in search                                                                          ▕│               
+              │ ~$1.88 mixed  2.5M tokens  1h 32m working · 2h 5m open · over 3 runs                    │───────────────
+ ▌ ! stripe-v1│ for   Today    This window    7 days    30 days    All time                             │               
+ ▌   wants you│ by    Agent    Project    Model    Harness    Sign-in    Provider                       │               
+              │                                                                                         │               
+   ⠋ refunds  │   MODEL                                      TOKENS  SHARE      WORKING   OPEN     COST │               
+     working  │ · claude-opus-5                                1.8M  ███████░░░  1h 14m 1h 35m    $1.20▕│               
+              │ · gpt-5.3-codex                                620k  ██░░░░░░░░       —      —   ≈$0.48▕│               
+ ▸ SMART QUEUE│ · claude-sonnet-5                              148k  █░░░░░░░░░     18m    30m    $0.20▕│               
+ ▸ SCHEDULES  │                                                                                        ▕│               
+ ▾ CHANGES  3 │ PLAN                                                                                   ▕│               
+  M package.js│ ▸ durable           5h  ██████░░  78%  resets in 1h 22m said 6m ago     ≈$3.74 at list ▕│               
+  A …/webhooks│                     7d  ██░░░░░░  31%  resets in 3d 0h                                 ▕│               
+  M src/webhoo│   durable @personal 7d  ███████░  93%  resets in 1d 0h  said 22m ago                   ▕│               
+              │   orchestrator                                                                         ▕│               
+ ▾ FILES      │   durable @work     cannot tell                                                        ▕│               
+   ▾ src/     │   ▸ in search                                                                          ▕│               
        webhook│                                                                                        ▕│               
-   ▸ test/    │ BUDGETS                                                                                ▕│               
-     package.j│ checkout        $0.62 of $5.00 a day        █░░░░░░░░░░░ 12%                           ▕│               
-     README.md│ search          $0.68                       no budget — set one                        ▕│               
+       webhook│ BUDGETS                                                                                ▕│               
+   ▸ test/    │ checkout        $0.62 of $5.00 a day        █░░░░░░░░░░░ 12%                           ▕│               
+     package.j│ search          $0.68                       no budget — set one                        ▕│               
 ━   orchestrat│                                                                                        ▕│━   ↑     ↓   ━
               │                                                                                        ▕│               
               │                                                                                        ▕│              ▕

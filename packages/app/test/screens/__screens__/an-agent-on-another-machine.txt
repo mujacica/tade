@@ -1,26 +1,26 @@
  ▄▀   T A D E       vps    tade ! ⠋2 ◌   ≡   web ✓   ≡         ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    ✓  │ ▾ AGENTS  3                  +    █│ tade › Webhooks ring the doorbell    agent    actions     +                its default model ▾     think ▾     ×   
-      │ ▌ ! Webhooks ring the d…          █│────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-──────│ ▌   wants approval: gh api        █│                                                                                                                    
-▌  M  │                                   █│                                                                                                                    
-      │   ⠋ remote-link                   █│                                                                                                                    
-▌  V  │     working · running the suite   █│                                                                                                                    
+      │                                   █│────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+──────│ ▌ ! Webhooks ring the d…          █│                                                                                                                    
+▌  M  │ ▌   wants approval: gh api        █│                                                                                                                    
       │                                   █│                                                                                                                    
-   L  │   ⠋ mirror-branches               █│                                                                                                                    
+▌  V  │   ⠋ remote-link                   █│                                                                                                                    
+      │     working · running the suite   █│                                                                                                                    
+   L  │                                   █│                                                                                                                    
+      │   ⠋ mirror-branches               █│                                                                                                                    
       │     working                       █│                                                                                                                    
+      ┃                                   █│                                                                                                                    
+      │ ▾ SMART QUEUE  1                  █│> wire the GitHub webhook to the doorbell, then prove a delivery wakes the watch                                    
       │                                   █│                                                                                                                    
-      ┃ ▾ SMART QUEUE  1                  █│                                                                                                                    
-      │   ◌ linear-door                   █│> wire the GitHub webhook to the doorbell, then prove a delivery wakes the watch                                    
+      │   ◌ linear-door                   █│● I will register the hook on acme/checkout and send a test delivery.                                               
       │     ❯ waits its turn              █│                                                                                                                    
-      │                                   █│● I will register the hook on acme/checkout and send a test delivery.                                               
-      │ ▸ SCHEDULES    nothing on a clock █│                                                                                                                    
-      │ ▾ CHANGES                         █│● Bash(gh api repos/acme/checkout/hooks --method POST -f name=web …)                                                
-      │   no checkout here                █│                                                                                                                    
-      │                                   █│  Do you want to proceed?                                                                                           
-      │ ▾ FILES                           ▕│  ❯ 1. Yes                                                                                                          
-      │   …                               ▕│    2. Yes, and don’t ask again for gh api commands                                                                 
-      │                                   ▕│    3. No, and tell Claude what to do differently                                                                   
+      │                                   █│● Bash(gh api repos/acme/checkout/hooks --method POST -f name=web …)                                                
+      │ ▸ SCHEDULES    nothing on a clock ▕│                                                                                                                    
+      │ ▾ CHANGES                         ▕│  Do you want to proceed?                                                                                           
+      │   no checkout here                ▕│  ❯ 1. Yes                                                                                                          
+      │                                   ▕│    2. Yes, and don’t ask again for gh api commands                                                                 
+      │ ▾ FILES                           ▕│    3. No, and tell Claude what to do differently                                                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

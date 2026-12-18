@@ -3,27 +3,27 @@
 ▌  5  │ INBOX  5 ●2             ▕│                                                                  
       │─────────────────────────▕│  tade › intake-webhooks                           2 of 5   ‹  ›  
 ──────│ ▾ NEEDS YOU  2          ▕│  ? asks you · waiting 14m                                        
-▌  M  │  ●! stripe-v15     2m   ▕│                                                                  
-      │     checkout            ▕│   Register the webhook on acme/checkout now, or wait for the     
-▌  V  │                         ▕│   doorbell? Registering now means a test delivery reaches the    
-      │ ▌●? intake-webho… 14m   ▕│   watch today; waiting keeps the repository untouched until      
-   L  │ ▌   tade                ▕│   the doorbell lands.                                            
-      │                         ▕│                                                                  
-      │ ▾ DOCUMENTS TO DECIDE   ▕│   1   Register it now    ★ recommended                           
+▌  M  │                         ▕│                                                                  
+      │  ●! stripe-v15     2m   ▕│   Register the webhook on acme/checkout now, or wait for the     
+▌  V  │     checkout            ▕│   doorbell? Registering now means a test delivery reaches the    
+      │                         ▕│   watch today; waiting keeps the repository untouched until      
+   L  │ ▌●? intake-webho… 14m   ▕│   the doorbell lands.                                            
+      │ ▌   tade                ▕│                                                                  
+      │                         ▕│   1   Register it now    ★ recommended                           
+      │ ▾ DOCUMENTS TO DECIDE   ▕│                                                                  
+      │                         ▕│   2   Wait for the doorbell                                      
       │   ¶ rankings-audit 1h   ▕│                                                                  
-      │     search              ▕│   2   Wait for the doorbell                                      
+      ┃     search              ▕│    Open agent    Later                                           
       │                         ▕│                                                                  
-      ┃ ▾ PROPOSALS AND REQUESTS▕│    Open agent    Later                                           
-      │   ◇ ledger-retry   3h   ▕│                                                                  
-      │     checkout            ▕│   or hand it to Tade — say what you want in your own words       
+      │ ▾ PROPOSALS AND REQUESTS▕│   or hand it to Tade — say what you want in your own words       
       │                         ▕│                                                                  
-      │ ▾ RED CHECKS  1         ▕│──────────────────────────────────────────────────────────────────
-      │   ✗ refunds       25m   ▕│  UP NEXT  3                                                      
-      │     checkout            ▕│                                                                  
-      │                         ▕│  ¶ rankings-audit                                             1h 
+      │   ◇ ledger-retry   3h   ▕│──────────────────────────────────────────────────────────────────
+      │     checkout            ▕│  UP NEXT  3                                                      
+      │                         ▕│                                                                  
+      │ ▾ RED CHECKS  1         ▕│  ¶ rankings-audit                                             1h 
       │                         ▕│    search                                                        
-      │                         ▕│    The ranking cache never expires: fix it in place, or rebuil…  
-      │                         ▕│                                                                  
+      │   ✗ refunds       25m   ▕│    The ranking cache never expires: fix it in place, or rebuil…  
+      │     checkout            ▕│                                                                  
       │                         ▕│  ◇ ledger-retry                                               3h 
       │                         ▕│    checkout                                                      
       │                         ▕│    Leftover: a refund retried after a timeout can post twice t…  

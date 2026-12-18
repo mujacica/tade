@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
- ▌ !│  search settings            │ Telemetry                                                                      │────
- ▌  │                             │                                                                                │    
-    │  Agents             bypass █│ Send to                     $TADE_TELEMETRY_DSN, or nothing i…   ↻ on restart █│    
-   ⠋│                            █│                                                                               █│    
-    │  Models                    █│ Reporter                     ◉ sentry     ○ none                 ↻ on restart █│    
+    │  search settings            │ Telemetry                                                                      │────
+ ▌ !│                             │                                                                                │    
+ ▌  │  Agents             bypass █│ Send to                     $TADE_TELEMETRY_DSN, or nothing i…   ↻ on restart █│    
     │                            █│                                                                               █│    
- ▸ S│  Orchestrator              █│▌Crashes and warnings       ────████ on                           ↻ on restart █│    
+   ⠋│  Models                    █│ Reporter                     ◉ sentry     ○ none                 ↻ on restart █│    
+    │                            █│                                                                               █│    
+    │  Orchestrator              █│▌Crashes and warnings       ────████ on                           ↻ on restart █│    
  ▸ S│                            █│▌                           Tade’s crashes and warnings as issues, with source █│    
- ▾ C│  Queue                     █│▌                           lines from its files, never yours                  █│    
-  M │                            █│▌                                                                              █│    
-  A │  Checks                    █│ What happened around them  ────████ on                           ↻ on restart █│    
-  M │                            █│                                                                               █│    
-    │  Voice                     █│ Numbers                    ────████ on                           ↻ on restart █│    
- ▾ F│                            █│                                                                               █│    
-   ▾│  Window                    █│ What agents do             ────████ on                           ↻ on restart █│    
+ ▸ S│  Queue                     █│▌                           lines from its files, never yours                  █│    
+ ▾ C│                            █│▌                                                                              █│    
+  M │  Checks                    █│ What happened around them  ────████ on                           ↻ on restart █│    
+  A │                            █│                                                                               █│    
+  M │  Voice                     █│ Numbers                    ────████ on                           ↻ on restart █│    
     │                            █│                                                                               █│    
+ ▾ F│  Window                    █│ What agents do             ────████ on                           ↻ on restart █│    
+   ▾│                            █│                                                                               █│    
     │  Away view                 █│ How much of Tade is timed    ‹   0.1   ›                         ↻ on restart █│    
-   ▸│                            █│                                                                               ▕│    
-    │  Intake                    █│ Which Tade this is          laptop                               ↻ on restart ▕│    
+    │                            █│                                                                               ▕│    
+   ▸│  Intake                    █│ Which Tade this is          laptop                               ↻ on restart ▕│    
     │                            █│                                                                               ▕│    
 ━   │  Projects              ● 1 █│ Read Sentry back           ────████ on                           ↻ on restart ▕│   ━
     │                            ▕│                                                                               ▕│    
