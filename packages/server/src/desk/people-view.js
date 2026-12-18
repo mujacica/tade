@@ -958,8 +958,8 @@ export function youScreen({ h, icon, authed, confirm, device, here, go }) {
   function ownSignIns() {
     if (!Array.isArray(me.signIns)) return []
     return me.signIns.flatMap((one) => {
-      const opened = signingTo === one.harness
-      const phase = signing.phaseOf(one.harness)
+      const opened = signingTo === one.account
+      const phase = signing.phaseOf(one.account)
       const now = one.kept
         ? me.role === 'owner'
           ? 'Signed in: the server’s own'
@@ -989,10 +989,10 @@ export function youScreen({ h, icon, authed, confirm, device, here, go }) {
               {
                 type: 'button',
                 class: 'quiet small',
-                'data-act': `sign-in-${one.harness}`,
+                'data-act': `sign-in-${one.account}`,
                 onclick: () => {
                   signing.reset()
-                  signingTo = one.harness
+                  signingTo = one.account
                   draw()
                 },
               },
@@ -1006,7 +1006,7 @@ export function youScreen({ h, icon, authed, confirm, device, here, go }) {
         h(
           'div',
           { class: 'sign-in-here' },
-          phase === 'done' ? null : signing.steps(one.harness),
+          phase === 'done' ? null : signing.steps(one.account),
           told && !told.busy ? toldOf(h, told) : null,
         ),
       ]

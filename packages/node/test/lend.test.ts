@@ -115,7 +115,7 @@ describe('a way to a model lent to the server’s orchestrator', () => {
     try {
       const lent = await lending.lend(VENDOR)
       expect(lent).toBe(
-        'this node holds no Anthropic API key or OpenRouter key for its owner, and a vendor subscription is used only inside a box, never lent',
+        'this node holds no Anthropic API key or OpenRouter key for its owner, and a subscription is used only for an agent in a box, never lent',
       )
       expect(lending.lent).toBe(false)
       expect(lending.said()).toBe(

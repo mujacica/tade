@@ -1,6 +1,6 @@
 import { checkSpec } from '@tade/sandboxes-core'
 import { describe, expect, it } from 'vitest'
-import { allowFor, boxEnv, PLACEHOLDER, routeSecrets, routesFor, spentByOf } from '../src/env.ts'
+import { allowFor, boxEnv, PLACEHOLDER, proxyRouteOf, routesFor } from '../src/env.ts'
 import { subscriptionOf, subscriptionSecret } from '../src/subscriptions.ts'
 
 describe('a box’s environment', () => {
@@ -31,23 +31,18 @@ describe('a box’s environment', () => {
     })
   })
 
-  it('gives a subscription box its own token, a tunnel to Anthropic alone and no route', () => {
-    const claude = { kind: 'subscription', vendor: 'anthropic', token: 'x' } as const
-    const env = boxEnv({ route: { ...claude, token: 'sk-ant-oat01-fake' } })
-    // Handed as a secret, never in the environment the box's files say.
-    expect(env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined()
-    expect(routeSecrets({ ...claude, token: 'sk-ant-oat01-fake' })).toEqual({
-      CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat01-fake',
+  it('gives a Claude subscription’s box the claude route and a placeholder, never its token', () => {
+    const claude = { kind: 'subscription', vendor: 'anthropic' } as const
+    const env = boxEnv({ route: claude, git: { 'https://github.com/': 'github' } })
+    expect(env).toMatchObject({
+      ANTHROPIC_BASE_URL: 'http://127.0.0.1:8080/claude',
+      ANTHROPIC_AUTH_TOKEN: PLACEHOLDER,
     })
-    expect(env.ANTHROPIC_BASE_URL).toBeUndefined()
-    expect(allowFor(claude)).toEqual(['api.anthropic.com:443'])
-    expect(routesFor(claude)).toEqual([])
-    // Nothing the proxy sees: the harness's own record is what it spent.
-    expect(spentByOf(claude)).toBe('harness')
-    // A token vendor's box is never made without its token.
-    expect(() => routeSecrets({ kind: 'subscription', vendor: 'anthropic' })).toThrow(
-      /used with its token/,
-    )
+    expect(env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined()
+    // No tunnel to Anthropic: every call goes by the route, where the proxy attaches the token and reads usage.
+    expect(allowFor(claude)).toEqual([])
+    expect(routesFor(claude, ['github'])).toEqual(['claude', 'github'])
+    expect(proxyRouteOf(claude)).toBe('claude')
   })
 
   it('gives a refreshable subscription’s box its vendor’s route and a placeholder, never a token', () => {
@@ -58,25 +53,21 @@ describe('a box’s environment', () => {
       OPENAI_API_KEY: PLACEHOLDER,
     })
     expect(Object.keys(env).some((name) => /TOKEN|AUTH/.test(name))).toBe(false)
-    // No tunnel: every call goes by the route, where the proxy attaches the token and reads usage.
     expect(allowFor(codex)).toEqual([])
     expect(routesFor(codex, ['github'])).toEqual(['chatgpt', 'github'])
-    expect(spentByOf(codex)).toBe('egress')
-    expect(routeSecrets(codex)).toEqual({})
-    expect(spentByOf({ kind: 'openai' })).toBe('egress')
+    expect(proxyRouteOf(codex)).toBe('chatgpt')
+    expect(proxyRouteOf({ kind: 'openai' })).toBe('openai')
   })
 
-  it('adds the server’s own tunnels to every route’s, each once, after the route’s', () => {
-    const also = ['github.com:443', 'registry.npmjs.org:443', 'api.anthropic.com:443']
-    const claude = { kind: 'subscription', vendor: 'anthropic', token: 'x' } as const
-    expect(allowFor(claude, also)).toEqual([
-      'api.anthropic.com:443',
+  it('adds the server’s own tunnels, each once, and nothing of a route’s', () => {
+    const also = ['github.com:443', 'registry.npmjs.org:443', 'github.com:443']
+    expect(allowFor({ kind: 'subscription', vendor: 'anthropic' }, also)).toEqual([
       'github.com:443',
       'registry.npmjs.org:443',
     ])
-    expect(allowFor({ kind: 'anthropic' }, also)).toEqual(also)
-    expect(allowFor({ kind: 'subscription', vendor: 'openai' }, ['github.com:443'])).toEqual([
+    expect(allowFor({ kind: 'anthropic' }, also)).toEqual([
       'github.com:443',
+      'registry.npmjs.org:443',
     ])
   })
 
@@ -97,7 +88,7 @@ describe('a box’s environment', () => {
       { kind: 'anthropic' },
       { kind: 'openrouter' },
       { kind: 'openai' },
-      { kind: 'subscription', vendor: 'anthropic', token: 'sk-ant-oat01-x' },
+      { kind: 'subscription', vendor: 'anthropic' },
       { kind: 'subscription', vendor: 'openai' },
     ] as const) {
       expect(() =>

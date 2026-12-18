@@ -23,8 +23,8 @@ const SIGN_IN_WAIT_MS = 150_000
 /** How often the desk asks where a sign-in being finished is. */
 const STAGE_EVERY_MS = 1_000
 
-/** The vendor page each sign-in opens, as its button says it. */
-export const VENDOR = { 'claude-code': 'Claude', codex: 'ChatGPT' }
+/** The vendor page each sign-in opens, by its account (`SIGN_INS`), as its button says it. */
+export const VENDOR = { claude: 'Claude', chatgpt: 'ChatGPT' }
 
 /** Words with `a command` in them, the command drawn as code rather than between backticks. */
 export const withCode = (h, text) =>
@@ -89,10 +89,10 @@ export function signInFlow({ h, post, draw, ended }) {
   const away = (text, href) =>
     h('a', { class: 'btn primary', href, target: '_blank', rel: 'noopener noreferrer' }, text)
 
-  /** The steps of a sign-in to `harness`: the box, the vendor's page, then the code. */
-  function steps(harness) {
-    const vendor = VENDOR[harness]
-    const phase = signIn?.harness === harness ? signIn.phase : 'idle'
+  /** The steps of a sign-in to `account`: the box, the vendor's page, then the code. */
+  function steps(account) {
+    const vendor = VENDOR[account]
+    const phase = signIn?.account === account ? signIn.phase : 'idle'
     const n = (state, ...children) => h('li', { class: state }, h('div', {}, ...children))
     const timer = h('p', { class: 'timer', 'data-timer': '' })
     const code = h('input', {
@@ -112,7 +112,7 @@ export function signInFlow({ h, post, draw, ended }) {
         ? n(
             '',
             'Start a safe box on this server',
-            acts(button(phase === 'failed' ? 'Try again' : 'Start', () => begin(harness))),
+            acts(button(phase === 'failed' ? 'Try again' : 'Start', () => begin(account))),
           )
         : phase === 'starting'
           ? n('', h('span', { class: 'work', 'data-starting': '' }, signIn.said))
@@ -149,7 +149,7 @@ export function signInFlow({ h, post, draw, ended }) {
         ? n(
             '',
             pasteSays,
-            stagesOf({ ...signIn.stage, harness, device }),
+            stagesOf({ ...signIn.stage, account, device }),
             // Its progress could not be read: said, while the sign-in itself goes on.
             signIn.unread
               ? h(
@@ -160,7 +160,7 @@ export function signInFlow({ h, post, draw, ended }) {
               : null,
           )
         : stopped
-          ? n('', pasteSays, stagesOf({ ...stopped, harness, failed: true }))
+          ? n('', pasteSays, stagesOf({ ...stopped, account, failed: true }))
           : open
             ? n(
                 '',
@@ -170,7 +170,7 @@ export function signInFlow({ h, post, draw, ended }) {
               )
             : n('later', pasteSays)
     if (phase === 'open') tick(timer)
-    return h('ol', { class: 'steps', 'data-sign-in': harness }, box, link, paste)
+    return h('ol', { class: 'steps', 'data-sign-in': account }, box, link, paste)
   }
 
   /** The stages of a sign-in being finished (`signInStages`), a line each. */
@@ -236,19 +236,19 @@ export function signInFlow({ h, post, draw, ended }) {
     }, 1_000)
   }
 
-  async function begin(harness) {
+  async function begin(account) {
     answer = null
     typed = ''
     const started = Date.now()
-    const at = { harness, phase: 'starting', said: 'Starting a box… this can take a minute.' }
+    const at = { account, phase: 'starting', said: 'Starting a box… this can take a minute.' }
     signIn = at
     draw()
     try {
-      const began = await asked('/v1/setup/models/sign-in', { harness }, SIGN_IN_WAIT_MS)
+      const began = await asked('/v1/setup/models/sign-in', { account }, SIGN_IN_WAIT_MS)
       // Let go of while it started (another way picked, Cancel): its answer is nobody's now.
       if (signIn !== at) return
       signIn = {
-        harness,
+        account,
         phase: 'open',
         began,
         took: Date.now() - started,
@@ -256,8 +256,8 @@ export function signInFlow({ h, post, draw, ended }) {
       }
     } catch (error) {
       if (signIn !== at) return
-      signIn = { harness, phase: 'failed' }
-      answer = explain(error?.message ?? error, { harness })
+      signIn = { account, phase: 'failed' }
+      answer = explain(error?.message ?? error, { account })
     }
     draw()
   }
@@ -280,26 +280,26 @@ export function signInFlow({ h, post, draw, ended }) {
       at.phase = 'done'
       typed = ''
       answer = {
-        ok: `Signed in to ${VENDOR[at.harness]}.`,
+        ok: `Signed in to ${VENDOR[at.account]}.`,
         more: 'Your agents use your plan. The sign-in stays on this server’s node.',
       }
     } catch (error) {
       if (signIn !== at) return
       // A sign-in that did not finish is over: begin again. Where it stopped stays drawn.
       signIn = {
-        harness: at.harness,
+        account: at.account,
         phase: 'failed',
         stopped: { ...at.stage, device: Boolean(at.began.code) },
       }
-      answer = explain(error?.message ?? error, { harness: at.harness })
+      answer = explain(error?.message ?? error, { account: at.account })
     }
     await ended()
   }
 
   return {
     steps,
-    /** Where the sign-in to `harness` is: idle, starting, open, finishing, done or failed. */
-    phaseOf: (harness) => (signIn?.harness === harness ? signIn.phase : 'idle'),
+    /** Where the sign-in to `account` is: idle, starting, open, finishing, done or failed. */
+    phaseOf: (account) => (signIn?.account === account ? signIn.phase : 'idle'),
     /** What the last sign-in came to (`toldOf` draws it); null while none has. */
     get answer() {
       return answer

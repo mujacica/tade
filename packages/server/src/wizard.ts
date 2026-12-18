@@ -152,7 +152,7 @@ export const moveToTunnel = (name: string) =>
 /** A kept model, in the words the cards use. */
 const KEPT_TITLES: Record<string, string> = {
   subscription: 'Claude subscription',
-  codex: 'ChatGPT subscription',
+  chatgpt: 'ChatGPT subscription',
   anthropic: 'Anthropic key',
   openrouter: 'OpenRouter key',
   openai: 'OpenAI key',
@@ -176,10 +176,10 @@ export function wizardOf(facts: SetupFacts): Wizard {
   // Claude's subscription is the `subscription` key, signed in to or pasted.
   const models = facts.models ?? []
   const kept = [
-    ...(models.includes('subscription') || facts.subscriptions?.includes('claude-code')
+    ...(models.includes('subscription') || facts.subscriptions?.includes('claude')
       ? ['subscription']
       : []),
-    ...(facts.subscriptions?.includes('codex') ? ['codex'] : []),
+    ...(facts.subscriptions?.includes('chatgpt') ? ['chatgpt'] : []),
     ...models.filter((one) => one !== 'subscription'),
   ].map((id) => ({ id, title: KEPT_TITLES[id] ?? id }))
 

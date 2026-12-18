@@ -4,7 +4,7 @@ import type { Answered } from './desk-intake.ts'
 import type { Level, People, Role } from './home.ts'
 import { keyVariable } from './node-keys.ts'
 import { activeUser, invite, type Mode, mayChange, setRole } from './people.ts'
-import { MODEL_ROUTES, type ModelRoute, SIGN_INS, type SignInHarness } from './setup.ts'
+import { MODEL_ROUTES, type ModelRoute, SIGN_INS, type SignInAccount } from './setup.ts'
 
 // People and You on the server's desk (the Server spike's §3.2 and §3.4, piece
 // 5): who uses the server, each with their role, what is linked, their devices,
@@ -338,7 +338,7 @@ export function ownKeys(
 
 /** A subscription somebody may sign in to from You, and whether the node keeps their sign-in. */
 export interface OwnSignIn {
-  harness: SignInHarness
+  account: SignInAccount
   title: string
   kept: boolean
 }
@@ -358,11 +358,11 @@ export function ownSignIns(
   if (kept === null || person.role === 'viewer') return []
   const owner = person.role === 'owner'
   if (mode !== 'team' && !owner) return []
-  return (Object.keys(SIGN_INS) as SignInHarness[]).map((harness) => {
-    const name = SIGN_INS[harness].kept
+  return (Object.keys(SIGN_INS) as SignInAccount[]).map((account) => {
+    const name = SIGN_INS[account].kept
     return {
-      harness,
-      title: SIGN_INS[harness].title,
+      account,
+      title: SIGN_INS[account].title,
       kept: kept.has(keyVariable(owner ? name : `${name}:${person.id}`)),
     }
   })

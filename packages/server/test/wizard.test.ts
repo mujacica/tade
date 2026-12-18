@@ -48,7 +48,7 @@ describe('the guided Setup', () => {
     const wizard = wizardOf({
       ...FRESH,
       models: ['openrouter', 'subscription'],
-      subscriptions: ['claude-code', 'codex'],
+      subscriptions: ['claude', 'chatgpt'],
     })
     expect(wizard.ready).toBe(true)
     expect(wizard.next).toBe('github')

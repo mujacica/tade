@@ -2,49 +2,30 @@
 // §7.1, §10.2 step 5). Data, one entry per vendor, like a route: the proxy and
 // `boxEnv` never branch on a vendor's name, only on what its entry declares.
 //
-// Two ways, because the vendors' own credentials are two shapes:
-//
-// - **`token`**: the vendor's binary takes a long-lived token of its own that
-//   no refresh rotates — Claude Code's `claude setup-token` — so the box is
-//   handed it in `variable` and tunnels to `allow`, and the harness's own
-//   usage is the record. Never a copied `.credentials.json`: a box refreshing
-//   one rotates the refresh token and signs every other box on the account out.
-// - **`proxy`**: the vendor's credential is refreshable and nothing else —
-//   Codex's `auth.json` — so it stays on the node, which is the only thing that
-//   refreshes it, and the box reaches the vendor through `route`, where the
-//   proxy attaches a current access token on the way out. No box ever holds a
-//   refresh token, and no refresh signs another box out.
+// **The credential stays on the node.** Every vendor's is kept there under its
+// person's name (`subscriptionSecret`) — Claude's year-long `claude setup-token`
+// token, Codex's refreshable `auth.json` — and the box's agent reaches the
+// vendor through `route`, where the proxy attaches the current token on the way
+// out and reads what each call used. No box holds a token, and no refresh in a
+// box rotates one and signs every other box on the account out.
 
-export type Subscription =
-  | {
-      held: 'token'
-      /** The variable the vendor's binary reads its token from. */
-      variable: string
-      /** The tunnels a box on it may open, as `host:port`. */
-      allow: readonly string[]
-      /** How a person gives a node their token, in words: `%s` is the name it is kept under. */
-      given: string
-    }
-  | {
-      held: 'proxy'
-      /** The proxy route the box reaches the vendor by, whose credential is this subscription. */
-      route: string
-      /** The variable its harness reads the route's base URL from, and the one it is handed the proxy's placeholder key in. */
-      variables: { base: string; key: string }
-    }
+export interface Subscription {
+  /** The proxy route the box reaches the vendor by, whose credential is this subscription. */
+  route: string
+  /** The variable a harness reads the route's base URL from, and the one it is handed the proxy's placeholder key in. */
+  variables: { base: string; key: string }
+}
 
 export const SUBSCRIPTIONS: Readonly<Record<string, Subscription>> = {
+  // Claude on a Pro or Max plan: the Messages API with the person's
+  // `claude setup-token` token as a bearer, attached by the proxy.
   anthropic: {
-    held: 'token',
-    variable: 'CLAUDE_CODE_OAUTH_TOKEN',
-    allow: ['api.anthropic.com:443'],
-    given: 'run claude setup-token and give it to the node as %s',
+    route: 'claude',
+    variables: { base: 'ANTHROPIC_BASE_URL', key: 'ANTHROPIC_AUTH_TOKEN' },
   },
-  // Codex signed in to ChatGPT: its Responses API at `chatgpt.com/backend-api/codex`,
-  // reached as a provider of Codex's own configuration with a placeholder key,
-  // as the `openai` key route is, at another path.
+  // ChatGPT: the Responses API the ChatGPT backend serves Codex,
+  // reached with a placeholder key, as the `openai` key route is, at another path.
   openai: {
-    held: 'proxy',
     route: 'chatgpt',
     variables: { base: 'OPENAI_BASE_URL', key: 'OPENAI_API_KEY' },
   },

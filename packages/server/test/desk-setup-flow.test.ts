@@ -89,14 +89,14 @@ describe('the screens', () => {
 describe('a refusal', () => {
   it('says what happened and what to do, with the program’s own words under Details', () => {
     const raw = 'claude setup-token ended (127) before a link to sign in at: sh: claude: not found'
-    expect(explain(raw, { harness: 'claude-code' })).toEqual({
+    expect(explain(raw, { account: 'claude' })).toEqual({
       said: 'Claude Code isn’t installed on this server.',
       fix: 'Install Claude Code on the server, then press Try again.',
       details: raw,
     })
-    expect(explain('codex ended (127): codex: command not found', { harness: 'codex' }).said).toBe(
-      'Codex isn’t installed on this server.',
-    )
+    expect(
+      explain('codex ended (127): codex: command not found', { account: 'chatgpt' }).said,
+    ).toBe('Codex isn’t installed on this server.')
   })
 
   it('names a refused key, an unreachable provider and a wrong shape plainly', () => {
@@ -129,7 +129,7 @@ describe('a sign-in being finished', () => {
     signInStages(at).map((one) => `${one.state} ${one.label}${one.note ? ` · ${one.note}` : ''}`)
 
   it('draws each stage its node saw, with how long the one under way has had of its own deadline', () => {
-    expect(states({ harness: 'claude-code', at: 'checking', ms: 3_400, within: 60_000 })).toEqual([
+    expect(states({ account: 'claude', at: 'checking', ms: 3_400, within: 60_000 })).toEqual([
       'done Code sent to the box',
       'now Claude checking the code · 3 s of 60 s',
       'later Token received',
@@ -137,20 +137,18 @@ describe('a sign-in being finished', () => {
       'later Signed in',
     ])
     // Before the node has said anything, the code is on its way.
-    expect(states({ harness: 'claude-code', at: 'waiting' })[0]).toBe(
-      'now Code sent to the box · 0 s',
+    expect(states({ account: 'claude', at: 'waiting' })[0]).toBe('now Code sent to the box · 0 s')
+    expect(states({ account: 'claude', at: 'done' }).every((one) => one.startsWith('done'))).toBe(
+      true,
     )
-    expect(
-      states({ harness: 'claude-code', at: 'done' }).every((one) => one.startsWith('done')),
-    ).toBe(true)
     // A device sign-in pastes nothing: the box is told the person entered the code.
     expect(
-      states({ harness: 'codex', device: true, at: 'checking', ms: 0, within: 60_000 })[1],
+      states({ account: 'chatgpt', device: true, at: 'checking', ms: 0, within: 60_000 })[1],
     ).toBe('now ChatGPT finishing the sign-in · 0 s of 60 s')
   })
 
   it('marks where it stopped, and nothing after it as done', () => {
-    expect(states({ harness: 'claude-code', at: 'checking', failed: true })).toEqual([
+    expect(states({ account: 'claude', at: 'checking', failed: true })).toEqual([
       'done Code sent to the box',
       'failed Claude checking the code',
       'later Token received',
@@ -162,7 +160,7 @@ describe('a sign-in being finished', () => {
   it('says why it stopped and what to do, the program’s screen under Details', () => {
     const screen = 'Its screen:\nPaste code here if prompted > ****'
     const deaf = `claude setup-token did not take the code: nothing on its screen changed within 10 seconds of Enter. ${screen}`
-    expect(explain(deaf, { harness: 'claude-code' })).toEqual({
+    expect(explain(deaf, { account: 'claude' })).toEqual({
       said: 'Claude Code didn’t take the code.',
       fix: 'Start again, and paste the whole code from the sign-in page in one go.',
       details: deaf,
@@ -170,30 +168,30 @@ describe('a sign-in being finished', () => {
     expect(
       explain(
         "claude setup-token says the code was refused: That code wasn't accepted. It may be incomplete, expired, already used. Its screen:\n…",
-        { harness: 'claude-code' },
+        { account: 'claude' },
       ).said,
     ).toBe('Claude refused the code.')
     // Not a refusal at all where the program could not reach its vendor to ask.
     expect(
       explain(
         "claude setup-token says the code was refused: Couldn't get an answer from the sign-in service (EAI_AGAIN). Check your internet connection, then try again. Its screen:\n…",
-        { harness: 'claude-code' },
+        { account: 'claude' },
       ).said,
     ).toBe('Claude Code couldn’t reach Claude from its box to check the code.')
     expect(
       explain(`claude setup-token did not give a token within 60 seconds. ${screen}`, {
-        harness: 'claude-code',
+        account: 'claude',
       }).fix,
     ).toContain('check the server’s internet connection')
     expect(
       explain('claude setup-token ended (1) before a token. Its screen:\nboom', {
-        harness: 'claude-code',
+        account: 'claude',
       }).said,
     ).toBe('Claude Code stopped before it signed in.')
     // A device code that ran out is still said as running out.
     expect(
       explain('codex login ended (1) before it was signed in. Its screen:\ndevice code expired', {
-        harness: 'codex',
+        account: 'chatgpt',
       }).said,
     ).toBe('The sign-in ran out.')
   })

@@ -10,14 +10,13 @@ import { DurableAdapter } from '@tade/harnesses-durable'
 // it: its gate, the signals the workbench reads, and what it spent.
 //
 // There is one: Tade's own agent, Pi Durable, whose Harness runs on the node
-// beside its box and whose tools run in it (`outside`). Claude Code, Codex and pi
-// ran inside boxes once, on their vendors' subscriptions; they are gone, and
-// until a durable agent can reach a subscription from beside its box, a boxed
-// agent runs on a key the node keeps. The sign-in a box ran for one of them
-// (`SignInWay`) is kept for that, and no harness declares one today.
+// beside its box and whose tools run in it (`outside`). It runs on a key the
+// node keeps or on its person's Claude or ChatGPT subscription, signed in to on
+// the node with the vendor's own program in a box of its own (`SignInWay`).
 //
-// **Nothing here is a key.** A key route's harness is handed a base URL and a
-// placeholder, and the node's egress proxy attaches the key outside the box.
+// **Nothing here is a key.** A harness is handed a base URL and a placeholder,
+// and the node's egress proxy attaches the key — or the subscription's token,
+// which the node keeps and never hands a box — outside the box.
 //
 // **Supervision is the node's folder** (`at.folder`): the adapter writes the
 // files its harness is launched with there and listens on its channel's socket
@@ -58,18 +57,19 @@ export interface BoxedHarness {
    */
   readonly lent?: readonly ('anthropic' | 'openrouter' | 'openai')[]
   /**
-   * How its owner signs in to a subscription inside a box (design §10.2 step
-   * 5), where the harness's vendor has a program of its own for that; none
-   * for a harness that runs on keys only.
+   * How its person signs in to each subscription it can run on (design §10.2
+   * step 5), by the account's name — `claude`, `chatgpt` — as the desk offers
+   * it: the vendor's own program, run in a box of its own. None for a harness
+   * that runs on keys only.
    */
-  readonly signIn?: SignInWay
+  readonly signIns?: Readonly<Record<string, SignInWay>>
   /**
-   * The vendor whose subscription this harness *is* the binary of
-   * (`SUBSCRIPTIONS`): what a box on the `subscription` route is signed in
-   * to, and whose credential the node keeps for its person. None for a
-   * harness that runs on keys only.
+   * The vendors whose subscriptions it can run on (`SUBSCRIPTIONS`), in the
+   * order a box on the `subscription` route takes the first its person holds:
+   * whose credential the node keeps for its person and attaches outside the
+   * box. None for a harness that runs on keys only.
    */
-  readonly subscription?: string
+  readonly subscriptions?: readonly string[]
   /**
    * Whether it runs on the node, beside its box rather than in it: its agent in
    * an agent host of the node's, and only what its tools do inside the box, through
@@ -145,14 +145,64 @@ export interface SignInHome {
   credential: string
 }
 
+/**
+ * `claude setup-token`: the year-long token of a Claude Pro or Max plan, made by
+ * Anthropic's own program. It prints a link to claude.ai, takes the code the
+ * page there shows, and exchanges it with Anthropic's console; the hosts are
+ * every name Anthropic has served those from, and a link anywhere else is
+ * never handed to a person. The node keeps the token and the proxy attaches it
+ * (`SUBSCRIPTIONS.anthropic`): no box ever holds it.
+ */
+export const CLAUDE_SIGN_IN: SignInWay = {
+  vendor: 'anthropic',
+  argv: ['claude', 'setup-token'],
+  // A box's user is root inside, and Claude Code refuses to run as root unless told it is in a sandbox. It is.
+  env: { IS_SANDBOX: '1' },
+  hosts: [
+    'claude.ai:443',
+    'claude.com:443',
+    'console.anthropic.com:443',
+    'platform.claude.com:443',
+    'api.anthropic.com:443',
+  ],
+  linkHosts: ['claude.ai', 'claude.com', 'anthropic.com'],
+  token: /sk-ant-oat\d\d-[A-Za-z0-9_-]{20,}/,
+  // "✘ OAuth error: That code wasn't accepted. …", then "Press Enter to retry" (2.1.337).
+  refused: /OAuth error:?\s*(.+)/,
+}
+
+/**
+ * `codex login --device-auth`, which Codex itself says to use on a machine with
+ * no browser: a link to OpenAI and a one-time code the person enters there,
+ * then its ChatGPT sign-in written to `auth.json` in its home — refreshable,
+ * so kept by the node and never by a box (`REFRESHABLE`). Told to keep it in
+ * that file rather than a keyring the box has none of.
+ */
+export const CHATGPT_SIGN_IN: SignInWay = {
+  vendor: 'openai',
+  argv: ['codex', 'login', '--device-auth'],
+  env: {},
+  hosts: ['auth.openai.com:443'],
+  linkHosts: ['openai.com'],
+  userCode: /\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b/,
+  home: {
+    variable: 'CODEX_HOME',
+    files: { 'config.toml': 'cli_auth_credentials_store = "file"\n' },
+    credential: 'auth.json',
+  },
+}
+
 export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
   // Tade's own agent: its Pi Durable Harness on the node, held by an agent
-  // host of the box's own, and its tools in the box (`outside`). On a key the
-  // node keeps, through the box's way out as the server's orchestrator is lent
-  // one — never a subscription, whose token only its vendor's binary may hold.
+  // host of the box's own, and its tools in the box (`outside`). Its model is
+  // reached through the box's way out, where the proxy attaches a key the node
+  // keeps or its person's subscription — Claude's token, or ChatGPT's access
+  // token the node refreshed — so no model credential is in the box.
   durable: {
-    routes: ['anthropic', 'openrouter', 'openai'],
-    why: 'Tade’s own agent runs on a key the node keeps, through its box’s way out: a subscription is used only through its vendor’s own binary',
+    routes: ['anthropic', 'openrouter', 'openai', 'subscription'],
+    why: 'Tade’s own agent runs on an Anthropic, OpenRouter or OpenAI key the node keeps, or its person’s Claude or ChatGPT subscription',
+    subscriptions: ['anthropic', 'openai'],
+    signIns: { claude: CLAUDE_SIGN_IN, chatgpt: CHATGPT_SIGN_IN },
     outside: true,
     env: () => ({}),
     files: () => ({}),
@@ -180,8 +230,39 @@ export function boxedHarness(
       `there is no harness called ${name} to run in a box: there is ${Object.keys(registry).join(', ')}`,
     )
   }
-  if (!harness.routes.includes(route) || (route === 'subscription' && !harness.subscription)) {
+  if (
+    !harness.routes.includes(route) ||
+    (route === 'subscription' && !harness.subscriptions?.length)
+  ) {
     throw new Error(`${name} cannot run on the ${route} route: ${harness.why}`)
   }
   return harness
+}
+
+/**
+ * The accounts a person may sign in to on this node, by name, and how each is
+ * signed in to: every one some harness here can run on (`signIns`). What the
+ * desk offers is read from here, so it offers only what a box can use.
+ */
+export function signInsOf(
+  registry: Readonly<Record<string, BoxedHarness>> = BOXED_HARNESSES,
+): Record<string, SignInWay> {
+  const out: Record<string, SignInWay> = {}
+  for (const harness of Object.values(registry))
+    for (const [account, way] of Object.entries(harness.signIns ?? {})) out[account] ??= way
+  return out
+}
+
+/** How `account` is signed in to, refused in words where no harness here can run on it. */
+export function signInWayOf(
+  account: string,
+  registry: Readonly<Record<string, BoxedHarness>> = BOXED_HARNESSES,
+): SignInWay {
+  const all = signInsOf(registry)
+  const way = all[account]
+  if (!way)
+    throw new Error(
+      `there is no ${account} sign-in here: no agent on this node runs on it, and one can be signed in to ${Object.keys(all).join(' or ') || 'nothing'}`,
+    )
+  return way
 }

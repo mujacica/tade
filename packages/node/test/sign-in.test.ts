@@ -2,20 +2,26 @@ import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { type AddressInfo, createConnection, createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { subscriptionSecret } from '@tade/egress'
 import { makeScriptedIndex } from '@tade/journal-index-scripted'
-import { NODE_ANSWERS } from '@tade/protocol/node'
+import { NODE_ANSWERS, SIGN_IN_ACCOUNTS } from '@tade/protocol/node'
 import type { Sandbox, SandboxSpec } from '@tade/sandboxes-core'
 import { NoneProvider } from '@tade/sandboxes-none'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { BoxedHarness } from '../src/harnesses.ts'
+import {
+  BOXED_HARNESSES,
+  type BoxedHarness,
+  CHATGPT_SIGN_IN,
+  CLAUDE_SIGN_IN,
+  signInsOf,
+} from '../src/harnesses.ts'
 import { NodeAgent, type NodeOptions } from '../src/node.ts'
 import { linkIn, plain, screenOf, tailOf, within } from '../src/sign-in.ts'
-import { setupToken, VENDOR, vendorHarness, withVendor } from './fakes/vendor.ts'
+import { setupToken, vendorHarness, withVendor } from './fakes/vendor.ts'
 
 // Signing the owner in to a subscription inside a box (design §10.2 step 5),
-// for a vendor's binary the test declares (`fakes/vendor.ts`) — Tade's own
-// agent runs on a key and has no sign-in of its own, which is said —
-// on a box that contains nothing (`none`), with a fake of `claude setup-token`
+// to the accounts Tade's own agent runs on — Claude and ChatGPT, by those
+// names — on a box that contains nothing (`none`), with a fake of `claude setup-token`
 // that behaves as the real one does on a terminal — a link to claude.ai, a
 // prompt for the code that page gives, a token printed — and never a real
 // account, subscription or token. Its way out is the node's proxy, whose
@@ -112,15 +118,18 @@ const fake = join(dir, 'claude-setup-token.mjs')
 writeFileSync(fake, FAKE)
 chmodSync(fake, 0o755)
 
+/** Tade's own, its Claude sign-in running the fake; and another vendor's account, signing in the same way. */
 function harnesses(argv: readonly string[]): Record<string, BoxedHarness> {
   const way = setupToken(argv)
+  const durable = BOXED_HARNESSES.durable as BoxedHarness
   return {
-    ...withVendor(vendorHarness({ signIn: way })),
-    // Another vendor's binary, signing in the same way: what it prints is kept as that vendor's.
-    'other-vendor': vendorHarness({
-      subscription: 'othervendor',
-      signIn: { ...way, vendor: 'othervendor' },
-    }),
+    ...withVendor(
+      vendorHarness({
+        subscriptions: ['othervendor'],
+        signIns: { other: { ...way, vendor: 'othervendor' } },
+      }),
+    ),
+    durable: { ...durable, signIns: { ...durable.signIns, claude: way } },
   }
 }
 
@@ -182,7 +191,7 @@ describe('signing in to a subscription in a box', () => {
   it('hands on the vendor’s link, keeps the token on the node, and leaves no box', async () => {
     const { node, kept, home } = await opened('good')
     try {
-      const begun = await node.signIn(VENDOR, null)
+      const begun = await node.signIn('claude', null)
       // The vendor's link, not the first one it printed, and without the terminal's colour.
       expect(begun.link).toBe('https://claude.ai/oauth/authorize?code=true&client_id=fake&state=s1')
       expect(begun.id).toMatch(/^signin-[0-9a-f]{12}$/)
@@ -218,7 +227,7 @@ describe('signing in to a subscription in a box', () => {
   it('keeps a sign-in as its person’s subscription to its own vendor, never another’s', async () => {
     const { node, kept } = await opened('vendor')
     try {
-      const begun = await node.signIn('other-vendor', 'u_amir')
+      const begun = await node.signIn('other', 'u_amir')
       expect(await node.signInCode(begun.id, CODE)).toEqual({
         kept: 'subscription.othervendor:u_amir',
       })
@@ -238,7 +247,7 @@ describe('signing in to a subscription in a box', () => {
       argv: [process.execPath, fake, 'answer', 'plain'],
     })
     try {
-      const begun = await node.signIn(VENDOR, null)
+      const begun = await node.signIn('claude', null)
       expect(await node.signInCode(begun.id, CODE)).toEqual({ kept: 'subscription' })
       expect(kept.get('subscription')).toBe(TOKEN)
     } finally {
@@ -251,7 +260,7 @@ describe('signing in to a subscription in a box', () => {
       argv: [process.execPath, fake, 'refuse'],
     })
     try {
-      const begun = await node.signIn(VENDOR, 'u_amir')
+      const begun = await node.signIn('claude', 'u_amir')
       const started = Date.now()
       const failed = await node.signInCode(begun.id, CODE).catch((cause: Error) => cause)
       // Not the token's minute: the program waits on a refusal, and the node does not.
@@ -274,7 +283,7 @@ describe('signing in to a subscription in a box', () => {
       more: { signInTokenMs: 1_500 },
     })
     try {
-      const begun = await node.signIn(VENDOR, null)
+      const begun = await node.signIn('claude', null)
       await expect(node.signInCode(begun.id, CODE)).rejects.toThrow(
         /did not give a token within 2 seconds\. Its screen:\n.*Finishing sign-in…/s,
       )
@@ -291,7 +300,7 @@ describe('signing in to a subscription in a box', () => {
       more: { signInTakenMs: 1_000 },
     })
     try {
-      const begun = await node.signIn(VENDOR, null)
+      const begun = await node.signIn('claude', null)
       await expect(node.signInCode(begun.id, CODE)).rejects.toThrow(
         /did not take the code: nothing on its screen changed within 1 seconds of Enter\. Its screen:\n.*Paste code here if prompted >/s,
       )
@@ -306,12 +315,12 @@ describe('signing in to a subscription in a box', () => {
     const { node } = await opened('refused')
     const keepless = await opened('keepless', { keep: false })
     try {
-      // Tade's own agent runs on a key the node keeps: it has nothing to sign in to here.
-      await expect(node.signIn('durable', null)).rejects.toThrow(
-        "durable has no sign-in of its own to run in a box: a subscription is signed in to with its vendor's own program",
+      // Only an account an agent here runs on; a harness's name — the desk's older word — is none.
+      await expect(node.signIn('claude-code', null)).rejects.toThrow(
+        'there is no claude-code sign-in here: no agent on this node runs on it, and one can be signed in to claude or chatgpt or other',
       )
-      await expect(node.signIn('nobody', null)).rejects.toThrow('nobody has no sign-in')
-      await expect(keepless.node.signIn(VENDOR, null)).rejects.toThrow('cannot keep')
+      await expect(node.signIn('nobody', null)).rejects.toThrow('there is no nobody sign-in')
+      await expect(keepless.node.signIn('claude', null)).rejects.toThrow('cannot keep')
       await expect(node.signInCode('signin-000000000000', CODE)).rejects.toThrow('begin again')
       expect(await node.provider.list()).toEqual([])
     } finally {
@@ -325,7 +334,7 @@ describe('signing in to a subscription in a box', () => {
       argv: [process.execPath, '-e', 'console.log("not signed in: see https://docs.example.org")'],
     })
     try {
-      await expect(node.signIn(VENDOR, null)).rejects.toThrow(
+      await expect(node.signIn('claude', null)).rejects.toThrow(
         /ended \(0\) before a link to sign in at\. Its screen:\nnot signed in/,
       )
       expect(await node.provider.list()).toEqual([])
@@ -338,7 +347,7 @@ describe('signing in to a subscription in a box', () => {
   it('a bad code shape is refused before it is typed', async () => {
     const { node } = await opened('shape')
     try {
-      const begun = await node.signIn(VENDOR, null)
+      const begun = await node.signIn('claude', null)
       await expect(node.signInCode(begun.id, 'two words')).rejects.toThrow(
         'shape of a sign-in code',
       )
@@ -359,6 +368,22 @@ class HungProvider extends NoneProvider {
   }
 }
 
+describe('the accounts a boxed agent is signed in to', () => {
+  it('are exactly what the desk offers, by the account’s name, each kept as its vendor’s', () => {
+    expect(Object.keys(signInsOf())).toEqual(['claude', 'chatgpt'])
+    expect(signInsOf()).toEqual({ claude: CLAUDE_SIGN_IN, chatgpt: CHATGPT_SIGN_IN })
+    // The desk's list is the wire's (`SIGN_IN_ACCOUNTS`): one account each, kept where the node keeps it.
+    expect(Object.keys(SIGN_IN_ACCOUNTS)).toEqual(Object.keys(signInsOf()))
+    for (const [account, way] of Object.entries(signInsOf())) {
+      const said = SIGN_IN_ACCOUNTS[account as keyof typeof SIGN_IN_ACCOUNTS]
+      expect(way.vendor).toBe(said.vendor)
+      expect(subscriptionSecret(null, way.vendor)).toBe(said.kept)
+    }
+    // Tade's own agent runs on both, from beside its box.
+    expect(BOXED_HARNESSES.durable?.subscriptions).toEqual(['anthropic', 'openai'])
+  })
+})
+
 describe('a sign-in whose box is never made', () => {
   // What becomes of a box made after the deadline is `within`'s (below).
   it('says so at the node’s deadline, and holds nothing for it', async () => {
@@ -373,8 +398,8 @@ describe('a sign-in whose box is never made', () => {
       },
     })
     try {
-      await expect(node.signIn(VENDOR, null)).rejects.toThrow(
-        `making the box to sign in to ${VENDOR} in (none) took longer than`,
+      await expect(node.signIn('claude', null)).rejects.toThrow(
+        'making the box to sign in to claude in (none) took longer than',
       )
       expect(provider.made?.asked).toBe(1)
       // Its way out is closed and its folder gone: nothing waits on the box.

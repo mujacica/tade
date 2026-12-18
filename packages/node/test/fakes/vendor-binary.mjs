@@ -1,7 +1,7 @@
 // A vendor's binary, as the node's tests stand one in (`vendor.ts`): it speaks the supervision
 // channel a harness does — the run's socket, one signal a line — makes one Messages call to its
-// base URL with its route's credential (a key, or a subscription's token as a bearer), says what it
-// spent, and echoes back what is typed. A line typed as `turn: …` is a turn of its own.
+// base URL with the key it was handed, says what it spent, and echoes back what is typed. A line
+// typed as `turn: …` is a turn of its own.
 import { connect } from 'node:net'
 
 const run = process.env.TADE_RUN_ID
@@ -17,9 +17,7 @@ console.log(`sandbox: ${process.env.IS_SANDBOX}`)
 
 async function turn(prompt) {
   say({ type: 'turn_started' })
-  const auth = process.env.CLAUDE_CODE_OAUTH_TOKEN
-    ? { authorization: `Bearer ${process.env.CLAUDE_CODE_OAUTH_TOKEN}` }
-    : { 'x-api-key': process.env.ANTHROPIC_API_KEY ?? '' }
+  const auth = { 'x-api-key': process.env.ANTHROPIC_API_KEY ?? '' }
   try {
     const res = await fetch(`${process.env.ANTHROPIC_BASE_URL}/v1/messages`, {
       method: 'POST',

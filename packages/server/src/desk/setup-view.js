@@ -47,14 +47,14 @@ const RESTART_WAIT_MS = 90_000
 
 const CARDS = [
   {
-    id: 'claude-code',
+    id: 'claude',
     title: 'Claude subscription',
     blurb: 'Sign in once, in a safe box on this server.',
     tag: 'uses your plan',
     go: 'Continue with Claude',
   },
   {
-    id: 'codex',
+    id: 'chatgpt',
     title: 'ChatGPT subscription',
     blurb: 'Codex, signed in the same way.',
     go: 'Continue with ChatGPT',
@@ -515,7 +515,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
         ),
       )
     if (picked.models === 'key') return keyScreen()
-    if (picked.models === 'claude-code' || picked.models === 'codex')
+    if (picked.models === 'claude' || picked.models === 'chatgpt')
       return signInScreen(picked.models)
     const kept = wizard.models.kept
     if (kept.length > 0 && picked.model === null)
@@ -530,21 +530,21 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
         acts(
           button('Continue', () => to('github')),
           back('Add another way', () => {
-            picked.model = 'claude-code'
+            picked.model = 'claude'
             draw()
           }),
         ),
       )
-    const offered = new Set((data.signIns ?? []).map((one) => one.harness))
-    const choice = picked.model ?? 'claude-code'
+    const offered = new Set((data.signIns ?? []).map((one) => one.account))
+    const choice = picked.model ?? 'claude'
     const card = CARDS.find((one) => one.id === choice) ?? CARDS[0]
     const isKept = (id) =>
       kept.some((one) =>
-        id === 'claude-code'
+        id === 'claude'
           ? one.id === 'subscription'
-          : id === 'codex'
-            ? one.id === 'codex'
-            : !['subscription', 'codex'].includes(one.id),
+          : id === 'chatgpt'
+            ? one.id === 'chatgpt'
+            : !['subscription', 'chatgpt'].includes(one.id),
       )
     return frame(
       'models',
@@ -680,11 +680,11 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
   }
 
   /** A sign-in to a subscription (`signInFlow`): its steps, and once it is done, what next. */
-  function signInScreen(harness) {
-    const vendor = VENDOR[harness]
-    const title = CARDS.find((one) => one.id === harness).title
+  function signInScreen(account) {
+    const vendor = VENDOR[account]
+    const title = CARDS.find((one) => one.id === account).title
     const told = signing.answer
-    if (signing.phaseOf(harness) === 'done')
+    if (signing.phaseOf(account) === 'done')
       return frame(
         'models',
         headOf('models', `Signed in to ${vendor}`, null, title),
@@ -697,7 +697,7 @@ export function setupScreens({ h, icon, read, write, post, place, go, leave, ori
     return frame(
       'models',
       headOf('models', `Sign in to ${vendor}`, null, title),
-      signing.steps(harness),
+      signing.steps(account),
       told && !told.busy ? toldOf(told) : null,
       acts(back('← Pick another way', pickAnother)),
     )

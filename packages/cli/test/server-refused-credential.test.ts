@@ -160,9 +160,9 @@ describe('a server whose node holds no credential for its agent’s route', () =
         detail: expect.objectContaining({
           why: 'no credential',
           what: 'started',
-          // Pi Durable runs on a key the node keeps and on no subscription, so none is named.
-          says: SAYS,
-          fix: 'give this node a key for the anthropic route',
+          // Pi Durable runs on its owner's Claude subscription too, which would stand in for the key.
+          says: `${SAYS}, and it holds no anthropic subscription for its owner`,
+          fix: "give this node a key for the anthropic route, or sign its owner in to their anthropic subscription on the server's setup",
           node: 'ipax',
         }),
       }),
@@ -173,7 +173,7 @@ describe('a server whose node holds no credential for its agent’s route', () =
       tade.heart.state.panes.some((pane) => pane.task === task && pane.state === 'blocked'),
     )
     expect(tade.heart.state.panes.find((pane) => pane.task === task)?.reason).toBe(
-      `model calls refused: ${SAYS}`,
+      `model calls refused: ${SAYS}, and it holds no anthropic subscription for its owner`,
     )
     // And the orchestrator was told, once, with what would mend it.
     const told = tade.heart.state.transcript.entries.filter(
@@ -181,7 +181,7 @@ describe('a server whose node holds no credential for its agent’s route', () =
     )
     expect(told).toHaveLength(1)
     expect(told[0] && 'text' in told[0] ? told[0].text : '').toContain(
-      'To mend it, give this node a key for the anthropic route.',
+      "To mend it, give this node a key for the anthropic route, or sign its owner in to their anthropic subscription on the server's setup",
     )
   }, 180_000)
 })

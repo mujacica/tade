@@ -56,17 +56,17 @@ const cloudflare: typeof fetch = async (input, init) => {
 function fakeNode() {
   const asked: string[] = []
   const bodies: unknown[] = []
-  let harness = 'claude-code'
+  let account = 'claude'
   const ask = (async (verb: string, body: unknown) => {
     asked.push(verb)
     bodies.push(body)
     if (verb === 'sign-in') {
-      harness = (body as { harness: string }).harness
+      account = (body as { account: string }).account
       return { id: 'signin-0123456789ab', link: 'https://claude.ai/oauth/x' }
     }
-    // The name the node keeps it under is its harness's vendor's.
+    // The name the node keeps it under is its account's vendor's.
     if ((body as { code: string }).code === 'good#s')
-      return { kept: harness === 'claude-code' ? 'subscription' : 'subscription.openai' }
+      return { kept: account === 'claude' ? 'subscription' : 'subscription.openai' }
     throw new Error('claude setup-token ended (1) before a token: OAuth error')
   }) as SignInAsk
   return { ask, asked, bodies }
@@ -260,10 +260,10 @@ describe('step 5, a subscription signed in to in a box', () => {
     })
     expect((await team.post('/v1/setup/models/sign-in', {})).status).toBe(200)
     // A member's seat is theirs (`subscription:u_2`), never the owner's.
-    expect(node.bodies.at(-1)).toEqual({ harness: 'claude-code', person: 'u_2' })
+    expect(node.bodies.at(-1)).toEqual({ account: 'claude', person: 'u_2' })
     who = 'u_1'
     expect((await team.post('/v1/setup/models/sign-in', {})).status).toBe(200)
-    expect(node.bodies.at(-1)).toEqual({ harness: 'claude-code', person: null })
+    expect(node.bodies.at(-1)).toEqual({ account: 'claude', person: null })
     who = 'u_3'
     expect(await team.post('/v1/setup/models/sign-in', {})).toEqual({
       status: 403,
@@ -318,19 +318,25 @@ describe('step 5, a subscription signed in to in a box', () => {
       json: { why: 'claude setup-token ended (1) before a token: OAuth error' },
     })
     expect(here.lines).toHaveLength(1)
-    // Claude Code's sign-in unless another harness is named.
-    expect(node.bodies[0]).toEqual({ harness: 'claude-code', person: null })
+    // Claude's sign-in unless another account is named.
+    expect(node.bodies[0]).toEqual({ account: 'claude', person: null })
   })
 
-  it('signs in through the harness asked for, and writes down the vendor’s name it was kept under', async () => {
+  it('signs in to the account asked for, and writes down the vendor’s name it was kept under', async () => {
     const node = fakeNode()
     const here = await desk({ signIns: new SignIns({ node: async () => node.ask }) })
-    expect(await here.post('/v1/setup/models/sign-in', { harness: 'No Such!' })).toEqual({
+    expect(await here.post('/v1/setup/models/sign-in', { account: 'No Such!' })).toEqual({
       status: 400,
       json: { why: 'malformed' },
     })
-    const begun = await here.post('/v1/setup/models/sign-in', { harness: 'codex' })
-    expect(node.bodies.at(-1)).toEqual({ harness: 'codex', person: null })
+    // Only what a boxed agent runs on: a removed harness's name is no account.
+    expect(await here.post('/v1/setup/models/sign-in', { account: 'pi' })).toEqual({
+      status: 400,
+      json: { why: 'there is no sign-in for pi on the desk' },
+    })
+    expect(node.asked).toEqual([])
+    const begun = await here.post('/v1/setup/models/sign-in', { account: 'chatgpt' })
+    expect(node.bodies.at(-1)).toEqual({ account: 'chatgpt', person: null })
     const handle = begun.json.handle as string
     expect(await here.post('/v1/setup/models/sign-in/code', { handle, code: 'good#s' })).toEqual({
       status: 200,
@@ -343,6 +349,15 @@ describe('step 5, a subscription signed in to in a box', () => {
         detail: { path: 'node.subscription.openai', was: '', now: 'set', by: 'desk' },
       },
     ])
+  })
+
+  it('reads a desk loaded before the accounts were named: a harness it once signed in through is its account', async () => {
+    const node = fakeNode()
+    const here = await desk({ signIns: new SignIns({ node: async () => node.ask }) })
+    await here.post('/v1/setup/models/sign-in', { harness: 'codex' })
+    expect(node.bodies.at(-1)).toEqual({ account: 'chatgpt', person: null })
+    await here.post('/v1/setup/models/sign-in', { harness: 'claude-code' })
+    expect(node.bodies.at(-1)).toEqual({ account: 'claude', person: null })
   })
 })
 

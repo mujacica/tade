@@ -1,8 +1,9 @@
 import { type Attached, subscriptionSecret } from '@tade/egress'
 
 // A person's subscription the node holds and keeps current (design §10.2 step
-// 5), for a vendor whose credential is refreshable — Codex's `auth.json`. The
-// decided answer to whose it is to refresh: **the node's, and only the node's**.
+// 5): Claude's `claude setup-token` token, which no refresh rotates and is
+// attached as kept, and ChatGPT's refreshable `auth.json`. The decided answer
+// to whose it is to refresh: **the node's, and only the node's**.
 // It keeps each vendor's own credential under its person's name
 // (`subscriptionSecret`), refreshes it here when its access token is about to
 // end, keeps what the refresh gave in its place, and hands the egress proxy
@@ -133,8 +134,30 @@ export function codexCredential(at: string = CODEX_TOKEN_URL): RefreshableCreden
   }
 }
 
-/** Each vendor whose subscription the node keeps current, by `SUBSCRIPTIONS`' name. */
+/**
+ * Claude on a Pro or Max plan: the year-long token `claude setup-token` printed,
+ * attached as it is kept. Nothing refreshes it — it ends when its year does, or
+ * its person revokes it, and the vendor's 401 then says so (`refusedSubscription`).
+ */
+export function claudeCredential(): RefreshableCredential {
+  return {
+    current(kept) {
+      const token = kept.trim()
+      if (!/^sk-ant-oat\d\d-[A-Za-z0-9_-]{20,}$/.test(token))
+        throw new Error(
+          'the Claude sign-in kept here is not a claude setup-token token: sign in again',
+        )
+      return { token }
+    },
+    async refresh() {
+      throw new Error('a Claude setup-token token is never refreshed: sign in to Claude again')
+    },
+  }
+}
+
+/** Each vendor whose subscription the node attaches and keeps current, by `SUBSCRIPTIONS`' name. */
 export const REFRESHABLE: Readonly<Record<string, RefreshableCredential>> = {
+  anthropic: claudeCredential(),
   openai: codexCredential(),
 }
 

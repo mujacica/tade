@@ -6,6 +6,7 @@ import type { Models, Provider } from '@earendil-works/pi-ai'
 import { createModels } from '@earendil-works/pi-ai/models'
 import { anthropicProvider } from '@earendil-works/pi-ai/providers/anthropic'
 import { openaiProvider } from '@earendil-works/pi-ai/providers/openai'
+import { openaiCodexProvider } from '@earendil-works/pi-ai/providers/openai-codex'
 import { openrouterProvider } from '@earendil-works/pi-ai/providers/openrouter'
 import { defineExtension, type ToolRegistration } from '@earendil-works/pi-durable'
 import type { ExecutionEnv } from '@earendil-works/pi-durable/env'
@@ -34,15 +35,20 @@ import { type PromptParts, type Skill, skillOf, skillsIn } from './prompt.ts'
 //
 // **Its model is reached through the box's own way out**, the egress socket the node opened for
 // it (`@tade/egress`), the same proxy and routes the server's orchestrator is lent: the proxy
-// strips the placeholder this is handed and attaches the key outside anything the agent can read,
-// writes what each call spent under its task, and holds it to its budget. No model credential is
-// in the box, in this process, or in what this is told.
+// strips the placeholder this is handed and attaches the credential outside anything the agent can
+// read — a key the node keeps, or its person's Claude or ChatGPT subscription — writes what each
+// call spent under its task, and holds it to its budget. No model credential is in the box, in
+// this process, or in what this is told.
 
 /** The variable a boxed agent is told its box in: JSON, held in memory and never written down. */
 export const BOX_ENV = 'TADE_DURABLE_BOX'
 
-/** The routes a boxed agent's model can take: a key the node keeps, never a subscription. */
-export const BOXED_ROUTES = ['anthropic', 'openrouter', 'openai'] as const
+/**
+ * The proxy routes a boxed agent's model can take: a key the node keeps, or its person's
+ * subscription — `claude` for a Claude plan, `chatgpt` for a ChatGPT one (`@tade/egress`'s
+ * `SUBSCRIPTIONS`).
+ */
+export const BOXED_ROUTES = ['anthropic', 'openrouter', 'openai', 'claude', 'chatgpt'] as const
 export type BoxedRoute = (typeof BOXED_ROUTES)[number]
 
 /** What a boxed agent is told of its box: how to reach its environment, and its way out. */
@@ -57,6 +63,23 @@ export interface Boxed {
 
 /** What the proxy is handed where a provider insists on a key: it strips it (`@tade/egress`). */
 const PLACEHOLDER = 'tade-egress-placeholder'
+
+/**
+ * What a subscription route's provider is handed in place of its token: shaped as the token's
+ * kind is, because that is how pi-ai's provider knows which way to speak — Claude Code's bearer and
+ * headers for a Claude plan's `sk-ant-oat…`, and a ChatGPT account read out of an access token's
+ * claims. Neither is a credential: the proxy strips it and attaches the person's own.
+ */
+const SHAPED: Readonly<Partial<Record<BoxedRoute, string>>> = {
+  claude: `sk-ant-oat01-${PLACEHOLDER}`,
+  chatgpt: [
+    'eyJhbGciOiJub25lIn0',
+    Buffer.from(
+      JSON.stringify({ 'https://api.openai.com/auth': { chatgpt_account_id: PLACEHOLDER } }),
+    ).toString('base64url'),
+    PLACEHOLDER,
+  ].join('.'),
+}
 
 /** The box a lane's environment names, or null for an agent that is not boxed; thrown for one that names it badly. */
 export function boxedOf(env: Readonly<Record<string, string | undefined>>): Boxed | null {
@@ -153,6 +176,10 @@ const PROVIDERS: Readonly<Record<BoxedRoute, () => Provider>> = {
   anthropic: () => anthropicProvider() as unknown as Provider,
   openrouter: () => openrouterProvider() as unknown as Provider,
   openai: () => openaiProvider() as unknown as Provider,
+  // A Claude plan: Anthropic's own provider, which speaks as Claude Code does on a plan's token.
+  claude: () => anthropicProvider() as unknown as Provider,
+  // A ChatGPT plan: Codex's backend, over SSE — the proxy carries HTTP, not a WebSocket.
+  chatgpt: () => openaiCodexProvider() as unknown as Provider,
 }
 
 /**
@@ -172,13 +199,16 @@ export function lentModels(boxed: Pick<Boxed, 'egress' | 'route'>): Models {
     auth: {
       apiKey: {
         name: 'Tade egress',
-        resolve: async () => ({ auth: { apiKey: PLACEHOLDER }, source: 'the box’s way out' }),
+        resolve: async () => ({
+          auth: { apiKey: SHAPED[boxed.route] ?? PLACEHOLDER },
+          source: 'the box’s way out',
+        }),
       },
     },
     stream: (model, context, options) =>
-      inner.stream(moved(model), context, { ...options, fetch } as never),
+      inner.stream(moved(model), context, { ...options, ...TRANSPORT, fetch } as never),
     streamSimple: (model, context, options) =>
-      inner.streamSimple(moved(model), context, { ...options, fetch } as never),
+      inner.streamSimple(moved(model), context, { ...options, ...TRANSPORT, fetch } as never),
   } as Provider
   delete (provider as { fetchDeferred?: unknown }).fetchDeferred
   delete (provider as { cancelDeferred?: unknown }).cancelDeferred
@@ -187,8 +217,12 @@ export function lentModels(boxed: Pick<Boxed, 'egress' | 'route'>): Models {
   return models
 }
 
-/** pi-ai's provider id for a route: the same names. */
-export const providerOf = (route: BoxedRoute): string => route
+/** Every call over plain HTTP, which is all the box's way out carries: never a WebSocket. */
+const TRANSPORT = { transport: 'sse' } as const
+
+/** pi-ai's provider id for a route: a key route's own name, and a subscription's vendor's provider. */
+export const providerOf = (route: BoxedRoute): string =>
+  route === 'claude' ? 'anthropic' : route === 'chatgpt' ? 'openai-codex' : route
 
 /**
  * The model a boxed agent asked for, on the one provider its route reaches: the same model there,

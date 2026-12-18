@@ -37,27 +37,21 @@ export { subscriptionSecret }
 
 /**
  * The route a box on `person`'s subscription to `vendor` leaves by, refused
- * in words where the node holds none of theirs: a vendor whose binary takes a
- * long-lived token is handed it, and one whose credential is refreshable stays
- * on the node, which attaches a current access token outside the box.
+ * in words where the node holds none of theirs. Whatever the vendor, the
+ * credential stays on the node, which attaches it outside the box.
  */
 export function subscriptionRoute(
   vendor: string,
   person: string | null,
   secret: (name: string) => string | undefined,
 ): BoxRoute {
-  const held = subscriptionOf(vendor)
+  subscriptionOf(vendor)
   const name = subscriptionSecret(person, vendor)
-  const kept = secret(name)
-  if (!kept)
+  if (!secret(name))
     throw new Error(
-      held.held === 'token'
-        ? `this node holds no subscription token for ${person ?? 'its owner'}: ${held.given.replace('%s', name)}`
-        : `this node holds no subscription to ${vendor} for ${person ?? 'its owner'}: sign in to it from the server's setup, which keeps it on the node as ${name}`,
+      `this node holds no subscription to ${vendor} for ${person ?? 'its owner'}: sign in to it from the server's setup, which keeps it on the node as ${name}`,
     )
-  return held.held === 'token'
-    ? { kind: 'subscription', vendor, token: kept }
-    : { kind: 'subscription', vendor }
+  return { kind: 'subscription', vendor }
 }
 
 /** The routes a server may ask a box to leave by (`BoxStart.route` on the wire). */
@@ -68,45 +62,48 @@ export type AskedRoute = 'anthropic' | 'openrouter' | 'openai' | 'subscription'
  * route it was asked for: that one, where this node holds its credential; the
  * person's subscription to the same vendor in place of a key route with no
  * key, which is the same models on a plan rather than money; or what is
- * wanting, and what would mend it, where neither is held. **Never a key in
- * place of a subscription**: that spends money on work somebody chose to run
- * on a plan, so it is refused, saying the key is there and why it is not used.
+ * wanting, and what would mend it, where neither is held. The subscription
+ * route itself is the first of the harness's vendors (`subscriptions`) the
+ * person is signed in to here. **Never a key in place of a subscription**:
+ * that spends money on work somebody chose to run on a plan, so it is
+ * refused, saying the key is there and why it is not used.
  */
 export function workingRoute(
   asked: AskedRoute,
-  harness: { routes: readonly BoxRoute['kind'][]; subscription?: string },
+  harness: { routes: readonly BoxRoute['kind'][]; subscriptions?: readonly string[] },
   person: string | null,
   secret: (name: string) => string | undefined,
   routes?: Readonly<Record<string, Route>>,
 ): { route: BoxRoute; instead: string | null } | { wanting: Wanting } {
   const who = person ?? 'its owner'
-  const vendor = harness.routes.includes('subscription') ? harness.subscription : undefined
+  const vendors = harness.routes.includes('subscription') ? (harness.subscriptions ?? []) : []
+  const holds = (vendor: string) => secret(subscriptionSecret(person, vendor)) !== undefined
   if (asked === 'subscription') {
     // Asked of a harness that has none, `boxedHarness` refuses it first, in the harness's words.
-    if (!vendor)
+    if (vendors.length === 0)
       throw new Error('a harness with no subscription cannot run on the subscription route')
-    const held = subscriptionOf(vendor)
-    const name = subscriptionSecret(person, vendor)
-    if (secret(name)) return { route: subscriptionRoute(vendor, person, secret), instead: null }
+    const held = vendors.find(holds)
+    if (held) return { route: subscriptionRoute(held, person, secret), instead: null }
     const keyed = harness.routes.find(
       (kind): kind is 'anthropic' | 'openrouter' | 'openai' =>
         kind !== 'subscription' &&
-        providerOf(kind, routes) === vendor &&
+        vendors.includes(providerOf(kind, routes) ?? '') &&
         wantingFor({ kind }, person, secret, routes) === null,
     )
-    const wanting = noSubscription(held.held === 'proxy' ? held.route : vendor, vendor, person)
+    const named = vendors.join(' or ')
     return {
       wanting: {
-        says: wanting.says,
-        fix: `${held.held === 'token' ? held.given.replace('%s', name) : wanting.fix}${keyed ? `; this node's ${keyed} key is not used in its place, since a key spends money where ${who}'s ${vendor} plan was asked for` : ''}`,
+        says: `the subscription route has no ${named} subscription for ${who} on this node`,
+        fix: `sign ${who} in to their ${named} subscription on the server's setup${keyed ? `; this node's ${keyed} key is not used in its place, since a key spends money where ${who}'s plan was asked for` : ''}`,
       },
     }
   }
   const route: BoxRoute = { kind: asked }
   const wanting = wantingFor(route, person, secret, routes)
   if (!wanting) return { route, instead: null }
-  const same = vendor !== undefined && providerOf(asked, routes) === vendor
-  if (same && secret(subscriptionSecret(person, vendor))) {
+  const vendor = providerOf(asked, routes) ?? undefined
+  const same = vendor !== undefined && vendors.includes(vendor)
+  if (same && holds(vendor)) {
     return {
       route: subscriptionRoute(vendor, person, secret),
       instead: `${wanting.says}, so it runs on ${who}'s ${vendor} subscription, which this node holds`,
@@ -198,8 +195,8 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
           // An older server's: no harness puts anything up in a lane to be answered by its options.
           throw new Error(ANSWER_RETIRED)
         case 'sign-in': {
-          const { harness, person } = NODE_BODIES['sign-in'].parse(body)
-          return node.signIn(harness, person)
+          const { account, person } = NODE_BODIES['sign-in'].parse(body)
+          return node.signIn(account, person)
         }
         case 'sign-in-code': {
           const { id, code } = NODE_BODIES['sign-in-code'].parse(body)

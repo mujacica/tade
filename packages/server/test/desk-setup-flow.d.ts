@@ -24,14 +24,14 @@ declare module '*/desk/setup-flow.js' {
   export function screenOf(asked: string | null, wizard: Wizard | null): string
   export function stepLine(wizard: Wizard, id: WizardId, also?: string | null): string
   export function waitsSaid(msLeft: number): string
-  export function explain(why: unknown, about?: { harness?: string }): Explained
+  export function explain(why: unknown, about?: { account?: string }): Explained
   export interface SignInStage {
     label: string
     state: 'done' | 'now' | 'later' | 'failed'
     note: string | null
   }
   export function signInStages(at: {
-    harness: string
+    account: string
     device?: boolean
     at: string
     ms?: number

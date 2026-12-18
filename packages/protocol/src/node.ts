@@ -426,13 +426,14 @@ export type BoxHeld = z.infer<typeof BoxHeld>
 
 /**
  * A subscription signed in to inside a box (design §10.2 step 5): the
- * harness's vendor's own program, run on the node in a box of its own, whose
- * link the server hands the person. **The token never crosses**: the node
- * keeps it as the person's subscription, and answers the code with the name
- * it is kept under.
+ * vendor's own program, run on the node in a box of its own, whose link the
+ * server hands the person. **The token never crosses**: the node keeps it as
+ * the person's subscription, and answers the code with the name it is kept
+ * under. `account` is what is signed in to — `claude`, `chatgpt` — as the
+ * node's agents can run on it (`SIGN_IN_ACCOUNTS`).
  */
 export const SignIn = z.strictObject({
-  harness: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
+  account: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
   /** Whose subscription: null for the owner. */
   person: z
     .string()
@@ -440,6 +441,17 @@ export const SignIn = z.strictObject({
     .nullable(),
 })
 export type SignIn = z.infer<typeof SignIn>
+
+/**
+ * The subscriptions a person signs in to on a node, by the account's name,
+ * and the vendor each is kept as (`subscriptionSecret`'s name on the node):
+ * what a Tade Server's desk offers, and the agents in its boxes run on.
+ */
+export const SIGN_IN_ACCOUNTS = {
+  claude: { title: 'Claude', vendor: 'anthropic', kept: 'subscription' },
+  chatgpt: { title: 'ChatGPT', vendor: 'openai', kept: 'subscription.openai' },
+} as const
+export type SignInAccount = keyof typeof SIGN_IN_ACCOUNTS
 
 /**
  * The sign-in `id` finished: with the code the vendor's page gave the person,

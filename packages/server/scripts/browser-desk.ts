@@ -1165,7 +1165,7 @@ async function main(): Promise<void> {
 
     await step('sign in, in a box', async () => {
       await page.click('button:has-text("← Pick another way")')
-      await page.click('[data-card="claude-code"]')
+      await page.click('[data-card="claude"]')
       await page.click('button:has-text("Continue with Claude")')
       await page.waitForSelector('h2:has-text("Sign in to Claude")', { timeout: WAIT })
       let before = await presses()

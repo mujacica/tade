@@ -62,9 +62,9 @@ export const ROUTES: Readonly<Record<string, Route>> = {
     usage: 'anthropic',
     errors: 'anthropic',
   },
-  // Claude Code reaches OpenRouter's Anthropic Messages API at
-  // `<proxy>/openrouter/api`; pi reaches its chat completions at
-  // `<proxy>/openrouter/api/v1`. One route, two shapes, told apart by path.
+  // OpenRouter's Anthropic Messages API is at `<proxy>/openrouter/api`, and
+  // its chat completions at `<proxy>/openrouter/api/v1`. One route, two
+  // shapes, told apart by path.
   openrouter: {
     kind: 'model',
     provider: 'openrouter',
@@ -86,13 +86,27 @@ export const ROUTES: Readonly<Record<string, Route>> = {
     usage: 'openai-responses',
     errors: 'openai',
   },
-  // Codex on its person's ChatGPT subscription: the access token and the
-  // account it is for, attached here from the credential the node holds and
-  // refreshes, never the box's.
+  // Claude on its person's Pro or Max plan: the Messages API, with the
+  // person's `claude setup-token` token attached here as a bearer — the way
+  // Claude Code sends it — from the credential the node holds, never the box's.
+  claude: {
+    kind: 'model',
+    provider: 'anthropic',
+    upstream: 'https://api.anthropic.com',
+    credential: { subscription: 'anthropic' },
+    strip: ['x-api-key', 'authorization'],
+    attach: { header: 'authorization', format: 'Bearer %s' },
+    usage: 'anthropic',
+    errors: 'anthropic',
+  },
+  // ChatGPT's backend, as Codex reaches it, on its person's subscription: the
+  // access token and the account it is for, attached here from the credential
+  // the node holds and refreshes, never the box's. Its Responses API is at
+  // `/backend-api/codex/responses`, which pi-ai's own provider asks for whole.
   chatgpt: {
     kind: 'model',
     provider: 'openai',
-    upstream: 'https://chatgpt.com/backend-api/codex',
+    upstream: 'https://chatgpt.com',
     credential: { subscription: 'openai' },
     strip: ['authorization', 'chatgpt-account-id'],
     attach: { header: 'authorization', format: 'Bearer %s' },

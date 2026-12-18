@@ -424,8 +424,8 @@ describe('People and You in the frame (the Server spike’s piece 5)', () => {
     ])
     // …and the subscriptions they may sign in to in a box, theirs alone, on You too.
     expect(me.json.signIns).toEqual([
-      { harness: 'claude-code', title: 'Claude', kept: true },
-      { harness: 'codex', title: 'ChatGPT (Codex)', kept: false },
+      { account: 'claude', title: 'Claude', kept: true },
+      { account: 'chatgpt', title: 'ChatGPT', kept: false },
     ])
     expect(me.json.tade.running).toBe(false)
     expect(me.json.asked).toEqual([])
@@ -547,8 +547,8 @@ describe('the subscriptions somebody signs in to from You', () => {
 
   it('are offered to whoever may start work, each said kept where the node keeps theirs', () => {
     expect(ownSignIns(kept, { id: 'u_3', role: 'member' }, 'team')).toEqual([
-      { harness: 'claude-code', title: 'Claude', kept: false },
-      { harness: 'codex', title: 'ChatGPT (Codex)', kept: true },
+      { account: 'claude', title: 'Claude', kept: false },
+      { account: 'chatgpt', title: 'ChatGPT', kept: true },
     ])
     expect(ownSignIns(kept, { id: 'u_2', role: 'admin' }, 'team').map((one) => one.kept)).toEqual([
       false,

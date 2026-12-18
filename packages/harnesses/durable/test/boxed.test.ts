@@ -175,4 +175,73 @@ describe('the model a boxed agent is lent', () => {
       'http://egress.tade/openrouter/api/v1',
     )
   })
+
+  it('on a subscription, is its vendor’s own model by the proxy’s route for it', () => {
+    const claude = lentModels({ egress: '/nowhere.sock', route: 'claude' })
+    expect(
+      boxedModel({ provider: 'claude-code', modelId: 'claude-opus-5-5' }, 'claude', claude),
+    ).toEqual({ provider: 'anthropic', modelId: 'claude-opus-5-5' })
+    const chatgpt = lentModels({ egress: '/nowhere.sock', route: 'chatgpt' })
+    expect(
+      boxedModel({ provider: 'openai-codex', modelId: 'gpt-6-astra' }, 'chatgpt', chatgpt),
+    ).toEqual({ provider: 'openai-codex', modelId: 'gpt-6-astra' })
+    // A model one plan has is not reached on the other.
+    expect(
+      boxedModel({ provider: 'openai-codex', modelId: 'gpt-6-astra' }, 'claude', claude),
+    ).toBeNull()
+    expect(throughEgress('https://chatgpt.com/backend-api', 'chatgpt')).toBe(
+      'http://egress.tade/chatgpt/backend-api',
+    )
+  })
+})
+
+describe('a boxed agent’s call on a subscription', () => {
+  /** The box's way out, writing down each call's path and headers, and answering nothing useful. */
+  async function heard(route: 'claude' | 'chatgpt') {
+    const at = join(tmp('tade-boxed-sub-'), 'e.sock')
+    const seen: { path: string; headers: http.IncomingHttpHeaders }[] = []
+    const server = http.createServer((req, res) => {
+      seen.push({ path: req.url ?? '', headers: req.headers })
+      req.resume()
+      req.on('end', () => {
+        res.writeHead(401, { 'content-type': 'application/json' })
+        res.end('{"error":{"type":"authentication_error","message":"no"}}')
+      })
+    })
+    servers.push(server)
+    await new Promise<void>((resolve) => server.listen(at, resolve))
+    const models = lentModels({ egress: at, route })
+    const model = boxedModel(
+      route === 'claude'
+        ? { provider: 'anthropic', modelId: 'claude-opus-5-5' }
+        : { provider: 'openai-codex', modelId: 'gpt-6-astra' },
+      route,
+      models,
+    )
+    if (!model) throw new Error(`no model on ${route}`)
+    const found = models.getModel(model.provider, model.modelId)
+    const stream = models.streamSimple(
+      found as never,
+      { messages: [{ role: 'user', content: 'say ok', timestamp: 0 }] } as never,
+      { maxRetries: 0 } as never,
+    )
+    for await (const _ of stream as AsyncIterable<unknown>) {
+      // Drained: what matters is what reached the way out.
+    }
+    return seen
+  }
+
+  it('goes to the claude route as Claude Code on a plan, its token a placeholder the proxy replaces', async () => {
+    const seen = await heard('claude')
+    expect(seen[0]?.path).toMatch(/^\/claude\/v1\/messages/)
+    expect(seen[0]?.headers.authorization).toBe('Bearer sk-ant-oat01-tade-egress-placeholder')
+    expect(String(seen[0]?.headers['anthropic-beta'])).toContain('oauth-2025-04-20')
+  })
+
+  it('goes to the chatgpt route over plain HTTP, as Codex’s backend is reached', async () => {
+    const seen = await heard('chatgpt')
+    expect(seen[0]?.path).toBe('/chatgpt/backend-api/codex/responses')
+    expect(String(seen[0]?.headers.authorization)).toMatch(/^Bearer eyJ/)
+    expect(seen[0]?.headers['chatgpt-account-id']).toBe('tade-egress-placeholder')
+  })
 })

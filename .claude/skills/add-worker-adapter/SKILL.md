@@ -308,18 +308,18 @@ master runs no agent code. What makes that work, and what an adapter must keep t
   adapter does with it on the node must work where it is not there (`trustFolder` names it as
   given), or say why.
 - **Its hooks run Tade's own code**, which is shared read-only (`TADE_CODE`).
-- **A subscription is its vendor's, per person** (`BoxedHarness.subscription`, `SUBSCRIPTIONS` in
-  `@tade/egress`, kept as `subscriptionSecret(person, vendor)`). A vendor whose binary takes a
-  long-lived token (`claude setup-token`) hands the box that token as a secret (`routeSecrets`,
-  `SandboxSpec.secrets`): held in memory, handed to each process on a pipe and again on `reopen`,
-  never in the box's `env`, which is written down. A vendor whose credential is
-  refreshable (Codex's `auth.json`) leaves it on the node. Only the node refreshes it
-  (`packages/node/src/subscriptions.ts`, `REFRESHABLE`), and the proxy's route attaches a current
-  access token. A box never holds a refresh token, because a box refreshing one signs every other
-  box out.
+- **A subscription is its vendor's, per person, and never in the box** (`BoxedHarness.subscriptions`,
+  `SUBSCRIPTIONS` in `@tade/egress`, kept as `subscriptionSecret(person, vendor)`). Every vendor's
+  credential stays on the node: Claude's `claude setup-token` token and Codex's refreshable
+  `auth.json` alike are attached by the proxy's route for it (`claude`, `chatgpt`), from
+  `REFRESHABLE` in `packages/node/src/subscriptions.ts` — the only thing that refreshes one, because a
+  box refreshing one signs every other box out. A boxed durable agent is told only which route
+  (`proxyRouteOf`), and speaks to it with pi-ai's own provider and a placeholder shaped like the
+  token (`boxed.ts`'s `SHAPED`), so the provider talks as the plan expects and the proxy swaps in the
+  real one. The proxy sees every call, so it writes the usage and says a refused token.
 - **A box reaches what its route gives it, and what the server's person listed** — nothing else.
-  Its tunnels are `allowFor(route, also)` (`@tade/egress`): its vendor's host on a token
-  subscription, none on a key route, then `boxes.allow` from the server's `config.yaml`
+  Its tunnels are `allowFor(route, also)` (`@tade/egress`): none of its route's own — a model call
+  goes by a route — then `boxes.allow` from the server's `config.yaml`
   (`core/src/boxes.ts`) — `host:port`, read at each start and sent as `BoxStart.allow` only when
   not empty, so an older node is asked nothing it would refuse. The whole `boxes` section is
   `never` for the orchestrator. Listing GitHub and npm is what lets a box install and push over its
@@ -329,12 +329,14 @@ master runs no agent code. What makes that work, and what an adapter must keep t
   and it prints the token. A device sign-in (`codex login --device-auth`): the program prints a
   one-time code for the page and gets nothing back. It writes its credential into a home the node
   made (`SignInHome`). The node reads that credential through `REFRESHABLE` before it keeps it,
-  and deletes the home together with the box. The desk's choices are `SIGN_INS` in
-  `server/src/setup.ts`.
-- Held by `packages/node/test/conformance.test.ts` (the suite, on the adapter as a box makes it),
-  `link.test.ts` (signals, gate and spend through the folder), `boxed-claude.test.ts` (the real
-  binary, unattended, on `none` and gVisor), `boxed-codex.test.ts` (a fake `codex` on a key and on
-  a subscription) and `sign-in.test.ts` / `sign-in-codex.test.ts` (fake sign-in programs).
+  and deletes the home together with the box. A harness declares its sign-ins by the account's
+  name (`BoxedHarness.signIns`: durable's are `claude` and `chatgpt`), and the desk offers exactly
+  those (`SIGN_IN_ACCOUNTS` in `@tade/protocol/node`, `SIGN_INS` in `server/src/setup.ts`), never a
+  harness's name.
+- Held by `packages/node/test/link.test.ts` (signals, gate and spend through the folder; durable on
+  a key and on a Claude plan through the proxy), `boxed-durable.test.ts`, `sign-in.test.ts` (a fake
+  `claude setup-token`, and the accounts the desk offers) and
+  `harnesses/durable/test/boxed.test.ts` (what a boxed agent sends each subscription route).
 
 ## What Claude Code taught (`packages/harnesses/claude`)
 

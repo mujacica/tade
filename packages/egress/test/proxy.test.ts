@@ -668,6 +668,42 @@ describe('a subscription’s route', () => {
     }
   })
 
+  it('attaches the person’s Claude token as a bearer on the claude route, and files the call as a plan’s', async () => {
+    const OAUTH = 'sk-ant-oat01-FAKE-claude-plan'
+    const fake = await fakeAnthropic({ key: KEYS.anthropic, oauth: OAUTH })
+    const r = rig(
+      { claude: fake.url },
+      { subscription: async (vendor) => (vendor === 'anthropic' ? { token: OAUTH } : undefined) },
+    )
+    const box = r.box({ harness: 'durable', routes: ['claude'] })
+    await r.proxy.open(box)
+    try {
+      const body = JSON.stringify(cachedRequest('claude-opus-5-5', false))
+      const answered = await ask(box.socket, 'POST', '/claude/v1/messages', body, {
+        authorization: 'Bearer tade-egress-placeholder',
+        'x-api-key': 'tade-egress-placeholder',
+        'anthropic-version': '2023-06-01',
+      })
+      expect(answered.status).toBe(200)
+      const heard = fake.heard.at(-1)
+      // The token goes as Claude Code sends it, and nothing of the box's or of the node's key.
+      expect(heard?.headers.authorization).toBe(`Bearer ${OAUTH}`)
+      expect(heard?.headers['x-api-key']).toBeUndefined()
+      expect(JSON.stringify(heard?.headers)).not.toContain('placeholder')
+      const [used] = usageLines(r.lines)
+      expect(used?.detail).toMatchObject({
+        provider: 'anthropic',
+        harness: 'durable',
+        route: 'claude',
+        plan: true,
+      })
+      expect(spendFrom(usageLines(r.lines).map(asEvent)).total.usdListed).toBe(0)
+    } finally {
+      await r.proxy.close(box.socket)
+      await fake.close()
+    }
+  })
+
   it('says a subscription that could not be made current, and forwards nothing stale', async () => {
     const fake = await fakeOpenAi({ key: ACCESS })
     const r = rig(
@@ -1046,26 +1082,29 @@ describe('tunnels', () => {
     }
   })
 
-  it('opens what the server lists beside a subscription’s own, and refuses what nobody listed', async () => {
+  it('opens what the server lists, and refuses what nobody listed — a subscription’s vendor included', async () => {
     // A subscription box, as its node opens it with `boxes.allow` set to GitHub and npm.
-    const claude = { kind: 'subscription', vendor: 'anthropic', token: 'x' } as const
+    const claude = { kind: 'subscription', vendor: 'anthropic' } as const
     const t = tunnelling(
       allowFor(claude, ['github.com:443', 'registry.npmjs.org:443']),
       '203.0.113.7',
     )
     await t.proxy.open(t.box)
     try {
-      for (const host of ['github.com', 'registry.npmjs.org', 'api.anthropic.com']) {
+      // Its model calls go by the claude route: a tunnel to Anthropic is no way round the proxy.
+      expect((await tunnel(t.box.socket, 'api.anthropic.com:443')).status).toBe(403)
+      for (const host of ['github.com', 'registry.npmjs.org']) {
         const said = await tunnel(t.box.socket, `${host}:443`, host)
         expect(said.status).toBe(200)
         expect(said.reply).toContain('upstream heard you')
       }
       expect((await tunnel(t.box.socket, 'codeload.github.com:443')).status).toBe(403)
       expect((await tunnel(t.box.socket, 'github.com:22')).status).toBe(403)
+      // Written once for the box, as every refusal within `REFUSED_EVERY_MS` is.
       expect(t.lines.map((l) => [l.type, l.detail?.why])).toEqual([
         ['egress_refused', 'not on the allow-list'],
       ])
-      expect(t.lines[0]?.detail?.what).toBe('CONNECT codeload.github.com:443')
+      expect(t.lines[0]?.detail?.what).toBe('CONNECT api.anthropic.com:443')
     } finally {
       await t.proxy.closeAll()
     }

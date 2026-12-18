@@ -56,11 +56,14 @@ export function waitsSaid(msLeft) {
   return `waits ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} more`
 }
 
-/** What each subscription's vendor program is called, for the words about it. */
-const PROGRAMS = { 'claude-code': 'Claude Code', codex: 'Codex' }
+/**
+ * What signs in to each account, by the account's name (`SIGN_INS`): the
+ * vendor's own program, run in a box on the node, named in the words about it.
+ */
+const PROGRAMS = { claude: 'Claude Code', chatgpt: 'Codex' }
 
-/** Whose sign-in page each subscription's program sends the person to. */
-const VENDORS = { 'claude-code': 'Claude', codex: 'ChatGPT' }
+/** Whose sign-in page each account's program sends the person to. */
+const VENDORS = { claude: 'Claude', chatgpt: 'ChatGPT' }
 
 /** The stages a sign-in's node reports (`SIGN_IN_STAGES`), then the server's own last one. */
 const STAGE_ORDER = ['typed', 'checking', 'token', 'kept', 'done']
@@ -74,14 +77,14 @@ const STAGE_ORDER = ['typed', 'checking', 'token', 'kept', 'done']
  * on the vendor's page, so nothing is pasted.
  */
 export function signInStages({
-  harness,
+  account,
   device = false,
   at,
   ms = 0,
   within = null,
   failed = false,
 }) {
-  const vendor = VENDORS[harness] ?? 'The vendor'
+  const vendor = VENDORS[account] ?? 'The vendor'
   const labels = device
     ? [
         'Told the box you entered the code',
@@ -110,11 +113,11 @@ export function signInStages({
 /**
  * A refusal in words a person acts on: `said`, what happened; `fix`, what to
  * do; `details`, the words it came in, where they say more than `said` does.
- * `about` names what was being done (`harness` for a sign-in).
+ * `about` names what was being done (`account` for a sign-in).
  */
 export function explain(why, about = {}) {
   const raw = String(why ?? '').trim()
-  const program = PROGRAMS[about.harness] ?? 'The sign-in program'
+  const program = PROGRAMS[about.account] ?? 'The sign-in program'
   const shaped = (said, fix) => ({ said, fix, details: raw === '' || raw === said ? null : raw })
 
   if (raw === '')
@@ -141,7 +144,7 @@ export function explain(why, about = {}) {
       'This server doesn’t know of a node on its machine.',
       'Install one with the server install, or link a node from another machine, then try again.',
     )
-  const vendor = VENDORS[about.harness] ?? 'The vendor'
+  const vendor = VENDORS[about.account] ?? 'The vendor'
   if (/did not take the code/.test(raw))
     return shaped(
       `${program} didn’t take the code.`,
@@ -167,7 +170,7 @@ export function explain(why, about = {}) {
       `${program} took the code but didn’t finish signing in.`,
       `It may not reach ${vendor} from its box. Start again; if it stops here again, check the server’s internet connection.`,
     )
-  if (/\(127\)|not found|ENOENT|command not found/i.test(raw) && about.harness)
+  if (/\(127\)|not found|ENOENT|command not found/i.test(raw) && about.account)
     return shaped(
       `${program} isn’t installed on this server.`,
       `Install ${program} on the server, then press Try again.`,

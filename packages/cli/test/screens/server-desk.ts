@@ -224,7 +224,7 @@ const FACTS: SetupFacts = {
   origin: 'https://build-box.example.com',
   github: { id: '4127', slug: 'build-box-tade' },
   models: ['subscription'],
-  subscriptions: ['claude-code'],
+  subscriptions: ['claude'],
   sentry: { dsn: true, token: true },
   jev: true,
   hooks: Object.fromEntries(HOOK_SOURCES.map((one) => [one, one === 'github'])) as Record<

@@ -22,7 +22,7 @@ import { VENDOR, vendorHarness, withVendor } from './fakes/vendor.ts'
 // the node's proxy to a scripted model (`fakes/model.ts`), and a device linked
 // to the server opens the agent's terminal — to watch, and to type into —
 // while its supervision writes what it did in the node's journal. What a
-// subscription does is a vendor's own binary's, which the test declares
+// harness that cannot take a route is a vendor's binary the test declares
 // (`fakes/vendor.ts`). Never a real key, subscription or provider.
 
 const KEY = 'sk-ant-api03-FAKE-node-link'
@@ -81,7 +81,11 @@ async function openNode(name: string): Promise<NodeAgent> {
     name,
     provider: 'none',
     secret,
-    routes: withUpstreams(ROUTES, { anthropic: model.url, openrouter: openrouter.url }),
+    routes: withUpstreams(ROUTES, {
+      anthropic: model.url,
+      claude: model.url,
+      openrouter: openrouter.url,
+    }),
     makeIndex: makeScriptedIndex,
     relayPort: await freePort(),
     harnesses: HARNESSES,
@@ -150,16 +154,16 @@ describe('agents in boxes, over tade/1', () => {
       expect(linked.welcome?.caps.node).toBe(true)
       await until(() => server.nodes.linked.length === 1, 'the node held')
 
-      // A harness that cannot take a route never gets a box: Tade's own runs on a key, never a subscription.
+      // An agent every model call of which would be refused never gets a box, and says what would mend it.
       await expect(
         server.nodes.start({
-          task: 'tade/durable-on-a-plan',
+          task: 'tade/durable-on-openai',
           person: null,
           harness: 'durable',
-          route: 'subscription',
+          route: 'openai',
         }),
       ).rejects.toThrow(
-        /durable cannot run on the subscription route: Tade’s own agent runs on a key the node keeps/,
+        /the openai route has no key on this node, and it holds no openai subscription for its owner/,
       )
       expect(node.held()).toEqual([])
 
@@ -340,115 +344,75 @@ describe('a node, asked', () => {
     }
   })
 
-  it('puts a subscription’s own token in its owner’s box and nothing through the proxy', async () => {
+  it('runs Tade’s own agent on its person’s Claude subscription, the token attached on the way out and never in the box', async () => {
     const node = await openNode('ipax-sub')
     try {
       const ask = nodeHandler(node).ask
-      // Somebody whose token this node does not hold is refused, saying how to give it one.
+      // Somebody this node holds no subscription for is refused, saying how to sign them in.
       await expect(
         ask('start', {
           box: 'sub-x',
           task: 'tade/sub',
           person: 'u_other',
-          harness: VENDOR,
-          route: 'subscription',
-        }),
-      ).rejects.toThrow(
-        /no subscription for u_other on this node\. To mend it, run claude setup-token/,
-      )
-      // Tade's own agent never runs on a subscription: only the vendor's own binary does.
-      await expect(
-        ask('start', {
-          box: 'sub-durable',
-          task: 'tade/sub',
-          person: null,
           harness: 'durable',
           route: 'subscription',
         }),
       ).rejects.toThrow(
-        'durable cannot run on the subscription route: Tade’s own agent runs on a key the node keeps, through its box’s way out: a subscription is used only through its vendor’s own binary',
+        /the subscription route has no anthropic or openai subscription for u_other on this node\. To mend it, sign u_other in to their anthropic or openai subscription on the server's setup/,
       )
       expect(await node.provider.list()).toEqual([])
-      expect(
-        await ask('start', {
-          box: 'sub-1',
-          task: 'tade/sub',
-          person: null,
-          harness: VENDOR,
-          route: 'subscription',
-        }),
-      ).toEqual({
+      await ask('start', {
         box: 'sub-1',
-        provider: 'none',
-        boundary: 'none',
-        // Where its agent works: the box's own folder, with no repository asked for.
-        workdir: expect.any(String),
-      })
-      // In the box the node holds, which hands it to each of its processes.
-      const env = (await node.run({ box: 'sub-1', line: 'env', ms: 10_000 })).output
-      expect(env).toContain(`CLAUDE_CODE_OAUTH_TOKEN=${OAUTH}`)
-      expect(env).toContain('IS_SANDBOX=1')
-      expect(env).not.toContain('ANTHROPIC_BASE_URL')
-      expect(env).not.toContain(KEY)
-      // And in nothing kept of it: the same box taken back without its secrets has no token.
-      const bare = await node.provider.reopen('sub-1')
-      expect((await bare!.exec(['sh', '-c', 'env'])).stdout).not.toContain(OAUTH)
-      await node.stop('sub-1')
-    } finally {
-      // A failed assertion above must not leave a box, or its relay, behind.
-      for (const one of node.held()) await node.stop(one.box)
-      await node.close()
-    }
-  })
-
-  it('writes down what its agent spent on a subscription, where the proxy sees nothing', async () => {
-    const node = await openNode('ipax-spend')
-    try {
-      // Started as the handler starts one, and its binary reaching the fake
-      // itself: what the proxy does with a subscription's tunnel is egress's tests'.
-      await node.start({
-        id: 'sub-2',
-        task: 'tade/sub-spend',
+        task: 'tade/sub',
         person: null,
-        harness: VENDOR,
-        route: { kind: 'subscription', vendor: 'anthropic', token: OAUTH },
+        harness: 'durable',
+        route: 'subscription',
       })
-      const lane = await node.launch({
-        box: 'sub-2',
-        lane: 'tade/sub-spend/agent',
+      // Nothing of the subscription is in the box: no token, and no placeholder shaped like one.
+      const env = (await node.run({ box: 'sub-1', line: 'env', ms: 10_000 })).output
+      expect(env).not.toContain(OAUTH)
+      expect(env).not.toContain('CLAUDE_CODE_OAUTH_TOKEN')
+      expect(env).not.toContain(KEY)
+      await ask('launch', {
+        box: 'sub-1',
+        lane: 'tade/sub/agent',
         prompt: 'say ok',
+        model: MODEL,
         cols: 100,
         rows: 30,
       })
-      let shown = ''
-      lane.open(
-        'watch',
-        (data) => (shown += new TextDecoder().decode(data)),
-        () => {},
-      )
-      await until(() => shown.includes('answer: ok from the fake'), 'the agent’s answer')
-      // Its owner's token reached the provider as the binary sends it; no key did.
-      expect(model.heard.at(-1)?.headers.authorization).toBe(`Bearer ${OAUTH}`)
-      // The turn's end comes back from the harness, after its answer is drawn.
-      await expect.poll(() => node.read(['turn_done']), { timeout: 15_000 }).toHaveLength(1)
-      // The harness's figure, which is the record on a subscription: one line, the call's tokens.
+      await expect
+        .poll(async () => (await node.read(['turn_done'])).length, { timeout: 60_000 })
+        .toBe(1)
+      expect((await node.read(['turn_done']))[0]?.detail).toMatchObject({ status: 'ok' })
+      // Its model was reached by the claude route: the person's token as a bearer, as Claude Code sends it, and no key.
+      const heard = model.heard.at(-1)
+      expect(heard?.path).toMatch(/^\/v1\/messages/)
+      expect(heard?.headers.authorization).toBe(`Bearer ${OAUTH}`)
+      // And speaking as Claude Code does on a plan, as a token of one must.
+      expect(String(heard?.headers['anthropic-beta'])).toContain('oauth-2025-04-20')
+      expect(heard?.headers['x-api-key']).toBeUndefined()
+      expect(JSON.stringify(heard?.headers)).not.toContain('placeholder')
+      // What it used is the proxy's record, a plan's and not money.
       const usage = await node.read(['usage'])
-      expect(usage).toHaveLength(1)
-      expect(usage[0]).toMatchObject({ task: 'tade/sub-spend', actor: 'agent:tade/sub-spend' })
-      expect(usage[0]?.detail.tokens).toBeGreaterThan(0)
-      expect(spendFrom(usage).byTask['tade/sub-spend']?.tokens).toBe(usage[0]?.detail.tokens)
+      expect(usage.length).toBeGreaterThan(0)
+      expect(usage[0]?.detail).toMatchObject({
+        provider: 'anthropic',
+        harness: 'durable',
+        route: 'claude',
+        plan: true,
+      })
+      expect(spendFrom(usage).total.usdListed).toBe(0)
       const [started] = await node.read(['run_started'])
-      expect(started?.detail.spentBy).toBeUndefined()
-      await node.stop('sub-2')
-      // Stopped: said as stopped, and its folder gone with its box.
-      expect((await node.read(['run_exited'])).at(-1)?.detail).toEqual({ stopped: true })
-      expect(existsSync(supervisionFolder(join(dir, 'ipax-spend'), 'sub-2'))).toBe(false)
+      expect(started?.detail).toMatchObject({ spentBy: 'egress' })
+      await node.stop('sub-1')
+      expect(existsSync(supervisionFolder(join(dir, 'ipax-sub'), 'sub-1'))).toBe(false)
     } finally {
       // A failed assertion above must not leave a box, or its relay, behind.
       for (const one of node.held()) await node.stop(one.box)
       await node.close()
     }
-  })
+  }, 90_000)
 
   // The agent is its agent host's, not the node's, and its lane only a view
   // onto it: a node that stops — a restart, an upgrade, a crash — ends the
@@ -772,60 +736,75 @@ describe('a node, asked', () => {
 // call for two hours with nobody told. A node picks the route that has a
 // credential, and never launches an agent that could only fail.
 describe('a route with no credential', () => {
-  const claude = {
-    routes: ['anthropic', 'openrouter', 'subscription'] as const,
-    subscription: 'anthropic',
+  /** Tade's own agent's shape: keys, and its person's Claude or ChatGPT plan. */
+  const durable = {
+    routes: ['anthropic', 'openrouter', 'openai', 'subscription'] as const,
+    subscriptions: ['anthropic', 'openai'],
   }
-  const codex = { routes: ['openai', 'subscription'] as const, subscription: 'openai' }
   const holding = (held: Record<string, string>) => (name: string) => held[name]
 
   it('is the one asked for where its credential is here, and a subscription to the same vendor in place of a missing key', () => {
-    expect(workingRoute('anthropic', claude, null, holding({ anthropic: KEY }))).toEqual({
+    expect(workingRoute('anthropic', durable, null, holding({ anthropic: KEY }))).toEqual({
       route: { kind: 'anthropic' },
       instead: null,
     })
+    // The token stays on the node: the route names the vendor, and nothing else.
     expect(
-      workingRoute('anthropic', claude, 'u_amir', holding({ 'subscription:u_amir': OAUTH })),
+      workingRoute('anthropic', durable, 'u_amir', holding({ 'subscription:u_amir': OAUTH })),
     ).toEqual({
-      route: { kind: 'subscription', vendor: 'anthropic', token: OAUTH },
+      route: { kind: 'subscription', vendor: 'anthropic' },
       instead:
         "the anthropic route has no key on this node, so it runs on u_amir's anthropic subscription, which this node holds",
     })
-    // Codex's subscription stays on the node: its route goes through the proxy.
     expect(
       workingRoute(
         'openai',
-        codex,
+        durable,
         null,
         holding({ [subscriptionSecret(null, 'openai')]: 'auth' }),
       ),
-    ).toMatchObject({ route: { kind: 'subscription', vendor: 'openai' } })
+    ).toEqual({
+      route: { kind: 'subscription', vendor: 'openai' },
+      instead: expect.stringContaining("so it runs on its owner's openai subscription"),
+    })
+  })
+
+  it('runs the subscription route on the first of its vendors the person is signed in to', () => {
+    // Claude first, where both are held; ChatGPT where only it is.
+    const both = holding({ subscription: OAUTH, [subscriptionSecret(null, 'openai')]: 'auth' })
+    expect(workingRoute('subscription', durable, null, both)).toEqual({
+      route: { kind: 'subscription', vendor: 'anthropic' },
+      instead: null,
+    })
+    const chatgpt = holding({ [subscriptionSecret(null, 'openai')]: 'auth' })
+    expect(workingRoute('subscription', durable, null, chatgpt)).toEqual({
+      route: { kind: 'subscription', vendor: 'openai' },
+      instead: null,
+    })
   })
 
   it('says what is wanting where nothing can stand in — never a key for a plan, never another vendor', () => {
     // OpenRouter's models are not Anthropic's subscription's.
     expect(
-      workingRoute('openrouter', claude, null, holding({ [subscriptionSecret(null)]: OAUTH })),
+      workingRoute('openrouter', durable, null, holding({ [subscriptionSecret(null)]: OAUTH })),
     ).toEqual({
       wanting: {
         says: 'the openrouter route has no key on this node',
         fix: 'give this node a key for the openrouter route',
       },
     })
-    expect(workingRoute('anthropic', claude, 'u_x', holding({}))).toEqual({
+    expect(workingRoute('anthropic', durable, 'u_x', holding({}))).toEqual({
       wanting: {
         says: 'the anthropic route has no key on this node, and it holds no anthropic subscription for u_x',
         fix: "give this node a key for the anthropic route, or sign u_x in to their anthropic subscription on the server's setup",
       },
     })
     // A subscription asked for is never run on the owner's key, which is money.
-    const asked = workingRoute('subscription', claude, 'u_x', holding({ anthropic: KEY }))
-    expect(asked).toMatchObject({
+    const asked = workingRoute('subscription', durable, 'u_x', holding({ anthropic: KEY }))
+    expect(asked).toEqual({
       wanting: {
-        says: 'the anthropic route has no subscription for u_x on this node',
-        fix: expect.stringMatching(
-          /^run claude setup-token and give it to the node as subscription:u_x; this node's anthropic key is not used in its place/,
-        ),
+        says: 'the subscription route has no anthropic or openai subscription for u_x on this node',
+        fix: "sign u_x in to their anthropic or openai subscription on the server's setup; this node's anthropic key is not used in its place, since a key spends money where u_x's plan was asked for",
       },
     })
   })

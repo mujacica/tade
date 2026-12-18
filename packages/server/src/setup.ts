@@ -21,6 +21,7 @@ import { NOTION_CONNECTION } from '@tade/core/notion-connection'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import type { Forge } from '@tade/forges-core'
 import { linearAgentInstallUrl, linearAgentMakeUrl } from '@tade/integrations-linear'
+import { SIGN_IN_ACCOUNTS } from '@tade/protocol/node'
 import { bodyOf, send } from '@tade/protocol/serve'
 import { changeOf, heldIn } from '@tade/workbench/config-changes'
 import { canonicalText, type Environments } from './environments.ts'
@@ -68,7 +69,8 @@ export { moveToTunnel }
 // into it; the node keeps the token, which never reaches the server or the
 // desk — or, for a device sign-in (`codex login --device-auth`), prints a
 // code the owner enters on that page and writes its sign-in once they have,
-// which the node keeps. Which vendor's is chosen on the desk (`SIGN_INS`).
+// which the node keeps. Which account is chosen on the desk (`SIGN_INS`): the
+// ones the node's agents can run on, named for the account, Claude or ChatGPT.
 // A token made with `claude setup-token` elsewhere may still be pasted,
 // and is never tried from here: a subscription is only ever used through its
 // vendor's own program.
@@ -129,16 +131,19 @@ export const MODEL_ROUTES = {
 export type ModelRoute = keyof typeof MODEL_ROUTES
 
 /**
- * The subscriptions the desk signs the owner in to, by the harness whose
- * vendor's own program does it on the node, and the name the node keeps each
- * under (`subscriptionSecret` in `@tade/egress`, which a node test holds
- * these to): Claude's is the `subscription` a pasted token is kept as too.
+ * The subscriptions the desk signs the owner in to, by the account's name —
+ * exactly those a boxed agent can run on (`SIGN_IN_ACCOUNTS`, which a node
+ * test holds to its harnesses' `signIns`) — and the name the node keeps each
+ * under: Claude's is the `subscription` a pasted token is kept as too.
  */
-export const SIGN_INS = {
-  'claude-code': { title: 'Claude', kept: 'subscription' },
-  codex: { title: 'ChatGPT (Codex)', kept: 'subscription.openai' },
-} as const
-export type SignInHarness = keyof typeof SIGN_INS
+export const SIGN_INS = SIGN_IN_ACCOUNTS
+export type SignInAccount = keyof typeof SIGN_INS
+
+/** Each account as an older server's desk named it, by the harness that signed in to it then. */
+const SIGN_INS_WAS: Readonly<Record<string, SignInAccount>> = {
+  'claude-code': 'claude',
+  codex: 'chatgpt',
+}
 
 /** What the wizard reads off the home. */
 export interface SetupFacts {
@@ -151,8 +156,8 @@ export interface SetupFacts {
   github: { id: string; slug: string | null } | null
   /** The routes a key is kept for on this machine's node; null where the server knows of no node here. */
   models: ModelRoute[] | null
-  /** The owner's subscriptions the node keeps, by the harness that signs in to each (`SIGN_INS`). */
-  subscriptions?: readonly SignInHarness[]
+  /** The owner's subscriptions the node keeps, by account (`SIGN_INS`). */
+  subscriptions?: readonly SignInAccount[]
   sentry: { dsn: boolean; token: boolean }
   jev: boolean
   /** Which sources hold a secret their deliveries are checked against: written, or its variable. */
@@ -412,7 +417,7 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
   const models = facts.models
   // Claude's subscription is the `subscription` key, whether signed in to or pasted.
   const keyed = (models ?? []).filter((route) => route !== 'subscription')
-  const subscribed = (Object.keys(SIGN_INS) as SignInHarness[]).filter(
+  const subscribed = (Object.keys(SIGN_INS) as SignInAccount[]).filter(
     (one) =>
       facts.subscriptions?.includes(one) ||
       (SIGN_INS[one].kept === 'subscription' && models?.includes('subscription')),
@@ -792,7 +797,7 @@ export class Setup {
       subscriptions:
         nodeKeys === null
           ? []
-          : (Object.keys(SIGN_INS) as SignInHarness[]).filter((one) =>
+          : (Object.keys(SIGN_INS) as SignInAccount[]).filter((one) =>
               nodeKeys.has(keyVariable(SIGN_INS[one].kept)),
             ),
       sentry: {
@@ -925,9 +930,9 @@ export class Setup {
             : null,
         steps: setupSteps(facts),
         routes: routesSaid(),
-        signIns: (Object.keys(SIGN_INS) as SignInHarness[]).map((harness) => ({
-          harness,
-          title: SIGN_INS[harness].title,
+        signIns: (Object.keys(SIGN_INS) as SignInAccount[]).map((account) => ({
+          account,
+          title: SIGN_INS[account].title,
         })),
         hooks: hookGuides(
           facts.origin,
@@ -1120,14 +1125,15 @@ export class Setup {
       try {
         if (path === '/v1/setup/models/sign-in') {
           // The owner's act; the code finishes it, by the handle minted here.
-          // Which vendor's binary signs in, by its harness: Claude Code's unless
-          // said. The node refuses one with no sign-in of its own, in its words.
-          const harness = body?.harness ?? 'claude-code'
-          if (typeof harness !== 'string' || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(harness))
+          // Which account, by its name: Claude unless said. A desk loaded
+          // before the names changed says the harness that once signed in to it.
+          const said = body?.account ?? body?.harness ?? 'claude'
+          if (typeof said !== 'string' || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(said))
             return deny(res, 400, 'malformed')
-          if (!(harness in SIGN_INS))
-            return deny(res, 400, `there is no sign-in for ${harness} on the desk`)
-          send(res, 200, await signIns.begin(user, harness, person))
+          const account = SIGN_INS_WAS[said] ?? said
+          if (!(account in SIGN_INS))
+            return deny(res, 400, `there is no sign-in for ${account} on the desk`)
+          send(res, 200, await signIns.begin(user, account, person))
           return true
         }
         const handle = typeof body?.handle === 'string' ? body.handle : ''

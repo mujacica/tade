@@ -92,12 +92,12 @@ export class SignIns {
    */
   async begin(
     user: string,
-    harness: string,
+    account: string,
     person: string | null = null,
   ): Promise<{ handle: string; link: string; code?: string }> {
     const node = await this.node()
     if (typeof node !== 'function') throw new Error(node ?? NO_NODE)
-    const begun = await node('sign-in', { harness, person }, SIGN_IN_ASK_MS)
+    const begun = await node('sign-in', { account, person }, SIGN_IN_ASK_MS)
     this.forget()
     const handle = randomBytes(18).toString('base64url')
     this.held.set(handle, { box: begun.id, user, until: this.clock() + HELD_MS })

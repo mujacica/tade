@@ -32,14 +32,14 @@ describe('a sign-in from the desk', () => {
   it('hands the owner the node’s link, and carries their code back once', async () => {
     const node = fakeNode()
     const signIns = new SignIns({ node: async () => node.ask })
-    const begun = await signIns.begin('u_owner', 'claude-code')
+    const begun = await signIns.begin('u_owner', 'claude')
     expect(begun.link).toBe('https://claude.ai/oauth/authorize?x=1')
     expect(begun.handle).toMatch(/^[A-Za-z0-9_-]{24}$/)
     // The handle is the server's, never the node's box.
     expect(begun.handle).not.toContain('signin-')
     expect(node.asked[0]).toEqual({
       verb: 'sign-in',
-      body: { harness: 'claude-code', person: null },
+      body: { account: 'claude', person: null },
       ms: 120_000,
     })
     expect(await signIns.code('u_owner', begun.handle, 'good#s')).toEqual({ kept: 'subscription' })
@@ -54,8 +54,8 @@ describe('a sign-in from the desk', () => {
   it('begins a team member’s own seat, for the node to keep as theirs', async () => {
     const node = fakeNode()
     const signIns = new SignIns({ node: async () => node.ask })
-    await signIns.begin('u_2', 'claude-code', 'u_2')
-    expect(node.asked[0]?.body).toEqual({ harness: 'claude-code', person: 'u_2' })
+    await signIns.begin('u_2', 'claude', 'u_2')
+    expect(node.asked[0]?.body).toEqual({ account: 'claude', person: 'u_2' })
   })
 
   it('says where a sign-in being finished is, only while it is, and only to whoever began it', async () => {
@@ -71,7 +71,7 @@ describe('a sign-in from the desk', () => {
       })
     }) as SignInAsk
     const signIns = new SignIns({ node: async () => ask })
-    const begun = await signIns.begin('u_owner', 'claude-code')
+    const begun = await signIns.begin('u_owner', 'claude')
     // Nothing is finishing yet: the code has not come back.
     await expect(signIns.state('u_owner', begun.handle)).rejects.toThrow('nothing is finishing')
     const finishing = signIns.code('u_owner', begun.handle, 'good#s')
@@ -92,12 +92,12 @@ describe('a sign-in from the desk', () => {
     const node = fakeNode()
     let now = 1_000
     const signIns = new SignIns({ node: async () => node.ask, clock: () => now })
-    const refused = await signIns.begin('u_owner', 'claude-code')
+    const refused = await signIns.begin('u_owner', 'claude')
     await expect(signIns.code('u_owner', refused.handle, 'stale#s')).rejects.toThrow('OAuth error')
 
-    const theirs = await signIns.begin('u_owner', 'claude-code')
+    const theirs = await signIns.begin('u_owner', 'claude')
     await expect(signIns.code('u_other', theirs.handle, 'good#s')).rejects.toThrow('begin again')
-    const late = await signIns.begin('u_owner', 'claude-code')
+    const late = await signIns.begin('u_owner', 'claude')
     now += 10 * 60_000
     await expect(signIns.code('u_owner', late.handle, 'good#s')).rejects.toThrow('begin again')
     // Neither reached the node.
@@ -106,18 +106,18 @@ describe('a sign-in from the desk', () => {
 
   it('says why there is no node to sign in from, in the words it was given', async () => {
     const signIns = new SignIns({ node: async () => 'the node is running, but refused' })
-    await expect(signIns.begin('u_owner', 'claude-code')).rejects.toThrow(
+    await expect(signIns.begin('u_owner', 'claude')).rejects.toThrow(
       'the node is running, but refused',
     )
     const unsaid = new SignIns({ node: async () => null })
-    await expect(unsaid.begin('u_owner', 'claude-code')).rejects.toThrow('not connected')
+    await expect(unsaid.begin('u_owner', 'claude')).rejects.toThrow('not connected')
   })
 
   it('says so where the node went between the link and the code, and its handle is spent', async () => {
     const node = fakeNode()
     let linked = true
     const signIns = new SignIns({ node: async () => (linked ? node.ask : null) })
-    const begun = await signIns.begin('u_owner', 'claude-code')
+    const begun = await signIns.begin('u_owner', 'claude')
     linked = false
     await expect(signIns.code('u_owner', begun.handle, 'good#s')).rejects.toThrow(
       'the sign-in begun on it went with it',
@@ -131,10 +131,10 @@ describe('a sign-in from the desk', () => {
     const node = fakeNode()
     let now = 1_000
     const signIns = new SignIns({ node: async () => node.ask, clock: () => now })
-    const late = await signIns.begin('u_owner', 'claude-code')
+    const late = await signIns.begin('u_owner', 'claude')
     now += 10 * 60_000
     const held = []
-    for (let i = 0; i < 5; i++) held.push(await signIns.begin('u_owner', 'claude-code'))
+    for (let i = 0; i < 5; i++) held.push(await signIns.begin('u_owner', 'claude'))
     // The fifth let go of the oldest one still in time; the late one went first.
     await expect(signIns.code('u_owner', late.handle, 'good#s')).rejects.toThrow('begin again')
     await expect(signIns.code('u_owner', held[0]?.handle ?? '', 'good#s')).rejects.toThrow(

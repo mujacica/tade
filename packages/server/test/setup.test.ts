@@ -82,15 +82,14 @@ describe('the steps', () => {
       setupSteps({ ...FACTS, ...facts }).find((one) => one.id === 'models')
     expect(models({})).toMatchObject({ done: false })
     expect(models({})?.says).toContain('sign in to your Claude or ChatGPT subscription')
-    expect(models({ subscriptions: ['codex'] })).toMatchObject({
+    expect(models({ subscriptions: ['chatgpt'] })).toMatchObject({
       done: true,
-      says: 'subscriptions: ChatGPT (Codex)',
+      says: 'subscriptions: ChatGPT',
     })
     // Claude's is the `subscription` key, signed in to or pasted, and said once.
     expect(
-      models({ models: ['anthropic', 'subscription'], subscriptions: ['claude-code', 'codex'] })
-        ?.says,
-    ).toBe('keys for anthropic; subscriptions: Claude, ChatGPT (Codex)')
+      models({ models: ['anthropic', 'subscription'], subscriptions: ['claude', 'chatgpt'] })?.says,
+    ).toBe('keys for anthropic; subscriptions: Claude, ChatGPT')
     expect(models({ models: ['subscription'] })?.says).toBe('subscriptions: Claude')
   })
 

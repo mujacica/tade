@@ -24,14 +24,13 @@ import {
   type Elsewhere,
   keyFor,
   proxyEnv,
+  proxyRouteOf,
   RELAY_PORT,
   ROUTES,
   type Route,
   routeEnv,
-  routeSecrets,
   routesFor,
   type SaidLimits,
-  SUBSCRIPTIONS,
   subscriptionSecret,
   type Wanting,
   wantingFor,
@@ -77,7 +76,7 @@ import {
   uncommittedIn,
 } from './checkout.ts'
 import { Environments } from './environments.ts'
-import { BOXED_HARNESSES, type BoxedHarness, boxedHarness } from './harnesses.ts'
+import { BOXED_HARNESSES, type BoxedHarness, boxedHarness, signInWayOf } from './harnesses.ts'
 import { BoxLane } from './lanes.ts'
 import { type AskedRoute, workingRoute } from './link.ts'
 import { ranOutput } from './output.ts'
@@ -408,14 +407,14 @@ function withoutCredentials(env: Readonly<Record<string, string>>): Record<strin
 }
 
 /**
- * A start as it is kept (`Started`): a subscription's token left out. It is
- * the node's secret, read again where the start is (`kept`), so a token the
- * person replaced or removed is never brought back from a copy in this file.
+ * A start as it is kept (`Started`), with anything a node before this one put
+ * on its route left out: a subscription's token rode on it once, when it was
+ * handed to the box, and a token is the node's secret, never a copy in a file.
  */
 function withoutToken(start: BoxStart): BoxStart {
-  if (start.route.kind !== 'subscription' || start.route.token === undefined) return start
-  const { token: _, ...route } = start.route
-  return { ...start, route }
+  const route = start.route as BoxRoute & { token?: unknown }
+  if (route.kind !== 'subscription' || route.token === undefined) return start
+  return { ...start, route: { kind: 'subscription', vendor: route.vendor } }
 }
 
 /**
@@ -662,15 +661,12 @@ export class NodeAgent {
     }
     const unstartable = new Map<string, { box: Sandbox; tried: string }>()
     for (const info of listed) {
-      // What it was started for is read first: its secrets — a subscription's
-      // token — are written nowhere of the box's, and it is handed them again.
+      // What it was started for is read first: what a box is, is the node's word, never the box's.
       const kept = await this.kept(info.id)
-      const box = await this.provider
-        .reopen(info.id, kept ? this.secretsOf(kept.start) : {})
-        .catch((cause: Error) => {
-          this.say(`${info.id} could not be found again: ${cause.message}`)
-          return null
-        })
+      const box = await this.provider.reopen(info.id).catch((cause: Error) => {
+        this.say(`${info.id} could not be found again: ${cause.message}`)
+        return null
+      })
       if (!box) continue
       // Brought back to work before anything is asked of it: a box stopped —
       // a reboot, a crash — is started, and one that does not answer is
@@ -959,34 +955,14 @@ export class NodeAgent {
     }
   }
 
-  /**
-   * What a box taken back is handed beside its environment (`routeSecrets`):
-   * the token this node holds now for its subscription. None where it holds
-   * none, which is said — the box's harness is then refused, and says so too.
-   */
-  private secretsOf(start: BoxStart): Record<string, string> {
-    try {
-      return routeSecrets(start.route)
-    } catch (cause) {
-      this.say(`${start.id} was taken back without its token: ${(cause as Error).message}`)
-      return {}
-    }
-  }
-
   /** What was kept of a box, its route as this node would start it now. */
   private filled(kept: Started): Started {
     // Kept before a subscription said its vendor, when every one was Anthropic's.
     const route = kept.start.route as BoxRoute & { vendor?: string }
     if (route?.kind !== 'subscription') return kept
     if (route.vendor === undefined) route.vendor = 'anthropic'
-    // Its token is never kept (`withoutToken`), and one a node before that
-    // change wrote is not trusted: the one this node holds now, or none.
-    delete route.token
-    const token =
-      SUBSCRIPTIONS[route.vendor]?.held === 'token'
-        ? this.opts.secret(subscriptionSecret(kept.start.person, route.vendor))
-        : undefined
-    if (token) route.token = token
+    // A token a node before this one wrote with it is never read: the proxy attaches the one held now.
+    kept.start = withoutToken(kept.start)
     return kept
   }
 
@@ -1525,8 +1501,6 @@ export class NodeAgent {
           ...harness.env(spec.route),
           ...boxEnv({ route: spec.route, git: spec.git, port }),
         },
-        // Its subscription's token, which the provider writes down nowhere.
-        secrets: routeSecrets(spec.route),
         egress: { socket },
         limits: spec.limits,
         // Its supervision, carried in (`supervised.ts`) — but for a harness beside its box
@@ -1853,19 +1827,17 @@ export class NodeAgent {
    * null for one in it: how to start the box's environment, which every one of
    * its tools runs through (`installBoxEnv`, put in the box again at every
    * launch), the box's way out, which its model is reached through, and where
-   * in the box it works. Nothing of it is a model credential: such a harness
-   * runs only on a key route, whose box holds none.
+   * in the box it works. Nothing of it is a model credential: the proxy
+   * attaches its key or its person's subscription, and it is told only which
+   * of its routes (`proxyRouteOf`) — a key's, `claude` or `chatgpt`.
    */
   private async besideOf(held: Held, cwd: string): Promise<Boxed | null> {
     const harness = (this.opts.harnesses ?? BOXED_HARNESSES)[held.start.harness]
     if (!harness?.outside) return null
-    const route = held.start.route.kind
-    if (route === 'subscription')
-      throw new Error(`${held.start.harness} cannot run on a subscription: ${harness.why}`)
     return {
       line: await installBoxEnv(held.box),
       egress: held.socket,
-      route: route as BoxedRoute,
+      route: proxyRouteOf(held.start.route) as BoxedRoute,
       cwd,
     }
   }
@@ -2243,9 +2215,9 @@ export class NodeAgent {
     }
   }
 
-  /** The vendor whose subscription `harness` runs on, refused in its own words where it runs on none. */
-  subscriptionOf(harness: string): string {
-    return boxedHarness(harness, 'subscription', this.opts.harnesses).subscription as string
+  /** The vendors whose subscriptions `harness` runs on, refused in its own words where it runs on none. */
+  subscriptionsOf(harness: string): readonly string[] {
+    return boxedHarness(harness, 'subscription', this.opts.harnesses).subscriptions ?? []
   }
 
   /**
@@ -2261,7 +2233,7 @@ export class NodeAgent {
     route: AskedRoute
   }): BoxRoute {
     // A harness that has no subscription, asked for one, is refused in its own words.
-    if (start.route === 'subscription') this.subscriptionOf(start.harness)
+    if (start.route === 'subscription') this.subscriptionsOf(start.harness)
     const harness = (this.opts.harnesses ?? BOXED_HARNESSES)[start.harness]
     if (!harness) return { kind: start.route } as BoxRoute // refused by `start`, naming the harnesses there are
     const chosen = workingRoute(
@@ -2330,7 +2302,8 @@ export class NodeAgent {
    * (`base`) with the server's own key.
    * One per harness and person, opened again on every lend, since which keys
    * the node holds may have changed. Refused in words where there is none:
-   * a subscription is never lent, its token being its vendor's binary's alone.
+   * a subscription is never lent — it is its person's, used for the work they
+   * asked for in a box, and the server's orchestrator is not that.
    */
   async lend(ask: Lend): Promise<NodeAnswer<'lend'>> {
     const { harness, person } = ask
@@ -2349,7 +2322,7 @@ export class NodeAgent {
     })
     if (!route)
       throw new Error(
-        `this node holds no ${can.map((kind) => LENT_TITLES[kind]).join(' or ')} for ${person ?? 'its owner'}${boxed?.subscription ? `, and a ${harness} subscription is used only inside a box, never lent` : ''}`,
+        `this node holds no ${can.map((kind) => LENT_TITLES[kind]).join(' or ')} for ${person ?? 'its owner'}${boxed?.subscriptions?.length ? `, and a subscription is used only for an agent in a box, never lent` : ''}`,
       )
     const id = `lent-${harness}-${person ?? 'owner'}`
     const socket = egressSocket(this.opts.home, id)
@@ -2369,20 +2342,17 @@ export class NodeAgent {
 
   /**
    * A subscription's sign-in begun (`sign-in.ts`): a box of its own whose
-   * only way out is a tunnel to the harness's vendor, its sign-in program on a
+   * only way out is a tunnel to the account's vendor, its sign-in program on a
    * terminal there, and the link it printed for a person to open — and, for a
    * device sign-in, the one-time code they enter there. The box is let go of
-   * if nobody comes back (`SIGN_IN_HELD_MS`).
+   * if nobody comes back (`SIGN_IN_HELD_MS`). `account` is what is signed in
+   * to, as a harness offers it (`BoxedHarness.signIns`): `claude`, `chatgpt`.
    */
   async signIn(
-    harness: string,
+    account: string,
     person: string | null,
   ): Promise<{ id: string; link: string; code?: string }> {
-    const way = (this.opts.harnesses ?? BOXED_HARNESSES)[harness]?.signIn
-    if (!way)
-      throw new Error(
-        `${harness} has no sign-in of its own to run in a box: a subscription is signed in to with its vendor's own program`,
-      )
+    const way = signInWayOf(account, this.opts.harnesses ?? BOXED_HARNESSES)
     if (!this.opts.keep)
       throw new Error('this node cannot keep a credential, so a sign-in here would come to nothing')
     // Before a box: what it writes must be something this node can keep current.
@@ -2395,7 +2365,8 @@ export class NodeAgent {
       socket,
       task: SIGN_IN_TASK,
       person,
-      harness,
+      // As its usage would be filed, were there any: the program signing in, by its account.
+      harness: account,
       // No model route: the vendor's sign-in hosts, tunnelled, and nothing else.
       routes: [],
       allow: [...way.hosts],
@@ -2436,7 +2407,7 @@ export class NodeAgent {
           return fresh
         }),
         this.opts.signInBoxMs ?? SIGN_IN_BOX_MS,
-        `making the box to sign in to ${harness} in (${this.provider.name})`,
+        `making the box to sign in to ${account} in (${this.provider.name})`,
         (late) => {
           if (late instanceof Error) this.say(`${id}, made too late: ${late.message}`)
           else
@@ -2453,7 +2424,7 @@ export class NodeAgent {
         box: made,
         socket,
         way,
-        harness,
+        account,
         person,
         // Wide, so a link of hundreds of characters is one line of it.
         terminal: made.terminal([...way.argv], { cols: 1000, rows: 50 }),
