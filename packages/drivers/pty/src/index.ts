@@ -210,7 +210,8 @@ export class PtyDriver implements WorkspaceDriver {
   readonly capabilities: WorkspaceCapabilities = {
     // Lanes are Tade's own children: close Tade and they go with it. That
     // is the whole trade this driver makes — nothing to install, nothing left
-    // running. Use tmux when the agents should outlive the window.
+    // running. Agents outlive the window anyway: a lane only views one, and
+    // the agent itself lives in its agent host.
     detach: false,
     // Nothing here is reachable from another machine; a lane exists only
     // inside the process that opened it.
