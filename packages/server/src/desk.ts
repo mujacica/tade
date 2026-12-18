@@ -1398,6 +1398,7 @@ export const DESK_SCRIPTS: readonly string[] = [
   ...[...DESK_MODULES].map((one) => `/desk/${one}`),
   '/desk/passkey.js',
   '/desk/glyphs.js',
+  '/desk/attention.js',
   '/desk/waiting.js',
   '/desk/client.js',
   ...[...AWAY_MODULES].map((one) => `/desk/away/${one}`),
@@ -1420,6 +1421,10 @@ export async function deskScript(path: string): Promise<string | null> {
   // held to it by `glyphs.test.ts` — so the desk draws none of its own.
   if (path === '/desk/glyphs.js')
     return readFile(join(dirname(require.resolve('@tade/web')), 'assets', 'glyphs.js'), 'utf8')
+  // The Inbox catching the eye — a pulse as something arrives, the count on the
+  // title and icon, a notification where allowed — as the away view's own.
+  if (path === '/desk/attention.js')
+    return readFile(join(dirname(require.resolve('@tade/web')), 'assets', 'attention.js'), 'utf8')
   // Every surface's words for what waits (`@tade/core`'s), so the desk's
   // Inbox heads its groups as the window's DECISIONS and the away view do.
   if (path === '/desk/waiting.js') return waitingWordsModule()

@@ -17,6 +17,7 @@
 // `/desk/tasks/<project>/<task>` (what a boxed commit's `Tade-Session:` names)
 // the desk opened on that task's agent.
 
+import { attentionAfter, countShown, notify } from '/desk/attention.js'
 import { LinkClient, LOGIN_LAPSED, newKey } from '/desk/client.js'
 import { agentsOf, MARK_LOOK, MARK_WORDS, nameOf, placeFrom } from '/desk/for-you.js'
 import { agoOf, forYouScreens, searchOf } from '/desk/for-you-view.js'
@@ -885,6 +886,8 @@ async function deskPage(start = 'tade', task = null, returned = null) {
 
   /** The machine rail, once it is mounted below: what this server's Inbox count is handed to. */
   let rail = null
+  /** What waited at the last count, so only what is new pulses and notifies (`attention.js`). */
+  let noticed = null
   const screens = forYouScreens({
     h,
     icon,
@@ -898,13 +901,27 @@ async function deskPage(start = 'tade', task = null, returned = null) {
       choose(`agent:${one}`)
     },
     confirm: confirmAct,
-    count: (n) => {
+    count: (n, items = []) => {
       // All clear in Tade's amber, as the window's Inbox tile (`inbox-tile.ts`).
       for (const at of document.querySelectorAll('[data-count="inbox"]')) {
         at.textContent = n > 0 ? String(n) : '✓'
         at.classList.toggle('clear', n === 0)
       }
       rail?.here(n)
+      // The title, the icon, a pulse as something new arrives, and a notification
+      // where this browser allowed one, as the away view says it (`attention.js`).
+      countShown(n, null)
+      noticed = attentionAfter(noticed, items, Date.now())
+      document.body.classList.toggle('inbox-arrived', noticed.pulsing)
+      if (noticed.pulsing)
+        setTimeout(
+          () => document.body.classList.remove('inbox-arrived'),
+          noticed.until - Date.now(),
+        )
+      if (noticed.came.length > 0)
+        notify(noticed.came).catch((err) =>
+          console.warn(`This browser would not show the notification: ${err?.message ?? err}`),
+        )
     },
     glanced: (glance) => {
       agentsGlance = glance

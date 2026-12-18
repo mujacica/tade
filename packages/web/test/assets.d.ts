@@ -63,6 +63,24 @@ declare module '*/assets/glyphs.js' {
   export function toolNamed(tool: unknown): string
 }
 
+declare module '*/assets/attention.js' {
+  export const PULSE_MS: number
+  type Item = { key: string; title: string }
+  export function arrivals(was: readonly Item[] | null, now: readonly Item[]): Item[]
+  export function attentionAfter(
+    held: { items: Item[]; until: number } | null,
+    items: readonly Item[],
+    at: number,
+  ): { items: Item[]; until: number; pulsing: boolean; came: Item[] }
+  export function titleSaid(n: number, name?: string): string
+  export function noticeOf(
+    came: readonly Item[],
+  ): { title: string; body: string; tag: string } | null
+  export function iconWith(n: number): string | null
+  export function countShown(n: number, base: string | null, doc?: unknown, nav?: unknown): void
+  export function notify(came: readonly Item[], doc?: unknown): Promise<boolean>
+}
+
 declare module '*/assets/tool-said.js' {
   export interface Tabular {
     columns: string[]

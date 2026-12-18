@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import {
+  arrivals,
+  attentionAfter,
+  iconWith,
+  noticeOf,
+  PULSE_MS,
+  titleSaid,
+} from '../src/assets/attention.js'
+
+// The Inbox catching the person's eye: a pulse as something new arrives that
+// then settles, the count in the title and on the icon, and a notification
+// naming what came — and nothing of it for what was already there.
+
+const one = (key: string, title = key) => ({ key, title })
+
+describe('what arrived', () => {
+  it('is nothing on the first look: arriving at the page is not news', () => {
+    expect(arrivals(null, [one('a')])).toEqual([])
+  })
+
+  it('is what is new since the last look, and only that', () => {
+    expect(arrivals([one('a')], [one('a'), one('b')])).toEqual([one('b')])
+    expect(arrivals([one('a'), one('b')], [one('a')])).toEqual([])
+  })
+})
+
+describe('the pulse', () => {
+  it('starts as something arrives, holds for its length, then settles', () => {
+    const first = attentionAfter(null, [one('a')], 1_000)
+    expect(first.pulsing).toBe(false)
+    const came = attentionAfter(first, [one('a'), one('b')], 2_000)
+    expect(came).toMatchObject({ pulsing: true, until: 2_000 + PULSE_MS })
+    expect(came.came).toEqual([one('b')])
+    const later = attentionAfter(came, [one('a'), one('b')], 2_000 + PULSE_MS)
+    expect(later.pulsing).toBe(false)
+    expect(later.came).toEqual([])
+  })
+
+  it('does not start again for an item that was answered and went', () => {
+    const held = attentionAfter(attentionAfter(null, [one('a')], 0), [], 10_000)
+    expect(held).toMatchObject({ pulsing: false, came: [] })
+  })
+})
+
+describe('the count', () => {
+  it('is in the tab’s title while anything waits, and nothing of it while nothing does', () => {
+    expect(titleSaid(0)).toBe('Tade')
+    expect(titleSaid(3)).toBe('(3) Tade')
+    expect(titleSaid(140)).toBe('(99+) Tade')
+  })
+
+  it('is on the icon as a data address with nothing from off the page, and no icon for none', () => {
+    expect(iconWith(0)).toBeNull()
+    const icon = decodeURIComponent(iconWith(7) ?? '')
+    expect(icon.startsWith('data:image/svg+xml,<svg')).toBe(true)
+    expect(icon).toContain('>7</text>')
+    expect(icon.replace('http://www.w3.org/2000/svg', '')).not.toMatch(/https?:/)
+    expect(decodeURIComponent(iconWith(250) ?? '')).toContain('>99</text>')
+  })
+})
+
+describe('a notification', () => {
+  it('names what came, counts past three, and replaces the last one rather than piling up', () => {
+    expect(noticeOf([])).toBeNull()
+    expect(noticeOf([one('a', 'stripe-v15')])).toEqual({
+      title: 'Tade needs you',
+      body: 'stripe-v15',
+      tag: 'tade-inbox',
+    })
+    const many = noticeOf(['a', 'b', 'c', 'd', 'e'].map((key) => one(key)))
+    expect(many?.title).toBe('Tade needs you: 5 things')
+    expect(many?.body).toBe('a, b, c, and 2 more')
+  })
+})

@@ -5,6 +5,7 @@
 // `VIEWS`, a row in `frame.js`'s `SCREENS` and a screen in `screens.js`.
 
 import { actsOf } from '../acts.js'
+import { attentionAfter, countShown, notify } from '../attention.js'
 import { answersWith } from '../conversation.js'
 import { el, textIn } from '../dom.js'
 import { shortClockOf } from '../figures.js'
@@ -621,6 +622,21 @@ function railIn(need, now, total) {
   if (pill.node.parentNode !== frame.top.here) frame.top.here.append(pill.node)
 }
 
+/**
+ * The Inbox pulses while something has just arrived, then settles to its
+ * steady violet: a class on the body the rail's tile and the phone's tab read,
+ * taken off when the pulse is over.
+ */
+let settling = null
+function pulseIn(now) {
+  document.body.classList.toggle('inbox-arrived', now.pulsing)
+  if (!now.pulsing || settling !== null) return
+  settling = setTimeout(() => {
+    settling = null
+    document.body.classList.remove('inbox-arrived')
+  }, now.until - Date.now())
+}
+
 /** The last view, kept on this device where the machine allows it: counts and a time (`offline.js`). */
 function keep(now) {
   if (held.shell?.keepsView !== true || !held.store.had || now - keptAt < 30_000) return
@@ -628,21 +644,35 @@ function keep(now) {
   void saveView(countsOf(held.store, now))
 }
 
-/** What needs you everywhere, filtered or not: the tab's title and the home screen's badge. */
+/**
+ * What needs you everywhere, filtered or not: the tab's title, its icon and
+ * the home screen's badge, a pulse on the Inbox when something new waits,
+ * and a notification where this browser was allowed to show one
+ * (`attention.js`). Only once the machine has said: arriving is not news.
+ */
 let badged = -1
+let noticed = null
 function titleIn() {
   const need = inboxRows.filter((row) => {
     const group = inboxGroupOf(row)
-    return group !== null && group !== 'running'
+    return group !== null && group !== 'running' && group !== 'tade'
   })
   const n = need.length
   if (n !== badged) {
     badged = n
-    document.title = n > 0 ? `(${n}) Tade` : 'Tade'
-    if (n > 0) void navigator.setAppBadge?.(n)?.catch?.(() => {})
-    else void navigator.clearAppBadge?.()?.catch?.(() => {})
+    countShown(n, '/assets/icon-192.png')
   }
   if (!held.store.had) return
+  noticed = attentionAfter(
+    noticed,
+    need.map((row) => ({ key: row.key, title: row.name })),
+    Date.now(),
+  )
+  pulseIn(noticed)
+  if (noticed.came.length > 0)
+    notify(noticed.came).catch((err) =>
+      ctx.announce(`This browser would not show the notification: ${err?.message ?? err}.`),
+    )
   const said = crossed(wanted, need)
   wanted = need.map(({ key, name }) => ({ key, name }))
   if (said !== '') textIn(frame.announce, said)

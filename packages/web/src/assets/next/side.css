@@ -709,6 +709,10 @@ body.held .pane .scroll {
   .tab .n:empty {
     display: none;
   }
+  /* Something new waits on you: the Inbox tab's count lifts as it arrives, then settles. */
+  .inbox-arrived .tab.hot .n {
+    animation: lifted 0.6s var(--ease) 2;
+  }
   .row {
     padding: var(--s3) var(--s4) var(--s3) calc(var(--s4) - 3px);
   }
@@ -758,6 +762,17 @@ body.held .pane .scroll {
 }
 @media (prefers-reduced-motion: reduce) {
   .rail-tile.edge-work::before {
+    animation: none;
+  }
+}
+
+@keyframes lifted {
+  50% {
+    transform: scale(1.35);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inbox-arrived .tab.hot .n {
     animation: none;
   }
 }

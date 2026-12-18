@@ -363,6 +363,8 @@ const ALLOWED: Record<string, number> = {
   'packages/web/src/acted.ts': 1,
   'packages/web/src/asked.ts': 1,
   'packages/web/src/assets.ts': 1,
+  // The number on the app's icon, where a browser refuses it: the title and the list say it too.
+  'packages/web/src/assets/attention.js': 2,
   'packages/web/src/assets/dom.js': 1,
   // Three of these are still the finding on tade/away-pwa-shell: `reg.update()`'s
   // catch, which says nothing whatever the update failed on, and both of
@@ -372,8 +374,6 @@ const ALLOWED: Record<string, number> = {
   // body that is not JSON is no body; `sentence` says both. `toldIn`: a closing
   // message with no words is drawn as the sentence for it.
   'packages/web/src/assets/next/ask.js': 3,
-  // The number on the app's icon, where a browser refuses it: the list says it too.
-  'packages/web/src/assets/next/boot.js': 2,
   // A browser that keeps nothing (a private window) keeps the restart bar put
   // away for the page alone: it is said again on the next load, nothing lost.
   'packages/web/src/assets/next/restart-hidden.js': 2,

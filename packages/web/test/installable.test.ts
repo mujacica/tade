@@ -410,7 +410,10 @@ describe('the real folder', () => {
     // until the Inbox became every machine's (above): about 1.8 KB, 329.7 KB then.
     // 331 KB until the redesign (above), asked for by the person, with a tool's
     // answer read as the window reads it (`tool-said.js`, a table and an error's
-    // one sentence, asked for the same day): about 5 KB, 336.4 KB then.
-    expect(wire).toBeLessThan(338 * 1024)
+    // one sentence, asked for the same day): about 5 KB, 336.4 KB then. 338 KB
+    // until the Inbox caught the eye (`attention.js`: a pulse as something new
+    // arrives, the count on the title and icon, a notification where allowed),
+    // asked for by the person the same day: about 1.6 KB, 338.1 KB then.
+    expect(wire).toBeLessThan(340 * 1024)
   })
 })

@@ -540,3 +540,29 @@ body.on-inbox .grip-side {
     display: none;
   }
 }
+
+/* Something new waits on you (`attention.js`): the Inbox pulses as it arrives —
+   a ring that grows off the tile and fades, twice — then settles to its steady
+   violet, as what asks must never keep flickering (`rail.ts breathesOut`). */
+.inbox-arrived .rail-inbox::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r2);
+  box-shadow: 0 0 0 0 var(--st-need);
+  animation: arrived 1.2s var(--ease) 2;
+  pointer-events: none;
+}
+@keyframes arrived {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--st-need) 70%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 12px color-mix(in srgb, var(--st-need) 0%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inbox-arrived .rail-inbox::after {
+    animation: none;
+  }
+}

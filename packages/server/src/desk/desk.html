@@ -143,6 +143,10 @@ h2 { font-size: var(--t-title); line-height: var(--lh-tight); font-weight: 700; 
 .nav-row .n { margin-left: auto; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
 .nav-row .n.need { color: var(--st-need); font-weight: 700; }
 .nav-row .n.need.clear { color: var(--st-work); }
+/* Something new waits on you (`attention.js`): the Inbox's count lifts as it arrives, twice, then settles. */
+.inbox-arrived [data-count="inbox"]:not(.clear) { display: inline-block; animation: lifted .6s var(--ease) 2; }
+@keyframes lifted { 50% { transform: scale(1.35); } }
+@media (prefers-reduced-motion: reduce) { .inbox-arrived [data-count="inbox"] { animation: none; } }
 .nav-row .n.fail { color: var(--st-fail); font-weight: 700; }
 .nav-row[aria-current="page"] { background: var(--sel); font-weight: 600; }
 .nav-sep { height: 1px; background: var(--line); margin: 8px 8px 0; }

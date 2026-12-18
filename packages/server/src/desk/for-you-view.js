@@ -186,8 +186,15 @@ export function forYouScreens({
     const intake = await authed.get('/v1/intake')
     requests = waitingRequests(intake?.rows)
     requestsOwner = intake?.owner ?? null
-    if (glance !== null && proposalsSaid === null)
-      count?.(forYouOf(glance, proposals, [], requests, { blueprints, lost }).count)
+    if (glance !== null && proposalsSaid === null) {
+      const all = forYouOf(glance, proposals, [], requests, { blueprints, lost })
+      count?.(
+        all.count,
+        all.sections.flatMap((one) =>
+          one.rows.map((row) => ({ key: row.key, title: titleOf(row) })),
+        ),
+      )
+    }
     if (shown === 'project' && place().project) {
       try {
         standing = await client.look(place().project)
@@ -1504,3 +1511,14 @@ export function forYouScreens({
 }
 
 export { searchOf }
+
+/** What one Inbox row is called, for the tab and a notification: its own name, or its kind. */
+function titleOf(row) {
+  if (row.kind === 'task') return row.task.title ?? nameOf(row.task.task)
+  if (row.kind === 'queued') return nameOf(row.queued.task)
+  if (row.kind === 'request') return requestName(row.request)
+  if (row.kind === 'blueprint') return `A blueprint for ${row.project}`
+  if (row.kind === 'node') return `${row.node.name} was lost`
+  if (row.kind === 'proposal') return `${row.proposal.name ?? 'Somebody'} asked`
+  return 'Something'
+}
