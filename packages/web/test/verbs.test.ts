@@ -142,7 +142,6 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   move: { ...PROJECT, task: 'tade/one', to: 'vps' },
   branch: { ...PROJECT, change: 'switch', branch: 'main' },
   // The presses a device was missing (`verbs-presses.ts`).
-  harness: { ...EVERY, harness: 'claude-code' },
   proposal: {
     ...PROJECT,
     task: 'tade/plan',
@@ -319,11 +318,9 @@ describe('the verb table', () => {
         ['timer', 'agents'],
         ['retell', 'agents'],
         ['branch', 'agents'],
-        // The presses a device was missing. Moving an agent to another harness
-        // is its menu's, at the agents scope; deciding proposed work and quieting
+        // The presses a device was missing. Deciding proposed work and quieting
         // a watch answer what is already there, as `decide` does; the rest change
         // what a project is or what this machine has, as `overrule` and `set` do.
-        ['harness', 'agents'],
         ['proposal', 'steer'],
         // A persona the orchestrator proposed, used or left, as `proposal` is.
         ['persona', 'steer'],
@@ -976,7 +973,6 @@ describe('the route table', () => {
       '/api/act/timer',
       '/api/act/retell',
       '/api/act/branch',
-      '/api/act/harness',
       '/api/act/proposal',
       '/api/act/persona',
       '/api/act/finished',

@@ -400,25 +400,6 @@ describe('task and run RPC', () => {
     expect(created?.detail.by).toBe('extension:sentry')
   })
 
-  it('runs a task in a harness of its own, and refuses one it has never heard of', async () => {
-    const task = await client.createTask({ project: 'app', slug: 'refunds', intent: INTENT })
-    await expect(
-      client.setAgentHarness({ task: task.id, worktree: task.worktree, harness: 'nope' }),
-    ).rejects.toThrow(/no harness called nope/)
-    // A harness Tade once ran and runs no more is refused like any other it
-    // does not know, naming the ones there are.
-    await expect(
-      client.setAgentHarness({ task: task.id, worktree: task.worktree, harness: 'codex' }),
-    ).rejects.toThrow(/no harness called codex: there are durable/)
-    // Every harness in the choices has an adapter behind it, and is kept in the task.
-    expect(
-      await client.setAgentHarness({ task: task.id, worktree: task.worktree, harness: 'durable' }),
-    ).toEqual({ harness: 'durable', restarted: false })
-    expect(readFileSync(join(taskDir(home, 'app/refunds'), 'task.yaml'), 'utf8')).toContain(
-      'harness: durable',
-    )
-  })
-
   it('offers the models of the harness a task runs in, and nobody else’s', async () => {
     const task = await client.createTask({ project: 'app', slug: 'refunds', intent: INTENT })
     const offered = await client.agentModels(task.id)

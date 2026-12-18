@@ -469,12 +469,6 @@ export class ToolHost {
       // `config/change` and held to `settingReach` there, never on the side.
       'worker/model': (p) => tade.setAgentModel(String(p.task), String(p.model)),
       'worker/thinking': (p) => tade.setAgentThinking(String(p.task), String(p.level)),
-      'worker/harness': (p) =>
-        tade.setAgentHarness({
-          task: String(p.task),
-          worktree: String(p.worktree),
-          harness: String(p.harness),
-        }),
       // One agent, its conversation carried where its harness can: which
       // account new agents run as is a setting, changed with `config/change`.
       'worker/account': (p) =>

@@ -47,10 +47,6 @@ function windowOf() {
           called.push(`budget +${by}`)
           return Promise.resolve({ budgetUsd: 20, running: true })
         },
-        setAgentHarness: (req: { harness: string }) => {
-          called.push(`harness ${req.harness}`)
-          return Promise.resolve({ harness: req.harness, restarted: false })
-        },
       },
     },
     live: { worktreeOf: () => '/work', refresh: () => Promise.resolve() },

@@ -4,7 +4,6 @@ import { QUESTION, verbFor } from '../src/verbs.ts'
 import {
   DISCARD,
   FINISHED,
-  HARNESS,
   PERSONA,
   PRESS_VERBS,
   PROPOSAL,
@@ -23,7 +22,6 @@ import { actingStub } from './harness.ts'
 // `was`) are `verbs.test.ts`'s; what is here is each one's own rules.
 
 const KEYED = { key: 'abcdefgh12345678', rev: 4 }
-const TASK = { task: 'tade/plan', was: 'p0', ...KEYED }
 const PROJECT = { project: 'tade', was: 'o1', ...KEYED }
 const MACHINE = { machine: 'here', was: 'r1', ...KEYED }
 
@@ -32,13 +30,6 @@ const parses = (verb: { read(body: unknown): { ok: boolean } }, body: object) =>
 describe('the presses’ verbs', () => {
   it('are in the one table, so a route is built for each', () => {
     for (const verb of PRESS_VERBS) expect(verbFor(verb.name), verb.name).toBe(verb)
-  })
-
-  it('name a harness and nothing that could be run', () => {
-    expect(parses(HARNESS, { ...TASK, harness: 'claude-code' })).toBe(true)
-    for (const harness of ['', '../pi', 'pi; rm -rf ~', '-x', 'a b']) {
-      expect(parses(HARNESS, { ...TASK, harness }), harness).toBe(false)
-    }
   })
 
   it('decide proposed work only with what each decision needs, and a reason', () => {
@@ -189,13 +180,11 @@ describe('the presses’ verbs', () => {
     const acting = actingStub(
       Object.fromEntries(PRESS_VERBS.map((verb) => [verb.name, record(verb.name)])),
     )
-    const got = HARNESS.read({ ...TASK, harness: 'pi' })
+    const got = FINISHED.read({ ...MACHINE, confirm: true })
     if (!got.ok) throw new Error('that body did not parse')
-    expect(got.asked).toMatchObject({ verb: 'harness', task: 'tade/plan', project: 'tade' })
+    expect(got.asked).toMatchObject({ verb: 'finished', machine: true, task: '', project: '' })
     await got.asked.run(acting, from)
-    expect(seen).toEqual([
-      { verb: 'harness', call: { task: 'tade/plan', was: 'p0', harness: 'pi' }, from },
-    ])
+    expect(seen).toEqual([{ verb: 'finished', call: { was: 'r1' }, from }])
     const question = QUESTION.read({ ...MACHINE, id: 'a1b2c3d4', picked: 2, words: '' })
     if (!question.ok) throw new Error('that body did not parse')
     await question.asked.run(actingStub({ question: record('question') }), from)
@@ -204,8 +193,5 @@ describe('the presses’ verbs', () => {
       call: { was: 'r1', id: 'a1b2c3d4', picked: 2, words: '' },
       from,
     })
-    const machine = FINISHED.read({ ...MACHINE, confirm: true })
-    if (!machine.ok) throw new Error('that body did not parse')
-    expect(machine.asked).toMatchObject({ machine: true, task: '', project: '' })
   })
 })

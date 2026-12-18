@@ -78,7 +78,6 @@ export const NEEDS = {
   retell: 'agents',
   branch: 'agents',
   // The presses a device was missing.
-  harness: 'agents',
   proposal: 'steer',
   finished: 'agents',
   schedule: 'agents',
@@ -228,8 +227,6 @@ export function bodyFor(verb, row, key, rev, typed) {
       return { ...every, level: typed.choice ?? '' }
     case 'account':
       return { ...every, account: typed.choice ?? '' }
-    case 'harness':
-      return { ...every, harness: typed.choice ?? '' }
     default:
       return every
   }

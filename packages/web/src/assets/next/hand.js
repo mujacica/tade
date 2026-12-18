@@ -67,8 +67,6 @@ export function wantSaid(verb, typed = {}, of = {}) {
       return `have ${task} think at ${typed.label ?? typed.choice}`
     case 'account':
       return `run ${task} as ${typed.label ?? typed.choice}`
-    case 'harness':
-      return `run ${task} in ${typed.label ?? typed.choice}`
     case 'add':
       return `add this work to ${of.project ?? 'the project'}: “${(typed.words ?? '').trim()}”`
     case 'queues':

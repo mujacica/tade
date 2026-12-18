@@ -36,11 +36,6 @@ export interface MenuExtras {
    */
   budgetUsd: number | null
   /**
-   * The harnesses it could run in, the one it is in marked, as the window's
-   * picker lists them (`HARNESS_CHOICES`); empty where it was not asked.
-   */
-  harnesses?: readonly MenuChoiceIn[]
-  /**
    * Queued work's own words, for its Wait on… and Retell…: what its agent is
    * told, the tasks it waits for, and the revision a `retell` echoes as `was`
    * (`queuedRev`). Absent or null where it is not queued, or was not read.
@@ -71,7 +66,7 @@ const QUEUE: Readonly<Record<string, string>> = {
  */
 export function awayMenuOf(items: readonly MenuItem[], extras: MenuExtras): MenuItemIn[] {
   // No "Run in harness…": there is one harness, and which it is is never the
-  // person's to choose or read (`extras.harnesses` is still carried, unread).
+  // person's to choose or read.
   const made = items.flatMap((item) =>
     item.id === 'model' ? [itemOf(item, extras), thinkingOf(extras)] : [itemOf(item, extras)],
   )

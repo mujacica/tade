@@ -22,28 +22,6 @@
     }
   },
   {
-    "name": "tade_agent_harness",
-    "description": "Run an agent in another harness — the program that is the agent — from its next start on; a running agent is started again in it, and a conversation does not move between harnesses. Only when the human asks. Tade says which harnesses exist and which it can run yet.",
-    "parameters": {
-      "type": "object",
-      "properties": {
-        "task": {
-          "type": "string",
-          "description": "task id, like checkout/refunds"
-        },
-        "harness": {
-          "type": "string",
-          "description": "the harness id: durable, the one there is"
-        }
-      },
-      "required": [
-        "task",
-        "harness"
-      ],
-      "additionalProperties": false
-    }
-  },
-  {
     "name": "tade_agent_model",
     "description": "Switch the model one running agent is on: \"switch refunds to opus 5\", \"use kimi in agent-1\". That agent alone: new agents keep the project's default, and the default is a setting — what new agents start on is changed with tade_setting_change, on their words naming it, never by switching an agent. Say the model the way the human did; Tade finds it among the models they are signed in to, and says which it means when more than one fits. The agent must be running: to start one on a model, give the model to tade_run_start instead.",
     "parameters": {

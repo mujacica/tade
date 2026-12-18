@@ -687,7 +687,6 @@ export class ServerAgents implements Subject, ThereDoor {
 /** What a press a server sends nothing of is about, as its refusal names it. */
 function sentOf(method: string): string {
   if (method === 'worker/thinking') return 'agents’ thinking levels'
-  if (method === 'worker/harness') return 'agents’ harnesses'
   return 'own state for that press'
 }
 

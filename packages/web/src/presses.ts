@@ -29,13 +29,6 @@ export type PersonaChoice = (typeof PERSONA_CHOICES)[number]
 /** The ways a tool server is reached, as `tade mcp add` writes one. */
 export const SERVER_TRANSPORTS = ['stdio', 'http', 'sse'] as const
 
-/** Run an agent in another harness, by the harness's id among those the machine offers. */
-export interface HarnessCall {
-  task: string
-  was: string
-  harness: string
-}
-
 /** What is decided about work a schedule, a watch or a check put to the person. */
 export interface ProposalCall {
   project: string
@@ -179,7 +172,6 @@ export interface PersonaCall {
 
 /** The presses, one method each, owed by every `WebActing`. */
 export interface PressActing {
-  harness(call: HarnessCall, from: From): Promise<Outcome>
   proposal(call: ProposalCall, from: From): Promise<Outcome>
   finished(call: FinishedCall, from: From): Promise<Outcome>
   schedule(call: ScheduleCall, from: From): Promise<Outcome>

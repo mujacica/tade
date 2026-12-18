@@ -85,7 +85,6 @@ export function actingStub(over: Partial<WebActing> = {}): WebActing {
     timer: no('timer'),
     retell: no('retell'),
     branch: no('branch'),
-    harness: no('harness'),
     proposal: no('proposal'),
     finished: no('finished'),
     schedule: no('schedule'),

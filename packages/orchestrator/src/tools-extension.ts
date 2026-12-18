@@ -381,29 +381,6 @@ export function orchestratorTools(
   )
 
   tool(
-    'tade_agent_harness',
-    'Run an agent in another harness — the program that is the agent — from its next start on; a running agent is started again in it, and a conversation does not move between harnesses. Only when the human asks. Tade says which harnesses exist and which it can run yet.',
-    object(
-      {
-        task: string('task id, like checkout/refunds'),
-        harness: string('the harness id: durable, the one there is'),
-      },
-      ['task', 'harness'],
-    ),
-    async (p) => {
-      const task = String(p.task)
-      const worktree = await worktreeOf(task)
-      if (!worktree) throw new Error(`no such task: ${task}`)
-      const done = (await rpc('worker/harness', {
-        task,
-        worktree,
-        harness: String(p.harness),
-      })) as { harness: string; restarted: boolean }
-      return `${task} runs in ${done.harness}${done.restarted ? ', started again there' : ' from its next start'}.`
-    },
-  )
-
-  tool(
     'tade_agent_account',
     'Run one agent as another account of its harness — "move refunds to the work account", "put agent-1 back on my own sign-in" — so it goes on where a plan has run out. Only when the human asks. Its conversation goes with it where its harness can carry it, and a running agent is started again there. That agent alone: which account new agents run as is a setting (`workers.accounts.<harness>`, or `projects.<name>.accounts.<harness>` for one project), and which one you yourself run as is `orchestrator.account` — each changed with tade_setting_change, on their words naming it. tade_limits says which accounts there are and how much of each plan is left.',
     object(

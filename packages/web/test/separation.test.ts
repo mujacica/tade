@@ -637,7 +637,6 @@ describe('the sentences', () => {
       retell: 'change what queued work is told or waits for',
       branch: 'switch, make, rename or pull a project’s branch',
       // The presses a device was missing (`presses.ts`).
-      harness: 'in another harness',
       proposal: 'decide about proposed work',
       finished: 'close every finished agent',
       schedule: 'make a schedule',

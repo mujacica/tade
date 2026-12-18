@@ -16,7 +16,7 @@ import type { Asked, Reading, Verb } from './verbs.ts'
 // closure that reaches one method. Pure, like `verbs.ts`.
 //
 // **What a body names is a name the machine offered, never a thing to run**: a
-// harness, a check, a schedule, an extension's action and a lesson are each
+// check, a schedule, an extension's action and a lesson are each
 // looked up again at the act among what the machine has. The one exception is
 // the tool server a person writes down (`server`), which carries the program
 // or address it is reached at, as `tade mcp add` does — and is written off,
@@ -26,7 +26,6 @@ import type { Asked, Reading, Verb } from './verbs.ts'
 const KEY = /^[A-Za-z0-9_-]{8,64}$/
 const Was = z.string().min(1).max(64)
 const Common = { was: Was, key: z.string().regex(KEY), rev: z.int().nonnegative() }
-const OnTask = { task: TaskId, ...Common }
 const OnProject = {
   project: z
     .string()
@@ -43,14 +42,12 @@ const authored = (bound: number) =>
     .max(bound)
     .refine((text) => text.trim() !== '')
 
-/** A name out of what the machine offered: a harness, an extension, an action, a lesson. */
+/** A name out of what the machine offered: an extension, an action, a lesson. */
 const Named = z
   .string()
   .min(1)
   .max(120)
   .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/)
-
-const HarnessBody = z.strictObject({ ...OnTask, harness: Named })
 
 const ProposalBody = z
   .strictObject({
@@ -215,25 +212,8 @@ function verbOf<T extends { was: string; key: string; rev: number }>(spec: {
   }
 }
 
-const onTask = (call: { task: string }) => ({ task: call.task, project: projectOf(call.task) })
 const onProject = (call: { project: string }) => ({ task: '', project: call.project })
 const onMachine = () => ({ task: '', project: '' })
-
-/** Run an agent in another harness from its next start; a running one is started again there. */
-export const HARNESS: Verb = verbOf({
-  name: 'harness',
-  needs: 'agents',
-  about: 'run an agent in another harness the machine offers, started again there if it runs',
-  on: 'task',
-  body: HarnessBody,
-  target: onTask,
-  fields: ({ harness }) => ({ harness }),
-  said: () => 'moved an agent to another harness',
-  run:
-    ({ task, was, harness }): Asked['run'] =>
-    (acting, from) =>
-      acting.harness({ task, was, harness }, from),
-})
 
 const PROPOSAL_SAID = {
   start: 'started proposed work',
@@ -472,7 +452,6 @@ export const RESOLVE: Verb = verbOf({
 
 /** The presses' verbs, after the rest in `VERBS`. */
 export const PRESS_VERBS: readonly Verb[] = [
-  HARNESS,
   PROPOSAL,
   PERSONA,
   FINISHED,

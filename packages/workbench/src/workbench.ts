@@ -25,7 +25,6 @@ import {
   extensionsRoot,
   finishedFrom,
   GIVE_UP,
-  HARNESS_CHOICES,
   type IntakeCandidate,
   isAccountOf,
   type LaneId,
@@ -223,7 +222,6 @@ import {
   readTaskFile,
   removeTask,
   setTaskAccount,
-  setTaskHarness,
   setTitle,
   TASK_BRANCH_PREFIX,
   type TaskWorktree,
@@ -3440,42 +3438,6 @@ export class Workbench {
     this.config = kept.config
     const changes = asked ? kept.changes.map((one) => ({ ...one, said: asked.said })) : kept.changes
     await recordKept(changes, (line) => this.log.append(line))
-  }
-
-  /**
-   * Run a task's agent in another harness. Kept in its task, so it starts there
-   * every time after; a running agent is stopped and started again in the new
-   * one, since a conversation does not move between harnesses.
-   */
-  async setAgentHarness(req: {
-    task: string
-    worktree: string
-    harness: string
-  }): Promise<{ harness: string; restarted: boolean }> {
-    const choice = HARNESS_CHOICES.find((one) => one.id === req.harness)
-    if (!choice) {
-      throw new Error(
-        `no harness called ${req.harness}: there are ${HARNESS_CHOICES.map((one) => one.id).join(', ')}`,
-      )
-    }
-    if (!choice.ready || !this.adapters[req.harness]) {
-      throw new Error(
-        `${choice.title} is ${choice.about}: Tade runs ${Object.keys(this.adapters).join(', ')}`,
-      )
-    }
-    await setTaskHarness(this.home, req.task, req.harness)
-    const lane = `${req.task}/agent` as LaneId
-    const running = this.registry.get(lane)?.alive === true
-    if (running) {
-      await this.stopAgent(req.task)
-      await this.startAgent({ task: req.task as TaskId, cwd: req.worktree, prompt: '' })
-    }
-    await this.log.append({
-      type: 'state_change',
-      task: req.task,
-      detail: { harness: req.harness, by: 'you' },
-    })
-    return { harness: req.harness, restarted: running }
   }
 
   /**

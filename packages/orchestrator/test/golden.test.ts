@@ -57,7 +57,6 @@ describe('the tools the orchestrator has', () => {
     // Adding or removing a verb changes what Tade can be asked to do.
     expect(toolSurface().map((t) => t.name)).toEqual([
       'tade_agent_account',
-      'tade_agent_harness',
       'tade_agent_model',
       'tade_agent_rename',
       'tade_agent_thinking',
@@ -161,7 +160,7 @@ describe('the tools the orchestrator has', () => {
     const gone = ['claude-code', 'codex', 'opencode', 'grok', 'on trial']
     const surface = JSON.stringify(toolSurface())
     for (const word of gone) expect(surface, word).not.toContain(word)
-    for (const name of ['tade_agent_harness', 'tade_chat_open']) {
+    for (const name of ['tade_chat_open']) {
       const tool = toolSurface().find((t) => t.name === name)
       if (!tool) throw new Error(`no tool ${name}`)
       const harness = (tool.parameters as { properties: Record<string, { description?: string }> })

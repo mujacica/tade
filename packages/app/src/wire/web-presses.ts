@@ -257,9 +257,7 @@ export function whenOf(typed: string): When | string {
 }
 
 /** The presses, over one window. */
-export function pressActing(
-  deps: ActingDeps & { presses: PressDoors },
-): Omit<PressActing, 'harness'> {
+export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressActing {
   const doors = deps.presses
   const wire = doors.wire
   // One act per thing at a time: a press that arrives while the same one is
