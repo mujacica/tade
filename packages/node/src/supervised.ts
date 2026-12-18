@@ -166,6 +166,14 @@ export class Supervision {
   /** Each run taken back mid-turn, listened to for the end its node's restart cut off (`watchCut`). */
   private readonly cut = new Map<RunId, () => void>()
   private readonly now: () => number
+  /**
+   * Launches under way: each writes its run's files — its tool list in the
+   * folder, its skills and the rest in `carried` — which `close` waits for
+   * before either goes, or removing them races the writing (ENOTEMPTY).
+   */
+  private readonly launching = new Set<Promise<{ run: RunId }>>()
+  /** Set once `close` has begun: no launch begins after it. */
+  private closing = false
 
   private constructor(opts: SupervisionOptions, folder: string) {
     this.folder = folder
@@ -251,6 +259,25 @@ export class Supervision {
    * which the node runs on a terminal in the box.
    */
   async launch(opts: {
+    cwd: string
+    prompt?: string
+    model?: string
+    extras?: BoxExtras
+  }): Promise<{
+    run: RunId
+    launch: LaunchSpec
+  }> {
+    if (this.closing) throw new Error('its box is being stopped')
+    const going = this.launched(opts)
+    this.launching.add(going)
+    try {
+      return await going
+    } finally {
+      this.launching.delete(going)
+    }
+  }
+
+  private async launched(opts: {
     cwd: string
     prompt?: string
     model?: string
@@ -503,8 +530,13 @@ export class Supervision {
    */
   async close(): Promise<void> {
     const left: string[] = []
+    // A launch under way finishes writing its run's files first, and its run is stopped below.
+    this.closing = true
+    const begun = (await Promise.allSettled([...this.launching])).flatMap((one) =>
+      one.status === 'fulfilled' ? [one.value.run] : [],
+    )
     for (const run of [...this.heard.keys()]) this.unhear(run)
-    for (const run of [...this.placed.keys()]) {
+    for (const run of new Set([...this.placed.keys(), ...begun])) {
       this.placed.delete(run)
       await this.supervisor.stop(run).catch((err: Error) => left.push(`${run}: ${err.message}`))
     }

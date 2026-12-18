@@ -2112,8 +2112,9 @@ export class NodeAgent {
     // Its runs stopped first, so each is written down as stopped rather than
     // as having ended when its lane is hung up below.
     await open?.supervision.close().catch((cause: Error) => this.say(`${id}: ${cause.message}`))
-    // That host holds nothing of it now: ended, not left idling on.
-    if (host !== null) ended(host, (message) => this.say(`${id}: ${message}`))
+    // That host holds nothing of it now: ended, not left idling on — and
+    // waited for, since it writes in its folder as it ends, which goes below.
+    if (host !== null) await ended(host, (message) => this.say(`${id}: ${message}`))
     for (const [name, lane] of this.lanes) {
       if (lane.box !== id) continue
       lane.close(`its box ${id} was stopped`)
@@ -2944,14 +2945,40 @@ function hostIn(dir: string, trouble: (message: string) => void): number | null 
   return Number.isInteger(pid) && pid > 0 ? pid : null
 }
 
-/** A process told to end (`SIGTERM`, which an agent host takes as closing what it holds). */
-function ended(pid: number, trouble: (message: string) => void): void {
+/** How long an agent host told to end is waited for before its folder is taken away regardless. */
+const HOST_ENDS_WITHIN_MS = 10_000
+
+/**
+ * A process told to end (`SIGTERM`, which an agent host takes as closing what
+ * it holds), and waited for: it writes in its folder as it closes, so that
+ * folder removed before it is gone can fail with ENOTEMPTY.
+ */
+async function ended(pid: number, trouble: (message: string) => void): Promise<void> {
   try {
     process.kill(pid, 'SIGTERM')
   } catch (cause) {
     // Gone already is what ending it was for.
     if ((cause as NodeJS.ErrnoException).code !== 'ESRCH')
       trouble(`its agent host could not be ended: ${(cause as Error).message}`)
+    return
+  }
+  const end = Date.now() + HOST_ENDS_WITHIN_MS
+  while (running(pid)) {
+    if (Date.now() > end) {
+      trouble(`its agent host ${pid} did not end within ${HOST_ENDS_WITHIN_MS / 1000}s`)
+      return
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+}
+
+/** Whether a process is still there. */
+function running(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (cause) {
+    return (cause as NodeJS.ErrnoException).code === 'EPERM'
   }
 }
 

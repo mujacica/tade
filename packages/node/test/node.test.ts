@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { type AddressInfo, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type AnthropicFake, fakeAnthropic } from '../../egress/test/fakes/anthropic.ts'
 import { NodeAgent } from '../src/node.ts'
 import { openProvider, SANDBOX_PROVIDERS } from '../src/providers.ts'
+import { supervisionFolder } from '../src/supervised.ts'
 import { nodeUnit } from '../src/unit.ts'
 
 const KEY = 'sk-ant-api03-FAKE-node'
@@ -102,6 +104,51 @@ describe('a node, on boxes that contain nothing', () => {
       expect(await node.provider.list()).toEqual([])
     } finally {
       // A failed assertion above must not leave a box, or its relay, behind.
+      for (const one of node.held()) await node.stop(one.box)
+      await node.close()
+    }
+  })
+
+  it('waits for its agent host to end before taking its folder away', async () => {
+    const home = join(dir, 'node-host')
+    const node = await NodeAgent.open({
+      home,
+      name: 'ipax-test',
+      provider: 'none',
+      secret: (name) => (name === 'anthropic' ? KEY : undefined),
+      makeIndex: makeScriptedIndex,
+      relayPort: await freePort(),
+    })
+    let host: ReturnType<typeof spawn> | null = null
+    try {
+      await node.start({
+        id: 'box-host',
+        task: 'tade/host',
+        person: null,
+        harness: 'durable',
+        route: { kind: 'anthropic' },
+      })
+      // A stand-in agent host, which writes in its folder for a while as it ends, as the real one
+      // does: removing that folder while it does fails with ENOTEMPTY, or leaves it made again.
+      const run = join(supervisionFolder(home, 'box-host'), 'run', 'durable')
+      mkdirSync(run, { recursive: true })
+      host = spawn(
+        process.execPath,
+        [
+          '-e',
+          `const fs=require('node:fs');const calls=${JSON.stringify(join(run, 'calls'))};process.on('SIGTERM',()=>{let n=0;const t=setInterval(()=>{fs.mkdirSync(calls,{recursive:true});fs.writeFileSync(calls+'/'+n,'x');if(++n===100){clearInterval(t);process.exit(0)}},20)});process.stdout.write('up');setInterval(()=>{},1000)`,
+        ],
+        { stdio: ['ignore', 'pipe', 'ignore'] },
+      )
+      await new Promise((resolve) => host?.stdout?.once('data', resolve))
+      writeFileSync(join(run, 'host.lock'), String(host.pid))
+
+      await node.stop('box-host')
+
+      expect(host.exitCode).toBe(0)
+      expect(existsSync(supervisionFolder(home, 'box-host'))).toBe(false)
+    } finally {
+      host?.kill('SIGKILL')
       for (const one of node.held()) await node.stop(one.box)
       await node.close()
     }
