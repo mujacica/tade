@@ -46,9 +46,13 @@ export function usageNow(wire: Wiring, window: SpendWindow, by: SpendBy): SpendV
   })
 }
 
+/** What `workers.swap` says, as the plans are drawn against it. */
+export type UsageSwap = { readonly enabled: boolean; readonly at: number }
+
 export function usagePage(
   wanted: PlainWanted,
   read: (window: SpendWindow, by: SpendBy) => SpendView | null,
+  swap: UsageSwap = { enabled: true, at: 90 },
 ): PlainPage {
   const [w, b] = wanted.at.split('/')
   const window = SPEND_WINDOWS.find((one) => one.id === w)?.id ?? 'today'
@@ -76,7 +80,14 @@ export function usagePage(
       [
         // How much room is left comes first: on a plan that is the real question.
         partOf('plans', 'Plans', {
-          said: view.plan.length === 0 ? 'No plan reported.' : '',
+          // Where work moves off a plan (`workers.swap`), and the same mark
+          // on a window that has reached it.
+          said:
+            view.plan.length === 0
+              ? 'No plan reported.'
+              : swap.enabled
+                ? `Work moves to another of your accounts at ${swap.at}% of a window.`
+                : 'Swapping accounts is off: work stays on its account.',
           rows: [...view.plan]
             .sort((a, b) => Number(a.cannotTell !== null) - Number(b.cannotTell !== null))
             .map((one) =>
@@ -88,7 +99,7 @@ export function usagePage(
                   words: `${Math.round(each.used)}% used${
                     each.resetsIn === null ? '' : `, again in ${duration(each.resetsIn)}`
                   }`,
-                  tone: each.used >= 90 ? ('bad' as const) : ('' as const),
+                  tone: each.used >= swap.at ? ('bad' as const) : ('' as const),
                 })),
               }),
             ),

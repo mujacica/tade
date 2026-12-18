@@ -425,6 +425,24 @@ describe('usage', () => {
     ).toEqual(['own', 'work'])
   })
 
+  it('draws the plans against where work moves to another account (workers.swap.at)', () => {
+    const plan = [
+      { label: 'own', windows: [{ label: '5h', used: 82, resetsIn: null }], cannotTell: null },
+    ]
+    const at80 = usagePage(WANTED, () => view({ plan }), { enabled: true, at: 80 })
+    const plans = at80.parts.find((one) => one.key === 'plans')
+    expect(plans?.said).toBe('Work moves to another of your accounts at 80% of a window.')
+    expect(plans?.rows[0]?.facts[0]).toMatchObject({ tone: 'bad' })
+    const at95 = usagePage(WANTED, () => view({ plan }), { enabled: true, at: 95 })
+    expect(at95.parts.find((one) => one.key === 'plans')?.rows[0]?.facts[0]).toMatchObject({
+      tone: '',
+    })
+    const off = usagePage(WANTED, () => view({ plan }), { enabled: false, at: 80 })
+    expect(off.parts.find((one) => one.key === 'plans')?.said).toBe(
+      'Swapping accounts is off: work stays on its account.',
+    )
+  })
+
   it('says what a plan could not tell, and what is left of a budget', () => {
     const page = usagePage({ ...WANTED, at: 'week/model' }, () =>
       view({

@@ -172,7 +172,8 @@ export function plainWired(
 
   const pages: Record<PlainName, (wanted: PlainWanted) => Promise<PlainPage> | PlainPage> = {
     settings: (wanted) => settingsPage(of.settings.reachable(), wanted),
-    usage: (wanted) => usagePage(wanted, (window, by) => usageNow(wire, window, by)),
+    usage: (wanted) =>
+      usagePage(wanted, (window, by) => usageNow(wire, window, by), wire.opts.config.workers.swap),
     start: (wanted) =>
       startPage(
         opened(),
