@@ -7,6 +7,7 @@ import {
   loadConfig,
   printable,
   type TadeEvent,
+  type TaskId,
   tadeHome,
 } from '@tade/core'
 import { serverHomeSays } from '@tade/status/server-home'
@@ -18,6 +19,20 @@ import type { Command } from 'commander'
 import { attachToLane } from '../attach.ts'
 import { Exit, type Io } from '../io.ts'
 import { withWorkbench } from '../with-workbench.ts'
+
+/**
+ * Open a lane again onto an agent its harness still holds. An agent is its agent host's and a lane
+ * only a view of it, which under `pty` ended with the window that opened it: attaching from
+ * another process is opening a new view, saying nothing to the agent (`reopenAgent`). Anything
+ * else — a live lane, a shell, an agent nobody holds — is left for `attachToLane` to answer.
+ */
+async function viewHeldAgent(client: Workbench, lane: LaneId): Promise<void> {
+  const record = client.lane(lane)
+  if (!record || record.alive || record.kind !== 'agent') return
+  const { lanes } = await client.workingAgents()
+  if (!lanes.some((one) => one.id === lane)) return
+  await client.reopenAgent({ task: record.task as TaskId, cwd: record.spec.cwd, pastLimit: true })
+}
 
 export function registerLanes(program: Command, io: Io, setExit: (code: number) => void): void {
   const withClient = (fn: (client: Workbench) => Promise<void>) => withWorkbench(io, setExit, fn)
@@ -97,6 +112,7 @@ export function registerLanes(program: Command, io: Io, setExit: (code: number) 
     .description('Attach your terminal to a lane (detach with Ctrl-\\ twice)')
     .action(async (lane: string) => {
       await withClient(async (client) => {
+        await viewHeldAgent(client, lane as LaneId)
         const code = await attachToLane(client, lane as LaneId, io)
         if (code !== Exit.ok) setExit(code)
       })

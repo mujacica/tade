@@ -1,23 +1,23 @@
-import { spawnSync } from 'node:child_process'
+import { spawn as spawnChild, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { type IPty, spawn } from '@lydell/node-pty'
-import type { LaneId } from '@tade/core'
-import { ECHO_CHILD, until } from '@tade/drivers-core/conformance'
-import { heldBy, Workbench } from '@tade/workbench'
+import type { LaneId, TaskId } from '@tade/core'
+import { until } from '@tade/drivers-core/conformance'
+import { heldBy, lockHome, Workbench } from '@tade/workbench'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 
 const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
 
 /**
  * How long a cold `tade attach` may take to say it attached: a fresh node
- * stripping the CLI's types, opening the home and reaching tmux. At a load
- * of 44–60 that was past `until`'s own five seconds with the terminal still
- * showing nothing, so each test's own timeout leaves room for this and more.
+ * stripping the CLI's types, opening the home, asking the agent host what it
+ * holds and opening a lane onto it. Under load that was past `until`'s own
+ * five seconds, so each test's own timeout leaves room for this and more.
  */
-const BANNER_MS = 20_000
+const BANNER_MS = 30_000
 
 /** Wait for the attach banner, reporting what the terminal actually showed. */
 async function awaitBanner(output: string[]): Promise<void> {
@@ -31,8 +31,8 @@ async function awaitBanner(output: string[]): Promise<void> {
 /**
  * Wait for whoever has `home` open to let go of it, and end it if it will not.
  * A test that failed before its `tade attach` exited leaves that process
- * holding the home's lock, and then the window that would stop the lanes is
- * refused — so the lane's tmux server ran on after the test.
+ * holding the home's lock, and then the window that would stop the agent is
+ * refused — so its agent host ran on after the test.
  */
 async function letGo(home: string): Promise<void> {
   const free = async () => (await heldBy(home)) === null
@@ -42,49 +42,67 @@ async function letGo(home: string): Promise<void> {
   await until(free)
 }
 
+/** End the home's agent host, which outlives every window by design. */
+function endHost(home: string): void {
+  const lock = join(home, 'runs', 'durable', 'host.lock')
+  if (!existsSync(lock)) return
+  try {
+    process.kill(Number(readFileSync(lock, 'utf8').trim()), 'SIGTERM')
+  } catch {
+    // Gone already.
+  }
+}
+
+/** Whether the home's agent host still holds the task's agent: `run list`'s own look. */
+async function held(home: string, lane: LaneId): Promise<boolean> {
+  const tade = await Workbench.open({ home })
+  try {
+    return (await tade.workingAgents()).lanes.some((one) => one.id === lane)
+  } finally {
+    await tade.close()
+  }
+}
+
 // `tade attach` puts the user's terminal in raw mode. If it ever fails to put
 // it back, people are left with a broken terminal, so this runs the real
 // command inside a real pty and compares `stty -g` before and after.
 //
-// It runs under tmux because attaching from another terminal is the thing tmux
-// is for: the lane is opened here, this window closes, and a separate process
-// walks back into it. Under pty there would be nothing for it to find.
+// What it attaches to is an agent that outlived the window that started it:
+// an agent is its agent host's, and a lane under `pty` only a view of it that
+// ends with its window. So the agent is started here, this window closes and
+// its lane with it, and a separate process opens a new lane onto the agent its
+// host still holds.
 
 describe('tade attach', () => {
   let home: string
   /** The terminal a test runs `tade attach` in, ended whether the test passed or not. */
   let term: IPty | undefined
-  const lane = 'app/t/shell' as LaneId
+  const lane = 'app/t/agent' as LaneId
+  // The same HOME as this process, whose window started the agent and its host.
+  const env = () => ({ ...process.env, TADE_HOME: home, TADE_NO_GH: '1' })
 
   beforeEach(async () => {
+    const repo = mkrepo()
     home = tmp('tade-attach-')
-    writeFileSync(join(home, 'config.yaml'), 'workspace:\n  driver: tmux\n')
+    writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
     const tade = await Workbench.open({ home })
-    await tade.spawn({
-      id: lane,
-      task: 'app/t',
-      kind: 'shell',
-      cwd: home,
-      command: process.execPath,
-      args: [ECHO_CHILD],
-      cols: 80,
-      rows: 24,
-    })
-    // Close, so the lane is running with nobody holding it — which is exactly
-    // the state `tade attach` exists for, and frees the home for the CLI.
+    const task = await tade.createTask({ project: 'app', slug: 't', intent: 'look around' })
+    await tade.startAgent({ task: task.id as TaskId, cwd: task.worktree, prompt: '' })
+    // Close, so the agent is working with no window and no lane on it — which
+    // is exactly the state `tade attach` exists for, and frees the home.
     await tade.close()
-  })
+    await until(() => held(home, lane), { timeout: 20_000 })
+  }, 40_000)
 
   afterEach(async () => {
-    // Whatever is left, stop it: these are real processes in a real session.
-    // The terminal first, since the attach in it holds the home, and then a
-    // window that cannot open is said rather than passed over: it is the
-    // lane's tmux server left running.
+    // Whatever is left, stop it: these are real processes, the agent host
+    // among them. The terminal first, since the attach in it holds the home.
     term?.kill()
     term = undefined
     await letGo(home)
     const tade = await Workbench.open({ home })
     await tade.stopEverything()
+    endHost(home)
   })
 
   it('restores terminal settings when the client is killed', async () => {
@@ -100,7 +118,7 @@ describe('tade attach', () => {
         cols: 80,
         rows: 24,
         cwd: home,
-        env: { ...process.env, TADE_HOME: home } as Record<string, string>,
+        env: env() as Record<string, string>,
       },
     )
     term.onData((d) => output.push(d))
@@ -124,16 +142,16 @@ describe('tade attach', () => {
     // written into it, so wait for content rather than existence.
     await until(() => existsSync(after) && readFileSync(after, 'utf8').trim().length > 0)
     expect(readFileSync(after, 'utf8')).toBe(readFileSync(before, 'utf8'))
-  }, 45_000)
+  }, 60_000)
 
-  it('passes input through to the lane and detaches on Ctrl-\\ twice', async () => {
+  it('opens a lane onto the agent its host still holds, and detaches on Ctrl-\\ twice', async () => {
     const output: string[] = []
     term = spawn('/bin/sh', ['-c', `${process.execPath} ${bin} attach ${lane}`], {
       name: 'xterm-256color',
       cols: 80,
       rows: 24,
       cwd: home,
-      env: { ...process.env, TADE_HOME: home } as Record<string, string>,
+      env: env() as Record<string, string>,
     })
     term.onData((d) => output.push(d))
     let exited = false
@@ -142,22 +160,32 @@ describe('tade attach', () => {
     })
 
     await awaitBanner(output)
-    term.write('hello\n')
-    // The keystrokes reached the lane and its answer came back, which no
-    // amount of local echo would produce: the child prints `got:`.
-    await until(() => output.join('').includes('got:hello'))
-
     term.write('\x1c\x1c')
-    await until(() => exited)
+    await until(() => exited, { timeout: 20_000 })
     expect(output.join('')).toContain('[detached]')
 
-    // The lane is still running: detaching is not killing, and a window opened
-    // afterwards walks straight back into it.
-    const tade = await Workbench.open({ home })
+    // The agent is still its host's: detaching is not stopping, and the lane
+    // this attach opened going with it leaves the agent working.
+    expect(await held(home, lane)).toBe(true)
+  }, 60_000)
+
+  it('is refused while a window has the home open', async () => {
+    const window = await lockHome(home)
     try {
-      expect(tade.lane(lane)?.alive).toBe(true)
+      const r = await new Promise<{ code: number | null; stderr: string }>((resolve) => {
+        const child = spawnChild(process.execPath, [bin, 'attach', lane], { env: env() })
+        let stderr = ''
+        child.stderr.setEncoding('utf8')
+        child.stderr.on('data', (d: string) => {
+          stderr += d
+        })
+        child.on('exit', (code) => resolve({ code, stderr }))
+      })
+      expect(r.code).toBe(1)
+      expect(r.stderr).toContain('already open')
+      expect(r.stderr).toContain(String(process.pid))
     } finally {
-      await tade.close()
+      await window.release()
     }
-  }, 45_000)
+  }, 30_000)
 })
