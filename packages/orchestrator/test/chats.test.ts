@@ -153,7 +153,7 @@ describe('the orchestrator and the chats', () => {
     const listed = (await by('tade_chat_list').run({}, 'c1', {})) as Record<string, unknown>
 
     expect(listed).toMatchObject({
-      open: [{ id: `${CHATS}/2/agent`, task: `${CHATS}/2`, name: 'claude-code 2', project: '' }],
+      open: [{ id: `${CHATS}/2/agent`, task: `${CHATS}/2`, name: 'chat 2', project: '' }],
       closed: [],
     })
   })
@@ -204,7 +204,7 @@ describe('the orchestrator and the chats', () => {
       closed: [
         {
           id: `${CHATS}/5`,
-          name: 'claude-code 5',
+          name: 'chat 5',
           harness: 'claude-code',
           cwd: '/Users/me',
           closed: '2026-10-16T20:08:25.928Z',

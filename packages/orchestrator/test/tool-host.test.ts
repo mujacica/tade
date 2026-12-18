@@ -362,21 +362,21 @@ describe('where every sign-in stands against its plan', () => {
       instead: Array<{ label: string }>
     }
     expect(report.signIns.map((one) => one.label)).toEqual([
-      'claude-code',
-      'codex @work',
-      'claude-code @reviews',
-      'pi',
+      'your own sign-in',
+      '@work',
+      '@reviews',
+      'your own sign-in',
     ])
     // The one at its limit is named, and the two that could not say have no
     // figure at all rather than a zero that would read as a plan with room.
-    expect(report.pressed.map((one) => one.label)).toEqual(['claude-code'])
+    expect(report.pressed.map((one) => one.label)).toEqual(['your own sign-in'])
     expect(report.signIns.slice(2).map((one) => one.windows)).toEqual([[], []])
     expect(report.signIns.slice(2).map((one) => one.pressure)).toEqual([null, null])
     // And what else there is, which is what somebody can be told to move to.
     expect(report.instead.map((one) => one.label)).toEqual([
-      'codex @work',
-      'claude-code @reviews',
-      'pi',
+      '@work',
+      '@reviews',
+      'your own sign-in',
     ])
   })
 })
