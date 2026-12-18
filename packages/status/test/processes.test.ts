@@ -151,8 +151,8 @@ describe('scanning for agents', () => {
   })
 })
 
-describe('Tade’s own tool servers', () => {
-  it('counts none, because no harness starts one any more', async () => {
+describe('a stray tool server of an older Tade', () => {
+  it('is not taken for an agent, because no harness starts one any more', async () => {
     // The programs these lines name were deleted with their harnesses: a
     // process still running one is a stray from an older Tade, not a server
     // somebody's agent is using.
@@ -168,7 +168,6 @@ describe('Tade’s own tool servers', () => {
           ? ps(`${rows.join('\n')}\n`)
           : answered(`p${process.pid}\nn/Users/me/shop\n`),
     })
-    expect(found.servers).toEqual({ looked: true, alive: 0 })
     expect(found.processes.map((one) => one.pid)).toEqual([process.pid])
   })
 })

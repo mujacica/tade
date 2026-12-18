@@ -168,8 +168,6 @@ export class Live {
   private readonly opts: LiveOptions
   private readonly journal: TadeEvent[] = []
   private snapshots: TaskSnapshot[] = []
-  /** Tade's own tool servers, as the last poll that could look found them. */
-  servers: Workspace['toolServers'] = { looked: false, alive: 0 }
   /**
    * What the last look said, kept whole rather than only taken apart.
    *
@@ -1155,7 +1153,6 @@ export class Live {
       else if (answer.processes) this.opts.onProcesses?.(answer.processes)
       const workspace = answer.known ? answer.workspace : this.seen
       if (!workspace) return
-      this.servers = workspace.toolServers
       this.seen = workspace
       this.approvals = pending
       for (const project of workspace.projects) {

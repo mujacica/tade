@@ -20,7 +20,7 @@ function opts(over: Partial<StatusOptions> & { config: Config }): StatusOptions 
     // A home with nothing in it: a test about a project with no tasks.
     tadeHome: tmp('tade-own-'),
     pr: false,
-    processes: async () => ({ processes: [], servers: { looked: true, alive: 0 }, warnings: [] }),
+    processes: async () => ({ processes: [], warnings: [] }),
     ...over,
   }
 }

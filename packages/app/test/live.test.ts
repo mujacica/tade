@@ -51,7 +51,6 @@ const workspace = (tasks: Task[]): Workspace => ({
   generatedAt: '2026-09-11T14:00:00.000Z',
   projects: [{ name: 'checkout', root: '/src/checkout', brief: null, tasks, untracked: [] }],
   elsewhere: [],
-  toolServers: { looked: true, alive: 0 },
   warnings: [],
 })
 

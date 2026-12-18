@@ -57,7 +57,6 @@ function heldState(over: { tasks?: number } = {}) {
       },
     ],
     elsewhere: [],
-    toolServers: { looked: true, alive: 0 },
     warnings: [],
   }
   const live = {

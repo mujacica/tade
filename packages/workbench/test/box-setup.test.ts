@@ -168,7 +168,6 @@ describe('a new box’s checkout', () => {
           pr: false,
           processes: async () => ({
             processes: [],
-            servers: { looked: true, alive: 0 },
             warnings: [],
           }),
         })

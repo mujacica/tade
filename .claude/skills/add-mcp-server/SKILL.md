@@ -143,13 +143,11 @@ not duplicate something Tade already does better through a port of its own.
   server is somebody else's, reached as a client, and what is wrong with one is said on the Extensions
   page — never in the strip, which has room for a word and not a reason. **Tade's own MCP server** is
   the other direction: `harnesses/<name>/src/mcp.ts`, started by a harness that declares
-  `capabilities.mcp`, lending the `tade_*` tools into one agent. That is what the light along the top
-  is about (`mcpLight`, `packages/app/src/view/top.ts`), because it is the one that takes an agent's
-  tools with it when it goes and the one nothing is told about — it is the harness's child, so looking
-  is the only way to know (`toolServers`, `packages/status/src/processes.ts`, read off the `ps` pass
-  the adoption scan already makes). A lamp for brokered servers was built first and taken out again:
-  it sat grey saying "you have one server and it is off", which is true and is not what anybody was
-  asking.
+  `capabilities.mcp`, lending the `tade_*` tools into one agent. No harness declares it today (Pi
+  Durable takes Tade's tools directly), so the light along the top that counted those servers, and the
+  `ps` look behind it, were taken out; one that does declare it brings them back. A lamp for brokered
+  servers was built first and taken out too: it sat grey saying "you have one server and it is off",
+  which is true and is not what anybody was asking.
 - **The page is the Extensions page.** A server somebody decided about is a row among the
   extensions (`ExtensionView.server`); the rest are the catalogue behind one group row. What a
   server's row says comes from `shownServers`, and it says only what is true — a server that is

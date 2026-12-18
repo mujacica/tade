@@ -14,26 +14,6 @@ export interface AgentProcess {
 }
 
 /**
- * Tade's own tools, lent into an agent as an MCP server of its own.
- *
- * None is started today: Pi Durable, the one harness, takes Tade's tools
- * directly (`capabilities.mcp` is false), and the harnesses that were handed a
- * tool-server program of Tade's are gone, with the programs. So the scan has no
- * program to look for and answers nought, which is the truth rather than a guess
- * — nothing expects one (`Frame['mcp'].expected`), so no lamp is lit by it.
- */
-export interface ToolServers {
-  /**
-   * Whether the scan could look at all. False is `unknown`, and everything
-   * above reads it as such: nought from a scan that never answered must never
-   * be read as every server having gone.
-   */
-  looked: boolean
-  /** How many agent processes have a server of Tade's alive beside them. */
-  alive: number
-}
-
-/**
  * How long a probe waits on a program before it gives up on it.
  *
  * Not how long the program takes — `ps` over eight hundred processes is thirty
@@ -157,9 +137,6 @@ export const PS_PROGRAM: RequiredProgram = {
 /** What the look at agent processes runs. */
 export const PROCESSES_PROGRAMS: readonly RequiredProgram[] = [PS_PROGRAM]
 
-/** No harness starts a tool server of Tade's, so none is ever found (`ToolServers`). */
-const NO_SERVERS: ToolServers = { looked: true, alive: 0 }
-
 /**
  * What the look follows of every process wherever it is found: an agent.
  * Everything under one is followed with it.
@@ -170,7 +147,7 @@ export function isAgentOrServer(command: string): boolean {
 
 export async function listAgentProcesses(
   options: { run?: Run; sampled?: Sampled } = {},
-): Promise<{ processes: AgentProcess[]; servers: ToolServers; warnings: string[] }> {
+): Promise<{ processes: AgentProcess[]; warnings: string[] }> {
   const run = options.run ?? spawnProbe
   // The beat's one sample (`proc-table.ts`), or — asked alone — one of its own.
   const sampled =
@@ -188,7 +165,6 @@ export async function listAgentProcesses(
     const still = stale()
     return {
       processes: still,
-      servers: NO_SERVERS,
       warnings: [
         still.length === 0
           ? `process scan could not look: ${problem}`
@@ -203,7 +179,7 @@ export async function listAgentProcesses(
   }
   if (found.length === 0) {
     lastScan = []
-    return { processes: [], servers: NO_SERVERS, warnings: [] }
+    return { processes: [], warnings: [] }
   }
 
   const { cwds, warnings } = await processCwds(
@@ -219,9 +195,9 @@ export async function listAgentProcesses(
   // throw away the answer a busy machine still has.
   if (warnings.length === 0) {
     lastScan = processes
-    return { processes, servers: NO_SERVERS, warnings }
+    return { processes, warnings }
   }
-  return { processes: processes.length > 0 ? processes : stale(), servers: NO_SERVERS, warnings }
+  return { processes: processes.length > 0 ? processes : stale(), warnings }
 }
 
 /**

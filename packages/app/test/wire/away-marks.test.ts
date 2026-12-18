@@ -34,7 +34,6 @@ function worldOf(tasks: readonly Task[]): Workspace {
     generatedAt: new Date(NOW).toISOString(),
     projects: [{ name: 'app', root: '/nowhere', brief: null, untracked: [], tasks: [...tasks] }],
     elsewhere: [],
-    toolServers: { looked: true, alive: 0 },
     warnings: [],
   } as unknown as Workspace
 }

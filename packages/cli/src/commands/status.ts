@@ -82,7 +82,6 @@ function couldNotLook(why: string): Workspace {
     generatedAt: new Date().toISOString(),
     projects: [],
     elsewhere: [],
-    toolServers: { looked: false, alive: 0 },
     warnings: [why],
   }
 }

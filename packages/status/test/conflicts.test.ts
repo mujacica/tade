@@ -26,7 +26,7 @@ function opts(over: Partial<StatusOptions> & { config: Config }): StatusOptions 
     home: tmp('tade-home-'),
     tadeHome: tmp('tade-own-'),
     pr: false,
-    processes: async () => ({ processes: [], servers: { looked: true, alive: 0 }, warnings: [] }),
+    processes: async () => ({ processes: [], warnings: [] }),
     ...over,
   }
 }

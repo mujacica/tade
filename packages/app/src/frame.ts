@@ -628,19 +628,6 @@ export interface Frame {
     tone: 'quiet' | 'warning' | 'bad'
     viewable: boolean
   }[]
-  /**
-   * Tade's own tools, lent into each agent as an MCP server of its own, for the
-   * light along the top: how many agents should have one, and how many do.
-   *
-   * This and not the brokered servers. The lamp is about whether the
-   * `tade_*` tools an agent is holding actually work — a server that died takes
-   * them with it, and because it is the harness's child rather than Tade's,
-   * nothing is told when it goes. The brokered servers have the Extensions
-   * page, which can say *why* about each of them.
-   *
-   * `expected` of nought draws nothing: no agent here takes its tools that way.
-   */
-  mcp?: { expected: number; alive: number; looked: boolean }
   /** The orchestrator's model, shown on its tab: undefined where the window has no orchestrator. */
   orchestratorModel?: string | null
   /** How hard the orchestrator thinks, as the config has it; null where nothing was chosen. */
@@ -684,15 +671,6 @@ export interface Frame {
   /** How to colour it. Plain unless told otherwise. */
   skin?: Skin
 }
-
-/**
- * How Tade's own tool servers are, in the one word a light has room for.
- *
- * `unknown` where nothing could look — never drawn as nought, which would read
- * as every one of them having gone. `gone` is the drop: an agent that should
- * have Tade's tools and has not got them.
- */
-export type McpState = 'unknown' | 'alive' | 'gone'
 
 /**
  * What an agent's row is told it cost: its billed money and tokens, and the

@@ -1,4 +1,4 @@
-import type { Frame, LaneView, McpState } from '../frame.ts'
+import type { Frame, LaneView } from '../frame.ts'
 import { pointingIn, sameTarget, type Target } from '../hits.ts'
 import { keyCaps } from '../keys.ts'
 import { elsewhereOf, type Place } from '../machines.ts'
@@ -620,10 +620,6 @@ export function renderTop(
       r.keys(keyCaps(frame.bindings?.search ?? 'ctrl+k')).space()
       r.text('search', sameTarget(state.hover, search) ? skin.link : skin.hint, search).space(3)
     }
-    // Beside the talk key, which is the other thing on this row that is true
-    // of the window rather than of a project: whether the tools agents are
-    // being handed are actually there.
-    mcpLight(r, frame, skin, show.word)
     talkChip(r, state, frame, skin, show.word)
     r.space()
   }
@@ -744,76 +740,6 @@ function remoteGroup(
     r.tab(label, target, lit, within)
     if (buttons) r.icon('≡', menu)
   }
-}
-
-/**
- * How Tade's own tool servers are, in one word.
- *
- * `unknown` beats everything, because the honest answer to "nothing could look"
- * is not a count: nought alive out of four, drawn as four gone, would send
- * somebody after a failure that is only a busy machine. Then `gone` — an agent
- * holding `tade_*` tools that no longer work — and `alive` last, which is the
- * only one that is good news.
- *
- * Derived every frame out of two things the window already holds, and never
- * kept: a lamp lit from a remembered answer is one that says the tools are
- * there after they went, which is the whole failure this exists to catch.
- */
-function serverState(mcp: Frame['mcp']): McpState | null {
-  // No agent here takes its tools this way, so there is no lamp to light.
-  if (!mcp || mcp.expected === 0) return null
-  if (!mcp.looked) return 'unknown'
-  return mcp.alive >= mcp.expected ? 'alive' : 'gone'
-}
-
-/**
- * What the lamp is in each state: a glyph, its tone, and what it says where
- * there is room for more than the label.
- *
- * Every state has a shape of its own, for the reason a tab's marks do — the row
- * is read at a glance, and on terminals with no colour in them.
- */
-function serverLook(
-  state: McpState,
-  missing: number,
-  skin: Skin,
-): { glyph: string; tone: (text: string) => string; says: string } {
-  switch (state) {
-    // An agent is holding Tade's tools and they do not work any more. The
-    // count, because one of four gone and all four gone are different mornings.
-    case 'gone':
-      return { glyph: '✕', tone: skin.bad, says: `${missing} down` }
-    // Nothing could look. Never drawn as gone: a scan that lost its race with a
-    // loaded machine is not a server that died, and this is the lamp that would
-    // otherwise cry wolf every time four agents ran a suite at once.
-    case 'unknown':
-      return { glyph: '◌', tone: skin.hint, says: '' }
-    default:
-      return { glyph: '●', tone: skin.done, says: '' }
-  }
-}
-
-/**
- * Tade's own MCP server, as one small light: whether the agents that were given
- * Tade's tools still have them.
- *
- * Not the brokered servers — those are somebody else's software, and the
- * Extensions page says what is wrong with each. This is the one that takes the
- * `tade_*` tools down with it when it goes, and because the harness starts it
- * rather than Tade, nothing is told when that happens. Pressing it opens the
- * Extensions page, which is where everything about tools lives.
- */
-function mcpLight(r: Row, frame: Frame, skin: Skin, word = true): void {
-  const state = serverState(frame.mcp)
-  if (state === null) return
-  const mcp = frame.mcp
-  const look = serverLook(state, Math.max(0, (mcp?.expected ?? 0) - (mcp?.alive ?? 0)), skin)
-  const open: Target = { kind: 'action', name: 'extensions' }
-  // The label stays at every width, even where the word beside it goes: a mark
-  // on its own next to the talk key is a mark nobody can place, and this row
-  // already has a `✕` on it for a muted speaker.
-  const said = word && look.says !== '' ? `${look.glyph} mcp ${look.says}` : `${look.glyph} mcp`
-  r.text(said, look.tone, open).space(3)
 }
 
 /**

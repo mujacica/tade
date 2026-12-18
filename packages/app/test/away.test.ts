@@ -95,7 +95,6 @@ function world(tasks: readonly Task[] = [task()]): Workspace {
     generatedAt: '2026-10-08T14:30:00.000Z',
     projects: [{ name: 'shop', root: PRIVATE.root, brief: null, tasks: [...tasks], untracked: [] }],
     elsewhere: [],
-    toolServers: { looked: true, alive: 1 },
     warnings: ['tmux is not installed, so no lane could be looked at'],
   } as Workspace
 }

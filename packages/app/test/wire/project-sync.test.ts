@@ -255,7 +255,6 @@ describe('keeping a project in step with origin', () => {
         },
       ],
       elsewhere: [],
-      toolServers: { looked: true, alive: 0 },
       warnings: [],
     } as unknown as Workspace
     expect(syncProjectsOf(world, true)[0]?.tasks).toEqual([

@@ -17,7 +17,6 @@ import {
   type Task,
   type TaskFile,
   TaskId,
-  type ToolServers,
   taskDir,
   taskFolder,
   type Workspace,
@@ -97,11 +96,7 @@ export interface StatusOptions {
   sampler?: ProcessSampler | undefined
   /** Whose processes are read fresh every look: the window's own pid, and its lanes'. */
   follow?: readonly number[] | undefined
-  processes?: () => Promise<{
-    processes: AgentProcess[]
-    servers: ToolServers
-    warnings: string[]
-  }>
+  processes?: () => Promise<{ processes: AgentProcess[]; warnings: string[] }>
 }
 
 interface ProjectRef {
@@ -118,13 +113,10 @@ export async function collectStatus(opts: StatusOptions): Promise<Workspace> {
     return await collect(opts, warnings)
   } catch (err) {
     warnings.push(`status: unexpected error: ${err instanceof Error ? err.message : String(err)}`)
-    // Nothing was looked at, which is `unknown` and never "every server has
-    // gone" — the one answer about this that must not be given wrongly.
     return {
       generatedAt: new Date(opts.now).toISOString(),
       projects: [],
       elsewhere: [],
-      toolServers: { looked: false, alive: 0 },
       warnings,
     }
   }
@@ -143,12 +135,8 @@ async function collect(opts: StatusOptions, warnings: string[]): Promise<Workspa
   const { now } = opts
   const liveness = opts.liveness ?? noLanes
   const projects = await resolveProjects(opts, warnings)
-  // One look at the machine's processes, whatever else is wanted from it.
-  // Adopting sessions reads it to prove a quiet one alive; Tade's own tool
-  // servers are read off the same pass, because they are the harness's children
-  // and looking is the only way to know one has gone. It is one spawn either
-  // way, and it used to happen only where adoption was on — which left a window
-  // with adoption off unable to say anything about either.
+  // One look at the machine's processes, whatever else is wanted from it: it
+  // proves a quiet agent alive, and ports and Tade's own use read the same sample.
   //
   // Beside it, every project's worktree list and base branch: three spawns a
   // project that a warm beat asks even when the gate asks nothing else, and
@@ -158,7 +146,7 @@ async function collect(opts: StatusOptions, warnings: string[]): Promise<Workspa
   // machine linked to this one. Through the pool, and all read before any
   // project's worktrees are probed, so `GIT_POOL` is still the whole of it;
   // with a `projectGate`, a project whose refs did not move asks nothing.
-  const [{ sampled, procs, sessions }, heads] = await Promise.all([
+  const [{ sampled, sessions }, heads] = await Promise.all([
     (async () => {
       const sampled = opts.processes
         ? undefined
@@ -174,7 +162,7 @@ async function collect(opts: StatusOptions, warnings: string[]): Promise<Workspa
       // Sessions started outside Tade were read out of other programs' transcripts once; every
       // agent is Tade's own now, so there are none to find.
       const sessions: Located[] = []
-      return { sampled, procs, sessions }
+      return { sampled, sessions }
     })(),
     pooled(projects, GIT_POOL, (ref) =>
       opts.projectGate ? opts.projectGate.look(ref.root, now) : askProject(ref.root),
@@ -259,7 +247,6 @@ async function collect(opts: StatusOptions, warnings: string[]): Promise<Workspa
     generatedAt: new Date(now).toISOString(),
     projects: out,
     elsewhere,
-    toolServers: procs.servers,
     warnings: [...new Set(warnings)].sort(),
   }
 }

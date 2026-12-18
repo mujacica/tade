@@ -184,7 +184,6 @@ describe('tade status', () => {
     expect(json.code).toBe(1)
     const ws = JSON.parse(json.stdout)
     expect(ws.projects).toEqual([])
-    expect(ws.toolServers.looked).toBe(false)
     expect(ws.warnings[0]).toContain('tade server log')
   })
 

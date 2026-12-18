@@ -51,7 +51,7 @@ function fixture(): { config: Config; opts: () => StatusOptions } {
       home: tmp('tade-home-'),
       tadeHome: r.home,
       pr: false,
-      processes: async () => ({ processes: [], servers: { looked: true, alive: 0 }, warnings: [] }),
+      processes: async () => ({ processes: [], warnings: [] }),
     }),
   }
 }
@@ -132,7 +132,6 @@ describe('what a status beat costs', () => {
         conflicts,
         processes: async () => ({
           processes: [],
-          servers: { looked: true, alive: 0 },
           warnings: [],
         }),
       })

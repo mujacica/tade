@@ -70,7 +70,6 @@ function world(over: { remote?: boolean } = {}) {
         pr: false,
         processes: async () => ({
           processes: [],
-          servers: { looked: true, alive: 0 },
           warnings: [],
         }),
       })
