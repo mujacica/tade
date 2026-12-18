@@ -164,20 +164,21 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
     parts: [
       partOf('agents', find === '' ? 'Agents' : `Found for ${find}`, {
         rows: [
-          rowOf('workers.harness', 'Which harness new agents use', {
-            said: 'claude-code',
-            facts: [fact('When nothing is set', 'pi')],
-            long: 'What an agent runs in. An agent that is running keeps the one it has.',
+          rowOf('orchestrator.thinking', 'How hard the orchestrator thinks', {
+            said: 'medium',
+            facts: [fact('When nothing is set', 'the harness decides')],
+            long: 'How hard it thinks before it answers. It moves from its next reply.',
             presses: [
               pressOf('set', 'Change', 's1', {
-                typed: { setting: 'workers.harness' },
+                typed: { setting: 'orchestrator.thinking' },
                 asks: [
-                  askOf('value', 'Which harness new agents use', {
+                  askOf('value', 'How hard the orchestrator thinks', {
                     kind: 'pick',
-                    value: 'claude-code',
+                    value: 'medium',
                     options: [
-                      { value: 'pi', words: 'pi', note: 'Its own models' },
-                      { value: 'claude-code', words: 'Claude Code', note: 'On your plan' },
+                      { value: 'low', words: 'low', note: 'Answers sooner' },
+                      { value: 'medium', words: 'medium', note: 'Pi Durable’s own' },
+                      { value: 'high', words: 'high', note: 'Thinks longer' },
                     ],
                   }),
                 ],
@@ -214,7 +215,7 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
     parts: [
       partOf('plans', 'Plan limits', {
         rows: [
-          rowOf('claude', 'Claude Code', {
+          rowOf('durable', 'Pi Durable', {
             facts: [fact('5 hours', '42% used'), fact('Week', '91% used', 'bad')],
           }),
         ],
@@ -656,8 +657,8 @@ export const ACCOUNTS: AccountsAnswer = {
   keys: 'An agent runs as you and can read every key Tade keeps.',
   accounts: [
     {
-      harness: 'claude-code',
-      title: 'Claude Code',
+      harness: 'durable',
+      title: 'Pi Durable',
       name: null,
       ownName: null,
       kind: 'subscription',
@@ -675,8 +676,8 @@ export const ACCOUNTS: AccountsAnswer = {
       install: null,
     },
     {
-      harness: 'claude-code',
-      title: 'Claude Code',
+      harness: 'durable',
+      title: 'Pi Durable',
       name: 'work',
       ownName: null,
       kind: 'api-key',

@@ -315,11 +315,11 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   await firstGroup(page)
   await press(page, 'Change')
   await page.evaluate(
-    `{ const pick = document.querySelector('.plain-form select'); pick.value = 'pi'; pick.form.requestSubmit() }`,
+    `{ const pick = document.querySelector('.plain-form select'); pick.value = 'high'; pick.form.requestSubmit() }`,
   )
   await page.waitForTimeout(400)
   const set = asked.at(-1) ?? {}
-  note('set', 'used', set.verb === 'set' && set.value === 'pi', JSON.stringify(set))
+  note('set', 'used', set.verb === 'set' && set.value === 'high', JSON.stringify(set))
   // Something in between answers: it may have been done, and by hand it is the same press.
   const keys: string[] = []
   await context.route('**/api/act/set', async (route) => {
@@ -332,7 +332,7 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   await press(page, 'Change')
   for (const turn of ['first', 'second']) {
     await page.evaluate(
-      `{ const pick = document.querySelector('.plain-form select'); pick.value = 'pi'; pick.form.requestSubmit() }`,
+      `{ const pick = document.querySelector('.plain-form select'); pick.value = 'high'; pick.form.requestSubmit() }`,
     )
     await page.waitForTimeout(500)
     const came = String(await page.evaluate(`document.querySelector('.plain-screen').innerText`))
