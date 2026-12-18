@@ -12,13 +12,11 @@ import {
 } from '@tade/core'
 import { until } from '@tade/drivers-core/conformance'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { durableConversation, durableLaunchOf } from '../../../test/fixtures/durable.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
-import {
-  piSessionDirFor as sessionDirFor,
-  piSessionIdFor as sessionIdFor,
-} from '../../../test/fixtures/old-harnesses.ts'
 import { triageDocument } from '../src/documents.ts'
 import { Workbench } from '../src/workbench.ts'
+import { FakeAdapter } from './workers-harness.ts'
 
 // Tasks and runs over the socket: the path the CLI and the orchestrator both
 // take. Uses a real repository and a real workbench; only the agent's model is
@@ -360,10 +358,27 @@ describe('task and run RPC', () => {
       task: task.id,
       force: true,
     })
-    // Nothing on disk remembers it, and pi would still carry on its conversation.
+    // Nothing on disk remembers it, and its store would still carry on its conversation.
     await expect(
       client.createTask({ project: 'app', slug: 'refunds', intent: 'again' }),
     ).rejects.toThrow(/app\/refunds was used before/)
+  })
+
+  it('never gives out a name its harness would file under another’s conversation', async () => {
+    // A harness names a task's conversation its own way (`conversationKey`), and one that folds
+    // `.` into `-` — as pi once did — makes `a-b` carry on `a.b`'s. Pi Durable's key is a hash of
+    // the whole name, so this is asked of a harness that folds.
+    await client.close()
+    class Folding extends FakeAdapter {
+      override conversationKey(task: string) {
+        return task.replace(/[^a-zA-Z0-9/-]+/g, '-')
+      }
+    }
+    client = await Workbench.open({
+      home,
+      version: '9.9.9',
+      harnesses: { durable: () => new Folding() },
+    })
     await client.createTask({ project: 'app', slug: 'a.b', intent: INTENT })
     await expect(
       client.createTask({ project: 'app', slug: 'a-b', intent: INTENT }),
@@ -389,44 +404,38 @@ describe('task and run RPC', () => {
     await expect(
       client.setAgentHarness({ task: task.id, worktree: task.worktree, harness: 'nope' }),
     ).rejects.toThrow(/no harness called nope/)
-    // Every harness in the choices has an adapter behind it; one that is
-    // coming and cannot run yet is refused by the same rule, in its own words.
+    // A harness Tade once ran and runs no more is refused like any other it
+    // does not know, naming the ones there are.
+    await expect(
+      client.setAgentHarness({ task: task.id, worktree: task.worktree, harness: 'codex' }),
+    ).rejects.toThrow(/no harness called codex: there are durable/)
+    // Every harness in the choices has an adapter behind it, and is kept in the task.
     expect(
-      await client.setAgentHarness({ task: task.id, worktree: task.worktree, harness: 'codex' }),
-    ).toEqual({ harness: 'codex', restarted: false })
+      await client.setAgentHarness({ task: task.id, worktree: task.worktree, harness: 'durable' }),
+    ).toEqual({ harness: 'durable', restarted: false })
     expect(readFileSync(join(taskDir(home, 'app/refunds'), 'task.yaml'), 'utf8')).toContain(
-      'harness: codex',
-    )
-    expect(
-      await client.setAgentHarness({ task: task.id, worktree: task.worktree, harness: 'pi' }),
-    ).toEqual({ harness: 'pi', restarted: false })
-    expect(readFileSync(join(taskDir(home, 'app/refunds'), 'task.yaml'), 'utf8')).toContain(
-      'harness: pi',
+      'harness: durable',
     )
   })
 
   it('offers the models of the harness a task runs in, and nobody else’s', async () => {
     const task = await client.createTask({ project: 'app', slug: 'refunds', intent: INTENT })
-    const pi = await client.agentModels(task.id)
-    expect(pi.harness).toBe('pi')
+    const offered = await client.agentModels(task.id)
+    expect(offered.harness).toBe('durable')
     // Either a list, or the harness's own words for why there is none —
     // never a fallback to what some other harness runs.
-    expect(pi.why === null).toBe(pi.models.length > 0)
+    expect(offered.why === null).toBe(offered.models.length > 0)
+    // Pi Durable names its families and the model lines each plan reaches.
+    expect(offered.models.some((model) => model.provider === 'family')).toBe(true)
 
-    // Claude Code names the model lines it runs itself, and they are not
-    // pi's to offer.
-    const claude = await client.harnessModels('claude-code')
-    expect(claude).toMatchObject({ harness: 'claude-code', why: null })
-    expect(claude.models.length).toBeGreaterThan(0)
-    for (const model of claude.models) expect(model.provider).toBe('anthropic')
-
-    // And a task moved to that harness is offered exactly those.
-    await client.setAgentHarness({
-      task: task.id,
-      worktree: task.worktree,
+    // Exactly what the harness itself offers, on the account its new agents use.
+    expect(await client.harnessModels('durable')).toEqual(offered)
+    // And nobody's for a harness Tade does not run, in words rather than an empty list.
+    expect(await client.harnessModels('claude-code')).toEqual({
       harness: 'claude-code',
+      models: [],
+      why: 'is not a harness Tade runs',
     })
-    expect(await client.agentModels(task.id)).toEqual(claude)
   })
 
   it('says a harness it does not run has no models, rather than offering someone’s', async () => {
@@ -499,13 +508,13 @@ describe('task and run RPC', () => {
     // The lane, the run and the task are one thing under one name.
     expect(lane).toMatchObject({ id: 'app/refunds/agent', task: 'app/refunds', alive: true })
     // Kept, so a window that finds it again supervises it in the same harness.
-    expect(lane.harness).toBe('pi')
+    expect(lane.harness).toBe('durable')
     expect((await client.runs()).map((r) => r.run)).toEqual(['app/refunds/agent'])
     expect((await client.info()).runs).toBe(1)
 
     const [started] = await client.events({ types: ['run_started'] })
     expect(started?.task).toBe('app/refunds')
-    expect(started?.detail).toMatchObject({ adapter: 'pi', approvals: 'bypass' })
+    expect(started?.detail).toMatchObject({ adapter: 'durable', approvals: 'bypass' })
 
     await client.stopAgent('app/refunds')
     expect(await client.runs()).toEqual([])
@@ -526,14 +535,12 @@ describe('task and run RPC', () => {
     // paths into this checkout, so `not.toContain('push')` over the join read
     // the directory Tade itself lives in: it failed in a worktree called
     // `tade-push-machinery-...` and passed in the one beside it, which is the
-    // machine answering a question about a prompt. Empty is asserted rather
-    // than tolerated, so a flag that gets renamed fails here loudly instead of
+    // machine answering a question about a prompt. A durable lane is told it
+    // in its launch file, which its line names. Empty is asserted rather than
+    // tolerated, so a field that gets renamed fails here loudly instead of
     // making every negative below vacuously true.
-    const promptOf = (task: string): string => {
-      const args = client.lane(`${task}/agent` as never)?.spec.args ?? []
-      const at = args.indexOf('--append-system-prompt')
-      return at === -1 ? '' : (args[at + 1] ?? '')
-    }
+    const promptOf = (task: string): string =>
+      durableLaunchOf(client.lane(`${task}/agent` as never)?.spec.args ?? []).instructions
 
     const apart = await client.createTask({
       project: 'app',
@@ -598,9 +605,6 @@ describe('task and run RPC', () => {
   }, 60_000)
 
   it('says the opening instruction once: reopening an agent says nothing to it', async () => {
-    const sessionsRoot = tmp('tade-sessions-')
-    await client.close()
-    client = await Workbench.open({ home, version: '9.9.9', sessionsRoot })
     const task = await client.createTask({
       project: 'app',
       slug: 'refunds',
@@ -622,28 +626,33 @@ describe('task and run RPC', () => {
     // The window closed on it, and opens it again where it left off.
     await client.stopAgent(task.id)
     // As far as it got: told something and with no record, it is not opened at all.
-    const dir = sessionDirFor(task.worktree, sessionsRoot)
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, `2026-09-13T04-14-42-404Z_${sessionIdFor(task.id)}.jsonl`), '{}\n')
+    await expect(client.reopenAgent({ task: task.id, cwd: task.worktree })).rejects.toThrow(
+      /keeps no record of its conversation/,
+    )
+    // With the conversation its store kept, it is.
+    const store = await durableConversation(home, task.id, task.worktree)
     const back = await client.reopenAgent({ task: task.id, cwd: task.worktree })
     const again = (await client.driver.list()).find((one) => one.id === back.id)
     expect(again?.spec.args).not.toContain('start with the webhook')
-    // The same conversation, not a new one: the session id is the task's.
-    expect(again?.spec.args).toContain(sessionIdFor(task.id))
+    // The same conversation, not a new one: the store is the task's.
+    expect(durableLaunchOf(again?.spec.args ?? []).store).toBe(store)
   }, 60_000)
 
   it('moves one agent alone, and starts new agents on the project’s default', async () => {
-    const sessionsRoot = tmp('tade-sessions-')
     const text = `projects:\n  app:\n    root: ${repo.root}\n    max_parallel: 3\nworkers:\n  routes:\n    default:\n      model: anthropic/claude-opus-5\n`
     writeFileSync(join(home, 'config.yaml'), text)
     await client.close()
-    client = await Workbench.open({ home, version: '9.9.9', sessionsRoot })
+    client = await Workbench.open({ home, version: '9.9.9' })
     const task = await client.createTask({ project: 'app', slug: 'refunds', intent: INTENT })
     await client.startAgent({ task: task.id, cwd: task.worktree, prompt: '' })
-    // Only what pi itself would answer is stood in for — its catalog, which
-    // needs a sign-in, and its channel, which needs a model to connect back.
-    const pi = client.workers.adapterOf('app/refunds/agent' as never)
-    vi.spyOn(pi, 'resolveModel').mockResolvedValue({ ok: true, provider: 'openai', id: 'gpt-5' })
+    // Only what the harness itself would answer is stood in for — its catalog,
+    // and its channel, which needs a model to connect back.
+    const adapter = client.workers.adapterOf('app/refunds/agent' as never)
+    vi.spyOn(adapter, 'resolveModel').mockResolvedValue({
+      ok: true,
+      provider: 'openai',
+      id: 'gpt-5',
+    })
     const moved = vi.spyOn(client.workers, 'setModel').mockResolvedValue()
     const thinks = vi.spyOn(client.workers, 'setThinking').mockResolvedValue()
     try {
@@ -661,7 +670,7 @@ describe('task and run RPC', () => {
     // change to the config is written down, because none was made.
     expect(readFileSync(join(home, 'config.yaml'), 'utf8')).toBe(text)
     expect(client.config.workers.routes.default).toEqual({
-      harness: 'pi',
+      harness: 'durable',
       model: 'anthropic/claude-opus-5',
     })
     expect(await client.events({ types: ['config_changed'] })).toEqual([])
@@ -669,21 +678,18 @@ describe('task and run RPC', () => {
     // A new agent starts on the default the config says, not on the last switch.
     const fresh = await client.createTask({ project: 'app', slug: 'fresh', intent: INTENT })
     const lane = await client.startAgent({ task: fresh.id, cwd: fresh.worktree, prompt: '' })
-    const args = lane.spec.args.join(' ')
-    expect(args).toContain('--model anthropic/claude-opus-5')
-    expect(args).not.toContain('gpt-5')
-    expect(args).not.toContain('--thinking')
+    const launched = durableLaunchOf(lane.spec.args)
+    expect(launched.model).toEqual({ provider: 'anthropic', modelId: 'claude-opus-5' })
+    expect(launched.thinking).toBeNull()
 
-    // A conversation to come back to keeps the model it was on: pi remembers it.
+    // A conversation to come back to keeps the model it was on: its store remembers it.
     const back = await client.createTask({ project: 'app', slug: 'back', intent: INTENT })
-    const dir = sessionDirFor(back.worktree, sessionsRoot)
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(
-      join(dir, `2026-09-13T04-14-42-404Z_${sessionIdFor('app/back')}.jsonl`),
-      '{"type":"session","version":3}\n',
-    )
+    await durableConversation(home, back.id, back.worktree)
     const returning = await client.startAgent({ task: back.id, cwd: back.worktree, prompt: '' })
-    expect(returning.spec.args).not.toContain('--model')
+    // Told none, so the conversation's own stands — the default family's is
+    // only what a conversation with none starts on (`wanted`).
+    expect(durableLaunchOf(returning.spec.args).model).not.toEqual(launched.model)
+    expect(durableLaunchOf(returning.spec.args).family).toBe('default')
   }, 60_000)
 
   it('starts new agents as hard-thinking as their route says, and refuses a level there is not', async () => {
@@ -695,10 +701,10 @@ describe('task and run RPC', () => {
       `projects:\n  app:\n    root: ${repo.root}\n    max_parallel: 2\nworkers:\n  routes:\n    default:\n      thinking: high\n`,
     )
     await client.close()
-    client = await Workbench.open({ home, version: '9.9.9', sessionsRoot: tmp('tade-sessions-') })
+    client = await Workbench.open({ home, version: '9.9.9' })
     const task = await client.createTask({ project: 'app', slug: 'deep', intent: INTENT })
     const lane = await client.startAgent({ task: task.id, cwd: task.worktree, prompt: '' })
-    expect(lane.spec.args.join(' ')).toContain('--thinking high')
+    expect(durableLaunchOf(lane.spec.args).thinking).toBe('high')
   }, 60_000)
 
   it('refuses a second agent on the same task, even when the project allows two', async () => {

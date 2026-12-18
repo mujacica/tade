@@ -198,7 +198,6 @@ describe('proving that a lane opens', () => {
   it('names the drivers there are when asked for one that does not exist', async () => {
     const proof = await proveALane({ driver: 'ghostty', home: HOME, cwd: '/tmp' })
     expect(proof).toMatchObject({ ok: false, driver: 'ghostty' })
-    expect(proof.says).toContain('pty')
-    expect(proof.says).toContain('tmux')
+    expect(proof.says).toBe('there is no driver called ghostty: workspace.driver takes one of pty')
   })
 })

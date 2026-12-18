@@ -210,7 +210,7 @@ describe('the inventory', () => {
       said: 'gh did not answer in time',
     })
     expect(by.get('git:identity')?.state).toBe('missing')
-    expect(by.get('sign-in:pi')).toMatchObject({ state: 'unknown' })
+    expect(by.get('sign-in:durable')).toMatchObject({ state: 'unknown' })
   })
 
   it('asks origin with this machine’s credentials, and a dry-run push writes nothing', async () => {

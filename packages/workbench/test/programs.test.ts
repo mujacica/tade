@@ -29,7 +29,7 @@ describe('what the ports say Tade needs', async () => {
   it('asks every driver, harness and forge rather than holding a list', () => {
     // Each of these is declared by something — none of them is written down
     // here — and every one of them must arrive with a reason attached.
-    for (const command of ['git', 'node', 'ps', 'lsof', 'tmux', 'pi', 'claude', 'gh']) {
+    for (const command of ['git', 'node', 'ps', 'lsof', 'claude', 'gh']) {
       const need = commandOf(command)
       expect(need, `nothing declared ${command}`).toBeTruthy()
       expect(need?.needed.length ?? 0).toBeGreaterThan(0)
@@ -43,10 +43,11 @@ describe('what the ports say Tade needs', async () => {
   })
 
   it('knows which are for what Tade is actually set up to use', () => {
-    // The default config runs pi under the pty driver: tmux is registered and
-    // nothing in use needs it, which is a row that says so rather than no row.
-    expect(commandOf('pi')?.inUse).toBe(true)
-    expect(commandOf('tmux')?.inUse).toBe(false)
+    // The default config runs Pi Durable, which reaches Claude through Claude
+    // Code's own `claude`; backing up is set up nowhere, so restic is a row that
+    // says nothing in use needs it rather than no row.
+    expect(commandOf('claude')?.inUse).toBe(true)
+    expect(commandOf('restic')?.inUse).toBe(false)
     expect(commandOf('git')?.inUse).toBe(true)
     // What status runs to find a lane's ports is Tade's own, and a lane with
     // no ports drawn is all that is lost without it.
@@ -58,7 +59,7 @@ describe('what the ports say Tade needs', async () => {
   })
 
   it('carries the arguments that make each say its version', () => {
-    expect(commandOf('tmux')?.versionArgs).toEqual(['-V'])
+    expect(commandOf('lsof')?.versionArgs).toEqual(['-v'])
     expect(commandOf('git')?.versionArgs).toEqual(['--version'])
   })
 
@@ -77,14 +78,12 @@ describe('what the ports say Tade needs', async () => {
     expect(named.find((need) => need.command === 'caddy')?.inUse).toBe(true)
   })
 
-  it('follows the config when the driver or harness changes', async () => {
-    const onTmux = await programsNeeded(ConfigSchema.parse({ workspace: { driver: 'tmux' } }), HOME)
-    expect(onTmux.find((need) => need.command === 'tmux')?.inUse).toBe(true)
-    const claude = await programsNeeded(
-      ConfigSchema.parse({ workers: { routes: { default: { harness: 'claude-code' } } } }),
+  it('follows the config when what it is set up to use changes', async () => {
+    const backedUp = await programsNeeded(
+      ConfigSchema.parse({ backup: { repository: '/Volumes/backup/tade' } }),
       HOME,
     )
-    expect(claude.find((need) => need.command === 'claude')?.inUse).toBe(true)
+    expect(backedUp.find((need) => need.command === 'restic')?.inUse).toBe(true)
   })
 })
 

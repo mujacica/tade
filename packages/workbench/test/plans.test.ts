@@ -7,11 +7,23 @@ import { documentsOf } from '../src/documents.ts'
 import { makePlan } from '../src/plans.ts'
 import { taskContextPath } from '../src/tasks.ts'
 import { Workbench } from '../src/workbench.ts'
+import { FakeAdapter } from './workers-harness.ts'
 
 // Making a plan is all or nothing about names, against real git and a real
 // journal. On 2026-10-11 a plan made its first task, then threw on its second
 // agent's name — used before, and only asked as each task was made — and the
 // task it left behind was the name the next attempt was refused over.
+
+/**
+ * A harness that files `a.b` and `a-b` as one conversation, as pi once did: Pi Durable's key is a
+ * hash of the whole name, so the rule against carrying on another task's conversation is held
+ * over a harness whose keys can meet.
+ */
+class Folding extends FakeAdapter {
+  override conversationKey(task: string) {
+    return task.replace(/[^a-zA-Z0-9/-]+/g, '-')
+  }
+}
 
 const agent = (name: string, over: Partial<PlannedAgent> = {}): PlannedAgent => ({
   name,
@@ -34,8 +46,11 @@ describe('making a plan', () => {
       join(home, 'config.yaml'),
       `agents:\n  workspace: checkout\nprojects:\n  app:\n    root: ${repo.root}\n`,
     )
-    // Its own sessions, so nothing of a real ~/.pi is read or written.
-    client = await Workbench.open({ home, version: '9.9.9', sessionsRoot: tmp('tade-sessions-') })
+    client = await Workbench.open({
+      home,
+      version: '9.9.9',
+      harnesses: { durable: () => new Folding() },
+    })
   })
 
   afterEach(async () => {
@@ -153,7 +168,7 @@ describe('making a plan', () => {
         agent('fine'),
         agent('gone'),
         agent('here'),
-        // pi keeps both `app/a.b` and `app/a-b` as one conversation.
+        // The harness keeps both `app/a.b` and `app/a-b` as one conversation.
         agent('a.b'),
         agent('lost', { after: [{ agent: 'ghost', why: 'it said so' }] }),
       ],

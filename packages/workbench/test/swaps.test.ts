@@ -146,8 +146,8 @@ describe('workers.swap over a real workbench', () => {
     const repo = mkrepo()
     const home = tmp('tade-swap-')
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
-    const make = HARNESS_ADAPTERS['claude-code']
-    if (!make) throw new Error('no claude-code in the registry')
+    const make = HARNESS_ADAPTERS.durable
+    if (!make) throw new Error('no durable in the registry')
     const now = Date.now()
     // What each sign-in's adapter last heard about its plan.
     const heard: Record<string, { minutes: number; used: number; resetsAt: number } | null> = {
@@ -159,7 +159,7 @@ describe('workers.swap over a real workbench', () => {
         home,
         harnessHome: tmp('tade-own-home-'),
         harnesses: {
-          'claude-code': (opts) => {
+          durable: (opts) => {
             const adapter = make(opts)
             const reading = heard[opts.account?.name ?? '']
             adapter.limits = () => (reading ? { at: now - 1_000, windows: [reading] } : null)
@@ -168,31 +168,25 @@ describe('workers.swap over a real workbench', () => {
         },
       })
     client = await open()
-    await client.addAccount({ name: 'work', harness: 'claude-code' })
-    await client.addAccount({ name: 'personal', harness: 'claude-code' })
-    await client.useAccount('claude-code', 'work')
+    await client.addAccount({ name: 'work', harness: 'durable' })
+    await client.addAccount({ name: 'personal', harness: 'durable' })
+    await client.useAccount('durable', 'work')
     const task = await client.createTask({ project: 'app', slug: 'refunds', intent: 'fix it' })
-    await client.setAgentHarness({ task: task.id, worktree: task.worktree, harness: 'claude-code' })
     expect((await client.agentHarness(task.id)).account).toBe('work')
 
     await client.balanceAccounts(now)
     expect((await client.agentHarness(task.id)).account).toBe('personal')
     const swapped = (await client.log.read({ types: ['account_swapped'] })) as AccountLine[]
     expect(swapped.map((one) => [one.detail.from, one.detail.to])).toEqual([['work', 'personal']])
-    expect(String(swapped[0]?.detail.says)).toContain('claude-code @work has used 95%')
-    // A durable agent runs on Claude Code's sign-ins (`signsInAs`), so it goes where they went.
-    const durable = await client.createTask({ project: 'app', slug: 'durable', intent: 'fix it' })
-    await client.setAgentHarness({
-      task: durable.id,
-      worktree: durable.worktree,
-      harness: 'durable',
-    })
-    expect(await client.agentHarness(durable.id)).toMatchObject({
+    expect(String(swapped[0]?.detail.says)).toContain('durable @work has used 95%')
+    // A task made after the swap goes where the work went.
+    const later = await client.createTask({ project: 'app', slug: 'later', intent: 'fix it' })
+    expect(await client.agentHarness(later.id)).toMatchObject({
       harness: 'durable',
       account: 'personal',
     })
     // The setting still says what the person wrote.
-    expect((client.config.workers.accounts as Record<string, string>)['claude-code']).toBe('work')
+    expect((client.config.workers.accounts as Record<string, string>).durable).toBe('work')
 
     // A Tade opened again redirects as the last one did.
     await client.close()
@@ -202,7 +196,7 @@ describe('workers.swap over a real workbench', () => {
     // Past the reset, the work comes back.
     await client.balanceAccounts(now + HOUR + 1_000)
     expect((await client.agentHarness(task.id)).account).toBe('work')
-    expect((await client.agentHarness(durable.id)).account).toBe('work')
+    expect((await client.agentHarness(later.id)).account).toBe('work')
     const ended = (await client.log.read({ types: ['account_swapped'] })) as AccountLine[]
     expect(ended.at(-1)?.detail.back).toBe(true)
   })
@@ -211,8 +205,8 @@ describe('workers.swap over a real workbench', () => {
     const repo = mkrepo()
     const home = tmp('tade-swap-thinker-')
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
-    const make = HARNESS_ADAPTERS['claude-code']
-    if (!make) throw new Error('no claude-code in the registry')
+    const make = HARNESS_ADAPTERS.durable
+    if (!make) throw new Error('no durable in the registry')
     const now = Date.now()
     const heard: Record<string, { minutes: number; used: number; resetsAt: number } | null> = {
       work: { minutes: 300, used: 95, resetsAt: now + HOUR },
@@ -222,7 +216,7 @@ describe('workers.swap over a real workbench', () => {
       home,
       harnessHome: tmp('tade-own-home-'),
       harnesses: {
-        'claude-code': (opts) => {
+        durable: (opts) => {
           const adapter = make(opts)
           const reading = heard[opts.account?.name ?? '']
           adapter.limits = () => (reading ? { at: now - 1_000, windows: [reading] } : null)
@@ -230,14 +224,14 @@ describe('workers.swap over a real workbench', () => {
         },
       },
     })
-    await client.addAccount({ name: 'work', harness: 'claude-code' })
-    await client.addAccount({ name: 'personal', harness: 'claude-code' })
+    await client.addAccount({ name: 'work', harness: 'durable' })
+    await client.addAccount({ name: 'personal', harness: 'durable' })
     // New agents run as the own sign-in; the orchestrator alone runs as work.
     client.config = {
       ...client.config,
       orchestrator: {
         ...client.config.orchestrator,
-        harness: 'claude-code' as 'durable',
+        harness: 'durable',
         account: 'work',
       },
     }
@@ -261,13 +255,13 @@ describe('workers.swap over a real workbench', () => {
       join(home, 'config.yaml'),
       `projects:\n  app:\n    root: ${repo.root}\nworkers:\n  swap:\n    enabled: false\n`,
     )
-    const make = HARNESS_ADAPTERS['claude-code']
-    if (!make) throw new Error('no claude-code in the registry')
+    const make = HARNESS_ADAPTERS.durable
+    if (!make) throw new Error('no durable in the registry')
     client = await Workbench.open({
       home,
       harnessHome: tmp('tade-own-home-'),
       harnesses: {
-        'claude-code': (opts) => {
+        durable: (opts) => {
           const adapter = make(opts)
           const used = opts.account?.name === 'work' ? 99 : 1
           adapter.limits = () => ({
@@ -278,9 +272,9 @@ describe('workers.swap over a real workbench', () => {
         },
       },
     })
-    await client.addAccount({ name: 'work', harness: 'claude-code' })
-    await client.addAccount({ name: 'personal', harness: 'claude-code' })
-    await client.useAccount('claude-code', 'work')
+    await client.addAccount({ name: 'work', harness: 'durable' })
+    await client.addAccount({ name: 'personal', harness: 'durable' })
+    await client.useAccount('durable', 'work')
     await client.balanceAccounts()
     expect(await client.log.read({ types: ['account_swapped'] })).toEqual([])
   })

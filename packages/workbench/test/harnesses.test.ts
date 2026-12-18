@@ -23,8 +23,15 @@ describe('what a reader may believe about a harness', () => {
     })
   }
 
-  it('describes no harness Tade does not run', () => {
-    expect(Object.keys(HARNESS_FACTS).sort()).toEqual(Object.keys(HARNESS_ADAPTERS).sort())
+  // Beside the ones it runs, the table keeps the harnesses Tade once ran, so a
+  // journal line one of them wrote still reads as what it was — Claude Code's
+  // plan as no money — and never one Tade never had.
+  it('describes the harnesses Tade runs, and only the ones it ran before', () => {
+    const was = ['acp', 'claude-code', 'codex', 'grok', 'opencode', 'pi']
+    expect(Object.keys(HARNESS_FACTS).sort()).toEqual(
+      [...Object.keys(HARNESS_ADAPTERS), ...was].sort(),
+    )
+    for (const gone of was) expect(HARNESS_ADAPTERS[gone], gone).toBeUndefined()
   })
 
   // What Settings offers is a table in core too, and a name in it with no

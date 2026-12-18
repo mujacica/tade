@@ -241,6 +241,13 @@ export class DurableAdapter implements WorkerAdapter {
       versionArgs: ['--version'],
       install: { npm: '@anthropic-ai/claude-code' },
       optional: true,
+      // pi-claude-code runs `claude -p` (vendor/pi-claude-code/claude-cli.ts), which bare mode
+      // would stop reading the plan sign-in from.
+      breaks: {
+        log: 'https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md',
+        words: [['--bare', 'bare mode'], ['default']],
+        what: 'running `claude -p` in bare mode by default, which does not use your plan sign-in, so durable agents on a Claude Code plan may stop working',
+      },
     },
   ]
 
