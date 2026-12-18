@@ -9,7 +9,7 @@ import { type Linker, linkedRow } from './links.ts'
 import { spinner } from './model.ts'
 import { fileName } from './paths.ts'
 import type { Skin } from './skin.ts'
-import { type Entry, KEPT_AS, type Transcript, toolName } from './transcript.ts'
+import { type Entry, KEPT_AS, resultPreview, type Transcript, toolName } from './transcript.ts'
 import { fit, type Pointer, Row } from './ui.ts'
 import { markdownLines, markdownTints } from './viewer.ts'
 
@@ -204,8 +204,8 @@ function entryLines(entry: Entry, width: number, skin: Skin, now: number): Drawn
           out.push({ text, linkable: true })
         }
       } else if ((entry.state === 'ok' || entry.state === 'unknown') && entry.result) {
-        const first = entry.result.split('\n').find((line) => line.trim() !== '') ?? ''
-        out.push({ text: `    ${skin.hint(printable(first).trim())}`, linkable: true })
+        const first = resultPreview(entry.result, entry.tool)
+        out.push({ text: `    ${skin.hint(first)}`, linkable: true })
       }
       return out
     }

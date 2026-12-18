@@ -14,6 +14,7 @@ import {
   problem,
   READ_FROM_END,
   REPEAT_MS,
+  resultPreview,
   said,
   suggest,
   TRANSCRIPT_MAX,
@@ -563,5 +564,96 @@ describe('what the orchestrator last said, as far as a yes is concerned', () => 
     expect(is('Shall I? I would start now.')).toBe(true)
     expect(is('**Queue both?**')).toBe(true)
     expect(is('It reads `a?.b` at /x?y=1.')).toBe(false)
+  })
+})
+
+// A tool's result under its call, one line. Pretty-printed JSON's first line
+// is a lone `[` or `{` (2026-12-18), so JSON is summarised instead.
+describe("a tool result's preview", () => {
+  const pretty = (value: unknown) => JSON.stringify(value, null, 2)
+  const run = (task: string) => ({
+    id: `${task}/agent`,
+    task,
+    kind: 'agent',
+    spec: { id: `${task}/agent`, cwd: '/x', command: 'pi', args: [] },
+    pid: 4242,
+    startedAt: 0,
+    title: task,
+    alive: true,
+    exitCode: null,
+    lastOutputAt: null,
+    harness: 'durable',
+    account: 'work',
+  })
+
+  it('counts a run list and names its first run', () => {
+    const runs = [
+      {
+        run: 'r1',
+        task: 'tade/tests-flaky',
+        sessionId: 's1',
+        startedAt: 0,
+        lane: 'l1',
+        harness: 'durable',
+      },
+      { run: 'r2', task: 'tade/other', sessionId: null, startedAt: 0, lane: null },
+    ]
+    expect(resultPreview(pretty(runs), 'tade_run_list')).toBe('2 runs · tade/tests-flaky')
+    expect(resultPreview('[]', 'tade_run_list')).toBe('0 runs')
+  })
+
+  it('names the task a task create made', () => {
+    const made = {
+      id: 'tade/schedules-in-closed-projects-pause',
+      project: 'tade',
+      branch: 'main',
+      worktree: '/Users/me/tade',
+      base: 'abc123',
+      baseRef: 'main',
+      workspace: 'checkout',
+    }
+    expect(resultPreview(pretty(made), 'tade_task_create')).toBe(
+      'tade/schedules-in-closed-projects-pause',
+    )
+  })
+
+  it('names the agent a run start started, with its harness and account', () => {
+    const started = run('tade/schedules-in-closed-projects-pause')
+    expect(resultPreview(pretty(started), 'tade_run_start')).toBe(
+      'tade/schedules-in-closed-projects-pause/agent · durable · work',
+    )
+  })
+
+  it('never shows a lone bracket, and cuts what is long', () => {
+    for (const shape of [{ a: 1 }, [{ b: { c: 2 } }], [[1]], { x: 'y'.repeat(300) }]) {
+      const line = resultPreview(pretty(shape), 'tade_whatever')
+      expect(line).not.toMatch(/^[[{]$/)
+      expect(line.length).toBeLessThanOrEqual(100)
+    }
+    expect(resultPreview(pretty({ a: 1 }), 'tade_whatever')).toBe('{"a":1}')
+    expect(resultPreview(pretty({ x: 'y'.repeat(300) }), 'tade_whatever')).toMatch(/…$/)
+    expect(resultPreview('{\n  "cut": ', 'tade_whatever')).toBe('{ "cut":')
+  })
+
+  it('keeps prose to its first line', () => {
+    expect(resultPreview('\nOrchestrator — The one you talk to.\nmore', 'tade_settings')).toBe(
+      'Orchestrator — The one you talk to.',
+    )
+  })
+
+  it('is what the transcript draws under the call', () => {
+    let t = emptyTranscript()
+    t = {
+      ...t,
+      entries: [
+        {
+          kind: 'tool',
+          tool: 'tade_run_list',
+          state: 'ok',
+          result: pretty([run('tade/a')]),
+        } as never,
+      ],
+    }
+    expect(text(t)).toEqual(['  ✓ run list', '    1 run · tade/a/agent'])
   })
 })

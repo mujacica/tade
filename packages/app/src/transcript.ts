@@ -683,6 +683,71 @@ export function toolName(tool: string): string {
   return tool.replace(/^tade_/, '').replace(/_/g, ' ')
 }
 
+/** The longest a tool's one-line preview runs before it is cut with `…`. */
+export const PREVIEW_MAX = 100
+
+/** The fields that say which thing a result is about, in the order they are shown. */
+const IDENTIFYING = ['id', 'task', 'name', 'harness', 'account', 'status'] as const
+
+/**
+ * A tool's result as one line under its call. Prose is its first line; JSON is
+ * summarised — its first line is a lone `[` or `{` (2026-12-18), which says
+ * nothing. An array is a count and what its first item is; an object, the
+ * fields that identify it; anything else, itself compacted onto one line.
+ */
+export function resultPreview(result: string, tool: string): string {
+  // Split and parsed as it came, then made text: `printable` makes a newline a space.
+  const text = result.trim()
+  if (text.startsWith('[') || text.startsWith('{')) {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(text)
+    } catch (err) {
+      if (!(err instanceof SyntaxError)) throw err
+      // Cut off or not JSON after all: the whole of it on one line, never a bracket alone.
+      return clipped(printable(text.replace(/\s+/g, ' ')))
+    }
+    return clipped(printable(jsonPreview(parsed, tool)))
+  }
+  return clipped(printable(text.split('\n').find((line) => line.trim() !== '') ?? '').trim())
+}
+
+function jsonPreview(value: unknown, tool: string): string {
+  if (Array.isArray(value)) {
+    // `run list` counts runs; any other list counts items.
+    const words = toolName(tool).split(' ')
+    const noun = words.length > 1 && words.at(-1) === 'list' ? (words[0] ?? 'item') : 'item'
+    const count = `${value.length} ${noun}${value.length === 1 ? '' : 's'}`
+    if (value.length === 0) return count
+    const first = value[0]
+    const which =
+      typeof first === 'string' || typeof first === 'number'
+        ? String(first)
+        : (identified(first)[0] ?? '')
+    return which ? `${count} · ${which}` : count
+  }
+  const fields = identified(value)
+  return fields.length > 0 ? fields.join(' · ') : JSON.stringify(value)
+}
+
+/** The identifying fields' values, leaving out one an earlier one already says. */
+function identified(value: unknown): string[] {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return []
+  const record = value as Record<string, unknown>
+  const out: string[] = []
+  for (const key of IDENTIFYING) {
+    const field = record[key]
+    if (typeof field !== 'string' && typeof field !== 'number') continue
+    const shown = String(field).replace(/\s+/g, ' ').trim()
+    if (shown && !out.some((said) => said.includes(shown))) out.push(shown)
+  }
+  return out
+}
+
+function clipped(text: string): string {
+  return text.length > PREVIEW_MAX ? `${text.slice(0, PREVIEW_MAX - 1)}…` : text
+}
+
 function lastYou(entries: readonly Entry[]): number {
   for (let i = entries.length - 1; i >= 0; i--) if (entries[i]?.kind === 'you') return i
   return -1
