@@ -148,8 +148,8 @@ describe('each machine’s box', () => {
 
   it('is one row, the letter in brackets with no colour, the Inbox first', () => {
     const rows = railOf(world(), linked(server('vps')), RAIL.boxes)
-    // The Inbox, empty: no edge, its count in its box.
-    expect(rows.slice(0, 2)).toEqual(['  [0] ', '      '])
+    // The Inbox, empty: no edge, all clear in its box (`inbox-tile.test.ts`).
+    expect(rows.slice(0, 2)).toEqual(['  [✓] ', '      '])
     expect(rows[2]).toBe('─'.repeat(RAIL.boxes))
     // This machine: nothing on it, no edge.
     expect(rows.slice(3, 5)).toEqual(['  [M] ', '      '])
@@ -254,6 +254,23 @@ describe('the Inbox’s tile', () => {
     expect(rows[1]).toContain('1 new')
     expect(drawn.rows[0]).toContain(COLOUR.railEdge('waiting'))
     expect(drawn.hits.some((hit) => sameTarget(hit.target, INBOX_TILE) && hit.row === 0)).toBe(true)
+  })
+
+  it('is amber while nothing waits on you and violet the moment something does', () => {
+    const rows = (waiting: Waiting[]) =>
+      renderRail(
+        world(),
+        frame({ ...linked(server('vps')), waiting }),
+        RAIL.most,
+        20,
+        COLOUR,
+        NO_POINTER,
+      ).rows
+    const tile = (waiting: Waiting[]) => rows(waiting)[0] ?? ''
+    expect(tile([])).toContain(COLOUR.tile(' ✓ ', 214))
+    expect(stripTerminalSequences(rows([])[1] ?? '')).toContain('all clear')
+    expect(tile([asked('a')])).toContain(COLOUR.tile(' 1 ', 176))
+    expect(tile([asked('a', true)])).toContain(COLOUR.tile(' 1 ', 133))
   })
 
   it('says under the Inbox whose it is: this machine, and how many wait on the others', () => {

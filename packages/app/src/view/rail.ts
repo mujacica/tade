@@ -1,4 +1,3 @@
-import { waitingCounts } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import { type Hit, sameTarget, type Target } from '../hits.ts'
 import { RAIL } from '../layout.ts'
@@ -6,7 +5,7 @@ import { linkLine } from '../machines.ts'
 import { type AppState, markGlyph, SPIN_MS } from '../model.ts'
 import { MACHINE_TONES, type Skin } from '../skin.ts'
 import { type Drawn, type Pointer, Row, stack } from '../ui.ts'
-import { inboxWhose } from './decisions.ts'
+import { inboxFace } from './inbox-tile.ts'
 import { chosenView, type MachineView, machineViews } from './machine-view.ts'
 import { paged } from './rows.ts'
 import { noneYet, type ProjectMark } from './standing.ts'
@@ -124,10 +123,8 @@ function lineOf(view: MachineView, clock: (at: number) => string): string {
   return count === 0 ? 'no projects' : count === 1 ? '1 project' : `${count} projects`
 }
 
-/** The Inbox's tile: what it is pressed as, and its tone. */
+/** The Inbox's tile: what it is pressed as. Its colour is its mood's (`inboxFace`). */
 export const INBOX_TILE: Target = { kind: 'action', name: 'side:decisions' }
-/** The violet waiting is said in, as a ground: the Inbox's tile is always it. */
-const INBOX_TONE = 176
 
 /** The columns a tile's box takes, and the room after it before the divider. */
 export const TILE = { box: 3, rows: 1, after: 1 } as const
@@ -173,10 +170,11 @@ interface TileOf {
  * The rail, `width` columns by `height` rows: nothing at all where `width` is
  * none, which is every window with no server linked and nothing waiting.
  *
- * Its first tile is the **Inbox**, violet with the count of what waits on you
- * on every machine, and under a rule each machine. A tile is one row: its
- * edge in the most severe tone of what is there (`edgeOf`), a gap, its box
- * (`TILE.box` wide, the letter in the middle) and a column of room. The one
+ * Its first tile is the **Inbox**: amber while nothing waits on you, violet
+ * with the count of what does on every machine (`inboxFace`) — and under a
+ * rule each machine. A tile is one row: its edge in the most severe tone of
+ * what is there (`edgeOf`), a gap, its box (`TILE.box` wide, the letter in the
+ * middle) and a column of room. The one
  * shown — the Inbox while DECISIONS is open, else the machine you stand on —
  * is laid on the row ground of the selected row, within the rail's own width.
  *
@@ -200,21 +198,16 @@ export function renderRail(
   const badges = badgesOf(views)
   const named = width >= RAIL.named
   const counted = width >= RAIL.counted
-  const counts = waitingCounts(frame.waiting ?? [])
+  const inboxed = inboxFace(frame)
   const tiles: TileOf[] = []
   tiles.push({
-    label: counts.total > 99 ? '99' : String(counts.total),
-    tone: INBOX_TONE,
-    edge: counts.total > 0 ? 'waiting' : null,
+    label: inboxed.label,
+    tone: inboxed.tone,
+    edge: inboxed.edge,
     target: INBOX_TILE,
     on: inbox,
     name: 'Inbox',
-    line:
-      counts.total === 0
-        ? 'nothing waits'
-        : counts.unseen > 0
-          ? `${counts.unseen} new`
-          : inboxWhose(frame, true),
+    line: inboxed.line,
     marks: [],
   })
   views.forEach((view, i) => {

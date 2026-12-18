@@ -1,7 +1,7 @@
  ▄▀   T A D E       ○ vps    tade ! ⠋2 ◌   ≡   web ✓   ≡       ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-   0  Inbox         │ ▾ AGENTS  3                 +    █│                                                                                                       
-      nothing waits │   ! Webhooks ring the …          █│                                                                                                       
+   ✓  Inbox         │ ▾ AGENTS  3                 +    █│                                                                                                       
+      all clear     │   ! Webhooks ring the …          █│                                                                                                       
 ────────────────────│     wants approval: gh api       █│                                                                                                       
 ▌  M  this Mac      │                                  █│                                                                                                       
       2 projects    │   ⠋ remote-link                  █│                                                                                                       
