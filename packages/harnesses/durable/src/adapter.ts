@@ -217,7 +217,7 @@ export class DurableAdapter implements WorkerAdapter {
       images: 'is shown a picture as a file it is told about, which its read tool opens',
       background:
         'runs every command to its end inside the turn, so nothing it starts is left running after it',
-      mcp: 'has no MCP client wired in yet: Tade’s own tools reach it directly, an extension’s MCP servers do not',
+      mcp: 'is handed no MCP servers to start itself: the tools of every MCP server you turn on reach it through Tade’s tool list, and each call is made by Tade',
       spend:
         'prices a turn by its model’s list price, and a plan’s turn — Claude Code, ChatGPT — at nothing, since a plan has no price per turn',
       limits:

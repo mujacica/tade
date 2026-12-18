@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { ConfigSchema } from '@tade/core'
 import { WORKER_ENV } from '@tade/harnesses-core'
 import { DurableAdapter } from '@tade/harnesses-durable'
+import { listed, tadeExtension, tadeSpecs } from '@tade/harnesses-durable/tools'
 import { brokered } from '@tade/mcp-broker'
 import { type CachedServer, nameProblem, RESERVED } from '@tade/mcp-core'
 import { makeScriptedTransport } from '@tade/mcp-scripted'
@@ -49,7 +50,17 @@ async function withServer() {
       servers: config.mcp.servers,
       home,
       catalogue,
-      transports: { scripted: () => makeScriptedTransport({ servers: { linear: {} } }) },
+      transports: {
+        scripted: () =>
+          makeScriptedTransport({
+            servers: {
+              linear: {
+                tools: cached.tools,
+                answers: { searchIssues: { text: 'two issues', failed: false } },
+              },
+            },
+          }),
+      },
       cache: () => cached,
     }),
   })
@@ -90,6 +101,31 @@ describe('its tools, as each harness is handed them', () => {
     })
     expect(spec.env?.[WORKER_ENV.tools]).toBe(tools)
     expect(names(tools)).toContain('mcp_linear_searchissues')
+
+    // The lane registers it from that file as one of its own tools (`lane.ts`, `agent.ts`), with
+    // no MCP client of its own: the call goes to the window, and the broker answers it there.
+    const calls: string[] = []
+    const door = {
+      connected: () => true,
+      call: async (name: string, input: Record<string, unknown>) => {
+        calls.push(name)
+        const answer = await host.call(name, input, {
+          caller: { kind: 'agent', task: 'app/t', project: 'app', cwd: '/src/app' },
+        })
+        return { ok: true, text: answer.text }
+      },
+      done: () => {},
+    }
+    const registered = tadeExtension(tadeSpecs(listed(spec.env?.[WORKER_ENV.tools])), door)
+    const search = registered.tools?.find((one) => one.name === 'mcp_linear_searchissues')
+    expect(search).toBeDefined()
+    const result = (await search?.execute({ query: 'refunds' }, {} as never, {} as never)) as {
+      output: { text: string }[]
+      isError?: boolean
+    }
+    expect(calls).toEqual(['mcp_linear_searchissues'])
+    expect(result.isError).toBeUndefined()
+    expect(result.output[0]?.text).toContain('two issues')
   })
 
   it('reach the orchestrator, whichever harness it runs in', async () => {
