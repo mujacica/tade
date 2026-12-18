@@ -1,13 +1,8 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { type LaneId, spendFrom } from '@tade/core'
 import { ECHO_CHILD } from '@tade/drivers-core/conformance'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { durableConversation, durableSpent } from '../../../test/fixtures/durable.ts'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import {
-  piSessionDirFor as sessionDirFor,
-  piSessionIdFor as sessionIdFor,
-} from '../../../test/fixtures/old-harnesses.ts'
 import { Workbench } from '../src/workbench.ts'
 
 // Money spent while nobody was watching.
@@ -18,39 +13,26 @@ import { Workbench } from '../src/workbench.ts'
 
 describe('accounting for a closed window', () => {
   let home: string
-  let sessionsRoot: string
   let tade: Workbench | null = null
 
-  /** A harness session for this task, with one priced reply in it, shaped the way pi writes one. */
-  function session(task: string, usd: number, tokens: number): void {
-    const dir = sessionDirFor(home, sessionsRoot)
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(
-      join(dir, `2026-09-13T04-14-42-404Z_${sessionIdFor(task)}.jsonl`),
-      `${JSON.stringify({
-        type: 'message',
-        message: {
-          role: 'assistant',
-          provider: 'openrouter',
-          model: 'moonshotai/kimi-k2.6',
-          usage: {
-            input: tokens,
-            output: 0,
-            cacheRead: 0,
-            cacheWrite: 0,
-            totalTokens: tokens,
-            cost: { total: usd },
-          },
-        },
-      })}\n`,
-    )
+  /**
+   * What this task's agent's Pi Durable store says it spent, on one model: the conversation is
+   * written once, and every call after it is the agent having worked on while Tade was closed.
+   */
+  async function session(task: string, usd: number, tokens: number): Promise<void> {
+    if (!written.has(task)) {
+      await durableConversation(home, task, home)
+      written.add(task)
+    }
+    durableSpent(home, task, { model: 'openrouter/moonshotai/kimi-k2.6', tokens, usd })
   }
+  const written = new Set<string>()
 
-  const open = () => Workbench.open({ home, sessionsRoot })
+  const open = () => Workbench.open({ home })
 
   beforeEach(async () => {
     home = tmp('tade-spend-')
-    sessionsRoot = tmp('tade-sessions-')
+    written.clear()
     // An agent lane that has existed. It is dead by the time we reopen, which
     // is exactly the case that matters: the work happened, we were not there.
     const first = await open()
@@ -71,7 +53,7 @@ describe('accounting for a closed window', () => {
   })
 
   it('records what the session says was spent while it was closed', async () => {
-    session('app/refunds', 0.42, 1_200)
+    await session('app/refunds', 0.42, 1_200)
     tade = await open()
 
     const spend = spendFrom(await tade.events({ types: ['usage'] }))
@@ -84,7 +66,7 @@ describe('accounting for a closed window', () => {
   })
 
   it('does not charge the same tokens twice on the next open', async () => {
-    session('app/refunds', 0.42, 1_200)
+    await session('app/refunds', 0.42, 1_200)
     tade = await open()
     await tade.close()
 
@@ -95,12 +77,12 @@ describe('accounting for a closed window', () => {
   })
 
   it('adds only what is new when the agent worked on after that', async () => {
-    session('app/refunds', 0.42, 1_200)
+    await session('app/refunds', 0.42, 1_200)
     tade = await open()
     await tade.close()
 
     // It kept going while we were away.
-    session('app/refunds', 1.0, 3_000)
+    await session('app/refunds', 1.0, 3_000)
     tade = await open()
     const spend = spendFrom(await tade.events({ types: ['usage'] }))
     expect(spend.byTask['app/refunds']?.tokens).toBe(3_000)
@@ -123,7 +105,7 @@ describe('accounting for a closed window', () => {
       detail: { input: 200, output: 0, tokens: 200, usd: 0.1, priced: 'exact' },
     })
     await first.close()
-    session('app/refunds', 0.42, 1_200)
+    await session('app/refunds', 0.42, 1_200)
     tade = await open()
     const found = (await tade.events({ types: ['usage'], task: 'app/refunds' })).filter(
       (event) => event.detail.source === 'session',
@@ -136,13 +118,13 @@ describe('accounting for a closed window', () => {
   })
 
   it('never invents a refund when the journal knows more than the session', async () => {
-    session('app/refunds', 5, 9_000)
+    await session('app/refunds', 5, 9_000)
     tade = await open()
     await tade.close()
 
     // The session was trimmed or replaced. Subtracting to make the two agree
     // would corrupt every total that reads the journal.
-    session('app/refunds', 1, 1_000)
+    await session('app/refunds', 1, 1_000)
     tade = await open()
     const spend = spendFrom(await tade.events({ types: ['usage'] }))
     expect(spend.byTask['app/refunds']?.tokens).toBe(9_000)
