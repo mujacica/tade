@@ -2105,6 +2105,10 @@ export class NodeAgent {
     const host = hostIn(join(supervisionFolder(this.opts.home, id), 'run', 'durable'), (message) =>
       this.say(`${id}: ${message}`),
     )
+    // Its lanes told first: stopping its runs ends their programs, and that
+    // exit can reach a lane before `close` below does.
+    for (const lane of this.lanes.values())
+      if (lane.box === id) lane.stopping(`its box ${id} was stopped`)
     // Its runs stopped first, so each is written down as stopped rather than
     // as having ended when its lane is hung up below.
     await open?.supervision.close().catch((cause: Error) => this.say(`${id}: ${cause.message}`))

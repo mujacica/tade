@@ -477,8 +477,8 @@ describe('a node, asked', () => {
       expect(ended).toBeNull()
       await again.stop('again-1')
       expect(again.held()).toEqual([])
-      // Told it ended: by the node, or by its view, which ends cleanly when its agent is stopped.
-      expect(ended).toMatch(/its box again-1 was stopped|its program exited with 0/)
+      // Told it was stopped, even where its view ended first, cleanly, as its agent was stopped.
+      expect(ended).toBe('its box again-1 was stopped')
     } finally {
       // A failed assertion above must not leave a box, or its relay, behind.
       for (const node of again ? [again] : [first]) {

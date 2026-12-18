@@ -30,6 +30,8 @@ export class BoxLane {
   private readonly trouble: (message: string) => void
   private readonly watchers = new Set<Watcher>()
   private exit: string | null = null
+  /** Why its box is being stopped, once it is: what its program's end is then said as (`stopping`). */
+  private stopped: string | null = null
 
   constructor(
     name: string,
@@ -46,11 +48,12 @@ export class BoxLane {
     else
       driver.onExit(this.id, ({ code, signal }) =>
         this.ended(
-          code === null
-            ? signal === null
-              ? 'its program was stopped'
-              : `its program was killed by signal ${signal}`
-            : `its program exited with ${code}`,
+          this.stopped ??
+            (code === null
+              ? signal === null
+                ? 'its program was stopped'
+                : `its program was killed by signal ${signal}`
+              : `its program exited with ${code}`),
         ),
       )
   }
@@ -121,6 +124,15 @@ export class BoxLane {
       this.id,
       typeof text === 'string' ? new TextEncoder().encode(text) : text,
     )
+  }
+
+  /**
+   * Its box is about to be stopped. Stopping its agent ends its program —
+   * cleanly, with 0 — before the box's stop reaches `close`, so the exit that
+   * stop causes is said as the stop, never as how the program ended.
+   */
+  stopping(why: string): void {
+    this.stopped ??= why
   }
 
   /** Its box is going: everyone watching told. The lane itself goes with the box's driver. */
