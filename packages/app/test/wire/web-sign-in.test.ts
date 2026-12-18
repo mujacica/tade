@@ -61,8 +61,8 @@ function world(over: { throws?: string; spawnFails?: string; thinker?: boolean }
     opts: {
       config: ConfigSchema.parse({
         projects: { shop: { root: '/tmp/shop' } },
-        accounts: { work: { harness: 'claude-code' } },
-        orchestrator: { harness: 'claude-code', account: 'work' },
+        accounts: { work: { harness: 'durable' } },
+        orchestrator: { harness: 'durable', account: 'work' },
       }),
       home: '/tmp/home',
       client,
@@ -116,7 +116,7 @@ describe('the orchestrator’s sign-in, from the person’s own phone', () => {
     await settle()
     expect(did[0]).toEqual({
       what: 'signInFor',
-      with: ['claude-code', 'work', { browser: false }],
+      with: ['durable', 'work', { browser: false }],
     })
     expect(did[1]?.with[0]).toMatchObject({
       id: LANE,

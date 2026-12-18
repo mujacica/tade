@@ -17,14 +17,17 @@ import { Settings } from '../../src/wire/settings.ts'
 function world(over: { extensions?: boolean } = {}) {
   const home = tmp('tade-harness-')
   mkdirSync(home, { recursive: true })
-  writeFileSync(join(home, 'config.yaml'), 'orchestrator:\n  harness: pi\n  model: kimi-k2.6\n')
+  writeFileSync(
+    join(home, 'config.yaml'),
+    'orchestrator:\n  harness: durable\n  model: kimi-k2.6\n',
+  )
   const asked: string[] = []
   let state: AppState = initialState()
   const wire = {
     opts: {
       home,
       config: ConfigSchema.parse({
-        orchestrator: { harness: 'pi', model: 'kimi-k2.6' },
+        orchestrator: { harness: 'durable', model: 'kimi-k2.6' },
       }),
       client: {
         config: null as unknown,
@@ -92,7 +95,7 @@ describe('changing which harness the orchestrator talks through', () => {
     // Choosing the harness you are already on is not a new choice, and may
     // not quietly take your model away either.
     const it_ = world()
-    await it_.settings.write('orchestrator.harness', 'pi')
+    await it_.settings.write('orchestrator.harness', 'durable')
     expect(it_.config()).toContain('kimi-k2.6')
     expect(it_.asked).toEqual([])
   })
@@ -125,7 +128,11 @@ describe('a key with no field, written by the one door', () => {
     // Without it the file said one account and the orchestrator went on as
     // whoever it started as: "Not logged in", on a sign-in never made.
     const it_ = world()
-    await it_.settings.writeKey('accounts', { personal: { harness: 'pi' } } as never, 'not set')
+    await it_.settings.writeKey(
+      'accounts',
+      { personal: { harness: 'durable' } } as never,
+      'not set',
+    )
     expect(it_.asked).toEqual([])
     await it_.settings.writeKey('orchestrator.account', 'personal', '', { by: 'connect' })
     expect(it_.config()).toContain('account: personal')

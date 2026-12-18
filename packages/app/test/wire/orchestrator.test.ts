@@ -508,12 +508,12 @@ describe('the window, talking to the orchestrator', () => {
     await start({
       config: ConfigSchema.parse({
         projects: { app: { root: repo.root } },
-        orchestrator: { harness: 'claude-code' },
+        orchestrator: { harness: 'durable' },
       }),
       // What the orchestrator's harness answers, and what agents' answers:
       // two different harnesses, two different catalogs.
       orchestratorModels: async () => ({
-        harness: 'claude-code',
+        harness: 'durable',
         models: [{ id: 'anthropic/opus', provider: 'anthropic', name: 'Claude Opus' }],
         why: null,
       }),
@@ -539,7 +539,7 @@ describe('the window, talking to the orchestrator', () => {
     })
     const shown = screenOf(terminal.written).join('\n')
     expect(shown).toContain('opus')
-    expect(shown).toContain('1 of 1 in claude-code')
+    expect(shown).toContain('1 of 1 in durable')
     // pi's catalog is not the orchestrator's to offer: choosing from it would
     // hand Claude Code a name it never heard of.
     expect(shown).not.toContain('moonshotai')
@@ -550,12 +550,12 @@ describe('the window, talking to the orchestrator', () => {
     await start({
       config: ConfigSchema.parse({
         projects: { app: { root: repo.root } },
-        orchestrator: { harness: 'codex' },
+        orchestrator: { harness: 'durable' },
       }),
       orchestratorModels: async () => ({
-        harness: 'codex',
+        harness: 'durable',
         models: [],
-        why: 'names its own models, and the codex on this machine did not answer',
+        why: 'names its own models, and none of its sign-ins on this machine answered',
       }),
       models: async (harness) => ({
         harness,
@@ -578,7 +578,7 @@ describe('the window, talking to the orchestrator', () => {
       )
     })
     const shown = screenOf(terminal.written).join('\n')
-    expect(shown).toContain('codex names its own models')
+    expect(shown).toContain('durable names its own models, and none of its sign-ins')
     expect(shown).not.toContain('moonshotai')
   })
 
