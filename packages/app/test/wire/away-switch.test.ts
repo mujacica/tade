@@ -39,17 +39,26 @@ describe('the away view, turned on from Settings', () => {
     await until('the away page', () => terminal.written.includes('Serve the away view'))
   }
 
-  /** The window, over a home whose away view is set as `web` says. */
+  /**
+   * The window, over a home whose away view is set as `web` says, on this
+   * machine's own listener alone. The home network is on by default since
+   * 6eb9b054e, and then the code the page draws is its https `.local` link
+   * instead; that listener is `here.test.ts`'s, and this file is about the
+   * loopback link and the switch.
+   */
   async function windowOver(web: { port: number; enabled?: boolean }): Promise<void> {
     const on = web.enabled === true ? '    enabled: true\n' : ''
-    const config = `projects:\n  app:\n    root: ${repo.root}\nsurfaces:\n  web:\n${on}    port: ${web.port}\n`
+    const config = `projects:\n  app:\n    root: ${repo.root}\nsurfaces:\n  web:\n${on}    port: ${web.port}\n    network: false\n`
     writeFileSync(join(home, 'config.yaml'), config)
     // Tall and wide enough for the code beside the page's own categories: a
     // code that does not fit is not drawn at all, and says so.
     terminal.columns = 160
     terminal.rows = 90
     await start({
-      config: ConfigSchema.parse({ projects: { app: { root: repo.root } }, surfaces: { web } }),
+      config: ConfigSchema.parse({
+        projects: { app: { root: repo.root } },
+        surfaces: { web: { ...web, network: false } },
+      }),
     })
     await until('the first frame', () => terminal.written.includes('Settings'))
   }

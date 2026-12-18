@@ -36,16 +36,21 @@ describe('a yes or a no to a device at the door', () => {
   const shown = () => screenOf(terminal.written).slice(0, terminal.rows)
   const says = (said: string) => shown().some((line) => (line ?? '').includes(said))
 
-  /** The window, listening on `port`, tall and wide enough for the code and its link. */
+  /**
+   * The window, listening on `port`, tall and wide enough for the code and its
+   * link. On this machine's own listener alone: with the home network on, the
+   * default since 6eb9b054e, the code is its https `.local` link instead, and
+   * a ticket is a ticket on either.
+   */
   async function listening(port: number): Promise<void> {
-    const web = `surfaces:\n  web:\n    port: ${port}\n    enabled: true\n`
+    const web = `surfaces:\n  web:\n    port: ${port}\n    enabled: true\n    network: false\n`
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n${web}`)
     terminal.columns = 160
     terminal.rows = 90
     await start({
       config: ConfigSchema.parse({
         projects: { app: { root: repo.root } },
-        surfaces: { web: { port, enabled: true } },
+        surfaces: { web: { port, enabled: true, network: false } },
       }),
     })
     await until('the first frame', () => says('Ask Tade anything'))
