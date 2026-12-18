@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { dirname } from 'node:path'
-import type { Drawn, Said } from '@tade/harnesses-acp/client'
+import { WORKER_ENV } from '@tade/harnesses-core'
 import {
   bannerSettled,
   doing,
@@ -10,13 +10,12 @@ import {
   signalled,
   withBanner,
   withStatus,
-} from '@tade/harnesses-acp/draw'
-import type { RecordLine } from '@tade/harnesses-acp/record'
-import { LaneTerminal } from '@tade/harnesses-acp/terminal'
-import { WORKER_ENV } from '@tade/harnesses-core'
+} from './draw.ts'
 import { HostToLane, hostPaths, wireLine } from './host-wire.ts'
 import { reachHost, tellHost } from './lane-view.ts'
 import { readLaunch } from './launch.ts'
+import type { Drawn, RecordLine, Said } from './said.ts'
+import { LaneTerminal } from './terminal.ts'
 
 // What runs in a durable agent's lane when its agent is the agent host's (`host.ts`): a view.
 //
@@ -24,7 +23,7 @@ import { readLaunch } from './launch.ts'
 //
 // It reaches its home's host — starting it where none runs — and says which agent it is for, with
 // the lane's own folder and environment, which are the agent's (`open`). Then it draws what the
-// host sends with the ACP lane's drawing, and sends what a person types. The agent is not this
+// host sends with the lane drawing (`draw.ts`), and sends what a person types. The agent is not this
 // process: when this lane ends — the window closed under `pty`, the terminal shut — the agent
 // works on, and the next lane on it shows where it is. It ends when the host says the agent ended:
 // Tade stopped it, or it could not start.

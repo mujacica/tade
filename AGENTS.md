@@ -1,9 +1,9 @@
 # Tade — agent guide
 
-Tade is a voice-first control room for coding agents: it runs them as pi in lanes (terminals),
-derives task status from observable state, and is driven by an orchestrator you talk to. It owns no
-state of its own — tmux owns the processes, pi owns the conversations, git owns the work — which is
-why closing it is harmless. **You may be a Tade worker editing Tade itself.**
+Tade is a voice-first control room for coding agents: every agent is its own, on Pi Durable, held by
+an agent host and viewed in lanes; it derives task status from observable state and is driven by an
+orchestrator you talk to. The agent host and its stores own the conversations, git owns the work —
+which is why closing Tade is harmless. **You may be a Tade worker editing Tade itself.**
 
 **This file is short on purpose, and is held to a size** (`test/guide.test.ts`, which carries the
 argument). Every agent reads all of it, so an invariant here is **one or two lines: the rule, and
@@ -73,7 +73,7 @@ attached to the decision it governs. Load the matching one rather than working f
 | the queue, schedules and watches · spend and plan limits | `change-the-queue` · `change-the-spend` |
 | a workflow template or a persona | `add-template-or-persona` |
 | the window · the README's pictures | `change-the-window` · `redraw-the-pictures` |
-| voice · transcription · a provider transcript | `add-voice-intent` · `add-transcriber` · `add-transcript-parser` |
+| voice · transcription | `add-voice-intent` · `add-transcriber` |
 | the release · what the machine must have | `cut-a-release` · `set-up-the-machine` |
 
 ## Invariants
@@ -253,8 +253,9 @@ attached to the decision it governs. Load the matching one rather than working f
 
 ### Harnesses, lanes and drivers
 
-- **Under `pty` lanes are Tade's own children and die with it; under `tmux` they do not.** Which it is,
-  is `capabilities.detach` — never branch on the driver's name.
+- **One harness, Pi Durable (`harnesses/durable`), and one driver, `pty`**, for agents, chats, the
+  orchestrator, shells, sign-in and setup. A lane is Tade's child and dies with it; an agent lives in
+  its agent host, so closing Tade never stops one. A config naming a gone one reads as these (`gone.ts`).
 - **A lane is alive only if the driver hands it back** — a live pid proves something is running, not
   that this driver can drive it. Never report a lane alive without evidence, and keep its spec.
 - **`detach()` closes the window; `shutdown()` stops the work**, and **what Tade draws itself dies with
@@ -262,11 +263,10 @@ attached to the decision it governs. Load the matching one rather than working f
 - **A harness says how it does things, and why not**: what a person may ask of a running agent is a
   capability with a sentence in `why`, read everywhere through `offer()`, and whatever touches a
   harness's own records asks its adapter.
-- **An agent is a lane with pi in it**, named `<task>/agent`, in a session whose id never changes. **A
-  model is chosen per harness and resolved by the harness it is for** (`resolveModel`), never handed
-  across, and only **new** agents start on it. **An account is the harness's own sign-in**: a
-  subscription token never passes through Tade. **Nothing may ask pi anything while its extensions
-  load** — a throw there takes the agent down.
+- **An agent is a lane viewing a durable agent**, named `<task>/agent`, on a store whose name never
+  changes. **A model is resolved by the harness** (`resolveModel`), and only **new** agents start on
+  it. **An account is a sign-in the harness borrows** (Claude Code's, pi's for the rest): a
+  subscription token never passes through Tade.
 - **An opening instruction is said once** (`LaunchSpec.opening`), never written into the lane's spec,
   so a relaunch or a reopen is silent. **Opening the window starts nothing new, and brings back what
   was working**: an agent running when Tade closed is marked `lost` and reopened where it left off.
@@ -397,8 +397,8 @@ Recipes: `set-up-the-machine` and `cut-a-release`.
 ## Where things go
 
 Every subsystem is a folder under `packages/`, its `core` the port and conformance suite and its
-siblings the implementations: `drivers/*` (`WorkspaceDriver` — `pty`, `tmux`), `harnesses/*`
-(`WorkerAdapter` — pi, Claude Code, Codex), `voice/*`, `judges/*` (`jev` answers), `forges/*`
+siblings the implementations: `drivers/*` (`WorkspaceDriver` — `pty`), `harnesses/*`
+(`WorkerAdapter` — `durable`), `voice/*`, `judges/*` (`jev` answers), `forges/*`
 (`github`), `checks/*` (`Runner`), `mcp/*` (`McpTransport`, naming, the broker), `extensions/core`
 (`TadeExtension`, its host), `telemetry` (`Reporter`). Most have a `scripted` sibling for tests.
 

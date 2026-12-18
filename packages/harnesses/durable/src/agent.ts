@@ -17,8 +17,6 @@ import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createEditTool, createReadTool, createWriteTool } from '@earendil-works/pi-durable/tools'
 import { runProgram } from '@tade/core'
-import type { Drawn, Said } from '@tade/harnesses-acp/client'
-import { Link } from '@tade/harnesses-acp/link'
 import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
@@ -40,6 +38,7 @@ import type { HostToLane } from './host-wire.ts'
 import { openingId } from './host-wire.ts'
 import { Inbox } from './inbox.ts'
 import { type DurableLaunch, readLaunch } from './launch.ts'
+import { Link } from './link.ts'
 import {
   CLAUDE_CODE,
   type Fallback,
@@ -50,6 +49,7 @@ import {
   wanted,
 } from './models.ts'
 import { promptExtension, promptParts } from './prompt.ts'
+import type { Drawn, Said } from './said.ts'
 import { sessionOf, Watcher } from './signals.ts'
 import { replayInStore } from './store-history.ts'
 import { type Answer, CALL_MS, listed, type TadeDoor, tadeExtension, tadeSpecs } from './tools.ts'
@@ -58,7 +58,7 @@ import { type Answer, CALL_MS, listed, type TadeDoor, tadeExtension, tadeSpecs }
 // terminal. Its Harness on the task's own store; its run's supervision socket to Tade, dialled by
 // the agent itself and dialled again whenever Tade comes back; its store, which Tade's readers read;
 // Tade's gate and Tade's tools. What a lane would have drawn is sent to whichever lanes view it
-// (`view`), as messages the lane draws with the ACP lane's drawing.
+// (`view`), as messages the lane draws (`draw.ts`).
 //
 // Everything that was the lane process's own is this agent's own here, because one host holds
 // many: the environment its commands run under and the Claude Code account it borrows (the lane's,

@@ -192,7 +192,7 @@ describe('workers.swap over a real workbench', () => {
       account: 'personal',
     })
     // The setting still says what the person wrote.
-    expect(client.config.workers.accounts['claude-code']).toBe('work')
+    expect((client.config.workers.accounts as Record<string, string>)['claude-code']).toBe('work')
 
     // A Tade opened again redirects as the last one did.
     await client.close()
@@ -235,7 +235,11 @@ describe('workers.swap over a real workbench', () => {
     // New agents run as the own sign-in; the orchestrator alone runs as work.
     client.config = {
       ...client.config,
-      orchestrator: { ...client.config.orchestrator, harness: 'claude-code', account: 'work' },
+      orchestrator: {
+        ...client.config.orchestrator,
+        harness: 'claude-code' as 'durable',
+        account: 'work',
+      },
     }
     expect(client.orchestratorSignIn()).toBe('work')
 

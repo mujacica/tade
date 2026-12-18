@@ -14,8 +14,7 @@ import {
   pieceOf,
   tipsOf,
 } from '@tade/core/git-bundle'
-import { SandboxDriver } from '@tade/drivers-sandbox'
-import { TmuxDriver } from '@tade/drivers-tmux'
+import { PtyDriver } from '@tade/drivers-pty'
 import {
   allowFor,
   type BoxRoute,
@@ -77,7 +76,6 @@ import {
   mirrorFolder,
   uncommittedIn,
 } from './checkout.ts'
-import { boxCode } from './code.ts'
 import { Environments } from './environments.ts'
 import { BOXED_HARNESSES, type BoxedHarness, boxedHarness } from './harnesses.ts'
 import { BoxLane } from './lanes.ts'
@@ -135,11 +133,12 @@ import {
 //   `take`), so the node is the one writer of its own lines and the master
 //   holds a copy, never a second truth.
 //
-// - **Its agents' lanes**: a harness in a window of the tmux inside its box
-//   (`launch`, `harnesses.ts`, `@tade/drivers-sandbox`), carried to whoever
-//   opens it (`attach`). The box's tmux holds them, not this process, so a
-//   node that stops leaves every agent working, and the node started again
-//   finds each box it left and the lanes in it (`open`).
+// - **Its agents' lanes**: a view onto Tade's own agent, which runs on the
+//   node beside its box with its tools in the box (`launch`, `harnesses.ts`),
+//   carried to whoever opens it (`attach`). The agent is its agent host's, not
+//   this process's, so a node that stops leaves every agent working, and the
+//   node started again finds each box it left (`open`) and opens a lane on its
+//   agent when somebody comes back to it.
 //
 // What a node is told to do — start this box, launch that agent, stop it —
 // comes from the master over `tade/1` (`link.ts`, `@tade/protocol/node`).
@@ -452,8 +451,8 @@ interface Held {
   start: BoxStart
   port: number
   supervision: Supervision
-  /** Its lanes: tmux in the box, or on the node for a harness that runs beside it (`outside`). */
-  lanes: TmuxDriver
+  /** Its lanes: views on the node onto its agents, which run beside it (`outside`). */
+  lanes: PtyDriver
 }
 
 export class NodeAgent {
@@ -489,7 +488,7 @@ export class NodeAgent {
    * nothing was kept of them, or what was could not be reopened — found again
    * with their lanes: watched and stopped like any other, and nothing more.
    */
-  private readonly found = new Map<string, { box: Sandbox; lanes: TmuxDriver }>()
+  private readonly found = new Map<string, { box: Sandbox; lanes: PtyDriver }>()
   /** The file each box is having taken out of it (`take`), read whole, until its last piece goes. */
   private readonly taking = new Map<string, { path: string; bytes: Buffer; sha: string }>()
   /** Every agent's lane, by its name: `<task>/agent`. */
@@ -1001,7 +1000,7 @@ export class NodeAgent {
    * ended while no node was here is written down as ended. False, having
    * said why and let go of what it began, where it could not be done.
    */
-  private async takeBack(box: Sandbox, lanes: TmuxDriver, kept: Started): Promise<boolean> {
+  private async takeBack(box: Sandbox, lanes: PtyDriver, kept: Started): Promise<boolean> {
     const { start, port } = kept
     let socket: string | null = null
     let supervision: Supervision | null = null
@@ -1294,32 +1293,17 @@ export class NodeAgent {
   }
 
   /**
-   * The driver of a box's lanes: tmux inside it (`@tade/drivers-sandbox`), or
-   * — for a harness that runs beside its box (`outside`) — a tmux of the
-   * node's own, on a socket in a folder of the box's that the box is never
-   * shown, with nothing of the node's environment but where its programs are.
+   * The driver of a box's lanes: terminals of the node's own. Its agent runs
+   * beside the box (`outside`), held by an agent host of the box's own, so a
+   * lane is only a view onto it: one that ends with this node leaves the agent
+   * working, and the next lane opened on it shows where it is. Nothing of the
+   * node's environment but where its programs are.
    */
-  private lanesOf(box: Sandbox, start?: Pick<BoxStart, 'harness'>): TmuxDriver {
-    if (start && (this.opts.harnesses ?? BOXED_HARNESSES)[start.harness]?.outside) {
-      const dir = outsideFolder(this.opts.home, box.info.id)
-      mkdirSync(dir, { recursive: true, mode: 0o700 })
-      return new TmuxDriver({
-        socketPath: join(dir, 'lanes'),
-        session: 'tade',
-        env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? dir },
-        trouble: (problem) => this.say(`${box.info.id}: ${problem.message}`),
-      })
-    }
-    return new SandboxDriver({
-      box,
-      folder: this.lanesFolder(box.info.id),
-      // A box that contains nothing runs its lanes as this machine's own
-      // processes, and its home is deep in the node's: its socket goes in a
-      // short folder of the node's (`tmuxFolder`).
-      sharesProcesses: this.provider.capabilities.boundary === 'none',
-      ...(this.provider.capabilities.boundary === 'none'
-        ? { serverDir: tmuxFolder(this.opts.home, box.info.id) }
-        : {}),
+  private lanesOf(box: Sandbox, _start?: Pick<BoxStart, 'harness'>): PtyDriver {
+    const dir = outsideFolder(this.opts.home, box.info.id)
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    return new PtyDriver({
+      env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? dir },
       trouble: (problem) => this.say(`${box.info.id}: ${problem.message}`),
     })
   }
@@ -1504,9 +1488,9 @@ export class NodeAgent {
         secrets: routeSecrets(spec.route),
         egress: { socket },
         limits: spec.limits,
-        // Its supervision, carried in (`supervised.ts`), and the code its hooks run (`code.ts`) —
-        // but for a harness beside its box (`outside`), whose supervision and lanes are the
-        // node's: its agent host's socket is there, and nothing in the box may reach it.
+        // Its supervision, carried in (`supervised.ts`) — but for a harness beside its box
+        // (`outside`), whose supervision and lanes are the node's: its agent host's socket is
+        // there, and nothing in the box may reach it.
         shared: [
           ...(harness.outside
             ? []
@@ -1517,7 +1501,6 @@ export class NodeAgent {
           { path: carried },
           // And the task's repository, where its agent works.
           ...(checkout ? [{ path: checkout, writable: true }] : []),
-          ...boxCode(),
         ],
       })
       .finally(() => creating?.end())
@@ -1663,7 +1646,7 @@ export class NodeAgent {
    */
   private async adoptFound(
     spec: BoxStart,
-    found: { box: Sandbox; lanes: TmuxDriver },
+    found: { box: Sandbox; lanes: PtyDriver },
   ): Promise<string | null> {
     // What a box is shown is fixed when it is made: a folder gone since cannot be shown it again.
     if (!existsSync(supervisionFolder(this.opts.home, spec.id)))

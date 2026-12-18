@@ -14,11 +14,7 @@ import {
   type Unclosed,
 } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
-import { installedServers as claudeServers } from '@tade/harnesses-claude/installed'
-import { installedServers as codexServers } from '@tade/harnesses-codex/installed'
-import { piBinary } from '@tade/harnesses-pi/adapter'
-import { installedPieces } from '@tade/harnesses-pi/installed'
-import { credentials } from '@tade/harnesses-pi/models'
+import { credentials } from '@tade/harnesses-durable/pi-models'
 import { shownServers, wholeServers } from '@tade/mcp-broker'
 import {
   brokerFor,
@@ -269,7 +265,6 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           // is, which is the whole point of asking one.
           // Signed in, or a key: which one is paying, said beside the model.
           credentials: () => credentials(),
-          signIn: () => ({ command: process.execPath, args: [piBinary()] }),
           restartThinker: () => thinking.restart(),
           freshThinker: () => thinking.fresh(),
           freshLook: () => thinking.freshLook(),
@@ -308,15 +303,6 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           domain: (name) => lookAtDomain(name),
           written: () => writtenTools(extensionsFolder),
           extensions,
-          // What each harness loads by itself, listed and nothing more: pi's
-          // own extensions and skills, and the MCP servers Claude Code and
-          // Codex were set up with outside Tade. Reading them is not adopting
-          // them — their tools are not Tade's and are not named by it.
-          harnessExtensions: async () => [
-            ...installedPieces(homedir(), process.cwd()),
-            ...claudeServers(homedir(), process.cwd()),
-            ...codexServers(homedir()),
-          ],
           // Every server Tade has been told about, the catalogue's among
           // them, with what each offered when anybody last asked. Read again
           // whenever a setting changes, never on the way to a frame.

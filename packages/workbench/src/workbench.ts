@@ -693,7 +693,7 @@ export class Workbench {
       const adapters: Record<string, WorkerAdapter> = Object.fromEntries(
         Object.entries(harnesses).map(([id, make]) => [id, make(harnessOptions)]),
       )
-      const defaultHarness = config.workers.routes[config.workers.default]?.harness ?? 'pi'
+      const defaultHarness = config.workers.routes[config.workers.default]?.harness ?? 'durable'
       const fallback = adapters[defaultHarness] ?? adapters.pi
       if (!fallback) throw new Error(`no harness called ${defaultHarness}`)
       const workers = new WorkerSupervisor({
@@ -2948,7 +2948,8 @@ export class Workbench {
    * one the supervisor answers its runs with, never a second made to ask.
    */
   private adapterFor(harness?: string, account?: string | null): WorkerAdapter {
-    const id = harness ?? this.config.workers.routes[this.config.workers.default]?.harness ?? 'pi'
+    const id =
+      harness ?? this.config.workers.routes[this.config.workers.default]?.harness ?? 'durable'
     const own = this.adapters[id]
     if (!own)
       throw new Error(

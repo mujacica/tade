@@ -1,7 +1,5 @@
 import { readFileSync } from 'node:fs'
 import { ConfigSchema } from '@tade/core'
-import { ClaudeAdapter } from '@tade/harnesses-claude'
-import { CodexAdapter } from '@tade/harnesses-codex'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { writeToolServer } from '../src/orchestrator.ts'
@@ -85,51 +83,5 @@ describe('a written MCP config', () => {
       'TADE_SKILLS',
       'TADE_SOCKET',
     ])
-  })
-
-  it('a Claude Code agent is handed holds no key', () => {
-    const one = new ClaudeAdapter({
-      runDir: tmp('tade-mcp-keys-claude-'),
-      configDir: tmp('tade-mcp-keys-claude-config-'),
-      env: { ...process.env, ...PLANTED },
-    })
-    const launch = one.launchSpec({
-      run: 'app/t/agent',
-      task: 'app/t',
-      cwd: '/wt/t',
-      prompt: '',
-      extras: { tools: '/tools.json' },
-    })
-    const text = readFileSync(launch.args[launch.args.indexOf('--mcp-config') + 1] ?? '', 'utf8')
-    const servers = (JSON.parse(text) as { mcpServers: Servers }).mcpServers
-    for (const server of Object.values(servers)) expect(secretShaped(server.env)).toEqual([])
-    expect(leakedInto(text)).toEqual([])
-    expect(leakedInto(launch.args.join('\n'))).toEqual([])
-  })
-
-  it('Codex is handed on its command line holds no key, the orchestrator’s included', () => {
-    const one = new CodexAdapter({
-      runDir: tmp('tade-mcp-keys-codex-'),
-      codexHome: tmp('tade-mcp-keys-codex-home-'),
-      home: tmp('tade-mcp-keys-codex-user-'),
-      bin: 'codex',
-      env: { ...process.env, ...PLANTED },
-    })
-    const launch = one.launchSpec({
-      run: 'app/t/agent',
-      task: 'app/t',
-      cwd: '/wt/t',
-      prompt: '',
-      // A file Tade wrote, which Codex says again as `-c mcp_servers=…`.
-      extras: { tools: '/tools.json', mcp: [orchestratorFile()] },
-    })
-    expect(leakedInto(launch.args.join('\n'))).toEqual([])
-    // Names alone, in the servers' table: the line's own script names the
-    // account's key variables, which it reads when it runs (`secretCommand`).
-    const servers = launch.args.find((arg) => arg.startsWith('mcp_servers=')) ?? ''
-    expect(servers).toContain('"tade"')
-    const names = [...servers.matchAll(/"?([A-Z][A-Z0-9_]*)"?\s*=/g)].map((match) => match[1] ?? '')
-    expect(names).toContain('TADE_RUN_SOCKET')
-    expect(names.filter((name) => SECRET_SHAPE.test(name))).toEqual([])
   })
 })

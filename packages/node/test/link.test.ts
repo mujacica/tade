@@ -19,7 +19,7 @@ import { Server } from '@tade/server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type AnthropicFake, fakeAnthropic } from '../../egress/test/fakes/anthropic.ts'
 import { fakeOpenRouter, type OpenRouterFake } from '../../egress/test/fakes/openrouter.ts'
-import { BOXED_HARNESSES, type BoxedHarness, piAgentDir } from '../src/harnesses.ts'
+import { BOXED_HARNESSES, type BoxedHarness } from '../src/harnesses.ts'
 import { nodeHandler, subscriptionSecret, workingRoute } from '../src/link.ts'
 import { egressSocket, NodeAgent } from '../src/node.ts'
 import { supervisionFolder } from '../src/supervised.ts'
@@ -795,62 +795,6 @@ describe('a node, asked', () => {
       expect(denied?.detail).toMatchObject({ requestId: request, said: 'no, not on main' })
       await node.stop('gate-1')
     } finally {
-      for (const one of node.held()) await node.stop(one.box)
-      await node.close()
-    }
-  })
-
-  it('runs pi on OpenRouter with its own configuration pointed at the proxy', async () => {
-    const node = await openNode('ipax-pi')
-    try {
-      const ask = nodeHandler(node).ask
-      await ask('start', {
-        box: 'pi-1',
-        task: 'tade/pi',
-        person: null,
-        harness: 'pi',
-        route: 'openrouter',
-      })
-      const box = await node.provider.reopen('pi-1')
-      // Its configuration is in its agent folder, which the box is shown and its line names.
-      const agentDir = piAgentDir(supervisionFolder(join(dir, 'ipax-pi'), 'pi-1'))
-      const ran = await box!.exec(['node', '-e', PI, agentDir], { timeoutMs: 20_000 })
-      expect(ran.stdout, ran.stderr).toContain('ok from the fake router')
-      expect(openrouter.heard.at(-1)?.headers.authorization).toBe(`Bearer ${OR_KEY}`)
-      expect((await box!.exec(['sh', '-c', 'env'])).stdout).not.toContain(OR_KEY)
-      await expect.poll(() => node.read(['usage']), { timeout: 15_000 }).toHaveLength(1)
-      const [usage] = await node.read(['usage'])
-      expect(usage?.detail).toMatchObject({
-        provider: 'openrouter',
-        harness: 'pi',
-        model: 'deepseek-v4',
-      })
-      // Launched, pi is the line its own adapter writes, on OpenRouter, in that folder.
-      const adapter = (BOXED_HARNESSES.pi as BoxedHarness).adapter({
-        folder: dirname(agentDir),
-        route: { kind: 'openrouter' },
-        approvals: 'bypass',
-        type: async () => {},
-        onWarning: () => {},
-      })
-      const line = adapter.launchSpec({
-        run: 'r_pi',
-        task: 'tade/pi',
-        cwd: box!.info.workdir,
-        prompt: 'fix it',
-        model: { id: 'deepseek/deepseek-v4' },
-      })
-      expect(line.args).toEqual(
-        expect.arrayContaining(['--model', 'deepseek/deepseek-v4', '--provider', 'openrouter']),
-      )
-      expect(line.opening).toEqual(['fix it'])
-      expect(line.env).toMatchObject({ PI_CODING_AGENT_DIR: agentDir, TADE_RUN_ID: 'r_pi' })
-      expect(line.env.TADE_RUN_SOCKET?.startsWith(dirname(agentDir))).toBe(true)
-      // Nothing of the node's own environment goes into a box's line.
-      expect(Object.keys(line.env)).not.toContain('PATH')
-      await node.stop('pi-1')
-    } finally {
-      // A failed assertion above must not leave a box, or its relay, behind.
       for (const one of node.held()) await node.stop(one.box)
       await node.close()
     }

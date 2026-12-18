@@ -9,8 +9,8 @@ import {
   type ImageProcessor,
   imageLimits,
 } from '@earendil-works/pi-durable/tools'
-import type { Said } from '@tade/harnesses-acp/client'
 import { onStatusTrouble, type StatusTrouble } from '../vendor/pi-claude-code/claude-cli.ts'
+import type { Said } from './said.ts'
 import { healedCode } from './signals.ts'
 
 // Remedies Tade applies in place to a harness fault, where the remedy changes nothing of the

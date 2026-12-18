@@ -241,7 +241,7 @@ export function rowToAdd(config: Config, path: string): Setting | null {
   const name = found[1]
   const added = {
     ...config,
-    workers: { ...config.workers, routes: { [name]: { harness: 'pi' as const } } },
+    workers: { ...config.workers, routes: { [name]: { harness: 'durable' as const } } },
   }
   const row = routeRows(added, name, false, () => THINKING_LEVELS).find((one) => one.path === path)
   return row
@@ -301,7 +301,7 @@ function routeRows(
   thinksAt: (harness: string) => readonly ThinkingLevel[],
 ): Setting[] {
   const route = config.workers.routes[name]
-  const harness = route?.harness ?? 'pi'
+  const harness = route?.harness ?? 'durable'
   const at = `workers.routes.${name}`
   // The default route's rows keep the names they have always had; another
   // route's say which, and whose new agents it is.
@@ -334,7 +334,7 @@ function routeRows(
       title: `${title} harness`,
       means: `the harness ${whose} start in and run in; each agent can be moved to another from its pane`,
       value: harness,
-      fallback: 'pi',
+      fallback: 'durable',
       type: { kind: 'choice', options: [...HARNESS_IDS] },
       live: true,
     },

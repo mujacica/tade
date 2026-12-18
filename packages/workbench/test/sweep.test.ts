@@ -20,11 +20,11 @@ import {
   taskDir,
   taskDocumentsDir,
 } from '@tade/core'
-import { sessionIdFor } from '@tade/harnesses-claude'
-import { conversationFilesOf, scratchesIn } from '@tade/harnesses-claude/leftovers'
 import type { WorkerAdapter } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
+import { conversationFilesOf, scratchesIn } from '../../../test/fixtures/claude-leftovers.ts'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
+import { claudeSessionIdFor as sessionIdFor } from '../../../test/fixtures/old-harnesses.ts'
 import type { LaneRecord } from '../src/registry.ts'
 import { DiskSweeper, type SweepDeps, sweepDisk } from '../src/sweep.ts'
 import { createTask, markSwept, readTaskFile, worktreeBack, worktreesAgain } from '../src/tasks.ts'

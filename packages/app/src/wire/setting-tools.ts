@@ -297,7 +297,7 @@ async function defaultRouteKept(
   const routes = (written as { workers?: { routes?: Record<string, unknown> } } | null)?.workers
     ?.routes
   if (routes && Object.hasOwn(routes, main)) return ''
-  const harness = config.workers.routes[main]?.harness ?? 'pi'
+  const harness = config.workers.routes[main]?.harness ?? 'durable'
   await page.write(`workers.routes.${main}.harness`, harness, 'orchestrator', said)
   return `The ${main} route is written out first, on ${harness}, so it stays the default. `
 }

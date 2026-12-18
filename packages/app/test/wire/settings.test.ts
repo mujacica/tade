@@ -91,7 +91,7 @@ describe('the window, and its settings', () => {
     terminal.written = ''
     click(use.col + 1, use.row)
     await until('it said so', () => terminal.written.includes('agents run as work'))
-    expect(client.config.workers.accounts['claude-code']).toBe('work')
+    expect((client.config.workers.accounts as Record<string, string>)['claude-code']).toBe('work')
     // The row the orchestrator and the Models page read is the same answer,
     // not the one the window was opened with — once the action has read the
     // accounts back, which is after the page has said what it did.

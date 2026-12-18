@@ -6,8 +6,11 @@ import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 // pi's own: where it files a folder's sessions and what it names a chat's.
 // By path, since the window does not depend on any one harness.
-import { sessionIdFor } from '../../../harnesses/pi/src/adapter.ts'
-import { sessionDirFor, sessionsRoot } from '../../../harnesses/pi/src/sessions.ts'
+import {
+  piSessionDirFor as sessionDirFor,
+  piSessionIdFor as sessionIdFor,
+  piSessionsRoot as sessionsRoot,
+} from '../../../../test/fixtures/old-harnesses.ts'
 import { type FakeTerminal, screenOf, until, windowUnderTest } from './harness.ts'
 
 // Opening something in the lower pane from the `+` at the end of its tabs: a

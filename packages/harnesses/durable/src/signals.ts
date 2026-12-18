@@ -1,8 +1,8 @@
 import type { HarnessFault } from '@tade/core'
-import type { Said } from '@tade/harnesses-acp/client'
 import type { PlanLimits } from '@tade/harnesses-core'
 import { limitsOf } from './limits.ts'
 import { SUBSCRIPTIONS } from './models.ts'
+import type { Said } from './said.ts'
 
 // What a durable agent is doing, read off its conversation as Pi Durable commits it.
 //

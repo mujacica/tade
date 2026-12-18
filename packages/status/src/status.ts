@@ -24,7 +24,6 @@ import {
 } from '@tade/core'
 import { KeptFile } from '@tade/core/kept-read'
 import { readTaskFileAt } from '@tade/core/task-file-read'
-import { type AdoptedSession, scanTranscripts, type TranscriptReads } from './adoption.ts'
 import { type ConflictsHeld, forecastConflicts } from './conflicts.ts'
 import { type ProbeGate, touchedMark } from './gate.ts'
 import { type BaseRef, type GitProbeResult, git, probeGit, type WorktreeEntry } from './git.ts'
@@ -41,7 +40,6 @@ import { verifiedAt } from './tests.ts'
 // warning and a partial answer.
 
 export const TASK_BRANCH_PREFIX = 'tade/'
-const TRANSCRIPT_WINDOW_MS = 24 * 60 * 60_000
 
 /**
  * How many git probes run at once.
@@ -78,12 +76,6 @@ export interface StatusOptions {
    * as it is open. A one-shot `tade status` is given none and asks everything.
    */
   gate?: ProbeGate | undefined
-  /**
-   * What earlier looks read of each transcript, so a file that has not changed
-   * is not read again and one that grew is read from where the last look
-   * stopped. Belongs to whoever polls, as the gate does.
-   */
-  transcripts?: TranscriptReads | undefined
   liveness?: LivenessProbe
   /** Look at which ports each live lane listens on (`ports.ts`): two spawns a look. */
   ports?: boolean | undefined
@@ -179,9 +171,9 @@ async function collect(opts: StatusOptions, warnings: string[]): Promise<Workspa
         opts.processes ?? (() => listAgentProcesses(sampled ? { sampled } : {}))
       )()
       warnings.push(...procs.warnings)
-      const sessions = opts.config.workspace.adopt
-        ? await adoptSessions(opts, procs.processes, warnings)
-        : []
+      // Sessions started outside Tade were read out of other programs' transcripts once; every
+      // agent is Tade's own now, so there are none to find.
+      const sessions: Located[] = []
       return { sampled, procs, sessions }
     })(),
     pooled(projects, GIT_POOL, (ref) =>
@@ -723,48 +715,6 @@ async function resolveProjects(opts: StatusOptions, warnings: string[]): Promise
       .replace(/[^a-z0-9-]+/g, '-')
       .replace(/^-+/, '') || 'repo'
   return [{ name, root, brief: null }]
-}
-
-async function adoptSessions(
-  opts: StatusOptions,
-  processes: AgentProcess[],
-  warnings: string[],
-): Promise<Located[]> {
-  const scan = await scanTranscripts({
-    home: opts.home,
-    now: opts.now,
-    windowMs: TRANSCRIPT_WINDOW_MS,
-    reads: opts.transcripts,
-  })
-  warnings.push(...scan.warnings)
-  return toSignals(scan.sessions, processes)
-}
-
-/**
- * A running provider process in a session's cwd proves the most recent session
- * there is alive. Absence proves nothing (IDE-hosted agents run elsewhere), so
- * everything else stays `alive: null` and falls back to transcript recency.
- */
-export function toSignals(sessions: AdoptedSession[], processes: AgentProcess[]): Located[] {
-  const provenAlive = new Set<AdoptedSession>()
-  for (const p of processes) {
-    const newest = sessions
-      .filter((s) => s.provider === p.provider && s.cwd === p.cwd)
-      .sort((a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0))[0]
-    if (newest) provenAlive.add(newest)
-  }
-  return sessions.map((s) => ({
-    source: 'adopted',
-    provider: s.provider,
-    sessionId: s.sessionId,
-    cwd: s.cwd,
-    alive: provenAlive.has(s) ? true : null,
-    lastActivityAt: s.lastActivityAt,
-    turn: s.turn,
-    pendingPermissions: s.pendingPermissions,
-    consecutiveFailures: s.consecutiveFailures,
-    exitCode: null,
-  }))
 }
 
 function stripCwd({ cwd: _cwd, ...rest }: Located): AgentSignal {

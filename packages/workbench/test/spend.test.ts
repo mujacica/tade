@@ -2,9 +2,12 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type LaneId, spendFrom } from '@tade/core'
 import { ECHO_CHILD } from '@tade/drivers-core/conformance'
-import { sessionDirFor, sessionIdFor } from '@tade/harnesses-pi'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import {
+  piSessionDirFor as sessionDirFor,
+  piSessionIdFor as sessionIdFor,
+} from '../../../test/fixtures/old-harnesses.ts'
 import { Workbench } from '../src/workbench.ts'
 
 // Money spent while nobody was watching.

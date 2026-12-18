@@ -29,7 +29,7 @@
    f│                            ▕│      █ ███ █ ▄ █▄▀█▀  █▄▄██▀██▀▀▀▀ ▀ █                                        █│    
    w│  Shortcuts                 ▕│      █ ▀▀▀ █ ▀▀█▄ ▀▀▄▄▄█     ▀ ▀▀▄▀▀ ▄                                        █│    
    p│                            ▕│      ▀▀▀▀▀▀▀ ▀▀▀▀ ▀ ▀ ▀▀▀▀▀▀▀  ▀   ▀                                          █│    
-    │  Accounts              ● 5 ▕│                                                                               █│    
+    │  Accounts              ● 1 ▕│                                                                               █│    
     │                            ▕│                                                                               █│    
     │  Updates                   ▕│                                                                               █│    
     │                            ▕│ http://localhost:7654/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8             Open   Copy  █│    

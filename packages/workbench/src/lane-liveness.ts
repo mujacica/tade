@@ -56,7 +56,7 @@ export function runSignal(
   const held = waiting.map((p) => p.summary)
   return {
     source: 'run',
-    provider: handle.harness ?? 'pi',
+    provider: handle.harness ?? 'durable',
     sessionId: handle.run,
     ...(handle.sessionId ? { conversation: handle.sessionId } : {}),
     alive: true,

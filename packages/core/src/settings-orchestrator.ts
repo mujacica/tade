@@ -24,13 +24,13 @@ export function orchestratorGroup(config: Config, levels: readonly ThinkingLevel
         title: 'Harness',
         means: 'the program you talk through; each harness keeps its own conversation',
         value: config.orchestrator.harness,
-        fallback: 'pi',
+        fallback: 'durable',
         // Only the harnesses that can be the thing you talk to.
         type: {
           kind: 'choice',
           options: HARNESS_CHOICES.filter((one) => one.orchestrates).map((one) => one.id),
         },
-        keywords: ['claude', 'code', 'pi', 'agent'],
+        keywords: ['claude', 'code', 'pi', 'durable', 'agent'],
         live: false,
       },
       {

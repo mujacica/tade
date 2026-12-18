@@ -55,7 +55,7 @@ describe('resolveRoute', () => {
 
   it('carries the harness and how hard it thinks through', () => {
     expect(resolveRoute(routed, { route: 'local' })).toMatchObject({
-      harness: 'pi',
+      harness: 'durable',
       thinking: 'low',
     })
     expect(resolveRoute(routed, { route: 'cheap' }).thinking).toBeUndefined()
@@ -67,7 +67,7 @@ describe('resolveRoute', () => {
   })
 
   it('an empty config resolves to the built-in default route', () => {
-    expect(resolveRoute(config({}))).toMatchObject({ name: 'default', harness: 'pi' })
+    expect(resolveRoute(config({}))).toMatchObject({ name: 'default', harness: 'durable' })
   })
 
   it('runs a step on its role’s route, under the project’s own and over the default', () => {
@@ -105,11 +105,11 @@ describe('routeIn', () => {
     workers: {
       routes: {
         default: {
-          harness: 'pi',
+          harness: 'durable',
           provider: 'openrouter',
           model: 'anthropic/claude-opus-5',
           thinking: 'high',
-          harnesses: { 'claude-code': { model: 'sonnet', thinking: 'max' } },
+          harnesses: { durable: { model: 'sonnet', thinking: 'max' } },
         },
       },
     },
@@ -117,18 +117,15 @@ describe('routeIn', () => {
   const route = resolveRoute(config)
 
   it("is the route's own model in the route's own harness", () => {
-    expect(routeIn(route, 'pi')).toEqual({
+    expect(routeIn(route, 'durable')).toEqual({
       provider: 'openrouter',
       model: 'anthropic/claude-opus-5',
       thinking: 'high',
     })
   })
 
-  it('is what was chosen for another harness, never the route harness’s model', () => {
-    expect(routeIn(route, 'claude-code')).toEqual({ model: 'sonnet', thinking: 'max' })
-  })
-
   it('is nothing for a harness nobody chose for, so it starts on its own default', () => {
+    // One harness is left, so another is only ever one a record names from before.
     const bare = resolveRoute(ConfigSchema.parse({}))
     expect(routeIn(bare, 'claude-code')).toEqual({})
   })
@@ -202,7 +199,7 @@ describe('providerBeside', () => {
         default: {
           provider: 'anthropic',
           model: 'claude-opus-5',
-          harnesses: { codex: { provider: 'openai', model: 'gpt-5' } },
+          harnesses: { durable: { provider: 'openai', model: 'gpt-5' } },
         },
         fast: { model: 'openrouter/moonshotai/kimi-k2.6' },
       },
@@ -216,8 +213,8 @@ describe('providerBeside', () => {
       providerBeside(kept, 'workers.routes.default.model', 'openrouter/anthropic/claude-opus-4.5'),
     ).toEqual({ path: 'workers.routes.default.provider', provider: 'anthropic' })
     expect(
-      providerBeside(kept, 'workers.routes.default.harnesses.codex.model', 'anthropic/x'),
-    ).toEqual({ path: 'workers.routes.default.harnesses.codex.provider', provider: 'openai' })
+      providerBeside(kept, 'workers.routes.default.harnesses.durable.model', 'anthropic/x'),
+    ).toEqual({ path: 'workers.routes.default.harnesses.durable.provider', provider: 'openai' })
   })
 
   it('leaves the provider where the model is its own, names none, or there is none kept', () => {
@@ -308,7 +305,10 @@ describe('startingModel', () => {
 
 describe('orchestratorRoute', () => {
   it('defaults to pi with no model pinned', () => {
-    expect(orchestratorRoute(config({}))).toMatchObject({ name: 'orchestrator', harness: 'pi' })
+    expect(orchestratorRoute(config({}))).toMatchObject({
+      name: 'orchestrator',
+      harness: 'durable',
+    })
   })
 
   it('carries provider and model when set', () => {

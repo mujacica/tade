@@ -3,10 +3,12 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { CHATS, type TadeEvent } from '@tade/core'
 import { resumeOffer } from '@tade/harnesses-core'
-import { sessionIdFor } from '@tade/harnesses-pi'
-import { sessionDirFor } from '@tade/harnesses-pi/sessions'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
+import {
+  piSessionDirFor as sessionDirFor,
+  piSessionIdFor as sessionIdFor,
+} from '../../../test/fixtures/old-harnesses.ts'
 import {
   BACKGROUND_ENDED,
   type ClosedChatHost,

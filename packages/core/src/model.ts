@@ -334,54 +334,10 @@ export const HARNESS_CHOICES: readonly {
   orchestrates: boolean
 }[] = [
   {
-    id: 'pi',
-    title: 'pi',
-    about: 'the pi coding agent, supervised by Tade',
-    ready: true,
-    orchestrates: true,
-  },
-  {
-    id: 'claude-code',
-    title: 'Claude Code',
-    about: 'the official claude, signed in with your own account, supervised by Tade',
-    ready: true,
-    orchestrates: true,
-  },
-  {
-    id: 'codex',
-    title: 'Codex',
-    about: 'the official codex, signed in with your own account, supervised by Tade',
-    ready: true,
-    orchestrates: true,
-  },
-  {
-    id: 'acp',
-    title: 'ACP',
-    about:
-      'any agent that speaks the Agent Client Protocol — Gemini CLI, opencode, goose, Copilot CLI, Kiro CLI — signed in its own way, supervised by Tade',
-    ready: true,
-    orchestrates: false,
-  },
-  {
-    id: 'grok',
-    title: 'Grok Build',
-    about: 'the official grok from xAI, signed in with your own account, supervised by Tade',
-    ready: true,
-    orchestrates: true,
-  },
-  {
-    id: 'opencode',
-    title: 'OpenCode',
-    about:
-      'OpenCode 2 in a private server of its own, on the ChatGPT, Copilot or Go plan it is signed in to, supervised by Tade',
-    ready: true,
-    orchestrates: true,
-  },
-  {
     id: 'durable',
     title: 'Pi Durable',
     about:
-      'Tade’s own agent on Pi Durable, every step stored as it happens: Claude on your Claude Code plan and accounts, or Codex on a ChatGPT one — on trial',
+      'Tade’s own agent on Pi Durable, every step stored as it happens: Claude on your Claude Code plan and accounts, or GPT on a ChatGPT one',
     ready: true,
     orchestrates: true,
   },

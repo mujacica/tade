@@ -4,8 +4,6 @@ import { connect, createServer } from 'node:net'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WHILE_STARTING } from '@tade/app/heart'
-import { sessionIdFor } from '@tade/harnesses-claude'
-import { filedName, homeApart } from '@tade/harnesses-claude/transcript'
 import { ORCHESTRATOR_TASK } from '@tade/orchestrator'
 import { Workbench } from '@tade/workbench'
 import { afterEach, expect, it } from 'vitest'
@@ -15,6 +13,11 @@ import {
   writeProviderExtension,
 } from '../../../test/fixtures/fake-model.ts'
 import { mkrepo } from '../../../test/fixtures/mkrepo.ts'
+import {
+  claudeFiledName as filedName,
+  claudeHomeApart as homeApart,
+  claudeSessionIdFor as sessionIdFor,
+} from '../../../test/fixtures/old-harnesses.ts'
 import { NOT_SERVED, SERVES } from '../src/commands/serve.ts'
 
 // `tade serve` as somebody's service manager runs it: the real binary, with

@@ -231,9 +231,6 @@ const ALLOWED: Record<string, number> = {
   'packages/drivers/pty/src/emulator.ts': 1,
   'packages/drivers/pty/src/helper.ts': 2,
   'packages/drivers/pty/src/index.ts': 2,
-  'packages/drivers/tmux/src/ended.ts': 1,
-  'packages/drivers/tmux/src/index.ts': 16,
-  'packages/drivers/tmux/src/session.ts': 3,
   'packages/extensions/checks/src/extension.ts': 1,
   'packages/extensions/core/src/conformance.ts': 2,
   // Two more: a folder that cannot be read whole is not shown whole, and the page says so.
@@ -266,29 +263,6 @@ const ALLOWED: Record<string, number> = {
   'packages/forges/core/src/credentials.ts': 1,
   'packages/forges/core/src/port.ts': 2,
   'packages/forges/github/src/index.ts': 2,
-  'packages/harnesses/acp/src/adapter.ts': 1,
-  'packages/harnesses/acp/src/client.ts': 1,
-  'packages/harnesses/acp/src/lane.ts': 1,
-  'packages/harnesses/acp/src/launch.ts': 1,
-  'packages/harnesses/acp/src/link.ts': 1,
-  'packages/harnesses/acp/src/record.ts': 2,
-  'packages/harnesses/acp/src/rpc.ts': 1,
-  'packages/harnesses/acp/src/tools.ts': 2,
-  'packages/harnesses/claude/src/adapter.ts': 10,
-  'packages/harnesses/claude/src/ask.ts': 2,
-  'packages/harnesses/claude/src/channel.ts': 1,
-  'packages/harnesses/claude/src/hook.mjs': 2,
-  'packages/harnesses/claude/src/installed.ts': 1,
-  'packages/harnesses/claude/src/mcp.ts': 2,
-  'packages/harnesses/claude/src/transcript.ts': 6,
-  'packages/harnesses/claude/src/trust.ts': 4,
-  'packages/harnesses/codex/src/adapter.ts': 12,
-  'packages/harnesses/codex/src/ask.ts': 2,
-  'packages/harnesses/codex/src/channel.ts': 1,
-  'packages/harnesses/codex/src/hook.mjs': 2,
-  'packages/harnesses/codex/src/installed.ts': 1,
-  'packages/harnesses/codex/src/mcp.ts': 2,
-  'packages/harnesses/codex/src/sessions.ts': 9,
   'packages/harnesses/core/src/channel.ts': 2,
   'packages/harnesses/core/src/headless.ts': 1,
   'packages/harnesses/core/src/history.ts': 2,
@@ -305,6 +279,8 @@ const ALLOWED: Record<string, number> = {
   // there; the lent tools are none when Tade's file of them is unreadable.
   'packages/harnesses/durable/src/adapter.ts': 3,
   'packages/harnesses/durable/src/lane.ts': 4,
+  'packages/harnesses/durable/src/link.ts': 1,
+  'packages/harnesses/durable/src/pi-models.ts': 1,
   'packages/harnesses/durable/src/prompt.ts': 3,
   'packages/harnesses/durable/src/tools.ts': 1,
   // Grok Build's adapter came from Claude Code's (709dc306), and so did these: the
@@ -314,31 +290,14 @@ const ALLOWED: Record<string, number> = {
   // else's format read as null (`ask`, `channel`, `headless`, `record`), and
   // `realpath` falling back to the name it was given. A failed usage count and
   // what `mcp.ts` could not read are said.
-  'packages/harnesses/grok/src/adapter.ts': 6,
-  'packages/harnesses/grok/src/ask.ts': 2,
-  'packages/harnesses/grok/src/channel.ts': 1,
-  'packages/harnesses/grok/src/headless.ts': 1,
-  'packages/harnesses/grok/src/hook.mjs': 2,
-  'packages/harnesses/grok/src/home.ts': 1,
-  'packages/harnesses/grok/src/record.ts': 1,
   // OpenCode's adapter has Grok's two: a listener that throws, and the channel
   // closed on the way out. The rest are OpenCode's own output read as nothing
   // when it is not the shape it printed (`record`'s export, `plan`'s `auth
   // list` and usage limits), as a parser of another program's format is asked to.
-  'packages/harnesses/opencode/src/adapter.ts': 2,
-  'packages/harnesses/opencode/src/plan.ts': 2,
   // Its plugin, inside OpenCode: a session not made yet read twice as none
   // (it is made, or its model is said when a step names it), a line from Tade
   // that is not JSON, and the shell's folders from an unreadable note left as
   // they are.
-  'packages/harnesses/opencode/src/plugin/index.ts': 4,
-  'packages/harnesses/opencode/src/record.ts': 1,
-  'packages/harnesses/pi/src/adapter.ts': 10,
-  'packages/harnesses/pi/src/compat.ts': 1,
-  'packages/harnesses/pi/src/installed.ts': 2,
-  'packages/harnesses/pi/src/models.ts': 1,
-  'packages/harnesses/pi/src/sessions.ts': 7,
-  'packages/harnesses/pi/src/tade.ts': 6,
   // A server's journal (`@tade/journal`). The queue that orders a node's
   // batches, and the chain one compaction or erasure waits on: what one threw
   // is its caller's, on the promise `take`, `compact` or `redact` handed back. A follower's

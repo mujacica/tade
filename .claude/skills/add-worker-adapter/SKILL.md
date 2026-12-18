@@ -1,13 +1,35 @@
 ---
 name: add-worker-adapter
-description: Add or change a worker adapter — the thing that runs a coding agent and reports what it is doing (pi today; another harness later). Use when supporting a new agent harness, or changing the signals and approval gate.
+description: Add or change a worker adapter — the thing that runs a coding agent and reports what it is doing (Pi Durable, the one harness, today). Use when supporting a new agent harness, or changing the signals and approval gate.
 ---
 
 # Adding a worker adapter
 
-The port is `packages/harnesses/core/src/port.ts`. The reference implementation is
-`packages/harnesses/pi`. An adapter's job is to run an agent and answer two questions honestly:
+The port is `packages/harnesses/core/src/port.ts`. The one implementation is
+`packages/harnesses/durable`: Tade's own agent on Pi Durable, held by an agent host per home
+(`host.ts`), viewed in a lane (`view.ts`, drawn by `draw.ts`/`terminal.ts`), and run headless for the
+orchestrator (`headless.ts`). An adapter's job is to run an agent and answer two questions honestly:
 **what is it doing, and may it do this?**
+
+## Where things stand (December 2026)
+
+Every agent is a durable one — projects, chats, the orchestrator and a Tade Server's boxes. The
+harnesses that ran another program in a lane (pi, Claude Code, Codex, Grok, OpenCode, ACP agents)
+were removed with the tmux driver; most of what follows was learned on them and is kept because the
+contract it explains is the same. Read "pi", "Claude Code" or "Codex" below as history, not as code
+you will find. What is still true of them:
+
+- **An old record still reads.** A journal line naming one is a run of that harness (`runFactsOf`),
+  and a sign-in, plan reading or account an older Tade filed as `claude-code` is durable's
+  (`signsInAs`, `core/src/borrows.ts`); a config naming one reads as `durable` and says so (`gone.ts`).
+- **Claude is reached through the Claude Code a person is signed in to** (`pi-claude-code`,
+  vendored), so durable's accounts are Claude Code's folders (`claude-sign-in.ts`); every other
+  provider is signed in pi's way (`pi-models.ts`, `~/.pi/agent`).
+- **A boxed agent runs beside its box on a key the node keeps**; there is no subscription route for
+  a box yet.
+
+A second harness is an adapter, a line in `HARNESS_ADAPTERS` and an id in `HARNESS_IDS` and
+`HARNESS_CHOICES` — and the conformance suite below.
 
 ## Three ways in, and which to implement
 
@@ -17,8 +39,8 @@ The port is `packages/harnesses/core/src/port.ts`. The reference implementation 
 | `supervise(spec)` | open the channel that launch reports back over. Called *before* the lane starts, so the first signal has somewhere to land — and again when a window opens on an agent that kept working (`spec.alreadyRunning`), which is told what it missed. |
 | `start(spec)` | run the agent headless under our own protocol, as our child. Only for an agent whose interface Tade draws itself — the orchestrator. Declare `capabilities.headless` when you implement it, and take Tade's own tools as modules (`nativeExtensions`) or an MCP server (`mcp`), because that is how the orchestrator is given them. |
 
-Workers use the first two: an agent is pi in a terminal, visible, surviving the window under a
-driver that can. If you only implement `start`, you have built something that dies when Tade
+Workers use the first two: an agent is a lane viewing an agent its agent host holds, visible, and
+working on when the window closes. If you only implement `start`, you have built something that dies when Tade
 closes, which is the thing this design exists to avoid.
 
 ## The contract

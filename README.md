@@ -27,8 +27,8 @@ the middle, the orchestrator along the bottom. One terminal, no browser, no daem
 
 ## Agents, together or apart
 
-pi, Claude Code, Codex, Grok Build, OpenCode, or any Agent Client Protocol agent, each in a lane of its own —
-all in the project's checkout, or a worktree and branch each. What each one *is* — working, waiting on you,
+Tade's own agent on Pi Durable, every step stored as it happens, each in a lane of its own — all in the
+project's checkout, or a worktree and branch each — and working on when you close Tade. What each one *is* — working, waiting on you,
 failed, finished — is read back from git and the processes every time you look.
 
 ![Agents down the side, one of each kind: working, idle, waiting for approval, failed, finished, queued, paused](https://raw.githubusercontent.com/mujacica/tade/main/images/agents.svg)
@@ -172,13 +172,12 @@ code to scan, and every device paired, each with **Sign out**.
 
 ## Models and accounts
 
-Pick the model for the orchestrator and for new agents. Claude Code, Codex, Grok Build and OpenCode
-sign in as themselves, and can run as more than one account — your subscription and your company's —
-chosen per project. OpenCode reaches the ChatGPT, Copilot or OpenCode Go plan it is signed in to.
-Settings › Accounts, here and on your phone, adds, signs in or switches one; each harness signs in
-itself, so its token never passes through Tade.
+Pick the model for the orchestrator and for new agents. Claude runs on your Claude Code plan, GPT on a
+ChatGPT login, anything else on a key — and on more than one account, your subscription and your
+company's, chosen per project. Settings › Accounts, here and on your phone, adds, signs in or switches
+one; Claude Code and pi sign in themselves, so a token never passes through Tade.
 
-![Accounts: each harness's own sign-in, a second Claude Code account one project runs as, and how much of each plan is used](https://raw.githubusercontent.com/mujacica/tade/main/images/accounts.svg)
+![Accounts: your own sign-in, a second account one project runs as, and how much of each plan is used](https://raw.githubusercontent.com/mujacica/tade/main/images/accounts.svg)
 
 ## Extensions and MCP servers
 
@@ -222,9 +221,8 @@ Or by hand: `npm install -g tade-sh`, `pnpm add -g tade-sh` or
 and fail without a compiler). Nothing is compiled and nothing asks you to approve an install script:
 both native modules arrive ready-built, for macOS and for Linux with glibc 2.28 or newer, on x64 and
 arm64 (not Alpine).
-`tade setup --check` looks at the machine again whenever you like. Optional: tmux 3.2+ (agents that
-outlive the window — install Tade for those rather than running it from npx, whose cache npm may
-replace under them), whisper.cpp and ffmpeg (speech), `gh`. Any modern terminal runs it; it works
+`tade setup --check` looks at the machine again whenever you like. Optional: Claude Code (Claude on
+your plan), whisper.cpp and ffmpeg (speech), `gh`. Any modern terminal runs it; it works
 best in [Ghostty](https://ghostty.org).
 
 ### On a VPS
@@ -232,9 +230,9 @@ best in [Ghostty](https://ghostty.org).
 Any Debian or Ubuntu box you can reach over SSH, as an ordinary user with sudo:
 
 ```sh
-sudo apt-get install -y git tmux                           # plus Node ≥ 22.19
+sudo apt-get install -y git                                # plus Node ≥ 22.19
 curl -fsSL https://tade.sh/install.sh | sh
-tade setup                                                 # over SSH: signs each harness in
+tade setup                                                 # over SSH: signs Claude Code in
 tade host service                                          # runs `tade serve` under systemd
 tade host backup --init <repo>                             # restic backups; `tade host upgrade` moves it forward
 ```

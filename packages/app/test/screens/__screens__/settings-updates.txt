@@ -23,7 +23,7 @@
     │                            █│                   no command · nothing on your PATH answers to `tmux`         ▕│    
 ━   │  Shortcuts                 █│                                                                               ▕│   ━
     │                            █│   pi              0.85.1      · cannot tell                                   ▕│    
-    │  Accounts              ● 5 █│                   shipped with Tade · ~/src/tade/node_modules/@earendil-work… ▕│   ▕
+    │  Accounts              ● 1 █│                   shipped with Tade · ~/src/tade/node_modules/@earendil-work… ▕│   ▕
     │                            █│                   no command · it comes with Tade, so updating Tade is what   ▕│   ▕
     │▌ Updates               ● 2 █│ ● Saved as you change it.                                                      │   ▕
     │▌                           █│                                                   Open config.yaml     Done    │   ▕

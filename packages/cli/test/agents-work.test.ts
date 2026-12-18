@@ -2,11 +2,11 @@ import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import type { WorkJob } from '@tade/app/wire/work'
-import { sessionIdFor } from '@tade/harnesses-claude'
 import type { WorkBatch, WorkOut, WorkPageOut } from '@tade/web'
 import type { WorkSource } from '@tade/workbench'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { claudeSessionIdFor as sessionIdFor } from '../../../test/fixtures/old-harnesses.ts'
 import { agentsWork } from '../src/agents-work.ts'
 
 // The real thread, started as the window starts it, over records Claude Code

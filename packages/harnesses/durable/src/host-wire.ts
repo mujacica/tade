@@ -42,7 +42,7 @@ export const LaneToHost = z.discriminatedUnion('type', [
 ])
 export type LaneToHost = z.infer<typeof LaneToHost>
 
-/** Up: the host to the lane, as the lane draws it (`@tade/harnesses-acp/draw`). */
+/** Up: the host to the lane, as the lane draws it (`draw.ts`). */
 export const HostToLane = z.discriminatedUnion('type', [
   /**
    * What was said before, from the record, drawn as a lane opened again draws it (`replayed`):

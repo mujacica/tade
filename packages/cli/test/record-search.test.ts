@@ -1,10 +1,10 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ConfigSchema } from '@tade/core'
-import { sessionIdFor } from '@tade/harnesses-claude'
 import { ORCHESTRATOR_TASK } from '@tade/orchestrator'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { claudeSessionIdFor as sessionIdFor } from '../../../test/fixtures/old-harnesses.ts'
 import { callAnswers, historyThrough, recordSearch } from '../src/record-search.ts'
 
 // The real thread, started as the window starts it, over a record Claude Code

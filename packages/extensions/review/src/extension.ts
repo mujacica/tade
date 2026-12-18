@@ -406,9 +406,7 @@ export const reviewExtension: TadeExtension = {
   },
 
   harness: {
-    pi: { skills: ['skills/open-a-review'] },
-    // The same SKILL.md: both read the Agent Skills format.
-    'claude-code': { skills: ['skills/open-a-review'] },
+    durable: { skills: ['skills/open-a-review'] },
   },
 
   tools: [

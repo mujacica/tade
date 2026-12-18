@@ -1,10 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type PlannedAgent, taskDir } from '@tade/core'
-import { sessionDirFor, sessionIdFor } from '@tade/harnesses-pi'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
+import {
+  piSessionDirFor as sessionDirFor,
+  piSessionIdFor as sessionIdFor,
+} from '../../../test/fixtures/old-harnesses.ts'
 import { NotYours } from '../src/parked.ts'
 import { Workbench } from '../src/workbench.ts'
 

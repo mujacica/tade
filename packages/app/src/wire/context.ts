@@ -294,8 +294,6 @@ export interface AppOptions {
   models?: (harness: string) => Promise<HarnessModels>
   /** How each provider with credentials is paid for: signed in, or a key. */
   credentials?: () => Promise<Record<string, 'signed-in' | 'api-key' | 'env-key'>>
-  /** The command that runs the harness interactively, for signing in. */
-  signIn?: () => { command: string; args: string[] }
   /** The extensions this window runs with: their actions, their answers, their brief. */
   extensions?: ExtensionHost
   /** What the window lets an extension do: start an agent on something. */

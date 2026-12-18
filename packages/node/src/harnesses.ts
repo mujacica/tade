@@ -1,36 +1,28 @@
-import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { type BoxRoute, PLACEHOLDER, subscriptionOf } from '@tade/egress'
-import { ClaudeAdapter } from '@tade/harnesses-claude'
-import { CodexAdapter, toml } from '@tade/harnesses-codex'
+import type { BoxRoute } from '@tade/egress'
 import type { RunId, WorkerAdapter } from '@tade/harnesses-core'
 import { DurableAdapter } from '@tade/harnesses-durable'
-import { PiAdapter } from '@tade/harnesses-pi'
 
 // How each harness runs in a box (design §7.3, §12.2), by its name (R1): what
 // it needs in its environment beyond its route's (`boxEnv`), the files it reads
 // its configuration from, and **its own adapter** — the same `WorkerAdapter`
 // that runs it on the host, which says the line that launches it and supervises
-// it: its hooks, its gate, the signals the workbench reads, and what it spent.
+// it: its gate, the signals the workbench reads, and what it spent.
+//
+// There is one: Tade's own agent, Pi Durable, whose Harness runs on the node
+// beside its box and whose tools run in it (`outside`). Claude Code, Codex and pi
+// ran inside boxes once, on their vendors' subscriptions; they are gone, and
+// until a durable agent can reach a subscription from beside its box, a boxed
+// agent runs on a key the node keeps. The sign-in a box ran for one of them
+// (`SignInWay`) is kept for that, and no harness declares one today.
 //
 // **Nothing here is a key.** A key route's harness is handed a base URL and a
-// placeholder, and the node's egress proxy attaches the key outside the box. A
-// subscription is used only through the unmodified vendor binary (§1.6), so
-// only a harness that *is* that binary declares the `subscription` route, and
-// names its vendor (`subscription`): the box is handed its owner's long-lived
-// token where the vendor has one (`claude setup-token`), and otherwise the
-// vendor's route, whose current access token the node attaches outside it.
+// placeholder, and the node's egress proxy attaches the key outside the box.
 //
-// **Supervision is carried into the box by a folder** (`at.folder`), the node's,
-// which the box sees at the same path (`SandboxSpec.shared`): the adapter
-// writes the files its harness is launched with there and listens on its
-// channel's socket there, and the harness inside writes its own record there
-// — Claude Code its config folder and transcripts, Codex its home and threads,
-// pi its agent folder — so
-// the adapter on the node reads what it would read on the host, at the path
-// it would read it. Nothing the adapter writes is anywhere else, and nothing
-// of the node's environment reaches the harness (`env: {}`): a box's
-// environment is its spec's.
+// **Supervision is the node's folder** (`at.folder`): the adapter writes the
+// files its harness is launched with there and listens on its channel's socket
+// there, and its agent host keeps its store there. Nothing of the node's
+// environment reaches the harness (`env: {}`): a box's environment is its spec's.
 
 /** Where a harness's adapter runs for a box, and what it may reach of it. */
 export interface BoxedAt {
@@ -153,138 +145,7 @@ export interface SignInHome {
   credential: string
 }
 
-/** Claude Code's config folder for a box: its sign-in state, settings, transcripts. */
-export const claudeConfig = (folder: string) => join(folder, 'claude')
-
-/** pi's agent folder for a box (`PI_CODING_AGENT_DIR`): its model catalog and sessions. */
-export const piAgentDir = (folder: string) => join(folder, 'pi')
-
-/** Codex's home for a box (`CODEX_HOME`): its config, its sign-in and its threads. */
-export const codexHome = (folder: string) => join(folder, 'codex')
-
-/** The model provider a boxed Codex is told to use, by its name in `config.toml`. */
-const CODEX_PROVIDER = 'tade'
-
-/**
- * Where a boxed Codex's provider is, at the proxy: the OpenAI route on a key,
- * and on its owner's ChatGPT subscription the vendor's route
- * (`SUBSCRIPTIONS.openai`), whose current access token the node attaches.
- */
-function codexBase(route: BoxRoute, base: string): string {
-  if (route.kind !== 'subscription') return `${base}/openai/v1`
-  const held = subscriptionOf(route.vendor)
-  if (held.held !== 'proxy')
-    throw new Error(`Codex cannot run on a subscription to ${route.vendor}: ${CODEX_WHY}`)
-  return `${base}/${held.route}`
-}
-
-const CODEX_WHY =
-  'Codex runs on an OpenAI key, through the proxy’s OpenAI route, or its owner’s ChatGPT subscription'
-
 export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
-  'claude-code': {
-    routes: ['anthropic', 'openrouter', 'subscription'],
-    why: 'Claude Code reaches Claude models only: Anthropic, OpenRouter’s Anthropic API, or its owner’s subscription',
-    subscription: 'anthropic',
-    // `ANTHROPIC_BASE_URL` and a key or bearer: all Claude Code needs to be pointed at a route.
-    lent: ['anthropic', 'openrouter'],
-    env: () => ({
-      // A box's user is root inside, which is the node's own unprivileged
-      // user outside (rootless runsc cannot map another uid), and Claude Code
-      // refuses to skip its own permission prompts as root unless told it is
-      // in a sandbox. It is: this is the box.
-      IS_SANDBOX: '1',
-    }),
-    files: () => ({}),
-    adapter: (at) => {
-      // Its account folder, made: the adapter marks its first run done and
-      // the box's folder trusted in it before it starts (`trustFolder`), and
-      // where there is no folder to write that in, Claude Code stops at its
-      // first screen — the theme — with nobody there to choose one.
-      const configDir = claudeConfig(at.folder)
-      mkdirSync(configDir, { recursive: true, mode: 0o700 })
-      return new ClaudeAdapter({
-        runDir: join(at.folder, 'run'),
-        socketDir: at.folder,
-        configDir,
-        bin: at.bin ?? 'claude',
-        approvals: at.approvals,
-        env: {},
-        type: at.type,
-        onWarning: at.onWarning,
-        // On a key route its key is the proxy's placeholder, printed by a
-        // helper: the launch line drops a key handed in the environment, and
-        // Claude Code asks a person before using one given that way. On a
-        // subscription its token is in the box's environment, which is how
-        // the unmodified binary takes it.
-        ...(at.route.kind === 'subscription'
-          ? {}
-          : {
-              account: {
-                name: 'box',
-                dir: configDir,
-                kind: 'api-key' as const,
-                key: `printf %s ${PLACEHOLDER}`,
-              },
-            }),
-      })
-    },
-    // `claude setup-token`: the year-long token its terms allow into the
-    // unmodified binary (§1.6), made by that binary. It prints a link to
-    // claude.ai, takes the code the page there shows, and exchanges it with
-    // Anthropic's console; the hosts are every name Anthropic has served
-    // those from, and a link anywhere else is never handed to a person.
-    signIn: {
-      vendor: 'anthropic',
-      argv: ['claude', 'setup-token'],
-      env: { IS_SANDBOX: '1' },
-      hosts: [
-        'claude.ai:443',
-        'claude.com:443',
-        'console.anthropic.com:443',
-        'platform.claude.com:443',
-        'api.anthropic.com:443',
-      ],
-      linkHosts: ['claude.ai', 'claude.com', 'anthropic.com'],
-      token: /sk-ant-oat\d\d-[A-Za-z0-9_-]{20,}/,
-      // "✘ OAuth error: That code wasn't accepted. …", then "Press Enter to retry" (2.1.337).
-      refused: /OAuth error:?\s*(.+)/,
-    },
-  },
-  pi: {
-    routes: ['openrouter'],
-    why: 'pi runs on keys only, through OpenRouter: a subscription is used only through its vendor’s own binary',
-    env: () => ({
-      // pi counts a provider as signed in by its variable; the proxy replaces it.
-      OPENROUTER_API_KEY: PLACEHOLDER,
-    }),
-    // pi's own configuration of a provider's endpoint (`models.json`), in its
-    // agent folder: its built-in OpenRouter provider, moved to the proxy's
-    // OpenRouter route, whose chat completions are at `/api/v1`.
-    files: (_route, base) => ({
-      'pi/models.json': `${JSON.stringify(
-        {
-          providers: { openrouter: { baseUrl: `${base}/openrouter/api/v1`, apiKey: PLACEHOLDER } },
-        },
-        null,
-        2,
-      )}\n`,
-    }),
-    adapter: (at) =>
-      new PiAdapter({
-        runDir: join(at.folder, 'run'),
-        socketDir: at.folder,
-        approvals: at.approvals,
-        ...(at.bin ? { bin: at.bin } : {}),
-        // Its agent folder is the box's, under the shared folder, so its
-        // sessions are where the adapter reads them and nothing of the node's
-        // own pi is: the only variable it is given beyond the box's.
-        env: { PI_CODING_AGENT_DIR: piAgentDir(at.folder) },
-        sessionsRoot: join(piAgentDir(at.folder), 'sessions'),
-        args: ['--provider', 'openrouter'],
-        onWarning: at.onWarning,
-      }),
-  },
   // Tade's own agent: its Pi Durable Harness on the node, held by an agent
   // host of the box's own, and its tools in the box (`outside`). On a key the
   // node keeps, through the box's way out as the server's orchestrator is lent
@@ -304,74 +165,6 @@ export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
         env: {},
         onWarning: at.onWarning,
       }),
-  },
-  codex: {
-    routes: ['openai', 'subscription'],
-    why: CODEX_WHY,
-    subscription: 'openai',
-    env: () => ({}),
-    // Codex's own configuration of where its model is (`config.toml`), in its
-    // home: a provider of its own at the proxy (`codexBase`), speaking the
-    // Responses API, whose key is read from `OPENAI_API_KEY` — the placeholder,
-    // which the proxy strips and replaces with a key or with the owner's
-    // current ChatGPT access token. A provider of its own rather than its
-    // built-in `openai`, which wants a sign-in in its home before it starts —
-    // and a box never holds one — and nothing it checks for itself, updates,
-    // has a route.
-    files: (route, base) => ({
-      'codex/config.toml': [
-        `model_provider = ${toml(CODEX_PROVIDER)}`,
-        'check_for_update_on_startup = false',
-        '',
-        `[model_providers.${CODEX_PROVIDER}]`,
-        `name = ${toml('Tade')}`,
-        `base_url = ${toml(codexBase(route, base))}`,
-        `env_key = ${toml('OPENAI_API_KEY')}`,
-        `wire_api = ${toml('responses')}`,
-        '',
-      ].join('\n'),
-    }),
-    adapter: (at) => {
-      const home = codexHome(at.folder)
-      mkdirSync(home, { recursive: true, mode: 0o700 })
-      return new CodexAdapter({
-        runDir: join(at.folder, 'run'),
-        socketDir: at.folder,
-        bin: at.bin ?? 'codex',
-        approvals: at.approvals,
-        env: {},
-        type: at.type,
-        onWarning: at.onWarning,
-        // Its home is the box's, under the shared folder, so its threads are
-        // where the adapter reads them. Its key is the proxy's placeholder,
-        // printed by a helper: the launch line drops a key handed in the
-        // environment (`INHERITED_KEYS`) and reads an account's own.
-        account: {
-          name: 'box',
-          dir: home,
-          kind: 'api-key' as const,
-          key: `printf %s ${PLACEHOLDER}`,
-        },
-      })
-    },
-    // `codex login --device-auth`, which Codex itself says to use on a machine
-    // with no browser: a link to OpenAI and a one-time code the person enters
-    // there, then its ChatGPT sign-in written to `auth.json` in its home —
-    // refreshable, so kept by the node and never by a box (`REFRESHABLE`).
-    // Told to keep it in that file rather than a keyring the box has none of.
-    signIn: {
-      vendor: 'openai',
-      argv: ['codex', 'login', '--device-auth'],
-      env: {},
-      hosts: ['auth.openai.com:443'],
-      linkHosts: ['openai.com'],
-      userCode: /\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b/,
-      home: {
-        variable: 'CODEX_HOME',
-        files: { 'config.toml': 'cli_auth_credentials_store = "file"\n' },
-        credential: 'auth.json',
-      },
-    },
   },
 }
 

@@ -14,7 +14,6 @@ import {
   type ToolEffect,
   type Unsubscribe,
 } from '@tade/core'
-import { ClaudeAdapter } from '@tade/harnesses-claude'
 import {
   type AccountStatus,
   type ConversationRecord,
@@ -58,6 +57,7 @@ import {
   type WorkPage,
   type WorkThread,
 } from '@tade/harnesses-core'
+import { ClaudeSignIn } from './claude-sign-in.ts'
 import { hostPaths } from './host-wire.ts'
 import { endOnHost, gaveUpSaid } from './lane-view.ts'
 import type { DurableLaunch } from './launch.ts'
@@ -79,7 +79,7 @@ import { HeadlessOut, lineOf } from './wire.ts'
 // an agent cut off mid-step carries on from the last one.
 //
 // What runs in the lane is Tade's own program (`lane.ts`), holding the Harness on the task's own
-// store, the way the ACP harness stands in for an agent that has no terminal. Claude is reached
+// store, standing where an agent's terminal would be. Claude is reached
 // through the Claude Code a person is signed in to (pi-claude-code, vendored): the plan pays, and
 // the account is the lane's `CLAUDE_CONFIG_DIR`, so a durable agent runs as whichever Claude Code
 // account Tade picks for it — the same names, the same settings, the same moves. Everything else
@@ -244,7 +244,7 @@ export class DurableAdapter implements WorkerAdapter {
   ]
 
   /** The Claude Code sign-in this adapter's agents run as: asked who it is, signed in, signed out. */
-  private readonly claude: ClaudeAdapter
+  private readonly claude: ClaudeSignIn
   private readonly runs = new Map<string, Run>()
   private readonly listeners = new Map<string, Set<WorkerSignalListener>>()
   private readonly opts: DurableAdapterOptions & {
@@ -263,10 +263,9 @@ export class DurableAdapter implements WorkerAdapter {
       approvals: opts.approvals ?? 'bypass',
       onWarning: opts.onWarning ?? (() => {}),
     }
-    this.claude = new ClaudeAdapter({
-      runDir: opts.runDir,
-      ...(opts.socketDir ? { socketDir: opts.socketDir } : {}),
+    this.claude = new ClaudeSignIn({
       ...(opts.account ? { account: opts.account } : {}),
+      ...(opts.onWarning ? { onWarning: opts.onWarning } : {}),
       ...(opts.home ? { home: opts.home } : {}),
       ...(opts.env ? { env: opts.env } : {}),
     })
@@ -385,7 +384,7 @@ export class DurableAdapter implements WorkerAdapter {
 
   /** Who the Claude Code account it runs as is signed in as: Claude Code's own answer. */
   account(): Promise<AccountStatus> {
-    return this.claude.account()
+    return this.claude.status()
   }
 
   /** Claude Code's own sign-in, for the account its agents run as. */

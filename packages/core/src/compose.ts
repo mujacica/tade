@@ -159,9 +159,7 @@ const SCHEDULED_ON_A_FULL_PLAN = `Work a schedule or a watch makes waits while a
 function describePosture(config: Config): string {
   const lines: string[] = []
   lines.push(
-    config.workspace.driver === 'tmux'
-      ? 'Agents run in tmux, so they keep working after Tade is closed, and reopening finds them again.'
-      : 'Agents run inside Tade and stop when it closes. Say so if somebody is about to rely on one surviving.',
+    'Agents run in their agent host, not in Tade, so they keep working after Tade is closed, and reopening shows them where they are.',
   )
   lines.push(
     `${WORKSPACE_SAID[config.agents.workspace].machine}; each is told ${COMMIT_SAID[config.agents.commit]}.`,

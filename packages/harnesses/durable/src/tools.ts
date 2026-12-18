@@ -13,8 +13,7 @@ import { healedCode } from './signals.ts'
 //
 // What every other harness reaches through a tool server — `tade_done`, `checks_run`, jev and the
 // rest an extension lends — is a Pi Durable tool here, run in the lane and answered by the window
-// over the run's own socket (`extension_call` up, `extension_result` down), exactly as the ACP
-// lane's tool server does it. The window runs the tool with the extension's settings and keys,
+// over the run's own socket (`extension_call` up, `extension_result` down). The window runs the tool with the extension's settings and keys,
 // so nothing of an extension's runs in the lane.
 
 /** A tool Tade lends, as the extension declares it. */

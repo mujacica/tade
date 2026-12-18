@@ -23,17 +23,13 @@ export { THINKING_LEVELS, type ThinkingLevel }
 
 // The drivers that exist. Names with no implementation behind them used to be
 // listed here and validated clean, which reads as a promise.
-const DriverId = z.enum(['pty', 'tmux'])
-/** The harnesses an agent can run in: the registry in the workbench has one adapter for each. */
-export const HARNESS_IDS = [
-  'pi',
-  'claude-code',
-  'codex',
-  'acp',
-  'grok',
-  'opencode',
-  'durable',
-] as const
+// tmux was one; a config naming it is read as pty and said (`gone.ts`).
+const DriverId = z.enum(['pty'])
+/**
+ * The harnesses an agent can run in: the registry in the workbench has one adapter for each. One:
+ * Tade's own agent on Pi Durable. A config naming one that is gone is read as it (`gone.ts`).
+ */
+export const HARNESS_IDS = ['durable'] as const
 export type HarnessId = (typeof HARNESS_IDS)[number]
 const Harness = z.enum(HARNESS_IDS)
 const RouteName = z.string().regex(/^[a-z0-9][a-z0-9-]*$/)
@@ -56,7 +52,7 @@ export type RouteRole = (typeof ROUTE_ROLES)[number]
  */
 
 export const WorkerRoute = z.strictObject({
-  harness: Harness.default('pi'),
+  harness: Harness.default('durable'),
   /** Harness provider name, e.g. `anthropic`, `openrouter`, `ollama`. */
   provider: z.string().optional(),
   /** Model id; may be `provider/id`. */
@@ -383,14 +379,11 @@ export const ConfigSchema = z
       .strictObject({
         driver: DriverId.default('pty'),
         /**
-         * Where lanes go when the driver above cannot be provided — tmux asked
-         * for on a machine without tmux. Reported loudly when it happens,
-         * because agents that quietly stop outliving the window is exactly the
-         * kind of thing you find out about at the worst moment. Set it to the
-         * same value as `driver` to refuse instead.
+         * Where lanes go when the driver above cannot be provided. Reported
+         * loudly when it happens. Set it to the same value as `driver` to
+         * refuse instead.
          */
         fallback: DriverId.default('pty'),
-        adopt: z.boolean().default(true),
       })
       .prefault({}),
     /** What each driver is made with, by its name in the workbench's registry. Read on open. */
@@ -412,7 +405,7 @@ export const ConfigSchema = z
       .prefault({}),
     orchestrator: z
       .strictObject({
-        harness: Harness.default('pi'),
+        harness: Harness.default('durable'),
         // The harness renders either its own terminal UI or a machine protocol,
         // never both; Tade renders the orchestrator itself so voice and chat can
         // share one session.

@@ -32,7 +32,7 @@ const find = (path: string, over: Record<string, unknown> = {}) => {
 
 describe('what there is to change', () => {
   it('says what each one is now', () => {
-    expect(find('workspace.driver', { workspace: { driver: 'tmux' } }).value).toBe('tmux')
+    expect(find('approvals.mode', { approvals: { mode: 'policy' } }).value).toBe('policy')
   })
 
   it('shows the default in brackets when nothing is set', () => {
@@ -66,8 +66,7 @@ describe('what there is to change', () => {
   })
 
   it('says what changing it does, not just what it is called', () => {
-    // "workspace.driver: pty" answers nothing for somebody deciding.
-    expect(find('workspace.driver').means).toContain('after you close Tade')
+    // "approvals.mode: bypass" answers nothing for somebody deciding.
     expect(find('approvals.mode').means).toContain('never interrupts')
   })
 
@@ -206,10 +205,10 @@ describe('what there is to change', () => {
   })
 
   it('offers only values the schema would accept', () => {
-    const driver = find('workspace.driver')
-    expect(driver.type).toEqual({ kind: 'choice', options: ['pty', 'tmux'] })
-    for (const option of ['pty', 'tmux']) {
-      expect(() => config({ workspace: { driver: option } })).not.toThrow()
+    const mode = find('approvals.mode')
+    expect(mode.type).toMatchObject({ kind: 'choice' })
+    for (const option of (mode.type as unknown as { options: string[] }).options) {
+      expect(() => config({ approvals: { mode: option } })).not.toThrow()
     }
   })
 })
@@ -218,15 +217,13 @@ describe('a model and a level belong to a harness', () => {
   it('says which harness each model setting is for', () => {
     // Which harness is part of the question: the list a picker offers is the
     // models that harness runs, and no others.
-    expect(find('workers.routes.default.model').type).toEqual({ kind: 'model', harness: 'pi' })
-    expect(
-      find('workers.routes.default.model', {
-        workers: { routes: { default: { harness: 'codex' } } },
-      }).type,
-    ).toEqual({ kind: 'model', harness: 'codex' })
-    expect(find('orchestrator.model', { orchestrator: { harness: 'claude-code' } }).type).toEqual({
+    expect(find('workers.routes.default.model').type).toEqual({
       kind: 'model',
-      harness: 'claude-code',
+      harness: 'durable',
+    })
+    expect(find('orchestrator.model', { orchestrator: { harness: 'durable' } }).type).toEqual({
+      kind: 'model',
+      harness: 'durable',
     })
   })
 
@@ -248,7 +245,7 @@ describe('a model and a level belong to a harness', () => {
   })
 
   it('offers the levels the harness thinks at, and every level where nobody said', () => {
-    const levels = { pi: ['off', 'low', 'high'], 'claude-code': ['low', 'max'] } as const
+    const levels = { durable: ['off', 'low', 'high'] } as const
     const of = (path: string, over: Record<string, unknown>) => {
       const found = settingsOf(config(over), [], levels)
         .flatMap((group) => group.settings)
@@ -259,19 +256,16 @@ describe('a model and a level belong to a harness', () => {
       kind: 'choice',
       options: ['off', 'low', 'high'],
     })
-    // The orchestrator is a harness choice like any other, and Claude Code
-    // does not think at `off`: offering it is offering a choice that is
-    // quietly taken away.
-    expect(of('orchestrator.thinking', { orchestrator: { harness: 'claude-code' } })).toEqual({
+    // The orchestrator is a harness choice like any other: its harness's levels.
+    expect(of('orchestrator.thinking', { orchestrator: { harness: 'durable' } })).toEqual({
       kind: 'choice',
-      options: ['low', 'max'],
+      options: ['off', 'low', 'high'],
     })
-    // Nobody said what codex thinks at, so it is offered all of them, as the
-    // window always did.
+    // Where nobody said what the harness thinks at, it is offered all of them.
     expect(
-      of('workers.routes.default.thinking', {
-        workers: { routes: { default: { harness: 'codex' } } },
-      }),
+      settingsOf(config({}))
+        .flatMap((group) => group.settings)
+        .find((setting) => setting.path === 'workers.routes.default.thinking')?.type,
     ).toMatchObject({ options: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] })
   })
 })
@@ -516,12 +510,12 @@ describe('writing one back', () => {
   it('leaves everything else in the file exactly as it was', () => {
     const file: Record<string, unknown> = {
       projects: { app: { root: '/src/app' } },
-      workspace: { driver: 'tmux', adopt: false },
+      approvals: { mode: 'bypass', auto_allow: ['read'] },
     }
-    applySetting(file, 'workspace.driver', 'pty')
+    applySetting(file, 'approvals.mode', 'policy')
     expect(file).toEqual({
       projects: { app: { root: '/src/app' } },
-      workspace: { driver: 'pty', adopt: false },
+      approvals: { mode: 'policy', auto_allow: ['read'] },
     })
   })
 
@@ -536,7 +530,7 @@ describe('writing one back', () => {
 
 describe('reading what was typed', () => {
   it('takes yes and no for a flag', () => {
-    const flag = find('workspace.adopt')
+    const flag = find('surfaces.voice.muted')
     expect(parseSetting(flag, 'yes')).toBe(true)
     expect(parseSetting(flag, 'n')).toBe(false)
   })

@@ -11,9 +11,12 @@ import {
   waitingDocuments,
 } from '@tade/core'
 import { until } from '@tade/drivers-core/conformance'
-import { sessionDirFor, sessionIdFor } from '@tade/harnesses-pi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
+import {
+  piSessionDirFor as sessionDirFor,
+  piSessionIdFor as sessionIdFor,
+} from '../../../test/fixtures/old-harnesses.ts'
 import { triageDocument } from '../src/documents.ts'
 import { Workbench } from '../src/workbench.ts'
 

@@ -16,7 +16,11 @@ import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createCodingTools } from '@earendil-works/pi-durable/tools'
 import { runProgram } from '@tade/core'
-import type { Drawn, Said } from '@tade/harnesses-acp/client'
+import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
+import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
+import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
+import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
+import { claudeAccount, codexAccount, signInOf } from './account.ts'
 import {
   bannerSettled,
   doing,
@@ -26,18 +30,12 @@ import {
   signalled,
   withBanner,
   withStatus,
-} from '@tade/harnesses-acp/draw'
-import { Link } from '@tade/harnesses-acp/link'
-import { LaneTerminal } from '@tade/harnesses-acp/terminal'
-import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
-import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
-import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
-import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
-import { claudeAccount, codexAccount, signInOf } from './account.ts'
+} from './draw.ts'
 import { Decision, gateExtension } from './gate.ts'
 import { healingExtension, statusFaults } from './heal.ts'
 import { Inbox } from './inbox.ts'
 import { readLaunch } from './launch.ts'
+import { Link } from './link.ts'
 import {
   CLAUDE_CODE,
   type Fallback,
@@ -48,8 +46,10 @@ import {
   wanted,
 } from './models.ts'
 import { promptExtension, promptParts } from './prompt.ts'
+import type { Drawn, Said } from './said.ts'
 import { sessionOf, Watcher } from './signals.ts'
 import { replayInStore } from './store-history.ts'
+import { LaneTerminal } from './terminal.ts'
 import { type Answer, CALL_MS, listed, type TadeDoor, tadeExtension, tadeSpecs } from './tools.ts'
 
 // What runs in a durable agent's lane: Tade's own program, holding a Pi Durable Harness on the
@@ -57,9 +57,9 @@ import { type Answer, CALL_MS, listed, type TadeDoor, tadeExtension, tadeSpecs }
 //
 //   node lane.ts <launch.json> [opening instruction]
 //
-// It is the ACP lane's shape with Pi Durable where the ACP agent was: it reports over the run's
+// It reports over the run's
 // supervision socket when Tade is there and carries on when it is not, draws the conversation
-// here with the same drawing (`@tade/harnesses-acp/draw`), and has a line to type on — Enter
+// here with the same drawing (`draw.ts`), and has a line to type on — Enter
 // sends, Escape stops the turn, ctrl+c throws away what was typed. The agent is this process, so
 // it lives and dies with the lane; what it was doing is in the store, and a lane started again on
 // the same store carries on from the last step Pi Durable committed.

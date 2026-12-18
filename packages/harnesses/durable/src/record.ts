@@ -10,7 +10,7 @@ import { join } from 'node:path'
 // Everything Tade reads of it is read there, beside that writer (`store-read.ts`,
 // `store-history.ts`): no copy is kept.
 //
-// An older Tade kept one, `<key>.jsonl`, written in the ACP lane's record format. Nothing reads it
+// An older Tade kept one, `<key>.jsonl`, written in a record format of its own. Nothing reads it
 // now; it goes with its task like the rest (`forgetConversation`).
 
 /** The harness's name, as tasks, routes and the journal say it. */

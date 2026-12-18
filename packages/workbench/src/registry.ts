@@ -29,7 +29,6 @@ import {
   type WorkspaceDriver,
 } from '@tade/drivers-core'
 import { PtyDriver } from '@tade/drivers-pty'
-import { TmuxDriver } from '@tade/drivers-tmux'
 import { z } from 'zod'
 import type { EventStore } from './events.ts'
 
@@ -39,7 +38,10 @@ import type { EventStore } from './events.ts'
 
 /**
  * Every WorkspaceDriver implementation, by name. Adding a driver means adding
- * one entry here; nothing else in the codebase changes.
+ * one entry here; nothing else in the codebase changes. One is left: a lane is
+ * Tade's own terminal, which ends with Tade — an agent is never in one, only a
+ * view onto it, so what works on when Tade closes is the agent host, not the
+ * lane. tmux was here once; a config naming it is read as pty and said.
  *
  * They are built from the home directory because that is what a workspace
  * belongs to: one home, one set of lanes. Two homes on one machine — a test
@@ -48,7 +50,6 @@ import type { EventStore } from './events.ts'
  */
 export const drivers: Record<string, MakeDriver> = {
   pty: (_home, trouble, made) => new PtyDriver({ trouble, scrollback: made?.pty.scrollback }),
-  tmux: (home, trouble) => new TmuxDriver({ session: tmuxSession(home), trouble }),
 }
 
 /**
@@ -66,14 +67,6 @@ export type MakeDriver = (
   trouble?: (problem: Error) => void,
   made?: Config['drivers'],
 ) => WorkspaceDriver
-
-/**
- * The tmux session a home's lanes live in. Stable, so reopening finds the same
- * windows, and distinct per home, so nothing else's are in reach.
- */
-export function tmuxSession(home: string): string {
-  return `tade-${createHash('sha1').update(home).digest('hex').slice(0, 8)}`
-}
 
 /**
  * How often a lane's output is summarised into one line of the journal.

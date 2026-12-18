@@ -1,9 +1,9 @@
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Said } from '@tade/harnesses-acp/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { statusFaults, statusWords } from '../src/heal.ts'
+import type { Said } from '../src/said.ts'
 import {
   forgetClaudeStatus,
   getClaudeStatus,

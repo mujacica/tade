@@ -985,7 +985,7 @@ export class Agents implements Subject {
    */
   private cameBack(task: string): string {
     const client = this.wire.opts.client
-    const harness = client.lane(`${task}/agent` as never)?.harness ?? 'pi'
+    const harness = client.lane(`${task}/agent` as never)?.harness ?? 'durable'
     let offered: ReturnType<Workbench['resumeOf']>
     try {
       offered = client.resumeOf(harness)

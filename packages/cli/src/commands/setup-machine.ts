@@ -15,7 +15,7 @@ import type { Look } from './setup-facts.ts'
 
 // The half of setting up that is about this machine rather than about your
 // preferences: the binaries Tade is built on, the programs it shells out to,
-// whether agents run in tmux, which harness you are signed in to, and the keys
+// where agents run, which harness you are signed in to, and the keys
 // the extensions asked for.
 //
 // Whatever a test runs in process lives here and not in `setup.ts`, which the
@@ -94,10 +94,9 @@ export async function sayNativeTrouble(ui: Ui, troubles: readonly NativeTrouble[
  * The programs Tade shells out to, and an offer to install what is missing.
  *
  * Only what something in use actually requires is offered. The rest is said
- * and left alone — tmux on a machine running the pty driver is worth knowing
- * about and is nobody's to install on somebody's behalf, and each of the steps
- * that would need one (tmux for durable agents, whisper for speech) offers it
- * where it is asked for.
+ * and left alone — it is nobody's to install on somebody's behalf, and each of
+ * the steps that would need one (whisper for speech) offers it where it is
+ * asked for.
  */
 export async function setUpPrograms(ui: Ui, missing: readonly MissingProgram[]): Promise<void> {
   const needed = missing.filter((one) => !one.optional)
@@ -154,55 +153,12 @@ export function report(look: Look): string[] {
 }
 
 /**
- * Where agents live, which decides whether they survive you closing Tade.
- *
- * There is nothing to start — Tade is the window — so this is a choice rather
- * than an installation, and it is the one choice worth interrupting somebody
- * for: a default nobody was shown deciding whether a night's work stops when
- * you shut your laptop is not a default, it is a surprise.
+ * Where agents live. Nothing to choose any more: every agent is Tade's own, held by its agent host,
+ * and keeps working when Tade closes, so this only says so. It is a step at all because a driver
+ * the machine cannot provide is a lane that fails later, which `readiness` checks.
  */
-export async function setUpWorkspace(ui: Ui, look: Look): Promise<void> {
-  const keepRunning =
-    (await ui.choose('Where should agents run?', [
-      'tmux — they keep working after you close Tade, and you can attach from anywhere',
-      'pty — nothing to install, and they stop when Tade does',
-    ])) === 0
-  if (!keepRunning) {
-    await patchConfig(ui, (config) => {
-      config.workspace = { ...(config.workspace ?? {}), driver: 'pty' }
-    })
-    ui.say('  agents will run inside Tade and stop with it')
-    return
-  }
-
-  // Agents in tmux run Tade's hooks and its MCP server by path, out of Tade's
-  // own package — which under npx is a cache entry npm may replace when it
-  // next fetches tade-sh, while those agents are still working. Said, never
-  // refused: it is a risk to name, and the install that removes it is theirs.
-  if (look.npx)
-    ui.say(
-      "  you ran Tade with npx: agents in tmux keep running Tade's own files out of npx's cache, which npm may replace when it fetches a newer tade-sh — `npm install -g tade-sh` gives them a Tade that stays put",
-    )
-
-  // Whether tmux is here and new enough, and what would install it or bring
-  // it up to date, all come from what the driver declared — the same
-  // declaration the Updates page reads.
-  const missing = look.missing.find((one) => one.command === 'tmux')
-  if (missing?.tooOld) ui.say(`  tmux ${programTrouble(missing)}`)
-  const what = missing?.tooOld ? 'a newer tmux' : 'tmux'
-  if (missing && !(await offerInstall(ui, what, missing.install))) {
-    // Asked for durable agents and has no tmux: say plainly what they got
-    // rather than writing a driver that will not start.
-    ui.say('  leaving it on pty for now — agents will stop when Tade does')
-    await patchConfig(ui, (config) => {
-      config.workspace = { ...(config.workspace ?? {}), driver: 'pty' }
-    })
-    return
-  }
-  await patchConfig(ui, (config) => {
-    config.workspace = { ...(config.workspace ?? {}), driver: 'tmux', fallback: 'pty' }
-  })
-  ui.say('  agents will live in tmux and keep working when you close Tade')
+export async function setUpWorkspace(ui: Ui, _look: Look): Promise<void> {
+  ui.say('  agents run in their agent host and keep working when you close Tade')
 }
 
 /**

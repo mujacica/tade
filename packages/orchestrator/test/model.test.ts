@@ -11,14 +11,14 @@ import { modelNamed, startingModel } from '../src/model.ts'
 
 describe('the model a route names', () => {
   it('is the provider and the id together, or the id alone where there is no provider', () => {
-    expect(modelNamed({ name: 'orchestrator', harness: 'pi' })).toBeNull()
-    expect(modelNamed({ name: 'orchestrator', harness: 'pi', model: 'claude-opus-5' })).toBe(
+    expect(modelNamed({ name: 'orchestrator', harness: 'durable' })).toBeNull()
+    expect(modelNamed({ name: 'orchestrator', harness: 'durable', model: 'claude-opus-5' })).toBe(
       'claude-opus-5',
     )
     expect(
       modelNamed({
         name: 'orchestrator',
-        harness: 'pi',
+        harness: 'durable',
         provider: 'openrouter',
         model: 'anthropic/claude-opus-4.5',
       }),

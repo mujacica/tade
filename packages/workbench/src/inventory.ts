@@ -12,7 +12,7 @@ import {
   runProgram,
   textOf,
 } from '@tade/core'
-import { PROVIDER_ENV_KEYS } from '@tade/harnesses-pi'
+import { PROVIDER_ENV_KEYS } from '@tade/harnesses-durable/pi-models'
 import type { AccountView } from './accounts.ts'
 import type { EnvPlace, EnvScan } from './env-scan.ts'
 

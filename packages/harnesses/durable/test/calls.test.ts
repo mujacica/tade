@@ -11,12 +11,12 @@ import {
 import { createRegistry, defineExtension, Harness } from '@earendil-works/pi-durable'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
-import type { Said } from '@tade/harnesses-acp/client'
-import { callWords } from '@tade/harnesses-acp/words'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { keptBash, sweepCalls } from '../src/calls.ts'
+import type { Said } from '../src/said.ts'
 import { Watcher } from '../src/signals.ts'
+import { callWords } from '../src/words.ts'
 
 // `bash` as the agent host runs it: the command held by a keeper of its own, in a folder of its own,
 // so it outlives the process holding the agent. A real Pi Durable Harness on a SQLite store and

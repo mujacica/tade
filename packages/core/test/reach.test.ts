@@ -682,15 +682,9 @@ describe('whether the person themselves named it', () => {
     expect(named('make opus the default model')).toEqual(['workers.routes.default.model'])
     expect(named('switch the model')).toEqual([])
     expect(named('think harder, and use another harness')).toEqual([])
-    expect(named('set codex thinking to high')).toEqual([
-      'workers.routes.default.harnesses.codex.thinking',
-    ])
-    expect(named('start new ones in claude code on sonnet: the claude code model')).toEqual([
-      'workers.routes.default.harnesses.claude-code.model',
-    ])
     expect(named('make the default thinking high')).toEqual(['workers.routes.default.thinking'])
     // Another route takes its own name, and the default's words never reach it.
-    const two = { workers: { routes: { default: {}, fast: { harness: 'pi' } } } }
+    const two = { workers: { routes: { default: {}, fast: { harness: 'durable' } } } }
     expect(named('put the fast route on a cheaper model', two)).toEqual([
       'workers.routes.fast.model',
     ])
@@ -698,21 +692,15 @@ describe('whether the person themselves named it', () => {
     expect(named('let the fast route think at high thinking', two)).toEqual([
       'workers.routes.fast.thinking',
     ])
-    expect(named('set the fast codex thinking to high', two)).toContain(
-      'workers.routes.fast.harnesses.codex.thinking',
-    )
-    expect(named('set codex thinking to high', two)).not.toContain(
-      'workers.routes.fast.harnesses.codex.thinking',
-    )
     // The path itself still names a row, as it names everything else.
-    expect(named('set workers.routes.fast.harness to codex', two)).toEqual([
+    expect(named('set workers.routes.fast.harness to durable', two)).toEqual([
       'workers.routes.fast.harness',
     ])
   })
 
   it('names which route new agents and a project run on, and a price, only by what says which', () => {
     const over = {
-      workers: { routes: { default: {}, fast: { harness: 'codex' } } },
+      workers: { routes: { default: {}, fast: { harness: 'durable' } } },
       prices: { 'my-model': { input: 1, output: 2 } },
       projects: { app: { root: '/src/app' } },
     }
@@ -751,17 +739,15 @@ describe('whether the person themselves named it', () => {
     // every row about that harness, so either alone named which sign-in every
     // project runs as: "how are my accounts" was a switch.
     const config = ConfigSchema.parse({
-      accounts: { work: { harness: 'claude-code' }, company: { harness: 'codex' } },
+      accounts: { work: { harness: 'durable' }, company: { harness: 'durable' } },
       projects: { app: { root: '/src/app' } },
     })
     const rows = settingsOf(config)
       .flatMap((group) => group.settings)
       .filter((one) => one.path.includes('accounts.'))
     expect(rows.map((one) => one.path).sort()).toEqual([
-      'projects.app.accounts.claude-code',
-      'projects.app.accounts.codex',
-      'workers.accounts.claude-code',
-      'workers.accounts.codex',
+      'projects.app.accounts.durable',
+      'workers.accounts.durable',
     ])
     const named = (line: string) =>
       rows
@@ -769,18 +755,14 @@ describe('whether the person themselves named it', () => {
         .map((one) => one.path)
         .sort()
     expect(named('how are my accounts doing?')).toEqual([])
-    expect(named('start the next one in claude code')).toEqual([])
+    expect(named('start the next one in pi durable')).toEqual([])
     expect(named('how is the app project getting on?')).toEqual([])
-    expect(named('use my work account for claude code')).toEqual([
-      'projects.app.accounts.claude-code',
-      'workers.accounts.claude-code',
-    ])
-    expect(named('switch codex to the company account')).toEqual([
-      'projects.app.accounts.codex',
-      'workers.accounts.codex',
+    expect(named('use my work account for pi durable')).toEqual([
+      'projects.app.accounts.durable',
+      'workers.accounts.durable',
     ])
     // What a refusal asks them to say back names it.
-    const machine = rows.find((one) => one.path === 'workers.accounts.claude-code')
+    const machine = rows.find((one) => one.path === 'workers.accounts.durable')
     expect(machine && namedBy(machine, [spokenAs(machine)])).not.toBeNull()
   })
 
@@ -829,35 +811,26 @@ describe('whether the person themselves named it', () => {
   it('leaves what the own sign-in is called to the person’s words, beside the accounts', () => {
     // A label beside `workers.accounts`, not under `accounts`: naming one signs
     // nothing in, adds or removes nothing and hands nobody a credential.
-    expect(settingReach('workers.default_names.claude-code').reach).toBe('asked')
+    expect(settingReach('workers.default_names.durable').reach).toBe('asked')
     expect(settingReach('accounts.sentry').reach).toBe('asked')
-    const config = ConfigSchema.parse({
-      accounts: { personal: { harness: 'claude-code' } },
-      workers: { default_names: { codex: 'work' } },
-    })
+    const config = ConfigSchema.parse({ accounts: { personal: { harness: 'durable' } } })
     const rows = settingsOf(config)
       .flatMap((group) => group.settings)
       .filter((one) => one.path.startsWith('workers.default_names.'))
     // Where there is another sign-in to tell it from, or a name already given.
-    expect(rows.map((one) => one.path).sort()).toEqual([
-      'workers.default_names.claude-code',
-      'workers.default_names.codex',
-    ])
+    expect(rows.map((one) => one.path)).toEqual(['workers.default_names.durable'])
     const named = (line: string) =>
       rows
         .filter((one) => namedBy(one, [line]) !== null)
         .map((one) => one.path)
         .sort()
     // The harness and the act together, never either alone.
-    expect(named('name the claude code sign-in sentry')).toEqual([
-      'workers.default_names.claude-code',
-    ])
-    expect(named('rename my codex login to company')).toEqual(['workers.default_names.codex'])
+    expect(named('name the pi durable sign-in sentry')).toEqual(['workers.default_names.durable'])
     expect(named('what is my name?')).toEqual([])
-    expect(named('start the next one in claude code')).toEqual([])
+    expect(named('start the next one in pi durable')).toEqual([])
     expect(named('how are my accounts doing?')).toEqual([])
-    const claude = rows.find((one) => one.path === 'workers.default_names.claude-code')
-    expect(claude && namedBy(claude, [spokenAs(claude)])).not.toBeNull()
+    const own = rows.find((one) => one.path === 'workers.default_names.durable')
+    expect(own && namedBy(own, [spokenAs(own)])).not.toBeNull()
   })
 
   it('names the orchestrator’s own model, thinking and harness only when whose is said with them', () => {
@@ -915,8 +888,8 @@ describe('whether the person themselves named it', () => {
     const rows = (over: Record<string, unknown>) =>
       settingsOf(ConfigSchema.parse(over)).flatMap((group) => group.settings)
     const row = rows({
-      orchestrator: { harness: 'claude-code' },
-      accounts: { work: { harness: 'claude-code' }, company: { harness: 'codex' } },
+      orchestrator: { harness: 'durable' },
+      accounts: { work: { harness: 'durable' } },
     }).find((one) => one.path === 'orchestrator.account')
     if (!row) throw new Error('no orchestrator account row')
     // Only its own harness's accounts, beside its own sign-in.
@@ -924,16 +897,13 @@ describe('whether the person themselves named it', () => {
     const names = (line: string) => namedBy(row, [line]) !== null
     // An agent's account, or the machine's: never this one.
     expect(names('move refunds to the work account')).toBe(false)
-    expect(names('use my work account for claude code')).toBe(false)
+    expect(names('use my work account for pi durable')).toBe(false)
     expect(names('orchestrator, put refunds on the work account')).toBe(false)
     expect(names('switch your account to work, the plan is out')).toBe(true)
     expect(names('put the orchestrator’s account on work')).toBe(true)
     expect(spokenAs(row)).toBe('your account')
     // With no other sign-in of its harness there is nothing to choose.
-    const none = rows({
-      orchestrator: { harness: 'pi' },
-      accounts: { work: { harness: 'claude-code' } },
-    })
+    const none = rows({ orchestrator: { harness: 'durable' } })
     expect(none.some((one) => one.path === 'orchestrator.account')).toBe(false)
   })
 

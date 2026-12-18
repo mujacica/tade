@@ -1,7 +1,6 @@
 import { join } from 'node:path'
 import { ConfigSchema, type LaneId } from '@tade/core'
 import { PtyDriver } from '@tade/drivers-pty'
-import { TmuxDriver } from '@tade/drivers-tmux'
 import { noReporter, type Trouble } from '@tade/telemetry'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -22,7 +21,11 @@ const unavailable = (id: string, reason: string) => () =>
   }) as unknown as PtyDriver
 
 /** A config whose `workspace.fallback` is this, and everything else as unasked. */
-const fallingBackTo = (fallback: 'pty' | 'tmux') => ConfigSchema.parse({ workspace: { fallback } })
+const fallingBackTo = (fallback: string) => {
+  // Only pty is a driver now, so another is set after parsing: the rule is about any two.
+  const config = ConfigSchema.parse({})
+  return { ...config, workspace: { ...config.workspace, fallback } } as typeof config
+}
 
 describe('choosing a driver', () => {
   const home = '/tmp/tade-choice'
@@ -59,7 +62,12 @@ describe('choosing a driver', () => {
       home,
       registry: {
         ghostly: unavailable('ghostly', 'no such terminal here'),
-        tmux: () => new TmuxDriver({ socket: `tade-test-${process.pid}` }),
+        // A lasting driver, as tmux was: one whose lanes outlive the window.
+        tmux: () =>
+          Object.assign(new PtyDriver(), {
+            id: 'tmux',
+            capabilities: { ...new PtyDriver().capabilities, detach: true },
+          }) as unknown as PtyDriver,
       },
     })
     expect(chosen.driver.id).toBe('tmux')

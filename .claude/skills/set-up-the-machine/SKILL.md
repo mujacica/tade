@@ -5,8 +5,8 @@ description: What Tade requires of the machine and how setting up proves it — 
 
 # Setting up the machine
 
-Tade shells out to other people's software — git for everything, tmux to hold a lane, pi or Claude
-Code to be an agent, `gh` to find a GitHub credential. **Which programs those are is nobody's list.**
+Tade shells out to other people's software — git for everything, Claude Code for a durable agent to
+reach Claude through, `gh` to find a GitHub credential. **Which programs those are is nobody's list.**
 Each port declares what it needs, the declarations are folded in one place, what is on the machine is
 read from the machine, what is *current* is asked of the world only when somebody presses the button,
 and setting up ends by actually opening a lane — because every other check is a reading of a file.
@@ -43,12 +43,11 @@ and setting up ends by actually opening a lane — because every other check is 
 | `packages/server/src/tunnel.ts`, `scripts/server-install.sh` | Tade Server's address: `CLOUDFLARED` (declared, pinned and installed by the install's `--tunnel`/`--quick-tunnel`), `makeTunnel` (the desk's named tunnel, Cloudflare's API with the owner's token), `keepTunnel`/`readTunnel` (`tunnel.env`, `0600`, which the `tade-tunnel` unit runs with) |
 | `packages/server/src/migrate.ts`, `scripts/server-switch.sh` | the switch (design §10.5): `handOver` (the old home's user copies only what moves, a git bundle per checkout — never `accounts/`), `planMigration` (`--dry-run`: what moves, what stays and why, what blocks; reads only), `migrate` (the journal carried on by `Journal.carry` with its times kept, `home_migrated`, a new epoch; twice is refused by sha256). `server-switch.sh --go` stops today's Tade and imports; `--back` undoes whatever of that was done and deletes nothing. Rehearse against a copy, never the live home (`heldBy` refuses one) |
 | `packages/harnesses/core/src/sign-in.ts` | `signInHere` (is a browser here?), `signInLasts` (how long a sign-in has left) |
-| `packages/drivers/tmux/src/scope.ts` | the lanes' tmux server in a systemd scope of its own, under a user service |
 | `packages/cli/src/commands/update.ts` | `tade update`, and `--check` as the only thing that dials |
 | `packages/cli/src/bin.ts` | the door: `nodeTooOld` before any other import, then `nativeTrouble` |
 | `packages/cli/src/node.ts` | `nodeTooOld`, and the two private halves `numbers` and `below` |
 | `packages/cli/src/version.ts` | `needsNode`, `version` — `engines.node`, read back |
-| `packages/drivers/{core,pty,tmux}` | `WorkspaceDriver.programs`; the pty driver's `helperAt`/`helperProblem` |
+| `packages/drivers/{core,pty}` | `WorkspaceDriver.programs`; the pty driver's `helperAt`/`helperProblem` |
 | `packages/harnesses/{core,pi,claude,codex,grok,opencode}` | `WorkerAdapter.programs` |
 | `packages/forges/{core,github}` | `Forge.programs` |
 | `packages/app/src/wire/machine.ts` | the accounts, and `watched`: the terminal a command runs in, put in front first |

@@ -16,7 +16,7 @@ import {
 } from '@tade/core'
 import type { Declared } from '@tade/core/programs'
 import type { DeclaredSecret } from '@tade/extensions-core'
-import { loggedInProviders } from '@tade/harnesses-pi'
+import { loggedInProviders } from '@tade/harnesses-durable/pi-models'
 import { loadExtensions } from '@tade/orchestrator'
 import { makeRecorder, makeTranscriber, voiceDeclared } from '@tade/voice-stt'
 import { drivers } from '@tade/workbench'
@@ -247,7 +247,6 @@ export async function gather(
     driverNeeds: workspace.needs,
     // Read from the file rather than the parsed config, which supplies a
     // default: the question is whether a person chose, not what is in effect.
-    driverChosen: /^\s*driver:/m.test(text),
     talkChosen: /^\s*talk:/m.test(text),
     micOk: mic.ok,
     speechOk: speech.ok,

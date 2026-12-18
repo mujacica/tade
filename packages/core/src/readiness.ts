@@ -128,12 +128,6 @@ export interface ReadinessFacts {
   driver: string
   driverOk: boolean
   /**
-   * Whether the config actually names one. Without this, the most consequential
-   * choice there is — whether agents survive you closing the window — is made
-   * by a default nobody was shown.
-   */
-  driverChosen: boolean
-  /**
    * Whether the config names the key you talk with. Like the driver: the
    * default works, but a key you will press a hundred times a day is worth
    * being shown once.
@@ -479,11 +473,10 @@ function workspace(facts: ReadinessFacts): Step {
   return {
     id: 'workspace',
     title: 'Somewhere to run agents',
-    // A driver that works is enough to run, so this never blocks. But until
-    // somebody has actually chosen, the wizard still asks: whether agents
-    // outlive the window is not a thing to decide by default and never mention.
-    done: facts.driverChosen,
-    detail: facts.driverChosen ? '' : `${facts.driver}, so agents stop when Tade does`,
+    // There is nothing to choose: agents live in their agent host and keep
+    // working when Tade closes, and a lane is only Tade's own terminal onto one.
+    done: true,
+    detail: '',
     required: false,
   }
 }

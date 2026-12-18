@@ -1,13 +1,13 @@
 import { IDLE_REASON } from '@tade/core/pure'
 import { offer } from '@tade/harnesses-core/offer'
 import {
-  drawn as acpDrawn,
-  frame as acpFrame,
   emptyScreen,
+  drawn as laneDrawn,
+  frame as laneFrame,
   paintFor,
   signalled,
   withStatus,
-} from '../../../../harnesses/acp/src/draw.ts'
+} from '../../../../harnesses/durable/src/draw.ts'
 import type { ActionsView, Frame, ListRowView } from '../../../src/frame.ts'
 import {
   type AppState,
@@ -441,17 +441,20 @@ const opencodeOnRefunds = [
 ].join('\n')
 
 /**
- * An ACP agent — Gemini CLI — on webhook retries. It has no terminal of its
- * own, so its lane is Tade's drawing of the conversation, and this is that
- * drawing (`acp/src/draw.ts`) run over the turn rather than a copy of it, so
- * the picture cannot fall behind the lane: what you said on its band, its
- * answers after `●`, the calls between them folded to one line, what it is
- * doing now and for how long, and the line you type on with the status under it.
+ * Tade's own agent on Pi Durable, on webhook retries. Its lane is Tade's
+ * drawing of the conversation, and this is that drawing (`durable/src/draw.ts`)
+ * run over the turn rather than a copy of it, so the picture cannot fall behind
+ * the lane: what you said on its band, its answers after `●`, the calls between
+ * them folded to one line, what it is doing now and for how long, and the line
+ * you type on with the status under it.
  */
-export const acpOnRetries = ((): string => {
+export const durableOnRetries = ((): string => {
   const asked = 'retry a webhook that failed, with backoff, at most five times'
-  let screen = withStatus(emptyScreen('/w'), { model: 'gemini-3-pro' })
-  screen = acpDrawn(acpDrawn(screen, { kind: 'typed', text: asked }), { kind: 'you', text: asked })
+  let screen = withStatus(emptyScreen('/w'), { model: 'claude-opus-5-5' })
+  screen = laneDrawn(laneDrawn(screen, { kind: 'typed', text: asked }), {
+    kind: 'you',
+    text: asked,
+  })
   const said: [number, Parameters<typeof signalled>[1]][] = [
     [0, { type: 'turn_started' }],
     [
@@ -527,7 +530,7 @@ export const acpOnRetries = ((): string => {
   for (const [at, one] of said) screen = signalled(screen, one, at)
   // The pane's width and rows (`openOn`), at seventy seconds into the turn. In the window, which
   // says its model and context over it, and with the window's keyboard on the list beside it.
-  const { print, live } = acpFrame(
+  const { print, live } = laneFrame(
     { ...screen, framed: true, focused: false },
     89,
     19,
@@ -536,27 +539,6 @@ export const acpOnRetries = ((): string => {
   )
   return [...print, ...live].join('\n')
 })()
-
-/**
- * What ACP lets a person ask of an agent, by the window's own rule (`offer`)
- * over the words its adapter says them in: a model between turns, and no
- * level of thinking or new name, which no ACP agent is asked in a shared way.
- */
-const ACP_WHY = {
-  model:
-    'changes model between turns, and only to one the agent offers over ACP for that conversation; which agent it is never changes',
-  thinking:
-    'has no way to be told how hard to think that every ACP agent shares: each names its own levels, if it has any',
-  rename: 'cannot rename a conversation over ACP: the agent names it itself',
-}
-const acpOffers: AgentOffers = {
-  harness: 'acp',
-  accounts: false,
-  model: offer({ why: ACP_WHY }, 'model', 'idle'),
-  thinking: offer({ why: ACP_WHY }, 'thinking', 'none'),
-  rename: offer({ why: ACP_WHY }, 'rename', 'none'),
-  levels: [],
-}
 
 /**
  * The morning with one agent on each of the six harnesses: `kinds`, its
@@ -802,18 +784,16 @@ export const AGENT_SCREENS: Scenario[] = [
     }),
   },
   {
-    name: 'an-agent-on-acp',
+    name: 'an-agent-on-pi-durable',
     about:
-      'The same window with an agent over the Agent Client Protocol clicked — Gemini CLI. It has no terminal of its own, so its lane is Tade’s drawing of the conversation: what you said, its answers, the calls between them folded to a line, what it is doing now and for how long, and the box you type in with what the window does not already say under it — its time and tokens. Nothing says how hard it thinks, because ACP has no such setting every agent shares.',
-    ...openOn('checkout/webhook-retries', acpOnRetries, {
-      harness: 'acp',
-      model: 'gemini/default',
-      reports: 'gemini-3-pro',
-      provider: 'gemini',
+      'The same window with Tade’s own agent on Pi Durable clicked. Its lane is Tade’s drawing of the conversation: what you said, its answers, the calls between them folded to a line, what it is doing now and for how long, and the box you type in with what the window does not already say under it — its time and tokens.',
+    ...openOn('checkout/webhook-retries', durableOnRetries, {
+      harness: 'durable',
+      model: 'claude-code/claude-opus-5-5',
+      reports: 'claude-opus-5-5',
+      provider: 'claude-code',
       credential: 'signed in',
       context: null,
-      thinking: null,
-      offers: acpOffers,
     }),
   },
   {

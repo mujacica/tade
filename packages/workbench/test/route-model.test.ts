@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PiAdapter } from '@tade/harnesses-pi'
+import { DurableAdapter } from '@tade/harnesses-durable'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { Workbench } from '../src/workbench.ts'
@@ -45,7 +45,7 @@ describe('new agents on a route whose provider and model disagree', () => {
     )
     // Only what pi itself would answer is stood in for: its catalog, which
     // needs a sign-in.
-    vi.spyOn(PiAdapter.prototype, 'models').mockResolvedValue(OFFERED)
+    vi.spyOn(DurableAdapter.prototype, 'models').mockResolvedValue(OFFERED)
     client = await Workbench.open({ home, version: '9.9.9', sessionsRoot: tmp('tade-sessions-') })
     return { bench: client, repo }
   }

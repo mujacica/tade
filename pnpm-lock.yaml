@@ -355,18 +355,12 @@ importers:
       '@tade/extensions-core':
         specifier: workspace:*
         version: link:../extensions/core
-      '@tade/harnesses-claude':
-        specifier: workspace:*
-        version: link:../harnesses/claude
-      '@tade/harnesses-codex':
-        specifier: workspace:*
-        version: link:../harnesses/codex
       '@tade/harnesses-core':
         specifier: workspace:*
         version: link:../harnesses/core
-      '@tade/harnesses-pi':
+      '@tade/harnesses-durable':
         specifier: workspace:*
-        version: link:../harnesses/pi
+        version: link:../harnesses/durable
       '@tade/judges-core':
         specifier: workspace:*
         version: link:../judges/core
@@ -462,44 +456,6 @@ importers:
       '@xterm/headless':
         specifier: ^6.0.0
         version: 6.0.0
-    devDependencies:
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  packages/drivers/sandbox:
-    dependencies:
-      '@tade/core':
-        specifier: workspace:*
-        version: link:../../core
-      '@tade/drivers-core':
-        specifier: workspace:*
-        version: link:../core
-      '@tade/drivers-tmux':
-        specifier: workspace:*
-        version: link:../tmux
-      '@tade/sandboxes-core':
-        specifier: workspace:*
-        version: link:../../sandboxes/core
-    devDependencies:
-      '@tade/sandboxes-gvisor':
-        specifier: workspace:*
-        version: link:../../sandboxes/gvisor
-      '@tade/sandboxes-none':
-        specifier: workspace:*
-        version: link:../../sandboxes/none
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  packages/drivers/tmux:
-    dependencies:
-      '@tade/core':
-        specifier: workspace:*
-        version: link:../../core
-      '@tade/drivers-core':
-        specifier: workspace:*
-        version: link:../core
     devDependencies:
       vitest:
         specifier: ^5.1.2
@@ -726,63 +682,6 @@ importers:
         specifier: workspace:*
         version: link:../core
 
-  packages/harnesses/acp:
-    dependencies:
-      '@earendil-works/pi-tui':
-        specifier: 1.10.0
-        version: 1.10.0
-      '@tade/core':
-        specifier: workspace:*
-        version: link:../../core
-      '@tade/harnesses-core':
-        specifier: workspace:*
-        version: link:../core
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
-    devDependencies:
-      '@tade/drivers-pty':
-        specifier: workspace:*
-        version: link:../../drivers/pty
-      '@xterm/headless':
-        specifier: ^6.0.0
-        version: 6.0.0
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  packages/harnesses/claude:
-    dependencies:
-      '@tade/core':
-        specifier: workspace:*
-        version: link:../../core
-      '@tade/harnesses-core':
-        specifier: workspace:*
-        version: link:../core
-    devDependencies:
-      '@tade/drivers-core':
-        specifier: workspace:*
-        version: link:../../drivers/core
-      '@tade/drivers-pty':
-        specifier: workspace:*
-        version: link:../../drivers/pty
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  packages/harnesses/codex:
-    dependencies:
-      '@tade/core':
-        specifier: workspace:*
-        version: link:../../core
-      '@tade/harnesses-core':
-        specifier: workspace:*
-        version: link:../core
-    devDependencies:
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
   packages/harnesses/core:
     dependencies:
       '@earendil-works/pi-durable':
@@ -815,15 +714,12 @@ importers:
       '@earendil-works/pi-schema':
         specifier: 1.10.0
         version: 1.10.0
+      '@earendil-works/pi-tui':
+        specifier: 1.10.0
+        version: 1.10.0
       '@tade/core':
         specifier: workspace:*
         version: link:../../core
-      '@tade/harnesses-acp':
-        specifier: workspace:*
-        version: link:../acp
-      '@tade/harnesses-claude':
-        specifier: workspace:*
-        version: link:../claude
       '@tade/harnesses-core':
         specifier: workspace:*
         version: link:../core
@@ -843,66 +739,12 @@ importers:
       '@tade/sandboxes-none':
         specifier: workspace:*
         version: link:../../sandboxes/none
+      '@xterm/headless':
+        specifier: ^6.0.0
+        version: 6.0.0
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  packages/harnesses/grok:
-    dependencies:
-      '@tade/core':
-        specifier: workspace:*
-        version: link:../../core
-      '@tade/harnesses-core':
-        specifier: workspace:*
-        version: link:../core
-    devDependencies:
-      '@tade/drivers-core':
-        specifier: workspace:*
-        version: link:../../drivers/core
-      '@tade/drivers-pty':
-        specifier: workspace:*
-        version: link:../../drivers/pty
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  packages/harnesses/opencode:
-    dependencies:
-      '@tade/core':
-        specifier: workspace:*
-        version: link:../../core
-      '@tade/harnesses-acp':
-        specifier: workspace:*
-        version: link:../acp
-      '@tade/harnesses-core':
-        specifier: workspace:*
-        version: link:../core
-    devDependencies:
-      '@tade/drivers-core':
-        specifier: workspace:*
-        version: link:../../drivers/core
-      '@tade/drivers-pty':
-        specifier: workspace:*
-        version: link:../../drivers/pty
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  packages/harnesses/pi:
-    dependencies:
-      '@earendil-works/pi-coding-agent':
-        specifier: 1.10.0
-        version: 1.10.0(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1(supports-color@8.1.1))(supports-color@8.1.1)(ws@8.23.2)(zod@4.6.7)
-      '@tade/core':
-        specifier: workspace:*
-        version: link:../../core
-      '@tade/harnesses-core':
-        specifier: workspace:*
-        version: link:../core
-    devDependencies:
-      '@lydell/node-pty':
-        specifier: 1.2.0-beta.18
-        version: 1.2.0-beta.18
 
   packages/integrations/confluence:
     dependencies:
@@ -1112,30 +954,18 @@ importers:
       '@tade/drivers-core':
         specifier: workspace:*
         version: link:../drivers/core
-      '@tade/drivers-sandbox':
+      '@tade/drivers-pty':
         specifier: workspace:*
-        version: link:../drivers/sandbox
-      '@tade/drivers-tmux':
-        specifier: workspace:*
-        version: link:../drivers/tmux
+        version: link:../drivers/pty
       '@tade/egress':
         specifier: workspace:*
         version: link:../egress
-      '@tade/harnesses-claude':
-        specifier: workspace:*
-        version: link:../harnesses/claude
-      '@tade/harnesses-codex':
-        specifier: workspace:*
-        version: link:../harnesses/codex
       '@tade/harnesses-core':
         specifier: workspace:*
         version: link:../harnesses/core
       '@tade/harnesses-durable':
         specifier: workspace:*
         version: link:../harnesses/durable
-      '@tade/harnesses-pi':
-        specifier: workspace:*
-        version: link:../harnesses/pi
       '@tade/journal':
         specifier: workspace:*
         version: link:../journal
@@ -1197,18 +1027,12 @@ importers:
       '@tade/extensions-core':
         specifier: workspace:*
         version: link:../extensions/core
-      '@tade/harnesses-claude':
-        specifier: workspace:*
-        version: link:../harnesses/claude
-      '@tade/harnesses-codex':
-        specifier: workspace:*
-        version: link:../harnesses/codex
       '@tade/harnesses-core':
         specifier: workspace:*
         version: link:../harnesses/core
-      '@tade/harnesses-pi':
+      '@tade/harnesses-durable':
         specifier: workspace:*
-        version: link:../harnesses/pi
+        version: link:../harnesses/durable
       '@tade/mcp-broker':
         specifier: workspace:*
         version: link:../mcp/broker
@@ -1459,33 +1283,12 @@ importers:
       '@tade/drivers-pty':
         specifier: workspace:*
         version: link:../drivers/pty
-      '@tade/drivers-tmux':
-        specifier: workspace:*
-        version: link:../drivers/tmux
-      '@tade/harnesses-acp':
-        specifier: workspace:*
-        version: link:../harnesses/acp
-      '@tade/harnesses-claude':
-        specifier: workspace:*
-        version: link:../harnesses/claude
-      '@tade/harnesses-codex':
-        specifier: workspace:*
-        version: link:../harnesses/codex
       '@tade/harnesses-core':
         specifier: workspace:*
         version: link:../harnesses/core
       '@tade/harnesses-durable':
         specifier: workspace:*
         version: link:../harnesses/durable
-      '@tade/harnesses-grok':
-        specifier: workspace:*
-        version: link:../harnesses/grok
-      '@tade/harnesses-opencode':
-        specifier: workspace:*
-        version: link:../harnesses/opencode
-      '@tade/harnesses-pi':
-        specifier: workspace:*
-        version: link:../harnesses/pi
       '@tade/judge-jev':
         specifier: workspace:*
         version: link:../judges/jev

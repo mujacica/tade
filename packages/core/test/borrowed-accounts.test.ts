@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ConfigSchema } from '../src/config.ts'
+import { parseConfig } from '../src/config-file.ts'
 import {
   accountFor,
   isAccountOf,
@@ -9,47 +9,59 @@ import {
   signsInAs,
 } from '../src/project.ts'
 
-// A durable agent on Claude reaches it through Claude Code's sign-in, so it runs as the Claude Code
-// account Tade would pick for a Claude Code agent there: the same names, by the same settings.
+// A durable agent on Claude reaches it through the Claude Code a person is signed in to, the same
+// sign-ins Tade's Claude Code harness ran on. That harness is gone, so what an older Tade filed as
+// Claude Code's — an account, a choice of account, a plan reading — is Pi Durable's sign-in now,
+// and a config written then still says what it meant.
 
-const config = ConfigSchema.parse({
-  accounts: {
-    work: { harness: 'claude-code' },
-    home: { harness: 'claude-code' },
-    company: { harness: 'codex' },
-  },
-  workers: { accounts: { 'claude-code': 'work' }, default_names: { 'claude-code': 'mine' } },
-  projects: {
-    shop: { root: '/src/shop', accounts: { 'claude-code': 'home' } },
-    folio: { root: '/src/folio', accounts: { 'claude-code': 'default' } },
-    docs: { root: '/src/docs' },
-  },
-})
+const read = parseConfig(
+  [
+    'accounts:',
+    '  work: { harness: claude-code }',
+    '  home: { harness: claude-code }',
+    'workers:',
+    '  accounts: { claude-code: work }',
+    '  default_names: { claude-code: mine }',
+    'projects:',
+    '  shop: { root: /src/shop, accounts: { claude-code: home } }',
+    '  folio: { root: /src/folio, accounts: { claude-code: default } }',
+    '  docs: { root: /src/docs }',
+    '',
+  ].join('\n'),
+)
+if (!read.ok) throw new Error(JSON.stringify(read.issues))
+const config = read.config
 
-describe('a harness that runs on another’s sign-ins', () => {
-  it('says whose: durable runs on Claude Code’s, every other harness on its own', () => {
-    expect(signsInAs('durable')).toBe('claude-code')
-    for (const harness of ['pi', 'claude-code', 'codex', 'acp', 'grok', 'opencode']) {
-      expect(signsInAs(harness)).toBe(harness)
-    }
+describe('a sign-in an older Tade filed as Claude Code’s', () => {
+  it('is read as durable’s, and durable’s is its own', () => {
+    expect(signsInAs('claude-code')).toBe('durable')
+    expect(signsInAs('durable')).toBe('durable')
   })
 
-  it('runs as the Claude Code account chosen for the project, or the machine', () => {
+  it('is said, every key that moved', () => {
+    expect(read.warnings).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('workers.accounts.claude-code is read as workers.accounts.durable'),
+        expect.stringContaining('projects.shop.accounts.claude-code is read as'),
+        expect.stringContaining('accounts.work.harness: claude-code is read as durable'),
+      ]),
+    )
+  })
+
+  it('runs as the account chosen for the project, or the machine', () => {
     expect(accountFor(config, 'shop', 'durable')).toBe('home')
     expect(accountFor(config, 'docs', 'durable')).toBe('work')
     expect(accountFor(config, null, 'durable')).toBe('work')
-    // `default` is Claude Code's own sign-in.
+    // `default` is the own sign-in.
     expect(accountFor(config, 'folio', 'durable')).toBeNull()
   })
 
-  it('takes Claude Code’s accounts as its own, and no other harness’s', () => {
+  it('takes those accounts as durable’s', () => {
     expect(isAccountOf(config, 'work', 'durable')).toBe(true)
-    expect(isAccountOf(config, 'company', 'durable')).toBe(false)
     expect(isAccountOf(config, 'ghost', 'durable')).toBe(false)
-    expect(isAccountOf(config, 'work', 'codex')).toBe(false)
   })
 
-  it('knows Claude Code’s own sign-in by the name somebody gave it', () => {
+  it('knows the own sign-in by the name somebody gave it', () => {
     expect(ownSignInName(config, 'durable')).toBe('mine')
     expect(isOwnSignIn(config, 'durable', 'mine')).toBe(true)
     expect(signInChosen(config, 'durable', 'mine')).toBeNull()

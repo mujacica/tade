@@ -445,7 +445,7 @@ export class Routes implements Subject {
   private learnListed(path: string): void {
     const row = /^workers\.routes\.([a-z0-9-]+)\.(?:harnesses\.([a-z0-9-]+)\.)?model$/.exec(path)
     if (!row?.[1]) return
-    const harness = row[2] ?? this.wire.opts.config.workers.routes[row[1]]?.harness ?? 'pi'
+    const harness = row[2] ?? this.wire.opts.config.workers.routes[row[1]]?.harness ?? 'durable'
     if (this.offered.has(harness) || this.listing.has(harness)) return
     this.listing.add(harness)
     void this.learnModels(harness).then(() => {

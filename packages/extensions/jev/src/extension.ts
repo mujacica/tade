@@ -1422,9 +1422,7 @@ export const jevExtension: TadeExtension = {
     return jevPage(record, at, whoseFrom(record, ctx.tade.agents()))
   },
   harness: {
-    pi: { skills: ['skills/ask-jev'] },
-    // The same SKILL.md: both read the Agent Skills format.
-    'claude-code': { skills: ['skills/ask-jev'] },
+    durable: { skills: ['skills/ask-jev'] },
   },
 }
 

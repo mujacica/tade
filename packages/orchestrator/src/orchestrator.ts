@@ -45,7 +45,6 @@ import {
   type WorkerImage,
   type WorkerModel,
 } from '@tade/harnesses-core'
-import { sessionIdFor } from '@tade/harnesses-pi'
 import { harnessAccount } from '@tade/workbench/accounts'
 import { HARNESS_ADAPTERS } from '@tade/workbench/harnesses'
 import { enabledTools } from './extensions.ts'
@@ -67,19 +66,6 @@ export const TOOLS_EXTENSION = fileURLToPath(new URL('./tools-extension.ts', imp
 export const ORCHESTRATOR_RUN = 'orchestrator'
 /** Its first conversation; each fresh one after it is named from it (`nextConversation`, `@tade/core`'s `fresh.ts`). */
 export const ORCHESTRATOR_TASK = FIRST_CONVERSATION
-/**
- * The first conversation Tade has with you.
- *
- * Named rather than generated, for the same reason an agent's session is:
- * pi creates a session with this id the first time and continues it every
- * time after, so closing Tade and opening it again is not a special case —
- * the same command line starts the conversation once and resumes it after.
- * A generated id was why reopening the window met someone who had never heard
- * of you. A fresh conversation is named the same way, from its own name
- * (`conversations.jsonl`), and never "the newest".
- */
-export const ORCHESTRATOR_SESSION = sessionIdFor(ORCHESTRATOR_TASK)
-
 export interface OrchestratorOptions {
   /** Tade's state directory, passed through to the tools. */
   home: string
@@ -283,7 +269,7 @@ function adapterFor(
 ): WorkerAdapter | null {
   if (opts.adapter) return opts.adapter
   const route = opts.config ? orchestratorRoute(opts.config) : null
-  const make = HARNESS_ADAPTERS[route?.harness ?? 'pi']
+  const make = HARNESS_ADAPTERS[route?.harness ?? 'durable']
   return (
     make?.({
       runDir: opts.runDir,
@@ -468,7 +454,7 @@ function newestCopies(
  * kept and read the same way.
  *
  * For a window that draws the conversation itself: the conversation comes back
- * by itself when the orchestrator starts (`ORCHESTRATOR_SESSION`), but what was
+ * by itself when the orchestrator starts (its store is named, never "the newest"), but what was
  * on screen does not, so a window reopened showed an empty strip in front of a
  * model that remembered everything. Read through the harness's adapter —
  * whatever touches a harness's records asks its adapter — and without the
@@ -636,7 +622,7 @@ export class Orchestrator {
 
   static async start(opts: OrchestratorOptions): Promise<Orchestrator> {
     const route = opts.config ? orchestratorRoute(opts.config) : null
-    const harness = route?.harness ?? 'pi'
+    const harness = route?.harness ?? 'durable'
     const adapter = adapterFor(opts)
     if (!adapter) {
       throw new Error(

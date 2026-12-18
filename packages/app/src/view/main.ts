@@ -138,7 +138,7 @@ export function renderMain(
   // still said, as what it runs on.
   const offers = frame.offers
   const controls = (show: Shown) => (r: Row) => {
-    if (show.harness) r.button(`${route?.harness ?? 'pi'} ▾`, harness).space()
+    if (show.harness) r.button(`${route?.harness ?? 'durable'} ▾`, harness).space()
     const named = model ? printable(shortModel(model)) : 'its default model'
     if (offers?.model.shown === false) r.text(named, skin.hint)
     else r.button(`${named} ▾`, switcher)

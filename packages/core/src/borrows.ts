@@ -1,13 +1,14 @@
-// Harnesses that run on another harness's sign-ins rather than having their own: a durable agent
-// on Claude reaches it through the Claude Code a person is signed in to, so its accounts are
-// Claude Code's — the same names, chosen by the same settings, moved the same way.
+// Sign-ins an older Tade filed under a harness that is gone. Pi Durable is the only harness now,
+// and on Claude it runs on the Claude Code a person is signed in to — the same sign-ins, in the
+// same folders, that Tade's Claude Code harness ran on. So a plan reading, an account or a swap an
+// older Tade wrote down as Claude Code's is Pi Durable's sign-in, and is read as one.
 //
 // A leaf, importing nothing: `limits.ts` reads it, and `config.ts` and `project.ts` import each
 // other, which only works while `config.ts` is evaluated first.
 
-const BORROWS: Readonly<Record<string, string>> = { durable: 'claude-code' }
+const WAS: Readonly<Record<string, string>> = { 'claude-code': 'durable' }
 
-/** The harness whose sign-ins this harness runs on: itself, unless it borrows another's. */
+/** The harness whose sign-in this is: itself, unless an older Tade filed it under one now gone. */
 export function signsInAs(harness: string): string {
-  return BORROWS[harness] ?? harness
+  return WAS[harness] ?? harness
 }

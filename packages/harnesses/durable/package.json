@@ -14,9 +14,8 @@
     "@earendil-works/pi-coding-agent": "1.10.0",
     "@earendil-works/pi-durable": "1.10.0",
     "@earendil-works/pi-schema": "1.10.0",
+    "@earendil-works/pi-tui": "1.10.0",
     "@tade/core": "workspace:*",
-    "@tade/harnesses-acp": "workspace:*",
-    "@tade/harnesses-claude": "workspace:*",
     "@tade/harnesses-core": "workspace:*",
     "zod": "^4.6.7"
   },
@@ -25,6 +24,7 @@
     "@tade/sandboxes-firecracker": "workspace:*",
     "@tade/sandboxes-gvisor": "workspace:*",
     "@tade/sandboxes-none": "workspace:*",
+    "@xterm/headless": "^6.0.0",
     "vitest": "^5.1.2"
   }
 }

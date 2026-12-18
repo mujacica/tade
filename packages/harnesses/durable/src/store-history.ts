@@ -1,4 +1,3 @@
-import type { RecordLine } from '@tade/harnesses-acp/record'
 import type { PlanLimits } from '@tade/harnesses-core'
 import {
   type HarnessSpend,
@@ -12,6 +11,7 @@ import {
 } from '@tade/harnesses-core'
 import { limitsOf } from './limits.ts'
 import { SUBSCRIPTIONS } from './models.ts'
+import type { RecordLine } from './said.ts'
 import { resultText, summaryOf, textOf } from './signals.ts'
 import { type Row, type Store, withStore } from './store-read.ts'
 
@@ -258,7 +258,7 @@ export function limitsInStore(path: string): PlanLimits | null {
 }
 
 /**
- * What a lane opened again replays, out of the store, oldest first: the lines the ACP lane's
+ * What a lane opened again replays, out of the store, oldest first: the lines the lane's
  * drawing draws the past from (`replayed`), so a lane reads as it did without a copy kept for it.
  */
 export function replayLinesOf(rows: readonly Row[]): RecordLine[] {

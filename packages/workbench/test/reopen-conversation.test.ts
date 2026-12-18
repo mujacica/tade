@@ -1,10 +1,12 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { LaneId, TadeEvent, TaskId } from '@tade/core'
-import { sessionIdFor } from '@tade/harnesses-claude'
-import { rememberThread } from '@tade/harnesses-codex'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
+import {
+  rememberCodexThread as rememberThread,
+  claudeSessionIdFor as sessionIdFor,
+} from '../../../test/fixtures/old-harnesses.ts'
 import { wasTold } from '../src/accounts.ts'
 import { Workbench } from '../src/workbench.ts'
 

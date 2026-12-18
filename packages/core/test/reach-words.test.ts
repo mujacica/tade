@@ -84,8 +84,8 @@ const ORDINARY = [
  */
 function askedRows(): Setting[] {
   const config = ConfigSchema.parse({
-    workers: { routes: { default: {}, fast: { harness: 'codex' } } },
-    accounts: { work: { harness: 'claude-code' }, company: { harness: 'codex' } },
+    workers: { routes: { default: {}, fast: { harness: 'durable' } } },
+    accounts: { work: { harness: 'durable' }, company: { harness: 'durable' } },
     prices: { 'my-model': { input: 1, output: 2 } },
     projects: { app: { root: '/src/app' } },
     mcp: { servers: { linear: { url: 'https://mcp.linear.app/mcp' } } },

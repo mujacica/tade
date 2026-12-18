@@ -2,9 +2,12 @@ import { realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { TaskId } from '@tade/core'
 import { WORK_CAN } from '@tade/harnesses-core'
-import { sessionDirFor, sessionIdFor } from '@tade/harnesses-pi'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
+import {
+  piSessionDirFor as sessionDirFor,
+  piSessionIdFor as sessionIdFor,
+} from '../../../test/fixtures/old-harnesses.ts'
 import { transcript, worked } from '../../../test/fixtures/worked.ts'
 import { adapterOf, workCan, workOptions } from '../src/agent-work.ts'
 import { HARNESS_ADAPTERS } from '../src/harnesses.ts'

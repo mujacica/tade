@@ -9,7 +9,6 @@ import { GvisorProvider } from '@tade/sandboxes-gvisor'
 import { listen } from '@tade/server/socket'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type AnthropicFake, fakeAnthropic } from '../../egress/test/fakes/anthropic.ts'
-import { TADE_ROOT } from '../src/code.ts'
 import { NodeAgent } from '../src/node.ts'
 import { openProvider, SANDBOX_PROVIDERS } from '../src/providers.ts'
 import { supervisionFolder } from '../src/supervised.ts'
@@ -267,49 +266,6 @@ describe('a node on gVisor', () => {
 
   // Shown Tade's packages its hooks run and nothing else of the checkout, and
   // the mount points those needed in the image gone with the box.
-  it('shows a box the code its hooks run, never the checkout’s .git, and takes its mount points out after', async (ctx) => {
-    const probe = await new GvisorProvider({ root: join(dir, 'probe') }).probe()
-    if (!probe.ok) ctx.skip(`runsc cannot make a box here: ${probe.reason}`)
-    const home = join(dir, 'node-code')
-    const node = await NodeAgent.open({
-      home,
-      name: 'ipax-code',
-      provider: 'gvisor',
-      secret: (name) => (name === 'anthropic' ? KEY : undefined),
-      routes: withUpstreams(ROUTES, { anthropic: anthropic.url }),
-      makeIndex: makeScriptedIndex,
-    })
-    const image = join(home, 'boxes', 'image')
-    const id = `code-${process.pid}`
-    try {
-      const box = await node.start({
-        id,
-        task: 'tade/code',
-        person: null,
-        harness: 'claude-code',
-        route: { kind: 'anthropic' },
-      })
-      const hook = join(TADE_ROOT, 'packages', 'harnesses', 'claude', 'src', 'hook.mjs')
-      expect((await box.exec(['test', '-r', hook])).code).toBe(0)
-      // A checkout's history, there on the host, and not in the box.
-      expect(existsSync(join(TADE_ROOT, '.git'))).toBe(true)
-      const git = await box.exec(['ls', '-A', join(TADE_ROOT, '.git')])
-      expect(git.code).not.toBe(0)
-      const top = await box.exec(['ls', '-A', TADE_ROOT])
-      expect(top.stdout.trim().split('\n').sort()).toEqual(['node_modules', 'packages'])
-      const made = join(image, supervisionFolder(home, id))
-      expect(existsSync(made)).toBe(true)
-      await node.stop(id)
-      expect(existsSync(made)).toBe(false)
-      expect(existsSync(join(image, home))).toBe(false)
-      // Shared by every box, and no box is left to need it.
-      expect(existsSync(join(image, TADE_ROOT))).toBe(false)
-      expect(existsSync(join(image, 'usr'))).toBe(true)
-    } finally {
-      for (const one of node.held()) await node.stop(one.box)
-      await node.close()
-    }
-  }, 120_000)
 })
 
 describe('the unit a node runs under', () => {

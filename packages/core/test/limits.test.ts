@@ -705,24 +705,29 @@ describe('what a plan was last heard to say', () => {
     // Not a reading.
     line(2_352_813, { at: 1_797_447_900_000, windows: 'no', harness: 'codex' }),
   ]
+  // Lines an older Tade wrote as Claude Code's, read as the durable sign-in they are now.
   const said = plansSaidFrom(journal)
   const sources = (): PlanSource[] => [
-    source({ said: said.get(planKey('claude-code', null)) ?? null }),
-    source({ account: 'work', said: said.get(planKey('claude-code', 'work')) ?? null }),
+    source({ harness: 'durable', said: said.get(planKey('durable', null)) ?? null }),
+    source({
+      harness: 'durable',
+      account: 'work',
+      said: said.get(planKey('durable', 'work')) ?? null,
+    }),
   ]
   // An hour after the session window came back, with nothing said since.
   const LATER = SESSION_ENDS + HOUR
 
   it('keeps the newest reading of each sign-in, marked remembered, and nobody’s at all', () => {
     expect([...said.keys()].sort()).toEqual(
-      [planKey('claude-code', null), planKey('claude-code', 'work')].sort(),
+      [planKey('durable', null), planKey('durable', 'work')].sort(),
     )
-    expect(said.get(planKey('claude-code', null))).toEqual({
+    expect(said.get(planKey('durable', null))).toEqual({
       at: 1_797_447_745_114,
       windows: [{ label: '7d', used: 11, resetsAt: 1_798_005_600_000 }],
       remembered: true,
     })
-    expect(said.get(planKey('claude-code', 'work'))?.windows.map((one) => one.label)).toEqual([
+    expect(said.get(planKey('durable', 'work'))?.windows.map((one) => one.label)).toEqual([
       '5h',
       '7d',
     ])
@@ -765,8 +770,8 @@ describe('what a plan was last heard to say', () => {
 
   it('holds work on a remembered reading that was nearly full, and never reads one as room', () => {
     const standings = planStandings(sources(), LATER)
-    const work = { harness: 'claude-code', account: 'work' }
-    const own = { harness: 'claude-code', account: null }
+    const work = { harness: 'durable', account: 'work' }
+    const own = { harness: 'durable', account: null }
     expect(planTooTight(standings, work, 'outside', null)?.kind).toBe('held')
     expect(planTooTight(standings, work, 'scheduled', null)?.kind).toBe('held')
     // 11% a while ago is at least 11% now, and how much more nobody has said:
