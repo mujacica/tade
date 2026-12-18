@@ -237,6 +237,13 @@ describe('closing a project', () => {
       'overrule',
       'comment',
       'save',
+      // A check's place, a document deleted (7afa5f6b4), and a review approved
+      // or a conversation on one resolved (fed82e6b5): each a project's, so
+      // none of them is a closed one's.
+      'where',
+      'discard',
+      'approve',
+      'resolve',
       'merge',
     ])
     expect(projectionOf(one).tasks.filter((task) => task.project === 'app')).toEqual([])
