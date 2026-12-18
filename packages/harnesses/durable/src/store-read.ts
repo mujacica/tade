@@ -1,0 +1,419 @@
+import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { apply, type Op } from '@earendil-works/chord/delta'
+import {
+  NO_WORK,
+  type WorkAsk,
+  type WorkEvent,
+  type WorkItem,
+  type WorkPage,
+} from '@tade/harnesses-core'
+import { resultText, textOf } from './signals.ts'
+
+// A durable agent's own words and work, read out of its Pi Durable store rather than a copy.
+//
+// The store is the conversation: every entry is committed before anything is shown, and what is
+// being written right now is the `pi.live` document beside them. So a page on a phone or the Desk
+// reads exactly what the agent has, paged back by entry, and the words of an answer still being
+// written arrive as they are written (`parts`) — no screen, no record kept beside it.
+//
+// **Read-only, beside the one writer.** The agent host holds the store open for writing; this opens
+// the file with SQLite's own read-only mode, which WAL lets read beside a writer, and closes it
+// again after each ask. Pi Durable's own `SqliteStorage.open` runs its migrations, which a read-only
+// connection cannot, so the few tables read here are read with SQL — the shape its schema version 3
+// stores (`SCHEMA`), checked before anything is read: a store of another version is said, never
+// guessed at.
+//
+// **A number is a place.** An entry's id times `PER`, plus which of its events it is; `THROUGH`
+// is "all of that entry". Ids only grow, so a number means the same to every reader and after
+// every restart. Words being written belong to the generation task writing them, whose id is
+// below its answer's: they are numbered inside that task's own span, by how far they have got, so
+// a page that carries on from a number is handed them again only once they grew, and the answer,
+// when it lands, replaces them by name (`message`).
+
+/** Events one entry can hold, and the numbers one entry takes. */
+export const PER = 4096
+const THROUGH = PER - 1
+/** How many characters of words being written move their number on by one. */
+const STEP = 64
+/** Where in a generation's span its thinking and its answer are numbered, and how far each goes. */
+const THOUGHT_AT = 1
+const REPLY_AT = 2048
+const SPAN = 2046
+/** How many entries one ask reads at most. */
+const ROWS = 2_000
+/** How long a read waits for the writer's lock, which in WAL it rarely needs. */
+const BUSY_MS = 2_000
+/** The schema version of Pi Durable's SQLite store this reads (`CURRENT_SQLITE_SCHEMA_VERSION`). */
+export const SCHEMA = 3
+/** The conversation a task's agent talks in: the store's root. */
+const ROOT = 1
+
+interface Row {
+  id: number
+  record: string
+}
+
+/** What a store says is being written now, past its entries. */
+export interface Live {
+  /** The generation task writing, which names its answer. */
+  task: number
+  thought: string
+  reply: string
+}
+
+/** A store, open for one ask. */
+class Store {
+  readonly db: DatabaseSync
+
+  constructor(path: string) {
+    this.db = new DatabaseSync(path, { readOnly: true, timeout: BUSY_MS })
+  }
+
+  close(): void {
+    this.db.close()
+  }
+
+  version(): number | null {
+    try {
+      const row = this.db.prepare('SELECT version FROM durable_schema WHERE singleton = 1').get() as
+        | { version: number }
+        | undefined
+      return row?.version ?? null
+    } catch (err) {
+      // No schema table yet: a store whose first open has not got that far. Anything else — a file
+      // that is no database, one that cannot be read — is said, never taken for no work.
+      if (/no such table/.test((err as Error).message)) return null
+      throw err
+    }
+  }
+
+  /** Whether `id` is a generation's task: words it wrote while it ran were numbered by it. */
+  generation(id: number): boolean {
+    return (
+      this.db
+        .prepare("SELECT 1 AS one FROM tasks WHERE id = ? AND kind = 'pi.generation'")
+        .get(id) !== undefined
+    )
+  }
+
+  /** Which conversation this is: its first entry, so a store written again is another. */
+  record(): string {
+    const row = this.db
+      .prepare('SELECT record FROM entries WHERE conversation_id = ? ORDER BY id ASC LIMIT 1')
+      .get(ROOT) as Row | undefined
+    if (!row) return ''
+    return createHash('sha256').update(row.record).digest('base64url').slice(0, 16)
+  }
+
+  /** Entries after `id`, oldest first. */
+  after(id: number, limit: number): Row[] {
+    return this.db
+      .prepare(
+        'SELECT id, record FROM entries WHERE conversation_id = ? AND id > ? ORDER BY id ASC LIMIT ?',
+      )
+      .all(ROOT, id, limit) as unknown as Row[]
+  }
+
+  /** Entries before `id`, newest first. */
+  before(id: number, limit: number): Row[] {
+    return this.db
+      .prepare(
+        'SELECT id, record FROM entries WHERE conversation_id = ? AND id < ? ORDER BY id DESC LIMIT ?',
+      )
+      .all(ROOT, id, limit) as unknown as Row[]
+  }
+
+  one(id: number): Row | undefined {
+    return this.db
+      .prepare('SELECT id, record FROM entries WHERE conversation_id = ? AND id = ?')
+      .get(ROOT, id) as Row | undefined
+  }
+
+  /** A conversation document as it stands: its newest base, with every change after it. */
+  doc(kind: string): Record<string, unknown> | null {
+    const found = this.db
+      .prepare(
+        `SELECT id FROM documents WHERE kind = ? AND scope_kind = 'conversation' AND owner_id = ?
+         AND retired_at IS NULL ORDER BY created_at DESC LIMIT 1`,
+      )
+      .get(kind, ROOT) as { id: number } | undefined
+    if (!found) return null
+    const base = this.db
+      .prepare(
+        `SELECT seq, content FROM document_revisions WHERE document_id = ? AND kind = 'base'
+         ORDER BY seq DESC LIMIT 1`,
+      )
+      .get(found.id) as { seq: number; content: string } | undefined
+    if (!base) return null
+    let value = JSON.parse(base.content) as unknown
+    const tail = this.db
+      .prepare(
+        `SELECT content FROM document_revisions WHERE document_id = ? AND kind = 'delta' AND seq > ?
+         ORDER BY seq ASC`,
+      )
+      .all(found.id, base.seq) as { content: string }[]
+    for (const one of tail) value = apply(value, JSON.parse(one.content) as Op[])
+    return isObject(value) ? value : null
+  }
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** What one entry holds of the work, oldest first: at most `PER - 1` events. */
+export function entryItems(record: string): WorkItem[] {
+  let entry: Record<string, unknown>
+  try {
+    const parsed = JSON.parse(record) as unknown
+    if (!isObject(parsed)) return []
+    entry = parsed
+  } catch (err) {
+    // An entry that is not JSON holds nothing to show; anything else is not this reader's to hide.
+    if (err instanceof SyntaxError) return []
+    throw err
+  }
+  const kind = entry.kind
+  const message = Array.isArray(entry.model) && isObject(entry.model[0]) ? entry.model[0] : null
+  const at = message && typeof message.timestamp === 'number' ? message.timestamp : 0
+  if (kind === 'pi.compaction') {
+    return [
+      {
+        kind: 'note',
+        at,
+        about: 'shortened',
+        text: 'What came before this was summarised, to make room in its conversation.',
+      },
+    ]
+  }
+  if (!message) return []
+  const items: WorkItem[] = []
+  if (message.role === 'user') {
+    const text = textOf(message.content)
+    if (text) items.push({ kind: 'sent', at, text, images: [] })
+  } else if (message.role === 'assistant') {
+    const named = typeof entry.byTaskId === 'number' ? `g${entry.byTaskId}` : `e${entry.id}`
+    const content = Array.isArray(message.content) ? message.content : []
+    const thought = content
+      .filter((part) => isObject(part) && part.type === 'thinking')
+      .map((part) => String((part as { thinking?: unknown }).thinking ?? ''))
+      .join('')
+    if (thought.trim())
+      items.push({ kind: 'thought', at, message: named, text: thought, part: null })
+    const text = textOf(content)
+    if (text.trim()) items.push({ kind: 'reply', at, message: named, text, part: null })
+    for (const part of content) {
+      if (!isObject(part) || part.type !== 'toolCall' || typeof part.name !== 'string') continue
+      const call = typeof part.id === 'string' ? part.id : `${entry.id}-${items.length}`
+      items.push({ kind: 'call', at, call, tool: part.name, input: part.arguments ?? {} })
+    }
+    const stop = message.stopReason
+    const calls = items.some((one) => one.kind === 'call')
+    if (stop === 'error') {
+      const why = typeof message.errorMessage === 'string' ? message.errorMessage : null
+      items.push({ kind: 'turn', at, state: 'failed', text: why })
+    } else if (stop === 'aborted') items.push({ kind: 'turn', at, state: 'stopped', text: null })
+    else if (!calls) items.push({ kind: 'turn', at, state: 'done', text: null })
+  } else if (message.role === 'toolResult') {
+    const call = typeof message.toolCallId === 'string' ? message.toolCallId : `${entry.id}`
+    const ok = message.isError === true ? false : message.isError === false ? true : null
+    items.push({ kind: 'result', at, call, ok, text: resultText(message.content) })
+  }
+  return items.slice(0, THROUGH)
+}
+
+/** What is being written now, from `pi.live`: null when nothing is. */
+export function liveOf(store: { doc(kind: string): Record<string, unknown> | null }): Live | null {
+  const live = store.doc('pi.live')
+  const run = live && isObject(live.run) ? live.run : null
+  if (!run || typeof run.taskId !== 'number') return null
+  const generation = isObject(live?.generation) ? live.generation : null
+  const message = generation && isObject(generation.message) ? generation.message : null
+  const content = message && Array.isArray(message.content) ? message.content : []
+  const thought = content
+    .filter((part) => isObject(part) && part.type === 'thinking')
+    .map((part) => String((part as { thinking?: unknown }).thinking ?? ''))
+    .join('')
+  return { task: run.taskId, thought, reply: textOf(content) }
+}
+
+/** The words being written as events, numbered inside their generation's span by how far they got. */
+export function liveEvents(live: Live | null, now: number): WorkEvent[] {
+  if (!live) return []
+  const base = live.task * PER
+  const message = `g${live.task}`
+  // Whole as far as it has got, each time: it takes the place of what was shown of it, and the
+  // answer, once stored, takes the place of it by the same name.
+  const part = null
+  const out: WorkEvent[] = []
+  const step = (text: string) => Math.min(SPAN - 1, Math.floor(text.length / STEP))
+  if (live.thought.trim()) {
+    const n = base + THOUGHT_AT + step(live.thought)
+    out.push({ n, kind: 'thought', at: now, message, text: live.thought, part })
+  }
+  if (live.reply.trim()) {
+    const n = base + REPLY_AT + step(live.reply)
+    out.push({ n, kind: 'reply', at: now, message, text: live.reply, part })
+  }
+  return out
+}
+
+function eventsOf(row: Row): WorkEvent[] {
+  return entryItems(row.record).map((item, index) => ({ ...item, n: row.id * PER + index }))
+}
+
+const through = (id: number) => id * PER + THROUGH
+/** The number an entry's first event has, whether or not it holds one. */
+const startOf = (row: Row | undefined) => (row ? row.id * PER : 0)
+
+/**
+ * A page of a durable agent's work out of its store, as `WorkerAdapter.work` answers. A store that
+ * is not there is nothing yet; one Pi Durable wrote in another shape is said, never read wrong.
+ */
+export function workInStore(path: string, ask: WorkAsk, now = Date.now()): WorkPage {
+  if (!existsSync(path)) return gone(ask)
+  let store: Store
+  try {
+    store = new Store(path)
+  } catch (err) {
+    throw new Error(`could not open ${path}: ${(err as Error).message}`)
+  }
+  try {
+    let version: number | null
+    try {
+      version = store.version()
+    } catch (err) {
+      throw new Error(`could not read ${path}: ${(err as Error).message}`)
+    }
+    if (version === null) return gone(ask)
+    if (version !== SCHEMA) {
+      throw new Error(`its store is Pi Durable's schema ${version}, and Tade reads ${SCHEMA}`)
+    }
+    return pageOf(store, ask, now)
+  } finally {
+    store.close()
+  }
+}
+
+/**
+ * Whether a number is a place in this store: the start, an event of an entry or all of it, or
+ * words a generation wrote while it ran. Anything else is another store's, and refused.
+ */
+function placeIn(store: Store, n: number): boolean {
+  if (n === -1) return true
+  if (!Number.isSafeInteger(n) || n < 0) return false
+  const id = Math.floor(n / PER)
+  const index = n - id * PER
+  const own = store.one(id)
+  if (own) return index === 0 || index === THROUGH || index < entryItems(own.record).length
+  return store.generation(id)
+}
+
+function gone(ask: WorkAsk): WorkPage {
+  return { ...NO_WORK, reset: (ask.record ?? '') !== '' }
+}
+
+function pageOf(store: Store, ask: WorkAsk, now: number): WorkPage {
+  const record = store.record()
+  if (record === '') return gone(ask)
+  const live = liveEvents(liveOf(store), now)
+  const limit = Math.max(1, ask.limit)
+  const newest = (): WorkPage => newestOf(store, record, limit, live)
+  const asked = ask.record ?? ''
+  const after = ask.after ?? null
+  const before = ask.before ?? null
+  const other = (): WorkPage => ({ ...NO_WORK, record, reset: true, next: newest().next })
+  if (asked !== '' && asked !== record) return other()
+  const isPlace = (n: number) => placeIn(store, n)
+  if (after !== null) {
+    if (!isPlace(after)) return other()
+    return afterOf(store, record, after, limit, live)
+  }
+  if (before !== null) {
+    if (!isPlace(before)) return other()
+    return beforeOf(store, record, before, limit, live)
+  }
+  return newest()
+}
+
+/** Events in order, with the words being written that fall inside `[from, to]`. */
+function withLive(events: WorkEvent[], live: WorkEvent[], from: number, to: number): WorkEvent[] {
+  const inside = live.filter((one) => one.n >= from && one.n <= to)
+  if (inside.length === 0) return events
+  return [...events, ...inside].sort((a, b) => a.n - b.n)
+}
+
+function newestOf(store: Store, record: string, limit: number, live: WorkEvent[]): WorkPage {
+  const rows = store.before(Number.MAX_SAFE_INTEGER, Math.min(limit, ROWS)).reverse()
+  const older = rows.length > 0 && store.before(rows[0]?.id ?? 0, 1).length > 0
+  const events = rows.flatMap(eventsOf)
+  const last = rows.at(-1)
+  const from = older ? startOf(rows[0]) : -1
+  const all = withLive(events, live, from, Number.MAX_SAFE_INTEGER)
+  const stored = last ? through(last.id) : -1
+  const next = Math.max(stored, ...live.map((one) => one.n))
+  return {
+    record,
+    reset: false,
+    events: all,
+    earlier: older ? startOf(rows[0]) : null,
+    next,
+    more: false,
+  }
+}
+
+function afterOf(
+  store: Store,
+  record: string,
+  after: number,
+  limit: number,
+  live: WorkEvent[],
+): WorkPage {
+  const id = Math.floor(after / PER)
+  const index = after - id * PER
+  const own = index < THROUGH && after >= 0 ? store.one(id) : undefined
+  const events = own ? eventsOf(own).filter((one) => one.n > after) : []
+  const rows = store.after(after < 0 ? -1 : id, Math.min(limit, ROWS) + 1)
+  const more = rows.length > Math.min(limit, ROWS)
+  const read = more ? rows.slice(0, -1) : rows
+  for (const row of read) events.push(...eventsOf(row))
+  const last = read.at(-1)
+  let next = last ? through(last.id) : after
+  if (!more) next = Math.max(next, ...live.filter((one) => one.n > after).map((one) => one.n))
+  return {
+    record,
+    reset: false,
+    events: withLive(events, live, after + 1, next),
+    earlier: null,
+    next,
+    more,
+  }
+}
+
+function beforeOf(
+  store: Store,
+  record: string,
+  before: number,
+  limit: number,
+  live: WorkEvent[],
+): WorkPage {
+  const id = Math.floor(before / PER)
+  const own = store.one(id)
+  const mine = own ? eventsOf(own).filter((one) => one.n < before) : []
+  const rows = store.before(id, Math.min(limit, ROWS) + 1)
+  const older = rows.length > Math.min(limit, ROWS)
+  const read = (older ? rows.slice(0, -1) : rows).reverse()
+  const events = [...read.flatMap(eventsOf), ...mine]
+  const from = older ? startOf(read[0]) : -1
+  const all = withLive(events, live, from, before - 1)
+  return {
+    record,
+    reset: false,
+    events: all,
+    // Where the next page back ends: the first entry read, which may hold no event of its own.
+    earlier: older ? startOf(read[0]) : null,
+    next: before - 1,
+    more: true,
+  }
+}

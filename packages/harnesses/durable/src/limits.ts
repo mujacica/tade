@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { PlanLimits, PlanLimitWindow } from '@tade/harnesses-core'
 
 // How much of a Claude Code plan is used, read off the answer it came with.
@@ -57,4 +58,46 @@ export function limitsOf(message: unknown, at: number): PlanLimits | null {
     if (!was || window.used > was.used) byLength.set(window.minutes, window)
   }
   return { at, windows: [...byLength.values()].sort((a, b) => a.minutes - b.minutes) }
+}
+
+/**
+ * A reading as it was kept (`launch.limits`, written by each agent as it heard one), or null for
+ * what is not one: half-written, from an older Tade, or hand-edited. Never trusted past its shape.
+ */
+export function keptLimits(text: string): PlanLimits | null {
+  let said: unknown
+  try {
+    said = JSON.parse(text)
+  } catch (err) {
+    if (err instanceof SyntaxError) return null
+    throw err
+  }
+  if (!isObject(said) || finite(said.at) === null || !Array.isArray(said.windows)) return null
+  const windows: PlanLimitWindow[] = []
+  for (const one of said.windows as unknown[]) {
+    if (!isObject(one)) continue
+    const minutes = finite(one.minutes)
+    const used = finite(one.used)
+    if (minutes === null || used === null) continue
+    windows.push({ minutes, used, resetsAt: finite(one.resetsAt) ?? 0 })
+  }
+  if (windows.length === 0) return null
+  return { at: said.at as number, windows: windows.sort((a, b) => a.minutes - b.minutes) }
+}
+
+/** The reading kept in a file, read now; null where there is none or it is not one. */
+export function limitsIn(path: string): PlanLimits | null {
+  try {
+    return keptLimits(readFileSync(path, 'utf8'))
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw err
+  }
+}
+
+/** The newer of two readings, the first where they were heard at once. */
+export function newer(held: PlanLimits | null, said: PlanLimits | null): PlanLimits | null {
+  if (!said) return held
+  if (!held) return said
+  return said.at > held.at ? said : held
 }

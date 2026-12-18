@@ -1,8 +1,8 @@
 import { testHarness } from '@tade/harnesses-core/conformance'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { transcript, worked } from '../../../../test/fixtures/worked.ts'
 import { DurableAdapter } from '../src/adapter.ts'
-import { recordPath } from '../src/record.ts'
+import { storePath } from '../src/record.ts'
+import { aTurn, stored } from './stored.ts'
 
 const runDir = tmp('tdur-')
 
@@ -16,5 +16,21 @@ testHarness('durable', {
       env: { PATH: tmp('tade-durable-empty-path-') },
     }),
   cwd: () => tmp('tade-durable-cwd-'),
-  worked: async (task) => worked(recordPath(runDir, task), transcript('durable/1/work.jsonl'), 4),
+  // Its work is read out of its Pi Durable store, so the store is what is written: a real
+  // Harness on the faux provider, one turn now and one more when the suite asks.
+  // Each Harness is closed once its turn is stored, as a host lets go of a store, so nothing is
+  // left running when the suite does not ask for more.
+  worked: async (task, cwd) => {
+    const store = storePath(runDir, task)
+    const first = await stored(store, cwd, aTurn('first', 'It said first.'))
+    await first.turn('check first')
+    await first.close()
+    return {
+      async grow() {
+        const second = await stored(store, cwd, aTurn('second', 'It said second.'))
+        await second.turn('check second')
+        await second.close()
+      },
+    }
+  },
 })

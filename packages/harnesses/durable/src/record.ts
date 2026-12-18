@@ -13,8 +13,9 @@ import { SESSION } from './signals.ts'
 // - the record (`<key>.jsonl`), what the lane heard, written in the ACP lane's record format so
 //   that `history`, `work`, `callAnswer` and `spent` are the ACP harness's readers, tested already.
 //
-// The record is a copy for Tade's readers while the store has one writer: stage 3 of the plan reads
-// the store's entries directly (read-only opens are safe beside the writer) and drops it.
+// An agent's work — what a phone and the Desk page back through and follow — is read out of the
+// store itself (`store-read.ts`), beside the host that writes it. The record is what is left for
+// `history`, `callAnswer` and `spent`, until they read the store too and it can go.
 
 export {
   answerOf,

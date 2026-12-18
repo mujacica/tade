@@ -14,7 +14,6 @@ import {
   type ToolEffect,
   type Unsubscribe,
 } from '@tade/core'
-import { ACP_WORK } from '@tade/harnesses-acp/work'
 import { ClaudeAdapter } from '@tade/harnesses-claude'
 import {
   type AccountStatus,
@@ -58,11 +57,11 @@ import {
   type WorkerSpec,
   type WorkPage,
   type WorkThread,
-  workIn,
 } from '@tade/harnesses-core'
 import { hostPaths } from './host-wire.ts'
 import { endOnHost, gaveUpSaid } from './lane-view.ts'
 import type { DurableLaunch } from './launch.ts'
+import { keptLimits, limitsIn, newer } from './limits.ts'
 import { CLAUDE_CODE, FAMILIES, type Offered, OPENAI_CODEX, resolveSaid, wanted } from './models.ts'
 import {
   answerOf,
@@ -75,6 +74,7 @@ import {
   spendOf,
   storePath,
 } from './record.ts'
+import { workInStore } from './store-read.ts'
 import { HeadlessOut, lineOf } from './wire.ts'
 
 // Drives an agent on Pi Durable (`@earendil-works/pi-durable`): Earendil's durable harness, where
@@ -232,7 +232,7 @@ export class DurableAdapter implements WorkerAdapter {
       'work.questions':
         'has no way to ask a person something with answers to choose from: it asks in words',
       'work.parts':
-        'writes a message down once it is whole, so its words arrive together rather than as they are typed',
+        'hands over the words it is writing whole as far as they have got, a few times a second, rather than piece by piece',
     },
   }
 
@@ -257,6 +257,8 @@ export class DurableAdapter implements WorkerAdapter {
     onWarning: (message: string) => void
   }
   private planLimits: PlanLimits | null = null
+  /** Whether the reading its agents kept has been read back once (`limits`). */
+  private limitsRead = false
 
   constructor(opts: DurableAdapterOptions) {
     this.opts = {
@@ -328,9 +330,14 @@ export class DurableAdapter implements WorkerAdapter {
     return answerOf(this.recordOf(task), call)
   }
 
+  /**
+   * Out of the task's own Pi Durable store, beside the host that writes it: every entry as it was
+   * committed, and the words being written now out of `pi.live` (`store-read.ts`). Read on the
+   * thread that reads agents' work, never on the window's: the read is SQLite's, and synchronous.
+   */
   async work(task: string, _cwd: string, ask: WorkAsk): Promise<WorkPage> {
     if ((ask.thread ?? null) !== null) return NO_WORK
-    return workIn(this.recordOf(task), ask, ACP_WORK)
+    return workInStore(storePath(this.opts.runDir, task), ask)
   }
 
   /** None: `why['work.helpers']`. */
@@ -391,7 +398,21 @@ export class DurableAdapter implements WorkerAdapter {
     return this.claude.signOut()
   }
 
+  /**
+   * The newest plan reading heard on this account. Read back from where its agents keep it the
+   * first time it is asked, so a window opened in a quiet hour says the plan it last heard rather
+   * than nothing until an agent answers again.
+   */
   limits(): PlanLimits | null {
+    if (!this.limitsRead) {
+      this.limitsRead = true
+      try {
+        this.planLimits = newer(this.planLimits, limitsIn(this.limitsFile()))
+      } catch (err) {
+        // A file that is there and could not be read: said, and the next answer brings a reading.
+        this.opts.onWarning(`could not read the plan its agents kept: ${(err as Error).message}`)
+      }
+    }
     return this.planLimits
   }
 
@@ -929,12 +950,12 @@ export class DurableAdapter implements WorkerAdapter {
   /** The newest plan reading a lane of this account left, held for `limits()`. */
   private async readLimits(): Promise<void> {
     try {
-      const said = JSON.parse(await readFile(this.limitsFile(), 'utf8')) as PlanLimits
-      if (typeof said?.at === 'number' && Array.isArray(said.windows)) {
-        if (!this.planLimits || said.at >= this.planLimits.at) this.planLimits = said
-      }
+      this.planLimits = newer(
+        this.planLimits,
+        keptLimits(await readFile(this.limitsFile(), 'utf8')),
+      )
     } catch {
-      // Nothing heard yet, or a reading half-written: the next answer brings another.
+      // Nothing heard yet: the next answer brings one.
     }
   }
 
