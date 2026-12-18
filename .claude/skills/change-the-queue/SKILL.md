@@ -521,13 +521,17 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   the extensions loaded — a held list is how `there is no project called zahlenzauber (there is tade,
   tade-web)` came to be said about a project that had been open for an hour, by three watches, every
   ten minutes, until Tade was started again. The other half is the opposite case: a watch outlives
-  the project it names, because closing a project leaves its schedules exactly where they are, so a
-  look at a closed one is a look at nothing (`nothingToWatch`). That is neither a failed look nor a
-  quiet one: it is **skipped** — nothing fired, nothing written, nothing said (`notLooking`), but to
+  the project it names: **closing a project pauses every schedule in it and opening it again resumes
+  them** — only those closing paused (`PAUSED_BY_CLOSING`, `turnSchedules` in `wire/projects.ts`),
+  never one a person paused — and never removes one. One still on in a closed project (closed
+  before this, or resumed by hand) is a look at nothing (`nothingToWatch`): neither a failed look nor
+  a quiet one but **skipped** — nothing fired, nothing written, nothing said (`notLooking`), but to
   somebody who asked for that one look. Writing it down as a quiet look said "not open" once per
   watch every time somebody closed a project, and stood between the last real look and the next, so
-  reopening said an unchanged result again. Never paused or removed: opening the project again is
-  its next look, compared with the last real one, and it keeps everything it has found.
+  reopening said an unchanged result again. An agent or ask schedule in one says once, plainly,
+  `<project> is not open, so nothing was started` (`nothingStarted`) — never `unknown project …
+  add it to config.yaml`, which told somebody to undo the close they had just made — writes no run,
+  so a one-off still runs on reopening, and is paused as closing would have.
 - **A watch that edits the project is defined by what it will not do.** `deps.updates` is the worked
   example, and every decision in it is about the morning after, because a daily robot that edits
   manifests is the kind of thing people turn off after one bad morning. **Patch and minor, never

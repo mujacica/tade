@@ -5,6 +5,7 @@ import {
   dueNow,
   localZone,
   momentOf,
+  nothingStarted,
   nothingToWatch,
   ON_TIME_MS,
   runsOf,
@@ -484,6 +485,15 @@ describe('a watch that is on without anybody turning it on', () => {
     expect(standingId('jev.verdicts', 'tade-web')).toBe('jev-verdicts-tade-web')
     expect(standingId('jev.review', 'shop')).not.toBe(standingId('jev.review', 'till'))
     expect(standingId('a.b', 'x')).toMatch(/^[a-z0-9][a-z0-9-]*$/)
+  })
+})
+
+describe('a schedule that starts an agent or asks, whose project is not open', () => {
+  it('started nothing, said as the fact it is and never as config.yaml to edit', () => {
+    expect(nothingStarted('etenderi', ['tade', 'etenderi'])).toBeNull()
+    expect(nothingStarted('etenderi', ['tade'])).toBe(
+      'etenderi is not open, so nothing was started',
+    )
   })
 })
 

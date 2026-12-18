@@ -16,8 +16,8 @@ import { type FakeTerminal, type Repo, screenOf, until, windowUnderTest } from '
 // zahlenzauber (there is tade, tade-web)`, once every ten minutes.
 //
 // Its other half is the opposite case. A watch outlives the project it names —
-// closing one leaves its schedules exactly where they are — so a look at a
-// closed project is a look at nothing. That is not a failed look, and not a
+// closing one pauses its schedules and opening it resumes them, never removes
+// them — so a look at a closed project is a look at nothing. That is not a failed look, and not a
 // quiet one either: it is skipped, unsaid, until the project is opened again.
 
 /** What the watch did, for a test to read. */
@@ -179,13 +179,15 @@ describe('the window, and the projects its watches look at', () => {
     expect(of('zahlenzauber')).toBe(1)
     expect(times('not open')).toBe(0)
     expect(times('could not look')).toBe(0)
-    expect(client.schedules().find((one) => one.id === rain)?.paused).toBe(false)
+    // Paused by closing, never removed, and opening it again resumes it.
+    expect(client.schedules().find((one) => one.id === rain)?.paused).toBe(true)
 
     // Opened again: the same schedule looks, once, and finding what it found
     // before the close it says nothing new — the last look is the last real one.
     await window
       .configTools()
       .openProject({ path: opened.root, name: 'zahlenzauber', create: false })
+    expect(client.schedules().find((one) => one.id === rain)?.paused).toBe(false)
     const written = (await looks()).length
     clock.at += TICK
     await until('looking again', () => of('zahlenzauber') === 2)
@@ -195,6 +197,131 @@ describe('the window, and the projects its watches look at', () => {
     await until('one more look over app', () => of('app') > paced)
     expect(times('Rain in zahlenzauber: nothing pushed yet')).toBe(1)
     expect(times('could not look')).toBe(0)
+  })
+
+  it('pauses a closed project’s schedules, and opening it again resumes them', async () => {
+    const sky: Sky = { looked: [], found: [], said: null }
+    const { clock, window } = await watching(sky)
+    await window.queueTools().schedule({
+      name: 'Drizzle',
+      project: 'app',
+      said: 'watch the rain here',
+      watch: 'weather.rain',
+      by: 'you',
+    })
+    const opened = mkrepo()
+    opened.commit('first')
+    await window.configTools().openProject({ path: opened.root, name: 'etenderi', create: false })
+    const soon = () => new Date(clock.at + 60_000).toISOString()
+    await window.queueTools().schedule({
+      name: 'Recheck',
+      project: 'etenderi',
+      said: 'recheck the parent deletes in a minute',
+      when: { at: soon() },
+      agent: 'Recheck the parent deletes.',
+    })
+    await window.queueTools().schedule({
+      name: 'Brief',
+      project: 'etenderi',
+      said: 'ask me in a minute',
+      when: { at: soon() },
+      ask: 'Anything in etenderi?',
+    })
+    // One somebody paused themselves, which opening must leave paused.
+    await window.queueTools().schedule({
+      name: 'Mine',
+      project: 'etenderi',
+      said: 'ask me in a minute, but not yet',
+      when: { at: soon() },
+      ask: 'Mine?',
+    })
+    await client.changeSchedule({ id: 'mine', change: 'pause', by: 'you' })
+    const paused = () =>
+      client
+        .schedules()
+        .filter((one) => one.paused)
+        .map((one) => one.id)
+        .sort()
+
+    await theySaid('close etenderi, we are done with it')
+    const closed = await window
+      .configTools()
+      .closeProject({ project: 'etenderi', said: 'close etenderi, we are done with it' })
+    expect(closed).toContain('Its 2 schedules are paused, not removed')
+    expect(paused()).toEqual(['brief', 'mine', 'recheck'])
+
+    // Due while closed: nothing fires and nothing is said, red or otherwise.
+    const fired = async () =>
+      (await client.events({ types: ['schedule_fired'] }))
+        .map((event) => event.detail.schedule)
+        .filter((id) => id !== 'drizzle')
+    for (let n = 0; n < 2; n++) {
+      const paced = sky.looked.length
+      clock.at += TICK
+      await until('a look over app', () => sky.looked.length > paced)
+    }
+    expect(await fired()).toEqual([])
+    expect(times('could not run')).toBe(0)
+    expect(times('config.yaml')).toBe(0)
+
+    // Opened again: the two closing paused are back on, and they run.
+    const again = await window
+      .configTools()
+      .openProject({ path: opened.root, name: 'etenderi', create: false })
+    expect(again).toContain('The 2 schedules closing it paused are back on')
+    expect(paused()).toEqual(['mine'])
+    clock.at += TICK
+    await until('both ran', async () => (await fired()).length === 2)
+    expect((await fired()).sort()).toEqual(['brief', 'recheck'])
+  })
+
+  it('says plainly that a schedule left running in a closed project started nothing', async () => {
+    const sky: Sky = { looked: [], found: [], said: null }
+    const { clock, window } = await watching(sky)
+    await window.queueTools().schedule({
+      name: 'Drizzle',
+      project: 'app',
+      said: 'watch the rain here',
+      watch: 'weather.rain',
+      by: 'you',
+    })
+    const opened = mkrepo()
+    opened.commit('first')
+    await window.configTools().openProject({ path: opened.root, name: 'etenderi', create: false })
+    await window.queueTools().schedule({
+      name: 'Recheck',
+      project: 'etenderi',
+      said: 'recheck the parent deletes in a minute',
+      when: { at: new Date(clock.at + 60_000).toISOString() },
+      agent: 'Recheck the parent deletes.',
+    })
+    await theySaid('close etenderi')
+    await window.configTools().closeProject({ project: 'etenderi', said: 'close etenderi' })
+    // As a project closed before closing paused anything left it: still on.
+    await client.changeSchedule({ id: 'recheck', change: 'resume', by: 'you' })
+
+    clock.at += TICK
+    await until(
+      'it said so, plainly',
+      () => times('Recheck: etenderi is not open, so nothing was started') === 1,
+    )
+    expect(times('could not run')).toBe(0)
+    expect(times('config.yaml')).toBe(0)
+    const fired = await client.events({ types: ['schedule_fired'] })
+    expect(fired.filter((event) => event.detail.schedule === 'recheck')).toEqual([])
+    // And paused as closing would have, so it is said once and comes back on opening.
+    await until(
+      'paused',
+      () => client.schedules().find((one) => one.id === 'recheck')?.paused === true,
+    )
+    for (let n = 0; n < 2; n++) {
+      const paced = sky.looked.length
+      clock.at += TICK
+      await until('a look over app', () => sky.looked.length > paced)
+    }
+    expect(times('etenderi is not open, so nothing was started')).toBe(1)
+    await window.configTools().openProject({ path: opened.root, name: 'etenderi', create: false })
+    expect(client.schedules().find((one) => one.id === 'recheck')?.paused).toBe(false)
   })
 
   it('says a project with nothing to check has nothing to check, and draws no red line', async () => {

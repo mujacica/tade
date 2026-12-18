@@ -7,6 +7,7 @@ import {
   LINES_LOOKED_BACK,
   loadConfig,
   namedBy,
+  PAUSED_BY_CLOSING,
   PROJECT_ORDER_REACH,
   titlesOf,
   writeSetting,
@@ -586,6 +587,9 @@ export class Projects implements Subject {
     )
     if (already) {
       const [name, project] = already
+      // Open already, so nothing closing paused should still be paused: a
+      // project put back in config.yaml by hand comes back the same way.
+      await this.turnSchedules(name, false)
       this.wire.put(selectProject(this.wire.state, name))
       noteRecent(this.wire.opts.home, name, project.root, this.wire.now())
       await this.wire.live?.refresh()
@@ -628,6 +632,7 @@ export class Projects implements Subject {
     const loaded = await loadConfig(path)
     if (!loaded.ok) throw new Error(loaded.issues[0]?.message ?? 'the config would not load')
     this.deps.useConfig(loaded.config)
+    const resumed = await this.turnSchedules(name, false)
     noteRecent(this.wire.opts.home, name, tilde(full), this.wire.now())
     this.wire.put(
       withProjects(this.wire.state, Object.keys(loaded.config.projects), titlesOf(loaded.config)),
@@ -650,7 +655,39 @@ export class Projects implements Subject {
       acknowledge(selectProject(this.wire.state, name), `opened ${name}`, this.wire.now()),
     )
     await this.wire.live?.refresh()
-    return `Opened ${name} at ${tilde(full)}${made ? ', a new git repository' : ''}.`
+    return `Opened ${name} at ${tilde(full)}${made ? ', a new git repository' : ''}${resumed > 0 ? `. The ${counted(resumed)} closing it paused ${resumed === 1 ? 'is' : 'are'} back on` : ''}.`
+  }
+
+  /**
+   * Pause a project's schedules as it closes, or resume them as it opens.
+   *
+   * Paused, never removed: a schedule is somebody's words and a watch's memory
+   * of what it found is keyed by its id, so opening the same project again
+   * has to bring each back exactly as it was. Only what closing paused is
+   * resumed (`PAUSED_BY_CLOSING`): one a person paused stays paused. A
+   * schedule that will not turn is noted and the rest still turn, because
+   * closing or opening the project is what was asked for.
+   */
+  private async turnSchedules(project: string, pause: boolean): Promise<number> {
+    const client = this.wire.opts.client
+    const them = client
+      .schedules()
+      .filter((one) => (pause ? !one.paused : one.paused && one.turned?.by === PAUSED_BY_CLOSING))
+      .filter((one) => one.project === project)
+    let turned = 0
+    for (const one of them) {
+      try {
+        await client.changeSchedule({
+          id: one.id,
+          change: pause ? 'pause' : 'resume',
+          by: PAUSED_BY_CLOSING,
+        })
+        turned += 1
+      } catch (err) {
+        this.wire.note(err)
+      }
+    }
+    return turned
   }
 
   /**
@@ -788,6 +825,7 @@ export class Projects implements Subject {
     const working = this.agentsIn(name)
     const path = configPathOf(this.wire.opts)
     writeSetting(path, `projects.${name}`, undefined)
+    const paused = await this.turnSchedules(name, true)
     const loaded = await loadConfig(path)
     if (!loaded.ok) throw new Error(loaded.issues[0]?.message ?? 'the config would not load')
     this.deps.useConfig(loaded.config)
@@ -811,7 +849,11 @@ export class Projects implements Subject {
       ),
     )
     await this.wire.live?.refresh()
-    const kept = `Nothing was deleted: ${tilde(expandHome(project.root))} is untouched — its git history, its branches and every worktree — and its tasks, notes and check runs are still in Tade's home, so opening that path again brings it all back.`
+    const schedules =
+      paused > 0
+        ? ` Its ${counted(paused)} ${paused === 1 ? 'is' : 'are'} paused, not removed, and ${paused === 1 ? 'comes' : 'come'} back on when it is opened again.`
+        : ''
+    const kept = `Nothing was deleted: ${tilde(expandHome(project.root))} is untouched — its git history, its branches and every worktree — and its tasks, notes and check runs are still in Tade's home, so opening that path again brings it all back.${schedules}`
     if (working.length === 0) return `Closed ${name}. ${kept}`
     // Named rather than counted: whoever reads this is deciding whether to
     // open the path again, and the answer is in which agents those are.
@@ -829,4 +871,9 @@ export class Projects implements Subject {
   private journal(detail: Record<string, unknown>): void {
     void this.wire.opts.client.log.append({ type: 'config_changed', detail }).catch(() => {})
   }
+}
+
+/** A number of schedules, in words: `schedule`, `3 schedules`. */
+function counted(n: number): string {
+  return n === 1 ? 'schedule' : `${n} schedules`
 }

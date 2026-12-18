@@ -9,6 +9,8 @@ import {
   joined,
   madeByWords,
   newFindings,
+  nothingStarted,
+  PAUSED_BY_CLOSING,
   type Schedule,
   type ScheduleDoes,
   scheduleIdOf,
@@ -433,6 +435,10 @@ export class Schedules implements Subject {
       const due = bellDue(one, Number.isFinite(last) ? last : null, ran, now, watched)
       if (!due) continue
       if (due.run && !(await mayRun(this.network, one.does, watches, now))) continue
+      // One in a project closed before closing paused schedules: said once in
+      // plain words by `fire`, then paused as closing would have, so opening
+      // the project brings it back and nothing says it again meanwhile.
+      const closed = this.closedFor(one) !== null
       await this.fire(one, due).catch((err) => {
         this.wire.put(
           withTranscript(
@@ -445,7 +451,18 @@ export class Schedules implements Subject {
           ),
         )
       })
+      if (closed) {
+        await this.wire.opts.client
+          .changeSchedule({ id: one.id, change: 'pause', by: PAUSED_BY_CLOSING })
+          .catch((err) => this.wire.note(err))
+      }
     }
+  }
+
+  /** Why a schedule that starts an agent or asks would start nothing here: its project is not open. */
+  private closedFor(one: Pick<Schedule, 'project' | 'does'>): string | null {
+    if (one.does.kind === 'watch') return null
+    return nothingStarted(one.project, Object.keys(this.wire.opts.config.projects))
   }
 
   /**
@@ -478,9 +495,23 @@ export class Schedules implements Subject {
     due: { run: boolean; due: number; missed: number },
     how: { asked?: boolean } = {},
   ): Promise<string> {
+    const client = this.wire.opts.client
+    // A project that is not open is a decision somebody made, not a failure:
+    // said as the fact it is rather than a red line about config.yaml
+    // (`nothingStarted`). Not written down as a run, so a one-off still runs
+    // when the project is opened again.
+    const closed = this.closedFor(one)
+    if (closed !== null) {
+      const said = `${one.name}: ${closed}`
+      this.deps.news(said)
+      this.wire.put(
+        withTranscript(this.wire.state, tadeDid(this.wire.state.transcript, said, this.wire.now())),
+      )
+      this.wire.draw()
+      return said
+    }
     this.fired.set(one.id, due.due)
     const proposing = decidesOf(one.does) === 'orchestrator'
-    const client = this.wire.opts.client
     const { task } = await client.fireSchedule(one.id, due, this.wire.now(), proposing)
     const missed =
       due.missed > 0

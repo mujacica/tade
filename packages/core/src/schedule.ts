@@ -636,11 +636,11 @@ export function standingSchedules(
 /**
  * Why a watch has nothing to watch, or null when its project is open.
  *
- * Closing a project leaves its watches where they are — closing one is not
- * forgetting its work, and opening the same path again has to bring them back
- * exactly as they were, which a schedule that was removed or paused could not
- * do. So a watch outlives the project it names, and a look at one is a look at
- * nothing.
+ * Closing a project pauses its schedules and opening it again resumes them
+ * (`PAUSED_BY_CLOSING`) — never removes them, since closing one is not
+ * forgetting its work. A watch outlives the project it names all the same (one
+ * closed before closing paused anything, or put back on by hand), and a look at
+ * one is a look at nothing.
  *
  * That is not a failed look. "Could not look" is for trouble somebody can act
  * on, and `there is no project called zahlenzauber (there is tade, tade-web)`
@@ -658,6 +658,24 @@ export function standingSchedules(
 export function nothingToWatch(project: string, open: readonly string[]): string | null {
   return open.includes(project) ? null : `${project} is not open, so there is nothing to watch`
 }
+
+/**
+ * Why a schedule that starts an agent or asks the orchestrator started
+ * nothing, or null when its project is open: the same plain fact a watch's
+ * `nothingToWatch` is, for the same reason. It used to reach the person as
+ * `could not run: unknown project "etenderi": add it to config.yaml or pass a
+ * root` — a red line telling them to undo the close they had just made.
+ */
+export function nothingStarted(project: string, open: readonly string[]): string | null {
+  return open.includes(project) ? null : `${project} is not open, so nothing was started`
+}
+
+/**
+ * Who paused a schedule when its project was closed: the `by` on the pause, and
+ * what opening the project again looks for, so it resumes only what closing
+ * paused and never one somebody paused themselves.
+ */
+export const PAUSED_BY_CLOSING = 'closing its project'
 
 /** Whether a schedule has nothing left to run: a one-off that ran, a count reached, an end passed. */
 export function scheduleEnded(

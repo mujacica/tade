@@ -12,10 +12,11 @@ import type { Wiring } from './context.ts'
 // look and the next one, so the first look after opening it again said what
 // it found as though it were new, even when nothing had changed.
 //
-// Skipped, never paused or removed: the schedule stays exactly as it was, the
-// fold keeps everything it found, and opening the project again is the next
-// look — one, however many it missed (`missed: 'once'`) — compared with the
-// last look that really happened.
+// Skipped, never removed: closing the project paused it (`PAUSED_BY_CLOSING`,
+// `wire/projects.ts`), and this is for one closing did not pause. The fold
+// keeps everything it found, and opening the project again resumes it and is
+// the next look — one, however many it missed (`missed: 'once'`) — compared
+// with the last look that really happened.
 
 /** Whether a watch has nothing to watch here because its project is not open, and the words for it. */
 export function notLooking(wire: Wiring, one: Pick<Schedule, 'name' | 'project'>): string | null {
