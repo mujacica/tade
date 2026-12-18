@@ -144,7 +144,10 @@ describe('schedules from a page', () => {
     expect(lines.map((line) => line.detail.by)).toEqual(
       lines.map(() => expect.stringMatching(/^device |^you$/)),
     )
-    expect((await read(one, 'schedules')).parts[0]?.said).toBe('There are none.')
+    // The list, by its name: a new schedule's press is the page's first part
+    // since 7afa5f6b4, and the list under it says there are none.
+    const left = (await read(one, 'schedules')).parts.find((part) => part.key === 'schedules')
+    expect(left?.said).toBe('There are none.')
   })
 
   it('run now through the window, and say so where there is none', async () => {
