@@ -11,6 +11,7 @@ import {
   historyInStore,
   limitsInStore,
   replayInStore,
+  sessionInStore,
   spentOf,
 } from '../src/store-history.ts'
 import { aTurn, type Stored, stored } from './stored.ts'
@@ -91,6 +92,37 @@ describe('whether there is a conversation', () => {
   it('is whether anything was said in its store', async () => {
     expect(conversationInStore(join(tmp('tade-store-history-'), 'none.sqlite'))).toBe(false)
     expect(conversationInStore(await storeWith(1))).toBe(true)
+  })
+})
+
+describe('a conversation to bring back', () => {
+  it('is when it was last written to and the first thing sent, and nothing where none was said', async () => {
+    expect(sessionInStore(join(tmp('tade-store-history-'), 'none.sqlite'))).toBeNull()
+    const kept = sessionInStore(await storeWith(2))
+    expect(kept?.first).toBe('question 0')
+    expect(kept?.at).toBeGreaterThan(0)
+  })
+
+  it('is offered by the adapter for each asked task whose store holds one', async () => {
+    const runDir = tmp('tade-store-history-runs-')
+    const cwd = tmp('tade-store-history-cwd-')
+    const one = await stored(storePath(runDir, 'chats/1'), cwd, aTurn('c0', 'Done.'))
+    open.push(one)
+    await one.turn('why is my fan running at night')
+    const adapter = new DurableAdapter({
+      runDir,
+      home: tmp('tade-store-history-home-'),
+      env: { PATH: tmp('tade-store-history-path-') },
+    })
+    const found = await adapter.sessions(cwd, ['chats/1', 'chats/2'] as never)
+    expect(found).toEqual([
+      {
+        id: adapter.conversationKey('chats/1'),
+        task: 'chats/1',
+        at: expect.any(Number),
+        first: 'why is my fan running at night',
+      },
+    ])
   })
 })
 

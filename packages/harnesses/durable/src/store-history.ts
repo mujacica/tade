@@ -176,6 +176,46 @@ export function conversationInStore(path: string): boolean {
   )
 }
 
+/** How many entries are looked through for the first thing sent: an opening call or two fit. */
+const FIRST_WITHIN = 50
+
+/** How much of the first thing sent a list keeps: a row's worth, the rest is in the conversation. */
+const FIRST = 200
+
+/** Words as one line of a list: the first line that says anything, cut to a row's worth. */
+function oneLine(text: string): string {
+  const said = text
+    .split('\n')
+    .map((line) => line.trim())
+    .find(Boolean)
+  if (!said) return ''
+  return said.length > FIRST ? `${said.slice(0, FIRST - 1)}…` : said
+}
+
+/**
+ * A store's conversation as "Bring a chat back…" lists one: when it was last written to and the
+ * first thing sent in it, on one line. Null for a store with nothing said in it, or none at all.
+ */
+export function sessionInStore(path: string): { at: number; first: string } | null {
+  return withStore(
+    path,
+    () => null,
+    (store) => {
+      const newest = store.before(Number.MAX_SAFE_INTEGER, 1)[0]
+      if (!newest) return null
+      let first = ''
+      for (const row of store.after(-1, FIRST_WITHIN)) {
+        const sent = historyItems(row.record).items.find((item) => item.kind === 'sent')
+        if (sent?.kind === 'sent') {
+          first = oneLine(sent.text)
+          break
+        }
+      }
+      return { at: messageOf(newest.record)?.at ?? 0, first }
+    },
+  )
+}
+
 /**
  * What the conversation spent, out of `pi.usage` (one total per `provider/model`): tokens of
  * every model, and dollars only of those not on a plan — a plan's turn is priced at list by pi-ai,

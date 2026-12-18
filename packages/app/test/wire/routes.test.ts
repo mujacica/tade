@@ -43,7 +43,7 @@ function learning() {
       client: {
         agentHarness: async () => {
           asked++
-          return { harness: 'pi', account: null, capabilities }
+          return { harness: 'durable', account: null, capabilities }
         },
       },
     },
@@ -70,7 +70,7 @@ describe('what an agent’s harness offers, learned as the tasks refresh', () =>
     await beat()
     expect(asked()).toBe(1)
     expect(drawn()).toBe(1)
-    expect(routes.offersFor('app/refunds')?.harness).toBe('pi')
+    expect(routes.offersFor('app/refunds')?.harness).toBe('durable')
     for (let beats = 0; beats < 10; beats++) await beat()
     expect(asked(), 'the task file was read again for nothing').toBe(1)
     expect(drawn()).toBe(1)
@@ -80,7 +80,7 @@ describe('what an agent’s harness offers, learned as the tasks refresh', () =>
     const { wire, file, asked, beat } = learning()
     await beat()
     // What choosing another harness for it writes.
-    writeFileSync(file, 'id: app/refunds\nproject: app\nharness: codex\n')
+    writeFileSync(file, 'id: app/refunds\nproject: app\nharness: durable\n')
     await beat()
     expect(asked()).toBe(2)
     await beat()
@@ -94,7 +94,7 @@ describe('what an agent’s harness offers, learned as the tasks refresh', () =>
 
 // Which account an agent runs as, said on the rule under its header: learned
 // with its harness, named the way tade_limits names it, and for a harness on
-// another's sign-ins (Pi Durable on Claude Code's) the one it borrows.
+// another's sign-ins the one it borrows.
 describe('the account an agent runs as, as its header says it', () => {
   const NOW = Date.parse('2026-12-17T12:00:00Z')
   const HOUR = 3_600_000
@@ -167,16 +167,16 @@ describe('the account an agent runs as, as its header says it', () => {
   }
 
   it('says nothing until its harness has said which account it is on', () => {
-    const { routes } = on('claude-code', 'personal', [])
+    const { routes } = on('durable', 'personal', [])
     expect(routes.accountShown('app/refunds')).toBeNull()
   })
 
   it('names an added account, with what is left of its fullest window', async () => {
     const { routes, learn } = on(
-      'claude-code',
+      'durable',
       'personal',
-      [sign('claude-code', 'personal')],
-      [plan('claude-code', 'personal', 38)],
+      [sign('durable', 'personal')],
+      [plan('durable', 'personal', 38)],
     )
     await learn()
     expect(routes.accountShown('app/refunds')).toEqual({
@@ -187,54 +187,56 @@ describe('the account an agent runs as, as its header says it', () => {
   })
 
   it('calls its harness’s own sign-in by the name it was given, else default', async () => {
-    const named = on('codex', null, [sign('codex', null, 'work')])
+    const named = on('durable', null, [sign('durable', null, 'work')])
     await named.learn()
     expect(named.routes.accountShown('app/refunds')?.label).toBe('@work')
-    const plain = on('codex', null, [sign('codex', null)])
+    const plain = on('durable', null, [sign('durable', null)])
     await plain.learn()
     expect(plain.routes.accountShown('app/refunds')?.label).toBe('default')
   })
 
-  it('says a durable agent is on the Claude Code account it borrows', async () => {
+  it('says an agent an older Tade filed under Claude Code is on the Pi Durable sign-in it borrows', async () => {
+    // Claude Code's sign-ins are Pi Durable's now (`signsInAs`): an agent
+    // whose harness was written down as claude-code is shown on that one.
     const { routes, learn } = on(
-      'durable',
+      'claude-code',
       'vrolta',
-      [sign('claude-code', 'vrolta')],
-      [plan('claude-code', 'vrolta', 90)],
+      [sign('durable', 'vrolta')],
+      [plan('durable', 'vrolta', 90)],
     )
     await learn()
     expect(routes.accountShown('app/refunds')).toMatchObject({
-      label: 'claude-code @vrolta',
+      label: 'durable @vrolta',
       left: { percent: 10, window: '5h' },
     })
   })
 
   it('moves as agents report, with the accounts list never read again', async () => {
     const { routes, learn, plans } = on(
-      'claude-code',
+      'durable',
       'personal',
-      [sign('claude-code', 'personal')],
-      [plan('claude-code', 'personal', 38)],
+      [sign('durable', 'personal')],
+      [plan('durable', 'personal', 38)],
     )
     await learn()
     expect(routes.accountShown('app/refunds')?.left?.percent).toBe(62)
     // What an agent's turn ending writes (`plan_said`), and the workbench keeps.
-    plans[0] = plan('claude-code', 'personal', 71)
+    plans[0] = plan('durable', 'personal', 71)
     expect(routes.accountShown('app/refunds')?.left?.percent).toBe(29)
   })
 
   it('never draws a plan nobody has said as all of it left', async () => {
-    const silent = on('claude-code', 'personal', [], [plan('claude-code', 'personal', null)])
+    const silent = on('durable', 'personal', [], [plan('durable', 'personal', null)])
     await silent.learn()
     expect(silent.routes.accountShown('app/refunds')?.left).toBeNull()
     // Every window started over since its reading: what is used of the new one is unknown.
     const reset = on(
-      'claude-code',
+      'durable',
       'personal',
       [],
       [
         {
-          ...plan('claude-code', 'personal', 95),
+          ...plan('durable', 'personal', 95),
           said: { at: NOW - 6 * HOUR, windows: [{ label: '5h', used: 95, resetsAt: NOW - HOUR }] },
         },
       ],
@@ -242,25 +244,20 @@ describe('the account an agent runs as, as its header says it', () => {
     await reset.learn()
     expect(reset.routes.accountShown('app/refunds')?.left).toBeNull()
     // And no sign-in at all is nothing, not a full plan.
-    const none = on('claude-code', 'personal', [])
+    const none = on('durable', 'personal', [])
     await none.learn()
     expect(none.routes.accountShown('app/refunds')?.left).toBeNull()
   })
 
   it('says how old a reading is once it is old, and a remembered one is at most that much left', async () => {
-    const fresh = on(
-      'claude-code',
-      'personal',
-      [],
-      [plan('claude-code', 'personal', 40, { ago: 60_000 })],
-    )
+    const fresh = on('durable', 'personal', [], [plan('durable', 'personal', 40, { ago: 60_000 })])
     await fresh.learn()
     expect(fresh.routes.accountShown('app/refunds')?.left).toEqual({ percent: 60, window: '5h' })
     const old = on(
-      'claude-code',
+      'durable',
       'personal',
       [],
-      [plan('claude-code', 'personal', 40, { ago: ACCOUNT_FRESH_MS })],
+      [plan('durable', 'personal', 40, { ago: ACCOUNT_FRESH_MS })],
     )
     await old.learn()
     expect(old.routes.accountShown('app/refunds')?.left).toEqual({
@@ -269,10 +266,10 @@ describe('the account an agent runs as, as its header says it', () => {
       ago: ACCOUNT_FRESH_MS,
     })
     const kept = on(
-      'claude-code',
+      'durable',
       'personal',
       [],
-      [plan('claude-code', 'personal', 40, { ago: 60_000, remembered: true })],
+      [plan('durable', 'personal', 40, { ago: 60_000, remembered: true })],
     )
     await kept.learn()
     expect(kept.routes.accountShown('app/refunds')?.left).toEqual({
@@ -284,8 +281,8 @@ describe('the account an agent runs as, as its header says it', () => {
   })
 
   it('costs a frame next to nothing: no wait, and quick over many sign-ins', async () => {
-    const many = Array.from({ length: 40 }, (_, at) => plan('claude-code', `a${at}`, at))
-    const { routes, learn, asked } = on('claude-code', 'a39', [], many)
+    const many = Array.from({ length: 40 }, (_, at) => plan('durable', `a${at}`, at))
+    const { routes, learn, asked } = on('durable', 'a39', [], many)
     await learn()
     // Synchronous by its type: a frame reads it and never waits on a harness.
     const said = routes.accountShown('app/refunds')
@@ -306,9 +303,9 @@ describe('the account an agent runs as, as its header says it', () => {
 
   it('says it again once it moves', async () => {
     let account: string | null = 'personal'
-    const { routes } = on('claude-code', null, [])
+    const { routes } = on('durable', null, [])
     const wire = (routes as unknown as { wire: { opts: { client: Record<string, unknown> } } }).wire
-    wire.opts.client.agentHarness = async () => ({ harness: 'claude-code', account, capabilities })
+    wire.opts.client.agentHarness = async () => ({ harness: 'durable', account, capabilities })
     const learn = () =>
       routes.learnHarnesses([{ task: 'app/refunds', state: 'working' }] as TaskSnapshot[])
     await learn()
@@ -325,7 +322,7 @@ describe('the account an agent runs as, as its header says it', () => {
 const offered = (id: string) => ({ id: `openai/${id}`, provider: 'openai', name: id })
 
 /**
- * A picker for the orchestrator, which runs in Codex: what Codex said the last
+ * A picker for the orchestrator, which runs in Pi Durable: what it said the last
  * time it was asked, and the orchestrator's own answer, held until `answer`.
  */
 function picking(lastSaid: readonly string[], inUse: string | null = null) {
@@ -333,7 +330,7 @@ function picking(lastSaid: readonly string[], inUse: string | null = null) {
   let state = { panel: null, panes: [] } as unknown as AppState
   const wire = {
     opts: {
-      config: ConfigSchema.parse({ projects: {}, orchestrator: { harness: 'codex' } }),
+      config: ConfigSchema.parse({ projects: {}, orchestrator: { harness: 'durable' } }),
       models: async (harness: string) => ({ harness, models: lastSaid.map(offered), why: null }),
       orchestratorModels: () => new Promise<HarnessModels>((resolve) => (answer = resolve)),
     },
@@ -351,7 +348,7 @@ function picking(lastSaid: readonly string[], inUse: string | null = null) {
     routes,
     wire,
     answer: (ids: readonly string[]) =>
-      answer({ harness: 'codex', models: ids.map(offered), why: null }),
+      answer({ harness: 'durable', models: ids.map(offered), why: null }),
   }
 }
 
@@ -360,9 +357,9 @@ describe('the model picker, opened before its harness has answered', () => {
     const { routes, wire, answer } = picking(['gpt-5'])
     await routes.refreshModels()
     const opening = routes.openModels('orchestrator')
-    // Before Codex has said a word: the panel is there, on the list it gave last.
+    // Before the harness has said a word: the panel is there, on the list it gave last.
     expect(wire.state.panel).toMatchObject({ kind: 'model', for: 'orchestrator' })
-    expect(routes.panel()).toMatchObject({ modelsFrom: { harness: 'codex', asking: true } })
+    expect(routes.panel()).toMatchObject({ modelsFrom: { harness: 'durable', asking: true } })
     expect(routes.offeredModels().map((one) => one.id)).toEqual(['openai/gpt-5'])
     answer(['gpt-5', 'gpt-5.5'])
     await opening

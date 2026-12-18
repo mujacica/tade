@@ -649,7 +649,7 @@ describe('the last look at a task, read without starting one', () => {
       // that is whoever made it's, on the way out.
       await live.stop()
       const after = await status.collect({
-        config: ConfigSchema.parse({ workspace: { adopt: false } }),
+        config: ConfigSchema.parse({}),
         now: Date.now(),
         home,
         tadeHome: repo.home,

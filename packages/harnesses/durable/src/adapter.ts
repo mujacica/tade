@@ -69,6 +69,7 @@ import {
   conversationInStore,
   historyInStore,
   limitsInStore,
+  sessionInStore,
   spentInStore,
 } from './store-history.ts'
 import { workInStore } from './store-read.ts'
@@ -449,9 +450,18 @@ export class DurableAdapter implements WorkerAdapter {
     ])
   }
 
-  /** None: a durable conversation is a task's, never a folder's to pick up. */
-  async sessions(_cwd: string, _tasks: readonly TaskId[]): Promise<HarnessSession[]> {
-    return []
+  /**
+   * Each asked task whose store holds a conversation — a closed chat to bring back — with when it
+   * was last written to and what was first sent in it. Never a folder's other conversations: a
+   * durable conversation is a task's, kept in its own store.
+   */
+  async sessions(_cwd: string, tasks: readonly TaskId[]): Promise<HarnessSession[]> {
+    const found: HarnessSession[] = []
+    for (const task of tasks) {
+      const kept = sessionInStore(this.storeOf(task))
+      if (kept) found.push({ id: conversationKey(task), task, ...kept })
+    }
+    return found
   }
 
   async carrySession(_session: string, _task: TaskId, _cwd: string): Promise<boolean> {

@@ -1439,7 +1439,7 @@ describe("an agent's menu, as its harness offers it", () => {
 
 describe('the Accounts page', () => {
   const account = (over: Record<string, unknown>) => ({
-    harness: 'claude-code',
+    harness: 'durable',
     name: null,
     kind: 'subscription' as const,
     canAdd: true,
@@ -1458,22 +1458,22 @@ describe('the Accounts page', () => {
       forNewAgents: false,
       status: { signedIn: false, who: null, plan: null, problem: 'not signed in yet' },
     }),
-    account({ harness: 'pi', canAdd: false, why: 'keeps one set of sign-ins' }),
+    account({ harness: 'solo', canAdd: false, why: 'keeps one set of sign-ins' }),
   ]
 
   it('offers what can be done to each account, then to its harness, in the order drawn', () => {
     expect(accountActions(accounts).map((action) => action.id)).toEqual([
-      'account:sign-in:claude-code:',
-      'account:sign-out:claude-code:',
+      'account:sign-in:durable:',
+      'account:sign-out:durable:',
       // Its own sign-in can be called something, beside an account of its own.
-      'account:name:claude-code:',
-      'account:sign-in:claude-code:work',
-      'account:use:claude-code:work',
-      'account:remove:claude-code:work',
-      'account:add:claude-code:',
-      'account:add-key:claude-code:',
-      // pi has one account: signing in to it is all there is.
-      'account:sign-in:pi:',
+      'account:name:durable:',
+      'account:sign-in:durable:work',
+      'account:use:durable:work',
+      'account:remove:durable:work',
+      'account:add:durable:',
+      'account:add-key:durable:',
+      // A harness with one account: signing in to it is all there is.
+      'account:sign-in:solo:',
     ])
   })
 
@@ -1482,14 +1482,14 @@ describe('the Accounts page', () => {
       accountActions(list).find((action) => action.id.startsWith('account:name:'))
     expect(named(accounts)).toMatchObject({
       label: 'Name it…',
-      harness: 'claude-code',
+      harness: 'durable',
       account: null,
     })
-    // pi keeps one set of sign-ins: there is nothing to tell it from.
+    // One that keeps one set of sign-ins: there is nothing to tell it from.
     expect(named([accounts[2] as ReturnType<typeof account>])).toBeUndefined()
     // Unless somebody named it already, which is then a name to change.
-    expect(named([account({ harness: 'pi', canAdd: false, ownName: 'home' })])).toMatchObject({
-      id: 'account:name:pi:',
+    expect(named([account({ harness: 'solo', canAdd: false, ownName: 'home' })])).toMatchObject({
+      id: 'account:name:solo:',
     })
   })
 
@@ -1498,32 +1498,32 @@ describe('the Accounts page', () => {
     const panel = { ...settingsPanel('accounts'), row: 5 }
     const once = panelKey(panel, 'enter', '\r', inputs)
     expect(once.submit).toBeFalsy()
-    expect(once.panel).toMatchObject({ confirm: 'account:remove:claude-code:work' })
+    expect(once.panel).toMatchObject({ confirm: 'account:remove:durable:work' })
     const twice = panelKey(once.panel as typeof panel, 'enter', '\r', inputs)
-    expect(twice).toMatchObject({ submit: true, choice: 'account:remove:claude-code:work' })
+    expect(twice).toMatchObject({ submit: true, choice: 'account:remove:durable:work' })
     // Anything else is done at once.
-    const use = panelClick(panel, 'account:use:claude-code:work', inputs)
-    expect(use).toMatchObject({ submit: true, choice: 'account:use:claude-code:work' })
+    const use = panelClick(panel, 'account:use:durable:work', inputs)
+    expect(use).toMatchObject({ submit: true, choice: 'account:use:durable:work' })
   })
 
-  // Signing Claude Code in again by clicking it left the keyboard on the row it
-  // was last on — the top, pi's sign-in on a page where pi comes first — so
-  // Enter on the window that came back opened pi's /login.
+  // Signing one harness in again by clicking it left the keyboard on the row it
+  // was last on — the top, another harness's sign-in on a page where that one
+  // comes first — so Enter on the window that came back opened its /login.
   it('puts the keyboard on the button that was clicked, so Enter after it presses that one', () => {
     const inputs = { accountActions: accountActions(accounts) }
     const panel = { ...settingsPanel('accounts'), focus: 'categories' as const, row: 0 }
-    const clicked = panelClick(panel, 'account:sign-in:pi:', inputs)
-    expect(clicked).toMatchObject({ submit: true, choice: 'account:sign-in:pi:' })
+    const clicked = panelClick(panel, 'account:sign-in:solo:', inputs)
+    expect(clicked).toMatchObject({ submit: true, choice: 'account:sign-in:solo:' })
     expect(clicked.panel).toMatchObject({ row: 8, focus: 'form' })
     const again = panelKey(clicked.panel as typeof panel, 'enter', '\r', inputs)
-    expect(again).toMatchObject({ submit: true, choice: 'account:sign-in:pi:' })
+    expect(again).toMatchObject({ submit: true, choice: 'account:sign-in:solo:' })
     // And the one asked twice is asked about the row the hand is on.
-    const remove = panelClick(panel, 'account:remove:claude-code:work', inputs)
-    expect(remove.panel).toMatchObject({ row: 5, confirm: 'account:remove:claude-code:work' })
+    const remove = panelClick(panel, 'account:remove:durable:work', inputs)
+    expect(remove.panel).toMatchObject({ row: 5, confirm: 'account:remove:durable:work' })
   })
 
   it('moves an agent only to an account of its harness that is signed in', () => {
-    const items = accountMenuItems(accounts, 'claude-code', '')
+    const items = accountMenuItems(accounts, 'durable', '')
     expect(items.map((item) => [item.id, item.off ?? item.note ?? ''])).toEqual([
       ['', 'now'],
       ['work', 'not signed in'],
@@ -1532,15 +1532,15 @@ describe('the Accounts page', () => {
 
   it('calls the own sign-in by the name somebody gave it in an agent’s Account menu', () => {
     const own = account({ ownName: 'sentry' })
-    const items = accountMenuItems([own, accounts[1] as typeof own], 'claude-code', 'work')
+    const items = accountMenuItems([own, accounts[1] as typeof own], 'durable', 'work')
     expect(items.map((item) => item.label)).toEqual(['  sentry', '● work'])
     // Still the own sign-in underneath: choosing it moves the agent there.
     expect(items[0]?.id).toBe('')
     // Unnamed, it is said for what it is.
-    expect(accountMenuItems(accounts, 'claude-code', '')[0]?.label).toBe('● its own sign-in')
+    expect(accountMenuItems(accounts, 'durable', '')[0]?.label).toBe('● its own sign-in')
   })
 
-  it('offers a durable agent the Claude Code accounts it runs on, having none of its own', () => {
+  it('offers a durable agent the accounts of its own sign-in, and none of another harness', () => {
     const items = accountMenuItems(accounts, 'durable', 'work')
     expect(items.map((item) => item.id)).toEqual(['', 'work'])
     expect(items[1]?.label).toBe('● work')

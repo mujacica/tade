@@ -59,13 +59,15 @@ function wiring(
     async accounts() {
       did.push({ what: 'accounts', with: [] })
       if (over.fails) throw new Error(over.fails)
-      return (over.accounts ?? [{ harness: 'pi', provider: null, signedIn: false }]).map((one) => ({
-        harness: one.harness,
-        name: null,
-        provider: one.provider,
-        ownName: one.ownName ?? null,
-        status: { signedIn: one.signedIn, who: null, plan: null, problem: null },
-      }))
+      return (over.accounts ?? [{ harness: 'durable', provider: null, signedIn: false }]).map(
+        (one) => ({
+          harness: one.harness,
+          name: null,
+          provider: one.provider,
+          ownName: one.ownName ?? null,
+          status: { signedIn: one.signedIn, who: null, plan: null, problem: null },
+        }),
+      )
     },
     async signOut(harness: string, name: string | null) {
       did.push({ what: 'signOut', with: [harness, name] })
@@ -117,7 +119,7 @@ const deps = (did: Did[]) => ({
   },
   writeSetting: async (path: string, value: string) => {
     did.push({ what: 'writeSetting', with: [path, value] })
-    if (value === 'work') throw new Error('"work" is already a claude-code account')
+    if (value === 'work') throw new Error('"work" is already a durable account')
     return 'Saved. It applies now.'
   },
   restartOrchestrator: () => did.push({ what: 'restartOrchestrator', with: [] }),
@@ -297,27 +299,27 @@ describe('who Tade runs as', () => {
 describe('doing something to an account', () => {
   it('signs one out and reads the accounts back', async () => {
     const world = wiring({ project: 'shop' })
-    await machine(world).accountAction('account:sign-out:claude-code:work')
+    await machine(world).accountAction('account:sign-out:durable:work')
     expect(world.did.map((one) => one.what)).toEqual(['signOut', 'accounts'])
-    expect(world.did[0]?.with).toEqual(['claude-code', 'work'])
+    expect(world.did[0]?.with).toEqual(['durable', 'work'])
   })
 
   it('has new agents run as one, naming what that means on the page', async () => {
     const world = wiring({ project: 'shop' })
     world.wire.put({ ...world.at(), panel: { kind: 'settings' } } as AppState)
-    await machine(world).accountAction('account:use:claude-code:work')
-    expect(world.did[0]?.with).toEqual(['claude-code', 'work'])
+    await machine(world).accountAction('account:use:durable:work')
+    expect(world.did[0]?.with).toEqual(['durable', 'work'])
     expect((world.at().panel as { saved?: string })?.saved).toBe(
-      'New Claude Code agents run as work.',
+      'New Pi Durable agents run as work.',
     )
   })
 
   it('says the harness’s own sign-in is what an unnamed account means', async () => {
     const world = wiring({ project: 'shop' })
     world.wire.put({ ...world.at(), panel: { kind: 'settings' } } as AppState)
-    await machine(world).accountAction('account:use:claude-code:')
+    await machine(world).accountAction('account:use:durable:')
     expect((world.at().panel as { saved?: string })?.saved).toBe(
-      'New Claude Code agents run as its own sign-in.',
+      'New Pi Durable agents run as its own sign-in.',
     )
   })
 
@@ -325,7 +327,7 @@ describe('doing something to an account', () => {
     const world = wiring({ project: 'shop' })
     const panel = {
       kind: 'settings',
-      removing: 'account:remove:claude-code:work',
+      removing: 'account:remove:durable:work',
       saved: 'Removing work…',
       error: null,
     }
@@ -335,7 +337,7 @@ describe('doing something to an account', () => {
         throw new Error('builder runs as work: stop it first')
       },
     })
-    await machine(world).accountAction('account:remove:claude-code:work')
+    await machine(world).accountAction('account:remove:durable:work')
     expect(world.at().panel).toMatchObject({
       removing: null,
       saved: null,
@@ -350,32 +352,32 @@ describe('doing something to an account', () => {
         throw new Error('builder runs as work: stop it first')
       },
     })
-    await machine(world).accountAction('account:remove:claude-code:work')
+    await machine(world).accountAction('account:remove:durable:work')
     expect(world.at().notice).toBe('work: builder runs as work: stop it first')
   })
 
   it('never removes an account nobody named', async () => {
     const world = wiring({ project: 'shop' })
-    await machine(world).accountAction('account:remove:claude-code:')
+    await machine(world).accountAction('account:remove:durable:')
     expect(world.did.map((one) => one.what)).toEqual(['accounts'])
   })
 
   it('asks for a name before adding one, rather than inventing it', async () => {
     const world = wiring({ project: 'shop' })
-    await machine(world).accountAction('account:add-key:claude-code:')
+    await machine(world).accountAction('account:add-key:durable:')
     const panel = world.at().panel as { kind: string; title: string; target: string }
     expect(panel.kind).toBe('prompt')
-    expect(panel.title).toBe('Add a Claude Code account paid with an API key')
+    expect(panel.title).toBe('Add a Pi Durable account paid with an API key')
     // The harness and which kind it is, carried on the panel: what comes back
     // is a name, and by then nothing else remembers what it is a name for.
-    expect(panel.target).toBe('claude-code\u0000api-key')
+    expect(panel.target).toBe('durable\u0000api-key')
     // Nothing happened to any account yet.
     expect(world.did).toEqual([])
   })
 
   it('asks for the key itself against the account it belongs to', async () => {
     const world = wiring({ project: 'shop' })
-    await machine(world).accountAction('account:key:claude-code:work')
+    await machine(world).accountAction('account:key:durable:work')
     const panel = world.at().panel as { title: string; target: string }
     expect(panel.title).toBe("work's API key")
     expect(panel.target).toBe('work')
@@ -387,7 +389,7 @@ describe('doing something to an account', () => {
       how: 'Type /login.',
       launch: { command: '/bin/echo', args: ['login'], env: {} },
     })
-    await machine(world).accountAction('account:sign-in:claude-code:work')
+    await machine(world).accountAction('account:sign-in:durable:work')
     // A subscription token never passes through Tade: its own sign-in runs in
     // a terminal a person can see, and then the accounts are read again.
     expect(world.did.map((one) => one.what)).toEqual(['onScreenWith', 'refreshModels', 'accounts'])
@@ -396,14 +398,12 @@ describe('doing something to an account', () => {
   it('asks what to call a harness’s own sign-in, starting from what it is called', async () => {
     const world = wiring({
       project: 'shop',
-      accounts: [
-        { harness: 'claude-code', provider: 'anthropic', signedIn: true, ownName: 'sentry' },
-      ],
+      accounts: [{ harness: 'durable', provider: 'anthropic', signedIn: true, ownName: 'sentry' }],
     })
     const subject = machine(world)
     await subject.loadAccountViews()
     world.did.length = 0
-    await subject.accountAction('account:name:claude-code:')
+    await subject.accountAction('account:name:durable:')
     const panel = world.at().panel as {
       kind: string
       purpose: string
@@ -414,9 +414,9 @@ describe('doing something to an account', () => {
     expect(panel).toMatchObject({
       kind: 'prompt',
       purpose: 'account-own-name',
-      title: "Name Claude Code's own sign-in",
+      title: "Name Pi Durable's own sign-in",
       text: 'sentry',
-      target: 'claude-code',
+      target: 'durable',
     })
     // Nothing is written until a name comes back.
     expect(world.did).toEqual([])
@@ -426,13 +426,13 @@ describe('doing something to an account', () => {
     const world = wiring({ project: 'shop' })
     const prompt = machine(world).prompts()['account-own-name']
     await prompt?.(
-      { ...promptPanel('account-own-name', 'Name it', 'NAME'), target: 'claude-code' },
+      { ...promptPanel('account-own-name', 'Name it', 'NAME'), target: 'durable' },
       'Sentry',
       undefined,
     )
     expect(world.did[0]).toEqual({
       what: 'writeSetting',
-      with: ['workers.default_names.claude-code', 'sentry'],
+      with: ['workers.default_names.durable', 'sentry'],
     })
     expect(world.at().panel).toMatchObject({ kind: 'settings', saved: 'Saved. It applies now.' })
     // The page reads the accounts back, so the row says the new name.
@@ -443,7 +443,7 @@ describe('doing something to an account', () => {
     const world = wiring({ project: 'shop' })
     const prompt = machine(world).prompts()['account-own-name']
     await prompt?.(
-      { ...promptPanel('account-own-name', 'Name it', 'NAME'), target: 'claude-code' },
+      { ...promptPanel('account-own-name', 'Name it', 'NAME'), target: 'durable' },
       '',
       undefined,
     )
@@ -454,9 +454,7 @@ describe('doing something to an account', () => {
   it('takes a name away with an empty one', async () => {
     const world = wiring({
       project: 'shop',
-      accounts: [
-        { harness: 'claude-code', provider: 'anthropic', signedIn: true, ownName: 'sentry' },
-      ],
+      accounts: [{ harness: 'durable', provider: 'anthropic', signedIn: true, ownName: 'sentry' }],
     })
     const subject = machine(world)
     await subject.loadAccountViews()
@@ -464,13 +462,13 @@ describe('doing something to an account', () => {
     await subject
       .prompts()
       ['account-own-name']?.(
-        { ...promptPanel('account-own-name', 'Name it', 'NAME'), target: 'claude-code' },
+        { ...promptPanel('account-own-name', 'Name it', 'NAME'), target: 'durable' },
         '',
         undefined,
       )
     expect(world.did[0]).toEqual({
       what: 'writeSetting',
-      with: ['workers.default_names.claude-code', ''],
+      with: ['workers.default_names.durable', ''],
     })
   })
 
@@ -479,11 +477,11 @@ describe('doing something to an account', () => {
     const prompt = machine(world).prompts()['account-own-name']
     await expect(
       prompt?.(
-        { ...promptPanel('account-own-name', 'Name it', 'NAME'), target: 'claude-code' },
+        { ...promptPanel('account-own-name', 'Name it', 'NAME'), target: 'durable' },
         'work',
         undefined,
       ),
-    ).rejects.toThrow('already a claude-code account')
+    ).rejects.toThrow('already a durable account')
     expect(world.did.map((one) => one.what)).toEqual(['writeSetting'])
   })
 
@@ -494,20 +492,20 @@ describe('doing something to an account', () => {
       async () => {
         throw new Error('claude is not installed')
       }
-    await machine(world).accountAction('account:sign-out:claude-code:work')
+    await machine(world).accountAction('account:sign-out:durable:work')
     expect((world.at().panel as { error?: string })?.error).toBe('claude is not installed')
   })
 })
 
 describe('/login on the orchestrator’s line', () => {
-  /** A window whose orchestrator runs on Claude Code as `work`, and the sign-in its harness offers. */
+  /** A window whose orchestrator runs on Pi Durable as `work`, and the sign-in its harness offers. */
   function signingIn(over: { exit?: number; throws?: string } = {}) {
     const world = wiring({ project: 'shop' })
     const opts = world.wire.opts as unknown as { config: unknown; client: Record<string, unknown> }
     opts.config = ConfigSchema.parse({
       projects: { shop: { root: '/tmp/shop' } },
-      accounts: { work: { harness: 'claude-code' } },
-      orchestrator: { harness: 'claude-code', account: 'work' },
+      accounts: { work: { harness: 'durable' } },
+      orchestrator: { harness: 'durable', account: 'work' },
     })
     opts.client.signInFor = (harness: string, name: string | null) => {
       world.did.push({ what: 'signInFor', with: [harness, name] })
@@ -541,7 +539,7 @@ describe('/login on the orchestrator’s line', () => {
     const { world, subject, said, ran } = signingIn()
     await subject.logIn()
     // Its harness and `orchestrator.account`, through the harness's own sign-in.
-    expect(world.did[0]).toEqual({ what: 'signInFor', with: ['claude-code', 'work'] })
+    expect(world.did[0]).toEqual({ what: 'signInFor', with: ['durable', 'work'] })
     expect(ran).toEqual([['work', 'claude', ['auth'], {}]])
     expect(said).toEqual(['  The orchestrator runs as work. Follow Claude Code.'])
     expect(world.did.map((one) => one.what)).toEqual([

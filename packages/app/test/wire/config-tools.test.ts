@@ -295,23 +295,23 @@ describe('the orchestrator, configuring Tade', () => {
     const config = await tools()
     await theySaid('how are my accounts doing?')
     await expect(
-      config.change({ path: 'accounts.home.harness', value: 'claude-code', said: 'they asked' }),
+      config.change({ path: 'accounts.home.harness', value: 'durable', said: 'they asked' }),
     ).rejects.toThrow(/Nothing they have said names/)
-    const add = 'add a claude code account called home, the home account'
+    const add = 'add a pi durable account called home, the home account'
     await theySaid(add)
     const told = await config.change({
       path: 'accounts.home.harness',
-      value: 'claude-code',
+      value: 'durable',
       said: add,
     })
     expect(told).toContain('home is added')
     expect(told).toContain('never through me')
-    expect(client.config.accounts.home).toMatchObject({ harness: 'claude-code' })
+    expect(client.config.accounts.home).toMatchObject({ harness: 'durable' })
     // Its key is never mine, whatever they said.
     await expect(
       config.change({ path: 'accounts.home.key', value: 'sk-ant-x', said: add }),
     ).rejects.toThrow(/key's value/)
-    // A sign-in never moves to another harness.
+    // A sign-in never moves to another harness, even one an older Tade had.
     await expect(
       config.change({ path: 'accounts.home.harness', value: 'codex', said: add }),
     ).rejects.toThrow(/never moved to another harness/)
@@ -330,11 +330,10 @@ describe('the orchestrator, configuring Tade', () => {
 
   it('changes what new agents start on when the person names it, with no provider written', async () => {
     const config = await tools()
-    // Every default is a row it can read, the other harnesses' among them.
+    // Every default is a row it can read.
     const listed = await config.settings('model')
-    expect(listed).toContain('workers.routes.default.model = (the harness decides)')
     expect(listed).toMatch(
-      /workers\.routes\.default\.harnesses\.claude-code\.model = \(Claude Code decides\) — .*\[only when they ask for it\]/,
+      /workers\.routes\.default\.model = \(the harness decides\) — .*\[only when they ask for it\]/,
     )
     // The default route sets no provider, and naming its model writes none.
     const said = 'make the agent model opus 5 for new agents'
@@ -346,30 +345,30 @@ describe('the orchestrator, configuring Tade', () => {
         said,
       }),
     ).toContain('Saved')
-    const said2 = 'and start new ones in claude code on sonnet: the claude code model'
+    const said2 = 'and have them think harder: the agent thinking high'
     await theySaid(said2)
     await config.change({
-      path: 'workers.routes.default.harnesses.claude-code.model',
-      value: 'claude-sonnet-5',
+      path: 'workers.routes.default.thinking',
+      value: 'high',
       said: said2,
     })
     expect(client.config.workers.routes.default).toEqual({
-      harness: 'pi',
+      harness: 'durable',
       model: 'anthropic/claude-opus-5',
-      harnesses: { 'claude-code': { model: 'claude-sonnet-5' } },
+      thinking: 'high',
     })
     expect(readFileSync(join(home, 'config.yaml'), 'utf8')).not.toContain('provider')
     await until('both written down', async () => (await changes()).length === 2)
     expect((await changes()).map((one) => [one.path, one.by])).toEqual([
       ['workers.routes.default.model', 'orchestrator'],
-      ['workers.routes.default.harnesses.claude-code.model', 'orchestrator'],
+      ['workers.routes.default.thinking', 'orchestrator'],
     ])
   })
 
   it('moves new agents to another harness, adds a route and points a project at it, on words naming each', async () => {
     const config = await tools()
     // The harness is a row it can read, which it could not find before.
-    expect(await config.settings('harness')).toContain('workers.routes.default.harness = pi')
+    expect(await config.settings('harness')).toContain('workers.routes.default.harness = durable')
     // Talking about a harness is not asking for the default to move.
     await theySaid('is pi durable able to access our subs?')
     await expect(
@@ -391,12 +390,12 @@ describe('the orchestrator, configuring Tade', () => {
     expect(client.config.workers.routes.default?.harness).toBe('durable')
 
     // A route that is not there yet is added by its harness.
-    const adding = 'add a fast route with the fast route harness codex'
+    const adding = 'add a fast route with the fast route harness durable'
     await theySaid(adding)
     expect(
-      await config.change({ path: 'workers.routes.fast.harness', value: 'codex', said: adding }),
+      await config.change({ path: 'workers.routes.fast.harness', value: 'durable', said: adding }),
     ).toContain('Saved')
-    expect(client.config.workers.routes.fast).toEqual({ harness: 'codex' })
+    expect(client.config.workers.routes.fast).toEqual({ harness: 'durable' })
     // The default stays the default, and a provider is not written for either.
     expect(client.config.workers.default).toBe('default')
     expect(readFileSync(join(home, 'config.yaml'), 'utf8')).not.toContain('provider')
@@ -442,38 +441,38 @@ describe('the orchestrator, configuring Tade', () => {
       value: 'durable',
       said,
     })
-    expect(told).toContain('The default route is written out first, on pi')
+    expect(told).toContain('The default route is written out first, on durable')
     expect(Object.keys(client.config.workers.routes).sort()).toEqual(['default', 'durable'])
-    expect(client.config.workers.routes.default?.harness).toBe('pi')
+    expect(client.config.workers.routes.default?.harness).toBe('durable')
   })
 
   it('switches which existing account new agents run as on words naming it, and never keys one', async () => {
-    await client.addAccount({ name: 'work', harness: 'claude-code' })
+    await client.addAccount({ name: 'work', harness: 'durable' })
     const app = await start({
       config: ConfigSchema.parse({
         projects: { app: { root: repo.root } },
-        accounts: { work: { harness: 'claude-code' } },
+        accounts: { work: { harness: 'durable' } },
       }),
     })
     await until('the first frame', () => terminal.written.includes('Settings'))
     const config = app.configTools()
     const listed = await config.settings('account')
-    expect(listed).toContain('workers.accounts.claude-code')
-    expect(listed).toContain('projects.app.accounts.claude-code')
+    expect(listed).toContain('workers.accounts.durable')
+    expect(listed).toContain('projects.app.accounts.durable')
     // `accounts` alone names every one of them, so it names none.
     await theySaid('how are my accounts doing?')
     await expect(
-      config.change({ path: 'workers.accounts.claude-code', value: 'work', said: 'they asked' }),
+      config.change({ path: 'workers.accounts.durable', value: 'work', said: 'they asked' }),
     ).rejects.toThrow(/Nothing they have said names/)
-    const said = 'use my work account for claude code in app'
+    const said = 'use my work account for pi durable in app'
     await theySaid(said)
     expect(
-      await config.change({ path: 'projects.app.accounts.claude-code', value: 'work', said }),
+      await config.change({ path: 'projects.app.accounts.durable', value: 'work', said }),
     ).toContain('Saved')
-    expect(client.config.projects.app?.accounts).toEqual({ 'claude-code': 'work' })
+    expect(client.config.projects.app?.accounts).toEqual({ durable: 'work' })
     // Only among the accounts there are: a name nobody added is no switch.
     await expect(
-      config.change({ path: 'workers.accounts.claude-code', value: 'home', said }),
+      config.change({ path: 'workers.accounts.durable', value: 'home', said }),
     ).rejects.toThrow(/no account called "home"/)
     // Its key stays a person's however it is asked.
     await theySaid('set the work account key to x')
@@ -483,17 +482,17 @@ describe('the orchestrator, configuring Tade', () => {
     const mine = async () => (await changes()).filter((one) => one.by === 'orchestrator')
     await until('the switch written down', async () => (await mine()).length > 0)
     expect(await mine()).toEqual([
-      { path: 'projects.app.accounts.claude-code', was: '', now: 'work', by: 'orchestrator', said },
+      { path: 'projects.app.accounts.durable', was: '', now: 'work', by: 'orchestrator', said },
     ])
   })
 
   it('moves its own account on words naming it, and starts again there once its turn is over', async () => {
-    await client.addAccount({ name: 'work', harness: 'claude-code' })
-    writeSetting(join(home, 'config.yaml'), 'orchestrator.harness', 'claude-code')
+    await client.addAccount({ name: 'work', harness: 'durable' })
+    writeSetting(join(home, 'config.yaml'), 'orchestrator.harness', 'durable')
     const config = ConfigSchema.parse({
       projects: { app: { root: repo.root } },
-      orchestrator: { harness: 'claude-code' },
-      accounts: { work: { harness: 'claude-code' } },
+      orchestrator: { harness: 'durable' },
+      accounts: { work: { harness: 'durable' } },
     })
     client.config = config
     // The orchestrator, in the middle of the turn that asks for it.
@@ -540,11 +539,7 @@ describe('the orchestrator, configuring Tade', () => {
     // Words every route's rows share name none of them: which route or
     // harness has to be said too (`wordsFor`).
     await theySaid('switch the model, and have it use more thinking')
-    for (const path of [
-      'workers.routes.default.model',
-      'workers.routes.default.harnesses.claude-code.model',
-      'workers.routes.default.harnesses.codex.thinking',
-    ]) {
+    for (const path of ['workers.routes.default.model', 'workers.routes.default.thinking']) {
       await expect(
         config.change({ path, value: 'high', said: 'they want it' }),
         path,
@@ -559,7 +554,7 @@ describe('the orchestrator, configuring Tade', () => {
         said: 'change its provider',
       }),
     ).rejects.toThrow(/Nothing they have said names default route provider/)
-    expect(client.config.workers.routes.default).toEqual({ harness: 'pi' })
+    expect(client.config.workers.routes.default).toEqual({ harness: 'durable' })
     expect(await changes()).toHaveLength(0)
   })
 
