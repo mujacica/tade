@@ -7,11 +7,14 @@ import { NODE_ANSWERS } from '@tade/protocol/node'
 import type { Sandbox, SandboxSpec } from '@tade/sandboxes-core'
 import { NoneProvider } from '@tade/sandboxes-none'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { BOXED_HARNESSES, type BoxedHarness } from '../src/harnesses.ts'
+import type { BoxedHarness } from '../src/harnesses.ts'
 import { NodeAgent, type NodeOptions } from '../src/node.ts'
 import { linkIn, plain, screenOf, tailOf, within } from '../src/sign-in.ts'
+import { setupToken, VENDOR, vendorHarness, withVendor } from './fakes/vendor.ts'
 
 // Signing the owner in to a subscription inside a box (design §10.2 step 5),
+// for a vendor's binary the test declares (`fakes/vendor.ts`) — Tade's own
+// agent runs on a key and has no sign-in of its own, which is said —
 // on a box that contains nothing (`none`), with a fake of `claude setup-token`
 // that behaves as the real one does on a terminal — a link to claude.ai, a
 // prompt for the code that page gives, a token printed — and never a real
@@ -110,17 +113,14 @@ writeFileSync(fake, FAKE)
 chmodSync(fake, 0o755)
 
 function harnesses(argv: readonly string[]): Record<string, BoxedHarness> {
-  const claude = BOXED_HARNESSES['claude-code'] as BoxedHarness
-  const way = { ...(claude.signIn as NonNullable<BoxedHarness['signIn']>), argv }
+  const way = setupToken(argv)
   return {
-    ...BOXED_HARNESSES,
-    'claude-code': { ...claude, signIn: way },
+    ...withVendor(vendorHarness({ signIn: way })),
     // Another vendor's binary, signing in the same way: what it prints is kept as that vendor's.
-    'other-vendor': {
-      ...claude,
+    'other-vendor': vendorHarness({
       subscription: 'othervendor',
       signIn: { ...way, vendor: 'othervendor' },
-    },
+    }),
   }
 }
 
@@ -182,7 +182,7 @@ describe('signing in to a subscription in a box', () => {
   it('hands on the vendor’s link, keeps the token on the node, and leaves no box', async () => {
     const { node, kept, home } = await opened('good')
     try {
-      const begun = await node.signIn('claude-code', null)
+      const begun = await node.signIn(VENDOR, null)
       // The vendor's link, not the first one it printed, and without the terminal's colour.
       expect(begun.link).toBe('https://claude.ai/oauth/authorize?code=true&client_id=fake&state=s1')
       expect(begun.id).toMatch(/^signin-[0-9a-f]{12}$/)
@@ -238,7 +238,7 @@ describe('signing in to a subscription in a box', () => {
       argv: [process.execPath, fake, 'answer', 'plain'],
     })
     try {
-      const begun = await node.signIn('claude-code', null)
+      const begun = await node.signIn(VENDOR, null)
       expect(await node.signInCode(begun.id, CODE)).toEqual({ kept: 'subscription' })
       expect(kept.get('subscription')).toBe(TOKEN)
     } finally {
@@ -251,7 +251,7 @@ describe('signing in to a subscription in a box', () => {
       argv: [process.execPath, fake, 'refuse'],
     })
     try {
-      const begun = await node.signIn('claude-code', 'u_amir')
+      const begun = await node.signIn(VENDOR, 'u_amir')
       const started = Date.now()
       const failed = await node.signInCode(begun.id, CODE).catch((cause: Error) => cause)
       // Not the token's minute: the program waits on a refusal, and the node does not.
@@ -274,7 +274,7 @@ describe('signing in to a subscription in a box', () => {
       more: { signInTokenMs: 1_500 },
     })
     try {
-      const begun = await node.signIn('claude-code', null)
+      const begun = await node.signIn(VENDOR, null)
       await expect(node.signInCode(begun.id, CODE)).rejects.toThrow(
         /did not give a token within 2 seconds\. Its screen:\n.*Finishing sign-in…/s,
       )
@@ -291,7 +291,7 @@ describe('signing in to a subscription in a box', () => {
       more: { signInTakenMs: 1_000 },
     })
     try {
-      const begun = await node.signIn('claude-code', null)
+      const begun = await node.signIn(VENDOR, null)
       await expect(node.signInCode(begun.id, CODE)).rejects.toThrow(
         /did not take the code: nothing on its screen changed within 1 seconds of Enter\. Its screen:\n.*Paste code here if prompted >/s,
       )
@@ -306,9 +306,12 @@ describe('signing in to a subscription in a box', () => {
     const { node } = await opened('refused')
     const keepless = await opened('keepless', { keep: false })
     try {
-      await expect(node.signIn('pi', null)).rejects.toThrow('pi has no sign-in of its own')
+      // Tade's own agent runs on a key the node keeps: it has nothing to sign in to here.
+      await expect(node.signIn('durable', null)).rejects.toThrow(
+        "durable has no sign-in of its own to run in a box: a subscription is signed in to with its vendor's own program",
+      )
       await expect(node.signIn('nobody', null)).rejects.toThrow('nobody has no sign-in')
-      await expect(keepless.node.signIn('claude-code', null)).rejects.toThrow('cannot keep')
+      await expect(keepless.node.signIn(VENDOR, null)).rejects.toThrow('cannot keep')
       await expect(node.signInCode('signin-000000000000', CODE)).rejects.toThrow('begin again')
       expect(await node.provider.list()).toEqual([])
     } finally {
@@ -322,7 +325,7 @@ describe('signing in to a subscription in a box', () => {
       argv: [process.execPath, '-e', 'console.log("not signed in: see https://docs.example.org")'],
     })
     try {
-      await expect(node.signIn('claude-code', null)).rejects.toThrow(
+      await expect(node.signIn(VENDOR, null)).rejects.toThrow(
         /ended \(0\) before a link to sign in at\. Its screen:\nnot signed in/,
       )
       expect(await node.provider.list()).toEqual([])
@@ -335,7 +338,7 @@ describe('signing in to a subscription in a box', () => {
   it('a bad code shape is refused before it is typed', async () => {
     const { node } = await opened('shape')
     try {
-      const begun = await node.signIn('claude-code', null)
+      const begun = await node.signIn(VENDOR, null)
       await expect(node.signInCode(begun.id, 'two words')).rejects.toThrow(
         'shape of a sign-in code',
       )
@@ -370,8 +373,8 @@ describe('a sign-in whose box is never made', () => {
       },
     })
     try {
-      await expect(node.signIn('claude-code', null)).rejects.toThrow(
-        'making the box to sign in to claude-code in (none) took longer than',
+      await expect(node.signIn(VENDOR, null)).rejects.toThrow(
+        `making the box to sign in to ${VENDOR} in (none) took longer than`,
       )
       expect(provider.made?.asked).toBe(1)
       // Its way out is closed and its folder gone: nothing waits on the box.
@@ -426,10 +429,10 @@ describe('a sign-in’s wait for its box', () => {
     })
     const late: Array<string | Error> = []
     await expect(
-      within(making, 20, 'making the box to sign in to claude-code in (gvisor)', (box) => {
+      within(making, 20, 'making the box to sign in to durable in (gvisor)', (box) => {
         late.push(box)
       }),
-    ).rejects.toThrow('making the box to sign in to claude-code in (gvisor) took longer than 0s')
+    ).rejects.toThrow('making the box to sign in to durable in (gvisor) took longer than 0s')
     expect(late).toEqual([])
     make('box-1')
     await making

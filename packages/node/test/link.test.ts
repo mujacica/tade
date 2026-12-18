@@ -1,15 +1,7 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { type AddressInfo, createServer } from 'node:net'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { spendFrom } from '@tade/core'
 import { ROUTES, withUpstreams } from '@tade/egress'
 import { makeScriptedIndex } from '@tade/journal-index-scripted'
@@ -17,125 +9,51 @@ import { LinkClient } from '@tade/protocol/client'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { Server } from '@tade/server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { type AnthropicFake, fakeAnthropic } from '../../egress/test/fakes/anthropic.ts'
 import { fakeOpenRouter, type OpenRouterFake } from '../../egress/test/fakes/openrouter.ts'
-import { BOXED_HARNESSES, type BoxedHarness } from '../src/harnesses.ts'
 import { nodeHandler, subscriptionSecret, workingRoute } from '../src/link.ts'
 import { egressSocket, NodeAgent } from '../src/node.ts'
 import { supervisionFolder } from '../src/supervised.ts'
+import { fakeModel, lastSaid, type ModelFake } from './fakes/model.ts'
+import { VENDOR, vendorHarness, withVendor } from './fakes/vendor.ts'
 
 // A server and a node over `tade/1`, end to end: the master asks the node to
-// start a box and launch a task's agent in it, the agent's model calls leave
-// only through the node's proxy to a fake provider, and a device linked to the
-// server opens the agent's terminal — to watch, and to type into — while its
-// supervision, carried into the box, writes what it did in the node's journal.
-// Never a real key, subscription or provider.
+// start a box and launch a task's agent in it — Tade's own, Pi Durable, its
+// Harness on the node beside the box — whose model calls leave only through
+// the node's proxy to a scripted model (`fakes/model.ts`), and a device linked
+// to the server opens the agent's terminal — to watch, and to type into —
+// while its supervision writes what it did in the node's journal. What a
+// subscription does is a vendor's own binary's, which the test declares
+// (`fakes/vendor.ts`). Never a real key, subscription or provider.
 
 const KEY = 'sk-ant-api03-FAKE-node-link'
 const OR_KEY = 'sk-or-v1-FAKE-node-link'
 const OAUTH = 'sk-ant-oat01-FAKE-subscription-token'
 
-/**
- * Claude Code's shape, not Claude Code: the line its adapter writes runs this
- * in its place, and it does what the binary does that supervision rests on —
- * reads the settings it was launched with, takes its key from their
- * `apiKeyHelper` (or its subscription's token from its environment), runs
- * their hooks with each event on standard input, makes one Messages call to
- * its base URL and writes what it spent to its transcript — then echoes back
- * what is typed. What the real binary does in a box lane is
- * `boxed-claude.test.ts`'s.
- */
-const AGENT = `
-import { execSync, spawnSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
-const args = process.argv.slice(2)
-const after = (flag) => args[args.indexOf(flag) + 1]
-const settings = JSON.parse(readFileSync(after('--settings'), 'utf8'))
-const session = after('--session-id') ?? after('--resume')
-const prompt = args.at(-1)
-const dir = process.env.CLAUDE_CONFIG_DIR + '/projects/-box'
-mkdirSync(dir, { recursive: true })
-const transcript = dir + '/' + session + '.jsonl'
-const hook = (name, more) => {
-  for (const one of settings.hooks[name] ?? [])
-    for (const h of one.hooks)
-      spawnSync('sh', ['-c', h.command], { input: JSON.stringify({ hook_event_name: name, session_id: session, transcript_path: transcript, cwd: process.cwd(), ...more }) })
-}
-// A turn: told to run a command first, it asks its PreToolUse hook, as the
-// binary does, and does what it was answered; then one call to its model.
-let tools = 0
-const turn = async (prompt) => {
-  hook('UserPromptSubmit', { prompt })
-  if (prompt.startsWith('run: ')) {
-    const asked = spawnSync('sh', ['-c', settings.hooks.PreToolUse[0].hooks[0].command], {
-      input: JSON.stringify({ hook_event_name: 'PreToolUse', session_id: session, transcript_path: transcript, cwd: process.cwd(), tool_name: 'Bash', tool_use_id: 'toolu_' + ++tools, tool_input: { command: prompt.slice(5) } }),
-      encoding: 'utf8',
-    })
-    console.log('decided: ' + asked.stdout)
-  }
-  const auth = settings.apiKeyHelper
-    ? { 'x-api-key': execSync(settings.apiKeyHelper, { encoding: 'utf8' }) }
-    : { authorization: 'Bearer ' + process.env.CLAUDE_CODE_OAUTH_TOKEN }
-  const res = await fetch(process.env.ANTHROPIC_BASE_URL + '/v1/messages', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', ...auth },
-    body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 8, messages: [{ role: 'user', content: prompt }] }),
-  }).catch((e) => { console.log('failed: ' + e.message); process.exit(1) })
-  const text = await res.text()
-  const said = text.includes('ok from the fake') ? 'ok from the fake' : text.slice(0, 200)
-  const reply = JSON.parse(text)
-  if (reply.usage) appendFileSync(transcript, JSON.stringify({ type: 'assistant', message: { id: reply.id, model: reply.model, usage: reply.usage } }) + '\\n')
-  console.log('answer: ' + said)
-  hook('Stop', { last_assistant_message: said })
-}
-hook('SessionStart', { source: 'startup', model: 'claude-sonnet-5-5' })
-console.log('sandbox: ' + process.env.IS_SANDBOX)
-await turn(prompt)
-// What is typed is echoed; a line that says \`turn: …\` is a turn of its own.
-process.stdin.setEncoding('utf8')
-process.stdin.on('data', async (typed) => {
-  for (const line of typed.split(/\\r|\\n/)) {
-    if (!line) continue
-    console.log('got:' + line)
-    if (line.startsWith('turn: ')) await turn(line.slice(6))
-  }
-})
-`
+// Short: a box's channel sockets are under the node's home, and a socket's path is held to about a hundred bytes.
+const dir = mkdtempSync('/tmp/tnl-')
+/** A vendor's binary (`fakes/vendor-binary.mjs`): one call to its base URL with its route's credential, then an echo. */
+const VENDOR_BINARY = fileURLToPath(new URL('./fakes/vendor-binary.mjs', import.meta.url))
+// Its lane is a terminal of the node's, not the box's: told where its model is, the scripted one.
+const HARNESSES = withVendor(
+  vendorHarness({
+    program: [process.execPath, VENDOR_BINARY],
+    env: () => ({ ANTHROPIC_BASE_URL: model.url }),
+  }),
+)
+/** The model Tade's own agent is started on: the route's, the scripted model's answer. */
+const MODEL = 'family/default'
+let model: ModelFake
 
-/** pi's request on the wire: its OpenRouter provider read out of its own models.json, as pi reads it. */
-const PI = `
-const { baseUrl, apiKey } = JSON.parse(require('node:fs').readFileSync(process.argv[1] + '/models.json', 'utf8')).providers.openrouter
-fetch(baseUrl + '/chat/completions', {
-  method: 'POST',
-  headers: { 'content-type': 'application/json', authorization: 'Bearer ' + apiKey },
-  body: JSON.stringify({ model: 'deepseek/deepseek-v4', messages: [{ role: 'user', content: 'say ok' }] }),
-}).then((r) => r.text()).then((t) => console.log(t), (e) => { console.log('failed: ' + e.message); process.exit(1) })
-`
-
-const dir = mkdtempSync(join(tmpdir(), 'tade-node-link-'))
-// The stand-in, where the line its adapter writes finds it: the program it runs in Claude Code's place.
-const CLAUDE = join(dir, 'claude')
-writeFileSync(`${CLAUDE}.mjs`, AGENT)
-writeFileSync(CLAUDE, `#!/bin/sh\nexec node "$0.mjs" "$@"\n`)
-chmodSync(CLAUDE, 0o755)
-
-const HARNESSES: Record<string, BoxedHarness> = {
-  ...BOXED_HARNESSES,
-  'claude-code': {
-    ...(BOXED_HARNESSES['claude-code'] as BoxedHarness),
-    adapter: (at) =>
-      (BOXED_HARNESSES['claude-code'] as BoxedHarness).adapter({ ...at, bin: CLAUDE }),
-  },
-}
-let anthropic: AnthropicFake
+/** Whether the scripted model has been sent `words` — as what was said, or a tool's answer. */
+const told = (words: string) => model.bodies().some((one) => lastSaid(one).includes(words))
 let openrouter: OpenRouterFake
 
 beforeAll(async () => {
-  anthropic = await fakeAnthropic({ key: KEY, oauth: OAUTH, reply: 'ok from the fake' })
+  model = await fakeModel({ key: KEY, oauth: OAUTH, reply: 'ok from the fake' })
   openrouter = await fakeOpenRouter({ key: OR_KEY, reply: 'ok from the fake router' })
 })
 afterAll(async () => {
-  await anthropic.close()
+  await model.close()
   await openrouter.close()
   rmSync(dir, { recursive: true, force: true })
 })
@@ -163,7 +81,7 @@ async function openNode(name: string): Promise<NodeAgent> {
     name,
     provider: 'none',
     secret,
-    routes: withUpstreams(ROUTES, { anthropic: anthropic.url, openrouter: openrouter.url }),
+    routes: withUpstreams(ROUTES, { anthropic: model.url, openrouter: openrouter.url }),
     makeIndex: makeScriptedIndex,
     relayPort: await freePort(),
     harnesses: HARNESSES,
@@ -222,7 +140,7 @@ describe('agents in boxes, over tade/1', () => {
         server.nodes.start({
           task: 'tade/e2e',
           person: null,
-          harness: 'claude-code',
+          harness: 'durable',
           route: 'anthropic',
         }),
       ).rejects.toThrow(/no node is linked/)
@@ -232,23 +150,26 @@ describe('agents in boxes, over tade/1', () => {
       expect(linked.welcome?.caps.node).toBe(true)
       await until(() => server.nodes.linked.length === 1, 'the node held')
 
-      // A harness that cannot take a route never gets a box.
+      // A harness that cannot take a route never gets a box: Tade's own runs on a key, never a subscription.
       await expect(
         server.nodes.start({
-          task: 'tade/pi-on-key',
+          task: 'tade/durable-on-a-plan',
           person: null,
-          harness: 'pi',
-          route: 'anthropic',
+          harness: 'durable',
+          route: 'subscription',
         }),
-      ).rejects.toThrow(/pi cannot run on the anthropic route/)
+      ).rejects.toThrow(
+        /durable cannot run on the subscription route: Tade’s own agent runs on a key the node keeps/,
+      )
       expect(node.held()).toEqual([])
 
       const started = await server.nodes.start({
         task: 'tade/e2e',
         person: null,
-        harness: 'claude-code',
+        harness: 'durable',
         route: 'anthropic',
         prompt: 'say ok',
+        model: MODEL,
       })
       expect(started.lane).toBe('tade/e2e/agent')
 
@@ -259,55 +180,60 @@ describe('agents in boxes, over tade/1', () => {
       const terminal = await laptop.open('tade/e2e/agent', 'take', {
         bytes: (data) => (shown += new TextDecoder().decode(data)),
       })
-      await until(() => shown.includes('answer: ok from the fake'), 'the agent’s answer')
-      // Claude Code's own word that it runs in a sandbox, which it needs to run as a box's root.
-      expect(shown).toContain('sandbox: 1')
+      await until(() => shown.includes('ok from the fake'), 'the agent’s answer', 60_000)
+      // Its first turn ended before anything is typed, so what is typed is a turn of its own.
+      await expect
+        .poll(async () => (await node.read(['turn_done'])).length, { timeout: 30_000 })
+        .toBe(1)
       terminal.write(new TextEncoder().encode('hello\r'))
-      await until(() => shown.includes('got:hello'), 'what was typed, at the agent')
+      await until(() => told('hello'), 'what was typed, at the agent', 30_000)
 
       // Somebody opening it later sees what it showed, and cannot type into a lane they watch.
       let watched = ''
       const watcher = await laptop.open('tade/e2e/agent', 'watch', {
         bytes: (data) => (watched += new TextDecoder().decode(data)),
       })
-      await until(() => watched.includes('got:hello'), 'the kept screen')
+      await until(() => watched.includes('ok from the fake'), 'the kept screen')
+      await expect
+        .poll(async () => (await node.read(['turn_done'])).length, { timeout: 30_000 })
+        .toBe(2)
       watcher.write(new TextEncoder().encode('sneaky\r'))
       terminal.write(new TextEncoder().encode('again\r'))
-      await until(() => shown.includes('got:again'), 'the second line')
-      expect(shown).not.toContain('got:sneaky')
+      await until(() => told('again'), 'the second line', 30_000)
+      expect(told('sneaky')).toBe(false)
       await expect(laptop.open('tade/other/agent', 'watch', { bytes: () => {} })).rejects.toThrow(
         /no node holds a lane tade\/other\/agent/,
       )
 
       // The key is the node's: what reached the provider carried it, the box never did.
-      expect(anthropic.heard.at(-1)?.headers['x-api-key']).toBe(KEY)
-      // Supervised from inside the box: its hooks reached the node through the
-      // folder it shares, and the node's journal says what a host agent's says.
+      expect(model.heard.at(-1)?.headers['x-api-key']).toBe(KEY)
+      // Supervised beside its box: the node's journal says what a host agent's says, three turns.
       await expect
         .poll(async () => (await node.read(['turn_done'])).map((one) => one.task), {
-          timeout: 15_000,
+          timeout: 30_000,
         })
-        .toEqual(['tade/e2e'])
+        .toEqual(['tade/e2e', 'tade/e2e', 'tade/e2e'])
       const said = await node.read(['run_started', 'turn_started', 'turn_done'])
-      expect(said.map((one) => [one.type, one.task, one.actor])).toEqual([
+      expect(said.slice(0, 3).map((one) => [one.type, one.task, one.actor])).toEqual([
         ['run_started', 'tade/e2e', 'agent:tade/e2e'],
         ['turn_started', 'tade/e2e', 'agent:tade/e2e'],
         ['turn_done', 'tade/e2e', 'agent:tade/e2e'],
       ])
       expect(said[0]?.detail).toMatchObject({ spentBy: 'egress' })
       // One call, one line, counted once — the proxy's, which is the record on
-      // a key route: the harness said what the turn spent too, and it was not
+      // a key route: the harness said what each turn spent too, and it was not
       // written a second time.
-      await expect.poll(() => node.read(['usage']), { timeout: 15_000 }).toHaveLength(1)
       const usage = await node.read(['usage'])
+      expect(usage).toHaveLength(model.heard.length)
       expect(usage[0]).toMatchObject({
         task: 'tade/e2e',
         actor: 'agent:tade/e2e',
-        detail: { provider: 'anthropic', harness: 'claude-code', route: 'anthropic' },
+        detail: { provider: 'anthropic', harness: 'durable', route: 'anthropic' },
       })
       const spent = spendFrom(usage)
-      expect(spent.total.tokens).toBe(usage[0]?.detail.tokens)
-      expect(spent.byTask['tade/e2e']?.tokens).toBe(usage[0]?.detail.tokens)
+      const tokens = usage.reduce((sum, one) => sum + Number(one.detail.tokens), 0)
+      expect(spent.total.tokens).toBe(tokens)
+      expect(spent.byTask['tade/e2e']?.tokens).toBe(tokens)
 
       // An answer to its gate goes to the node holding it, which says when
       // there is nothing held to answer; one for a task nobody holds is said.
@@ -362,7 +288,7 @@ describe('agents in boxes, over tade/1', () => {
       await node.close()
       await server.close()
     }
-  }, 60_000)
+  }, 120_000)
 })
 
 describe('a node, asked', () => {
@@ -382,14 +308,14 @@ describe('a node, asked', () => {
   })
 
   it('refuses a box whose agent’s channel could not be opened in the node’s home, before making it', async () => {
-    const node = await openNode('ipax-with-a-home-far-too-deep-for-a-socket')
+    const node = await openNode('ipax-with-a-home-far-too-deep-for-a-socket-of-its-agent')
     try {
       await expect(
         nodeHandler(node).ask('start', {
           box: 'deep-1',
           task: 'tade/deep',
           person: null,
-          harness: 'claude-code',
+          harness: 'durable',
           route: 'anthropic',
         }),
       ).rejects.toThrow(/too deep for its agents' channels: .* Give the node a shorter home/)
@@ -412,28 +338,31 @@ describe('a node, asked', () => {
           box: 'sub-x',
           task: 'tade/sub',
           person: 'u_other',
-          harness: 'claude-code',
+          harness: VENDOR,
           route: 'subscription',
         }),
       ).rejects.toThrow(
         /no subscription for u_other on this node\. To mend it, run claude setup-token/,
       )
-      // pi never runs on a subscription: only the vendor's own binary does.
+      // Tade's own agent never runs on a subscription: only the vendor's own binary does.
       await expect(
         ask('start', {
-          box: 'sub-pi',
+          box: 'sub-durable',
           task: 'tade/sub',
           person: null,
-          harness: 'pi',
+          harness: 'durable',
           route: 'subscription',
         }),
-      ).rejects.toThrow(/pi cannot run on the subscription route/)
+      ).rejects.toThrow(
+        'durable cannot run on the subscription route: Tade’s own agent runs on a key the node keeps, through its box’s way out: a subscription is used only through its vendor’s own binary',
+      )
+      expect(await node.provider.list()).toEqual([])
       expect(
         await ask('start', {
           box: 'sub-1',
           task: 'tade/sub',
           person: null,
-          harness: 'claude-code',
+          harness: VENDOR,
           route: 'subscription',
         }),
       ).toEqual({
@@ -463,16 +392,14 @@ describe('a node, asked', () => {
   it('writes down what its agent spent on a subscription, where the proxy sees nothing', async () => {
     const node = await openNode('ipax-spend')
     try {
-      // Started as the handler starts one, and reaching the fake itself: a
-      // box that contains nothing can, and what the proxy does with a
-      // subscription's tunnel is egress's tests'.
+      // Started as the handler starts one, and its binary reaching the fake
+      // itself: what the proxy does with a subscription's tunnel is egress's tests'.
       await node.start({
         id: 'sub-2',
         task: 'tade/sub-spend',
         person: null,
-        harness: 'claude-code',
+        harness: VENDOR,
         route: { kind: 'subscription', vendor: 'anthropic', token: OAUTH },
-        env: { ANTHROPIC_BASE_URL: anthropic.url },
       })
       const lane = await node.launch({
         box: 'sub-2',
@@ -489,8 +416,8 @@ describe('a node, asked', () => {
       )
       await until(() => shown.includes('answer: ok from the fake'), 'the agent’s answer')
       // Its owner's token reached the provider as the binary sends it; no key did.
-      expect(anthropic.heard.at(-1)?.headers.authorization).toBe(`Bearer ${OAUTH}`)
-      // The turn's end comes back from the harness in the box, after its answer is drawn.
+      expect(model.heard.at(-1)?.headers.authorization).toBe(`Bearer ${OAUTH}`)
+      // The turn's end comes back from the harness, after its answer is drawn.
       await expect.poll(() => node.read(['turn_done']), { timeout: 15_000 }).toHaveLength(1)
       // The harness's figure, which is the record on a subscription: one line, the call's tokens.
       const usage = await node.read(['usage'])
@@ -511,9 +438,10 @@ describe('a node, asked', () => {
     }
   })
 
-  // The lane is the box's tmux's, not the node's: a node that stops — a
-  // restart, an upgrade, a crash — leaves the agent working, and the node
-  // started again on the same home finds the box and the lane and can drive it.
+  // The agent is its agent host's, not the node's, and its lane only a view
+  // onto it: a node that stops — a restart, an upgrade, a crash — ends the
+  // view and leaves the agent, and the node started again on the same home
+  // finds the box and opens a lane on the same agent, its conversation whole.
   it('leaves its agents working when it stops, and finds them again when it starts', async () => {
     const first = await openNode('ipax-again')
     let again: NodeAgent | null = null
@@ -523,16 +451,11 @@ describe('a node, asked', () => {
         box: 'again-1',
         task: 'tade/again',
         person: null,
-        harness: 'claude-code',
+        harness: 'durable',
         route: 'anthropic',
       })
-      await ask('launch', {
-        box: 'again-1',
-        lane: 'tade/again/agent',
-        prompt: 'say ok',
-        cols: 100,
-        rows: 30,
-      })
+      const launch = { box: 'again-1', lane: 'tade/again/agent', cols: 100, rows: 30 }
+      await ask('launch', { ...launch, prompt: 'say ok', model: MODEL })
       let before = ''
       await first.attach(
         'tade/again/agent',
@@ -540,20 +463,23 @@ describe('a node, asked', () => {
         (data) => (before += new TextDecoder().decode(data)),
         () => {},
       )
-      await until(() => before.includes('answer: ok from the fake'), 'the agent’s answer')
+      await until(() => before.includes('ok from the fake'), 'the agent’s answer', 60_000)
+      await expect.poll(() => first.read(['turn_done']), { timeout: 30_000 }).toHaveLength(1)
       await first.close()
 
       again = await openNode('ipax-again')
+      // The box, found running; its view went with the node before.
       expect(again.held()).toEqual([
         {
           box: 'again-1',
           task: 'tade/again',
           state: 'running',
-          lanes: [{ lane: 'tade/again/agent', alive: true }],
+          lanes: [],
           workdir: expect.any(String),
         },
       ])
-      // Opened on its screen as it is, and driven: the same agent, still listening.
+      // A lane opened on it again, and driven: the same agent, its conversation carried on.
+      await nodeHandler(again).ask('launch', launch)
       let after = ''
       let ended: string | null = null
       const lane = await again.attach(
@@ -565,13 +491,16 @@ describe('a node, asked', () => {
         },
       )
       if (typeof lane === 'string') throw new Error(lane)
-      await until(() => after.includes('answer: ok from the fake'), 'its screen')
+      await until(() => after.includes('ok from the fake'), 'its screen', 30_000)
       lane.write(new TextEncoder().encode('still here\r'))
-      await until(() => after.includes('got:still here'), 'what was typed, answered')
+      await until(() => told('still here'), 'what was typed, at the agent', 30_000)
+      const carried = model.bodies().find((one) => lastSaid(one).includes('still here'))
+      expect(JSON.stringify(carried?.messages)).toContain('say ok')
       expect(ended).toBeNull()
       await again.stop('again-1')
       expect(again.held()).toEqual([])
-      expect(ended).toMatch(/stopped/)
+      // Told it ended: by the node, or by its view, which ends cleanly when its agent is stopped.
+      expect(ended).toMatch(/its box again-1 was stopped|its program exited with 0/)
     } finally {
       // A failed assertion above must not leave a box, or its relay, behind.
       for (const node of again ? [again] : [first]) {
@@ -593,23 +522,22 @@ describe('a node, asked', () => {
         box: 'back-1',
         task: 'tade/back',
         person: null,
-        harness: 'claude-code',
+        harness: 'durable',
         route: 'anthropic',
         approvals: 'policy',
       })
-      await ask('launch', {
-        box: 'back-1',
-        lane: 'tade/back/agent',
-        prompt: 'say ok',
-        cols: 100,
-        rows: 30,
-      })
-      await expect.poll(() => first.read(['usage']), { timeout: 15_000 }).toHaveLength(1)
+      const launch = { box: 'back-1', lane: 'tade/back/agent', cols: 100, rows: 30 }
+      await ask('launch', { ...launch, prompt: 'say ok', model: MODEL })
+      await expect.poll(() => first.read(['turn_done']), { timeout: 60_000 }).toHaveLength(1)
+      const spentBefore = (await first.read(['usage'])).length
+      const heardBefore = model.heard.length
+      expect(spentBefore).toBeGreaterThan(0)
       await first.close()
 
       const node = await openNode('ipax-back')
       again = node
       expect(await node.read(['warning'])).toEqual([])
+      await nodeHandler(node).ask('launch', launch)
       let shown = ''
       const lane = await node.attach(
         'tade/back/agent',
@@ -618,12 +546,15 @@ describe('a node, asked', () => {
         () => {},
       )
       if (typeof lane === 'string') throw new Error(lane)
-      lane.write(new TextEncoder().encode('turn: run: git push origin main\r'))
+      // Typed once the view has its agent again, as a person would: what it said before is drawn.
+      await until(() => shown.includes('ok from the fake'), 'its screen', 30_000)
+      lane.write(new TextEncoder().encode('run: echo pushed-from-the-box\r'))
       // Its gate, held for a person, and answered through the node started again.
       await expect
-        .poll(() => node.read(['permission_request']), { timeout: 15_000 })
+        .poll(() => node.read(['permission_request']), { timeout: 30_000 })
         .toHaveLength(1)
       const [held] = await node.read(['permission_request'])
+      expect(held?.detail).toMatchObject({ tool: 'bash', summary: 'echo pushed-from-the-box' })
       const request = held?.detail.requestId as string
       expect(
         await nodeHandler(node).ask('decide', {
@@ -632,15 +563,19 @@ describe('a node, asked', () => {
           allow: true,
         }),
       ).toEqual({ lane: 'tade/back/agent', request })
-      await until(() => shown.includes('"permissionDecision":"allow"'), 'the agent told')
-      // And its model reached through its way out, opened again: a second call, counted.
+      // Allowed, it ran in the box, and its answer went to its model through its way out, opened
+      // again: more calls, counted, every one with the node's key.
       await until(
-        () =>
-          shown.slice(shown.indexOf('"permissionDecision"')).includes('answer: ok from the fake'),
-        'its second answer',
+        () => told('pushed-from-the-box\n') || told('done after'),
+        'the call answered',
+        30_000,
       )
-      expect(shown).not.toContain('failed:')
-      await expect.poll(() => node.read(['usage']), { timeout: 15_000 }).toHaveLength(2)
+      await expect
+        .poll(async () => (await node.read(['usage'])).length, { timeout: 30_000 })
+        .toBeGreaterThan(spentBefore)
+      const since = model.heard.slice(heardBefore)
+      expect(since.length).toBeGreaterThan(0)
+      expect(since.every((one) => one.headers['x-api-key'] === KEY)).toBe(true)
       await node.stop('back-1')
       expect(existsSync(join(dir, 'ipax-back', 'started'))).toBe(true)
       expect(readdirSync(join(dir, 'ipax-back', 'started'))).toEqual([])
@@ -662,7 +597,7 @@ describe('a node, asked', () => {
       box: 'adopt-1',
       task: 'tade/adopt',
       person: null,
-      harness: 'claude-code',
+      harness: 'durable',
       route: 'anthropic',
     } as const
     const first = await openNode('ipax-adopt')
@@ -673,6 +608,7 @@ describe('a node, asked', () => {
         box: 'adopt-1',
         lane: 'tade/adopt/agent',
         prompt: 'say ok',
+        model: MODEL,
         cols: 100,
         rows: 30,
       })
@@ -686,12 +622,8 @@ describe('a node, asked', () => {
       const made = await nodeHandler(kept).ask('start', start)
       expect(made).toMatchObject({ box: 'adopt-1', workdir })
       expect(readFileSync(join(workdir, 'uncommitted.txt'), 'utf8')).toBe('work in progress\n')
-      expect(kept.held()).toEqual([
-        expect.objectContaining({
-          box: 'adopt-1',
-          lanes: [{ lane: 'tade/adopt/agent', alive: true }],
-        }),
-      ])
+      // Its view went with the node before; the agent is its host's (`leaves its agents working`).
+      expect(kept.held()).toEqual([expect.objectContaining({ box: 'adopt-1', workdir, lanes: [] })])
       await kept.close()
 
       // Found with nothing kept of it: taken back for this start all the same.
@@ -706,20 +638,16 @@ describe('a node, asked', () => {
       })
       expect(readFileSync(join(workdir, 'uncommitted.txt'), 'utf8')).toBe('work in progress\n')
       expect(found.held()).toEqual([
-        expect.objectContaining({ box: 'adopt-1', workdir, lanes: [expect.anything()] }),
+        expect.objectContaining({ box: 'adopt-1', workdir, lanes: [] }),
       ])
       expect(await found.read(['warning'])).toEqual([])
 
       // Made for another harness: cleared, made again, and said.
-      await nodeHandler(found).ask('start', {
-        ...start,
-        harness: 'pi',
-        route: 'openrouter',
-      })
+      await nodeHandler(found).ask('start', { ...start, harness: VENDOR })
       expect(existsSync(join(workdir, 'uncommitted.txt'))).toBe(false)
       const [said] = await found.read(['warning'])
       expect(said?.detail.message).toMatch(
-        /adopt-1 was started again, and the box it had was made for claude-code, not pi, so it was cleared and made again/,
+        /adopt-1 was started again, and the box it had was made for durable, not vendor, so it was cleared and made again/,
       )
     } finally {
       const node = nodes.at(-1) as NodeAgent
@@ -746,7 +674,7 @@ describe('a node, asked', () => {
         box: 'gate-1',
         task: 'tade/gate',
         person: null,
-        harness: 'claude-code',
+        harness: 'durable',
         route: 'anthropic',
         approvals: 'policy',
       })
@@ -754,23 +682,28 @@ describe('a node, asked', () => {
         box: 'gate-1',
         lane: 'tade/gate/agent',
         prompt: 'run: git push --force origin main',
+        model: MODEL,
         cols: 100,
         rows: 30,
       })
-      let shown = ''
-      const lane = node.attach(
+      const lane = await node.attach(
         'tade/gate/agent',
         'watch',
-        (data) => (shown += new TextDecoder().decode(data)),
+        () => {},
         () => {},
       )
       expect(typeof lane).not.toBe('string')
       await expect
-        .poll(() => node.read(['permission_request']), { timeout: 15_000 })
+        .poll(() => node.read(['permission_request']), { timeout: 30_000 })
         .toHaveLength(1)
       const [held] = await node.read(['permission_request'])
-      expect(held).toMatchObject({ task: 'tade/gate', detail: { tool: 'Bash' } })
-      expect(shown).not.toContain('decided:')
+      expect(held).toMatchObject({
+        task: 'tade/gate',
+        detail: { tool: 'bash', summary: 'git push --force origin main' },
+      })
+      // Held: nothing went back to its model while it waits.
+      const asked = model.heard.length
+      expect(told('blocked')).toBe(false)
       // Not a request it holds: said, and the agent still held.
       await expect(
         ask('decide', { lane: 'tade/gate/agent', request: 'nothing', allow: true }),
@@ -788,9 +721,10 @@ describe('a node, asked', () => {
           said: 'no, not on main',
         }),
       ).toEqual({ lane: 'tade/gate/agent', request })
-      await until(() => shown.includes('decided:'), 'the agent told')
-      expect(shown).toContain('"permissionDecision":"deny"')
-      expect(shown).toContain('not on main')
+      // The agent is told, in the answer its model reads: refused, and why.
+      await until(() => told('not on main'), 'the agent told', 30_000)
+      expect(model.heard.length).toBeGreaterThan(asked)
+      expect(model.bodies().map(lastSaid).join('\n')).toMatch(/blocked: not on main/)
       const [denied] = await node.read(['permission_denied'])
       expect(denied?.detail).toMatchObject({ requestId: request, said: 'no, not on main' })
       await node.stop('gate-1')
@@ -872,17 +806,18 @@ describe('a route with no credential', () => {
       name: 'ipax-wanting',
       provider: 'none',
       secret: (name) => held[name],
-      routes: withUpstreams(ROUTES, { anthropic: anthropic.url }),
+      routes: withUpstreams(ROUTES, { anthropic: model.url }),
       makeIndex: makeScriptedIndex,
       relayPort: await freePort(),
       harnesses: HARNESSES,
     })
     const ask = nodeHandler(node).ask
+    // The vendor's binary: Tade's own agent has no subscription to move onto.
     const start = {
       box: 'wanting-1',
       task: 'tade/wanting',
       person: null,
-      harness: 'claude-code',
+      harness: VENDOR,
       route: 'anthropic',
     } as const
     const launch = {

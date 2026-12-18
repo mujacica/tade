@@ -8,33 +8,27 @@ import { LinkClient } from '@tade/protocol/client'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { Server } from '@tade/server'
 import { afterAll, describe, expect, it } from 'vitest'
-import { BOXED_HARNESSES, type BoxedHarness } from '../src/harnesses.ts'
 import { nodeHandler } from '../src/link.ts'
-import { NodeAgent, tmuxFolder } from '../src/node.ts'
+import { NodeAgent, outsideFolder } from '../src/node.ts'
+import { VENDOR, vendorHarness, withVendor } from './fakes/vendor.ts'
 
 // A box's lane whose agent has gone, opened over `tade/1`: answered at once,
 // saying it has gone and how, rather than waited on for ever — and a node
-// whose home is a long way down still runs its boxes' lanes, because a box
-// with no boundary keeps its tmux socket in a short folder of the node's.
-// The agent is a stand-in that exits straight away, as a harness that is not
-// installed does; nothing here reaches a provider.
+// whose home is a long way down still runs its boxes' lanes, which are kept
+// in a short folder of the node's. The agent is a stand-in that exits
+// straight away, as a harness that is not installed does — a program the
+// test declares (`fakes/vendor.ts`), since Tade's own agent is always there
+// to start; nothing here reaches a provider.
 
 const dir = mkdtempSync(join(tmpdir(), 'tade-gone-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
-// What a box whose harness is missing does: says so, and exits 127.
-const CLAUDE = join(dir, 'claude')
-writeFileSync(CLAUDE, `#!/bin/sh\necho 'claude: command not found'\nexit 127\n`)
-chmodSync(CLAUDE, 0o755)
+// What a lane whose harness is missing does: says so, and exits 127.
+const MISSING = join(dir, 'missing')
+writeFileSync(MISSING, `#!/bin/sh\necho 'vendor: command not found'\nexit 127\n`)
+chmodSync(MISSING, 0o755)
 
-const HARNESSES: Record<string, BoxedHarness> = {
-  ...BOXED_HARNESSES,
-  'claude-code': {
-    ...(BOXED_HARNESSES['claude-code'] as BoxedHarness),
-    adapter: (at) =>
-      (BOXED_HARNESSES['claude-code'] as BoxedHarness).adapter({ ...at, bin: CLAUDE }),
-  },
-}
+const HARNESSES = withVendor(vendorHarness({ program: [MISSING] }))
 const secret = (name: string) => (name === 'anthropic' ? 'sk-ant-api03-FAKE-gone' : undefined)
 
 function freePort(): Promise<number> {
@@ -104,15 +98,15 @@ describe('a box’s lane whose agent has gone, over tade/1', () => {
       const started = await server.nodes.start({
         task,
         person: null,
-        harness: 'claude-code',
+        harness: VENDOR,
         route: 'anthropic',
         prompt: 'say ok',
       })
       const lane = started.lane
-      // Its socket went in the node's short folder for it, not the box's deep home.
+      // Its lanes are in the node's short folder for it, not the box's deep home.
       const [held] = node.held()
       expect(held?.box).toBe(started.box)
-      expect(Buffer.byteLength(join(tmuxFolder(home, started.box), 'lanes'))).toBeLessThan(100)
+      expect(Buffer.byteLength(join(outsideFolder(home, started.box), 'lanes'))).toBeLessThan(100)
       await until(
         () => node.held().some((one) => one.lanes.some((it) => it.lane === lane && !it.alive)),
         'the agent gone',

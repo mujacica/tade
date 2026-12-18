@@ -66,7 +66,7 @@ describe('a node, on boxes that contain nothing', () => {
         id: 'box-1',
         task: 'tade/node-test',
         person: 'u_amir',
-        harness: 'claude-code',
+        harness: 'durable',
         route: { kind: 'anthropic' },
       })
       const ran = await box.exec(['node', '-e', CALL], { timeoutMs: 20_000 })
@@ -82,14 +82,14 @@ describe('a node, on boxes that contain nothing', () => {
         task: 'tade/node-test',
         actor: 'agent:tade/node-test',
         for: 'u_amir',
-        detail: { provider: 'anthropic', harness: 'claude-code' },
+        detail: { provider: 'anthropic', harness: 'durable' },
       })
       // Started again as it was: the same box, adopted, never refused for its name.
       const again = {
         id: 'box-1',
         task: 'tade/node-test',
         person: 'u_amir',
-        harness: 'claude-code',
+        harness: 'durable',
         route: { kind: 'anthropic' },
       } as const
       expect(await node.start(again)).toBe(box)
@@ -124,7 +124,7 @@ describe('a node, on boxes that contain nothing', () => {
           id: 'box-2',
           task: 'tade/x',
           person: null,
-          harness: 'claude-code',
+          harness: 'durable',
           route: { kind: 'anthropic' },
           env: { LEAK: 'sk-ant-api03-nope' },
         }),
@@ -134,7 +134,7 @@ describe('a node, on boxes that contain nothing', () => {
           id: 'box-2',
           task: 'tade/x',
           person: null,
-          harness: 'claude-code',
+          harness: 'durable',
           route: { kind: 'anthropic' },
         }),
       ).resolves.toBeTruthy()
@@ -172,7 +172,7 @@ describe('a node, on boxes that contain nothing', () => {
         id: 'box-3',
         task: 'tade/push',
         person: null,
-        harness: 'claude-code',
+        harness: 'durable',
         route: { kind: 'anthropic' },
       })
       // A refusal is a line in the node's journal: an unknown route, asked for from inside the box.
@@ -237,7 +237,7 @@ describe('a node on gVisor', () => {
         id: `gv-${process.pid}`,
         task: 'tade/gv',
         person: null,
-        harness: 'claude-code',
+        harness: 'durable',
         route: { kind: 'anthropic' },
       })
       try {

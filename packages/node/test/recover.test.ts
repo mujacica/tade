@@ -16,6 +16,7 @@ import {
 } from '../src/node.ts'
 import { supervisionFolder } from '../src/supervised.ts'
 import { HurtBoxes } from './fakes/boxes.ts'
+import { VENDOR, withVendor } from './fakes/vendor.ts'
 
 // A node owns its boxes' lives: whatever state it finds one in — stopped by a
 // reboot, wedged, gone, or impossible to start — it brings it back before
@@ -57,6 +58,8 @@ async function nodeOn(
     makeIndex: makeScriptedIndex,
     relayPort,
     answerMs: 500,
+    // A subscription is used through its vendor's own binary, which the test declares.
+    harnesses: withVendor(),
   })
 }
 
@@ -72,7 +75,7 @@ async function started(id: string) {
     id,
     task: `tade/${id}`,
     person: 'u_amir',
-    harness: 'claude-code',
+    harness: 'durable',
     route: { kind: 'anthropic' },
     repo: { from: repo.root, branch: `tade/${id}`, base: repo.head() },
   }
@@ -226,7 +229,7 @@ describe('a node recovering its boxes', () => {
       id: 'norestart-1',
       task: 'tade/norestart-1',
       person: null,
-      harness: 'claude-code',
+      harness: 'durable',
       route: { kind: 'anthropic' },
     }
     try {
@@ -252,7 +255,7 @@ describe('a node recovering its boxes', () => {
       id: 'token-2',
       task: 'tade/token-2',
       person: 'u_amir',
-      harness: 'claude-code',
+      harness: VENDOR,
       route: { kind: 'subscription', vendor: 'anthropic', token },
     }
     const node = await nodeOn(home, fake, port, { 'subscription:u_amir': token })
@@ -291,7 +294,7 @@ describe('a node recovering its boxes', () => {
       id: 'token-1',
       task: 'tade/token-1',
       person: 'u_amir',
-      harness: 'claude-code',
+      harness: VENDOR,
       route: { kind: 'subscription', vendor: 'anthropic', token: 'sk-ant-oat01-FAKE-was' },
     }
     const node = await nodeOn(home, fake, port, { 'subscription:u_amir': 'sk-ant-oat01-FAKE-was' })

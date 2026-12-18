@@ -42,7 +42,7 @@ describe('a line run in a box', () => {
         id: 'box-run',
         task: 'tade/run-test',
         person: null,
-        harness: 'claude-code',
+        harness: 'durable',
         route: { kind: 'anthropic' },
       })
       const workdir = node.workdirOf('box-run') as string
