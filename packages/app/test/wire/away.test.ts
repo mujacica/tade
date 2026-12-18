@@ -601,7 +601,9 @@ describe('disconnecting', () => {
 
 describe('how it is opened at all', () => {
   it('answers the command a person types, and nothing else', () => {
-    const names = Object.keys(new Away({} as never, {} as never).actions())
+    // A wire always has its options: the constructor offers this machine to
+    // whatever linked servers they name, and these name none.
+    const names = Object.keys(new Away({ opts: {} } as never, {} as never).actions())
     expect(names).toEqual(['/away'])
   })
 })
