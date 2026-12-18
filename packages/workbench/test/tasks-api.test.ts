@@ -45,7 +45,8 @@ describe('task and run RPC', () => {
   })
 
   afterEach(async () => {
-    await client.close().catch(() => {})
+    // Stopped, not let go of: a window that closes hands its agents to their agent host.
+    await client.stopEverything().catch(() => {})
   })
 
   it('creates a task in the configured project and records the intent verbatim', async () => {

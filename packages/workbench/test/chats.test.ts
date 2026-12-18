@@ -9,6 +9,7 @@ import {
   durableConversation,
   durableLaunchOf,
   durableStoreOf,
+  endDurableHost,
 } from '../../../test/fixtures/durable.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import {
@@ -70,8 +71,10 @@ describe('chats', () => {
   const launchOf = (lane: string) => durableLaunchOf(client.lane(lane as never)?.spec.args ?? [])
 
   afterEach(async () => {
-    for (const lane of client.lanes()) await client.stopAgent(lane.task).catch(() => {})
-    await client.close().catch(() => {})
+    // Stopped, not let go of: a window that closes hands its agents to their agent host — and the
+    // tests that close one on purpose leave that host holding them, so it is ended too.
+    await client.stopEverything().catch(() => {})
+    endDurableHost(home)
   })
 
   it('stands in your home folder when nobody said where', () => {
@@ -304,8 +307,8 @@ class ByFolder extends FakeAdapter {
 describe('a folder’s other conversations', () => {
   let client: Workbench
   afterEach(async () => {
-    for (const lane of client.lanes()) await client.stopAgent(lane.task).catch(() => {})
-    await client.close().catch(() => {})
+    // Stopped, not let go of: a window that closes hands its agents to their agent host.
+    await client.stopEverything().catch(() => {})
   })
 
   it('carries one of a folder’s other conversations into a new chat', async () => {

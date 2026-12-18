@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -11,6 +11,21 @@ import { aTurn, stored } from '../../packages/harnesses/durable/test/stored.ts'
 // lane is started with. What every test that once wrote a pi session or a Claude Code transcript to
 // stand for "this agent has a conversation" writes instead: a real Pi Durable store, written by a
 // real Harness on pi-ai's faux provider (`harnesses/durable/test/stored.ts`), never a guessed shape.
+
+/**
+ * End a Tade home's agent host, which outlives every window by design: a test that closes a window
+ * on a running agent hands that agent to it, and `stopEverything` on the next window stops only
+ * what that window supervises.
+ */
+export function endDurableHost(home: string): void {
+  const lock = join(home, 'runs', 'durable', 'host.lock')
+  if (!existsSync(lock)) return
+  try {
+    process.kill(Number(readFileSync(lock, 'utf8').trim()), 'SIGTERM')
+  } catch {
+    // Gone already.
+  }
+}
 
 /** Where a Tade home keeps a task's store: what the workbench's adapters read. */
 export function durableStoreOf(home: string, task: string): string {
