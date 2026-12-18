@@ -331,15 +331,17 @@ describe('one machine at a time along the top', () => {
       ).rows[0] ?? '',
     )
 
-  it('draws this machine’s tabs, and every other machine folded into its name', () => {
+  // Every other machine is its box down the rail (`view/rail.ts`), never a
+  // name along the top: the rail retired the folded `vps ⋯2` chips.
+  it('draws this machine’s tabs, and no other machine’s, not even its name', () => {
     const row = top(world([wantsYou], ['checkout', 'infra']))
     expect(row).toContain('checkout')
     expect(row).toContain('infra')
-    expect(row).toContain('vps ⋯2')
+    expect(row).not.toContain('vps')
     expect(row).not.toContain(' web ')
   })
 
-  it('draws the tabs of the machine it stands on, and this one as a name whose menu is its projects', () => {
+  it('draws the tabs of the machine it stands on, and leaves this one to the rail', () => {
     const state = goElsewhere(world([wantsYou], ['checkout', 'infra']), {
       machine: 'vps',
       project: 'web',
@@ -348,8 +350,10 @@ describe('one machine at a time along the top', () => {
     const row = top(state)
     expect(row).toContain(' web ')
     expect(row).toContain(' api ')
-    // Its marks still say an agent here wants you, from the other machine's row.
-    expect(row).toContain('this Mac ⋯2 !')
+    // The figures at the right are everybody's: an agent here wanting you is
+    // still counted from the other machine's row.
+    expect(row).toContain('! 1 waiting')
+    expect(row).not.toContain('this Mac')
     expect(row).not.toContain(' infra ')
     const drawn = renderTop(
       state,
@@ -358,7 +362,7 @@ describe('one machine at a time along the top', () => {
       COLOUR,
       NO_POINTER,
     )
-    expect(drawn.hits.map((hit) => hit.target)).toContainEqual({
+    expect(drawn.hits.map((hit) => hit.target)).not.toContainEqual({
       kind: 'menu',
       subject: { kind: 'projects', hidden: ['checkout', 'infra'], on: 'this Mac' },
     })
