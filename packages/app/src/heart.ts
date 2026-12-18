@@ -15,6 +15,7 @@ import { colourWith } from './highlight.ts'
 import { agentEnded, eventNews } from './inbox.ts'
 import type { LayoutPrefs } from './layout.ts'
 import { Live } from './live.ts'
+import { withoutHidden } from './machines.ts'
 import {
   type AppState,
   initialState,
@@ -618,6 +619,9 @@ export class Heart {
       note: (text) => this.told.note(text),
       tell: (text) => this.told.tell(text),
       steer: (task, message) => this.wire.opts.client.steerAgent(task, message),
+      // Read on the beat, by when the servers are here; less what is hidden here.
+      machines: () => withoutHidden(this.servers.machines(), this.wire.state.there),
+      there: () => face.agents.there(),
     })
     this.away = new Away(this.wire, {
       host: () => this.hereFigures.now(),

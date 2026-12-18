@@ -11,6 +11,7 @@ import type { Frame } from '../frame.ts'
 import { type Hit, pointingIn, sameTarget, shift, type Target } from '../hits.ts'
 import type { AppState } from '../model.ts'
 import type { Band, Look, Skin } from '../skin.ts'
+import { refOf } from '../there.ts'
 import { blank, type Drawn, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
 import { countedThere } from './machine-view.ts'
@@ -82,7 +83,10 @@ export function waited(since: number | null, now: number): string {
 
 /** The name a row goes by: its task's, without the project, or what it is for none. */
 export function waitingName(item: Pick<Waiting, 'task' | 'kind' | 'project'>): string {
-  if (item.task) return item.task.slice(item.task.indexOf('/') + 1)
+  if (item.task) {
+    const task = refOf(item.task).id
+    return task.slice(task.indexOf('/') + 1)
+  }
   return item.kind === 'request' ? 'a request' : item.project || 'Tade'
 }
 
@@ -104,20 +108,32 @@ export function waitingAnswers(item: Waiting): string[] {
   return []
 }
 
+/** The linked machine an item is on (`waitingItemsThere`), or null for this machine's. */
+export function machineOf(item: Pick<Waiting, 'task'>): string | null {
+  return item.task ? refOf(item.task).machine : null
+}
+
+/** The project an item is of, with the machine in front where it is another's: `vps · tade`. */
+function projectOf(item: Pick<Waiting, 'task' | 'project'>): string {
+  const machine = machineOf(item)
+  const project = item.project || 'Tade'
+  return machine === null ? project : `${machine} · ${project}`
+}
+
 /** Where an item came from, as its rows and its card say it: `project › agent`. */
 export function cameFrom(item: Pick<Waiting, 'task' | 'kind' | 'project'>): {
   project: string
   agent: string
 } {
-  return { project: item.project, agent: waitingName(item) }
+  return { project: item.project ? projectOf(item) : '', agent: waitingName(item) }
 }
 
 /**
  * Whose the Inbox's items are, said at its head and under its tile: this
- * machine's — never the project you came from — and how many wait on you on
- * the linked machines, which are on their own tiles and not in this list
- * (`countedThere`: what asks, and what failed, as the away page's Inbox lists
- * them). It said `every machine` while it listed this machine alone.
+ * machine's — never the project you came from — and how many of them wait on
+ * you on the linked machines, which are listed with their machine's name
+ * (`waitingItemsThere`; `countedThere`: what asks, and what failed, as the
+ * away page's Inbox lists them).
  */
 export function inboxWhose(frame: Pick<Frame, 'machines'>, short = false): string {
   const here = frame.machines?.here ?? 'this machine'
@@ -184,7 +200,7 @@ function itemRow(
     if (age) r.text(age, skin.hint, target).space()
   })
   const from = new Row(Math.max(0, width - TAB_EDGES), skin, pointer).space(3)
-  from.text(shortened(item.project || 'Tade', Math.max(1, from.width - 4)), skin.where, target)
+  from.text(shortened(projectOf(item), Math.max(1, from.width - 4)), skin.where, target)
   return {
     rows: [
       tabbed(width, skin, band, inner.build(), target),
@@ -467,7 +483,18 @@ function cardRows(
   if (item.task) doors.chip('Open agent', open).space(2)
   doors.chip('Later', later)
   rows.push(doors.build(), blank(width))
-  // Tade's, out of both: for whatever the buttons do not say.
+  // Tade's, out of both: for whatever the buttons do not say — this machine's
+  // Tade, so not for an agent on another, which is answered on it.
+  const machine = machineOf(item)
+  if (machine !== null) {
+    rows.push(
+      new Row(width, skin, pointer)
+        .space(3)
+        .text(`on ${machine}: open its agent to answer it there`, skin.hint)
+        .build(),
+    )
+    return rows
+  }
   rows.push(
     new Row(width, skin, pointer)
       .space(3)
@@ -516,7 +543,7 @@ function nextRows(
     })
     const from = new Row(width, skin, pointer)
       .space(4)
-      .text(shortened(one.project || 'Tade', Math.max(1, width - 6)), skin.where, go)
+      .text(shortened(projectOf(one), Math.max(1, width - 6)), skin.where, go)
     const says = new Row(width, skin, pointer)
       .space(4)
       .text(shortened(printable(one.says), Math.max(1, width - 6)), skin.hint, go)

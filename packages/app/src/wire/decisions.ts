@@ -8,6 +8,7 @@ import {
   proposalsIn,
   seenMark,
   type TadeEvent,
+  WAITING_GROUPS,
   type Waiting,
   waitingCounts,
   waitingItems,
@@ -30,8 +31,10 @@ import {
 import { decidePersona } from '@tade/workbench/persona-proposals'
 import { handedSays, waitingTasksOf } from '../decisions.ts'
 import type { Frame } from '../frame.ts'
+import { goElsewhere, type Machines } from '../machines.ts'
 import { focusTask } from '../model.ts'
 import { promptPanel } from '../panels/small/state.ts'
+import { isThere, refOf, waitingItemsThere } from '../there.ts'
 import {
   ANSWER_IN_WORDS,
   DECISIONS_ACTIONS,
@@ -48,6 +51,7 @@ import {
   why,
 } from './context.ts'
 import type { ProposalRequest } from './proposals.ts'
+import type { ThereDoor } from './server-agent.ts'
 import { documentName, documentsHeld } from './web-documents.ts'
 
 // DECISIONS: what waits on somebody, held once a beat for every surface that
@@ -88,6 +92,14 @@ export interface DecisionsDeps {
   tell(text: string): Promise<void>
   /** Say something to a task's running agent. */
   steer(task: string, message: string): Promise<void>
+  /**
+   * The linked machines, less what is hidden here: their agents that ask or
+   * failed are listed beside this machine's (`waitingItemsThere`). None where
+   * the window links nothing.
+   */
+  machines?(): Machines
+  /** Where an agent there is opened (`there.ts`); null where the window links nothing. */
+  there?(): ThereDoor | null
 }
 
 export class Decisions implements Subject {
@@ -100,6 +112,8 @@ export class Decisions implements Subject {
     minute: number
     waiting: Waiting[]
   } | null = null
+  /** This machine's items and the linked machines', as last put together. */
+  private both: { here: Waiting[]; machines: Machines | undefined; listed: Waiting[] } | null = null
   /** What was written as seen this window, so a look is one line and never a line a frame. */
   private readonly written = new Set<string>()
 
@@ -138,6 +152,28 @@ export class Decisions implements Subject {
     })
     this.kept = { rows, events, size: events.length, minute, waiting }
     return waiting
+  }
+
+  /**
+   * What the window's Inbox lists: this machine's, and each linked machine's
+   * agents that ask or failed, group by group. Only the list: this machine's
+   * count on the away view's rail, what it hands the away view and what it
+   * writes down as seen stay this machine's own (`waiting`).
+   */
+  listed(): Waiting[] {
+    const here = this.waiting()
+    const machines = this.deps.machines?.()
+    const both = this.both
+    if (both && both.here === here && both.machines === machines) return both.listed
+    const there = machines === undefined ? [] : waitingItemsThere(machines)
+    const listed =
+      there.length === 0
+        ? here
+        : [...here, ...there].sort(
+            (a, b) => WAITING_GROUPS.indexOf(a.group) - WAITING_GROUPS.indexOf(b.group),
+          )
+    this.both = { here, machines, listed }
+    return listed
   }
 
   /** What waits on the person here: this machine's tile on the rail, and the toggle's count. */
@@ -204,9 +240,9 @@ export class Decisions implements Subject {
   }
 
   facts(): Partial<Frame> {
-    const waiting = this.waiting()
+    const waiting = this.listed()
     if (this.wire.state.side !== 'decisions') return { waiting }
-    this.look(waiting)
+    this.look(this.waiting())
     return { waiting, answered: this.answered() }
   }
 
@@ -231,7 +267,7 @@ export class Decisions implements Subject {
   }
 
   private item(key: string): Waiting | undefined {
-    return this.waiting().find((one) => one.key === key)
+    return this.listed().find((one) => one.key === key)
   }
 
   actions(): Actions {
@@ -242,7 +278,7 @@ export class Decisions implements Subject {
     return {
       [DECISIONS_ACTIONS.agents]: () => put({ side: 'agents', scroll: 0 }),
       [DECISIONS_ACTIONS.decisions]: () => {
-        const first = this.waiting().find((one) => one.owner === 'person')
+        const first = this.listed().find((one) => one.owner === 'person')
         put({
           side: 'decisions',
           scroll: 0,
@@ -252,7 +288,7 @@ export class Decisions implements Subject {
       [DECISIONS_ACTIONS.choose]: (key) => put({ side: 'decisions', decision: key }),
       // The command: DECISIONS down the side, the oldest that waits in front.
       '/decisions': () => {
-        const first = this.waiting().find((one) => one.owner === 'person')
+        const first = this.listed().find((one) => one.owner === 'person')
         put({ side: 'decisions', scroll: 0, decision: first?.key ?? null })
       },
       [DECISIONS_ACTIONS.tick]: (key) => {
@@ -263,9 +299,20 @@ export class Decisions implements Subject {
       },
       [DECISIONS_ACTIONS.untick]: () => put({ ticked: [] }),
       [DECISIONS_ACTIONS.open]: (key) => {
-        const task = this.item(key)?.task
-        if (!task) return
-        this.wire.put({ ...focusTask(this.wire.state, task), side: 'agents' })
+        const item = this.item(key)
+        const task = item?.task
+        if (!item || !task) return
+        // An agent on a linked machine: stood beside and looked at, as `! N waiting` goes there.
+        if (isThere(task)) {
+          const door = this.deps.there?.() ?? null
+          if (door === null) return
+          const machine = refOf(task).machine ?? ''
+          this.wire.put({
+            ...goElsewhere(this.wire.state, { machine, project: item.project }),
+            side: 'agents',
+          })
+          door.look(task)
+        } else this.wire.put({ ...focusTask(this.wire.state, task), side: 'agents' })
         this.wire.draw()
       },
       [DECISIONS_ACTIONS.hand]: () => this.hand(),
@@ -287,11 +334,22 @@ export class Decisions implements Subject {
   private hand(): void {
     const keys =
       this.wire.state.ticked.length > 0 ? this.wire.state.ticked : [this.wire.state.decision]
-    const items = keys.flatMap((key) => {
+    const chosen = keys.flatMap((key) => {
       const one = key ? this.item(key) : undefined
       return one ? [one] : []
     })
-    if (items.length === 0) return
+    // One on a linked machine is that machine's orchestrator's, not this one's.
+    const items = chosen.filter((one) => !isThere(one.task ?? ''))
+    if (items.length === 0) {
+      if (chosen.length > 0) {
+        notify(
+          this.wire,
+          'That one is on another machine: open its agent there, or tell Tade there.',
+        )
+        this.wire.draw()
+      }
+      return
+    }
     this.deps.note(handedSays(items))
     this.wire.put({ ...this.wire.state, ticked: [] })
     notify(
@@ -353,7 +411,7 @@ export class Decisions implements Subject {
 
   /** The key of what waits on the person after `key` — or before it, where it was the last — or null. */
   private nextAfter(key: string): string | null {
-    const theirs = this.waiting().filter((one) => one.owner === 'person')
+    const theirs = this.listed().filter((one) => one.owner === 'person')
     const at = theirs.findIndex((one) => one.key === key)
     if (at < 0) return null
     return (theirs[at + 1] ?? theirs[at - 1])?.key ?? null

@@ -6,11 +6,14 @@ import { answeredFrom, type EventInput, type TadeEvent } from '@tade/core'
 import { Moved, type WebActing } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import { blocked, task } from '../../../web/test/fixtures.ts'
+import { type Machines, NO_DETAIL } from '../../src/machines.ts'
 import { type AppState, initialState } from '../../src/model.ts'
 import { promptPanel } from '../../src/panels/small/state.ts'
+import { there } from '../../src/there.ts'
 import { ANSWER_IN_WORDS, DECISIONS_ACTIONS, waitingAnswers } from '../../src/view/decisions.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { Decisions } from '../../src/wire/decisions.ts'
+import type { ThereDoor } from '../../src/wire/server-agent.ts'
 
 // The window's DECISIONS subject over a stand-in window: what it counts for
 // this machine's tile, what it writes down as seen, what it hands to Tade, and
@@ -19,7 +22,12 @@ import { Decisions } from '../../src/wire/decisions.ts'
 
 const NOW = Date.parse('2026-10-08T15:00:00.000Z')
 
-function windowWith(rows = [blocked(), task()], events: TadeEvent[] = [], home = '/nowhere') {
+function windowWith(
+  rows = [blocked(), task()],
+  events: TadeEvent[] = [],
+  home = '/nowhere',
+  linked: { machines?: Machines; there?: ThereDoor } = {},
+) {
   let state: AppState = initialState()
   const appended: EventInput[] = []
   const noted: string[] = []
@@ -67,6 +75,8 @@ function windowWith(rows = [blocked(), task()], events: TadeEvent[] = [], home =
       told.push(text)
     },
     steer: async () => {},
+    ...(linked.machines ? { machines: () => linked.machines as Machines } : {}),
+    ...(linked.there ? { there: () => linked.there ?? null } : {}),
   })
   return {
     decisions,
@@ -107,6 +117,75 @@ describe('what the window holds of what waits', () => {
       type: 'inbox_seen',
       detail: { items: ['approval:sentry/blocked:req_914@req_914'], surface: 'window', by: 'you' },
     })
+  })
+})
+
+describe('what waits on a linked machine', () => {
+  const vps: Machines = {
+    here: 'this Mac',
+    remotes: [
+      {
+        name: 'vps',
+        link: 'live',
+        rev: 3,
+        said: null,
+        asOf: NOW,
+        heard: true,
+        projects: [
+          {
+            name: 'tade',
+            title: null,
+            more: 0,
+            rev: 'p1',
+            can: [],
+            cannot: [],
+            agents: [
+              {
+                id: 'tade/asking',
+                name: 'asking',
+                title: null,
+                mark: 'needs-you',
+                counts: 'needs-you',
+                queued: false,
+                reason: 'which branch?',
+                movedAt: NOW - 60_000,
+                rev: 'r1',
+                parked: false,
+                can: [],
+                cannot: [],
+              },
+            ],
+          },
+        ],
+        talk: null,
+        detail: NO_DETAIL,
+      },
+    ],
+  }
+
+  it('is listed in the Inbox beside this machine’s, and never counted or seen as this one’s', () => {
+    const w = windowWith(undefined, [], '/nowhere', { machines: vps })
+    w.set({ side: 'decisions' })
+    const listed = w.decisions.facts().waiting ?? []
+    expect(listed.map((one) => one.key)).toEqual([
+      'approval:sentry/blocked:req_914',
+      'there:vps:tade/asking',
+    ])
+    // This machine's tile and what it writes down stay its own.
+    expect(w.decisions.count()).toBe(1)
+    expect(JSON.stringify(w.appended)).not.toContain('there:vps')
+  })
+
+  it('opens its agent there, stood beside, and is never handed to this Tade', () => {
+    const looked: string[] = []
+    const door = { look: (id: string) => looked.push(id) } as unknown as ThereDoor
+    const w = windowWith(undefined, [], '/nowhere', { machines: vps, there: door })
+    w.decisions.actions()[DECISIONS_ACTIONS.open]?.('there:vps:tade/asking')
+    expect(looked).toEqual([there('vps', 'tade/asking')])
+    expect(w.state.elsewhere).toMatchObject({ machine: 'vps', project: 'tade' })
+    w.set({ decision: 'there:vps:tade/asking' })
+    w.decisions.actions()[DECISIONS_ACTIONS.hand]?.('')
+    expect(w.noted).toEqual([])
   })
 })
 

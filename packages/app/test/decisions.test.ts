@@ -4,8 +4,10 @@ import { describe, expect, it } from 'vitest'
 import { blocked, task } from '../../web/test/fixtures.ts'
 import { handedSays, waitingTasksOf } from '../src/decisions.ts'
 import type { Frame } from '../src/frame.ts'
+import { NO_DETAIL } from '../src/machines.ts'
 import { initialState } from '../src/model.ts'
 import { COLOUR } from '../src/skin.ts'
+import { waitingItemsThere } from '../src/there.ts'
 import { NO_POINTER } from '../src/ui.ts'
 import {
   CARD_MOST,
@@ -237,6 +239,59 @@ describe('the main pane', () => {
     const approval = folded().find((one) => waitingAnswers(one)[0] === 'Allow')!
     const text = lines(renderDecision(frameOf([approval]), approval, 90, 24, COLOUR, NO_POINTER))
     expect(text).toMatch(/1 {3}Allow {5}2 {3}Deny/)
+  })
+
+  it('says which machine an item on a linked one is on, and leaves it to be answered there', () => {
+    const vps = waitingItemsThere({
+      here: 'this Mac',
+      remotes: [
+        {
+          name: 'vps',
+          link: 'live',
+          rev: 3,
+          said: null,
+          asOf: NOW,
+          heard: true,
+          talk: null,
+          detail: NO_DETAIL,
+          projects: [
+            {
+              name: 'tade',
+              title: null,
+              more: 0,
+              rev: 'p1',
+              can: [],
+              cannot: [],
+              agents: [
+                {
+                  id: 'tade/asking',
+                  name: 'asking',
+                  title: null,
+                  mark: 'needs-you',
+                  counts: 'needs-you',
+                  queued: false,
+                  reason: 'which branch?',
+                  movedAt: NOW - 60_000,
+                  rev: 'r1',
+                  parked: false,
+                  can: [],
+                  cannot: [],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const item = vps[0]!
+    const state = { ...initialState(), side: 'decisions' as const, decision: item.key }
+    const side = lines(renderSidebar(state, frameOf([asked, item]), 40, 14, COLOUR, NO_POINTER))
+    expect(side).toContain('asking')
+    expect(side).toContain('vps · tade')
+    const card = lines(renderDecision(frameOf([asked, item]), item, 90, 24, COLOUR, NO_POINTER))
+    expect(card).toContain('vps · tade › asking')
+    expect(card).toContain('on vps: open its agent to answer it there')
+    expect(card).not.toContain('hand it to Tade')
   })
 
   it('draws the chosen item in place of the agent while DECISIONS is open', () => {

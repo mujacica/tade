@@ -1,5 +1,5 @@
 import type { QueueState } from '@tade/core'
-import { IDLE_REASON } from '@tade/core/pure'
+import { IDLE_REASON, type Waiting } from '@tade/core/pure'
 import { type ScheduleThere, schedulesOf } from './machine-there.ts'
 import {
   elsewhereOf,
@@ -70,6 +70,42 @@ export function waitingThere(machines: Machines): WaitingThere[] {
         if (listedThere(agent) && agent.counts === 'needs-you')
           waiting.push({ machine: machine.name, project: project.name, agent: agent.id })
   return waiting
+}
+
+/**
+ * The agents on other machines that wait on you, as Inbox items: what asks,
+ * and what failed — the two the Inbox's head counts there (`countedThere`) and
+ * the away page's Inbox lists (`thereRows`). Its task is its id with its
+ * machine (`there`), so the list, the card and Open agent all know where it
+ * is; what it asks is answered on its agent there, never from this machine's
+ * acts, so it offers no answers here (`waitingAnswers`). Seen, since having
+ * looked at it is that machine's to write down, never this one's journal.
+ */
+export function waitingItemsThere(machines: Machines): Waiting[] {
+  const items: Waiting[] = []
+  for (const machine of machines.remotes)
+    for (const project of machine.projects)
+      for (const agent of project.agents) {
+        if (!listedThere(agent)) continue
+        if (agent.counts !== 'needs-you' && agent.counts !== 'failed') continue
+        const asks = agent.counts === 'needs-you'
+        items.push({
+          key: `there:${machine.name}:${agent.id}`,
+          rev: agent.reason,
+          kind: asks ? 'blocked' : 'stuck',
+          group: asks ? 'asks' : 'stuck',
+          owner: 'person',
+          project: project.name,
+          task: there(machine.name, agent.id),
+          since: agent.movedAt,
+          says: agent.reason,
+          options: [],
+          recommended: null,
+          asked: null,
+          seen: true,
+        })
+      }
+  return items
 }
 
 /**
