@@ -267,6 +267,10 @@ export class Watcher {
       // A lane opened on a turn under way says so, to Tade and to its own screen: a lane that
       // came back mid-turn drew nothing moving until the turn ended, which read as stuck.
       if (this.running) out.said.push({ type: 'turn_started' })
+      // A question still waiting — parked across a host restart — is said again, or the lane and
+      // status would draw it as working (or idle) until it is answered. Only an open one: the rest
+      // of the history stays said.
+      this.openAsks(view.entries, out)
       return out
     }
     const nowRunning = live.run !== undefined
@@ -290,6 +294,33 @@ export class Watcher {
       out.said.push({ type: 'idle' })
     }
     return out
+  }
+
+  /** The `tool_call` of each question in `entries` whose result has not come. */
+  private openAsks(entries: readonly ViewEntry[], out: Step): void {
+    const answered = new Set<string>()
+    for (const entry of entries) {
+      const message = entry.model?.[0]
+      if (
+        isObject(message) &&
+        message.role === 'toolResult' &&
+        typeof message.toolCallId === 'string'
+      )
+        answered.add(message.toolCallId)
+    }
+    for (const entry of entries) {
+      const message = entry.model?.[0]
+      if (!isObject(message) || message.role !== 'assistant' || !Array.isArray(message.content))
+        continue
+      for (const part of message.content) {
+        if (!isObject(part) || part.type !== 'toolCall' || typeof part.name !== 'string') continue
+        if (typeof part.id !== 'string' || answered.has(part.id)) continue
+        const input = isObject(part.arguments) ? part.arguments : {}
+        const asks = asksOf(part.name, input)
+        if (asks)
+          out.said.push({ type: 'tool_call', callId: part.id, tool: part.name, input, asks })
+      }
+    }
   }
 
   /** The partial answer, as it grows: only what was added since the last look. */

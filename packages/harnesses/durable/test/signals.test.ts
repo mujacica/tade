@@ -186,6 +186,27 @@ describe('the watcher', () => {
     })
   })
 
+  it('says a question still waiting when it first looks, so a lane opened again draws it as asking', () => {
+    const ask = (id: string, question: string) =>
+      assistant(id, [{ type: 'toolCall', id: `q${id}`, name: 'tade_ask', arguments: { question } }])
+    const watcher = new Watcher({ now: () => 1 })
+    const first = watcher.step(
+      idle([ask('1', 'Answered?'), result('2', 'q1', 'The answer: yes'), ask('3', 'Still open?')], {
+        run: { taskId: 't', inputs: [], turns: 0 },
+      }),
+    )
+    expect(first.said.filter((one) => one.type === 'tool_call')).toEqual([
+      {
+        type: 'tool_call',
+        callId: 'q3',
+        tool: 'tade_ask',
+        input: { question: 'Still open?' },
+        asks: 'Still open?',
+      },
+    ])
+    expect(first.said.some((one) => one.type === 'message' || one.type === 'usage')).toBe(false)
+  })
+
   it('says only what the partial answer added since it last looked', () => {
     const watcher = new Watcher({ now: () => 1 })
     watcher.step(idle([]))
