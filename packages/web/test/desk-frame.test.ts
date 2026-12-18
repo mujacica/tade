@@ -173,3 +173,45 @@ describe('the top heading, on a phone and beside the list', () => {
     expect(said.filter((one) => /\d (working)$/.test(one)).length).toBeGreaterThan(0)
   })
 })
+
+describe('the Inbox’s badge', () => {
+  const inbox = (need: number, all = need) => {
+    const made = frameOf(ctx)
+    made.update({
+      place: HOME,
+      counts: { need, queue: 0 },
+      all: { need: all, queue: 0 },
+      limits: [],
+      machines: [],
+      projects: projectsIn(store, rows),
+      now: NOW,
+      bars: [],
+      live: 'Live',
+      outside: all - need,
+    })
+    const node = made.side.node as StillElement
+    return node
+      .querySelectorAll('a')
+      .find((one) => one.textContent.startsWith('Inbox')) as StillElement
+  }
+
+  it('says all clear in Tade’s amber while nothing waits on you, as the window’s tile does', () => {
+    const link = inbox(0)
+    expect(link.textContent).toBe('Inbox✓')
+    expect(link.classList.contains('clear')).toBe(true)
+    expect(link.classList.contains('hot')).toBe(false)
+  })
+
+  it('is violet with its count the moment something does', () => {
+    const link = inbox(2)
+    expect(link.textContent).toBe('Inbox2')
+    expect(link.classList.contains('hot')).toBe(true)
+    expect(link.classList.contains('clear')).toBe(false)
+  })
+
+  it('never says all clear when a filter hides what waits', () => {
+    const link = inbox(0, 3)
+    expect(link.textContent).toBe('Inbox0 of 3')
+    expect(link.classList.contains('clear')).toBe(false)
+  })
+})

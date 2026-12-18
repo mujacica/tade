@@ -96,6 +96,17 @@ body {
   font-size: 13px;
   line-height: 18px;
 }
+/* Nothing waits on you: all clear, in Tade's amber, as the window's Inbox tile. */
+.nav .clear .n,
+.tabs .clear .n {
+  background: var(--amber);
+  color: var(--main-ink);
+  font-weight: 600;
+  border-radius: 9px;
+  padding: 0 var(--s2);
+  font-size: 13px;
+  line-height: 18px;
+}
 .nav kbd {
   margin-left: auto;
 }
@@ -611,7 +622,8 @@ body.held .pane .scroll {
   .tabs .n:empty {
     display: none;
   }
-  .tabs .hot .n {
+  .tabs .hot .n,
+  .tabs .clear .n {
     font-size: 11px;
     line-height: 16px;
     padding: 0 var(--s1);

@@ -899,8 +899,11 @@ async function deskPage(start = 'tade', task = null, returned = null) {
     },
     confirm: confirmAct,
     count: (n) => {
-      for (const at of document.querySelectorAll('[data-count="inbox"]'))
-        at.textContent = n > 0 ? String(n) : ''
+      // All clear in Tade's amber, as the window's Inbox tile (`inbox-tile.ts`).
+      for (const at of document.querySelectorAll('[data-count="inbox"]')) {
+        at.textContent = n > 0 ? String(n) : '✓'
+        at.classList.toggle('clear', n === 0)
+      }
       rail?.here(n)
     },
     glanced: (glance) => {

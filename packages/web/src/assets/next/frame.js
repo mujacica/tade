@@ -130,8 +130,12 @@ function screensIn(links, view, screens = SCREENS) {
     const n = screen.count === undefined ? 0 : view.counts[screen.count]
     classOn(link, 'hot', screen.hot === true && n > 0)
     const all = screen.count === undefined ? 0 : view.all[screen.count]
+    // The Inbox says all clear in Tade's amber, as the window's tile does
+    // (`inbox-tile.ts`): only when nothing waits anywhere, never under a filter.
+    const clear = screen.hot === true && all === 0
+    classOn(link, 'clear', clear)
     // Filtered, how many of how many, so a small number is never read as all of it.
-    textIn(link.lastChild, n === all ? (n > 0 ? String(n) : '') : `${n} of ${all}`)
+    textIn(link.lastChild, clear ? '✓' : n === all ? (n > 0 ? String(n) : '') : `${n} of ${all}`)
     link.setAttribute('href', HOME_OF(screen.key, view.place))
   }
 }

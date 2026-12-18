@@ -142,6 +142,7 @@ h2 { font-size: var(--t-title); line-height: var(--lh-tight); font-weight: 700; 
 .nav-row svg.i { color: var(--dim); width: 17px; height: 17px; }
 .nav-row .n { margin-left: auto; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
 .nav-row .n.need { color: var(--st-need); font-weight: 700; }
+.nav-row .n.need.clear { color: var(--st-work); }
 .nav-row .n.fail { color: var(--st-fail); font-weight: 700; }
 .nav-row[aria-current="page"] { background: var(--sel); font-weight: 600; }
 .nav-sep { height: 1px; background: var(--line); margin: 8px 8px 0; }
@@ -552,6 +553,7 @@ pre.diff .same { color: var(--dim); }
   .tabbar svg.i { width: 23px; height: 23px; }
   .tabbar .bdg { position: absolute; top: 0; left: calc(50% + 6px); min-width: 16px; height: 16px; border-radius: 8px; background: var(--st-need); color: var(--on-need); font-size: 10px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; }
   .tabbar .bdg:empty { display: none; }
+  .tabbar .bdg.clear { background: var(--amber); color: var(--main-ink); }
   /* A lost node: More carries the fail mark the sidebar's Boxes & nodes count does. */
   .tabbar .bdg.fail { background: var(--st-fail); color: var(--bg); }
   .split { grid-template-columns: minmax(0, 1fr); }
