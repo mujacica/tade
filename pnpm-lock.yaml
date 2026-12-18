@@ -1115,6 +1115,9 @@ importers:
       '@tade/drivers-sandbox':
         specifier: workspace:*
         version: link:../drivers/sandbox
+      '@tade/drivers-tmux':
+        specifier: workspace:*
+        version: link:../drivers/tmux
       '@tade/egress':
         specifier: workspace:*
         version: link:../egress
@@ -1127,6 +1130,9 @@ importers:
       '@tade/harnesses-core':
         specifier: workspace:*
         version: link:../harnesses/core
+      '@tade/harnesses-durable':
+        specifier: workspace:*
+        version: link:../harnesses/durable
       '@tade/harnesses-pi':
         specifier: workspace:*
         version: link:../harnesses/pi

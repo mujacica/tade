@@ -203,7 +203,7 @@ function signalNumber(name: string): number | undefined {
  * Claude Code's `bash` asks for. It is only drawn (`callWords`); without it the lane falls back to
  * reading the command.
  */
-function describedArguments(base: { parameters: unknown }) {
+export function describedArguments(base: { parameters: unknown }) {
   const schema = base.parameters as { properties: Record<string, unknown> }
   return {
     ...schema,

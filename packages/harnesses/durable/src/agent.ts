@@ -23,6 +23,15 @@ import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
+import { BoxEnvServer } from './box-env.ts'
+import {
+  type Boxed,
+  boxedModel,
+  boxedOf,
+  boxedPromptParts,
+  boxedTools,
+  lentModels,
+} from './boxed.ts'
 import { keptBash } from './calls.ts'
 import { Decision, gateExtension } from './gate.ts'
 import { healingExtension, statusFaults } from './heal.ts'
@@ -136,6 +145,12 @@ export class Agent {
   private stopStatus: (() => void) | null = null
   /** Tade's words, and a person's, held until the conversation is open and told back as they land. */
   private readonly inbox: Inbox
+  /**
+   * Its box, where it is a Tade Server's agent (`boxed.ts`): every tool it runs runs there, and its
+   * model is reached through the box's way out. Null for an agent on this machine.
+   */
+  private readonly boxed: Boxed | null
+  private boxEnv: BoxEnvServer | null = null
 
   constructor(opts: AgentOptions) {
     this.opts = opts
@@ -145,7 +160,8 @@ export class Agent {
     // Decided at launch and never when Tade goes: see `TADE_APPROVALS`.
     this.gated = this.env[WORKER_ENV.approvals] === 'policy'
     const { recorded } = recordedInSync(this.launch.record)
-    this.models = this.claudeOnly()
+    this.boxed = boxedOf(this.env)
+    this.models = this.boxed ? lentModels(this.boxed) : this.claudeOnly()
     this.watcher = new Watcher({
       now: Date.now,
       windowOf: (provider, model) => this.models.getModel(provider, model)?.contextWindow ?? null,
@@ -523,18 +539,24 @@ export class Agent {
     return this.everything
   }
 
-  /** Have the providers a model needs before the Harness asks for it. */
+  /** Have the providers a model needs before the Harness asks for it. A boxed agent has its one. */
   private async reach(provider: string): Promise<void> {
-    if (provider !== CLAUDE_CODE) this.models = await this.allModels()
+    if (!this.boxed && provider !== CLAUDE_CODE) this.models = await this.allModels()
   }
 
-  /** Close its Harness, ending nothing: the next host opens it again from its store. */
+  /**
+   * Close its Harness, ending nothing on this machine: the next host opens it again from its store.
+   * A boxed agent's commands are the box's server's, and stop with it.
+   */
   async close(): Promise<void> {
     this.link?.close()
     this.stopStatus?.()
     await this.harness
       ?.close(context)
       .catch((err: Error) => this.opts.log(`its store did not close cleanly: ${err.message}`))
+    await this.boxEnv
+      ?.close()
+      .catch((err: Error) => this.opts.log(`its box's environment did not close: ${err.message}`))
   }
 
   /** End it: Tade stopped it, or it could not start. */
@@ -564,28 +586,40 @@ export class Agent {
   }
 
   private async opened(opening: string): Promise<void> {
-    const cwd = this.opts.cwd
+    // A boxed agent works where its box says, which may be a folder only the box has.
+    const cwd = this.boxed?.cwd ?? this.opts.cwd
     const registry = createRegistry()
     const images = await pictureProcessor()
-    // Pi Durable's coding tools, `bash` held by a keeper so its commands outlive the host.
-    registry.install(
-      defineExtension({
-        name: 'coding-tools',
-        tools: [
-          createReadTool({ images }),
-          createWriteTool(),
-          createEditTool(),
-          keptBash({
-            dir: this.opts.calls,
-            envOf: () => this.env,
-            lettingGo: this.opts.lettingGo,
-          }),
-        ],
-      }),
-    )
-    registry.install(healingExtension({ cwd, processor: ownProcessor }))
+    const box = this.boxed ? new BoxEnvServer(this.boxed.line) : null
+    this.boxEnv = box
+    if (box) {
+      // In a box: Pi Durable's own tools through the box's environment, `bash` included, and
+      // nothing read on this machine for it (`boxed.ts`).
+      registry.install(boxedTools(images))
+      registry.install(
+        promptExtension(await boxedPromptParts(box.env(cwd), cwd, this.launch.skills, context)),
+      )
+    } else {
+      // Pi Durable's coding tools, `bash` held by a keeper so its commands outlive the host.
+      registry.install(
+        defineExtension({
+          name: 'coding-tools',
+          tools: [
+            createReadTool({ images }),
+            createWriteTool(),
+            createEditTool(),
+            keptBash({
+              dir: this.opts.calls,
+              envOf: () => this.env,
+              lettingGo: this.opts.lettingGo,
+            }),
+          ],
+        }),
+      )
+      registry.install(healingExtension({ cwd, processor: ownProcessor }))
+      registry.install(promptExtension(promptParts(cwd, this.launch.skills)))
+    }
     this.stopStatus = statusFaults((said) => this.say(said))
-    registry.install(promptExtension(promptParts(cwd, this.launch.skills)))
     registry.install(tadeExtension(tadeSpecs(listed(this.env[WORKER_ENV.tools])), this.door()))
     registry.install(
       gateExtension({
@@ -610,8 +644,10 @@ export class Agent {
       {
         models: () => this.models,
         registry,
-        // Its own environment, never the host's: the lane's, which its commands ran under before.
-        env: ({ cwd: at }) => new NodeExecutionEnv({ cwd: at ?? cwd, shellEnv: this.env }),
+        // Its own environment, never the host's: its box's, or the lane's, which its commands ran
+        // under before.
+        env: ({ cwd: at }) =>
+          box ? box.env(at ?? cwd) : new NodeExecutionEnv({ cwd: at ?? cwd, shellEnv: this.env }),
         onReport: (report) => this.reported(report),
       },
       context,
@@ -639,6 +675,19 @@ export class Agent {
     await root.configure({ instructions: this.launch.instructions || null, cwd }, context)
     const agent = await root.agent(context)
     let model = agent.model ?? null
+    if (model && this.boxed) {
+      // A boxed agent has one provider, its route's: the model it asked for there, or it is said.
+      const there = boxedModel(model, this.boxed.route, this.models)
+      if (!there) {
+        throw new Error(
+          `${refName(model)} is not reached on the ${this.boxed.route} route this box was lent`,
+        )
+      }
+      if (there.provider !== model.provider || there.modelId !== model.modelId) {
+        await root.configure({ model: there }, context)
+        model = there
+      }
+    }
     if (model) await this.reach(model.provider)
     // Only a sign-in that is known to be missing moves an agent.
     const provider = model?.provider ?? ''

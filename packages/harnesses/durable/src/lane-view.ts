@@ -54,6 +54,8 @@ function withoutRun(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   for (const [key, value] of Object.entries(env)) {
     if (key.startsWith('TADE_RUN_') || key === 'TADE_TASK_ID' || key === 'TADE_EXTENSION_TOOLS')
       continue
+    // A box is one agent's, told in its `open`: never the host's own (`boxed.ts`).
+    if (key === 'TADE_DURABLE_BOX') continue
     if (key === 'CLAUDE_CONFIG_DIR') continue
     out[key] = value
   }

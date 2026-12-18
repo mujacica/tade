@@ -4,6 +4,7 @@ import { type BoxRoute, PLACEHOLDER, subscriptionOf } from '@tade/egress'
 import { ClaudeAdapter } from '@tade/harnesses-claude'
 import { CodexAdapter, toml } from '@tade/harnesses-codex'
 import type { RunId, WorkerAdapter } from '@tade/harnesses-core'
+import { DurableAdapter } from '@tade/harnesses-durable'
 import { PiAdapter } from '@tade/harnesses-pi'
 
 // How each harness runs in a box (design §7.3, §12.2), by its name (R1): what
@@ -77,6 +78,14 @@ export interface BoxedHarness {
    * harness that runs on keys only.
    */
   readonly subscription?: string
+  /**
+   * Whether it runs on the node, beside its box rather than in it: its lane on
+   * a tmux of the node's, and only what its tools do inside the box, through
+   * the box's environment (`@tade/harnesses-durable`'s `boxed.ts`). Its model
+   * is reached through the box's way out, so no model credential is ever in
+   * the box. Declared, never read off its name.
+   */
+  readonly outside?: boolean
 }
 
 /**
@@ -273,6 +282,26 @@ export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
         env: { PI_CODING_AGENT_DIR: piAgentDir(at.folder) },
         sessionsRoot: join(piAgentDir(at.folder), 'sessions'),
         args: ['--provider', 'openrouter'],
+        onWarning: at.onWarning,
+      }),
+  },
+  // Tade's own agent: its Pi Durable Harness on the node, held by an agent
+  // host of the box's own, and its tools in the box (`outside`). On a key the
+  // node keeps, through the box's way out as the server's orchestrator is lent
+  // one — never a subscription, whose token only its vendor's binary may hold.
+  durable: {
+    routes: ['anthropic', 'openrouter', 'openai'],
+    why: 'Tade’s own agent runs on a key the node keeps, through its box’s way out: a subscription is used only through its vendor’s own binary',
+    outside: true,
+    env: () => ({}),
+    files: () => ({}),
+    adapter: (at) =>
+      new DurableAdapter({
+        runDir: join(at.folder, 'run'),
+        socketDir: at.folder,
+        approvals: at.approvals,
+        // Nothing of the node's: the lane hands its agent only what the node says.
+        env: {},
         onWarning: at.onWarning,
       }),
   },

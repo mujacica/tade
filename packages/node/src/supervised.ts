@@ -86,8 +86,8 @@ export function carriedFolder(home: string, box: string): string {
  */
 export const SOCKET_PATH_MAX = 100
 
-/** As long a name as any harness gives its channel's socket: pi's `run-<12 hex>.sock`. */
-const LONGEST_SOCKET = 'run-000000000000.sock'
+/** As long a name as any harness gives its channel's socket: durable's `durable-<12 hex>.sock`. */
+const LONGEST_SOCKET = 'durable-000000000000.sock'
 
 /**
  * A box's supervision folder, where its agent's channel can be opened in it;

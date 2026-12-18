@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { createRequire, stripTypeScriptTypes } from 'node:module'
 import { join } from 'node:path'
@@ -15,6 +15,7 @@ import {
   tipsOf,
 } from '@tade/core/git-bundle'
 import { SandboxDriver } from '@tade/drivers-sandbox'
+import { TmuxDriver } from '@tade/drivers-tmux'
 import {
   allowFor,
   type BoxRoute,
@@ -37,6 +38,8 @@ import {
   wantingFor,
 } from '@tade/egress'
 import type { PermissionDecision, RunId } from '@tade/harnesses-core'
+import { installBoxEnv } from '@tade/harnesses-durable/box-env'
+import { BOX_ENV, type Boxed, type BoxedRoute } from '@tade/harnesses-durable/boxed'
 import { DEFAULT_INDEX, FeedServer, type Given, Journal, openIndex } from '@tade/journal'
 import type { JournalIndex } from '@tade/journal-index-core'
 import type { NodeTerminal, NodeUplink } from '@tade/protocol/client'
@@ -341,6 +344,14 @@ const CALL_MOST = 60_000
 const shortFor = (box: string) => createHash('sha256').update(box).digest('hex').slice(0, 10)
 
 /**
+ * The node's folder for a box whose harness runs beside it (`outside`):
+ * `<home>/o/<hash>`, holding its lanes' tmux socket. Never shown to the box.
+ */
+export function outsideFolder(home: string, box: string): string {
+  return join(home, 'o', shortFor(box))
+}
+
+/**
  * A box's folder of its own for its way out: `<home>/e/<hash>`. A provider may
  * bind the folder rather than the socket (gVisor does), and a box must never
  * see another's way out.
@@ -441,7 +452,8 @@ interface Held {
   start: BoxStart
   port: number
   supervision: Supervision
-  lanes: SandboxDriver
+  /** Its lanes: tmux in the box, or on the node for a harness that runs beside it (`outside`). */
+  lanes: TmuxDriver
 }
 
 export class NodeAgent {
@@ -477,7 +489,7 @@ export class NodeAgent {
    * nothing was kept of them, or what was could not be reopened — found again
    * with their lanes: watched and stopped like any other, and nothing more.
    */
-  private readonly found = new Map<string, { box: Sandbox; lanes: SandboxDriver }>()
+  private readonly found = new Map<string, { box: Sandbox; lanes: TmuxDriver }>()
   /** The file each box is having taken out of it (`take`), read whole, until its last piece goes. */
   private readonly taking = new Map<string, { path: string; bytes: Buffer; sha: string }>()
   /** Every agent's lane, by its name: `<task>/agent`. */
@@ -662,7 +674,7 @@ export class NodeAgent {
         this.found.set(info.id, { box, lanes: this.lanesOf(box) })
         continue
       }
-      const lanes = this.lanesOf(box)
+      const lanes = this.lanesOf(box, kept?.start)
       const adopted = await lanes.adopt({}).catch((cause: Error) => {
         this.say(`${info.id}: its lanes could not be found again: ${cause.message}`)
         return []
@@ -989,7 +1001,7 @@ export class NodeAgent {
    * ended while no node was here is written down as ended. False, having
    * said why and let go of what it began, where it could not be done.
    */
-  private async takeBack(box: Sandbox, lanes: SandboxDriver, kept: Started): Promise<boolean> {
+  private async takeBack(box: Sandbox, lanes: TmuxDriver, kept: Started): Promise<boolean> {
     const { start, port } = kept
     let socket: string | null = null
     let supervision: Supervision | null = null
@@ -1281,8 +1293,23 @@ export class NodeAgent {
     return join(this.opts.home, 'lanes', id)
   }
 
-  /** The driver of a box's lanes: tmux inside it (`@tade/drivers-sandbox`). */
-  private lanesOf(box: Sandbox): SandboxDriver {
+  /**
+   * The driver of a box's lanes: tmux inside it (`@tade/drivers-sandbox`), or
+   * — for a harness that runs beside its box (`outside`) — a tmux of the
+   * node's own, on a socket in a folder of the box's that the box is never
+   * shown, with nothing of the node's environment but where its programs are.
+   */
+  private lanesOf(box: Sandbox, start?: Pick<BoxStart, 'harness'>): TmuxDriver {
+    if (start && (this.opts.harnesses ?? BOXED_HARNESSES)[start.harness]?.outside) {
+      const dir = outsideFolder(this.opts.home, box.info.id)
+      mkdirSync(dir, { recursive: true, mode: 0o700 })
+      return new TmuxDriver({
+        socketPath: join(dir, 'lanes'),
+        session: 'tade',
+        env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? dir },
+        trouble: (problem) => this.say(`${box.info.id}: ${problem.message}`),
+      })
+    }
     return new SandboxDriver({
       box,
       folder: this.lanesFolder(box.info.id),
@@ -1477,10 +1504,16 @@ export class NodeAgent {
         secrets: routeSecrets(spec.route),
         egress: { socket },
         limits: spec.limits,
-        // Its supervision, carried in (`supervised.ts`), and the code its hooks run (`code.ts`).
+        // Its supervision, carried in (`supervised.ts`), and the code its hooks run (`code.ts`) —
+        // but for a harness beside its box (`outside`), whose supervision and lanes are the
+        // node's: its agent host's socket is there, and nothing in the box may reach it.
         shared: [
-          { path: supervision.folder, writable: true },
-          { path: lanesFolder, writable: true },
+          ...(harness.outside
+            ? []
+            : [
+                { path: supervision.folder, writable: true },
+                { path: lanesFolder, writable: true },
+              ]),
           { path: carried },
           // And the task's repository, where its agent works.
           ...(checkout ? [{ path: checkout, writable: true }] : []),
@@ -1502,7 +1535,7 @@ export class NodeAgent {
       start: spec,
       port,
       supervision,
-      lanes: this.lanesOf(box),
+      lanes: this.lanesOf(box, spec),
     })
     this.touch(spec.id)
     await this.keep(spec.id)
@@ -1630,7 +1663,7 @@ export class NodeAgent {
    */
   private async adoptFound(
     spec: BoxStart,
-    found: { box: Sandbox; lanes: SandboxDriver },
+    found: { box: Sandbox; lanes: TmuxDriver },
   ): Promise<string | null> {
     // What a box is shown is fixed when it is made: a folder gone since cannot be shown it again.
     if (!existsSync(supervisionFolder(this.opts.home, spec.id)))
@@ -1759,13 +1792,15 @@ export class NodeAgent {
     })
     const id = opts.lane as LaneId
     try {
+      // A harness beside its box runs on the node, in its supervision folder, told its box.
+      const beside = await this.besideOf(held, cwd)
       // The opening goes to this launch and is kept nowhere of the node's.
       await held.lanes.open({
         id,
-        cwd,
+        cwd: beside ? held.supervision.folder : cwd,
         command: launch.command,
         args: [...launch.args, ...(launch.opening ?? [])],
-        env: launch.env,
+        env: beside ? { ...launch.env, [BOX_ENV]: JSON.stringify(beside) } : launch.env,
         cols: opts.cols,
         rows: opts.rows,
       })
@@ -1786,6 +1821,28 @@ export class NodeAgent {
     this.wantingSaid.delete(held.start.task)
     await this.keep(opts.box)
     return lane
+  }
+
+  /**
+   * What an agent beside its box (`BoxedHarness.outside`) is told of it, or
+   * null for one in it: how to start the box's environment, which every one of
+   * its tools runs through (`installBoxEnv`, put in the box again at every
+   * launch), the box's way out, which its model is reached through, and where
+   * in the box it works. Nothing of it is a model credential: such a harness
+   * runs only on a key route, whose box holds none.
+   */
+  private async besideOf(held: Held, cwd: string): Promise<Boxed | null> {
+    const harness = (this.opts.harnesses ?? BOXED_HARNESSES)[held.start.harness]
+    if (!harness?.outside) return null
+    const route = held.start.route.kind
+    if (route === 'subscription')
+      throw new Error(`${held.start.harness} cannot run on a subscription: ${harness.why}`)
+    return {
+      line: await installBoxEnv(held.box),
+      egress: held.socket,
+      route: route as BoxedRoute,
+      cwd,
+    }
   }
 
   /**
@@ -2053,9 +2110,15 @@ export class NodeAgent {
     // Carried on first: what is stopped below is asked of what runs in it.
     await this.awake(id, 'stop').catch((cause: Error) => this.say(`${id}: ${cause.message}`))
     const open = this.boxes.get(id)
+    // An agent host its harness ran beside the box (`outside`), read before its folder goes.
+    const host = hostIn(join(supervisionFolder(this.opts.home, id), 'run', 'durable'), (message) =>
+      this.say(`${id}: ${message}`),
+    )
     // Its runs stopped first, so each is written down as stopped rather than
     // as having ended when its lane is hung up below.
     await open?.supervision.close().catch((cause: Error) => this.say(`${id}: ${cause.message}`))
+    // That host holds nothing of it now: ended, not left idling on.
+    if (host !== null) ended(host, (message) => this.say(`${id}: ${message}`))
     for (const [name, lane] of this.lanes) {
       if (lane.box !== id) continue
       lane.close(`its box ${id} was stopped`)
@@ -2093,6 +2156,7 @@ export class NodeAgent {
     await this.dropCheckout(id)
     await rm(carriedFolder(this.opts.home, id), { recursive: true, force: true })
     await rm(tmuxFolder(this.opts.home, id), { recursive: true, force: true })
+    await rm(outsideFolder(this.opts.home, id), { recursive: true, force: true })
     this.boxes.delete(id)
     this.found.delete(id)
     this.traces.delete(id)
@@ -2866,6 +2930,33 @@ export class NodeAgent {
     await this.proxy.closeAll()
     await this.journal.close()
     this.index.close()
+  }
+}
+
+/**
+ * The pid of the agent host a box's harness beside it (`outside`) started on
+ * the node, in `dir`, as its lock says; null where none was started.
+ */
+function hostIn(dir: string, trouble: (message: string) => void): number | null {
+  let pid: number
+  try {
+    pid = Number(readFileSync(join(dir, 'host.lock'), 'utf8').trim())
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== 'ENOENT')
+      trouble(`its agent host's lock could not be read: ${(cause as Error).message}`)
+    return null
+  }
+  return Number.isInteger(pid) && pid > 0 ? pid : null
+}
+
+/** A process told to end (`SIGTERM`, which an agent host takes as closing what it holds). */
+function ended(pid: number, trouble: (message: string) => void): void {
+  try {
+    process.kill(pid, 'SIGTERM')
+  } catch (cause) {
+    // Gone already is what ending it was for.
+    if ((cause as NodeJS.ErrnoException).code !== 'ESRCH')
+      trouble(`its agent host could not be ended: ${(cause as Error).message}`)
   }
 }
 

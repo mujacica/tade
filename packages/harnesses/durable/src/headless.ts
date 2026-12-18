@@ -22,6 +22,8 @@ import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
+import { BoxEnvServer } from './box-env.ts'
+import { boxedModel, boxedOf, boxedTools, lentModels } from './boxed.ts'
 import { healingExtension, statusFaults } from './heal.ts'
 import { readLaunch } from './launch.ts'
 import { CLAUDE_CODE, type ModelRef, refName, wanted } from './models.ts'
@@ -126,7 +128,10 @@ const watcher = new Watcher({
   spent: recorded.costs[SESSION] ?? 0,
 })
 
-let models: Models = claudeOnly()
+/** Its box, where it works in a Tade Server's (`boxed.ts`): its tools there, its model through its way out. */
+const boxed = boxedOf(process.env)
+const box = boxed ? new BoxEnvServer(boxed.line) : null
+let models: Models = boxed ? lentModels(boxed) : claudeOnly()
 let everything: Promise<Models> | null = null
 
 /** Claude through the Claude Code sign-in, and nothing else: all an orchestrator on Claude needs. */
@@ -151,7 +156,7 @@ function allModels(): Promise<Models> {
 }
 
 async function reach(provider: string): Promise<void> {
-  if (provider !== CLAUDE_CODE) models = await allModels()
+  if (!boxed && provider !== CLAUDE_CODE) models = await allModels()
 }
 
 function sayStarted(): void {
@@ -300,6 +305,7 @@ async function end(code: number): Promise<void> {
   const said = (what: string) => (err: unknown) =>
     process.stderr.write(`${what}: ${err instanceof Error ? err.message : String(err)}\n`)
   await harness?.close(context).catch(said('its conversation did not close cleanly'))
+  await box?.close().catch(said("its box's environment did not close"))
   await closeClaudeProcesses().catch(said('Claude Code did not stop cleanly'))
   process.exit(code)
 }
@@ -317,10 +323,13 @@ createInterface({ input: process.stdin }).on('line', (line) => {
 process.stdin.on('end', () => void end(0))
 
 async function open(): Promise<void> {
-  const cwd = process.cwd()
+  const cwd = boxed?.cwd ?? process.cwd()
   const registry = createRegistry()
   // `ownTools: false` (a server's orchestrator) is none of them: it reads code only by starting an agent.
-  if (!launch.withoutOwnTools) {
+  if (!launch.withoutOwnTools && box) {
+    // In a box: Pi Durable's own tools through the box's environment, and nothing on this machine.
+    registry.install(boxedTools(await pictureProcessor()))
+  } else if (!launch.withoutOwnTools) {
     registry.install(createCodingTools({ images: await pictureProcessor() }))
     registry.install(healingExtension({ cwd, processor: ownProcessor }))
   }
@@ -353,7 +362,7 @@ async function open(): Promise<void> {
     {
       models: () => models,
       registry,
-      env: ({ cwd: at }) => new NodeExecutionEnv({ cwd: at ?? cwd }),
+      env: ({ cwd: at }) => (box ? box.env(at ?? cwd) : new NodeExecutionEnv({ cwd: at ?? cwd })),
       onReport: reported,
     },
     context,
@@ -362,6 +371,15 @@ async function open(): Promise<void> {
     launch.model ? { provider: launch.model.provider, id: launch.model.modelId } : undefined,
     launch.thinking ?? undefined,
   )
+  if (first.model && boxed) {
+    // One provider, its route's: the model asked for there, or it is said.
+    const there = boxedModel(first.model, boxed.route, models)
+    if (!there)
+      throw new Error(
+        `${refName(first.model)} is not reached on the ${boxed.route} route this box was lent`,
+      )
+    first.model = there
+  }
   if (first.model) await reach(first.model.provider)
   root = await harness.root(context, {
     agent: {
