@@ -62,6 +62,43 @@ describe('a model said the way people say it', () => {
   it('refuses a full name nobody offers here, once something is offered', () => {
     expect(resolveSaid('openai-codex/gpt-1', OFFERED).ok).toBe(false)
   })
+
+  // TADE-1H: a config written for the Claude Code harness names its aliases — `opus` under
+  // `anthropic` — and is read as durable's (`gone.ts`), so durable must place them.
+  it('takes a Claude Code alias as the newest of that line, on a plan', () => {
+    const offered: Offered[] = [
+      ...OFFERED,
+      {
+        provider: CLAUDE_CODE,
+        id: 'claude-opus-4-8',
+        name: 'Claude Opus 4.8 on a Claude Code plan',
+      },
+      { provider: CLAUDE_CODE, id: 'claude-opus-5', name: 'Claude Opus 5 on a Claude Code plan' },
+      {
+        provider: CLAUDE_CODE,
+        id: 'claude-sonnet-4-6',
+        name: 'Claude Sonnet 4.6 on a Claude Code plan',
+      },
+    ]
+    expect(resolveSaid('opus', offered)).toEqual({
+      ok: true,
+      provider: CLAUDE_CODE,
+      id: 'claude-opus-5-5',
+    })
+    expect(resolveSaid('Sonnet', offered)).toEqual({
+      ok: true,
+      provider: CLAUDE_CODE,
+      id: 'claude-sonnet-5',
+    })
+  })
+
+  it('reads a full name it cannot place by the model it names', () => {
+    expect(resolveSaid('anthropic/opus', OFFERED)).toEqual({
+      ok: true,
+      provider: CLAUDE_CODE,
+      id: 'claude-opus-5-5',
+    })
+  })
 })
 
 describe('what a launch asks for', () => {

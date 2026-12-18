@@ -103,8 +103,50 @@ export function resolveSaid(
   if (ref) {
     const found = offered.find((one) => one.provider === ref.provider && one.id === ref.modelId)
     if (found || offered.length === 0) return { ok: true, provider: ref.provider, id: ref.modelId }
+    // A provider's name in front of a model that is not there by that name — `anthropic/opus`,
+    // which a config written for Claude Code says and is read as durable's (`gone.ts`) — is the
+    // model it names, wherever it is signed in; a plan only ever stands in for a plan, as in
+    // `fallbackFor`, so nothing nobody agreed to pay for per token starts.
+    const among = SUBSCRIPTIONS.has(ref.provider)
+      ? offered.filter((one) => SUBSCRIPTIONS.has(one.provider))
+      : offered
+    const named = byWords(ref.modelId, ref.modelId, among)
+    if (named.ok) return named
     return { ok: false, reason: `the durable harness has no ${words} signed in here` }
   }
+  return byWords(said, words, offered)
+}
+
+/**
+ * Claude Code's own aliases, each the newest model of its line (`opus` is Opus 5.5 today): a
+ * config written for Claude Code names them, and one of them is never a question of which.
+ */
+const CLAUDE_ALIASES: ReadonlySet<string> = new Set(['opus', 'sonnet', 'haiku'])
+
+/** The newest of the models a Claude alias names — `claude-opus-5-5` over `claude-opus-5` — or null. */
+function newestOf(alias: string, among: readonly Offered[]): Offered | null {
+  const line = new RegExp(`^claude-${alias}-(\\d+(?:-\\d+)?)$`)
+  const versioned = among.flatMap((one) => {
+    const version = line.exec(one.id)?.[1]
+    return version ? [{ one, version: version.split('-').map(Number) }] : []
+  })
+  const newer = (a: number[], b: number[]) => {
+    for (let at = 0; at < Math.max(a.length, b.length); at++) {
+      if ((a[at] ?? 0) !== (b[at] ?? 0)) return (a[at] ?? 0) > (b[at] ?? 0)
+    }
+    return false
+  }
+  let best: (typeof versioned)[number] | null = null
+  for (const each of versioned) if (!best || newer(each.version, best.version)) best = each
+  return best?.one ?? null
+}
+
+/** A model said in words, among those offered: the matching half of `resolveSaid`. */
+function byWords(
+  said: string,
+  words: string,
+  offered: readonly Offered[],
+): { ok: true; provider: string; id: string } | { ok: false; reason: string } {
   const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '')
   const wanted = squash(words)
   if (!wanted) return { ok: false, reason: 'which model?' }
@@ -114,8 +156,11 @@ export function resolveSaid(
   // A plan first: the trial is about running on one, and the same model by key costs money.
   const plans = named.filter((one) => SUBSCRIPTIONS.has(one.provider))
   const among = plans.length > 0 ? plans : named
+  const alias = words.toLowerCase()
   const pick =
-    among.find((one) => squash(one.id) === wanted) ?? (among.length === 1 ? among[0] : null)
+    among.find((one) => squash(one.id) === wanted) ??
+    (among.length === 1 ? among[0] : null) ??
+    (CLAUDE_ALIASES.has(alias) ? newestOf(alias, among) : null)
   if (pick) return { ok: true, provider: pick.provider, id: pick.id }
   if (among.length > 1) {
     return {
