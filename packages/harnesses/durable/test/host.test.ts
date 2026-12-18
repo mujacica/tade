@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import type { Socket } from 'node:net'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { HostToLane, hostPaths, LaneToHost, openingId, wireLine } from '../src/host-wire.ts'
@@ -150,9 +151,9 @@ describe('the agent host', () => {
     // A lane is first shown the past, then where the agent is now.
     await until(() => heard.some((one) => one.type === 'settled'))
     expect(heard[0]?.type).toBe('replay')
-    // Its store is opened, and its record started, by the host.
+    // Its store is opened by the host, and nothing is kept beside it.
     await until(() => existsSync(join(dir, 'a.sqlite')))
-    await until(() => existsSync(join(dir, 'a.jsonl')))
+    expect(existsSync(join(dir, 'a.jsonl'))).toBe(false)
 
     // The lane goes: the window closed. The agent is still the host's.
     lane.destroy()
@@ -161,12 +162,11 @@ describe('the agent host', () => {
     const shown = viewer(again)
     tellHost(again, open)
     await until(() => shown.some((one) => one.type === 'settled'))
-    // Shown, not opened again: no `ended`, no second session line in its record.
+    // Shown, not opened again: no `ended`, and still the one conversation in its store.
     expect(shown.some((one) => one.type === 'ended')).toBe(false)
-    const sessions = readFileSync(join(dir, 'a.jsonl'), 'utf8')
-      .split('\n')
-      .filter((line) => line.includes('"type":"session"'))
-    expect(sessions).toHaveLength(1)
+    const store = new DatabaseSync(join(dir, 'a.sqlite'), { readOnly: true })
+    expect(store.prepare('SELECT count(*) AS n FROM conversations').get()).toEqual({ n: 1 })
+    store.close()
 
     // Tade stops it while its run's socket is down: told on the host's own socket.
     await endOnHost(hostPaths(dir), launch)

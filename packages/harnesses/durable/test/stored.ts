@@ -12,6 +12,8 @@ import { type Conversation, createRegistry, Harness } from '@earendil-works/pi-d
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createCodingTools } from '@earendil-works/pi-durable/tools'
+import { ASK, answerWaiting, askTool, waitingAsk } from '../src/ask.ts'
+import { tadeExtension, tadeSpecs } from '../src/tools.ts'
 
 // A durable agent's store, written by a real Pi Durable Harness on pi-ai's faux provider: what the
 // agent host writes, with no model, no host and no lane. What the readers are held against.
@@ -36,6 +38,8 @@ export interface Stored {
   root: Conversation
   /** Say something, and wait for its answer to be stored. */
   turn(words: string): Promise<void>
+  /** Say something it answers by asking, answer that, and wait for its answer to be stored. */
+  asked(words: string, answer: string): Promise<void>
   close(): Promise<void>
 }
 
@@ -59,6 +63,18 @@ export async function stored(
   faux.setResponses(steps)
   const registry = createRegistry()
   registry.install(createCodingTools())
+  // Tade's `tade_ask`, put to a Tade that takes every question, so a store can hold one asked.
+  registry.install(
+    tadeExtension(
+      tadeSpecs([]),
+      {
+        connected: () => true,
+        call: async () => ({ ok: true, text: 'Tade has it.' }),
+        done: () => {},
+      },
+      askTool,
+    ),
+  )
   const harness = await Harness.open(
     await openNodeSqliteStorage(path),
     {
@@ -80,6 +96,14 @@ export async function stored(
       const submission = await root.submit({ type: 'input', content: words }, context)
       await submission.wait(context)
     },
+    async asked(words, answer) {
+      const submission = await root.submit({ type: 'input', content: words }, context)
+      await until(async () => (await waitingAsk(harness, root.id, context)) !== null)
+      if (!(await answerWaiting(harness, root.id, answer, context))) {
+        throw new Error('the question was not waiting')
+      }
+      await submission.wait(context)
+    },
     close: () => harness.close(context),
   }
 }
@@ -96,6 +120,14 @@ export function aTurn(id: string, said: string): FauxResponseStep[] {
         stopReason: 'toolUse',
       },
     ),
+    fauxAssistantMessage(fauxText(said)),
+  ]
+}
+
+/** A question asked with `tade_ask`, then the answer it was given. */
+export function aQuestion(id: string, said: string): FauxResponseStep[] {
+  return [
+    calling(fauxToolCall(ASK, { question: 'A or B?', options: ['A', 'B'] }, { id })),
     fauxAssistantMessage(fauxText(said)),
   ]
 }

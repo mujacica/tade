@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -63,17 +63,14 @@ import { endOnHost, gaveUpSaid } from './lane-view.ts'
 import type { DurableLaunch } from './launch.ts'
 import { keptLimits, limitsIn, newer } from './limits.ts'
 import { CLAUDE_CODE, FAMILIES, type Offered, OPENAI_CODEX, resolveSaid, wanted } from './models.ts'
+import { conversationKey, DURABLE, forgetConversation, storePath } from './record.ts'
 import {
-  answerOf,
-  conversationKey,
-  DURABLE,
-  forgetConversation,
-  historyOf,
-  recordedIn,
-  recordPath,
-  spendOf,
-  storePath,
-} from './record.ts'
+  answerInStore,
+  conversationInStore,
+  historyInStore,
+  limitsInStore,
+  spentInStore,
+} from './store-history.ts'
 import { workInStore } from './store-read.ts'
 import { HeadlessOut, lineOf } from './wire.ts'
 
@@ -205,7 +202,8 @@ export class DurableAdapter implements WorkerAdapter {
       helpers: false,
       todo: false,
       progress: false,
-      questions: false,
+      // A question waits on its answer, which its result says (`ask.ts`).
+      questions: true,
       parts: false,
       everyMs: 500,
     },
@@ -229,8 +227,6 @@ export class DurableAdapter implements WorkerAdapter {
       'work.helpers': 'starts no helpers of its own',
       'work.todo': 'keeps no list of what there is to do',
       'work.progress': 'writes down what a call came to, not what it printed on the way',
-      'work.questions':
-        'has no way to ask a person something with answers to choose from: it asks in words',
       'work.parts':
         'hands over the words it is writing whole as far as they have got, a few times a second, rather than piece by piece',
     },
@@ -314,20 +310,23 @@ export class DurableAdapter implements WorkerAdapter {
     return conversationKey(task)
   }
 
+  // Every reader below reads the task's own Pi Durable store, beside the host that writes it
+  // (`store-history.ts`): the conversation is kept once, where it is.
+
   async hasConversation(task: string, _cwd: string): Promise<boolean> {
-    return (await recordedIn(this.recordOf(task))).sessionId !== null
+    return conversationInStore(this.storeOf(task))
   }
 
   async spent(task: string, _cwd: string): Promise<HarnessSpend> {
-    return spendOf(await recordedIn(this.recordOf(task)))
+    return spentInStore(this.storeOf(task))
   }
 
-  history(task: string, _cwd: string, ask: HistoryAsk): Promise<HistoryPage> {
-    return historyOf(this.recordOf(task), ask)
+  async history(task: string, _cwd: string, ask: HistoryAsk): Promise<HistoryPage> {
+    return historyInStore(this.storeOf(task), ask)
   }
 
-  callAnswer(task: string, _cwd: string, call: string): Promise<ToolAnswer | null> {
-    return answerOf(this.recordOf(task), call)
+  async callAnswer(task: string, _cwd: string, call: string): Promise<ToolAnswer | null> {
+    return answerInStore(this.storeOf(task), call)
   }
 
   /**
@@ -337,7 +336,7 @@ export class DurableAdapter implements WorkerAdapter {
    */
   async work(task: string, _cwd: string, ask: WorkAsk): Promise<WorkPage> {
     if ((ask.thread ?? null) !== null) return NO_WORK
-    return workInStore(storePath(this.opts.runDir, task), ask)
+    return workInStore(this.storeOf(task), ask)
   }
 
   /** None: `why['work.helpers']`. */
@@ -407,7 +406,7 @@ export class DurableAdapter implements WorkerAdapter {
     if (!this.limitsRead) {
       this.limitsRead = true
       try {
-        this.planLimits = newer(this.planLimits, limitsIn(this.limitsFile()))
+        this.planLimits = newer(this.planLimits, limitsIn(this.limitsFile()) ?? this.storedLimits())
       } catch (err) {
         // A file that is there and could not be read: said, and the next answer brings a reading.
         this.opts.onWarning(`could not read the plan its agents kept: ${(err as Error).message}`)
@@ -468,7 +467,6 @@ export class DurableAdapter implements WorkerAdapter {
     const chosen = wanted(spec.model, spec.thinking)
     const said: DurableLaunch = {
       store: storePath(this.opts.runDir, spec.task),
-      record: this.recordOf(spec.task),
       limits: this.limitsFile(),
       model: chosen.model,
       family: chosen.family,
@@ -548,7 +546,6 @@ export class DurableAdapter implements WorkerAdapter {
     const chosen = wanted(spec.model, spec.thinking)
     const said: DurableLaunch = {
       store: storePath(this.opts.runDir, spec.task),
-      record: this.recordOf(spec.task),
       limits: this.limitsFile(),
       model: chosen.model,
       family: chosen.family,
@@ -979,8 +976,31 @@ export class DurableAdapter implements WorkerAdapter {
     return entry
   }
 
-  private recordOf(task: string): string {
-    return recordPath(this.opts.runDir, task)
+  private storeOf(task: string): string {
+    return storePath(this.opts.runDir, task)
+  }
+
+  /**
+   * The newest plan reading any of its stores kept, on the answer that carried it: what a window
+   * shows where the file its agents keep the newest in is gone. A store that cannot be read is
+   * passed over and said; it says nothing about the others.
+   */
+  private storedLimits(): PlanLimits | null {
+    let held: PlanLimits | null = null
+    let names: string[] = []
+    try {
+      names = readdirSync(join(this.opts.runDir, DURABLE)).filter((one) => one.endsWith('.sqlite'))
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+    }
+    for (const name of names) {
+      try {
+        held = newer(held, limitsInStore(join(this.opts.runDir, DURABLE, name)))
+      } catch (err) {
+        this.opts.onWarning(`could not read the plan kept in ${name}: ${(err as Error).message}`)
+      }
+    }
+    return held
   }
 
   private launchFile(run: string): string {

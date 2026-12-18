@@ -23,6 +23,7 @@ import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
+import { answerWaiting, askTool } from './ask.ts'
 import { BoxEnvServer } from './box-env.ts'
 import {
   type Boxed,
@@ -49,13 +50,13 @@ import {
   wanted,
 } from './models.ts'
 import { promptExtension, promptParts } from './prompt.ts'
-import { append, type RecordLine, recordedInSync, SESSION_LINE } from './record.ts'
-import { SESSION, sessionOf, Watcher } from './signals.ts'
+import { sessionOf, Watcher } from './signals.ts'
+import { replayInStore } from './store-history.ts'
 import { type Answer, CALL_MS, listed, type TadeDoor, tadeExtension, tadeSpecs } from './tools.ts'
 
 // One durable agent, as the agent host (`host.ts`) holds it: what stage 1's lane was, without the
 // terminal. Its Harness on the task's own store; its run's supervision socket to Tade, dialled by
-// the agent itself and dialled again whenever Tade comes back; the record Tade's readers read;
+// the agent itself and dialled again whenever Tade comes back; its store, which Tade's readers read;
 // Tade's gate and Tade's tools. What a lane would have drawn is sent to whichever lanes view it
 // (`view`), as messages the lane draws with the ACP lane's drawing.
 //
@@ -67,7 +68,7 @@ import { type Answer, CALL_MS, listed, type TadeDoor, tadeExtension, tadeSpecs }
 const context = BACKGROUND_CONTEXT
 /** How long a sign-in is looked for before the agent keeps the model it has. */
 const LOGIN_CHECK_MS = 15_000
-/** What a lane opened again is shown of what was said, from the record. */
+/** How many of its newest entries a lane opened again is shown, out of its store. */
 const REPLAYED = 400
 
 /** What a Claude Code tells the programs it runs about itself: never handed on (`lane.ts`). */
@@ -159,13 +160,11 @@ export class Agent {
     this.run = this.env[WORKER_ENV.run] ?? ''
     // Decided at launch and never when Tade goes: see `TADE_APPROVALS`.
     this.gated = this.env[WORKER_ENV.approvals] === 'policy'
-    const { recorded } = recordedInSync(this.launch.record)
     this.boxed = boxedOf(this.env)
     this.models = this.boxed ? lentModels(this.boxed) : this.claudeOnly()
     this.watcher = new Watcher({
       now: Date.now,
       windowOf: (provider, model) => this.models.getModel(provider, model)?.contextWindow ?? null,
-      spent: recorded.costs[SESSION] ?? 0,
     })
     this.inbox = new Inbox(
       {
@@ -211,12 +210,15 @@ export class Agent {
     this.env = agentEnv(env)
   }
 
-  /** What a lane that starts viewing now is shown: the record's lines, then where it is now. */
+  /** What a lane that starts viewing now is shown: its newest entries, then where it is now. */
   replay(): HostToLane[] {
-    const { lines } = recordedInSync(this.launch.record)
-    const out: HostToLane[] = [
-      { type: 'replay', lines: lines.slice(-REPLAYED) as unknown as Record<string, unknown>[] },
-    ]
+    let lines: Record<string, unknown>[] = []
+    try {
+      lines = replayInStore(this.launch.store, REPLAYED) as unknown as Record<string, unknown>[]
+    } catch (err) {
+      this.opts.log(`could not read its conversation back: ${(err as Error).message}`)
+    }
+    const out: HostToLane[] = [{ type: 'replay', lines }]
     out.push({ type: 'framed', framed: this.link?.connected === true })
     out.push({ type: 'status', status: this.status() })
     if (this.settled) out.push({ type: 'settled' })
@@ -239,7 +241,30 @@ export class Agent {
   typed(text: string): void {
     this.view?.send({ type: 'drawn', kind: 'typed', text })
     this.link?.send({ type: 'typed_in_lane', run: this.run, at: Date.now(), words: text })
-    this.inbox.say(text, 'steer')
+    void this.said(text, 'steer')
+  }
+
+  /**
+   * Words for the agent: the answer to the question it waits on, where one waits (`ask.ts`) —
+   * words said to a conversation parked on a question would otherwise wait behind it for ever —
+   * else said to its conversation. Tade is told the words landed either way.
+   */
+  private async said(words: string, how: 'steer' | 'followUp', id?: string): Promise<void> {
+    if (this.harness && this.root && words.trim()) {
+      try {
+        if (await answerWaiting(this.harness, this.root.id, words, context)) {
+          if (id) {
+            this.up({ type: 'received', id })
+            this.up({ type: 'delivered', id, words })
+          }
+          return
+        }
+      } catch (err) {
+        // Not handed to the question: said as words instead, and why.
+        this.trouble('could not hand the question its answer', err as Error)
+      }
+    }
+    this.inbox.say(words, how, id)
   }
 
   /** Escape on a lane. */
@@ -285,17 +310,6 @@ export class Agent {
 
   private trouble(what: string, err: Error): void {
     this.say({ type: 'problem', text: `${what}: ${err.message}` })
-  }
-
-  private record(line: RecordLine): void {
-    try {
-      append(this.launch.record, line)
-    } catch (err) {
-      this.show({
-        kind: 'problem',
-        text: `could not write this conversation down: ${(err as Error).message}`,
-      })
-    }
   }
 
   private door(): TadeDoor {
@@ -355,10 +369,10 @@ export class Agent {
   private obey(command: WorkerCommand): void {
     switch (command.type) {
       case 'steer':
-        this.inbox.say(command.message, 'steer', command.id)
+        void this.said(command.message, 'steer', command.id)
         return
       case 'queue':
-        this.inbox.say(command.message, 'followUp', command.id)
+        void this.said(command.message, 'followUp', command.id)
         return
       case 'abort':
         this.stop()
@@ -429,7 +443,11 @@ export class Agent {
     }
   }
 
-  /** The last plan reading it heard, left where the adapter looks for it. */
+  /**
+   * The last plan reading it heard, left where the adapter looks for it first: one file an
+   * account, the newest any of its agents heard. The store keeps every reading on the answer that
+   * carried it, which is what is read where this file is not there (`limitsInStore`).
+   */
   private keepLimits(limits: unknown): void {
     try {
       mkdirSync(dirname(this.launch.limits), { recursive: true, mode: 0o700 })
@@ -444,7 +462,6 @@ export class Agent {
     if (call.kind !== 'value') return
     const view = call.value as { docs: Readonly<Record<string, unknown>> }
     const step = this.watcher.step(call.value as never)
-    for (const line of step.recorded) this.record(line)
     for (const text of step.sent) this.show({ kind: 'you', text })
     // Keep the plan before `usage` is said: the adapter reads it on that signal.
     if (step.limits) {
@@ -620,7 +637,9 @@ export class Agent {
       registry.install(promptExtension(promptParts(cwd, this.launch.skills)))
     }
     this.stopStatus = statusFaults((said) => this.say(said))
-    registry.install(tadeExtension(tadeSpecs(listed(this.env[WORKER_ENV.tools])), this.door()))
+    registry.install(
+      tadeExtension(tadeSpecs(listed(this.env[WORKER_ENV.tools])), this.door(), askTool),
+    )
     registry.install(
       gateExtension({
         gated: this.gated,
@@ -720,9 +739,6 @@ export class Agent {
     }
     this.modelName = model ? refName(model) : null
     this.thinkingName = agent.thinkingLevel ?? null
-    if (!recordedInSync(this.launch.record).recorded.sessionId) {
-      this.record({ ...SESSION_LINE, at: Date.now(), resumed: false })
-    }
     if (model) void this.sayAccount(model.provider)
     else {
       this.settled = true

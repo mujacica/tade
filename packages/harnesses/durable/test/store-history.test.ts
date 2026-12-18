@@ -1,0 +1,211 @@
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { RESULT_HEAD } from '@tade/harnesses-core'
+import { afterEach, describe, expect, it } from 'vitest'
+import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { DurableAdapter } from '../src/adapter.ts'
+import { storePath } from '../src/record.ts'
+import {
+  answerInStore,
+  conversationInStore,
+  historyInStore,
+  limitsInStore,
+  replayInStore,
+  spentOf,
+} from '../src/store-history.ts'
+import { aTurn, type Stored, stored } from './stored.ts'
+
+// What Tade reads of a durable agent's conversation besides its work — a page for the window, a
+// call's whole answer, what it spent, the plan its answers said, what a lane replays — all out of
+// its Pi Durable store, with no copy kept beside it.
+
+const open: Stored[] = []
+afterEach(async () => {
+  for (const one of open.splice(0)) await one.close()
+})
+
+async function storeWith(turns: number): Promise<string> {
+  const dir = tmp('tade-store-history-')
+  const path = join(dir, 'agent.sqlite')
+  const steps = Array.from({ length: turns }, (_, at) => aTurn(`c${at}`, `Answer ${at}.`)).flat()
+  const one = await stored(path, dir, steps)
+  open.push(one)
+  for (let at = 0; at < turns; at++) await one.turn(`question ${at}`)
+  return path
+}
+
+describe('a page of a durable agent’s conversation', () => {
+  it('is what it was sent, its calls with their answers, and its replies, oldest first', async () => {
+    const path = await storeWith(1)
+    const page = historyInStore(path, { limit: 20 })
+    expect(page.earlier).toBeNull()
+    expect(page.items.map((one) => one.kind)).toEqual(['sent', 'tool', 'reply'])
+    expect(page.items[1]).toMatchObject({ kind: 'tool', id: 'c0', tool: 'bash', ok: true })
+    expect((page.items[1] as { result: string }).result).toContain('c0')
+    expect(page.items[2]).toMatchObject({ kind: 'reply', text: 'Answer 0.' })
+  })
+
+  it('pages back from the newest, each page starting on something sent, to the beginning', async () => {
+    const path = await storeWith(3)
+    const newest = historyInStore(path, { limit: 1 })
+    expect(newest.items[0]).toMatchObject({ kind: 'sent', text: 'question 2' })
+    expect(newest.earlier).not.toBeNull()
+    const sent: string[] = []
+    let before: string | null = null
+    for (let turn = 0; turn < 10; turn++) {
+      const page = historyInStore(path, { limit: 1, before })
+      sent.unshift(...page.items.flatMap((one) => (one.kind === 'sent' ? [one.text] : [])))
+      before = page.earlier
+      if (before === null) break
+    }
+    expect(sent).toEqual(['question 0', 'question 1', 'question 2'])
+  })
+
+  it('is nothing for a store not there yet, and for a place that is not one', async () => {
+    const none = join(tmp('tade-store-history-'), 'none.sqlite')
+    expect(historyInStore(none, { limit: 5 })).toEqual({ items: [], earlier: null })
+    const path = await storeWith(1)
+    expect(historyInStore(path, { limit: 5, before: 'x' })).toEqual({ items: [], earlier: null })
+  })
+})
+
+describe('a call’s whole answer', () => {
+  it('is read from the store, never cut, and null for a call it never answered', async () => {
+    const dir = tmp('tade-store-history-')
+    const path = join(dir, 'agent.sqlite')
+    const long = Array.from({ length: RESULT_HEAD.lines * 3 }, (_, at) => `line ${at}`).join('\n')
+    const one = await stored(path, dir, aTurn(`x; printf '${long.replace(/\n/g, '\\n')}'`, 'Done.'))
+    open.push(one)
+    await one.turn('print a lot')
+    const call = historyInStore(path, { limit: 5 }).items.find((item) => item.kind === 'tool')
+    expect(call).toMatchObject({ cut: true })
+    const id = (call as { id: string }).id
+    const whole = answerInStore(path, id)
+    expect(whole?.ok).toBe(true)
+    expect(whole?.result).toContain(`line ${RESULT_HEAD.lines * 3 - 1}`)
+    expect(answerInStore(path, 'nobody')).toBeNull()
+  })
+})
+
+describe('whether there is a conversation', () => {
+  it('is whether anything was said in its store', async () => {
+    expect(conversationInStore(join(tmp('tade-store-history-'), 'none.sqlite'))).toBe(false)
+    expect(conversationInStore(await storeWith(1))).toBe(true)
+  })
+})
+
+describe('what it spent', () => {
+  it('counts every model’s tokens, and money only where no plan paid', () => {
+    const usage = {
+      models: {
+        'claude-code/claude-opus-5-5': {
+          input: 10,
+          output: 5,
+          cacheRead: 100,
+          cacheWrite: 0,
+          totalTokens: 115,
+          cost: { total: 9 },
+        },
+        'anthropic/claude-opus-5-5': {
+          input: 1,
+          output: 1,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: 2,
+          cost: { total: 0.5 },
+        },
+      },
+    }
+    expect(spentOf(usage, 3, 'anthropic/claude-opus-5-5')).toEqual({
+      input: 11,
+      output: 6,
+      cacheRead: 100,
+      cacheWrite: 0,
+      tokens: 117,
+      usd: 0.5,
+      messages: 3,
+      model: 'anthropic/claude-opus-5-5',
+    })
+  })
+
+  it('is nothing for a conversation that used nothing', () => {
+    expect(spentOf(null, 0, null)).toMatchObject({ tokens: 0, usd: 0, messages: 0 })
+  })
+
+  it('is read out of a real store, with the model its last answer ran on', async () => {
+    const runDir = tmp('tade-store-history-run-')
+    const adapter = new DurableAdapter({
+      runDir,
+      home: tmp('tade-store-history-home-'),
+      env: { PATH: tmp('tade-store-history-path-') },
+    })
+    const task = 'demo/spent'
+    const dir = tmp('tade-store-history-')
+    const one = await stored(storePath(runDir, task), dir, aTurn('c', 'Spent.'))
+    open.push(one)
+    await one.turn('spend')
+    const spent = await adapter.spent(task as never, dir)
+    expect(spent.model).toBe('faux/m')
+    expect(spent.messages).toBe(2)
+    expect(await adapter.hasConversation(task as never, dir)).toBe(true)
+    expect(await adapter.history(task as never, dir, { limit: 5 })).toMatchObject({
+      earlier: null,
+    })
+    expect(await adapter.forgetRecord(task as never)).toBe(true)
+    expect(await adapter.forgetRecord(task as never)).toBe(false)
+  })
+})
+
+describe('the plan its answers said', () => {
+  it('is the newest reading an answer carried, after any restart', async () => {
+    const path = await storeWith(1)
+    expect(limitsInStore(path)).toBeNull()
+    // An answer with Claude Code's reading on it, as pi-claude-code stores one.
+    const db = new DatabaseSync(path)
+    const row = db
+      .prepare(
+        `SELECT id, record FROM entries WHERE json_extract(record, '$.kind') = 'pi.assistant'
+         ORDER BY id DESC LIMIT 1`,
+      )
+      .get() as { id: number; record: string }
+    const entry = JSON.parse(row.record)
+    entry.model[0].timestamp = 42
+    entry.model[0].diagnostics = [
+      {
+        type: 'claude-code.rate-limit',
+        timestamp: 42,
+        details: { unifiedWindows: { five_hour: { utilization: 0.5, resetsAt: 100 } } },
+      },
+    ]
+    db.prepare('UPDATE entries SET record = ? WHERE id = ?').run(JSON.stringify(entry), row.id)
+    db.close()
+    expect(limitsInStore(path)).toEqual({
+      at: 42,
+      windows: [{ minutes: 300, used: 50, resetsAt: 100_000 }],
+    })
+  })
+})
+
+describe('what a lane opened again replays', () => {
+  it('is its newest entries as the lane draws the past, oldest first', async () => {
+    const path = await storeWith(2)
+    const lines = replayInStore(path, 400)
+    expect(lines.map((one) => one.type)).toEqual([
+      'sent',
+      'thought',
+      'tool',
+      'tool_result',
+      'reply',
+      'turn',
+      'sent',
+      'thought',
+      'tool',
+      'tool_result',
+      'reply',
+      'turn',
+    ])
+    expect(lines.at(-2)).toMatchObject({ type: 'reply', text: 'Answer 1.' })
+    expect(replayInStore(path, 1).map((one) => one.type)).toEqual(['reply', 'turn'])
+    expect(replayInStore(join(tmp('tade-store-history-'), 'none.sqlite'), 5)).toEqual([])
+  })
+})

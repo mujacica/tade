@@ -11,8 +11,11 @@ const Ref = z.object({ provider: z.string().min(1), modelId: z.string().min(1) }
 export const DurableLaunch = z.object({
   /** The task's own Pi Durable store: one SQLite file, one writer — this lane. */
   store: z.string().min(1),
-  /** What the lane heard, in the record Tade's readers read (`history`, `work`, `spent`). */
-  record: z.string().min(1),
+  /**
+   * Where an older Tade kept a copy of what the lane heard. Read by nothing now — every reader
+   * reads the store — and accepted so a launch file written before is still one.
+   */
+  record: z.string().optional(),
   /** Where the lane leaves the last plan reading it heard, for the adapter's `limits()`. */
   limits: z.string().min(1),
   /** The model a new conversation starts on; a conversation it comes back to keeps its own. */

@@ -215,9 +215,21 @@ export function tadeTool(spec: ToolSpec, door: TadeDoor): ToolRegistration {
   }) as ToolRegistration
 }
 
-/** Tade's tools as one extension, installed beside Pi Durable's coding tools. */
-export function tadeExtension(specs: readonly ToolSpec[], door: TadeDoor) {
-  return defineExtension({ name: 'tade', tools: specs.map((spec) => tadeTool(spec, door)) })
+/**
+ * Tade's tools as one extension, installed beside Pi Durable's coding tools. `asking` makes
+ * `tade_ask` a call that waits for its answer (`ask.ts`); without it, it is answered at once.
+ */
+export function tadeExtension(
+  specs: readonly ToolSpec[],
+  door: TadeDoor,
+  asking?: (spec: ToolSpec, door: TadeDoor) => ToolRegistration,
+) {
+  return defineExtension({
+    name: 'tade',
+    tools: specs.map((spec) =>
+      asking && spec.name === ASK_TOOL.name ? asking(spec, door) : tadeTool(spec, door),
+    ),
+  })
 }
 
 /** How long a call waits on the window before it gives up: the same as every other harness's. */

@@ -5,9 +5,10 @@ import { fauxAssistantMessage, fauxText } from '@earendil-works/pi-ai/providers/
 import type { WorkEvent } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { answerSaid } from '../src/ask.ts'
 import { keptLimits, limitsIn, newer } from '../src/limits.ts'
 import { entryItems, liveEvents, PER, SCHEMA, workInStore } from '../src/store-read.ts'
-import { aTurn, type Stored, stored, until } from './stored.ts'
+import { aQuestion, aTurn, type Stored, stored, until } from './stored.ts'
 
 // A durable agent's work, read out of its Pi Durable store beside the Harness that writes it: what
 // a phone and the Desk page back through and follow, with no screen and no copy kept beside it.
@@ -184,6 +185,27 @@ describe('a durable agent’s work, out of its store', () => {
     const copy = join(tmp('tade-store-read-'), 'copy.sqlite')
     copyFileSync(path, copy)
     expect(all(copy, 100).events).toEqual(events)
+  })
+})
+
+describe('a question it asked', () => {
+  it('is a question with the answers it offered, then what it was answered', async () => {
+    const dir = tmp('tade-store-read-')
+    const path = join(dir, 'agent.sqlite')
+    const one = await stored(path, dir, aQuestion('q1', 'Going with B.'))
+    open.push(one)
+    await one.asked('decide', 'B')
+    const { events } = all(path, 100)
+    expect(events.find((event) => event.kind === 'question')).toMatchObject({
+      call: 'q1',
+      asks: [{ ask: 'A or B?', many: false, options: [{ label: 'A' }, { label: 'B' }] }],
+      plan: null,
+    })
+    expect(events.find((event) => event.kind === 'answered')).toMatchObject({
+      call: 'q1',
+      ok: true,
+      text: answerSaid('B'),
+    })
   })
 })
 

@@ -2,7 +2,7 @@ import { testHarness } from '@tade/harnesses-core/conformance'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { DurableAdapter } from '../src/adapter.ts'
 import { storePath } from '../src/record.ts'
-import { aTurn, stored } from './stored.ts'
+import { aQuestion, aTurn, stored } from './stored.ts'
 
 const runDir = tmp('tdur-')
 
@@ -22,8 +22,12 @@ testHarness('durable', {
   // left running when the suite does not ask for more.
   worked: async (task, cwd) => {
     const store = storePath(runDir, task)
-    const first = await stored(store, cwd, aTurn('first', 'It said first.'))
+    const first = await stored(store, cwd, [
+      ...aTurn('first', 'It said first.'),
+      ...aQuestion('q1', 'Going with A.'),
+    ])
     await first.turn('check first')
+    await first.asked('ask me', 'A')
     await first.close()
     return {
       async grow() {

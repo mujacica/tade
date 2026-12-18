@@ -48,8 +48,8 @@ import {
   wanted,
 } from './models.ts'
 import { promptExtension, promptParts } from './prompt.ts'
-import { append, type RecordLine, recordedInSync, SESSION_LINE } from './record.ts'
-import { SESSION, sessionOf, Watcher } from './signals.ts'
+import { sessionOf, Watcher } from './signals.ts'
+import { replayInStore } from './store-history.ts'
 import { type Answer, CALL_MS, listed, type TadeDoor, tadeExtension, tadeSpecs } from './tools.ts'
 
 // What runs in a durable agent's lane: Tade's own program, holding a Pi Durable Harness on the
@@ -110,20 +110,19 @@ try {
   process.exit(1)
 }
 
-const record = (line: RecordLine) => {
+/** Read out of its store, or nothing where it cannot be: said, never a lane that will not open. */
+function fromStore<T>(what: string, read: () => T, none: T): T {
   try {
-    append(launch.record, line)
+    return read()
   } catch (err) {
-    show({
-      kind: 'problem',
-      text: `could not write this conversation down: ${(err as Error).message}`,
-    })
+    process.stderr.write(`could not read ${what}: ${(err as Error).message}\n`)
+    return none
   }
 }
 
-// What was said before, from the record, so a lane opened again reads as it did, under the banner.
-const { recorded, lines: history } = recordedInSync(launch.record)
-term.screen = withBanner(replayed(term.screen, history.slice(-400)), {
+// What was said before, out of its store, so a lane opened again reads as it did, under the banner.
+const history = fromStore('its conversation back', () => replayInStore(launch.store, 400), [])
+term.screen = withBanner(replayed(term.screen, history), {
   harness: 'Pi Durable',
   task: process.env[WORKER_ENV.task] || null,
   where: process.cwd().replace(homedir(), '~'),
@@ -138,7 +137,6 @@ let fellBack: string | null = null
 const watcher = new Watcher({
   now: Date.now,
   windowOf: (provider, model) => models.getModel(provider, model)?.contextWindow ?? null,
-  spent: recorded.costs[SESSION] ?? 0,
 })
 
 /** Calls put to Tade's gate, by request id: the tool task parked on each. */
@@ -355,7 +353,6 @@ function heard(call: WatchCall<unknown>): void {
   if (call.kind !== 'value') return
   const view = call.value as { docs: Readonly<Record<string, unknown>> }
   const step = watcher.step(call.value as never)
-  for (const line of step.recorded) record(line)
   for (const text of step.sent) show({ kind: 'you', text })
   for (const said of step.said) say(said)
   // Whether what Tade said is in the conversation now: told as it lands.
@@ -562,9 +559,6 @@ async function open(): Promise<void> {
   }
   modelName = model ? refName(model) : null
   thinkingName = agent.thinkingLevel ?? null
-  if (!recorded.sessionId) {
-    record({ ...SESSION_LINE, at: Date.now(), resumed: false })
-  }
   // The banner says what it runs on; with no model there is no account to wait for.
   if (!model) term.set(bannerSettled(term.screen))
   if (model) void sayAccount(model.provider)

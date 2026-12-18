@@ -1,6 +1,5 @@
 import type { HarnessFault } from '@tade/core'
 import type { Said } from '@tade/harnesses-acp/client'
-import type { RecordLine } from '@tade/harnesses-acp/record'
 import type { PlanLimits } from '@tade/harnesses-core'
 import { limitsOf } from './limits.ts'
 import { SUBSCRIPTIONS } from './models.ts'
@@ -32,10 +31,9 @@ export interface View {
   docs: Readonly<Record<string, unknown>>
 }
 
-/** What one view said: signals for Tade, lines for the record, and words a person sent. */
+/** What one view said: signals for Tade, and words a person sent. */
 export interface Step {
   said: Said[]
-  recorded: RecordLine[]
   /** Somebody's words placed in the conversation — typed here or sent by Tade — to draw. */
   sent: string[]
   /** The plan, where an answer carried a reading. */
@@ -114,8 +112,6 @@ export interface WatcherOptions {
   now: () => number
   /** How many tokens a model holds, where it is known: `context`'s percent. */
   windowOf?: (provider: string, model: string) => number | null
-  /** What the record says was spent before this lane: the record keeps a running total. */
-  spent?: number
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -198,6 +194,18 @@ export function writesOf(tool: string, input: unknown): string[] | undefined {
   return undefined
 }
 
+/**
+ * What a call asks a person, in one line, where it waits for their answer (`ask.ts`): a
+ * `tade_ask` waits until it is answered, so its task is waiting on somebody, not working.
+ */
+export function asksOf(tool: string, input: unknown): string | undefined {
+  if (tool !== 'tade_ask' || !isObject(input) || typeof input.question !== 'string')
+    return undefined
+  const line = input.question.replace(/\s+/g, ' ').trim()
+  if (!line) return undefined
+  return line.length > 160 ? `${line.slice(0, 159)}…` : line
+}
+
 /** One line read back to a person before they approve a call: the exact command, or the path. */
 export function summaryOf(tool: string, input: unknown): string {
   if (isObject(input)) {
@@ -233,12 +241,10 @@ export class Watcher {
   private started = false
   private running = false
   private partial = ''
-  private usd: number
   private readonly opts: WatcherOptions
 
   constructor(opts: WatcherOptions) {
     this.opts = opts
-    this.usd = opts.spent ?? 0
   }
 
   /** Whether a run is going, as the last view said. */
@@ -253,7 +259,7 @@ export class Watcher {
   step(view: View): Step {
     const at = this.opts.now()
     const live = isObject(view.docs['pi.live']) ? view.docs['pi.live'] : {}
-    const out: Step = { said: [], recorded: [], sent: [], limits: null, doing: doingOf(live) }
+    const out: Step = { said: [], sent: [], limits: null, doing: doingOf(live) }
     if (!this.started) {
       this.started = true
       for (const entry of view.entries) this.seen.add(entry.id)
@@ -281,12 +287,6 @@ export class Watcher {
       const end = endOf(live.runFailure)
       const signedOut = end.status === 'error' && SIGNED_OUT.test(end.reason ?? '')
       out.said.push({ type: 'turn_done', ...end, ...(signedOut ? { signedOut: true } : {}) })
-      out.recorded.push({
-        type: 'turn',
-        at,
-        stop: end.status === 'ok' ? 'end_turn' : end.status === 'aborted' ? 'cancelled' : 'refusal',
-        ...(end.reason ? { reason: end.reason } : {}),
-      })
       out.said.push({ type: 'idle' })
     }
     return out
@@ -317,7 +317,6 @@ export class Watcher {
       const text = textOf(message.content)
       if (text) {
         out.sent.push(text)
-        out.recorded.push({ type: 'sent', at, text })
       }
       return
     }
@@ -339,7 +338,6 @@ export class Watcher {
         summary,
         ...(fault ? { fault: { ...fault, ...(tool ? { tool } : {}) } } : {}),
       })
-      out.recorded.push({ type: 'tool_result', at, id: callId, ok, result })
     }
   }
 
@@ -349,33 +347,25 @@ export class Watcher {
     for (const part of content) {
       if (!isObject(part)) continue
       if (part.type === 'text' && typeof part.text === 'string') text += part.text
-      else if (part.type === 'thinking' && typeof part.thinking === 'string' && part.thinking) {
-        out.recorded.push({ type: 'thought', at, text: part.thinking })
-      } else if (part.type === 'toolCall' && typeof part.name === 'string') {
+      else if (part.type === 'toolCall' && typeof part.name === 'string') {
         const callId = typeof part.id === 'string' ? part.id : `${at}`
         const input = isObject(part.arguments) ? part.arguments : {}
         const writes = writesOf(part.name, input)
+        const asks = asksOf(part.name, input)
         out.said.push({
           type: 'tool_call',
           callId,
           tool: part.name,
           input,
           ...(writes ? { writes } : {}),
-        })
-        out.recorded.push({
-          type: 'tool',
-          at,
-          id: callId,
-          tool: part.name,
-          title: summaryOf(part.name, input),
-          input,
+          // A question waits on a person until its result comes: not working meanwhile.
+          ...(asks ? { asks } : {}),
         })
       }
     }
     // A message the partial already said in pieces is said whole too: `message` is what Tade keeps.
     if (text.trim()) {
       out.said.push({ type: 'message', text })
-      out.recorded.push({ type: 'reply', at, text })
     }
     this.partial = ''
     const provider = typeof message.provider === 'string' ? message.provider : ''
@@ -408,18 +398,6 @@ export class Watcher {
         tokens: held || null,
         percent: size ? Math.min(100, Math.round((held / size) * 100)) : null,
       })
-      if (!plan && usd > 0) {
-        // The record keeps one running total per session, as an ACP agent says it.
-        this.usd += usd
-        out.recorded.push({
-          type: 'usage',
-          at,
-          sessionId: SESSION,
-          used: held,
-          size: size ?? 0,
-          cost: { amount: this.usd, currency: 'USD' },
-        })
-      }
     }
     if (message.stopReason === 'error' && typeof message.errorMessage === 'string') {
       out.said.push({ type: 'problem', text: message.errorMessage })

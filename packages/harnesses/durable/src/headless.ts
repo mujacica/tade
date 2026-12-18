@@ -29,8 +29,7 @@ import { readLaunch } from './launch.ts'
 import { CLAUDE_CODE, type ModelRef, refName, wanted } from './models.ts'
 import { loadModules, modulesExtension } from './modules.ts'
 import { skillsIn, skillsText } from './prompt.ts'
-import { append, type RecordLine, recordedInSync, SESSION_LINE } from './record.ts'
-import { SESSION, Watcher } from './signals.ts'
+import { Watcher } from './signals.ts'
 import { HeadlessIn, type HeadlessOut, lineOf } from './wire.ts'
 
 // A durable agent run headless, as Tade's own child: the thing you talk to.
@@ -38,8 +37,8 @@ import { HeadlessIn, type HeadlessOut, lineOf } from './wire.ts'
 //   node headless.ts <launch.json>
 //
 // The lane's agent without the lane: the same Pi Durable Harness on the task's own SQLite store,
-// the same fold of its committed view into Tade's signals (`Watcher`), the same record for Tade's
-// readers — but nothing is drawn, and it talks over its own standard streams (`wire.ts`) rather
+// the same fold of its committed view into Tade's signals (`Watcher`), the same store for Tade's
+// readers to read — but nothing is drawn, and it talks over its own standard streams (`wire.ts`) rather
 // than a supervision socket, because its interface is the window's strip.
 //
 // **What Pi Durable gives the orchestrator that Tade did by hand elsewhere:**
@@ -109,15 +108,6 @@ try {
   process.exit(1)
 }
 
-const record = (line: RecordLine) => {
-  try {
-    append(launch.record, line)
-  } catch (err) {
-    trouble('could not write this conversation down', err)
-  }
-}
-
-const { recorded } = recordedInSync(launch.record)
 let harness: Harness | null = null
 let root: Conversation | null = null
 let modelName: string | null = null
@@ -125,7 +115,6 @@ let thinkingName: string | null = null
 const watcher = new Watcher({
   now: Date.now,
   windowOf: (provider, model) => models.getModel(provider, model)?.contextWindow ?? null,
-  spent: recorded.costs[SESSION] ?? 0,
 })
 
 /** Its box, where it works in a Tade Server's (`boxed.ts`): its tools there, its model through its way out. */
@@ -181,7 +170,6 @@ function keepLimits(limits: unknown): void {
 function heard(call: WatchCall<unknown>): void {
   if (call.kind !== 'value') return
   const step = watcher.step(call.value as never)
-  for (const line of step.recorded) record(line)
   // Keep the plan before `usage` is said: the adapter reads it on that signal.
   if (step.limits) keepLimits(step.limits)
   for (const said of step.said) say(said)
@@ -393,7 +381,6 @@ async function open(): Promise<void> {
   if (agent.model) await reach(agent.model.provider)
   modelName = agent.model ? refName(agent.model) : null
   thinkingName = agent.thinkingLevel ?? null
-  if (!recorded.sessionId) record({ ...SESSION_LINE, at: Date.now(), resumed: false })
   const watch = await root.watch(context)
   heard({ kind: 'value', value: watch.value } as never)
   watch.start(async (call) => heard(call as never))

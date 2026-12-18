@@ -5,10 +5,12 @@ import { apply, type Op } from '@earendil-works/chord/delta'
 import {
   NO_WORK,
   type WorkAsk,
+  type WorkAsked,
   type WorkEvent,
   type WorkItem,
   type WorkPage,
 } from '@tade/harnesses-core'
+import { ASK } from './ask.ts'
 import { resultText, textOf } from './signals.ts'
 
 // A durable agent's own words and work, read out of its Pi Durable store rather than a copy.
@@ -50,7 +52,7 @@ export const SCHEMA = 3
 /** The conversation a task's agent talks in: the store's root. */
 const ROOT = 1
 
-interface Row {
+export interface Row {
   id: number
   record: string
 }
@@ -64,7 +66,7 @@ export interface Live {
 }
 
 /** A store, open for one ask. */
-class Store {
+export class Store {
   readonly db: DatabaseSync
 
   constructor(path: string) {
@@ -207,6 +209,9 @@ export function entryItems(record: string): WorkItem[] {
       if (!isObject(part) || part.type !== 'toolCall' || typeof part.name !== 'string') continue
       const call = typeof part.id === 'string' ? part.id : `${entry.id}-${items.length}`
       items.push({ kind: 'call', at, call, tool: part.name, input: part.arguments ?? {} })
+      // A question waits for its answer (`ask.ts`): drawn with the answers it offered.
+      const asked = askedOf(part.name, part.arguments)
+      if (asked) items.push({ kind: 'question', at, call, asks: [asked], plan: null })
     }
     const stop = message.stopReason
     const calls = items.some((one) => one.kind === 'call')
@@ -218,7 +223,10 @@ export function entryItems(record: string): WorkItem[] {
   } else if (message.role === 'toolResult') {
     const call = typeof message.toolCallId === 'string' ? message.toolCallId : `${entry.id}`
     const ok = message.isError === true ? false : message.isError === false ? true : null
-    items.push({ kind: 'result', at, call, ok, text: resultText(message.content) })
+    const text = resultText(message.content)
+    items.push({ kind: 'result', at, call, ok, text })
+    // What a question came to: its answer, or why it was not asked.
+    if (message.toolName === ASK) items.push({ kind: 'answered', at, call, ok, answers: [], text })
   }
   return items.slice(0, THROUGH)
 }
@@ -259,6 +267,20 @@ export function liveEvents(live: Live | null, now: number): WorkEvent[] {
   return out
 }
 
+/** A question `tade_ask` put, with the answers it offered, or null for any other call. */
+export function askedOf(tool: string, input: unknown): WorkAsked | null {
+  if (tool !== ASK || !isObject(input) || typeof input.question !== 'string') return null
+  const options = Array.isArray(input.options) ? input.options : []
+  return {
+    ask: input.question,
+    short: null,
+    many: false,
+    options: options
+      .filter((one): one is string => typeof one === 'string')
+      .map((label) => ({ label, about: null })),
+  }
+}
+
 function eventsOf(row: Row): WorkEvent[] {
   return entryItems(row.record).map((item, index) => ({ ...item, n: row.id * PER + index }))
 }
@@ -272,7 +294,20 @@ const startOf = (row: Row | undefined) => (row ? row.id * PER : 0)
  * is not there is nothing yet; one Pi Durable wrote in another shape is said, never read wrong.
  */
 export function workInStore(path: string, ask: WorkAsk, now = Date.now()): WorkPage {
-  if (!existsSync(path)) return gone(ask)
+  return withStore(
+    path,
+    () => gone(ask),
+    (store) => pageOf(store, ask, now),
+  )
+}
+
+/**
+ * Open a store read-only for one read, and close it again. `none` where there is no store yet, or
+ * one whose first open has not got as far as its schema; a store of another schema, a file that is
+ * no database, one that cannot be read are said by throwing, saying which.
+ */
+export function withStore<T>(path: string, none: () => T, read: (store: Store) => T): T {
+  if (!existsSync(path)) return none()
   let store: Store
   try {
     store = new Store(path)
@@ -286,11 +321,11 @@ export function workInStore(path: string, ask: WorkAsk, now = Date.now()): WorkP
     } catch (err) {
       throw new Error(`could not read ${path}: ${(err as Error).message}`)
     }
-    if (version === null) return gone(ask)
+    if (version === null) return none()
     if (version !== SCHEMA) {
       throw new Error(`its store is Pi Durable's schema ${version}, and Tade reads ${SCHEMA}`)
     }
-    return pageOf(store, ask, now)
+    return read(store)
   } finally {
     store.close()
   }

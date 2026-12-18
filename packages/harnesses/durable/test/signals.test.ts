@@ -63,7 +63,6 @@ describe('the watcher', () => {
       idle([user('1', 'old'), assistant('2', [{ type: 'text', text: 'hi' }])]),
     )
     expect(first.said).toEqual([])
-    expect(first.recorded).toEqual([])
     expect(watcher.step(idle([user('1', 'old')])).said).toEqual([])
   })
 
@@ -110,7 +109,6 @@ describe('the watcher', () => {
       type: 'turn_done',
       status: 'ok',
     })
-    expect(types(done.recorded)).toEqual(['tool_result', 'reply', 'turn'])
   })
 
   it('says a plan’s turn as tokens a plan paid for, never as money', () => {
@@ -134,11 +132,10 @@ describe('the watcher', () => {
       // 115 of 200 is 57.49999… in floating point, which rounds down.
       percent: 57,
     })
-    expect(step.recorded.some((line) => line.type === 'usage')).toBe(false)
   })
 
-  it('keeps a running total of what a key cost, from what the record held before', () => {
-    const watcher = new Watcher({ now: () => 1, spent: 2 })
+  it('says what a key cost each answer, priced, never a total of its own', () => {
+    const watcher = new Watcher({ now: () => 1 })
     watcher.step(idle([]))
     const keyed = (id: string) => ({
       ...assistant(id, [{ type: 'text', text: 'ok' }]),
@@ -161,10 +158,32 @@ describe('the watcher', () => {
     })
     const one = watcher.step(idle([keyed('1')]))
     const two = watcher.step(idle([keyed('1'), keyed('2')]))
-    const cost = (step: typeof one) =>
-      step.recorded.flatMap((line) => (line.type === 'usage' ? [line.cost?.amount] : []))
-    expect(cost(one)).toEqual([2.25])
-    expect(cost(two)).toEqual([2.5])
+    const usd = (step: typeof one) =>
+      step.said.flatMap((said) => (said.type === 'usage' ? [said.usd] : []))
+    expect(usd(one)).toEqual([0.25])
+    expect(usd(two)).toEqual([0.25])
+  })
+
+  it('says a tade_ask as a call that asks a person, so its task waits on them rather than works', () => {
+    const watcher = new Watcher({ now: () => 1 })
+    watcher.step(idle([]))
+    const step = watcher.step(
+      idle([
+        assistant('1', [
+          {
+            type: 'toolCall',
+            id: 'q1',
+            name: 'tade_ask',
+            arguments: { question: 'Which  one?\nA or B', options: ['A', 'B'] },
+          },
+        ]),
+      ]),
+    )
+    expect(step.said.find((one) => one.type === 'tool_call')).toMatchObject({
+      callId: 'q1',
+      tool: 'tade_ask',
+      asks: 'Which one? A or B',
+    })
   })
 
   it('says only what the partial answer added since it last looked', () => {
