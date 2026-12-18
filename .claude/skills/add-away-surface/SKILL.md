@@ -163,7 +163,7 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
   park the rest, say what you parked), so it needs no line in the prompt.
 - **On an always-on box the Settings line says the window always is** (`alwaysOpenHere`, after
   `AWAY_IS_WHILE_OPEN` and `PUSH_IS_WHILE_OPEN`, which stay true word for word): `keptByService`
-  (`core/src/service.ts`) reads systemd's `INVOCATION_ID`, which the unit's tmux hands to the window,
+  (`core/src/service.ts`) reads systemd's `INVOCATION_ID`, which the unit sets on `tade serve`,
   once, where the window is started (`AppOptions.keptBy`) — never out of the environment by what needs it.
 - **What a device asks of this machine itself is `MACHINE`, a table in no setting** (`restart`,
   `orchestrator sign-in`, `accounts`, `away`): each reaches past a project — Tade's process, a

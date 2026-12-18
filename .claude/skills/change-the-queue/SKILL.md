@@ -379,11 +379,11 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   `queue.hold_scheduled` says so, on by default (`planHold`, `wire/queue-holds.ts`). It is what stops a
   night of watches on a box with nobody there from spending the morning's window. **It reads one
   plan: the sign-in that start would run as** (`spentBy`, the workbench's own `agentHarness`, which
-  is the question the start asks) — read across every sign-in, the Codex sign-in every machine
-  lists kept a box that never runs Codex one request at a time for good, and a Codex window nearly
-  full held work bound for Claude Code. Each difference is
-  argued where it is written. For scheduled work **an unknown plan does not hold**, because both
-  subscription harnesses only say how full a plan is as their agents run, so holding on unknown would
+  is the question the start asks) — read across every sign-in, a sign-in every machine lists but
+  a box never runs on kept it one request at a time for good, and one plan's window nearly full
+  held work bound for another. Each difference is
+  argued where it is written. For scheduled work **an unknown plan does not hold**, because a
+  subscription's harness only says how full a plan is as its agents run, so holding on unknown would
   hold the one start that could make it known, for good. For outside work **an unknown plan lets one
   start through at a time** (`StartSays`: `probe`, saying in `queue_started`'s `why` that is why it
   went; any other `waits` for it, `probingNow`) — it held every one, which on a restarted VPS whose only

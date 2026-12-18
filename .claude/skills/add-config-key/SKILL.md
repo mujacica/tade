@@ -162,7 +162,7 @@ subscription, project by project. Every value is an account they added and signe
 the schema refuses any other name and the row offers no other — so a switch hands nobody a
 credential and sends nothing anywhere new; it moves the next agent between two plans of theirs, and
 never one already working. What makes a sign-in is `asked` with its own sentence (`ASKED`). A line names
-an account row only by the harness and the word together ("the claude code account"), never by
+an account row only by the harness and the word together ("the durable account"), never by
 `accounts` or the harness alone (`wordsTogether`). **One reader**: `accountFor`
 (`core/src/project.ts`), beside `workspaceFor`; the workbench, the plan a start would spend and the
 Accounts page all go through it, and `signInUse` says who runs as each sign-in for the surfaces that
@@ -372,8 +372,8 @@ This is also why **Tade does not sandbox anything**, and says so rather than hal
 was a `sandbox` on every route and on every MCP server — seatbelt on macOS, bwrap on Linux, and the
 rule that one which could not be applied failed the run. Every default was `none`, so the promise it
 read like was one almost nobody ever got; and what it was containing is a program the person
-deliberately handed the machine to. Containment is **the harness's or the agent's** — Codex has its
-own `--sandbox` and Tade passes `danger-full-access` because Tade's gate is what decides here — and
+deliberately handed the machine to. Containment is **the harness's or the agent's** — Tade's gate is
+what decides here — and
 a thing Tade half-owns is worse than either end of it, which is the keystore's lesson again. What is
 left is what was always doing the work: the approval tiers, the worktree as the policy boundary, and
 saying plainly where somebody is deciding that an agent and an MCP server both run as you

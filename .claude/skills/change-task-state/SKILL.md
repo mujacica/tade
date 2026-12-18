@@ -16,8 +16,8 @@ State is derived by one pure function, `deriveState(bundle)` in
   live agent (running / idle) → dead agent → no agent.
 - **An agent between turns with work of its own still running is `working`**, never waiting on
   you: its harness says what it left (`AgentSignal.background`, declared by
-  `capabilities.background`, read for Claude Code out of its transcript in
-  `harnesses/claude/src/outstanding.ts`), and work past its `until` is over. Only a question or an
+  `capabilities.background` — `false` for Pi Durable, which runs every command to its end inside
+  the turn), and work past its `until` is over. Only a question or an
   approval up in its lane outranks it.
 - Every returned state carries a short `reason`. Status output and the orchestrator read it aloud,
   so keep it under ~40 characters and concrete ("wants approval: npm i stripe@15").

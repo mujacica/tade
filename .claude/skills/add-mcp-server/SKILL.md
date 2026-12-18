@@ -57,7 +57,7 @@ below.
    ```
    A transport that starts real processes gets real ones — a tiny server written in the fixture,
    answering a hang, an exit, a malformed frame and a tool that fails — in the slow end of the
-   suite, beside the PTY and tmux tests, never in `test:smoke`.
+   suite, beside the PTY tests, never in `test:smoke`.
 4. The declaration keys your transport reads are already in the schema. If it needs one nobody has,
    add it there with its `means` — and only if you read it, because a setting nothing reads is a
    promise Tade does not keep.

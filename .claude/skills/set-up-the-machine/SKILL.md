@@ -48,7 +48,7 @@ and setting up ends by actually opening a lane — because every other check is 
 | `packages/cli/src/node.ts` | `nodeTooOld`, and the two private halves `numbers` and `below` |
 | `packages/cli/src/version.ts` | `needsNode`, `version` — `engines.node`, read back |
 | `packages/drivers/{core,pty}` | `WorkspaceDriver.programs`; the pty driver's `helperAt`/`helperProblem` |
-| `packages/harnesses/{core,pi,claude,codex,grok,opencode}` | `WorkerAdapter.programs` |
+| `packages/harnesses/{core,durable}` | `WorkerAdapter.programs` (Pi Durable's: Claude Code, optional) |
 | `packages/forges/{core,github}` | `Forge.programs` |
 | `packages/app/src/wire/machine.ts` | the accounts, and `watched`: the terminal a command runs in, put in front first |
 | `packages/app/src/wire/updates.ts` | the Updates subject: the page's buttons, the check on a clock, the strip's chip, `run` (the one way an update runs), the reload offer, and `tools()` for the orchestrator |
@@ -66,7 +66,7 @@ and setting up ends by actually opening a lane — because every other check is 
    `@tade/voice-core`'s manifest names the workbench and walking them from there is a cycle. Tade
    Server's are too — a sandbox provider's `programs` (`DeclaringProvider`, `sandboxesDeclared`, `@tade/node`) and the tunnel's
    (`tunnelDeclared`) — through the CLI's `serverDeclared`, only where a server or node home is here.
-2. Say all five things. `command` as it is run (`tmux`, `gh`), `title` as a person reads it (`GitHub
+2. Say all five things. `command` as it is run (`claude`, `gh`), `title` as a person reads it (`GitHub
    CLI`), `why` as a clause that finishes "it is needed for…", `versionArgs` that make it print its
    version and nothing else, and `optional` where Tade works without it.
 3. Add `install` — a `HowToInstall` — only for what you are sure of. See the rules below.
@@ -74,8 +74,8 @@ and setting up ends by actually opening a lane — because every other check is 
    in Tade's own `node_modules`, and reporting it missing because nothing on PATH answers to its name
    is a lie about the one actually running (pi does this).
 5. Add `oldest` where an older version does not work, and make it **the same constant** the
-   implementation refuses below — the tmux driver declares `OLDEST`, which its `available()` reads.
-   Without it the Programs list ticked `✓ tmux 3.1` beside a workspace step calling it too old.
+   implementation refuses below. Without it the Programs list ticked `✓ tmux 3.1` beside a
+   workspace step calling it too old, when there was a tmux driver.
 6. Add `breaks` where its makers have announced a change that would stop Tade using it: the changelog
    to read and the words one line of the change has. `askWhatIsCurrent` looks between the version here
    and the newest (`changeIn`) and puts a `caution` on the row. The chip and a run of everything leave
@@ -117,8 +117,8 @@ in under Tade by `programsNeeded`: `PROCESSES_PROGRAMS` (`ps`, `status/src/proce
   `parseVersion` returns null rather than half a version — `v22.18.0` has a word boundary inside it,
   which is why the pattern is not `\b`.
 - **Every program is listed, not only the ones in use.** `programsNeeded` asks every registered
-  driver, harness and forge and marks each declaration `inUse`. Whether tmux is installed is what
-  somebody wants to know *before* they switch to it. A program only something unused needs is
+  driver, harness and forge and marks each declaration `inUse`. Whether a program is installed is what
+  somebody wants to know *before* they switch to what needs it. A program only something unused needs is
   `optional` in `missingFrom`, which is also what keeps it from ever being a reason to stop.
 - **Asking a question must leave nothing behind.** `programsNeeded` constructs a driver only to read
   its declaration and then `await driver.detach()`s it, because a driver may take a scratch folder for
@@ -146,9 +146,9 @@ in under Tade by `programsNeeded`: `PROCESSES_PROGRAMS` (`ps`, `status/src/proce
   would type it into a lane and open a second Tade there. It says `npx tade-sh@latest` or `npm
   install --global tade-sh` instead, and `askWhatIsCurrent` asks npm about it like any package. The
   same key is what `helperProblem` and `nativeTrouble` name (`npm cache npx rm <key> && npx
-  tade-sh`), because npx answers the same version out of the entry it already has; and choosing tmux
-  in setup under npx says that agents which outlive the window keep running files out of a cache npm
-  may replace (`Look.npx`).
+  tade-sh`), because npx answers the same version out of the entry it already has. `Look.npx` is
+  still read, for agents that outlive the window running files out of a cache npm may replace —
+  which the agent host's are.
 - **Nothing installs anything.** The exact command is on the page or on the checklist **before** it
   runs, and running it types that command into a terminal somebody is looking at
   (`watchCommand`, `offerInstall` → `ui.run`). An installer handed the terminal is an installer whose
@@ -213,7 +213,7 @@ in under Tade by `programsNeeded`: `PROCESSES_PROGRAMS` (`ps`, `status/src/proce
   program on Debian was told `xcode-select --install` before this.
 - **A port says what is wrong and never which installer fixes it.** Its `available()`, `probe()`
   and `account()` cannot know whether this is a Mac with Homebrew or a server with apt — `brew
-  install tmux` was said on Debian beside setup's apt line. Setup follows the configured driver's
+  install tmux` was once said on Debian beside setup's apt line. Setup follows the configured driver's
   reason with the Programs list's line for what it declares (`driverNeeds`), harness lines carry
   `HarnessHere.install`, the Accounts surfaces carry `AccountView.install` (the same line, on the
   harness's own row where its program is not here), the speech step and `tade voice` read the voice
@@ -311,20 +311,18 @@ same `tade setup`. What changes is decided by facts about *this process*, never 
   Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` — which is also what a service sees. It is
   what every harness's `signIn(here)` is handed (its default, so `tade accounts sign-in` and
   Settings get it too): Claude Code runs the same `claude auth login` and says the link opens
-  anywhere and the code comes back; Codex runs `codex login --device-auth`, which is what it says
-  to use "on a remote or headless machine"; pi is the same pi, said for pasting back; OpenCode
-  runs the same `opencode auth login --standalone` and steers the person to Copilot's or ChatGPT's
-  device code. The conformance suite holds all three spellings of `signIn`.
-- **A program's name is not its version.** OpenCode 2 is `@opencode/cli`; `opencode-ai` is still
-  published and is V1, whose server and plugins its adapter does not speak, so `probe` says a
-  version 1 found on the PATH is the wrong one rather than reading a version as "installed".
+  anywhere and the code comes back (Pi Durable's `claude-sign-in.ts`). The conformance suite holds
+  all three spellings of `signIn`.
+- **A program's name is not its version.** Where a package name outlives the program it was (an old
+  major still published under it), `probe` says the version found on the PATH is the wrong one
+  rather than reading a version as "installed".
 - **How long a sign-in lasts** is `AccountStatus.until`, the harness's own written-down end, drawn
   by `signInLasts`: days, a warning inside Claude Code's own three, and `cannot tell for how long`
   where it wrote none — never nothing, which would read as "for ever". Claude Code is the only one
   that writes one: `claudeAiOauth.refreshTokenExpiresAt` in `.credentials.json` (`login.ts` reads
   the later of it and `expiresAt`, and only the two dates), and only off macOS, where the sign-in
-  is in the Keychain and that is not Tade's to open. Codex and pi renew by themselves and keep no
-  end date.
+  is in the Keychain and that is not Tade's to open. pi's own sign-ins (`auth.json`) renew by
+  themselves and keep no end date.
 - **No speech is asked about** where `facts.unattended` is: the `voice` and `talk` steps are left
   out of `readiness()`, because a server has no microphone.
 - **A harness's login is never copied between machines.** Each box signs in for itself, through its
@@ -375,10 +373,11 @@ tade.service` is the file; written on a press or with `--write`. What it says, a
   reason to stop. The limit counts **every** start, a person's restarts included — six in five
   minutes and `restart` is refused — so `START` runs `reset-failed` before `restart`: somebody
   starting it means now.
-- **The agents are not in it.** The tmux driver starts its server in a scope of its own when this
-  process is a service of the user's manager (`scope.ts`, `add-workspace-driver`), so stopping,
-  restarting or crashing the unit never ends one; `lanesWouldStop` says so, in the driver's own
-  `capabilities.detach`, where the configured driver's lanes would die with it.
+- **Whether the agents are in it is not proved since tmux went.** The tmux driver started its
+  server in a scope of its own, so stopping the unit never ended one. Agents now live in the agent
+  host (`harnesses/durable/src/host.ts`), started detached by a lane — but a detached process stays in the
+  unit's cgroup, which `KillMode=mixed` ends on a stop. `lanesWouldStop` still reads the driver's `capabilities.detach`;
+  the unit's comment (`core/src/service.ts`) still says tmux. Prove it before claiming it.
 - **Moving off an older Tade's unit** (the window in tmux) is `tade host service --write` and
   `START`: the reloaded definition has no ExecStop to wait on a main process systemd did not start,
   so the old window is killed rather than closed, once — which a `kill -9` already proves harmless
@@ -387,7 +386,8 @@ tade.service` is the file; written on a press or with `--write`. What it says, a
 ### Proving it
 
 No CI runner has a user manager, so this was proved in a container with systemd as its first
-process — repeat it after changing any of the above.
+process — under the tmux driver, which is gone: what follows is the last proof as it was made.
+Repeat it, under `pty` and the agent host, after changing any of the above.
 
 The box: `docker pull` fails here, so the last one was built from the Ubuntu 22.04 image already on
 this laptop (`ghcr.io/getsentry/image-mirror-altinity-clickhouse-server`, `--entrypoint`
@@ -652,16 +652,15 @@ machine rather than reading it.
   the bytes and `capture` are searched, because a driver that renders into a terminal of its own has
   to be read the way the window reads it.
 - **It closes its own lane and then `detach`s, never `shutdown`s.** Under tmux the lanes of one home
-  share a session, and shutting the driver down would kill it: proving that a lane can open must
+  shared a session, and shutting the driver down would have killed it: proving that a lane can open must
   never end every agent working in that checkout. Closing the one lane it opened is what leaves
   nothing behind; letting go is what leaves everybody else's work running. Both are in the `finally`.
 - **The lane id is unique per run** (`setup/proof-<random>`), because an id that is taken is a lane
   already running, and setting up must never stand on one of the window's.
-- **Its deadline holds the process open while it waits** (`within`). Under tmux the lane is tmux's
-  child and the driver's poll is `unref`'d, so a deadline that was `unref`'d too left nothing
+- **Its deadline holds the process open while it waits** (`within`). Under tmux the lane was tmux's
+  child and the driver's poll was `unref`'d, so a deadline that was `unref`'d too left nothing
   keeping Node alive: `tade setup --check` ended halfway, on exit code 13, having printed nothing,
-  on exactly the driver a server is told to use. `setup.test.ts` runs it under tmux on a server of
-  its own (`TMUX_TMPDIR`).
+  on exactly the driver a server was told to use. `setup.test.ts` proves a lane under `pty`.
 - **It is deliberately not a readiness step.** `readiness()` is a pure fold over facts and the window
   runs it on every open (`app.ts`) to decide whether to lead somebody through setup — that has to
   cost nothing. This is an *act*. So it is `worksStep(proof)`, appended to the list by whoever ran

@@ -501,7 +501,7 @@ nothing else. **Add a kind here by making it a tab, not by making a second pane.
 
 ## Lanes that draw their own screen
 
-A program on the alternate screen — Claude Code, an editor a shell was pointed at — keeps no
+A program on the alternate screen — an editor a shell was pointed at, a TUI in a lane — keeps no
 scrollback for anybody else to move, and draws its own controls where nothing in a capture says which
 cell is one. Both facts are **declared by the driver, per lane**, never guessed from what was launched:
 a shell with `vim` open in it is the same situation as an agent that draws its own conversation.
@@ -524,8 +524,8 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
   a thumb is never the whole track — and the plain track where it is nobody's. Neither mark is ever
   given a hit, so neither lights and neither can be dragged, and `reachOf` finds nowhere to go, which
   is what keeps the keys honest too: a handle that moves nothing is worse than no handle.
-- **Tade keeps the cells it drew and the lane gets the cells it drew.** The only way to press the close
-  on Claude Code's files-changed panel is for the bytes to reach the program — but then Tade cannot
+- **Tade keeps the cells it drew and the lane gets the cells it drew.** The only way to press a
+  control a program drew in its lane is for the bytes to reach the program — but then Tade cannot
   also use those cells for click-to-focus, drag-to-select and its reading of the paths in the text, and
   a click that goes to the wrong one feels broken in both directions. What Tade drew is the header, the
   column down the side, the approval card, the divider, the tabs; what the lane drew is its screen,
@@ -967,7 +967,7 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
   text a click may throw away, because dismissing one is an act rather than a focus moving; the file you
   have open is not, and `panelDismiss` asks what escape asks before it loses an unsaved edit.
 - **Escape stops what is thinking; ctrl+c throws away what you typed; neither ever does the other's
-  job.** This is not Tade's invention — pi, Claude Code and Codex all answer these two keys this way,
+  job.** This is not Tade's invention — pi and the other coding agents all answer these two keys this way,
   each interrupting the turn and each leaving the editor exactly as it was — and a window full of other
   people's panes is no place to invent a third convention. So escape never deletes a character: it stops
   the orchestrator's turn (`Orchestrator.interrupt`), leaving the session id, the conversation and
@@ -1005,7 +1005,7 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
 - **ctrl+v is read where only Tade can read the clipboard, and passed on where a program can**
   (`pasteGoes`, `pasting.ts`). A terminal pastes text on Cmd+V and nothing reads the clipboard
   but a program asked to, so a lane gets `0x16` and its program reads its own — pi pastes files,
-  a picture or text, Claude Code a picture, a shell keeps quoted-insert. On Tade's own lines the
+  a picture or text, a shell keeps quoted-insert. On Tade's own lines the
   window reads it (`Images.paste`): the orchestrator's line takes a picture first, as pi does
   beside it, then every line takes the text, handed in as a bracketed paste so each field takes
   ctrl+v exactly as it takes Cmd+V — dropped, and said, if the keyboard moved before the
@@ -1180,11 +1180,13 @@ one in the lower pane. It is the only other machine the window draws; no Tade li
 
 ## DECISIONS: what waits on you
 
-The Inbox is the rail's first tile, never a tab of a project's side. The window's lists this
-machine's (DECISIONS is `waitingItems` over this machine's journal); what waits on a linked one is
-on that one's tile, and **the head says so rather than claiming more** — `INBOX n ●unseen  this Mac
-· 2 elsewhere` (`inboxWhose`, `+2 elsewhere` where the whole does not fit). The away page's Inbox
-lists every machine's (`thereRows`). Open, the side heads it (`inboxHead`) over its groups, each item two
+The Inbox is the rail's first tile, never a tab of a project's side. It lists every machine's, as
+the away page's does (`thereRows`): this machine's `waitingItems`, and each linked machine's agents
+that ask or failed (`waitingItemsThere`, `Decisions.listed`) wearing `vps · project`, with no answers
+and no hand to Tade — they are opened there (Open agent → `goElsewhere`). **Only the list**: this
+machine's tile on the away rail, `forAway` and `inbox_seen` stay `waiting()`, this machine's alone.
+The head says whose — `INBOX n ●unseen  this Mac · 2 elsewhere` (`inboxWhose`, `+2 elsewhere`
+where the whole does not fit). Open, the side heads it (`inboxHead`) over its groups, each item two
 rows — its glyph, agent and age, then its project in `skin.where` — and the pane is the chosen item
 (`view/decisions.ts`). `state.side`, `state.decision` and `state.ticked` are a face's own.
 

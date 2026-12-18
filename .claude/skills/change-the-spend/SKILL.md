@@ -63,9 +63,10 @@ can, fold; if it cannot, write it once, keyed by the thing that makes it unique,
 ### Three kinds of dollar, never added up in silence
 
 A harness declares which it can do (`capabilities.spend.usd`: `exact`, `estimate`, `none`), and that
-word rides on every `usage` event as `priced`, so a total can say which it is. pi prices each turn
-against its own catalog; Claude Code against an API key estimates; Codex counts tokens and prices
-none of them, and **that last case Tade prices itself** (`listedUsd`, `prices.ts`).
+word rides on every `usage` event as `priced`, so a total can say which it is. Pi Durable prices a
+turn on a key at its model's list price from pi-ai's catalog (`estimate`); a journal line from a
+harness that priced none of its turns (`HARNESS_FACTS`, which keeps the removed ones for their old
+lines) is **priced by Tade itself** (`chargeOf`, `prices.ts`).
 
 - A bucket keeps the three apart (`usdExact`, `usdEstimated`, `usdListed`).
 - `pricedOf` is **the one word every surface says it with**, and each kind has its own mark where it
@@ -109,34 +110,23 @@ match would file `gpt-5-mini` under `gpt-5` and charge five times over.
 
 ### A plan is not money, so a harness on one reports none
 
-`capabilities.spend.usd` is `none` for Claude Code's own sign-in and `estimate` for an account of it
-billed per token. What Claude Code keeps is its own guess at what an API *would* have charged, and on
-a flat fee nobody is charged it: **$954 of it stood in this machine's total beside $78 that somebody
-was actually billed.** So the adapter reports no dollars at all there (`priceable`, a private helper
-in `packages/harnesses/claude/src/adapter.ts`), and what it used up is its plan's windows — their own
-type, their own list, their own bar, and in no total (`PlanWindow`).
+What a price list says a plan's turn *would* have cost is a guess at what an API would have charged,
+and on a flat fee nobody is charged it: **$954 of it once stood in this machine's total beside $78
+that somebody was actually billed** (Claude Code's own guess, when it was a harness). So a plan's
+turn carries no dollars at all, and what it used up is its plan's windows — their own type, their
+own list, their own bar, and in no total (`PlanWindow`).
 
 Tokens and hours stay: unpriced effort is still effort, and is still where it went.
 
-Grok Build is the same on its own sign-in (`HARNESS_FACTS.grok`, `usd: 'none'`): on a SuperGrok or
-X Premium plan it stamps no price on a turn, and its docs say a missing cost is unknown, not free.
-Against an xAI key it prices each turn itself (`costUsdTicks`, ten billion to the dollar), which is
-`exact`. Its plan's windows are only in its own `/usage`, so `limits` is `none` — no plan bar, said
-in `why.limits`, never a bar at nought. xAI's rates are in `prices.ts` for `usdOnPlan`, held below
-200,000 prompt tokens (`promptsUpTo`), past which every token of a request costs double.
-
-OpenCode is the one harness whose turns are not all paid the same way by one sign-in: it routes, so
-one account reaches a ChatGPT plan, a Copilot subscription or OpenCode Go beside an API key, and it
-records a plan's step as costing nothing — exactly as it records a step it could not price. So the
-**turn says which it was** (`usage.plan`, journalled as `detail.plan`), decided by the adapter from
-the provider the step ran on and how `opencode auth list` says the account reaches it (`planPays`,
-`harnesses/opencode/src/plan.ts`), and `chargeOf` reads it **before** anything the account says —
-`plan: false` on an account written down as a subscription is still money. Its record keeps a
-plan's share apart (`HarnessSpend.plan`), and what was spent while Tade was closed goes in as two
-lines when both are missing (`planParts`, `workbench.ts`). Its own sign-in counts as a plan for the
-PLAN list because it can be asked about one whenever (`paysFor`): OpenCode Go's rolling, weekly and
-monthly meters, through `opencode api experimental.usage.limits` — and nothing at all for ChatGPT
-or Copilot, which OpenCode reads no limits of.
+Pi Durable routes, so one agent's turns are not all paid the same way: one sign-in reaches a Claude
+Code plan, a ChatGPT plan or a key. So the **turn says which it was** (`usage.plan`, journalled as
+`detail.plan`), decided from the provider the turn ran on (`SUBSCRIPTIONS`,
+`harnesses/durable/src/models.ts`, read in `signals.ts`), and `chargeOf` reads it **before**
+anything the account says — `plan: false` on an account written down as a subscription is still
+money. Its record keeps a plan's share apart (`HarnessSpend.plan`), and what was spent while Tade
+was closed goes in as two lines when both are missing (`planParts`, `workbench.ts`). xAI's rates are
+in `prices.ts` for `usdOnPlan`, held below 200,000 prompt tokens (`promptsUpTo`), past which every
+token of a request costs double.
 
 ### What a plan's turns would have cost is a fourth figure, and is not a bill
 
@@ -187,10 +177,10 @@ the strip, and in no total anywhere. Every figure is what the *service* told the
 Tade counted.
 
 - When a harness can say is **declared** (`capabilities.spend.limits`: `anytime`, `while-working`,
-  `none`, each short of full carrying a sentence in `why.limits`) and never sniffed. Claude Code is
-  told only as its agents run, so before one has, the honest answer is its own sentence rather than
-  zero. Codex is `anytime`: its app server answers `account/rateLimits/read` with no turn run
-  (`askLimits`, `codex/src/plan.ts`).
+  `none`, each short of full carrying a sentence in `why.limits`) and never sniffed. Pi Durable is
+  `while-working`: it hears a Claude Code plan's windows only with an answer, so before one of its
+  agents has replied, the honest answer is its own sentence rather than zero, and its `askLimits`
+  answers null. `anytime` is for a harness that can be asked with no turn run; none can today.
 - `planStandings` is where that is decided, and it **throws away a share whose window has already
   started over** (`cannotTell`) — a percentage belonging to a window that is gone looks exactly like
   one that is true, which is the one way this could be worse than saying nothing.
@@ -207,11 +197,11 @@ Tade counted.
   `signIns`): an account that exists and has said nothing is somewhere somebody could go when a plan
   is nearly gone, and an absent row is one nobody can suggest. What pays for each rides along
   (`PlanPays`) — an added account by the kind a person wrote down for it, a harness's own sign-in by
-  its own `spend.usd` — because Codex declares it prices nothing on *any* account, which is true of
-  Codex and says nothing about who is billed.
-- **A sign-in is labelled one way everywhere** (`planLabel`): `codex @work` for an added account, and
-  a harness's own sign-in by the name somebody gave it (`workers.default_names`, `ownSignInName`) —
-  `claude-code @sentry` — carried as `ownName` from `planSources` through `PlanStanding` and
+  its own `spend.usd` — because what a harness says about pricing its turns says nothing about who
+  is billed.
+- **A sign-in is labelled one way everywhere** (`planLabel`): `durable @work` for an added account,
+  and a harness's own sign-in by the name somebody gave it (`workers.default_names`, `ownSignInName`)
+  — `durable @sentry` — carried as `ownName` from `planSources` through `PlanStanding` and
   `TightestPlan`, so the strip, the PLAN list, the Spend table's account rows (`signIn`, which reads
   it off the plan sources), `tade_limits` and the away view's cards (`account`) say one name. It is
   a label and never an account: `account` stays null, the bucket stays the harness's, and a row's id
@@ -277,8 +267,9 @@ Which harness it ran in, which sign-in it ran as and which provider it was reach
 `run_started` and on every `usage` event beside `priced`, for the same reason: they are facts about
 the run, and a fact not recorded when it was true is a question nobody can answer later.
 
-The provider is the **harness's** answer (`WorkerAdapter.provider`, declared: `anthropic` for Claude
-Code, `openai` for Codex, `null` for pi, which really routes), and only then the route's. A route is a
+The provider is the **harness's** answer (`WorkerAdapter.provider`, declared: `null` for Pi Durable,
+which really routes, and the removed harnesses' in `HARNESS_FACTS` for their old lines), and only
+then the route's. A route is a
 *wish*: `workers.routes.default` held `provider: openrouter` beside `harness: claude-code`, and Tade
 wrote that wish onto eleven thousand runs as a fact, filing every one of them under a router Claude
 Code cannot reach.
