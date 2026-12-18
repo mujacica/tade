@@ -382,13 +382,11 @@ export function orchestratorTools(
 
   tool(
     'tade_agent_harness',
-    'Run an agent in another harness — the program that is the agent: pi, or Claude Code on the account it is signed in to — from its next start on; a running agent is started again in it, and a conversation does not move between harnesses. Only when the human asks. Tade says which harnesses exist and which it can run yet.',
+    'Run an agent in another harness — the program that is the agent — from its next start on; a running agent is started again in it, and a conversation does not move between harnesses. Only when the human asks. Tade says which harnesses exist and which it can run yet.',
     object(
       {
         task: string('task id, like checkout/refunds'),
-        harness: string(
-          'the harness id: pi, claude-code, codex, acp, grok, opencode or durable (Pi Durable, on trial)',
-        ),
+        harness: string('the harness id: durable, the one there is'),
       },
       ['task', 'harness'],
     ),
@@ -591,9 +589,7 @@ export function orchestratorTools(
     'tade_chat_open',
     'Open a chat: an agent in the lower pane with no task, no project, no branch and nothing to commit — for asking about this machine, or researching something that is nobody\'s repository. Use it when somebody wants an agent to talk to rather than work done: "give me an agent", "open me a claude", "I just want to ask something". Not for work on a project — that is a task with an agent in it (tade_task_create, tade_run_start) — and not instead of a terminal, which runs commands rather than answering. It starts in their home folder unless you say otherwise, and it costs money like any other agent: say which harness you opened and that stopping it is tade_run_stop with the id it comes back with.',
     object({
-      harness: string(
-        'which agent to talk to: pi, claude-code, codex, acp, grok, opencode or durable (Pi Durable, on trial). The default unless said',
-      ),
+      harness: string('which harness runs it: durable, the one there is and the default'),
       prompt: string('what to ask it first, in their words. Leave it out to just open one'),
       cwd: string(
         'a folder for it to look at, when they named one. Work on a project is a task with an agent in it, never a chat standing in its checkout',

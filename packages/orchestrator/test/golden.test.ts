@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ConfigSchema, composePrompt } from '@tade/core'
+import { ConfigSchema, composePrompt, HARNESS_IDS } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import tadeTools from '../src/tools-extension.ts'
 
@@ -152,6 +152,22 @@ describe('the tools the orchestrator has', () => {
       .filter((tool) => tool.description.length > 3800)
       .map((tool) => `${tool.name} (${tool.description.length})`)
     expect(over).toEqual([])
+  })
+
+  it('names only the harnesses there are', () => {
+    // tools-extension.ts may not import the workspace, so the harness ids are
+    // written into its descriptions by hand; they listed six gone harnesses
+    // and "Pi Durable, on trial" long after durable became the only one.
+    const gone = ['claude-code', 'codex', 'opencode', 'grok', 'on trial']
+    const surface = JSON.stringify(toolSurface())
+    for (const word of gone) expect(surface, word).not.toContain(word)
+    for (const name of ['tade_agent_harness', 'tade_chat_open']) {
+      const tool = toolSurface().find((t) => t.name === name)
+      if (!tool) throw new Error(`no tool ${name}`)
+      const harness = (tool.parameters as { properties: Record<string, { description?: string }> })
+        .properties.harness?.description
+      for (const id of HARNESS_IDS) expect(harness, name).toContain(id)
+    }
   })
 
   it('says in its own description when it is gated on the person’s own words', () => {
