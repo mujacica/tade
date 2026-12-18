@@ -122,10 +122,13 @@ describe('a way to a model lent to the server’s orchestrator', () => {
         `your orchestrator (vendor) has no way to a model: ${lent as string}`,
       )
       expect(lending.runsOn()).toBeNull()
-      // A harness that declares no route it can be lent is lent nothing: Tade's own, as it stands.
-      expect(await lending.lend('durable')).toContain(
-        'this node lends no way to a model to durable running outside a box',
+      // A harness that declares no route it can be lent is lent nothing: Tade's own, as it stands,
+      // and what to do instead is its own sign-in — never a harness that is gone.
+      const durable = await lending.lend('durable')
+      expect(durable).toBe(
+        'this node lends no way to a model to durable running outside a box: on a server, sign its orchestrator in there with `tade accounts sign-in --orchestrator`',
       )
+      expect(durable).not.toContain('claude-code')
     } finally {
       await lending.close()
       await node.close()

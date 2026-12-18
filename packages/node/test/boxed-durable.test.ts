@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { type AddressInfo, createServer } from 'node:net'
 import { join } from 'node:path'
@@ -15,10 +14,8 @@ import { NodeAgent } from '../src/node.ts'
 // reached only through the node's egress proxy, which attaches the node's key
 // outside the box — so the test reads, in the model's own requests and in the
 // box's environment, that no model credential went into the box. On `none`,
-// which contains nothing but is a folder of its own; skipped where there is no
-// tmux to hold its lane on the node.
+// which contains nothing but is a folder of its own.
 
-const installed = spawnSync('tmux', ['-V'], { encoding: 'utf8' }).status === 0
 const KEY = 'sk-ant-api03-FAKE-boxed-durable'
 // Short: a box's channel sockets are under it, and a socket's path is held to about a hundred bytes.
 const dir = mkdtempSync('/tmp/tbd-')
@@ -42,7 +39,7 @@ async function until(what: () => boolean | Promise<boolean>, label: string, ms: 
   }
 }
 
-describe.skipIf(!installed)('Tade’s own agent beside a box', () => {
+describe('Tade’s own agent beside a box', () => {
   let model: FakeAnthropic | null = null
   afterAll(async () => {
     await model?.close()
@@ -128,7 +125,7 @@ describe.skipIf(!installed)('Tade’s own agent beside a box', () => {
         'its agent host to end',
         20_000,
       )
-      // Its lanes' tmux on the node went with it.
+      // Its lanes' folder on the node went with it.
       expect(existsSync(join(home, 'o'))).toBe(true)
       expect(readdirSync(join(home, 'o'))).toEqual([])
     } catch (cause) {

@@ -441,7 +441,8 @@ describe('a node, asked', () => {
   // The agent is its agent host's, not the node's, and its lane only a view
   // onto it: a node that stops — a restart, an upgrade, a crash — ends the
   // view and leaves the agent, and the node started again on the same home
-  // finds the box and opens a lane on the same agent, its conversation whole.
+  // finds the box and opens a lane on the same agent itself, its conversation
+  // whole — so its server, come back to it, finds it working (`stillWorking`).
   it('leaves its agents working when it stops, and finds them again when it starts', async () => {
     const first = await openNode('ipax-again')
     let again: NodeAgent | null = null
@@ -468,18 +469,19 @@ describe('a node, asked', () => {
       await first.close()
 
       again = await openNode('ipax-again')
-      // The box, found running; its view went with the node before.
+      // The box, found running, and a lane opened onto its agent again.
       expect(again.held()).toEqual([
         {
           box: 'again-1',
           task: 'tade/again',
           state: 'running',
-          lanes: [],
+          lanes: [{ lane: 'tade/again/agent', alive: true }],
           workdir: expect.any(String),
         },
       ])
-      // A lane opened on it again, and driven: the same agent, its conversation carried on.
-      await nodeHandler(again).ask('launch', launch)
+      // Not launched a second time: it is running.
+      await expect(nodeHandler(again).ask('launch', launch)).rejects.toThrow('already running')
+      // Driven: the same agent, its conversation carried on.
       let after = ''
       let ended: string | null = null
       const lane = await again.attach(
@@ -537,7 +539,19 @@ describe('a node, asked', () => {
       const node = await openNode('ipax-back')
       again = node
       expect(await node.read(['warning'])).toEqual([])
-      await nodeHandler(node).ask('launch', launch)
+      // Its lane opened again by the node itself, onto the agent its host kept.
+      expect(node.held()).toEqual([
+        expect.objectContaining({ box: 'back-1', lanes: [{ lane: launch.lane, alive: true }] }),
+      ])
+      // Heard again once its agent dials its channel, which it does by itself: until then its
+      // gate cannot ask anybody, and refuses.
+      const doing: Array<string | null> = []
+      node.linked({
+        call: async () => ({ text: '' }) as never,
+        doing: (_lane, now) => doing.push(now?.turn ?? null),
+        report: () => {},
+      })
+      await until(() => doing.includes('idle'), 'its agent heard again', 30_000)
       let shown = ''
       const lane = await node.attach(
         'tade/back/agent',
@@ -622,8 +636,14 @@ describe('a node, asked', () => {
       const made = await nodeHandler(kept).ask('start', start)
       expect(made).toMatchObject({ box: 'adopt-1', workdir })
       expect(readFileSync(join(workdir, 'uncommitted.txt'), 'utf8')).toBe('work in progress\n')
-      // Its view went with the node before; the agent is its host's (`leaves its agents working`).
-      expect(kept.held()).toEqual([expect.objectContaining({ box: 'adopt-1', workdir, lanes: [] })])
+      // Its view was opened again onto the agent its host kept (`leaves its agents working`).
+      expect(kept.held()).toEqual([
+        expect.objectContaining({
+          box: 'adopt-1',
+          workdir,
+          lanes: [{ lane: 'tade/adopt/agent', alive: true }],
+        }),
+      ])
       await kept.close()
 
       // Found with nothing kept of it: taken back for this start all the same.

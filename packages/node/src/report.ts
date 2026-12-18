@@ -14,8 +14,8 @@ import type { NodeReport } from '@tade/protocol/node'
 // **Draining is the node's own word, kept in its home** (`DRAIN_FILE`), so a
 // node drained for an upgrade and started again on the new version stays
 // drained until somebody says otherwise: an upgrade is drain, wait for its
-// agents to finish, restart, undrain — and its boxes, held by the tmux in
-// each, outlive the restart either way.
+// agents to finish, restart, undrain — and its boxes, and the agents their
+// agent hosts hold, outlive the restart either way.
 
 /** How often a node reports (design §11: every 10 s). */
 export const REPORT_MS = 10_000

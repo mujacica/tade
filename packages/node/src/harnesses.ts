@@ -71,8 +71,8 @@ export interface BoxedHarness {
    */
   readonly subscription?: string
   /**
-   * Whether it runs on the node, beside its box rather than in it: its lane on
-   * a tmux of the node's, and only what its tools do inside the box, through
+   * Whether it runs on the node, beside its box rather than in it: its agent in
+   * an agent host of the node's, and only what its tools do inside the box, through
    * the box's environment (`@tade/harnesses-durable`'s `boxed.ts`). Its model
    * is reached through the box's way out, so no model credential is ever in
    * the box. Declared, never read off its name.
