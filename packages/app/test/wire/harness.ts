@@ -9,6 +9,7 @@ import { HARNESS_ADAPTERS, type HarnessOptions, recordAuthored, Workbench } from
 import { afterEach, beforeEach } from 'vitest'
 import { copyRepo, mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { App, type AppOptions } from '../../src/app.ts'
+import { RAIL } from '../../src/layout.ts'
 
 // The window against a real workbench and a real repository. Everything it
 // shows is tested elsewhere without a terminal; what is tested through here is
@@ -558,7 +559,7 @@ export function windowUnderTest(bind?: (wired: Wired) => void): Wired {
  * edge, where a server is linked, and up to the side's own edge.
  */
 function sideOf(line: string): { from: number; to: number } {
-  const from = /^.{5}[│┃]/.test(line) ? 6 : 0
+  const from = /[│┃]/.test(line[RAIL.boxes] ?? '') ? RAIL.boxes + 1 : 0
   const rest = line.slice(from)
   const edge = Math.max(rest.indexOf('│'), rest.indexOf('┃'))
   return { from, to: edge > 0 ? from + edge : line.length }

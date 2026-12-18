@@ -1,20 +1,20 @@
  ▄▀   T A D E       vps    tade !⠋◌    web ✓   ≡    ! 2  in 2 projects      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-        █│ ▾ AGENTS           +    ▕│                                                               
-    0   █│                         ▕│                                                               
-        █│   none yet — + starts on▕│            ████████   ▄████▄   ██████▄   ████████             
-        █│                         ▕│               ██     ██▀  ▀██  ██   ▀██  ██                   
-────────█│ ▸ SMART QUEUE      none ▕│               ██     ████████  ██    ██  ██████               
-▌       █│ ▸ SCHEDULES        none ▕│               ██     ██    ██  ██   ▄██  ██                   
-▌   M   █│ ▾ CHANGES               ▕│               ██     ██    ██  ██████▀   ████████             
-▌       █┃   no checkout here      ▕│                                                               
-        █│                         ▕│                        said, and done.                        
-▌       █  ▾ FILES                 ▕│                                                               
-▌   V   █    …                     ▕│            + New agent      Open project     in web           
-▌       █                          ▕│                                                               
-        █│ ▸ NOTES            +    ▕│                                                               
-        ▕│ ▾ GIT                   ▕│                                                               
-    L   ▕│   —                     ▕│                                                               
+   0  │ ▾ AGENTS           +    ▕│                                                                  
+      │                         ▕│                                                                  
+──────│   none yet — + starts on▕│              ████████   ▄████▄   ██████▄   ████████              
+▌  M  │                         ▕│                 ██     ██▀  ▀██  ██   ▀██  ██                    
+      │ ▸ SMART QUEUE      none ▕│                 ██     ████████  ██    ██  ██████                
+▌  V  │ ▸ SCHEDULES        none ▕│                 ██     ██    ██  ██   ▄██  ██                    
+      │ ▾ CHANGES               ▕│                 ██     ██    ██  ██████▀   ████████              
+   L  ┃   no checkout here      ▕│                                                                  
+      │                         ▕│                         said, and done.                          
+      │ ▾ FILES                 ▕│                                                                  
+      │   …                     ▕│              + New agent      Open project     in web            
+      │                         ▕│                                                                  
+      │ ▸ NOTES            +    ▕│                                                                  
+      │ ▾ GIT                   ▕│                                                                  
+      │   —                     ▕│                                                                  
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     
                                                                                                    ▕

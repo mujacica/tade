@@ -110,7 +110,7 @@ export const SIDEBAR_MOST = 80
  * the line under it start, where its counted marks join the name, and the
  * most it is ever given — past that nothing it draws is cut.
  */
-export const RAIL = { boxes: 9, named: 16, counted: 24, most: 28 } as const
+export const RAIL = { boxes: 6, named: 14, counted: 22, most: 26 } as const
 
 /**
  * Whether the rail is drawn: a server linked, anything waiting on the person,

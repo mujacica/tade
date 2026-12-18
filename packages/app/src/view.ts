@@ -12,7 +12,7 @@ import { type Drawn, overlay, type Pointer, shiftRegions } from './ui.ts'
 import { renderFoot } from './view/foot.ts'
 import { drawnFor, fittedRows, type LastFrame, type RegionName } from './view/last-frame.ts'
 import { renderMain } from './view/main.ts'
-import { openRows, renderRail } from './view/rail.ts'
+import { renderRail } from './view/rail.ts'
 import { renderSidebar } from './view/sidebar.ts'
 import { renderStrip } from './view/strip.ts'
 import { clockOf } from './view/text.ts'
@@ -155,12 +155,9 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     const line = lit ? skin.signal('┃') : skin.chrome('│')
     const grip = lit ? line : skin.edge('┃')
     const middle = Math.floor(height / 2)
-    // The open tile runs on through its edge, so it is the tab of the page
-    // beside it: its rows of the divider take its ground (`openRows`).
-    const open = lit ? [] : openRows(state, frame, height)
     const lefts = last?.fitted(drawn, railWidth, height) ?? fittedRows(drawn, railWidth, height)
     for (let i = 0; i < height; i++) {
-      const cell = open.includes(i) ? skin.selected(' ') : i === middle ? grip : line
+      const cell = i === middle ? grip : line
       rows[below + i] = `${lefts[i]}${cell}${rows[below + i]}`
     }
     hits.push(...(last?.placed(drawn, below).hits ?? shift(drawn.hits, below)))

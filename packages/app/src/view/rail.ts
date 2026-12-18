@@ -3,7 +3,7 @@ import type { Frame } from '../frame.ts'
 import { type Hit, sameTarget, type Target } from '../hits.ts'
 import { RAIL } from '../layout.ts'
 import { linkLine } from '../machines.ts'
-import { type AppState, markGlyph, offsetOf, SPIN_MS } from '../model.ts'
+import { type AppState, markGlyph, SPIN_MS } from '../model.ts'
 import { MACHINE_TONES, type Skin } from '../skin.ts'
 import { type Drawn, type Pointer, Row, stack } from '../ui.ts'
 import { inboxWhose } from './decisions.ts'
@@ -21,10 +21,11 @@ import { clockOf, shortened } from './text.ts'
 //
 // **The tiles never move.** Column 0 is a tile's edge, column 1 a gap, the box
 // the next `TILE.box` and then `TILE.after` columns of room before the divider,
-// at every width; every tile takes `TILE.rows` rows and a blank one under it.
-// Widening the rail only draws what is to the right: from `RAIL.named` the name
-// on the box's first row and a line on its second, from `RAIL.counted` the
-// counted marks beside the name.
+// at every width; every tile takes `TILE.rows` row and one under it. Widening
+// the rail only draws what is to the right: from `RAIL.named` the name beside
+// the box and a line in the row under it, from `RAIL.counted` the counted marks
+// beside the name. Small on purpose: the rail is a column of letters to choose
+// between, and every column it takes is the sidebar's.
 //
 // **The edge says what is happening there, in one cell**: the most severe of
 // what is on that machine, in the tones the agents' own marks are drawn in —
@@ -33,9 +34,9 @@ import { clockOf, shortened } from './text.ts'
 // tabs', and are not drawn here: a column of glyphs under the boxes read as
 // noise beside the ones in the list.
 //
-// **The one shown is open, never barred**: laid on the selected row's ground,
-// which the divider beside it takes too (`openRows`), so it is the tab of the
-// page next to it.
+// **The one shown is laid on the selected row's ground, and only inside the
+// rail**: the divider beside it stays a line, so nothing it draws reaches into
+// the sidebar's columns.
 //
 // Pure, like every region.
 
@@ -129,7 +130,7 @@ export const INBOX_TILE: Target = { kind: 'action', name: 'side:decisions' }
 const INBOX_TONE = 176
 
 /** The columns a tile's box takes, and the room after it before the divider. */
-export const TILE = { box: 5, rows: 3, after: 2 } as const
+export const TILE = { box: 3, rows: 1, after: 1 } as const
 
 /**
  * The edge a tile wears: the most severe of what is on that machine, in the
@@ -173,13 +174,11 @@ interface TileOf {
  * none, which is every window with no server linked and nothing waiting.
  *
  * Its first tile is the **Inbox**, violet with the count of what waits on you
- * on every machine, and under a rule each machine. A tile is three rows: its
- * edge down the left in the most severe tone of what is there (`edgeOf`), a
- * gap, its box (`TILE.box` wide, the letter in the middle row) and two columns
- * of room. The one shown — the Inbox while DECISIONS is open, else the machine
- * you stand on — is **open**: laid on the row ground of the selected row, which
- * runs on into the divider beside it (`view.ts`), so it reads as the tab of the
- * page beside it rather than as one more box with a second bar on it.
+ * on every machine, and under a rule each machine. A tile is one row: its
+ * edge in the most severe tone of what is there (`edgeOf`), a gap, its box
+ * (`TILE.box` wide, the letter in the middle) and a column of room. The one
+ * shown — the Inbox while DECISIONS is open, else the machine you stand on —
+ * is laid on the row ground of the selected row, within the rail's own width.
  *
  * More tiles than the rows hold, and it scrolls as every other list does
  * (`paged`, the `rail` area).
@@ -245,7 +244,8 @@ export function renderRail(
   const lay = (wide: number): { text: string; hits: Hit[] }[] => {
     const rows: { text: string; hits: Hit[] }[] = []
     // The words start after the box and its room, and stop a column short of the edge.
-    const room = Math.max(0, wide - (2 + TILE.box + TILE.after) - 1)
+    const before = 2 + TILE.box + TILE.after
+    const room = Math.max(0, wide - before - 1)
     tiles.forEach((tile, i) => {
       if (i === 1) rows.push({ text: skin.chrome('─'.repeat(wide)), hits: [] })
       const lit = sameTarget(pointer.hover, tile.target)
@@ -255,58 +255,47 @@ export function renderRail(
           : lit
             ? { ...row, text: skin.hovered(row.text) }
             : row
-      for (let at = 0; at < TILE.rows; at++) {
-        const row = new Row(wide, skin, pointer)
-        if (tile.edge === null) row.space()
-        else {
-          const edge = tile.edge
-          row.text('▌', () => skin.railEdge(edge, edge === 'busy' && dim), tile.target)
-        }
-        row.space()
-        const middle = at === 1
-        // The label in the middle of the box: a letter, or a count of one or two.
-        const label = skin.colour ? tile.label : `[${tile.label}]`
-        const left = Math.floor((TILE.box - label.length) / 2)
-        const face = middle ? `${' '.repeat(left)}${label}`.padEnd(TILE.box) : ' '.repeat(TILE.box)
-        row.text(face, () => skin.tile(face, tile.tone), tile.target)
-        row.space(TILE.after)
-        if (named && at === 0) {
-          const wideMarks = tile.marks.map((one) => one.text).join(' ').length
-          row.text(
-            shortened(tile.name, Math.max(1, room - (wideMarks > 0 ? wideMarks + 1 : 0))),
-            tile.on ? skin.you : lit ? skin.link : skin.tab,
-            tile.target,
-          )
-          if (wideMarks > 0)
-            row.right((r) => {
-              tile.marks.forEach((one, n) => {
-                if (n > 0) r.space()
-                r.text(one.text, one.paint)
-              })
-              r.space()
-            })
-        }
-        if (named && at === 1)
-          row.text(shortened(tile.line, Math.max(1, room)), skin.hint, tile.target)
-        rows.push(ground(row.build()))
+      const row = new Row(wide, skin, pointer)
+      if (tile.edge === null) row.space()
+      else {
+        const edge = tile.edge
+        row.text('▌', () => skin.railEdge(edge, edge === 'busy' && dim), tile.target)
       }
-      rows.push({ text: ' '.repeat(wide), hits: [] })
+      row.space()
+      // The label in the middle of the box: a letter, or a count of one or two,
+      // bracketed with no colour where the brackets fit.
+      const bracketed = `[${tile.label}]`
+      const label = skin.colour || bracketed.length > TILE.box ? tile.label : bracketed
+      const left = Math.floor((TILE.box - label.length) / 2)
+      const face = `${' '.repeat(Math.max(0, left))}${label}`.padEnd(TILE.box)
+      row.text(face, () => skin.tile(face, tile.tone), tile.target)
+      row.space(TILE.after)
+      if (named) {
+        const wideMarks = tile.marks.map((one) => one.text).join(' ').length
+        row.text(
+          shortened(tile.name, Math.max(1, room - (wideMarks > 0 ? wideMarks + 1 : 0))),
+          tile.on ? skin.you : lit ? skin.link : skin.tab,
+          tile.target,
+        )
+        if (wideMarks > 0)
+          row.right((r) => {
+            tile.marks.forEach((one, n) => {
+              if (n > 0) r.space()
+              r.text(one.text, one.paint)
+            })
+            r.space()
+          })
+      }
+      rows.push(ground(row.build()))
+      if (named) {
+        // Opened, the row under the tile says how it stands, on the tile's own ground.
+        const under = new Row(wide, skin, pointer)
+        under.space(before)
+        under.text(shortened(tile.line, Math.max(1, room)), skin.hint, tile.target)
+        rows.push(ground(under.build()))
+      } else rows.push({ text: ' '.repeat(wide), hits: [] })
     })
     return rows
   }
   return stack(paged(lay, height, width, 'rail', state, skin))
-}
-
-/** The rows the open tile takes, from the rail's top, for the divider beside it to open onto: none where it is scrolled out. */
-export function openRows(state: AppState, frame: Frame, height: number): readonly number[] {
-  const views = machineViews(state, frame)
-  const inbox = state.side === 'decisions'
-  const chosen = inbox ? undefined : chosenView(views, state.machine)
-  const at = inbox ? 0 : views.indexOf(chosen as MachineView) + 1
-  if (at < 0 || (!inbox && chosen === undefined)) return []
-  const total = (views.length + 1) * (TILE.rows + 1) + (views.length > 0 ? 1 : 0)
-  // Where it scrolls, it is drawn a column narrower and offset as `paged` does.
-  const offset = total > height ? offsetOf(state, 'rail', total, height) : 0
-  const first = at * (TILE.rows + 1) + (at > 0 ? 1 : 0) - offset
-  return Array.from({ length: TILE.rows }, (_, n) => first + n).filter((n) => n >= 0 && n < height)
 }
