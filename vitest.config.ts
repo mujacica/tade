@@ -1,5 +1,13 @@
 import { defineConfig } from 'vitest/config'
 
+// Every test reads the clock in UTC, whatever the machine's zone. A lane draws
+// when a turn ended in the person's own local time (`doneAt`), which is right
+// for them and is a different golden on every machine: drawn in Berlin, the
+// screens said `done 1:00` and a UTC runner drew `done 0:00`. UTC is what CI
+// already runs in, so this is CI's clock everywhere. Set here, before any
+// worker starts, because a worker reads it once, and inherited by each.
+process.env.TZ = 'UTC'
+
 export default defineConfig({
   test: {
     include: [

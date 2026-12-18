@@ -15,7 +15,7 @@
                              ▕│● The write waits for the ledger’s acknowledgement now, and a test sends the same refund 
    ⠋ Receipts prin…          ▕│  twice.                                                                                 
      working                 ▕│                                                                                         
-                             ▕│✻ Worked for 41s · 3 tool calls · ↑ 31k ↓ 2.1k tokens · done 1:00                        
+                             ▕│✻ Worked for 41s · 3 tool calls · ↑ 31k ↓ 2.1k tokens · done 0:00                        
    ⠋ Retry failed …          ▕│                                                                                         
      working                 ▕│─────────────────────────────────────────────────────────────────────────────────────────
                              ▕│❯                                                                                        

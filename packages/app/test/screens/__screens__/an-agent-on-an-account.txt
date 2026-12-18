@@ -15,7 +15,7 @@
                              ▕│                                                                                         
    ⠋ Receipts prin…          ▕│● A note is two lines now, like an agent: its headline, then who said it and when.       
      working                 ▕│                                                                                         
-                             ▕│✻ Worked for 16s · 2 tool calls · ↑ 22k ↓ 1.4k tokens · done 1:00                        
+                             ▕│✻ Worked for 16s · 2 tool calls · ↑ 22k ↓ 1.4k tokens · done 0:00                        
    ⠋ Retry failed …          ▕│                                                                                         
      working                 ▕│─────────────────────────────────────────────────────────────────────────────────────────
                              ▕│❯                                                                                        
