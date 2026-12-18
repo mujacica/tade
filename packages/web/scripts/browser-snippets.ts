@@ -248,6 +248,10 @@ export function DUO_SHAPE(
     }
     const shown = within(r, clipOf(one, true))
     if (shown === null || (layer !== null && !layer.contains(one))) continue
+    // A press scrolled all but out of its box shows a sliver no thumb can find, and
+    // its middle is a sub-pixel the browser hit-tests as the region under that box:
+    // the Inbox card's Allow once, 1.5px of it at the card's foot on a phone on its side.
+    if (shown.b - shown.t < 4 || shown.r - shown.l < 4) continue
     const x = (shown.l + shown.r) / 2
     const y = (shown.t + shown.b) / 2
     const hit = document.elementFromPoint(x, y)

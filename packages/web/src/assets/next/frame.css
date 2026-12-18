@@ -383,7 +383,11 @@ body.on-inbox .grip-side {
 .ptab-n {
   display: inline-flex;
   gap: var(--s1);
-  font: 500 12px var(--mono);
+  /* The system's mono, not Plex, as a row's mark (`desk.css`'s `.mk`): of the
+     marks only `!` is in Plex's subset, and every first open fetched its 14 KB. */
+  font:
+    500 12px ui-monospace,
+    monospace;
 }
 .ptab-n:empty {
   display: none;

@@ -649,7 +649,13 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
     // confirm drawer and the login a remote device opens on. 206.07 KB then.
     // 207 KB until the Inbox's card the same day (`inbox-card.js`, `inbox.css`,
     // asked for by the person; `installable.test.ts` says the same): 213 KB then.
-    Number(bytes) < 214 * 1024,
+    // 214 KB until the redesign (2026-12-18, the mock the person approved) and the
+    // Inbox's pulse the same day: the rail, the project tabs, the agents sidebar, the
+    // foot bar and the dragged sizes (`agents.js`, `side.css`, `sizes.js`, `rail.js`,
+    // `foot.js`), a tool's answer read as the window reads it (`tool-said.js`) and
+    // `attention.js`, 11.5 KB in all; it also brought Plex back for a project tab's
+    // marks, 14 KB, which went again (`frame.css`'s `.ptab-n`). 223.5 KB then.
+    Number(bytes) < 225 * 1024,
     `${Math.round(Number(bytes) / 1024)} KB of files`,
   )
   await context.close()
